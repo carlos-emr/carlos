@@ -28,13 +28,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -45,7 +43,6 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 /**
  * Two filings of one chain at once (#6391): the second waits for the first's locks, then reads what
@@ -56,13 +53,10 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 @Tag("integration")
 @Tag("service")
 @Tag("lab")
-public class LabMeasurementFilingConcurrencyIntegrationTest extends CarlosTestBase {
+public class LabMeasurementFilingConcurrencyIntegrationTest extends LabMeasurementFilingTestBase {
 
     private static final int PATIENT = 90_201;
-    private static final AtomicInteger LAB_NUMBERS = new AtomicInteger(7_300_000);
 
-    @Autowired
-    private PlatformTransactionManager transactions;
     @Autowired
     private Hl7TextInfoChainLockDao locks;
     @Autowired
@@ -113,22 +107,6 @@ public class LabMeasurementFilingConcurrencyIntegrationTest extends CarlosTestBa
     private LabMeasurementFilingService service(Hl7TextInfoChainLockDao chainLocks, String chain) {
         return new LabMeasurementFilingService(transactions, chainLocks, measurementDao, measurementsExtDao,
                 measurementsDeletedDao, lab -> chain);
-    }
-
-    private int storedReport(String accession) {
-        return new TransactionTemplate(transactions).execute(status -> {
-            Hl7TextInfo info = new Hl7TextInfo();
-            info.setLabNumber(LAB_NUMBERS.incrementAndGet());
-            info.setAccessionNumber(accession);
-            info.setFirstName("FAKE");
-            info.setLastName("FAKE");
-            info.setObrDate("2026-11-27 12:00:00");
-            info.setReportStatus("F");
-            info.setFinalResultCount(0);
-            hibernateTemplate.save(info);
-            hibernateTemplate.flush();
-            return info.getLabNumber();
-        });
     }
 
     private static LabMeasurementFilingDto filing(int lab, String accession, String value) {
@@ -222,16 +200,7 @@ public class LabMeasurementFilingConcurrencyIntegrationTest extends CarlosTestBa
                     upload.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
                     upload.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
                     return upload.execute(status -> {
-                        Hl7TextInfo info = new Hl7TextInfo();
-                        info.setLabNumber(LAB_NUMBERS.incrementAndGet());
-                        info.setAccessionNumber(accession);
-                        info.setFirstName("FAKE");
-                        info.setLastName("FAKE");
-                        info.setObrDate("2026-11-27 12:00:00");
-                        info.setReportStatus("F");
-                        info.setFinalResultCount(0);
-                        hibernateTemplate.save(info);
-                        hibernateTemplate.flush();
+                        Hl7TextInfo info = persistReport(accession);
                         labs[index] = info.getLabNumber();
                         bothStored.countDown();
                         try {

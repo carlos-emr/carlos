@@ -23,12 +23,12 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,25 +37,20 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 /**
  * One report's measurements filed against the real tables (#6391): all or nothing, once however
- * often it runs, and a correction replaces the version before it. Each test uses lab numbers of its
- * own, so a test that commits (the rollback one) leaves nothing another reads.
+ * often it runs, and a correction replaces the version before it.
  */
 @DisplayName("LabMeasurementFilingService Integration Tests")
 @Tag("integration")
 @Tag("service")
 @Tag("lab")
-public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
+public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFilingTestBase {
 
     private static final int PATIENT = 90_001;
 
-    @Autowired
-    private PlatformTransactionManager transactions;
     @Autowired
     private Hl7TextInfoChainLockDao locks;
     @Autowired
@@ -70,25 +65,6 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
                 measurementsDeletedDao, lab -> chain);
     }
 
-    private static final java.util.concurrent.atomic.AtomicInteger LAB_NUMBERS =
-            new java.util.concurrent.atomic.AtomicInteger(7_200_000);
-
-    /** Committed in a transaction of its own: these tests run outside the test transaction. */
-    private int storedReport(String accession) {
-        return new TransactionTemplate(transactions).execute(status -> {
-            Hl7TextInfo info = new Hl7TextInfo();
-            info.setLabNumber(LAB_NUMBERS.incrementAndGet());
-            info.setAccessionNumber(accession);
-            info.setFirstName("FAKE");
-            info.setLastName("FAKE");
-            info.setObrDate("2026-11-27 12:00:00");
-            info.setReportStatus("F");
-            info.setFinalResultCount(0);
-            hibernateTemplate.save(info);
-            hibernateTemplate.flush();
-            return info.getLabNumber();
-        });
-    }
 
     private static FiledMeasurementDto result(int lab, String value, String extensionValue) {
         return result(lab, PATIENT, value, extensionValue);
@@ -114,6 +90,34 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
 
     private List<Measurement> filed(int lab) {
         return new TransactionTemplate(transactions).execute(status -> measurementDao.findByValue("lab_no", String.valueOf(lab)));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRemoveCommittedFixtureRowsWithoutTouchingAnotherReportForTheSamePatient() {
+        String accession = "ACC-INT-CLEANUP";
+        int original = storedReport(accession);
+        int correction = storedReport(accession);
+        String otherAccession = "ACC-INT-CONTROL";
+        int other = storedReport(otherAccession);
+        service(String.valueOf(original)).file(filing(original, accession, result(original, "5.1", "3767")));
+        int archivedId = filed(original).getFirst().getId();
+        service(original + "," + correction).file(filing(correction, accession, result(correction, "6.9", "3767")));
+        int currentId = filed(correction).getFirst().getId();
+        service(String.valueOf(other)).file(filing(other, otherAccession, result(other, "4.4", "3767")));
+
+        removeFilings(Set.of(original, correction));
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(measurementDao.find(currentId)).isNull();
+            assertThat(entityManager.createQuery("select d.id from MeasurementsDeleted d where d.originalId=:id", Integer.class)
+                    .setParameter("id", archivedId).getResultList()).isEmpty();
+            assertThat(entityManager.createQuery("select e.id from MeasurementsExt e where e.measurementId in :ids", Integer.class)
+                    .setParameter("ids", List.of(archivedId, currentId)).getResultList()).isEmpty();
+            assertThat(entityManager.createQuery("select h.id from Hl7TextInfo h where h.labNumber in :labs", Integer.class)
+                    .setParameter("labs", List.of(original, correction)).getResultList()).isEmpty();
+        });
+        assertThat(filed(other)).extracting(Measurement::getDataField).containsExactly("4.4");
     }
 
     @Test

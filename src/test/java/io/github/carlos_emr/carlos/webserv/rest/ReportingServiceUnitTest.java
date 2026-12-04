@@ -459,6 +459,31 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         // --- preventionReport sub-resource: gated by _prevention (read on get/run, write on saveNew/deactivate) ---
 
         @Test
+        void shouldRefuseSaveNew_whenAnAgeBoundIsNotYearsOrMonths() {
+            PreventionSearchTo1 search = new PreventionSearchTo1();
+            search.setAge1("18.5m");
+            search.setAge2("24m");
+
+            RestResponse<String> response = service.saveNewPreventionReport(search);
+
+            assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
+            assertThat(response.getError().getMessage()).isEqualTo("Invalid age criterion");
+            verify(mockPreventionReportDao, never()).persist(any());
+        }
+
+        @Test
+        void shouldSaveNew_forYearsAndMonthsAgeBounds() {
+            PreventionSearchTo1 search = new PreventionSearchTo1();
+            search.setAge1("18m");
+            search.setAge2("65");
+
+            RestResponse<String> response = service.saveNewPreventionReport(search);
+
+            assertThat(response.getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+            verify(mockPreventionReportDao).persist(any());
+        }
+
+        @Test
         @DisplayName("should deny prevention saveNew when _prevention write is missing")
         void shouldDenyPreventionSaveNew_whenPreventionWriteMissing() {
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_prevention"), eq("w"), any())).thenReturn(false);

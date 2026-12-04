@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/DxresearchReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.10526315789474,
+    "instructions": 93.64161849710983,
+    "branches": 85.71428571428571,
+    "sourceBlob": "5a2c998a866530bb0ff20125080df86434e8b80b"
+  },
+  "evidenceSha256": "1c4fa3ebbe59403aee9385a1941714f5a7267a5368d92606c2954975f2180184"
+}

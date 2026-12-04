@@ -1172,6 +1172,23 @@
       ]
     },
     {
+      "name": "echart-navbar-retry",
+      "script": "scripts/echart-navbar-retry-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "ECHART_NAV_SEARCH",
+        "ECHART_NAV_DEMOGRAPHIC_NO",
+        "ECHART_NAV_TIMEOUT_MS"
+      ]
+    },
+    {
       "name": "lab-results-table",
       "script": "scripts/lab-results-table-playwright-checks.js",
       "tiers": [
@@ -6315,6 +6332,18 @@
         "fax_config",
         "faxes"
       ]
+    },
+    {
+      "name": "dashboard-manager",
+      "script": "scripts/dashboard-manager-playwright-checks.js",
+      "tiers": ["core"],
+      "assertsDatabase": true,
+      "provinces": ["all"],
+      "timeoutSec": 180,
+      "env": [],
+      "notes": "Administration > Reports > Dashboard Manager: create, edit, inactivate, reactivate, reload, GET refusal (#2244).",
+      "fixtures": "Owned dashboards and a throwaway login with dashboard administration grants; all removed. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "mutates": ["dashboard", "secObjPrivilege"]
     },
     {
       "name": "dashboard-display",
@@ -11943,6 +11972,25 @@
       "notes": "Session A's stale Update Record is refused with HTTP 409 and the conflict notice, and session B's Force password reset stays; reopening the record then saves A's change (SecurityEditVersion, SecurityRecordUpdateService; finding 355). Delete-while-editing is not driven because Delete Record itself fails (known, L20)."
     },
     {
+      "name": "xss-encoding",
+      "script": "scripts/xss-encoding-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD"
+      ],
+      "fixtures": "One synthetic patient and one eForm group with punctuation. The workflow removes both by ownership and verifies cleanup.",
+      "notes": "Checks literal rendering of stored labels, form attributes, and clinical fragments, plus punctuation and newline round trips in the close-window script (#6518)."
+    },
+    {
       "name": "xss-poison-master-record",
       "script": "scripts/xss-poison-master-record-playwright-checks.js",
       "tiers": [
@@ -17260,6 +17308,24 @@
       "notes": "Issue #3552: a drawn canvas signature and jSignature strokes save through the toolbar as carlos-data-uri references, eform_values and the reopened form hold the signatures themselves, an SVG carried value is refused with 400 before storage and the same rendering then saves once, and through the packaged front door data:text/html or an uncarried signature in an ordinary field gets the WAF's 403 (WAF rule 1040 is per-argument)."
     },
     {
+      "name": "eform-select-prefill",
+      "script": "scripts/eform-select-prefill-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "mutates": [
+        "eform"
+      ],
+      "fixtures": "Owned synthetic patient and owned eForm template inserted by unique name; all revisions, values, template, and patient are deleted and asserted gone. It must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "PR #6284: eForm <select> prefill from oscarDB=patient_alias (prefix sibling, entity-encoded value, template default after stored value, unquoted value before selected and slash), dependent oscarDB=e$count lookup binding the browser-submitted value (ignoring inert template select and disabled duplicate select), untouched toolbar save and reopen, and no-break space text-only option restoration."
+    },
+    {
       "name": "demographic-add-relation",
       "script": "scripts/demographic-add-relation-playwright-checks.js",
       "tiers": [
@@ -17429,6 +17495,23 @@
       "env": [],
       "fixtures": "Owned synthetic patient and custom prescription; cleanup after browser closes; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Issue #3876: strength values default to one unit per dose; explicit counts, volumes and per-dose amounts (also before the frequency) take precedence; a concentration alone calculates nothing and leaves the card quantity as it was; fractions round once at the final division. The quantity update after a 1000-unit dose derives the duration; a spaced range, written daily counts, the n/7 shorthand, a trailing ', take with food', a second day word before the duration and a 'then' taper are read; 'grams' and 'international units' are classified like 'g' and 'IU', and a method word after a product name opens the dose; a parenthesised product count and a date after the frequency are read correctly, an amount of time before the dose is skipped for the dose written after it, and a taper segment inherits the first segment's method. AJAX, card quantity and saved drugs row are asserted."
+    },
+    {
+      "name": "rx-medication-preservation",
+      "script": "scripts/rx-medication-preservation-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "EXCLUSIVE"
+      ],
+      "fixtures": "Owned synthetic patient, allergy, drugs, formBPMH rows, and provider favorites keyed by marker; cleanup removes all created rows and asserts them gone; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "PR #6424 (issues #6398, #6417): unit-qualified quantities skip count-based duration calculation while decimal quantities persist through SearchDrug3.jsp and legacy WriteScript.jsp; stale-draft 409 calculation conflicts surface the Reopen control and hide Retry; BPMH renders PRN directions, refuses whitespace-only reported medications with HTTP 400 while preserving draft note/use/instructions/Remove, preserves editable note textarea and Remove buttons across HTTP 409 review conflict, persists otc_reviewed, sets Cache-Control: no-store on Print, and refuses negative formId with HTTP 400; REST POST /ws/rs/rx/favorites treats explicit medicationDetails.components=null as distinct from a multi-component favorite. Staging and issuing a zero-reference brand favorite preserves its recorded name in the saved prescription."
     },
     {
       "name": "chart-message-followups",
@@ -19529,6 +19612,23 @@
       "timeoutSec": 240,
       "env": [],
       "fixtures": "Creates and removes an owned prescription; holds its preview response while checking early fax refusal and saving initial notes. No fax is transmitted."
+    },
+    {
+      "name": "rx-dose-text",
+      "script": "scripts/rx-dose-text-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "DRUG_SEARCH_TERM"
+      ],
+      "fixtures": "Owned patient, one seeded medication with a dose finer than a thousandth, three UI-saved medications (one a DrugRef product found with the drug-search term) and one owned favourite; removed by owned marker and exact identifiers.",
+      "notes": "#6185 The Rx record and the staging card show a stored 0.0625-0.3125 dose in full; visiting Min and Max posts the same text and Save Only stores the same dose; a quantity typed as 2.5 mL is saved as 2.5 with the unit mL and Qty:2.5 mL; a DrugRef product is saved with its strength as a plain number (250mg, not 250.0mg); Edit Favorites shows 1 and 2, not 1.0 and 2.0."
     },
     {
       "name": "tickler-calendar-quick-picks",

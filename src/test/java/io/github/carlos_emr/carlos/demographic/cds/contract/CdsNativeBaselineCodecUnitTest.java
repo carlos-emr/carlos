@@ -50,6 +50,7 @@ class CdsNativeBaselineCodecUnitTest {
         assertThat(receipt).isEqualTo(original);
         assertThat(encoded).doesNotContain("café", "Literal clinical content");
         assertThat(row.toString()).isEqualTo("CdsNativeRowState[protected]");
+        assertThat(restored.toString()).isEqualTo("CdsNativeBaselineCodec.Document[protected]");
     }
 
     @Test
@@ -64,6 +65,9 @@ class CdsNativeBaselineCodecUnitTest {
             if (cell.sha256() != null) assertThat(sealed).doesNotContain(cell.sha256());
         assertThat(sealed).contains("\"protocol\":4", "\"keyId\":\"test-active\"");
         assertThat(sealed).doesNotContain("\"rows\"", "\"cells\"", "\"bytes\"");
+        var envelope = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readValue(sealed, CdsNativeBaselineCodec.Envelope.class);
+        assertThat(envelope.toString()).isEqualTo("CdsNativeBaselineCodec.Envelope[protected]");
         assertThat(CdsNativeBaselineCodec.unseal(sealed, receipt, sha(receipt), keys).rows())
                 .containsExactly(row);
         assertThat(
@@ -126,6 +130,22 @@ class CdsNativeBaselineCodecUnitTest {
     }
 
     @Test
+    void shouldRefuseAnUnknownOrNonIntegerProtocol_whenReadingAStoredBaseline() throws Exception {
+        var row = vector();
+        String receipt = receipt(row, false);
+        String digest = sha(receipt);
+        var keys = io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys.keys();
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var sealed = json.readTree(CdsNativeBaselineCodec.seal(receipt, digest, List.of(row), keys));
+        for (String protocol : List.of("7", "4294967299", "\"3\"")) {
+            var envelope = (com.fasterxml.jackson.databind.node.ObjectNode) sealed.deepCopy();
+            envelope.set("protocol", json.readTree(protocol));
+            assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(envelope.toString(), receipt, digest, keys))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW");
+        }
+    }
+
+    @Test
     void shouldRefuseUnsealedTamperedOrRebound_storedWitnesses() throws Exception {
         var row = vector();
         String receipt = receipt(row, false);
@@ -150,6 +170,61 @@ class CdsNativeBaselineCodecUnitTest {
         String other = receipt(row, true);
         assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(sealed, other, sha(other), keys))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRequireReviewForUnreadableStoredFields_withoutReturningReceiptOrKeyDetails() throws Exception {
+        var row = vector();
+        String references = receipt(row, false);
+        String digest = sha(references);
+        var keys = io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys.keys();
+        String sealed = CdsNativeBaselineCodec.seal(references, digest, List.of(row), keys);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var envelope = json.readValue(sealed, com.fasterxml.jackson.databind.node.ObjectNode.class);
+        for (String field : List.of("nonce", "sealed")) {
+            for (String damaged : List.of("not base64!", "AA==")) {
+                String stored = envelope.deepCopy().put(field, damaged).toString();
+                assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(stored, references, digest, keys))
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW").hasNoCause();
+            }
+        }
+        assertThat(CdsNativeBaselineCodec.unseal(sealed, references, digest, keys).rows()).containsExactly(row);
+    }
+
+    @Test
+    void shouldReportAnInstallationFailure_whenTheRequiredCipherIsUnavailable() throws Exception {
+        var row = vector();
+        String references = receipt(row, false);
+        String digest = sha(references);
+        var keys = io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys.keys();
+        String sealed = CdsNativeBaselineCodec.seal(references, digest, List.of(row), keys);
+
+        try (var provider = org.mockito.Mockito.mockStatic(javax.crypto.Cipher.class)) {
+            provider.when(() -> javax.crypto.Cipher.getInstance("AES/GCM/NoPadding"))
+                    .thenThrow(new java.security.NoSuchAlgorithmException("Installation provider diagnostic"));
+            assertThatThrownBy(() -> CdsNativeBaselineCodec.seal(references, digest, List.of(row), keys))
+                    .isInstanceOf(java.io.IOException.class).hasMessage("CDS_NATIVE_BASELINE_SEAL_FAILED").hasNoCause();
+            assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(sealed, references, digest, keys))
+                    .isInstanceOf(java.io.IOException.class).hasMessage("CDS_NATIVE_BASELINE_SEAL_FAILED").hasNoCause();
+        }
+        assertThat(CdsNativeBaselineCodec.unseal(sealed, references, digest, keys).rows()).containsExactly(row);
+    }
+
+    @Test
+    void shouldRequireReviewWhenAnEarlierWriterStoredUnreadableTextOrCompression() throws Exception {
+        var row = vector();
+        String references = receipt(row, false);
+        String digest = sha(references);
+        var keys = io.github.carlos_emr.carlos.demographic.cds.security.CdsNativeBaselineTestKeys.keys();
+        String invalidText = envelope(3, "carlos-cds-native-baseline-v3", digest, new byte[] {(byte) 0xC3, 0x28}, keys);
+        String invalidCompression = envelope(4, "carlos-cds-native-baseline-v4-deflate", digest,
+                "plain text".getBytes(StandardCharsets.UTF_8), keys);
+        for (String stored : List.of(invalidText, invalidCompression)) {
+            assertThatThrownBy(() -> CdsNativeBaselineCodec.unseal(stored, references, digest, keys))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW").hasNoCause();
+        }
     }
 
     @Test
@@ -230,6 +305,30 @@ class CdsNativeBaselineCodecUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> CdsNativeBaselineCodec.decode(null, references, digest))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRequireReconciliation_whenTheStoredBaselineIsJsonNull() throws Exception {
+        String references = receipt(vector(), false);
+        String digest = sha(references);
+
+        assertThatThrownBy(() -> CdsNativeBaselineCodec.decode("null", references, digest))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldAcceptRepeatedReferences_onlyWhenTheirDigestsAgree() throws Exception {
+        var row = vector();
+        String references = receipt(row, true);
+        assertThat(CdsNativeBaselineCodec.referenceDigests(references, sha(references)))
+                .containsExactly(java.util.Map.entry(row.table() + "/" + row.id(), row.digest()));
+
+        String conflicting = references.replaceFirst(row.digest(), "0".repeat(64));
+        String digest = sha(conflicting);
+        assertThatThrownBy(() -> CdsNativeBaselineCodec.referenceDigests(conflicting, digest))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_NATIVE_BASELINE_REQUIRES_REVIEW");
     }
 
     @Test

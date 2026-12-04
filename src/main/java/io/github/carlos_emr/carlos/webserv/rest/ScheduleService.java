@@ -39,8 +39,11 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.UUID;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -68,6 +71,7 @@ import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction;
@@ -128,6 +132,42 @@ public class ScheduleService extends AbstractServiceImpl {
     private AppointmentSearchDao appointmentSearchDao;
     @Autowired
     private BillingONCHeader1Dao billingONCHeader1Dao;
+
+    private void requireAppointmentRead(LoggedInInfo actor) {
+        if (actor == null || !securityInfoManager.hasPrivilegeReadOnly(actor, "_appointment", "r", null)) {
+            throw new ForbiddenException("Appointment access denied");
+        }
+    }
+
+    private boolean hasScheduleAdmin(LoggedInInfo actor, String right) {
+        return actor != null && (securityInfoManager.hasPrivilege(actor, "_admin.schedule", right, null)
+                || securityInfoManager.hasPrivilege(actor, "_admin", right, null));
+    }
+
+    private void requireScheduleAdminWrite(LoggedInInfo actor) {
+        if (!hasScheduleAdmin(actor, SecurityInfoManager.WRITE)) {
+            throw new ForbiddenException("Schedule administration access denied");
+        }
+    }
+
+    private boolean canReadAllSearchConfigs(LoggedInInfo actor) {
+        if (hasScheduleAdmin(actor, SecurityInfoManager.READ)) {
+            return true;
+        }
+        requireAppointmentRead(actor);
+        return false;
+    }
+
+    private boolean ownsSearchConfig(LoggedInInfo actor, String providerNo) {
+        String ownProviderNo = actor.getLoggedInProviderNo();
+        return ownProviderNo != null && !ownProviderNo.isBlank() && ownProviderNo.equals(providerNo);
+    }
+
+    private void requireOwnSearchConfig(LoggedInInfo actor, String providerNo) {
+        if (!ownsSearchConfig(actor, providerNo)) {
+            throw new ForbiddenException("Search configuration access denied");
+        }
+    }
 
     @GET
     @Path("/day/{date}")
@@ -199,10 +239,12 @@ public class ScheduleService extends AbstractServiceImpl {
         return response.getPatients().toArray(new PatientListApptItemBean[response.getPatients().size()]);
     }
 
+    /** Lists appointment statuses for callers with {@code _appointment} read. */
     @GET
     @Path("/statuses")
     @Produces("application/json")
     public AbstractSearchResponse<AppointmentStatusTo1> getAppointmentStatuses() {
+        requireAppointmentRead(getLoggedInInfo());
         AbstractSearchResponse<AppointmentStatusTo1> response = new AbstractSearchResponse<AppointmentStatusTo1>();
 
         List<AppointmentStatus> results = scheduleManager.getAppointmentStatuses(getLoggedInInfo());
@@ -240,11 +282,13 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /** Gets one appointment for a caller with {@code _appointment} read. */
     @POST
     @Path("/getAppointment")
     @Produces("application/json")
     @Consumes("application/json")
     public SchedulingResponse getAppointment(AppointmentTo1 appointmentTo) {
+        requireAppointmentRead(getLoggedInInfo());
         if (appointmentTo == null || appointmentTo.getId() == null) {
             throw new jakarta.ws.rs.BadRequestException("Appointment id is required");
         }
@@ -447,16 +491,20 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /** Lists monthly appointments visible to a caller with {@code _appointment} read. */
     @GET
     @Path("/fetchMonthly/{providerNo}/{year}/{month}")
     @Produces("application/json")
     public SchedulingResponse fetchMonthlyData(@PathParam("year") Integer year, @PathParam("month") Integer month, @PathParam("providerNo") String providerNo) {
+        LoggedInInfo actor = getLoggedInInfo();
+        requireAppointmentRead(actor);
+        List<Appointment> appointments = appointmentManager.findMonthlyAppointments(actor, providerNo, year, month);
+        List<Appointment> visibleAppointments = AppointmentPatientAccess.readable(
+                actor, securityInfoManager, appointments, Appointment::getDemographicNo);
+
         SchedulingResponse response = new SchedulingResponse();
-
-        List<Appointment> appts = appointmentManager.findMonthlyAppointments(getLoggedInInfo(), providerNo, year, month);
-
         AppointmentConverter converter = new AppointmentConverter();
-        response.setAppointments(converter.getAllAsTransferObjects(getLoggedInInfo(), appts));
+        response.setAppointments(converter.getAllAsTransferObjects(actor, visibleAppointments));
 
         return response;
     }
@@ -493,10 +541,12 @@ public class ScheduleService extends AbstractServiceImpl {
 	}
 */
 
+    /** Lists appointment types for callers with {@code _appointment} read. */
     @GET
     @Path("/types")
     @Produces("application/json")
     public SchedulingResponse getAppointmentTypes() {
+        requireAppointmentRead(getLoggedInInfo());
         SchedulingResponse response = new SchedulingResponse();
 
         List<AppointmentType> types = scheduleManager.getAppointmentTypes();
@@ -508,11 +558,12 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /** Lists schedule template codes for callers with {@code _appointment} read. */
     @GET
     @Path("/codes")
     @Produces("application/json")
     public List<ScheduleTemplateCodeTo> getScheduleTemplateCodes() {
-        SchedulingResponse response = new SchedulingResponse();
+        requireAppointmentRead(getLoggedInInfo());
         List<ScheduleTemplateCode> codes = scheduleManager.getScheduleTemplateCodes();
 
         ScheduleCodesConverter converter = new ScheduleCodesConverter();
@@ -523,11 +574,12 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
 
+    /** Lists appointment reasons for callers with {@code _appointment} read. */
     @GET
     @Path("/reasons")
     @Produces("application/json")
     public SchedulingResponse getAppointmentReasons() {
-
+        requireAppointmentRead(getLoggedInInfo());
         SchedulingResponse response = new SchedulingResponse();
 
         List<LookupListItem> items = appointmentManager.getReasons();
@@ -684,7 +736,7 @@ public class ScheduleService extends AbstractServiceImpl {
 
 
     /**
-     * Lists appointment counts for all providers within a date range.
+     * Lists appointment counts for all providers within a date range with {@code _appointment} read.
      *
      * @param sDateStr start date in format "yyyy-MM-dd"
      * @param eDateStr end date in format "yyyy-MM-dd"
@@ -696,6 +748,7 @@ public class ScheduleService extends AbstractServiceImpl {
     @Path("/fetchProvidersApptsCount/{sDate}/{eDate}")
     @Produces(MediaType.APPLICATION_JSON)
     public ProviderApptsCountResponse listProviderAppointmentCounts(@PathParam(value = "sDate") String sDateStr, @PathParam(value = "eDate") String eDateStr) {
+        requireAppointmentRead(getLoggedInInfo());
         if (sDateStr == null || eDateStr == null)
             throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Required path parameter is miossing").build());
 
@@ -774,15 +827,13 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
 
+    /** Replaces a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST
     @Path("/searchConfig/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public Response saveSearchConfig(@PathParam("id") Integer id, SearchConfigTo1 searchConfigTo) {
-        LoggedInInfo loggedInInfo = getLoggedInInfo();
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
+        requireScheduleAdminWrite(getLoggedInInfo());
 
         if (id == null || id.intValue() == 0) {
             return Response.status(Status.BAD_REQUEST)
@@ -905,98 +956,106 @@ public class ScheduleService extends AbstractServiceImpl {
         return null;
     }
 
+    /** Requires schedule admin read, or {@code _appointment} read for the caller's own configuration. */
     @GET
     @Path("/searchConfig/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public SearchConfigTo1 getSearchConfig(@PathParam("id") Integer id) {
-        SearchConfigTo1 response = null;
-
-        try {
-            AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
-
-            Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
-
-            SearchConfig searchConfig = SearchConfig.fromDocument(doc);
-
-            response = SearchConfigTo1.fromClinic(searchConfig);
-
-        } catch (Exception e) {
-            logger.error("get Search Config Error ", e);
+        LoggedInInfo actor = getLoggedInInfo();
+        boolean readAll = canReadAllSearchConfigs(actor);
+        AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
+        if (!readAll) {
+            requireOwnSearchConfig(actor, appointmentSearch == null ? null : appointmentSearch.getProviderNo());
+        }
+        if (appointmentSearch == null) {
+            return null;
         }
 
-        return response;
+        try {
+            Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
+            SearchConfig searchConfig = SearchConfig.fromDocument(doc);
+            return SearchConfigTo1.fromClinic(searchConfig);
+        } catch (Exception e) {
+            logger.error("get Search Config Error ", e);
+            return null;
+        }
     }
 
+    /** Requires schedule admin read, or {@code _appointment} read for the caller's own provider number. */
     @GET
     @Path("/searchConfig/byProvider/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public SearchConfigTo1 getSearchConfigByProvider(@PathParam("id") String id) {
-        SearchConfigTo1 response = null;
-        Integer apptSearchId = null;
+        LoggedInInfo actor = getLoggedInInfo();
+        boolean readAll = canReadAllSearchConfigs(actor);
+        if (!readAll) {
+            requireOwnSearchConfig(actor, id);
+        }
+        AppointmentSearch appointmentSearch = appointmentSearchDao.findForProvider(id);
+        if (appointmentSearch == null) {
+            return null;
+        }
+        if (!readAll) {
+            // A database collation can match provider numbers differently from Java.
+            requireOwnSearchConfig(actor, appointmentSearch.getProviderNo());
+        }
+
+        SearchConfigTo1 response;
         try {
-            AppointmentSearch appointmentSearch = appointmentSearchDao.findForProvider(id);
-            apptSearchId = appointmentSearch.getId();
-
             Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
-
             SearchConfig searchConfig = SearchConfig.fromDocument(doc);
-
-
             response = SearchConfigTo1.fromClinic(searchConfig);
-            response.setId(apptSearchId);
         } catch (Exception e) {
             logger.error("get Search Config Error ", e);
-        }
-
-        if (response == null && apptSearchId != null) {
+            if (appointmentSearch.getId() == null) {
+                return null;
+            }
             response = new SearchConfigTo1();
-            response.setId(apptSearchId);
         }
-
+        response.setId(appointmentSearch.getId());
         return response;
     }
 
+    /** Lists all configurations with schedule admin read, or the caller's own with {@code _appointment} read. */
     @GET
     @Path("/searchConfig/list")
     @Produces("application/json")
     @Consumes("application/json")
     public List<AppointmentSearchTo1> getSearchConfig() {
-        List<AppointmentSearchTo1> response = new ArrayList<AppointmentSearchTo1>();
+        LoggedInInfo actor = getLoggedInInfo();
+        boolean readAll = canReadAllSearchConfigs(actor);
+        List<AppointmentSearchTo1> response = new ArrayList<>();
 
-        try {
-            List<AppointmentSearch> appointmentSearchList = appointmentSearchDao.findAll();
-            logger.error("list size" + appointmentSearchList.size());
-
-            for (AppointmentSearch search : appointmentSearchList) {
-                AppointmentSearchTo1 appSearch = new AppointmentSearchTo1();
-                appSearch.setActive(search.isActive());
-                appSearch.setCreateDate(search.getCreateDate());
-                appSearch.setId(search.getId());
-                appSearch.setProviderNo(search.getProviderNo());
-                appSearch.setSearchName(search.getSearchName());
-                appSearch.setSearchType(search.getSearchType());
-                appSearch.setUpdateDate(search.getUpdateDate());
-
-                response.add(appSearch);
+        for (AppointmentSearch search : appointmentSearchDao.findAll()) {
+            if (!readAll && !ownsSearchConfig(actor, search.getProviderNo())) {
+                continue;
             }
-
-
-        } catch (Exception e) {
-            logger.error("save Search Config Error ", e);
+            AppointmentSearchTo1 appSearch = new AppointmentSearchTo1();
+            appSearch.setActive(search.isActive());
+            appSearch.setCreateDate(search.getCreateDate());
+            appSearch.setId(search.getId());
+            appSearch.setProviderNo(search.getProviderNo());
+            appSearch.setSearchName(search.getSearchName());
+            appSearch.setSearchType(search.getSearchType());
+            appSearch.setUpdateDate(search.getUpdateDate());
+            response.add(appSearch);
         }
 
         return response;
     }
 
-
+    /** Adds a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST
     @Path("/searchConfig/add")
     @Produces("application/json")
     @Consumes("application/json")
     public AppointmentSearchTo1 addSearchConfig(AppointmentSearchTo1 appointmentSearchTo) {
-
+        requireScheduleAdminWrite(getLoggedInInfo());
+        if (appointmentSearchTo == null) {
+            throw new BadRequestException("Search configuration payload is required");
+        }
 
         AppointmentSearch appointmentSearch = new AppointmentSearch();
         appointmentSearch.setProviderNo(appointmentSearchTo.getProviderNo());
@@ -1017,23 +1076,25 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
 
+    /** Enables a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST
     @Path("/searchConfig/enable/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public AppointmentSearchTo1 enableSearchConfig(@PathParam("id") Integer id) {
+        requireScheduleAdminWrite(getLoggedInInfo());
 
-        //Will need to disable any searchconfigs that are enabled.
-        AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
-        appointmentSearch.setActive(true);
-
-
+        AppointmentSearch appointmentSearch = findSearchConfigToToggle(id);
+        // Disable the other active revisions, including on retries of an enable request.
         List<AppointmentSearch> uuidList = appointmentSearchDao.findByUUID(appointmentSearch.getUuid(), true);
         for (AppointmentSearch asearch : uuidList) {
-            asearch.setActive(false);
-            appointmentSearchDao.merge(asearch);
+            if (!id.equals(asearch.getId())) {
+                asearch.setActive(false);
+                appointmentSearchDao.merge(asearch);
+            }
         }
 
+        appointmentSearch.setActive(true);
         appointmentSearchDao.merge(appointmentSearch);
 
         AppointmentSearchTo1 appointmentSearchTo = new AppointmentSearchTo1();
@@ -1048,14 +1109,15 @@ public class ScheduleService extends AbstractServiceImpl {
         return appointmentSearchTo;
     }
 
+    /** Disables a configuration with {@code _admin.schedule} or {@code _admin} write. */
     @POST
     @Path("/searchConfig/disable/{id}")
     @Produces("application/json")
     @Consumes("application/json")
     public AppointmentSearchTo1 disableSearchConfig(@PathParam("id") Integer id) {
+        requireScheduleAdminWrite(getLoggedInInfo());
 
-
-        AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
+        AppointmentSearch appointmentSearch = findSearchConfigToToggle(id);
         appointmentSearch.setActive(false);
         appointmentSearchDao.merge(appointmentSearch);
 
@@ -1067,5 +1129,12 @@ public class ScheduleService extends AbstractServiceImpl {
         return appointmentSearchTo1;
     }
 
+    private AppointmentSearch findSearchConfigToToggle(Integer id) {
+        AppointmentSearch appointmentSearch = appointmentSearchDao.find(id);
+        if (appointmentSearch == null) {
+            throw new NotFoundException("Search configuration not found");
+        }
+        return appointmentSearch;
+    }
 
 }

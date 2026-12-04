@@ -26,12 +26,17 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import static org.mockito.Mockito.mock;
+
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.FavoriteConverterImpl;
+import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 
 import javax.naming.OperationNotSupportedException;
 
@@ -76,10 +81,256 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.RxStatus;
 class RxWebServiceUnitTest {
 
     private RxWebService service;
+    private LoggedInInfo clinician;
+
+    // Public JSON properties of the release/2026.08 favourite. A strict reader rejects any unexpected member.
+    private record ReleasedFavorite(Integer id, Integer favoriteId, String brandName, String genericName, String atc,
+            String favoriteName, String regionalIdentifier, Integer providerNo, float takeMin, float takeMax,
+            String frequency, Integer duration, String durationUnit, String route, String form, String method,
+            Boolean prn, Integer repeats, Integer quantity, String instructions, Float strength, String strengthUnit,
+            String externalProvider, Boolean longTerm, Boolean noSubstitutions) {}
 
     @BeforeEach
     void setUp() {
+        clinician = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(clinician.getLoggedInProviderNo()).thenReturn("456");
         service = new TestableRxWebService();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "includeMedicationDetails=false", "includeMedicationDetails=true"})
+    void shouldExposeTheExactFavouriteOwnerOnlyOnTheDetailedWire(String query) throws Exception {
+        var original = new io.github.carlos_emr.carlos.commn.model.Favorite();
+        original.setName("Test favourite");
+        original.setProviderNo("000123");
+        service.securityInfoManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        org.mockito.Mockito.when(service.securityInfoManager.hasPrivilege(clinician, "_rx", "r", null)).thenReturn(true);
+        service.rxManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxManager.class);
+        org.mockito.Mockito.when(service.rxManager.getFavorites("456")).thenReturn(java.util.List.of(original));
+        service.favoriteConverter = new FavoriteConverterImpl(mock(FavoriteDao.class));
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, query);
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var favorite = service.favourites().getDrugs().getFirst();
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var json = mapper.readTree(mapper.writeValueAsBytes(favorite));
+            var output = new java.io.StringWriter();
+            jakarta.xml.bind.JAXBContext.newInstance(favorite.getClass()).createMarshaller().marshal(favorite, output);
+            assertThat(json.path("providerNo").intValue()).isEqualTo(123);
+            if (query.endsWith("true")) {
+                assertThat(json.path("providerIdentifier").textValue()).isEqualTo("000123");
+                assertThat(output.toString()).contains("<providerIdentifier>000123</providerIdentifier>");
+            } else {
+                assertThat(mapper.treeToValue(json, ReleasedFavorite.class).providerNo()).isEqualTo(123);
+                assertThat(json.has("providerIdentifier")).isFalse();
+                assertThat(output.toString()).doesNotContain("providerIdentifier");
+            }
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(CdsImportedDispenseUnitResolver.State.class)
+    void shouldReadHistoricalDispenseEvidence_andRefuseUnconfirmedRenewals(CdsImportedDispenseUnitResolver.State state) throws Exception {
+        Drug source=new Drug();
+        source.setId(2); source.setDemographicId(1); source.setCdsCurrentness("CURRENT"); source.setCdsDoseText("1");
+        source.setCdsProjectionIncomplete(false); source.setNoSubs(false); source.setNonAuthoritative(false);
+        source.setQuantity("1"); source.setUnit("puff"); source.setUnitName("puff"); source.setSpecial("Take as directed");
+        source.setProviderNo("123"); source.setOutsideProviderName("Original clinician"); source.setDispenseInterval("7"); source.setRefillQuantity(7); source.setRefillDuration(7);
+        service.rxManager=org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter=new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrug(clinician,2)).thenReturn(source);
+        org.mockito.Mockito.when(service.rxManager.getDrugs(clinician,1,RxManager.ALL)).thenReturn(java.util.List.of(source));
+        org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
+        var resolution=org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
+        org.mockito.Mockito.when(resolution.state(source)).thenReturn(state);
+        var message=new org.apache.cxf.message.MessageImpl();
+        var exchange=new org.apache.cxf.message.ExchangeImpl(); exchange.setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING,"includeMedicationDetails=true");
+        try(var resolver=org.mockito.Mockito.mockStatic(CdsImportedDispenseUnitResolver.class);
+            var chain=org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            resolver.when(()->CdsImportedDispenseUnitResolver.resolve(java.util.List.of(source))).thenReturn(resolution);
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var listing=service.drugs(1,null);
+            assertThat(listing.getCdsSourceFields()).contains("demographicNo=1");
+            var details=listing.getContent().get(0).getMedicationDetails();
+            String expected=state==CdsImportedDispenseUnitResolver.State.CONFIRMED ? "puff" : null;
+            assertThat(details.getDispenseUnit()).isEqualTo(expected);
+            assertThat(details.getCdsDoseText()).isEqualTo("1");
+            assertThat(details.getRequiresReconciliation()).isEqualTo(state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED);
+            if (state==CdsImportedDispenseUnitResolver.State.UNCONFIRMED) {
+                var failure=org.junit.jupiter.api.Assertions.assertThrows(
+                        io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class,()->service.represcribe(2));
+                var response=new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper().toResponse(failure);
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.getHeaderString("X-Carlos-Rx-Review")).isEqualTo("dispensing");
+            } else {
+                var renewal=service.represcribe(2).getDrug();
+                assertThat(renewal.getMedicationDetails().getDispenseUnit()).isEqualTo(expected);
+                assertThat(renewal.getInstructions()).isEqualTo("Take as directed");
+                assertThat(renewal.getProviderNo()).isEqualTo("456");
+                assertThat(renewal.getExternalProvider()).isNull();
+                assertThat(renewal.getDrugId()).isEqualTo(2);
+                assertThat(renewal.getRxDate()).isEqualTo(renewal.getWrittenDate()).isNotNull();
+                assertThat(renewal.getEndDate()).isNull();
+                renewal.setEndDate(new java.util.Date());
+                var replacement = service.drugConverter.getAsDomainObject(clinician, renewal);
+                replacement.prepareForReplacement(source);
+                assertThat(replacement.getProviderNo()).isEqualTo("456");
+                assertThat(source.getProviderNo()).isEqualTo("123");
+                assertThat(source.getOutsideProviderName()).isEqualTo("Original clinician");
+                assertThat(replacement.getDispenseInterval()).isEqualTo("7");
+                assertThat(replacement.getRefillQuantity()).isEqualTo(7);
+                assertThat(replacement.getRefillDuration()).isEqualTo(7);
+                renewal.setDispenseIntervalNumber(null);
+                renewal.setRefillQuantity(null);
+                renewal.setRefillDuration(0);
+                var partial = service.drugConverter.getAsDomainObject(clinician, renewal);
+                partial.prepareForReplacement(source);
+                assertThat(partial.getDispenseInterval()).isEqualTo("7");
+                assertThat(partial.getRefillQuantity()).isEqualTo(7);
+                assertThat(partial.getRefillDuration()).isZero();
+                renewal.setDispenseIntervalNumber("14");
+                renewal.setRefillQuantity(14);
+                renewal.setRefillDuration(null);
+                var changed = service.drugConverter.getAsDomainObject(clinician, renewal);
+                changed.prepareForReplacement(source);
+                assertThat(changed.getDispenseInterval()).isEqualTo("14");
+                assertThat(changed.getRefillQuantity()).isEqualTo(14);
+                assertThat(changed.getRefillDuration()).isEqualTo(7);
+            }
+            assertThat(source.getUnitName()).isEqualTo("puff");
+            for (String preference : java.util.List.of("", "includeMedicationDetails=false")) {
+                message.put(org.apache.cxf.message.Message.QUERY_STRING, preference);
+                assertThatThrownBy(() -> service.represcribe(2)).isInstanceOf(
+                        io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "missing", value = {
+            "CURRENT,false,false,false,false", "HISTORICAL,false,false,false,true",
+            "CURRENT,true,false,false,true", "CURRENT,missing,false,false,true",
+            "CURRENT,false,missing,false,true", "CURRENT,false,true,false,false",
+            "CURRENT,false,false,true,true", "CURRENT,false,false,missing,true"
+    })
+    void shouldShowEveryReasonForReview_whenReadingAnImportedMedicationList(String currentness,
+            Boolean incomplete, Boolean noSubstitutions, Boolean nonAuthoritative, boolean review) throws Exception {
+        var drug = new Drug();
+        drug.setId(2);
+        drug.setDemographicId(1);
+        drug.setCdsCurrentness(currentness);
+        drug.setCdsDoseText("1");
+        drug.setCdsProjectionIncomplete(incomplete);
+        drug.setNoSubs(noSubstitutions);
+        drug.setNonAuthoritative(nonAuthoritative);
+        drug.setUnit("tablet");
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(java.util.List.of(drug));
+        org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var listing = service.drugs(1);
+            assertThat(listing.getCdsSourceFields()).contains("demographicNo=1");
+            var details = listing.getContent().getFirst().getMedicationDetails();
+            assertThat(details.getCdsCurrentness()).isEqualTo(currentness);
+            assertThat(details.getDispenseUnit()).isNull();
+            assertThat(details.getRequiresReconciliation()).isEqualTo(review);
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"as directed", "1.00000001"})
+    void shouldReturnTheLiteralImportedDoseForReview_whenItCannotBeRepresentedAsLegacyBounds(String recorded) throws Exception {
+        var dose = new Drug();
+        dose.setId(2);
+        dose.setDemographicId(1);
+        dose.setCdsCurrentness("CURRENT");
+        dose.setCdsProjectionIncomplete(false);
+        dose.setNonAuthoritative(false);
+        dose.setNoSubs(false);
+        dose.setCdsDoseText(recorded);
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(java.util.List.of(dose));
+        var message = new org.apache.cxf.message.MessageImpl();
+        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
+        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var row = service.drugs(1).getContent().getFirst();
+            assertThat(row.getTakeMin()).isZero();
+            assertThat(row.getTakeMax()).isZero();
+            assertThat(row.getMedicationDetails().getCdsDoseText()).isEqualTo(recorded);
+            assertThat(row.getMedicationDetails().getRequiresReconciliation()).isTrue();
+        }
+    }
+
+    @Test
+    void shouldKeepTheWrittenPackageSize_whenTheRestRenewalReturnsNoPatientDirections() {
+        Drug source = new Drug();
+        source.setId(2);
+        source.setDemographicId(1);
+        source.setProviderNo("123");
+        source.setGenericName("Synthetic product");
+        source.setQuantity("1");
+        source.setUnitName("box");
+        source.setRepeat(0);
+        source.setSpecial("Mitte:1 box (30 tablets) Repeats:0");
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        service.drugConverter = new DrugConverterImpl();
+        org.mockito.Mockito.when(service.rxManager.getDrug(clinician, 2)).thenReturn(source);
+
+        var read = service.represcribe(2).getDrug();
+        assertThat(read.getInstructions()).isEmpty();
+        var replacement = service.drugConverter.getAsDomainObject(clinician, read);
+        assertThat(replacement.getSpecial()).isNull();
+        replacement.prepareForReplacement(source);
+        assertThat(replacement.getSpecial()).isEqualTo("Mitte:1 box (30 tablets) Repeats:0");
+        assertThat(replacement.getQuantity()).isEqualTo("1");
+        assertThat(replacement.getUnitName()).isEqualTo("box");
+        assertThat(source.isArchived()).isFalse();
+    }
+
+    @Test
+    void shouldDropGeneratedDispenseFooter_whenPreparingRestRenewal() {
+        Drug source = new Drug();
+        source.setId(2);
+        source.setDemographicId(1);
+        source.setQuantity("1/2");
+        source.setUnitName("bottle");
+        source.setRepeat(2);
+        String directions = "Take as directed. Qty:1/2 tablet with food";
+        source.setSpecial(directions + "\nQty/Mitte:1/2 bottle\nRepeats:2");
+        service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+        org.mockito.Mockito.when(service.rxManager.getDrug(clinician, 2)).thenReturn(source);
+
+        source.setArchived(true);
+        assertThatThrownBy(() -> service.represcribe(2)).isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
+        assertThat(source.isArchived()).isTrue();
+        source.setArchived(false);
+        DrugResponse response = service.represcribe(2);
+
+        assertThat(response.getDrug().getInstructions()).isEqualTo(directions);
+        assertThat(source.getSpecial()).endsWith("Qty/Mitte:1/2 bottle\nRepeats:2");
+
+        source.setQuantity("3");
+        assertThatThrownBy(() -> service.represcribe(2))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(source.getQuantity()).isEqualTo("3");
+        source.setQuantity("1/2");
+        source.setSpecial(directions + "\nQty/Mitte:1/2 bottle\nRepeats:2");
+        source.setRepeat(null);
+        assertThatThrownBy(() -> service.represcribe(2))
+                .isInstanceOf(io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(source.getSpecial()).endsWith("Qty/Mitte:1/2 bottle\nRepeats:2");
     }
 
     @Test
@@ -126,7 +377,7 @@ class RxWebServiceUnitTest {
 
     @Test
     void shouldPreserveLegacyVersionOmission_whenNoCxfOptInIsPresent() throws Exception {
-        var drugs = service.rxManager.getDrugs(null, 1, RxStatus.ALL);
+        var drugs = service.rxManager.getDrugs(clinician, 1, RxStatus.ALL);
         drugs.get(0).setRowVersion(31L);
         drugs.get(1).setRowVersion(32L);
         var legacy = service.getAllDrugs(1).getContent();
@@ -384,6 +635,20 @@ class RxWebServiceUnitTest {
     class DiscontinueDrug {
 
         @Test
+        void shouldPreserveStorageErrorsAndReportWriteConflicts_whenDiscontinuationFails() {
+            service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+            var storageFailure = new jakarta.persistence.PersistenceException("storage unavailable");
+            var concurrentWrite = new jakarta.persistence.PersistenceException(
+                    new java.sql.SQLException("transaction rolled back", "40001", 1213));
+            org.mockito.Mockito.when(service.rxManager.discontinue(clinician, 2, 1, "other"))
+                    .thenThrow(storageFailure, concurrentWrite);
+
+            assertThatThrownBy(() -> service.discontinueDrug(2, "other", 1)).isSameAs(storageFailure);
+            assertThatThrownBy(() -> service.discontinueDrug(2, "other", 1))
+                    .isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
+        }
+
+        @Test
         @DisplayName("should succeed with valid drug and demographic IDs")
         void shouldSucceed_withValidIds() {
             RestResponse<String> r = service.discontinueDrug(1, "deleted", 1);
@@ -412,11 +677,13 @@ class RxWebServiceUnitTest {
     @DisplayName("Prescribe")
     class Prescribe {
 
-        @Test
-        void shouldPreserveFailureResponse_afterTransactionalWriteFailure() {
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+        void shouldPreserveFailureResponse_afterTransactionalWriteFailure(boolean nestedRollback) {
             service.rxManager = new MockRxManager(RxWebServiceUnitTest.this) {
                 @Override
                 public PrescriptionDrugs prescribe(LoggedInInfo info, List<Drug> drugs, Integer demoNo) {
+                    if (nestedRollback) throw new org.springframework.transaction.UnexpectedRollbackException("rolled back");
                     throw new io.github.carlos_emr.carlos.managers.PrescriptionWriteException();
                 }
             };
@@ -524,6 +791,35 @@ class RxWebServiceUnitTest {
             DrugSearchResponse resp = service.history(1, 1);
             assertThat(resp).isNotNull();
             assertThat(resp.getContent()).hasSize(1);
+        }
+
+        @Test
+        void shouldReturnTheProtectedSourceLink_forDetailedHistoryEvenWhenEmpty() {
+            org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
+            var message = new org.apache.cxf.message.MessageImpl();
+            var exchange = new org.apache.cxf.message.ExchangeImpl();
+            exchange.setInMessage(message);
+            message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+            try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+                chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+                var history = service.history(6, 1);
+                assertThat(history.getContent()).isEmpty();
+                assertThat(history.getCdsSourceFields()).isEqualTo(
+                        "/demographic/cdsSourceFields?demographicNo=1&category=MedicationsAndTreatments");
+            }
+        }
+
+        @Test
+        void shouldRefuseLegacyHistory_beforeLookingUpDrugsWithRetainedSourceFields() {
+            service.rxManager = org.mockito.Mockito.mock(RxManager.class);
+            org.mockito.Mockito.doThrow(new jakarta.ws.rs.WebApplicationException(409)).when(service.legacyProjection)
+                    .requireRestSupported(1, java.util.Set.of("MedicationsAndTreatments"));
+            assertThatThrownBy(() -> service.history(6, 1)).isInstanceOfSatisfying(
+                    jakarta.ws.rs.WebApplicationException.class, ex -> assertThat(ex.getResponse().getStatus()).isEqualTo(409));
+            org.mockito.Mockito.verifyNoInteractions(service.rxManager);
+            org.mockito.Mockito.verify(service.legacyProjection).requireRestSupported(1, java.util.Set.of("MedicationsAndTreatments"));
+            assertThatThrownBy(() -> service.history(6, 6)).isInstanceOf(AccessDeniedException.class);
+            org.mockito.Mockito.verifyNoMoreInteractions(service.legacyProjection);
         }
 
         @Test
@@ -706,7 +1002,7 @@ class RxWebServiceUnitTest {
 
         @Override
         protected LoggedInInfo getLoggedInInfo() {
-            return null;
+            return clinician;
         }
     }
 }

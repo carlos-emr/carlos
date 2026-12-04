@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 100.0,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "dbbb8845dad84ed77b4c6eade866280249f733f5"
+  },
+  "evidenceSha256": "11145948e419bf74936bea994eee89abd84b36faa948745bd4bd199518d47827"
+}

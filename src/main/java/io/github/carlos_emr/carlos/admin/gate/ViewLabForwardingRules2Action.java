@@ -26,8 +26,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * View gate for {@code admin/labforwardingrules.jsp}. The page edits lab
  * forwarding configuration, so the read view uses the same {@code _lab w}
- * privilege as the submit action while keeping mutation handling on
- * {@code admin/ForwardingRules}.
+ * privilege as the submit action. The administrative view also reads other
+ * providers' rules, so it requires administrative write access.
  *
  * @since 2026-05-19
  */
@@ -50,6 +50,11 @@ public final class ViewLabForwardingRules2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
+        }
+
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin or _admin.misc)");
         }
 
         return SUCCESS;
