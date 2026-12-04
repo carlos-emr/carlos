@@ -1,0 +1,135 @@
+[
+ {
+  "name": "consult-cardiology",
+  "kind": "consult letter",
+  "pages": 2,
+  "fax_header": true,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "cfc7afcf6d4b4ee3f93e0aa7e6fbb0d9ac9388bebecfcab0442681c70d86383b"
+ },
+ {
+  "name": "referral-orthopaedics",
+  "kind": "referral",
+  "pages": 2,
+  "fax_header": true,
+  "heading_styles": [
+   "title_colon"
+  ],
+  "pdf_sha256": "86b76732f8411a3f05e56a1d5a23975dd26a7a1e676b50a74d609b42f5c24384"
+ },
+ {
+  "name": "discharge-pneumonia",
+  "kind": "discharge summary",
+  "pages": 1,
+  "fax_header": false,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "97891fe0d064accb3d62a89a5326f94cfa4244c08f5b3b8fe4ab399f51a60129"
+ },
+ {
+  "name": "ed-note-laceration",
+  "kind": "emergency department note",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "title_colon"
+  ],
+  "pdf_sha256": "004d9de83080f5b5a24bec1afbf26407b0c33014bb8c383117ebe29edda951a4"
+ },
+ {
+  "name": "imaging-chest-xray",
+  "kind": "imaging report",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "73a2706706e887d5a3294580ac003b7d0d7a794ba0cb8947c70899fedc6d6342"
+ },
+ {
+  "name": "lab-cover-letter",
+  "kind": "lab cover letter",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "bold_underlined"
+  ],
+  "pdf_sha256": "3e6df1c597180bf47739e74060aea8bcf5e34f5afc985586af56da4c36d777c3"
+ },
+ {
+  "name": "soap-diabetes-followup",
+  "kind": "SOAP note",
+  "pages": 1,
+  "fax_header": false,
+  "heading_styles": [
+   "title_colon"
+  ],
+  "pdf_sha256": "8305545c0292eee23e5a240737edb6d4a86e04ee8b2f9e24302519c80df48162"
+ },
+ {
+  "name": "mental-health-intake",
+  "kind": "mental health intake",
+  "pages": 1,
+  "fax_header": false,
+  "heading_styles": [
+   "bold_underlined"
+  ],
+  "pdf_sha256": "68dced784641e7374ef17ad088b3919c46d40f5e3e33edf8fe42b0a43178f0a0"
+ },
+ {
+  "name": "prenatal-visit",
+  "kind": "prenatal visit",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "7672695c38a308a05b57d6222682fd0717115d02a777f7324deb20954d609d99"
+ },
+ {
+  "name": "endocrine-followup",
+  "kind": "specialist follow-up",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "title_colon"
+  ],
+  "pdf_sha256": "3a0bf55756b2148d0ad08842671066faeb731aa50f13f972d17279a79a6d0aa4"
+ },
+ {
+  "name": "derm-consult-runin",
+  "kind": "dermatology consult",
+  "pages": 1,
+  "fax_header": false,
+  "heading_styles": [
+   "run-in"
+  ],
+  "pdf_sha256": "97298e0e3778c1e6f07fadf00e4048578ba19eb4b23c491c13b9a276bcd3bdf2"
+ },
+ {
+  "name": "physio-discharge-runin",
+  "kind": "physiotherapy discharge",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "run-in"
+  ],
+  "pdf_sha256": "ed3a309c894dd01e51a6bae32b1b531a6aa38c1577088df585dfb01eaa134040"
+ },
+ {
+  "name": "specialist-neurology-mixed",
+  "kind": "consult note",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "bold_underlined",
+   "run-in",
+   "title_colon",
+   "upper"
+  ],
+  "pdf_sha256": "3d08b07a413969ab511f1288e29db66fff2239c825a8a3dc0f163a96eea6043c"
+ }
+]
