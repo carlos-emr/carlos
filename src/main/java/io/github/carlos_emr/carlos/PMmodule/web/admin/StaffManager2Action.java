@@ -27,11 +27,13 @@
 
 package io.github.carlos_emr.carlos.PMmodule.web.admin;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -79,6 +81,10 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * @since 2005-10-01
  */
 public class StaffManager2Action extends ActionSupport {
+    private static final Set<String> POST_ONLY_METHODS = Set.of(
+            "add_to_facility", "remove_from_facility", "assign_team",
+            "remove_team", "assign_role", "remove_entry");
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -119,13 +125,20 @@ public class StaffManager2Action extends ActionSupport {
      *
      * @return String result name for Struts 2 result mapping
      */
-    public String execute() {
+    @Override
+    public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pmm_management", "w", null)) {
             throw new SecurityException("missing required sec object (_pmm_management)");
         }
 
         String method = request.getParameter("method");
+        if (method != null && POST_ONLY_METHODS.contains(method) && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
         if ("add_to_facility".equals(method)) {
             return add_to_facility();
         } else if ("remove_from_facility".equals(method)) {

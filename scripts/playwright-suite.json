@@ -11990,6 +11990,25 @@
       "notes": "Session A's stale Update Record is refused with HTTP 409 and the conflict notice, and session B's Force password reset stays; reopening the record then saves A's change (SecurityEditVersion, SecurityRecordUpdateService; finding 355). Delete-while-editing is not driven because Delete Record itself fails (known, L20)."
     },
     {
+      "name": "xss-encoding",
+      "script": "scripts/xss-encoding-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD"
+      ],
+      "fixtures": "One synthetic patient and one eForm group with punctuation. The workflow removes both by ownership and verifies cleanup.",
+      "notes": "Checks literal rendering of stored labels, form attributes, and clinical fragments, plus punctuation and newline round trips in the close-window script (#6518)."
+    },
+    {
       "name": "xss-poison-master-record",
       "script": "scripts/xss-poison-master-record-playwright-checks.js",
       "tiers": [
