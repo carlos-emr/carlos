@@ -63,7 +63,7 @@
          4. Serve only the two packaged Ontario MOH stylesheets through the default
             servlet; their extension is otherwise interpreted as an action name.
          5. Leave /loginResource/* (the login page's clinic and support logos) to its servlet,
-            LoginResourceAction. Struts otherwise tries the request as an action first (F-22). -->
+            LoginResourceAction. Struts otherwise tries the request as an action first. -->
     <constant name="struts.action.excludePattern" value="^(?!(/[^/]+)?/(eform/efmformrtl_templates|library/eforms/signatureControl)\.jsp$).*\.(css|js|json|png|jpg|jpeg|bmp|gif|svg|ico|map|woff|woff2|ttf|eot|html|htm|jsp|jspf)$|^(/[^/]+)?/WEB-INF/.*|^/ws/.*|^/servlet/.*|^(/[^/]+)?/(patientlistbyappt|form/createpdf|form/createcustomedpdf|eform/createpdf|imageRenderingServlet|contentRenderingServlet(?:/.*)?|EFormSignatureViewForPdfGenerationServlet|EFormImageViewForPdfGenerationServlet|EFormApCacheForPdfGenerationServlet|EFormViewForPdfGenerationServlet|eformViewForPdfGenerationServlet)$|^(/[^/]+)?/billing/CA/ON/(ES|OU)\.xsl$|^/csrfguard$|^(/[^/]+)?/loginResource/.*" />
     <constant name="struts.custom.i18n.resources" value="oscarResources,MessageResources_mcedt"/>
     <constant name="struts.multipart.maxSize" value="52428800" />

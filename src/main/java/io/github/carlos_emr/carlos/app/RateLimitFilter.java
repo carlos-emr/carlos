@@ -64,15 +64,18 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>OWASP ASVS 4.0 §11.1.4 — Rate limiting on authentication endpoints</li>
  * </ul>
  *
- * <p><strong>Configuration</strong> (via {@code carlos.properties}):</p>
+ * <p><strong>Configuration</strong> (via {@code carlos.properties}). The shipped file enforces
+ * rate limiting with the values below; the value in parentheses is what this filter falls back to
+ * only when a key is missing altogether:</p>
  * <ul>
- *   <li>{@code WAF_RATE_LIMIT_ENABLED} — master toggle (default: false)</li>
+ *   <li>{@code WAF_RATE_LIMIT_ENABLED} — master toggle (shipped: true; missing key: false)</li>
  *   <li>{@code WAF_RATE_LIMIT_MODE} — {@code enforce} (block with 429) or {@code detect}
- *       (log only, default: detect)</li>
- *   <li>{@code WAF_RATE_LIMIT_DEFAULT_REQUESTS} — global requests per window (default: 100)</li>
+ *       (log only) (shipped: enforce; missing key: detect)</li>
+ *   <li>{@code WAF_RATE_LIMIT_DEFAULT_REQUESTS} — global requests per window (shipped: 3000;
+ *       missing key: 100)</li>
  *   <li>{@code WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS} — global window duration (default: 60)</li>
  *   <li>{@code WAF_RATE_LIMIT_PATHS} — comma-separated path-specific tiers, format:
- *       {@code /login=10/60,/ws/=200/60} (prefix matching)</li>
+ *       {@code /login=30/60,/ws/=1200/60} (a path ending in "/" matches as a prefix)</li>
  *   <li>{@code WAF_RATE_LIMIT_EXEMPT_IPS} — comma-separated IPs exempt from limiting
  *       (default: loopback addresses)</li>
  *   <li>{@code WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS} — stale counter eviction interval

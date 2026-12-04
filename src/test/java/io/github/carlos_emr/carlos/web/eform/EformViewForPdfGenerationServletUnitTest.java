@@ -140,7 +140,7 @@ class EformViewForPdfGenerationServletUnitTest {
         "X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Proto"})
     @DisplayName("should reject a loopback renderer request that arrived through a proxy")
     void shouldRejectRendererRequest_whenRequestWasForwarded(String header) throws Exception {
-        // F-16: behind a same-host proxy every remote request has a loopback TCP peer, so the
+        // Behind a same-host proxy every remote request has a loopback TCP peer, so the
         // address check alone cannot tell the renderer from a remote browser. The renderer talks
         // to Tomcat directly and never sends forwarding headers.
         RequestDispatcher dispatcher = mock(RequestDispatcher.class);

@@ -62,7 +62,7 @@
 		   <filter-name>monitoring</filter-name>
 		   <filter-class>net.bull.javamelody.MonitoringFilter</filter-class>
 		   <async-supported>true</async-supported>
-		   <!-- F-11: the monitoring page is read-only (no GC, heap dump, session kill or cache
+		   <!-- The monitoring page is read-only (no GC, heap dump, session kill or cache
 		        purge) and answers loopback callers only. Behind a same-host proxy every caller is
 		        loopback, so the proxy must refuse /monitoring itself; the Debian nginx site does.
 		        An operator can override either value with -Djavamelody.system-actions-enabled or
@@ -156,7 +156,7 @@
 
     <!-- CanonicalRequestPath refuses (400) a request whose raw path names something other than what
          the container will run: a path parameter (;x), an encoded dot, slash, backslash, percent or
-         semicolon, a dot segment, or a control character (F-01). It runs after ResponseDefaultsFilter, so
+         semicolon, a dot segment, or a control character. It runs after ResponseDefaultsFilter, so
          the refusal carries the security headers, and before every filter that decides by path (RootEntryRedirect, CSRFGuard, HttpMethodGuard, LoginFilter) and before
          Struts, so none of them can be shown one name while another runs. REQUEST only: forwards
          and includes carry server-built paths. -->
@@ -466,7 +466,7 @@
     </filter>
     <!-- filter-mapping for CSRFGuard is declared earlier in the file, before struts2,
          so CSRF validation runs for all Struts action requests. -->
-    <!-- F-07: JavaScriptServlet creates a session and a master token for any caller. The gate
+    <!-- JavaScriptServlet creates a session and a master token for any caller. The gate
          answers callers whose session holds no login state with an inert script and never
          creates a session. -->
     <filter>
@@ -714,7 +714,7 @@
 
   <session-config>
     <session-timeout>120</session-timeout>
-    <!-- F-12: HttpOnly and SameSite=Lax are declared here so they hold whatever the container's
+    <!-- HttpOnly and SameSite=Lax are declared here so they hold whatever the container's
          defaults are. Secure is deliberately not forced: Tomcat sets it whenever the request is
          HTTPS (the 8443 connector, or a proxy's X-Forwarded-Proto through RemoteIpValve as the
          Debian package configures), and forcing it would stop a plain-HTTP standalone install

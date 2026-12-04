@@ -31,7 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * SOAP and web logins share one lockout (F-04), driven through the real {@link LoginCheckLogin}
+ * SOAP and web logins share one lockout, driven through the real {@link LoginCheckLogin}
  * and the application-wide {@link LoginList}: failed SOAP passwords lock the web login and failed
  * web logins lock SOAP password use, at the failing address. Mutates the shared lock list and
  * application properties, hence {@code @Isolated}.

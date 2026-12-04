@@ -63,16 +63,21 @@ The valve's allow list is **hardcoded** in the descriptor, so it does not depend
 
 DrugRef also checks the caller inside its servlet: loopback is always allowed, and any other caller must be inside `drugref.allowedRemoteAddresses`; `updateDB` and `getUpdateStatus` additionally need `drugref.adminAllowedRemoteAddresses`. The Compose service sets both, in `CATALINA_OPTS`, to the same ranges as the valve. Change the descriptor and those two properties together. DrugRef builds that predate the servlet check ignore the properties.
 
-To change the allow list, edit `.devcontainer/drugref/drugref2.xml` directly (the file is bind-mounted, so changes take effect on the next container restart — no image rebuild needed):
+To change the allow list:
 
-```xml
-<Valve className="org.apache.catalina.valves.RemoteCIDRValve"
-       allow="127.0.0.0/8,10.0.0.0/8,..." />
-```
+1. Edit the `allow` attribute in `.devcontainer/drugref/drugref2.xml` (the file is bind-mounted, so a container restart picks it up; no image rebuild needed):
 
-`RemoteCIDRValve` takes CIDR notation (not regex), comma-separated. Both IPv4 and IPv6 entries are supported in the same list.
+   ```xml
+   <Valve className="org.apache.catalina.valves.RemoteCIDRValve"
+          allow="127.0.0.0/8,10.0.0.0/8,..." />
+   ```
 
-`DRUGREF_CATALINA_OPTS` is still exposed on the container for unrelated Tomcat tuning (heap sizing, GC flags, etc.); it is appended after the settings above and does not change the valve's list.
+   `RemoteCIDRValve` takes CIDR notation (not regex), comma-separated. Both IPv4 and IPv6 entries are supported in the same list.
+
+2. Edit `-Ddrugref.allowedRemoteAddresses=` and `-Ddrugref.adminAllowedRemoteAddresses=` in the `CATALINA_OPTS` of the `drugref` service in `.devcontainer/docker-compose.yml` to match.
+3. Recreate the container (`docker compose up -d drugref` from `.devcontainer/`). A restart alone keeps the old environment, so the servlet would still use the old lists.
+
+`DRUGREF_CATALINA_OPTS` is still exposed on the container for unrelated Tomcat tuning (heap sizing, GC flags, etc.). It is appended after the settings above, so it never changes the valve's list, but a `-Ddrugref.allowedRemoteAddresses=` or `-Ddrugref.adminAllowedRemoteAddresses=` placed in it overrides the servlet's list (the JVM keeps the last `-D` of a name). Leave those two out of it, or keep them in step with the valve.
 
 ### Verifying
 

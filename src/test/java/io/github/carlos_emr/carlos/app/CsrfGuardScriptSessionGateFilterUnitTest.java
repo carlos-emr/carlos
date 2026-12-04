@@ -44,7 +44,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * Pins {@link CsrfGuardScriptSessionGateFilter} (F-07): CSRFGuard's script servlet mints a session
+ * Pins {@link CsrfGuardScriptSessionGateFilter}: CSRFGuard's script servlet mints a session
  * and a master token for whoever asks, so an anonymous caller could create sessions at will. The
  * gate passes the request on only for a session that is logged in or part-way through login, and
  * answers everyone else with an inert script, without creating a session.

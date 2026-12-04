@@ -56,7 +56,7 @@ import org.xml.sax.SAXException;
 class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
 
     /**
-     * {@code /loginResource/*} is a plain servlet serving the clinic's login-page images (F-22).
+     * {@code /loginResource/*} is a plain servlet serving the clinic's login-page images.
      * Struts must leave every name under it alone: a {@code .webp} or extensionless logo matches
      * no static extension, so without the prefix Struts claims it and answers 404 first.
      */

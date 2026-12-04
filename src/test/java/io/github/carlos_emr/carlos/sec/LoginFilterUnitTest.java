@@ -517,7 +517,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
 
         /**
-         * F-13: these exemptions outlived their routes. The lab uploads and the tablet-signature
+         * These exemptions outlived their routes. The lab uploads and the tablet-signature
          * actions check the session themselves, so an exemption only let an anonymous caller
          * spool a multipart upload and mint a session before the action refused it; the other
          * two paths no longer resolve to anything.

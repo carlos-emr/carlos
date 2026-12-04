@@ -120,7 +120,7 @@ public final class EFormRendererRequestAuthorization {
 
     /**
      * Exchanges the one-time bootstrap token for a render session, or {@code null} when the request
-     * came through a proxy (F-16). The check runs before the exchange so a forwarded request
+     * came through a proxy. The check runs before the exchange so a forwarded request
      * cannot consume the token the real renderer is about to present.
      */
     static EFormRenderTokenService.RenderSession exchangeBootstrap(

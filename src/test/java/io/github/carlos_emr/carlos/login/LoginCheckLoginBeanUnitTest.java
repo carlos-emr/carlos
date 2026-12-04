@@ -195,7 +195,7 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
     /**
      * Every refusal the bean makes before reaching the account's own password check must still
      * cost one decoy BCrypt verification, otherwise a wrong PIN or an expired account answers in
-     * a few milliseconds and tells a caller that the username exists (F-08).
+     * a few milliseconds and tells a caller that the username exists.
      */
     @Nested
     @DisplayName("refusals before the password check")

@@ -82,7 +82,7 @@ public final class EformViewForPdfGenerationServlet extends HttpServlet {
             }
             // Behind a same-host proxy every request has a loopback peer, so the address check above
             // cannot tell the renderer from a remote browser. The renderer connects to Tomcat directly
-            // and never sends forwarding headers (F-16).
+            // and never sends forwarding headers.
             if (EFormRendererRequestAuthorization.wasForwarded(request)) {
                 logger.warn("Refused a proxied request to EformViewForPdfGenerationServlet");
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);

@@ -48,8 +48,8 @@ import org.w3c.dom.NodeList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the security settings the production {@code web.xml} owns: JavaMelody's exposure (F-11),
- * the session cookie (F-12), the CSRFGuard script gate (F-07), and descriptor hygiene (F-22).
+ * Pins the security settings the production {@code web.xml} owns: JavaMelody's exposure,
+ * the session cookie, the CSRFGuard script gate, and descriptor hygiene.
  *
  * @since 2026-12-04
  */

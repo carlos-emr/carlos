@@ -61,7 +61,7 @@ public class RootEntryRedirectFilter extends HttpFilter {
             HttpServletResponse response,
             FilterChain chain) throws IOException, ServletException {
         // Decide on the path the container will run, not the raw URI: /%69ndex and
-        // /forcepasswordreset;x run the same routes as /index and /forcepasswordreset (F-01).
+        // /forcepasswordreset;x run the same routes as /index and /forcepasswordreset.
         String path = ContainerRequestPath.of(request);
         String requestUri = request.getRequestURI();
 

@@ -4,7 +4,7 @@ This document maps each WAF component in CARLOS EMR to the security standards an
 
 ## WAF Architecture Overview
 
-The WAF layer consists of servlet filters that run before all application logic. All components are **disabled by default** and enabled individually via `carlos.properties`.
+The WAF layer consists of servlet filters that run before all application logic. Rate limiting is **enforced by default**; the other components are **disabled by default** and enabled individually via `carlos.properties`.
 
 ```
 Filter Chain Order (first to last):
@@ -43,8 +43,8 @@ than 50 MB before upload handlers execute.
 | **A01** | Broken Access Control | `SecurityInfoManager.hasPrivilege()` required on every action; `PathValidationUtils` for file path operations. |
 | **A02** | Cryptographic Failures | Bouncy Castle / Spring Security Crypto for password hashing; PHI encryption. |
 | **A03** | Injection | Parameterized queries throughout; `WafFilter` SQLi rule group 942xxx. *(WafFilter not yet implemented)* |
-| **A05** | Security Misconfiguration | All WAF components disabled by default; opt-in activation via `carlos.properties`. |
-| **A07** | Identification and Authentication Failures | `RateLimitFilter` brute-force protection on `/login` (10 req/60s) and `/mfa/` (10 req/60s); MFA enabled by default. |
+| **A05** | Security Misconfiguration | Rate limiting enforced by default; the other WAF components are opt-in via `carlos.properties`. |
+| **A07** | Identification and Authentication Failures | `RateLimitFilter` brute-force protection, enforced by default, on `/login` (30 req/60s), `/mfa/` (30 req/60s), the forced password reset (10 req/60s) and the SOAP and OAuth login routes; MFA enabled by default. |
 
 ---
 
@@ -62,7 +62,7 @@ than 50 MB before upload handlers execute.
 
 | Section | Requirement | CARLOS Implementation |
 |---------|-------------|-----------------------|
-| **§11.1.4** | Rate limiting on authentication endpoints | `RateLimitFilter` path tier `/login=10/60` and `/mfa/=10/60`. |
+| **§11.1.4** | Rate limiting on authentication endpoints | `RateLimitFilter` path tiers `/login=30/60`, `/mfa/=30/60`, `/forcepasswordreset=10/60` and `/forcepasswordresetSubmit=10/60`, enforced by default. |
 
 ---
 
@@ -70,7 +70,7 @@ than 50 MB before upload handlers execute.
 
 All configuration via `carlos.properties`. See also `src/main/webapp/WEB-INF/waf-rules.properties`.
 
-Rate limiting is enforced by default (F-18), so a deployment with no WAF in front of Tomcat still
+Rate limiting is enforced by default, so a deployment with no WAF in front of Tomcat still
 throttles credential guessing on the pre-authentication routes. Counters are kept per client
 address. Behind a reverse proxy on another host, set `WAF_TRUSTED_PROXY_IPS` or
 `WAF_TRUSTED_PROXY_CIDRS` so `XforwardHeaderFilter` restores the client address; otherwise every

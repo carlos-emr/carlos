@@ -25,8 +25,10 @@
   placeholder default separator is `:-`, as in `${name:-a,b}`, and the WAR
   wrote `${name:a,b}`, which Tomcat leaves unexpanded. DrugRef fixes that in its
   own context.xml.) If you need to change the list, replace the attribute value
-  directly, and keep drugref.allowedRemoteAddresses in docker-compose.yml in step:
-  DrugRef checks the caller again inside its servlet.
+  directly, and keep drugref.allowedRemoteAddresses and
+  drugref.adminAllowedRemoteAddresses in docker-compose.yml in step: DrugRef
+  checks the caller again inside its servlet, and the admin list gates updateDB
+  and getUpdateStatus.
 -->
 <Context>
     <Valve className="org.apache.catalina.valves.RemoteCIDRValve"

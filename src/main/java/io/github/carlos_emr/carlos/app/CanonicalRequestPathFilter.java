@@ -37,7 +37,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Refuses, with {@code 400}, a request whose raw path means something different once the container
- * decodes and normalises it (F-01).
+ * decodes and normalises it.
  *
  * <p>Tomcat maps a request on its decoded, normalised path: path parameters ({@code ;x}) are
  * dropped, {@code %xx} escapes decoded and dot segments resolved. Struts 7.5 routes on that path

@@ -63,7 +63,7 @@ public class LoginResourceAction extends HttpServlet {
     private static final Logger log = MiscUtils.getLogger();
 
     /**
-     * The image types the login page may show (F-10). These pages are served to anyone, so an SVG,
+     * The image types the login page may show. These pages are served to anyone, so an SVG,
      * which can carry script, or a format a browser might sniff into something else, is refused.
      */
     static final Set<String> RASTER_IMAGE_TYPES = Set.of(
@@ -138,7 +138,7 @@ public class LoginResourceAction extends HttpServlet {
                 return;
             }
 
-            // No response.reset(): it would drop the security headers the filters set (F-10).
+            // No response.reset(): it would drop the security headers the filters set.
             response.setHeader("X-Content-Type-Options", "nosniff");
             response.setContentType(contentType);
             response.setContentLengthLong(image.length());

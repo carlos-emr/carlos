@@ -53,7 +53,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Runs the real {@link RateLimitFilter} against the shipped {@code carlos.properties} (F-18, F-20).
+ * Runs the real {@link RateLimitFilter} against the shipped {@code carlos.properties}.
  * A deployment with no override must throttle credential guessing on the pre-authentication routes,
  * yet must not throttle a clinic whose staff share one NAT address, and must not treat a private
  * address range as trusted for the login PIN and lockout checks.

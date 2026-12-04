@@ -136,7 +136,7 @@ class EFormRendererRequestAuthorizationUnitTest {
         "X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Proto"})
     @DisplayName("should refuse to exchange a bootstrap token for a request that arrived through a proxy")
     void shouldRefuseBootstrapExchange_whenRequestWasForwarded(String header) {
-        // F-16: the bootstrap exchange is the first renderer step, so it gets the same proxy
+        // The bootstrap exchange is the first renderer step, so it gets the same proxy
         // refusal as grantFromCookie. The refusal must not spend the token: the control below
         // still exchanges it.
         EFormRenderTokenService service = EFormRenderTokenService.getInstance();

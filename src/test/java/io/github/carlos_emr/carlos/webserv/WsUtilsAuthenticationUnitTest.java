@@ -27,8 +27,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * SOAP password and token authentication must apply the same account policy as the web login
- * (F-04): it refuses inactive, expired, reset-pending and second-factor accounts, shares the web
+ * SOAP password and token authentication must apply the same account policy as the web login:
+ * it refuses inactive, expired, reset-pending and second-factor accounts, shares the web
  * login's lockout, and spends one BCrypt on every refusal so the answer time does not reveal which
  * accounts exist or what state they are in.
  */

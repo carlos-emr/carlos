@@ -152,7 +152,7 @@ public class LoginFilter implements Filter {
      * <p>SECURITY NOTE: Any URL added to this list will be publicly accessible
      * without authentication. Ensure no PHI-exposing endpoints are included.
      * The lab upload routes, {@code /signature_pad/}, {@code /LabViewForPdfGenerationServlet} and
-     * {@code /oscarFacesheet/token_error.jsp} were removed (F-13): each needs a session, and an
+     * {@code /oscarFacesheet/token_error.jsp} were removed: each needs a session, and an
      * exemption only let an anonymous caller start an upload or mint a session. Never restore a
      * sessionless lab upload without verifying its signature before anything is written.
      * Exempting a POST endpoint from this filter does not exempt it from CSRFGuard; for example,

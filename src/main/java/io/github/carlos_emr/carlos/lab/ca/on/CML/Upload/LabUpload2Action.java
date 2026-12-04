@@ -312,7 +312,7 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
 
 
     /**
-     * Whether the posted key equals the configured {@code CML_UPLOAD_KEY} (F-13). The comparison
+     * Whether the posted key equals the configured {@code CML_UPLOAD_KEY}. The comparison
      * takes the same time wherever the first difference is, so the key cannot be learned a byte at
      * a time from response timing; a blank configured key matches nothing, so leaving the
      * property empty disables the upload instead of accepting an empty key.

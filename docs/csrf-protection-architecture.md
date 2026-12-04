@@ -140,7 +140,7 @@ The template it renders is **CARLOS's patched copy**,
 `JavascriptServlet.sourceFile = classpath:csrfguard/carlos-csrfguard.js`. See
 [CARLOS patches to the client template](#carlos-patches-to-the-client-template).
 
-**Session gate (F-07).** The servlet creates a session, and a master token in it, for any caller.
+**Session gate.** The servlet creates a session, and a master token in it, for any caller.
 `CsrfGuardScriptSessionGateFilter` (mapped to `/csrfguard`, REQUEST only) therefore passes the
 request on only when the caller's existing session holds login state: a logged-in `user`, the
 forced-reset `loginCredentialsToken`, or a pending MFA challenge. Anyone else gets `200

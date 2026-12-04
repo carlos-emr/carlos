@@ -37,7 +37,7 @@ import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
 
 /**
  * Keeps CSRFGuard's script servlet ({@code /csrfguard}) from creating sessions for anonymous
- * callers (F-07).
+ * callers.
  *
  * <p>{@code JavaScriptServlet} creates a session, and a master token in it, for whoever asks. Each
  * anonymous request therefore cost a two-hour server session, and the token it returned was usable
