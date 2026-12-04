@@ -1482,9 +1482,12 @@ class CandidateComposition(unittest.TestCase):
     def test_a_candidate_of_named_heads_and_their_merges_is_recorded_and_checks_clean(self):
         self.candidate()
         freeze = self.build()
-        self.assertEqual({"rule": "named heads, merges of them, allowed commits", "merges": self.merges[::-1],
-                          "allowed_commits": []}, freeze["candidate"]["composition"])
+        clean = lambda sha: {"sha": sha, "resolution_files": [], "resolution_lines": 0, "new_lines": 0}  # noqa: E731
+        self.assertEqual({"rule": "named heads, merges of them, allowed commits",
+                          "merges": [clean(sha) for sha in self.merges[::-1]], "allowed_commits": []},
+                         freeze["candidate"]["composition"])
         self.assertEqual([], self.check(freeze))
+        self.assertEqual([], freeze_v2.resolution_report(freeze["candidate"]["composition"]))
 
     def test_an_unnamed_commit_is_refused_unless_allowed_and_then_recorded(self):
         self.candidate()
@@ -1528,6 +1531,73 @@ class CandidateComposition(unittest.TestCase):
         freeze = self.build()
         del freeze["candidate"]["composition"]
         self.assertIn("the freeze records no candidate composition", self.check(freeze))
+
+    def conflicting(self, resolve):
+        """Two named pull requests that change the same line; the merge of the second is resolved by `resolve(path)`."""
+        self.base = self.head()
+        self.git("checkout", "-q", "-b", "candidate")
+        self.heads_follow = False
+        prompt = self.root / "src/main/resources/clinical/summary/document-summary-prompt.txt"
+        heads = {}
+        for number, text in (("7001", "prompt from 7001\n"), ("7002", "prompt from 7002\n")):
+            self.git("checkout", "-q", "-b", f"pr{number}", self.base)
+            prompt.write_text(text, encoding="utf-8")
+            self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-am", f"FAKE PR {number}")
+            heads[number] = self.head()
+        self.git("checkout", "-q", "candidate")
+        self.heads = heads
+        self.merge(heads["7001"], "Merge #7001")
+        subprocess.run(["git", "merge", "-q", "--no-ff", heads["7002"]], cwd=self.root, capture_output=True)  # conflicts
+        resolve(prompt)
+        self.git("add", str(prompt))  # only the resolved file (an untracked fixture file added here would be merge-only code)
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "--no-edit")
+        return self.head()
+
+    def test_a_resolved_merge_is_measured_recorded_and_printed_and_a_merge_that_writes_its_own_code_shows_it(self):
+        for resolve, lines, new in ((lambda p: p.write_text("prompt from 7002\n", encoding="utf-8"), 0, 0),
+                                    (lambda p: p.write_text("prompt from 7001\nprompt from 7002\n", encoding="utf-8"), 2, 0),
+                                    (lambda p: p.write_text("prompt from 7002\nEVIL: a line no PR has\n", encoding="utf-8"),
+                                     3, 1)):
+            with self.subTest(lines=lines, new=new):
+                self.tearDown()
+                self.setUp()
+                merge = self.conflicting(resolve)
+                freeze = self.build()
+                record = next(m for m in freeze["candidate"]["composition"]["merges"] if m["sha"] == merge)
+                if not lines:  # taking one side whole is not a resolution of the merge's own (--cc shows nothing)
+                    self.assertEqual({"sha": merge, "resolution_files": [], "resolution_lines": 0, "new_lines": 0}, record)
+                    continue
+                path = "src/main/resources/clinical/summary/document-summary-prompt.txt"
+                self.assertEqual({"sha": merge, "resolution_files": [path], "resolution_lines": lines, "new_lines": new},
+                                 record)
+                self.assertEqual([f"merge {merge[:12]}: its own resolution changes {lines} line(s), {new} in no parent, "
+                                  f"in 1 file(s): {path}"], freeze_v2.resolution_report(freeze["candidate"]["composition"]))
+                self.assertEqual([], self.check(freeze))
+                # an edited record (a resolution hidden from the reviewer) no longer matches the candidate
+                edited = json.loads(json.dumps(freeze))
+                for m in edited["candidate"]["composition"]["merges"]:
+                    m.update(resolution_files=[], resolution_lines=0, new_lines=0)
+                self.assertIn("the candidate's merges differ from the freeze's: 0 added, 0 gone", self.check(edited))
+
+    def test_write_and_check_print_each_resolved_merge(self):
+        merge = self.conflicting(lambda p: p.write_text("prompt from 7002\nEVIL: a line no PR has\n", encoding="utf-8"))
+        out = self.root / "frozen.json"
+        from unittest import mock  # noqa: PLC0415
+        printed = io.StringIO()
+        real_build = freeze_v2.build  # main's write, with the fixture's readers (main itself passes the real ones)
+
+        def fixture_build(tools, heads, identity, **kwargs):
+            return real_build(self.tools, heads, identity, self.v1, self.text, config_reader=self.reader,
+                              baseline_tools=self.baseline, allowed_commits=kwargs["allowed_commits"])
+        with mock.patch.object(freeze_v2, "build", fixture_build), redirect_stdout(printed):
+            self.assertEqual(0, freeze_v2.main(["write", "--model-identity", self.identity, "--out", str(out),
+                                                *[f"--pr={n}={s}" for n, s in self.heads.items()]]))
+        line = f"merge {merge[:12]}: its own resolution changes 3 line(s), 1 in no parent, in 1 file(s): "
+        self.assertIn(line, printed.getvalue())
+        printed = io.StringIO()
+        with mock.patch.object(freeze_v2, "check", lambda *a, **k: []), redirect_stdout(printed):
+            freeze_v2.main(["check", "--freeze", str(out), "--model-identity", self.identity])
+        self.assertIn("frozen " + line, printed.getvalue())
 
     def test_write_passes_each_allow_commit_through(self):
         from unittest import mock  # noqa: PLC0415

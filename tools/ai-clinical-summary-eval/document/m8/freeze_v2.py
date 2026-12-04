@@ -89,6 +89,38 @@ def git(repo, *args):
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
 
+def merge_resolution(root, sha, parents):
+    """{"sha", "resolution_files", "resolution_lines", "new_lines"}: what a merge did ON ITS OWN, from `git diff-tree --cc`
+    (which keeps only the hunks where the result differs from every parent). A clean merge has none of them.
+    - resolution_files: the files with such a hunk;
+    - resolution_lines: the changed lines in those hunks (the size of the resolved region);
+    - new_lines: the lines in no parent at all (added or removed in every column): code the merge itself wrote.
+    Recorded so the freeze reviewer sees which merges carry a resolution and how big (agent 1's COULD, supervisor 4 Dec); it
+    does not refuse."""
+    combined = git(root, "diff-tree", "--cc", "--no-commit-id", "-p", "--no-color", sha)
+    width = len(parents)
+    files, lines, new, in_hunk = [], 0, 0, False
+    for line in combined.splitlines():
+        if line.startswith("diff --cc "):
+            files.append(line[len("diff --cc "):])
+            in_hunk = False
+        elif line.startswith("@" * (width + 1) + " "):
+            in_hunk = True
+        elif in_hunk:
+            marks = line[:width]
+            if any(mark in "+-" for mark in marks):
+                lines += 1
+                new += marks in ("+" * width, "-" * width)
+    return {"sha": sha, "resolution_files": files, "resolution_lines": lines, "new_lines": new}
+
+
+def resolution_report(made_of):
+    """One line per merge of the record that carries a resolution of its own (printed at write and check)."""
+    return [f"merge {m['sha'][:12]}: its own resolution changes {m['resolution_lines']} line(s), {m.get('new_lines', 0)} "
+            f"in no parent, in {len(m['resolution_files'])} file(s): {', '.join(m['resolution_files'])}"
+            for m in (made_of or {}).get("merges") or [] if m.get("resolution_lines")]
+
+
 def composition(root, heads, allowed=()):
     """(record, problems): what the candidate commit (HEAD of `root`) is made of (agent 3's point, 4 Dec: checking only that the
     named heads did not move says nothing about what ELSE the candidate holds).
@@ -97,7 +129,8 @@ def composition(root, heads, allowed=()):
     - Every commit of the candidate that no named head reaches must be either a merge whose other parents bring in nothing
       beyond the named heads (the candidate is built by merging them), or a commit named in `allowed` (a recorded stack-only
       patch). Anything else is refused, as is an allowed commit that is not in the candidate.
-    A merge's own resolution is not judged here: the candidate's files are frozen by hash, and resolutions are reviewed."""
+    A merge's own resolution is not judged here (the candidate's files are frozen by hash, and resolutions are reviewed), but
+    it is measured and recorded per merge (`merge_resolution`), so a merge that adds code of its own is visible."""
     head = git(root, "rev-parse", "HEAD")
     problems = []
     for number, sha in sorted(heads.items()):
@@ -116,7 +149,7 @@ def composition(root, heads, allowed=()):
             if any(git(root, "rev-list", "--max-count=1", parent, *excluded) for parent in parents[1:]):
                 problems.append(f"merge {sha[:12]} brings in commits that no named pull request holds")
             else:
-                merges.append(sha)
+                merges.append(merge_resolution(root, sha, parents))
         elif sha in allowed:
             kept.append(sha)
         else:
@@ -678,7 +711,13 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
     if not isinstance(made_of, dict):
         problems.append("the freeze records no candidate composition")
     else:
-        problems += composition(root, freeze["candidate"]["pr_heads"], tuple(made_of.get("allowed_commits") or ()))[1]
+        now, moved = composition(root, freeze["candidate"]["pr_heads"], tuple(made_of.get("allowed_commits") or ()))
+        problems += moved
+        if now is not None and now["merges"] != made_of.get("merges"):
+            frozen_merges = {m.get("sha") for m in made_of.get("merges") or [] if isinstance(m, dict)}
+            current_merges = {m["sha"] for m in now["merges"]}
+            problems.append(f"the candidate's merges differ from the freeze's: {len(current_merges - frozen_merges)} added, "
+                            f"{len(frozen_merges - current_merges)} gone")
     current = candidate_hashes(root)
     for group, recorded in freeze["candidate"]["files"].items():
         for name, digest in recorded.items():
@@ -799,6 +838,8 @@ def main(argv=None):
             sys.exit(f"refused: {refused}")
         args.out.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print("freeze sha256 (the supervisor records this before the first held-back call):", common.file_sha(args.out))
+        for line in resolution_report(freeze["candidate"]["composition"]):
+            print(line)  # for the freeze review: each merge that changes lines of its own
         print(json.dumps({"written": args.out.name, "pr_heads": len(freeze["candidate"]["pr_heads"]),
                           "development": len(freeze["documents"]["development"]),
                           "holdout": len(freeze["documents"]["holdout"]),
@@ -817,6 +858,8 @@ def main(argv=None):
         problems += pin_problems(args.freeze, args.expect_freeze_sha256, common.REPO)
     for problem in problems:
         print(problem)
+    for line in resolution_report(freeze["candidate"].get("composition")):
+        print("frozen " + line)  # for the reviewer: merges that carry a resolution of their own
     print("FROZEN: nothing moved" if not problems else f"MOVED: {len(problems)} thing(s); the run is void")
     return 1 if problems else 0
 
