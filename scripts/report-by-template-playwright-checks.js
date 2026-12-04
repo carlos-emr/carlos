@@ -123,7 +123,10 @@ async function workflow(s) {
     await frame.locator('#uploadReportXml').setInputFiles({name: 'rbt-template.xml', mimeType: 'text/xml',
       buffer: Buffer.from(xml)});
     await frameClick(frame.locator('input[type="submit"][value^="Upload"]'), 'Upload & Add');
-    await frame.locator('.alert-success', {hasText: 'Saved Successfully'}).waitFor();
+    const message = frame.locator('.alert-success, .alert-danger').first();
+    await message.waitFor();
+    h.assert((await message.innerText()).includes('Saved Successfully'),
+      `Template upload failed: ${(await message.innerText()).trim()}`);
     const id = s.sql.value(`SELECT GROUP_CONCAT(templateid) FROM reportTemplates WHERE templatetitle=${h.sqlString(ownedTitle)}`);
     h.assert(/^[1-9]\d*$/.test(id), 'Upload did not create exactly one owned template');
     return id;
@@ -405,10 +408,19 @@ async function workflow(s) {
     h.assert(templateRow().length === 1, 'Deleting one template removed another');
   });
 
+  // These fixtures use reportable SELECTs without MariaDB sequence tables or unlisted functions.
+  const syntheticRows = count => Array(count).fill('SELECT 1 AS i').join(' UNION ALL ');
+  const smallRowSet = `(${syntheticRows(11)})`;
+  const rowBudgetQuery = `SELECT a.i FROM ${smallRowSet} a CROSS JOIN ${smallRowSet} b`
+    + ` CROSS JOIN ${smallRowSet} c CROSS JOIN ${smallRowSet} d`;
+  const repeatedText = (value, width) => `REPLACE('${'a'.repeat(256)}', 'a', '${value.repeat(width / 256)}')`;
+  const cellBudgetQuery = `SELECT REPLACE('${'a'.repeat(257)}', 'a', '${'x'.repeat(256)}') AS sample`;
+
   await s.step('a report over the page-size limit names that limit and offers no empty export', async () => {
     const limitTitle = `${s.marker} RBT limit`;
     // About 12 MB of page: its CSV passes 5 MB first and is held back, then the 10 MB page limit refuses it.
-    const select = "SELECT REPEAT('x', 60000) AS synthetic_limit FROM seq_1_to_200";
+    const select = `SELECT ${repeatedText('x', 61440)} AS synthetic_limit FROM (${syntheticRows(20)}) a`
+      + ` CROSS JOIN (${syntheticRows(10)}) b`;
     const id = await uploadTemplate(templateXml(limitTitle, `${s.marker} limit probe`, select), limitTitle);
     await openFromLibrary(limitTitle, id);
     await frameClick(frame.locator('input[type="submit"][value="Run Query"]'), 'Result report (limit)');
@@ -446,7 +458,7 @@ async function workflow(s) {
       '=HYPERLINK("synthetic","quoted,\r\nvalue")', 'Zoë,"text"\r\nnext', '-12.50', '-1.2E-7', '  -12.50'];
     // Hex literals preserve the synthetic control characters through XML and SQL parsing.
     const select = 'SELECT ' + values.map((value, i) =>
-      `CONVERT(0x${Buffer.from(value).toString('hex')} USING utf8mb4) AS \`${headers[i]}\``).join(', ');
+      `UNHEX('${Buffer.from(value).toString('hex')}') AS \`${headers[i]}\``).join(', ');
     const id = await uploadTemplate(templateXml(guardedTitle, `${s.marker} spreadsheet probe`, select), guardedTitle);
     await openFromLibrary(guardedTitle, id);
     await frameClick(frame.locator('input[type="submit"][value="Run Query"]'), 'Spreadsheet result');
@@ -463,8 +475,8 @@ async function workflow(s) {
   });
 
   for (const [budget, sql, text, setting] of [
-    ['row', 'SELECT seq FROM seq_1_to_10001', LIMIT_TEXT.rows, 'report_by_template.max_rows'],
-    ['cell', "SELECT REPEAT('x', 65537) AS sample", LIMIT_TEXT.cell, 'report_by_template.max_cell_chars'],
+    ['row', rowBudgetQuery, LIMIT_TEXT.rows, 'report_by_template.max_rows'],
+    ['cell', cellBudgetQuery, LIMIT_TEXT.cell, 'report_by_template.max_cell_chars'],
   ]) {
     await s.step(`${budget} limit refuses oversized output with a message that names the limit`, async () => {
       const budgetTitle = `${s.marker} RBT ${budget} budget`;
@@ -482,7 +494,8 @@ async function workflow(s) {
   }
 
   // About 5.06 MB of CSV: one query's downloads are over the 5 MB limit, while its page (10 MB limit) is not.
-  const largeCsv = "SELECT REPEAT('é', 32768) AS sample FROM seq_1_to_81";
+  const csvRows = `(${syntheticRows(9)})`;
+  const largeCsv = `SELECT ${repeatedText('é', 32768)} AS sample FROM ${csvRows} a CROSS JOIN ${csvRows} b`;
 
   await s.step('a report whose CSV is over 5 MB is shown with a note and without its downloads', async () => {
     const csvTitle = `${s.marker} RBT CSV byte budget`;
