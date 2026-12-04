@@ -176,15 +176,21 @@ public class Logout2Action extends ActionSupport {
      *   <li>Extract user ID from session for audit logging</li>
      *   <li>Invalidate session to clear all attributes and prevent reuse</li>
      *   <li>Log logout event with user ID and client IP address</li>
-     *   <li>Clear all browser cookies by setting maxAge to 0</li>
+     *   <li>Expire every cookie the request carried, at the context path and at {@code /}</li>
      * </ol>
      *
      * <p>Cookie cleanup creates fresh deletion cookies (empty value, maxAge=0) for each
      * cookie name found in the request, avoiding reflection of attacker-controlled cookie
-     * values into Set-Cookie response headers:
+     * values into Set-Cookie response headers. A browser sends a cookie's name and value but
+     * not the path it was set with, and only a deletion at that same path removes it, so each
+     * name is expired at every path {@code deletionPaths(contextPath)} returns: the context path,
+     * where the session cookie lives, and {@code /}, where the eForm generator and the download
+     * scripts set theirs (just {@code /} at the root context). For each name and path it:
      * <ul>
-     *   <li>Creates a new Cookie per name with an empty value</li>
-     *   <li>Copies only identity attributes (path, domain) from the original cookie</li>
+     *   <li>Creates a new Cookie with that name and an empty value</li>
+     *   <li>Sets the path from {@code deletionPaths(contextPath)}; the original cookie's path is
+     *       never copied (the request does not carry it)</li>
+     *   <li>Keeps the original cookie's domain only when the request reported one</li>
      *   <li>Sets maxAge to 0 for immediate browser deletion</li>
      *   <li>Sets Secure (conditional on HTTPS), HttpOnly, and SameSite=Strict</li>
      *   <li>Adds the fresh deletion cookie to the response</li>
