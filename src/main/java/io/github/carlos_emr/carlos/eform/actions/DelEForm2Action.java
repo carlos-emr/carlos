@@ -44,9 +44,7 @@ import org.apache.struts2.ServletActionContext;
 /**
  * Deletes an eForm template from the library.
  *
- * <p>Deletion requires the {@code _admin.eform} write privilege, which is held by
- * admin-level providers. The doctor role carries only {@code _eform} write and
- * cannot delete templates.
+ * <p>Deletion requires eForm library write access via {@link EFormLibraryAccess}.</p>
  *
  * @since 2026-06-15
  */

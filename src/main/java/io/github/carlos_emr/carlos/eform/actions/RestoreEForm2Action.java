@@ -48,7 +48,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Restores a previously deleted eForm template to the live library.
  *
- * <p>POST-only; requires the {@code _eform} write privilege. The {@code fid} parameter must be a
+ * <p>POST-only and requires library write access. The {@code fid} parameter must be a
  * positive integer, otherwise the request is rejected with 400 rather than silently restoring
  * nothing (issue #3571).
  */

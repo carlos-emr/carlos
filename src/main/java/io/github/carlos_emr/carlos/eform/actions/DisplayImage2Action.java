@@ -163,8 +163,7 @@ public class DisplayImage2Action extends ActionSupport {
         // every new Rich Text Letter opened blank, with nothing logged. Prefer the on-disk copy and
         // fall back to the WAR only when the file is absent, which is the state of a fresh install
         // before the deployer has run.
-        // Every other *.rtl is a clinic letter template the editor loads into its frame the same way
-        // (see isLetterTemplate on SEEDED_EDITOR_ASSETS): unsandboxed, on-disk only, 404 when absent.
+        // Other letter templates are available from disk only and use the same no-script policy.
         if (SEEDED_EDITOR_ASSETS.contains(fileName) || isLetterTemplate(fileName)) {
             File seeded = getValidatedImageFile(fileName);
             if (!seeded.exists() || !seeded.isFile()) {
@@ -326,19 +325,8 @@ public class DisplayImage2Action extends ActionSupport {
         // into a scriptable type is never wanted on an asset route.
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (RequestNegotiation.isHtmlContentType(contentType) || "image/svg+xml".equalsIgnoreCase(contentType)) {
-            // A stored eForm asset served as text/html — OR an image/svg+xml, which likewise runs
-            // embedded <script> when navigated to as a document — executes in the authenticated
-            // origin: a stored-XSS channel if asset-upload rights are ever broader than admin. The
-            // sandbox directive (no allow-* tokens) strips scripts/forms/origin from the served
-            // document while keeping passive <img>/CSS embedding working, so legacy html/rtl/svg
-            // assets stay servable without staying scriptable. This applies to every file that
-            // reaches THIS method — which is everything in the image directory except the two exact
-            // basenames in SEEDED_EDITOR_ASSETS, which are routed to serveSeededEditorAsset above and
-            // deliberately exempt (see that field's javadoc: the editor executes them in a frame, and
-            // _eform write already grants same-origin script through stored form HTML, so sandboxing
-            // them would break clinic letterhead without denying anything). editControl2.js comes
-            // from the immutable WAR. Do not read this as "the image directory is wholly sandboxed":
-            // it is sandboxed apart from those two deliberately-exempt names.
+            // The sandbox disables active behavior in stored HTML and SVG assets.
+            // Editor documents use the same-origin, no-script policy before reaching this path.
             response.setHeader("Content-Security-Policy", "sandbox");
         }
         response.setContentType(contentType);

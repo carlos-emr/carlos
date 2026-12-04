@@ -66,10 +66,7 @@ public class DelImage2Action extends ActionSupport {
     @Override
     public String execute() throws IOException {
 
-        // CSRFGuard validates POST/PUT/DELETE/PATCH, not GET/HEAD, so without this
-        // guard an authenticated _eform writer could delete an image via a
-        // token-less GET (e.g. a forged <img src>). Checked before privilege and
-        // before any file operation, same shape as the sibling DelEForm2Action.
+        // Require a CSRF-protected method before the privilege check and file operations.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
