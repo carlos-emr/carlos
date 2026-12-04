@@ -783,6 +783,7 @@ public class RxPrescriptionData {
         private Long sourceRowVersion;
         public Long getSourceRowVersion() { return sourceRowVersion; }
         public void setSourceRowVersion(Long version) { sourceRowVersion = version; }
+        private Date savedCreateDate;
 
         private String draftRevision = java.util.UUID.randomUUID().toString();
         private int calculationSequence;
@@ -2320,8 +2321,17 @@ public class RxPrescriptionData {
             dao.persist(drug);
             drugId = drug.getId();
             sourceRowVersion = drug.getRowVersion();
+            savedCreateDate = drug.getCreateDate();
 
             return true;
+        }
+
+        /**
+         * The {@code create_date} of the row the last save of this card wrote, or {@code null}
+         * before it is saved. The row this save replaces is archived at this time (issue #6480).
+         */
+        public Date getSavedCreateDate() {
+            return savedCreateDate == null ? null : new Date(savedCreateDate.getTime());
         }
 
         private void syncDrug(Drug drug, Integer scriptId) {

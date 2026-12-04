@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/SwipeCardQueryGuard.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "35569618d7da330e8f4f5e1a089f3f5a43c67e64"
+  },
+  "evidenceSha256": "b04fc26e29dc0d406f738f5a6670141bee8f42ae01ffe7dcc2d2f2889819c714"
+}

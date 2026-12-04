@@ -53,7 +53,7 @@ jobs:
           -ignore='^unexpected key "queue" for "concurrency" section\.'
 
       - name: Lint CI shell helpers
-        run: shellcheck .github/actions/dev-container/pull-image.sh scripts/ci/*.sh
+        run: shellcheck .github/actions/dev-container/bin/mvn .github/actions/dev-container/pull-image.sh scripts/ci/*.sh
 
       - name: Install pinned CI Python dependencies
         run: |

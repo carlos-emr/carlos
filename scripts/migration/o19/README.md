@@ -252,7 +252,7 @@ truncation it guards against.
 
 ## Preserve medication doses during source export
 
-**Package prerequisite.** The bundled carlos-ctl 1.3.6 rejects the supplemented dump during
+**Package prerequisite.** carlos-ctl 1.3.6 rejects the supplemented dump during
 staging. Its format 3 digests can also match a rounded stock dump. Use the procedure below
 only with a released source preflight and destination importer that support the precision
 supplement and digest format 4. Keep the original source available for re-export.
@@ -294,8 +294,8 @@ reports a medication-table difference. [carlos-ctl transfer verification](https:
 `build-o19-fixture.sh` embeds the exact medication `FLOAT` supplement (`export-medication-floats.py`)
 and checks before creating the bundle that a compatible `carlos-ctl` importer (digest format 4 and
 the medication `FLOAT` supplement, tracked in [#6420](https://github.com/carlos-emr/carlos/issues/6420))
-is available in `/usr/lib/carlos-ctl`, `CARLOS_CTL_SRC`, or `--carlos-ctl-dir`. It refuses early
-against the bundled 1.3.6 importer rather than emitting a dump that staging will reject.
+is available in `/usr/lib/carlos-ctl`, `CARLOS_CTL_SRC`, or `--carlos-ctl-dir`. The compatibility
+check stops before creating a dump whenever the importer lacks this support.
 
 ```bash
 scripts/migration/o19/build-o19-fixture.sh \

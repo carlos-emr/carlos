@@ -112,15 +112,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.3.6",
-    "version": "1.3.6",
-    "name": "carlos-ctl_1.3.6_all.deb",
-    "bytes": 386616,
-    "sha256": "5cbf9d36b380558b3991f88529093cb87101ebf14a0676a93f0935177eca12a4",
+    "tag": "1.3.7",
+    "version": "1.3.7",
+    "name": "carlos-ctl_1.3.7_all.deb",
+    "bytes": 396348,
+    "sha256": "0cc8df4f0408f593580ca720c6b5b1182faef368591d549e043a365e9de1976f",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "c633932d73d134626f2af61a25e9eb078ca0ce12"
+    "sourceCommit": "55a84ae0f0524b025f3f19ecee91a0dbcd5a34eb"
   },
   "candidateCliEvidence": {
-    "scope": "Two independent local dpkg-buildpackage builds from the pre-release candidate (0821d929978ea9f74a68dd108ec6015577692cd7) produced byte-identical packages in the Ubuntu 26.04 image pinned by CI. Each ran 2,100 tests with 216 explicit prerequisite skips. The 1.3.6 release merge has the same Git tree, and the published package matches the reviewed digest. CARLOS verifies that digest when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "Two independent dpkg-buildpackage builds of carlos-ctl 55a84ae0f0524b025f3f19ecee91a0dbcd5a34eb in the Ubuntu 26.04 image pinned by CI produced byte-identical 1.3.7 packages. Each build ran 2,133 tests with 227 prerequisite skips. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
   }
 }
