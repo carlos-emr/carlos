@@ -32,6 +32,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -84,11 +87,11 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"_admin.schedule", "_admin"})
     void shouldAllowAllMutations_whenCallerHasScheduleAdminWrite(String object) {
-        when(securityInfoManager.hasPrivilege(actor, object, "w", null)).thenReturn(true);
+        allowScheduleAdmin(object, "w");
         AppointmentSearch target = configuration(7, "202");
         AppointmentSearch previous = configuration(8, "202");
         previous.setActive(true);
-        when(appointmentSearchDao.find(7)).thenReturn(target);
+        when(appointmentSearchDao.find((Object) 7)).thenReturn(target);
         when(appointmentSearchDao.findByUUID("FAKE-uuid", true)).thenReturn(List.of(previous, target));
 
         AppointmentSearchTo1 newConfig = new AppointmentSearchTo1();
@@ -101,8 +104,11 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
         assertThat(service.disableSearchConfig(7).getId()).isEqualTo(7);
         assertThat(target.isActive()).isFalse();
 
-        try (Response response = service.saveSearchConfig(7, new SearchConfigTo1())) {
+        SearchConfigTo1 replacement = new SearchConfigTo1();
+        replacement.setTitle("FAKE-replacement");
+        try (Response response = service.saveSearchConfig(7, replacement)) {
             assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(((AppointmentSearchTo1) response.getEntity()).getProviderNo()).isEqualTo("202");
         }
         verify(appointmentSearchDao).merge(previous);
     }
@@ -136,7 +142,8 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseForeignAndMissingConfigurations_whenCallerIsNotScheduleAdmin() {
         allowAppointmentRead();
-        when(appointmentSearchDao.find(7)).thenReturn(configuration(7, "202"));
+        when(appointmentSearchDao.find((Object) 7)).thenReturn(configuration(7, "202"));
+        when(appointmentSearchDao.find((Object) 8)).thenReturn(null);
 
         assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> service.getSearchConfig(8)).isInstanceOf(ForbiddenException.class);
@@ -157,7 +164,7 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
     void shouldRejectBlankProviderIdentity_whenCheckingOwnership(String providerNo) {
         actor.getLoggedInProvider().setProviderNo(providerNo);
         allowAppointmentRead();
-        when(appointmentSearchDao.find(7)).thenReturn(configuration(7, providerNo));
+        when(appointmentSearchDao.find((Object) 7)).thenReturn(configuration(7, providerNo));
 
         assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
     }
@@ -166,7 +173,7 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingProviderIdentity_whenCheckingOwnership() {
         actor.setLoggedInProvider(null);
         allowAppointmentRead();
-        when(appointmentSearchDao.find(7)).thenReturn(configuration(7, null));
+        when(appointmentSearchDao.find((Object) 7)).thenReturn(configuration(7, null));
 
         assertThatThrownBy(() -> service.getSearchConfig(7)).isInstanceOf(ForbiddenException.class);
     }
@@ -176,7 +183,7 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
         allowAppointmentRead();
         AppointmentSearch own = storedConfiguration(7, "101");
         AppointmentSearch other = configuration(8, "202");
-        when(appointmentSearchDao.find(7)).thenReturn(own);
+        when(appointmentSearchDao.find((Object) 7)).thenReturn(own);
         when(appointmentSearchDao.findForProvider("101")).thenReturn(own);
         when(appointmentSearchDao.findAll()).thenReturn(List.of(other, own));
 
@@ -188,9 +195,10 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"_admin.schedule", "_admin"})
     void shouldReadAllConfigurations_whenCallerHasScheduleAdminRead(String object) {
-        when(securityInfoManager.hasPrivilege(actor, object, "r", null)).thenReturn(true);
+        allowScheduleAdmin(object, "r");
         AppointmentSearch other = storedConfiguration(7, "202");
-        when(appointmentSearchDao.find(7)).thenReturn(other);
+        when(appointmentSearchDao.find((Object) 7)).thenReturn(other);
+        when(appointmentSearchDao.find((Object) 9)).thenReturn(null);
         when(appointmentSearchDao.findForProvider("202")).thenReturn(other);
         when(appointmentSearchDao.findAll()).thenReturn(List.of(other, configuration(8, "101")));
 
@@ -198,6 +206,11 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
         assertThat(service.getSearchConfig(9)).isNull();
         assertThat(service.getSearchConfigByProvider("202").getId()).isEqualTo(7);
         assertThat(service.getSearchConfig()).extracting(AppointmentSearchTo1::getId).containsExactly(7, 8);
+    }
+
+    private void allowScheduleAdmin(String object, String right) {
+        when(securityInfoManager.hasPrivilege(eq(actor), anyString(), eq(right), isNull()))
+                .thenAnswer(call -> object.equals(call.getArgument(1, String.class)));
     }
 
     private void allowAppointmentRead() {

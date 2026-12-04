@@ -224,13 +224,16 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         currentSearch.setSearchType("APPOINTMENT");
         currentSearch.setUuid("uuid-1");
 
-        when(appointmentSearchDao.find(123)).thenReturn(currentSearch);
+        when(appointmentSearchDao.find((Object) 123)).thenReturn(currentSearch);
         doThrow(new RuntimeException("boom")).when(appointmentSearchDao).persist(any(AppointmentSearch.class));
 
-        Response response = service.saveSearchConfig(123, new SearchConfigTo1());
+        SearchConfigTo1 replacement = new SearchConfigTo1();
+        replacement.setTitle("FAKE-replacement");
+        Response response = service.saveSearchConfig(123, replacement);
 
         assertThat(response.getStatus()).isEqualTo(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode());
         assertThat(response.getEntity()).isEqualTo("Failed to save search configuration");
+        verify(appointmentSearchDao).persist(any(AppointmentSearch.class));
     }
 
     @Test
