@@ -29,6 +29,14 @@ CENTRAL_RATE_LIMIT = (
     '(https://repo.maven.apache.org/maven2): transfer failed for '
     'https://repo.maven.apache.org/maven2/org/springframework/spring-framework-bom/7.0.11/'
     'spring-framework-bom-7.0.11.pom, status: 429 @ line 500, column 25')
+SUREFIRE_PROVIDER_RATE_LIMIT = (
+    '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test '
+    '(default-test) on project carlos: Failed to collect dependencies at '
+    'org.apache.maven.surefire:surefire-junit-platform:jar:3.5.6: Could not transfer artifact '
+    'org.apache.maven.surefire:surefire-junit-platform:pom:3.5.6 from/to central '
+    '(https://repo.maven.apache.org/maven2): transfer failed for '
+    'https://repo.maven.apache.org/maven2/org/apache/maven/surefire/surefire-junit-platform/3.5.6/'
+    'surefire-junit-platform-3.5.6.pom, status: 429 -> [Help 1]')
 
 
 def workflow(name):
@@ -80,8 +88,9 @@ class CiMavenRateLimitTest(unittest.TestCase):
             with self.subTest(workflow=name, invocation=line):
                 self.assertIn('--maven ' + WRAPPER, line)
 
-    def run_wrapper(self, first_output, first_status):
-        """Run the real wrapper over a recording Maven that fails only its first call."""
+    def run_wrapper(self, first_output, first_status, *, first_report=False, stale_report=False,
+                    mirror_status=0):
+        """Run the real wrapper over a recording Maven with chosen results for both calls."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             binary = root / 'bin'
@@ -95,34 +104,80 @@ calls = json.loads(path.read_text()) if path.exists() else []
 calls.append(sys.argv[1:])
 path.write_text(json.dumps(calls))
 if len(calls) == 1:
+    if os.environ['MVN_TEST_WRITE_REPORT'] == '1':
+        reports = Path(os.environ['MVN_TEST_REPORTS'])
+        reports.mkdir(exist_ok=True)
+        (reports / 'TEST-fixture.xml').write_text('<testsuite tests="1" />')
     print(os.environ['MVN_TEST_FIRST_OUTPUT'])
     sys.exit(int(os.environ['MVN_TEST_FIRST_STATUS']))
+sys.exit(int(os.environ['MVN_TEST_MIRROR_STATUS']))
 ''')
             maven.chmod(0o755)
             calls = root / 'calls.json'
+            reports = root / 'reports'
+            if stale_report:
+                reports.mkdir()
+                old_report = reports / 'TEST-stale.xml'
+                old_report.write_text('<testsuite tests="1" />')
+                os.utime(old_report, (1, 1))
             environment = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'],
                                MVN_TEST_CALLS=str(calls), MVN_TEST_FIRST_OUTPUT=first_output,
-                               MVN_TEST_FIRST_STATUS=str(first_status))
+                               MVN_TEST_FIRST_STATUS=str(first_status),
+                               MVN_TEST_WRITE_REPORT=str(int(first_report)), MVN_TEST_REPORTS=str(reports),
+                               MVN_TEST_MIRROR_STATUS=str(mirror_status))
+            command = ['bash', str(ROOT / '.github/actions/dev-container/bin/mvn')]
+            if first_report or stale_report:
+                command.append(f'-Dtest.reportsDirectory={reports}')
             completed = subprocess.run(
-                ['bash', str(ROOT / '.github/actions/dev-container/bin/mvn'), '-B', '-q', 'surefire:test'],
-                env=environment, capture_output=True, text=True, timeout=30)
+                command + ['-B', '-q', 'surefire:test'], env=environment, cwd=root,
+                capture_output=True, text=True, timeout=30)
             return completed, json.loads(calls.read_text())
 
     def test_wrapper_retries_a_quiet_central_rate_limit_once_through_the_mirror(self):
-        completed, calls = self.run_wrapper(CENTRAL_RATE_LIMIT, 1)
-        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-        self.assertEqual(len(calls), 2)
-        for call in calls:
-            self.assertIn('-Daether.connector.http.retryHandler.intervalMax=10000', call)
-            self.assertEqual(call[-3:], ['-B', '-q', 'surefire:test'])
-        self.assertNotIn('--settings', calls[0])
-        settings = Path(calls[1][calls[1].index('--settings') + 1]).resolve()
-        self.assertEqual(settings, ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml')
+        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT):
+            with self.subTest(message=message):
+                completed, calls = self.run_wrapper(message, 1)
+                self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+                self.assertEqual(len(calls), 2)
+                for call in calls:
+                    self.assertIn('-Daether.connector.http.retryHandler.intervalMax=10000', call)
+                    self.assertEqual(call[-3:], ['-B', '-q', 'surefire:test'])
+                self.assertNotIn('--settings', calls[0])
+                settings = Path(calls[1][calls[1].index('--settings') + 1]).resolve()
+                self.assertEqual(settings, ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml')
 
     def test_wrapper_never_repeats_a_run_that_failed_for_another_reason(self):
         completed, calls = self.run_wrapper('[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0', 1)
         self.assertEqual(completed.returncode, 1)
         self.assertEqual(len(calls), 1)
+
+    def test_wrapper_does_not_retry_after_a_recovered_rate_limit_warning(self):
+        warning = CENTRAL_RATE_LIMIT.replace('[ERROR]', '[WARNING]')
+        completed, calls = self.run_wrapper(warning + '\n[ERROR] Build failed for another reason', 3)
+        self.assertEqual(completed.returncode, 3)
+        self.assertEqual(len(calls), 1)
+
+    def test_wrapper_keeps_the_original_test_failure_even_with_a_transfer_error(self):
+        output = CENTRAL_RATE_LIMIT + '\n[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0'
+        completed, calls = self.run_wrapper(output, 4)
+        self.assertEqual(completed.returncode, 4)
+        self.assertEqual(len(calls), 1)
+
+    def test_wrapper_does_not_repeat_quiet_tests_that_already_wrote_a_report(self):
+        completed, calls = self.run_wrapper(CENTRAL_RATE_LIMIT, 5, first_report=True)
+        self.assertEqual(completed.returncode, 5)
+        self.assertEqual(len(calls), 1)
+
+    def test_wrapper_retries_a_colored_transfer_error_with_only_stale_reports(self):
+        colored_error = CENTRAL_RATE_LIMIT.replace('[ERROR]', '[\x1b[1;31mERROR\x1b[m]')
+        completed, calls = self.run_wrapper(colored_error, 6, stale_report=True)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertEqual(len(calls), 2)
+
+    def test_wrapper_preserves_mirror_failure_without_a_third_attempt(self):
+        completed, calls = self.run_wrapper(CENTRAL_RATE_LIMIT, 6, mirror_status=7)
+        self.assertEqual(completed.returncode, 7)
+        self.assertEqual(len(calls), 2)
 
 
 if __name__ == '__main__':
