@@ -6,9 +6,13 @@ import re
 
 import document_fidelity as fidelity
 import document_summary as document
+import citation_repair
+import meaning_checks
 import numeric_repair
 import pertinent_negatives
+import review_repair
 import section_sentences
+import status_words
 from validate_artifact import require
 
 # The mechanical check's own wording for a number in a point that its citations do not hold.
@@ -53,7 +57,9 @@ normal reviews or identity/staff details. Correcting whitespace is fine; inventi
 diagnosis or interpretation is not. Numeric findings must not acquire an unstated interpretation.
 For each proposed issue verify it is not ALREADY present anywhere in the draft, including conditions
 such as "after admission", "if needed" and "as tolerated". Do not flag faithful paraphrases, shared
-context or an omission twice. Do not output reasoning, discussion, correct facts or stylistic quibbles.
+context or an omission twice. Check every negation: compare each "no", "denies", "without", "negative for", "absent" or
+"not" in a cited passage with the point that cites it, and report a point that states as present what its passage
+states as absent (or the reverse), quoting both. Do not output reasoning, discussion, correct facts or stylistic quibbles.
 Each issue: source ID + concrete missing/wrong fact + required correction, under 60 words.
 If host_issues is nonempty those issues must also be corrected. Otherwise an empty list is valid.
 """
@@ -129,9 +135,32 @@ def host_issues(draft, context):
                     continue
                 issues.append(f'Point citing {point["evidence_ids"]} introduces a clinical label ({stem}) absent from its cited source; use the original source wording without inferring a label.')
         for phrase in re.findall(r'\b(?:urinary|gastrointestinal|respiratory|neurological|systemic) (?:symptoms|complaints)\b', point['text'], re.I):
-            if phrase.lower() not in evidence.lower():
+            if not review_repair.phrase_in(evidence, phrase):
                 issues.append(f'Point citing {point["evidence_ids"]} generalizes specific findings into "{phrase}"; retain the specific source findings instead.')
+        # The meaning faults the review model misses most (a negation dropped, a statement given to another person, a
+        # side the source does not give): exact checks against the cited passages; measured in redteam / catch-rate.
+        issues.extend(meaning_checks.issues(point, context['passages'], wrapped=bool(context.get('pdf'))))
+        # The Java host's status_word rule (DocumentSummaryService.statusWordWithoutSupport), so the model is asked to
+        # fix a "scheduled"/"booked"/"prescribed"/... its citation never says before the host would refuse the summary.
+        status = status_words.issue(point['evidence_ids'], point['text'], evidence)
+        if status:
+            issues.append(status)
     return issues
+
+
+LEXICAL_ISSUE = 'shares no word with the passages it cites'
+
+
+def lexical_issues(draft, context):
+    """One issue per point of a canonical draft whose text shares no word with the passages it cites (the host's
+    `document_summary.validate_output` would refuse it: "Point lacks lexical support")."""
+    found = []
+    for point in draft['points']:
+        cited = ' '.join(context['passages'][ref] for ref in point['evidence_ids'])
+        if not document.words(point['text']) & document.words(cited):
+            found.append(f'Point citing {point["evidence_ids"]} {LEXICAL_ISSUE}; cite the passage that states it, '
+                         f'or use the cited passage\'s own words.')
+    return found
 
 
 def audit_issues(audit):
@@ -210,6 +239,8 @@ KIND_MODEL, KIND_PROTECTED, KIND_OWN_WORDS = 'model', 'protected', 'own_words'
 KIND_CITATION_ADDED, KIND_ADDED_NEGATIVE = 'citation_added', 'added_negative'
 #   added_sentence  an examination sentence the model's points did not carry, added as the note's own words
 KIND_ADDED_SENTENCE = 'added_sentence'
+#   added_passage   a source passage the second review's omission issues named, added whole as the note's own words
+KIND_ADDED_PASSAGE = 'added_passage'
 
 
 def kinds_after_repair(before, after, kinds):
@@ -240,6 +271,44 @@ def kinds_after_addition(before, after, kinds, added_kind=KIND_ADDED_NEGATIVE):
     for point in after['points']:
         queue = pool.get((point['text'], tuple(point['evidence_ids'])))
         result.append(queue.pop(0) if queue else added_kind)
+    return result
+
+
+def after_approval(combined, result, kinds, entry, source, context, protect, protected):
+    """What happens to a draft once it is accepted (reviewed clean, or settled by ``review_repair``)."""
+    if protect:
+        # AFTER approval, never before: a pertinent negative the paraphrase dropped ("No fever, no abdo pain")
+        # comes back as the document's own sentence, citing its passage (history sections; no model, nothing
+        # removed). The review must not see these lines: three development runs each showed that a draft
+        # carrying them is refused more often (6 refusals against 1) because the reviewer then asks to merge
+        # the repeats. Counts only in the trace.
+        added, counts = pertinent_negatives.add(combined, context, protected)
+        entry['negatives'] = counts
+        current = combined
+        if counts.get('pertinent-negative-added'):
+            try:
+                result = resolve(added, source, context)
+                kinds = kinds_after_addition(combined, added, kinds)
+                current = added
+            except ValueError:
+                entry['negatives'] = dict(counts, refused='resolve')
+        # The examination details the paraphrase compressed come back the same way (section_sentences). It
+        # decides from the source note and the model's points only: word overlap and the passage's heading,
+        # never from any list of facts the evaluation holds, so no measure of recall can leak into it.
+        sections, counts = section_sentences.add(current, context, protected,
+                                                 headings=section_sentences.HEADINGS)
+        entry['sections'] = counts
+        if counts.get('section-sentence-points'):
+            try:
+                result = resolve(sections, source, context)
+                kinds = kinds_after_addition(current, sections, kinds, KIND_ADDED_SENTENCE)
+            except ValueError:
+                entry['sections'] = dict(counts, refused='resolve')
+    # What the evaluation's review sheet reads. Nothing is dropped in this gateway (the Java host refuses
+    # the whole summary rather than drop a point), so `left_out` is always empty here; the key is there
+    # so a record says so instead of being silent.
+    entry['kinds'] = kinds
+    entry['left_out'] = []
     return result
 
 
@@ -274,9 +343,27 @@ def run(config, source, complete, trace=None, *, protect=False):
         if trace is not None:
             trace.append(entry)
         draft = canonicalize_citations(draft, context)
+        # A point that cites the wrong passage (shares no word with it) would fail validation below and refuse
+        # the document before any review; when ONE other passage clearly holds the point's words it is re-pointed.
+        draft, citations = citation_repair.repair(draft, context['passages'], set(selectable))
+        if citations:
+            entry['citations'] = citations
+        # A point that shares no word with the passages it cites cannot pass the host's validation, and until now that
+        # refused the document on the FIRST draft, before the model's one repair attempt (an extracted PDF's systems
+        # review cited for a lumbar puncture result, say). The model is told which point and asked once to cite the
+        # passage that states it; a second draft that still fails is refused exactly as before.
+        if attempt == 0:
+            unsupported = lexical_issues(draft, context)
+            if unsupported:
+                entry['issues'] = unsupported
+                draft = complete(payload(config, generator,
+                                         dict(draft_content, previous_draft=draft, repair_issues=unsupported), draft_schema))
+                continue
         if protect:
             require(isinstance(draft, dict) and set(draft) == {'points'}
                     and isinstance(draft['points'], list), 'Invalid distilled draft')
+            require(draft['points'] or protected,
+                    'The model returned no points and the document has no passage the host copies')
             if draft['points']:
                 resolve(draft, source, context)
             require(all(ref not in protected for p in draft['points'] for ref in p['evidence_ids']),
@@ -303,6 +390,16 @@ def run(config, source, complete, trace=None, *, protect=False):
                 combined = repaired
                 result = resolve(combined, source, context)
                 mechanical = host_issues(combined, context)
+        # The same for a status word the point's citations never use (the Java host's status_word repair): after the
+        # model's own attempt, the point is shown as the document's own words instead of costing the summary.
+        if attempt == 1 and any(status_words.MARK in issue for issue in mechanical):
+            repaired, counts = status_words.repair(combined, context)
+            entry['status_repairs'] = counts
+            if counts.get('status-own-words') and repaired['points']:
+                kinds = kinds_after_repair(combined, repaired, kinds)
+                combined = repaired
+                result = resolve(combined, source, context)
+                mechanical = host_issues(combined, context)
         review_prompt = REVIEW_PROMPT
         if protect:
             review_prompt += ("\nPoints citing protected_ids are host-copied source passages, shown in full. "
@@ -313,40 +410,25 @@ def run(config, source, complete, trace=None, *, protect=False):
         issues = mechanical + audit_issues(audit)
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
-            if protect:
-                # AFTER approval, never before: a pertinent negative the paraphrase dropped ("No fever, no abdo pain")
-                # comes back as the document's own sentence, citing its passage (history sections; no model, nothing
-                # removed). The review must not see these lines: three development runs each showed that a draft
-                # carrying them is refused more often (6 refusals against 1) because the reviewer then asks to merge
-                # the repeats. Counts only in the trace.
-                added, counts = pertinent_negatives.add(combined, context, protected)
-                entry['negatives'] = counts
-                current = combined
-                if counts.get('pertinent-negative-added'):
-                    try:
-                        result = resolve(added, source, context)
-                        kinds = kinds_after_addition(combined, added, kinds)
-                        current = added
-                    except ValueError:
-                        entry['negatives'] = dict(counts, refused='resolve')
-                # The examination details the paraphrase compressed come back the same way (section_sentences). It
-                # decides from the source note and the model's points only: word overlap and the passage's heading,
-                # never from any list of facts the evaluation holds, so no measure of recall can leak into it.
-                sections, counts = section_sentences.add(current, context, protected,
-                                                         headings=section_sentences.HEADINGS)
-                entry['sections'] = counts
-                if counts.get('section-sentence-points'):
-                    try:
-                        result = resolve(sections, source, context)
-                        kinds = kinds_after_addition(current, sections, kinds, KIND_ADDED_SENTENCE)
-                    except ValueError:
-                        entry['sections'] = dict(counts, refused='resolve')
-            # What the evaluation's review sheet reads. Nothing is dropped in this gateway (the Java host refuses
-            # the whole summary rather than drop a point), so `left_out` is always empty here; the key is there
-            # so a record says so instead of being silent.
-            entry['kinds'] = kinds
-            entry['left_out'] = []
-            return result
+            return after_approval(combined, result, kinds, entry, source, context, protect, protected)
+        if attempt == 1:
+            # The second review still wants facts the model keeps leaving out: when EVERY remaining issue is
+            # such an omission (or a generalization the host check flags), the named source passages are added
+            # as the document's own words instead of refusing the whole document. Anything about what the draft
+            # says (a contradiction, an invented detail, an inferred label, a typo) still refuses. No model.
+            repaired, counts = review_repair.repair(combined, issues, context)
+            entry['review_repairs'] = counts
+            if repaired is not None:
+                try:
+                    candidate = resolve(repaired, source, context)
+                except ValueError:
+                    candidate = None
+                leftover = [i for i in host_issues(repaired, context) if not review_repair.GENERALIZES.search(i)]
+                if candidate is not None and not leftover:
+                    entry['draft'] = copy.deepcopy(repaired)
+                    kinds = kinds_after_addition(combined, repaired, kinds, KIND_ADDED_PASSAGE)
+                    return after_approval(repaired, candidate, kinds, entry, source, context, protect, protected)
+                entry['review_repairs'] = dict(counts, refused='resolve')
         if attempt == 0:
             draft = complete(payload(config, generator,
                                      dict(draft_content, previous_draft=draft, repair_issues=issues), draft_schema))
