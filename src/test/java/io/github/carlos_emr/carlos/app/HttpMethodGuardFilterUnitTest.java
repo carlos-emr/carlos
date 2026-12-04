@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.servlet.FilterChain;
@@ -156,12 +157,14 @@ class HttpMethodGuardFilterUnitTest {
             verify(response, never()).sendError(anyInt(), anyString());
         }
 
-        @Test
-        @DisplayName("should pass through GET to view method parameter")
-        void shouldPassThrough_forGetWithViewMethodParam() throws Exception {
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = "view")
+        @DisplayName("should pass through GET with no method or the view method")
+        void shouldPassThrough_forGetWithNoMethodOrViewMethod(String method) throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/SystemMessage");
-            when(request.getParameter("method")).thenReturn("view");
+            when(request.getParameter("method")).thenReturn(method);
 
             filter.doFilter(request, response, chain);
 
