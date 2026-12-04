@@ -825,8 +825,19 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
             createDemographic(DEMO_ID + 1);
             createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID + 1);
             Document older = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
-            older.setUpdatedatetime(yesterday);
             entityManager.flush();
+            // JPA stamps the current update time on insert and edit, so set the fixture dates after the flush.
+            entityManager.createNativeQuery("""
+                    update document set updatedatetime = :date where document_no in (:first, :second)
+                    """)
+                    .setParameter("date", today)
+                    .setParameter("first", first.getDocumentNo())
+                    .setParameter("second", second.getDocumentNo())
+                    .executeUpdate();
+            entityManager.createNativeQuery("update document set updatedatetime = :date where document_no = :docNo")
+                    .setParameter("date", yesterday)
+                    .setParameter("docNo", older.getDocumentNo())
+                    .executeUpdate();
             entityManager.clear();
 
             assertThat(documentDao.findByProgramProviderDemographicUpdateDateAndId(
