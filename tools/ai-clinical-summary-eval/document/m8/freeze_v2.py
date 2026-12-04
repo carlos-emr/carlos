@@ -29,6 +29,11 @@ cannot be frozen without it. `check --health-code-sha256 HEX` compares the AI ma
 `freeze_v2.py gateway --freeze FILE --gateway-dir DIR [--health-code-sha256 HEX]` checks a copied gateway file by file
 without git, naming each file that is missing, changed or added, and prints the pilot's value.
 
+The local freeze also pins the pre-screen settings the local run measured: `prescreen` must be on and `prescreen_fence` set
+(true or false) in the run configuration, or `write` refuses (agent 3's point: the fence was pinned nowhere). Both commands
+take `--health-json FILE`, the AI machine's saved `/health` report: its `code_sha256`, `prescreen`, `prescreen_fence`
+(reported from #6510 on), `model` and `digest` must be the freeze's.
+
 `check` refuses (exit 1, one line per thing that moved) if ANY of these moved since the freeze: a document, a prompt or
 resource, a Java or gateway file, a tool, the decision rule, a pull request head, the model identity, or v1 itself; or if
 the heads cannot be verified. A moved hash means a new candidate and a new freeze, never an edit of the file.
@@ -438,6 +443,33 @@ def gateway_problems(recorded, gateway_dir, health_code_sha256=None):
     return problems
 
 
+def pilot_gateway_settings(freeze):
+    """The pre-screen settings the local run measured, as the pilot's gateway must report them on /health: `prescreen` and
+    `prescreen_fence`, from the freeze's `local_run_config` (the configuration the local run rebuilds and runs with)."""
+    fields = (freeze.get("local_run_config") or {}).get("fields") or {}
+    return {"prescreen": fields.get("prescreen"), "prescreen_fence": fields.get("prescreen_fence")}
+
+
+def health_problems(freeze, health):
+    """What the AI machine's /health report (a dict) says that is not the freeze: the gateway code, the pre-screen and its fence
+    (agent 3's point: the fence was pinned nowhere), the model and its digest."""
+    if not isinstance(health, dict):
+        return ["the /health report is not a JSON object"]
+    problems = []
+    recorded = (freeze.get("gateway_identity") or {}).get("code_sha256")
+    if not recorded or health.get("code_sha256") != recorded:
+        problems.append("the AI machine's /health code_sha256 is not the frozen gateway's")
+    for name, frozen in pilot_gateway_settings(freeze).items():
+        if name not in health:
+            problems.append(f"the AI machine's /health does not report {name} (a gateway older than #6510 with it)")
+        elif type(frozen) is not bool or health[name] is not frozen:
+            problems.append(f"the AI machine's /health {name} is {health[name]!r}, the freeze measured {frozen!r}")
+    confirmation = freeze.get("local_confirmation") or {}
+    if health.get("model") != confirmation.get("model_tag") or health.get("digest") != confirmation.get("digest"):
+        problems.append("the AI machine's /health model or digest is not the frozen local model")
+    return problems
+
+
 def local_problems(freeze):
     """What is wrong with a freeze's local sections on their own (empty when it has none, or they agree)."""
     if not any(key in freeze for key in ("local_confirmation", "ai_machine", "local_run_config")):
@@ -524,6 +556,12 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
     if local is not None:
         # Plan D2: the local run on the clinic AI machine gates the pilot; the hosted runs are the comparison.
         frozen.update(local_sections(local, run_config))
+        # The pilot's gateway must report the same pre-screen settings on /health (health_problems): the pre-screen on, the
+        # fence as measured. A run configuration that does not say both is not a configuration the pilot can be held to.
+        settings = pilot_gateway_settings(frozen)
+        if settings["prescreen"] is not True or type(settings["prescreen_fence"]) is not bool:
+            raise ValueError("the local route needs the pre-screen on and prescreen_fence set (true or false) in the run "
+                             "configuration: the pilot's /health is held to both")
         # runs_allowed 1 is a promise the freeze cannot prove by itself: the held-back run is refused, and the gate is
         # refused, until two DEVELOPMENT local runs of this very freeze gave identical answers through the whole pipeline on
         # this machine (local_evidence.py; agent 3's S1). Without them the freeze must be written with 3.
@@ -548,7 +586,7 @@ def config_moved(freeze, key, tools, config_reader=None):
 
 
 def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text,
-          config_reader=None, baseline_tools=None, code="candidate", asset=None, health_code_sha256=None):
+          config_reader=None, baseline_tools=None, code="candidate", asset=None, health_code_sha256=None, health=None):
     """The list of things that moved since the freeze (empty: nothing moved). `heads` None means unverified.
 
     The run's effective configuration is recomputed here (the private config file under the freeze's own model settings) and
@@ -561,7 +599,8 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
     `asset` must be the frozen AI machine's asset tag.
 
     The gateway code identity, when frozen, is checked against the candidate's gateway folder file by file, and against
-    `health_code_sha256` (what the AI machine's `/health` reports) when that is given."""
+    `health_code_sha256` (what the AI machine's `/health` reports) when that is given. `health`, the whole `/health` report,
+    is compared with the freeze as the pilot is held to it: the gateway code, `prescreen`, `prescreen_fence`, model and digest."""
     if code == "local":
         problems = local_problems(freeze) if "local_confirmation" in freeze else ["the freeze records no local model"]
         problems += machine_problems(freeze, asset)
@@ -569,6 +608,8 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
         problems = config_moved(freeze, "run_config", candidate_tools, config_reader) + local_problems(freeze)
     if "gateway_identity" in freeze or code == "local" or health_code_sha256 is not None:
         problems += gateway_problems(freeze.get("gateway_identity"), candidate_tools, health_code_sha256)
+    if health is not None:
+        problems += [p for p in health_problems(freeze, health) if p not in problems]
     if baseline_tools is not None:
         problems += baseline_problems_for(freeze, baseline_tools, v1) if Path(v1).is_file() else ["v1 changed or is missing"]
         problems += config_moved(freeze, "baseline_run_config", baseline_tools, config_reader)
@@ -612,6 +653,15 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
     return problems
 
 
+def _health(path):
+    """The saved /health report (a JSON object, or None so the comparison names it)."""
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def _pairs(values):
     heads = {}
     for item in values:
@@ -652,6 +702,9 @@ def main(argv=None):
                         "must also be tracked and unmodified in git")
     verify.add_argument("--health-code-sha256", metavar="HEX64",
                         help="the code_sha256 the AI machine's /health reports; it must be the frozen gateway's")
+    verify.add_argument("--health-json", type=Path, metavar="FILE",
+                        help="the AI machine's /health report as saved: code, prescreen, prescreen_fence, model and digest "
+                             "must be the freeze's")
     group = verify.add_mutually_exclusive_group()
     group.add_argument("--live-heads", action="store_true")
     group.add_argument("--heads-file", type=Path)
@@ -663,13 +716,17 @@ def main(argv=None):
     gateway.add_argument("--gateway-dir", type=Path, required=True,
                          help="the gateway folder as it runs (tools/ai-clinical-summary-draft; its resources two levels up)")
     gateway.add_argument("--health-code-sha256", metavar="HEX64")
+    gateway.add_argument("--health-json", type=Path, metavar="FILE", help="the /health report as saved (see check)")
     args = parser.parse_args(argv)
     if args.command == "sha":
         print(common.file_sha(args.freeze))
         return 0
     if args.command == "gateway":
-        recorded = json.loads(args.freeze.read_text(encoding="utf-8")).get("gateway_identity")
+        frozen_file = json.loads(args.freeze.read_text(encoding="utf-8"))
+        recorded = frozen_file.get("gateway_identity")
         problems = gateway_problems(recorded, args.gateway_dir, args.health_code_sha256)
+        if args.health_json:
+            problems += [p for p in health_problems(frozen_file, _health(args.health_json)) if p not in problems]
         for problem in problems:
             print(problem)
         if problems:
@@ -703,7 +760,8 @@ def main(argv=None):
     elif args.heads_file:
         heads = json.loads(args.heads_file.read_text(encoding="utf-8"))
     problems = check(freeze, args.candidate_tools, heads, args.model_identity, baseline_tools=args.baseline_tools,
-                     code=args.code, asset=args.asset, health_code_sha256=args.health_code_sha256)
+                     code=args.code, asset=args.asset, health_code_sha256=args.health_code_sha256,
+                     health=_health(args.health_json) if args.health_json else None)
     if args.expect_freeze_sha256:
         problems += pin_problems(args.freeze, args.expect_freeze_sha256, common.REPO)
     for problem in problems:
