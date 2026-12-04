@@ -387,6 +387,19 @@ behavior differently, this section is the current one.
   transaction of its own, after the request's transaction has ended, so a failed or
   refused REST write also keeps its `REST WS: FAILURE` entry.
 
+### Report by Template uses the reporting database account
+
+Report by Template now runs reports and builds parameter choices with the read-only
+`carlos_report` account. CARLOS Debian packages provision this account during
+installation and upgrade. On other deployments, configure the account before
+using Report by Template. See [reporting account setup](query-by-example-least-privilege.md).
+
+Only users with `_admin` or `_admin.reporting` write access can save, upload or
+delete templates. If a template author previously relied on `_report` write,
+assign `_admin.reporting` write to that author. Users with report read access can
+still run permitted reports.
+Administrators can review templates that need SQL changes in **Template Library**.
+
 ### Report limits are settings
 
 Report by Template and the configured form, antenatal and clinical reports keep their

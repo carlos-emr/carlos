@@ -149,7 +149,6 @@ public class ReportObjectGeneric implements ReportObject {
 
             }
         }
-        MiscUtils.getLogger().debug("<REPORT BY TEMPLATE> SQL: " + sql);
         return sql;
     }
 
@@ -191,7 +190,6 @@ public class ReportObjectGeneric implements ReportObject {
 
             }
         }
-        MiscUtils.getLogger().debug("<REPORT BY TEMPLATE> SQL: " + sql);
         return sql;
     }
 
@@ -340,16 +338,16 @@ public class ReportObjectGeneric implements ReportObject {
                 substValues = parameters.get(paramId + ":list");
                 if (substValues != null) {
                     if (substValues.length == 0 || substValues[0] == null) {
-                        MiscUtils.getLogger().warn("Report template list parameter '{}' has no values", paramId);
+                        MiscUtils.getLogger().warn("Report template list parameter has no values");
                         return new ParameterizedSql("", List.of());
                     }
                     substValues[0] = substValues[0].replaceAll(" ", "");
                     substValues = StringUtils.splitToStringArray(substValues[0], ",");
                 } else if (parameters.get(paramId + ":check") != null) {
-                    MiscUtils.getLogger().warn("Report template checkbox parameter '{}' has no selected values", paramId);
+                    MiscUtils.getLogger().warn("Report template checkbox parameter has no selected values");
                     return new ParameterizedSql("", List.of());
                 } else {
-                    MiscUtils.getLogger().warn("Report template parameter '{}' not found in request", paramId);
+                    MiscUtils.getLogger().warn("Report template parameter not found in request");
                     return new ParameterizedSql("", List.of());
                 }
             }
@@ -361,7 +359,7 @@ public class ReportObjectGeneric implements ReportObject {
             String valueSuffix = quotedPlaceholder != null ? unescapeSqlLiteralPart(quotedPlaceholder.suffix(), quotedPlaceholder.quote()) : "";
 
             if (substValues.length == 0) {
-                MiscUtils.getLogger().warn("Report template parameter '{}' has no values", paramId);
+                MiscUtils.getLogger().warn("Report template parameter has no values");
                 return new ParameterizedSql("", List.of());
             } else if (substValues.length == 1) {
                 sql = sql.substring(0, replStart) + "?" + sql.substring(replEnd);
@@ -378,7 +376,6 @@ public class ReportObjectGeneric implements ReportObject {
             }
         }
 
-        MiscUtils.getLogger().debug("<REPORT BY TEMPLATE> Parameterized SQL: {}", sql);
         return new ParameterizedSql(sql, params);
     }
 

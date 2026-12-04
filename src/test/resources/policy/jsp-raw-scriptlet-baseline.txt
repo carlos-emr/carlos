@@ -583,11 +583,11 @@
 2	4	src/main/webapp/WEB-INF/jsp/oscarReport/provider_service_report_export.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/provider_service_report_form.jsp
 5	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp
-5	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp
-5	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/listTemplates.jsp
-12	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp
-3	1	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp
-3	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp
+4	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp
+4	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/listTemplates.jsp
+11	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp
+2	1	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp
+2	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp
 3	0	src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp
 10	0	src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 1	0	src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCustomization.jsp
