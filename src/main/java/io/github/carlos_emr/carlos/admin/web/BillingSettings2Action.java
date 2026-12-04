@@ -51,6 +51,12 @@ public class BillingSettings2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin)");
         }
 
+        String operation = request.getParameter("dboperation");
+        if (operation != null && !operation.isEmpty()
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin)");
+        }
+
         return SUCCESS;
     }
 }

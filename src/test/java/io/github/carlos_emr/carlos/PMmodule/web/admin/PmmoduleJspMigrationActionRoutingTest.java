@@ -297,6 +297,7 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
         form.setMaximumServiceRestrictionDays(0);
         ProgramManager2Action action = newProgramManagerAction();
         action.setProgram(form);
+        getMockRequest().setMethod("POST");
         addRequestParameter("method", "save_restriction_settings");
         addRequestParameter("id", "17");
         addRequestParameter("view.tab", "Service Restrictions");
@@ -321,6 +322,7 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
             form.setId(17);
             action.setProgram(form);
         }
+        getMockRequest().setMethod("POST");
         addRequestParameter("method", "save_restriction_settings");
 
         try (var log = mockStatic(LogAction.class)) {

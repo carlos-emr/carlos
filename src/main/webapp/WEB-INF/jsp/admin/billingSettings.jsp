@@ -64,6 +64,10 @@
 <fmt:setBundle basename="oscarResources"/>
 
 
+<% boolean canSaveBillingSettings = false; %>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
+    <% canSaveBillingSettings = true; %>
+</security:oscarSec>
 <jsp:useBean id="dataBean" class="java.util.Properties"/>
 <%!
     PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
@@ -80,7 +84,7 @@
      * Save on page reload.
      * TODO: not really the best method, but will work until there is time to refactor.
      */
-    if (request.getParameter("dboperation") != null && !request.getParameter("dboperation").isEmpty() && request.getParameter("dboperation").equals("Save")
+    if (canSaveBillingSettings && "Save".equals(request.getParameter("dboperation"))
             && "POST".equals(request.getMethod()) && "BC".equals(billRegion)) {
 
         request.setAttribute("success", false);
@@ -272,9 +276,11 @@
             </tbody>
         </table>
         <oscar:oscarPropertiesCheck property="billregion" value="BC">
-        <input type="button"
-               onclick="document.forms['billingSettingsForm'].dboperation.value='Save'; document.forms['billingSettingsForm'].submit();"
-               name="saveBillingSettings" value="<fmt:message key='global.save'/>"/>
+            <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
+                <input type="button"
+                       onclick="document.forms['billingSettingsForm'].dboperation.value='Save'; document.forms['billingSettingsForm'].submit();"
+                       name="saveBillingSettings" value="<fmt:message key='global.save'/>"/>
+            </security:oscarSec>
         </oscar:oscarPropertiesCheck>
         <%
             Boolean success = (Boolean) request.getAttribute("success");

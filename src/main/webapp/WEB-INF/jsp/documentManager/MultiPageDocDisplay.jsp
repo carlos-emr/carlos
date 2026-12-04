@@ -201,35 +201,27 @@
             }
         }
 
-        //?segmentID=1&providerNo=999998&searchProviderNo=999998&status=A&demoName=
         function checkDelete(docId, docDescription) {
-            // revision Apr 05 2004 - we now allow anyone to delete documents
             if (confirm("<fmt:message key="dms.documentReport.msgDelete"/> " + docDescription)) {
                 var form = document.createElement('form');
                 form.method = 'post';
-                form.action = '<%= request.getContextPath() %>/documentManager/ViewMultiPageDocDisplay';
+                form.action = '<%= request.getContextPath() %>/documentManager/DocumentDelete';
                 var input = document.createElement('input');
                 input.type = 'hidden';
                 input.name = 'delDocumentNo';
                 input.value = docId;
                 form.appendChild(input);
+                var source = document.createElement('input');
+                source.type = 'hidden';
+                source.name = 'source';
+                source.value = 'popup';
+                form.appendChild(source);
                 appendCsrfToken(form);
                 document.body.appendChild(form);
                 form.submit();
             }
         }
 
-        <%
-            if(request.getParameter("delDocumentNo") != null) {
-                EDocUtil.deleteDocument(request.getParameter("delDocumentNo"));
-                %>
-        if (window.opener != null) {
-            window.opener.location.reload();
-        }
-        window.close();
-        <%
-    }
-%>
     </script>
 <script src="${pageContext.request.contextPath}/js/documentImageLoader.js"></script>
 <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
