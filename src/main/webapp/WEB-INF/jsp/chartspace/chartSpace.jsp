@@ -132,6 +132,15 @@
 <fmt:message key="chartspace.chartSpace.searchFound" var="csSearchFound"/>
 <fmt:message key="chartspace.chartSpace.searchNone" var="csSearchNone"/>
 <fmt:message key="chartspace.chartSpace.searchKeepTyping" var="csSearchKeepTyping"/>
+<fmt:message key="chartspace.chartSpace.searchFoundBoth" var="csSearchFoundBoth"/>
+<fmt:message key="chartspace.chartSpace.searchSearching" var="csSearchSearching"/>
+<fmt:message key="chartspace.chartSpace.notesHitsLabel" var="csNotesHitsLabel"/>
+<fmt:message key="chartspace.chartSpace.notesFound" var="csNotesFound"/>
+<fmt:message key="chartspace.chartSpace.notesFoundSome" var="csNotesFoundSome"/>
+<fmt:message key="chartspace.chartSpace.notesNone" var="csNotesNone"/>
+<fmt:message key="chartspace.chartSpace.notesLoading" var="csNotesLoading"/>
+<fmt:message key="chartspace.chartSpace.notesNotShown" var="csNotesNotShown"/>
+<fmt:message key="chartspace.chartSpace.notesFailed" var="csNotesFailed"/>
 <fmt:message key="chartspace.edit.settings" var="csEdit_settings"/>
 <fmt:message key="chartspace.edit.dragHint" var="csEdit_dragHint"/>
 <fmt:message key="chartspace.edit.dialogTitle" var="csEdit_dialogTitle"/>
@@ -242,6 +251,9 @@
             <h2 id="cs-notes-title" class="visually-hidden"><carlos:encode value="${csNotesTitle}"/></h2>
             <p id="cs-notes-lost" class="cs-notes-lost" role="status" hidden><carlos:encode value="${csNotesLost}"/>
                 <button type="button" id="cs-notes-reload" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csNotesReload}"/></button></p>
+            <%-- Encounter notes that match the chart search (chartspace-note-hits.js), newest first. --%>
+            <div id="cs-note-hits" class="cs-note-hits" role="region"
+                 aria-label="<carlos:encode value="${csNotesHitsLabel}" context="htmlAttribute"/>" hidden></div>
             <iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"
                     src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>
         </section>
@@ -278,10 +290,9 @@
      never hidden or moved. --%>
 <div id="cs-announcer" class="visually-hidden" role="status" aria-live="polite"></div>
 
-<%-- Saving a layout is an AJAX POST: this fills input[name="CSRF-TOKEN"] for chartspace-editor.js. --%>
-<c:if test="${csCanEditLayout}">
+<%-- Saving a layout and searching the notes are AJAX POSTs: this fills input[name="CSRF-TOKEN"] for
+     chartspace-editor.js and chartspace-note-hits.js. --%>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-</c:if>
 
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
@@ -295,6 +306,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <%-- Ocean (#4349): the legacy eChart's toolbar loader, only when the layout has an Ocean widget and
      Ocean may show (ViewChartSpace2Action). It needs jQuery, waits up to ten seconds for the widget's
@@ -349,6 +361,14 @@
                 searchFound: '${carlos:forJavaScript(csSearchFound)}',
                 searchNone: '${carlos:forJavaScript(csSearchNone)}',
                 searchKeepTyping: '${carlos:forJavaScript(csSearchKeepTyping)}',
+                searchFoundBoth: '${carlos:forJavaScript(csSearchFoundBoth)}',
+                searchSearching: '${carlos:forJavaScript(csSearchSearching)}',
+                notesFound: '${carlos:forJavaScript(csNotesFound)}',
+                notesFoundSome: '${carlos:forJavaScript(csNotesFoundSome)}',
+                notesNone: '${carlos:forJavaScript(csNotesNone)}',
+                notesLoading: '${carlos:forJavaScript(csNotesLoading)}',
+                notesNotShown: '${carlos:forJavaScript(csNotesNotShown)}',
+                notesFailed: '${carlos:forJavaScript(csNotesFailed)}',
                 edit: {
                     settings: '${carlos:forJavaScript(csEdit_settings)}',
                     dragHint: '${carlos:forJavaScript(csEdit_dragHint)}',

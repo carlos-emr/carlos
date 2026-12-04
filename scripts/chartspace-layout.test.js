@@ -140,7 +140,7 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
     'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-notes.js',
-    'chartspace-search.js', 'chartspace.js'];
+    'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace.js'];
   // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
   assert.ok(jsp.includes('<iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"'));
   assert.ok(jsp.includes('src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>'));
@@ -193,19 +193,20 @@ test('CSS styles the patient age as normal-weight, name-coloured text', () => {
 test('JSP declares the core taglib only for the layout controls, and no redundant setLocale', () => {
   const jsp = readJsp();
   assert.equal(jsp.split('prefix="c"').length - 1, 1, 'core taglib declared once');
-  // Every core tag guards a layout control or the CSRF bootstrap behind csCanEditLayout/csCanSaveClinicLayout,
-  // or the Ocean toolbar's loader behind csOceanScript.
+  // Every core tag guards a layout control behind csCanEditLayout/csCanSaveClinicLayout, or the
+  // Ocean toolbar's loader behind csOceanScript.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
-  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'csCanEditLayout', 'csOceanScript']);
+  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'csOceanScript']);
   assert.ok(!/<c:(?!if\b)/.test(jsp.replace(/<\/c:if>/g, '')), 'only c:if is used');
   assert.ok(!jsp.includes('fmt:setLocale'), 'no fmt:setLocale');
 });
 
-test('JSP offers the CSRF bootstrap only where a layout can be saved', () => {
+test('JSP always includes the CSRF bootstrap: every provider may search the notes (a POST)', () => {
   const jsp = readJsp();
   const at = jsp.indexOf('<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>');
-  assert.ok(at > jsp.indexOf('<c:if test="${csCanEditLayout}">\n<%@ include'), 'inside the csCanEditLayout guard');
-  assert.ok(at < jsp.indexOf('</c:if>', at), 'closed after it');
+  assert.ok(at > -1);
+  assert.ok(jsp.lastIndexOf('<c:if', at) < jsp.lastIndexOf('</c:if>', at) || jsp.lastIndexOf('<c:if', at) === -1,
+    'not inside any guard');
 });
 
 test('JSP has one page-level polite status announcer outside the hidden panel', () => {

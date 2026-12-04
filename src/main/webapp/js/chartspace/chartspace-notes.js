@@ -126,10 +126,14 @@
     root.addEventListener('resize', size);
     // The boxes above the notes settle after the page loads; the frame follows them.
     if (typeof root.ResizeObserver === 'function') {
-      var top = doc.getElementById('cs-top');
-      if (top) {
-        new root.ResizeObserver(size).observe(top);
-      }
+      var observer = new root.ResizeObserver(size);
+      // The boxes above the notes, and the list of matching notes above the frame.
+      ['cs-top', 'cs-note-hits'].forEach(function (id) {
+        var node = doc.getElementById(id);
+        if (node) {
+          observer.observe(node);
+        }
+      });
     }
   }
 

@@ -764,5 +764,8 @@
         <!-- The choices offered by "Add a widget" (GET; list=measurements|eforms); see ChartSpaceWidgetOptions2Action. -->
         <action name="encounter/chartspace/widgetOptions" class="chartSpaceWidgetOptions2Action"/>
 
+        <!-- The encounter notes that contain the chart search's words (POST only, a read: q stays out of the URL); see ChartSpaceNoteSearch2Action. -->
+        <action name="encounter/chartspace/noteSearch" class="chartSpaceNoteSearch2Action"/>
+
     </package>
 </struts>
