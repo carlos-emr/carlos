@@ -58,7 +58,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * login would refuse it or would ask it for something SOAP cannot carry:</p>
  * <ul>
  *   <li>its provider record is missing or inactive ({@code provider.status = '0'});</li>
- *   <li>it has expired;</li>
+ *   <li>it has expired: {@code b_ExpireSet = 1} with a missing or past date, as at the web login,
+ *       or any past date, a stricter rule SOAP has always applied;</li>
  *   <li>a forced password reset is pending while {@code mandatory_password_reset} is on (the
  *       default), since a SOAP client cannot change the password;</li>
  *   <li>its web login would demand a second factor: an MFA code, or the legacy PIN for the
@@ -71,18 +72,23 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *       it is per (account, address).</li>
  * </ul>
  *
- * <p>SOAP counts the attempts the web login counts. An expired account and a missing PIN are
- * refused before the password is looked at, and count whatever was presented. A pending reset,
- * an inactive provider and an MFA enrolment are refused only after a correct password at the web
- * login, which does not count it; here the presented password or live token is checked against
- * the account, and only a wrong one counts. Otherwise an integration retrying the right
- * credential for an account SOAP refuses would lock every account at its address.</p>
+ * <p>SOAP counts the attempts the web login counts. An account the web login treats as expired
+ * ({@code b_ExpireSet = 1}) and a missing PIN are refused before the password is looked at, and
+ * count whatever was presented. A pending reset, an inactive provider and an MFA enrolment are
+ * refused only after a correct password at the web login, which does not count it; here the
+ * presented password or live token is checked against the account, and only a wrong one counts.
+ * So is a past expiry date without {@code b_ExpireSet = 1}, which only SOAP refuses: the web
+ * login admits that account. Otherwise an integration retrying the right credential for an
+ * account SOAP refuses would lock every account at its address.</p>
  *
  * <p>The only fast refusals are a missing credential and an active lockout, both reached the same
  * way whether or not the claimed account exists. Every other refusal costs one BCrypt
  * verification (the account's own hash, or the login bean's decoy hash), so the answer time does
- * not reveal whether an account exists or which account rule refused it. Throttling belongs to the front-door rate limit, not
- * to a sleep that holds a request thread.</p>
+ * not reveal whether an account exists or which account rule refused it. The one exception is a
+ * live token refused by a rule checked after the credential: it is recognized without BCrypt, as
+ * an accepted token is, which tells the caller only that the 256-bit random value it already holds
+ * is live. Throttling belongs to the front-door rate limit, not to a sleep that holds a request
+ * thread.</p>
  */
 public final class WsUtils {
     private static final Logger logger = MiscUtils.getLogger();
@@ -181,7 +187,7 @@ public final class WsUtils {
      * refuses an expired account or a missing PIN, or {@code null} when nothing does.
      */
     private static String refusalBeforeCredential(Security security, String ip) {
-        if (isExpired(security)) {
+        if (isExpiredAtWebLogin(security)) {
             return "expired";
         }
         if (!secondFactorAccountsAllowed() && LoginCheckLoginBean.isPinRequired(security, ip)) {
@@ -196,6 +202,13 @@ public final class WsUtils {
      * {@code null} when the account may sign in over SOAP.
      */
     private static String refusalAfterCredential(Security security, Provider provider) {
+        Date expiry = security.getDateExpiredate();
+        if (expiry != null && expiry.before(new Date())) {
+            // SOAP has always refused any past expiry date. The web login enforces the date only
+            // with b_ExpireSet = 1 (refused before the password, above) and otherwise admits the
+            // account, so this stricter refusal does not count a correct password either.
+            return "expired (date without b_ExpireSet)";
+        }
         if (Login2Action.isMandatoryPasswordResetEnabled() && Boolean.TRUE.equals(security.isForcePasswordReset())) {
             // The web login sends such an account through the reset, which a SOAP client cannot do,
             // so it is refused here. When an operator turned mandatory_password_reset off, the web
@@ -213,15 +226,14 @@ public final class WsUtils {
     }
 
     /**
-     * Applies both expiry rules: the web login's ({@code b_ExpireSet = 1} with a missing or past
-     * date) and the stricter one SOAP has always applied (any past date).
+     * The web login's expiry rule: {@code b_ExpireSet = 1} with a missing or past date. SOAP's
+     * stricter rule (any past date) is applied after the credential, in
+     * {@link #refusalAfterCredential}.
      */
-    private static boolean isExpired(Security security) {
+    private static boolean isExpiredAtWebLogin(Security security) {
         Date expiry = security.getDateExpiredate();
-        if (expiry != null) {
-            return expiry.before(new Date());
-        }
-        return Integer.valueOf(1).equals(security.getBExpireset());
+        return Integer.valueOf(1).equals(security.getBExpireset())
+                && (expiry == null || expiry.before(new Date()));
     }
 
     private static boolean secondFactorAccountsAllowed() {

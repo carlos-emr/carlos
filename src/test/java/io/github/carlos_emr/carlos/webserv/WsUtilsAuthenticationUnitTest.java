@@ -189,8 +189,10 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
      */
     static Stream<Arguments> refusedBeforeThePassword() {
         return Stream.of(
-                Arguments.of("expired", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
-                        t.account.setDateExpiredate(new Date(0))),
+                Arguments.of("expired", (Consumer<WsUtilsAuthenticationUnitTest>) t -> {
+                    t.account.setBExpireset(1);
+                    t.account.setDateExpiredate(new Date(0));
+                }),
                 Arguments.of("expiry enforced without a date", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
                         t.account.setBExpireset(1)),
                 Arguments.of("remote PIN required", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
@@ -203,10 +205,14 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
 
     /**
      * Accounts the web login refuses only after a correct password, which it does not count as a
-     * failed attempt: it shows the MFA challenge, the reset page or the "inactive" message.
+     * failed attempt: it shows the MFA challenge, the reset page or the "inactive" message. A past
+     * expiry date without {@code b_ExpireSet = 1} belongs here too: the web login admits that
+     * account, and only SOAP's older, stricter expiry rule refuses it.
      */
     static Stream<Arguments> refusedAfterThePassword() {
         return Stream.of(
+                Arguments.of("past expiry date the web login does not enforce", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
+                        t.account.setDateExpiredate(new Date(0))),
                 Arguments.of("forced password reset", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
                         t.account.setForcePasswordReset(Boolean.TRUE)),
                 Arguments.of("inactive provider", (Consumer<WsUtilsAuthenticationUnitTest>) t ->

@@ -139,13 +139,14 @@
 	</jaxws:endpoint>
 	<!-- LoginService MUST stay unauthenticated: it is how SOAP clients obtain a
 	     security token. It and every UsernameToken service below accept a password,
-	     so each has a per-address front-door rate limit in the debian nginx config:
-	     LoginService shares zone carlos_wsauth with the OAuth token legs, and the
-	     UsernameToken services share carlos_wssoap, so an integration's ordinary
+	     so each has a per-address front-door request and connection limit in the
+	     debian nginx config: LoginService shares zones carlos_wsauth and
+	     carlos_wsauth_conn with the OAuth token legs, and the UsernameToken services
+	     share carlos_wssoap and carlos_wssoap_conn, so an integration's ordinary
 	     calls cannot use up the budget for obtaining a token
 	     (debian/assets/tests/test_nginx_soap_auth_rate_limits.py fails when an
-	     endpoint added here is missing there). Each failed SOAP password counts
-	     toward the web login's lockout (WsUtils). -->
+	     endpoint added here is missing there). A wrong SOAP password counts toward
+	     the web login's lockout, as do the refusals the web login counts (WsUtils). -->
 	<jaxws:endpoint implementor="#loginWs" address="/LoginService" wsdlLocation="classpath:wsdl/published/LoginService.wsdl" />
 	
 	<jaxws:endpoint implementor="#scheduleWs" address="/ScheduleService" wsdlLocation="classpath:wsdl/published/ScheduleService.wsdl">

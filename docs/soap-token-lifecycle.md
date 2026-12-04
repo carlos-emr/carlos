@@ -36,7 +36,9 @@ can send only a password or a token, so SOAP refuses an account whenever the web
 login would refuse it or would ask it for something SOAP cannot carry:
 
 - its provider record is missing or inactive (`provider.status = '0'`);
-- it has expired: a past `date_ExpireDate`, or `b_ExpireSet = 1` with no date;
+- it has expired: `b_ExpireSet = 1` with a missing or past `date_ExpireDate`, as
+  at the web login, or any past `date_ExpireDate`, a stricter rule SOAP has
+  always applied;
 - a forced password reset is pending (`forcePasswordReset`) while
   `mandatory_password_reset` is on (the default), since a SOAP client cannot
   change the password. With the setting off, the web login admits such an
@@ -64,7 +66,10 @@ reached the same way whether or not the claimed account exists: a name with no
 account is counted under its own lock-list entry. Every other refusal (unknown account,
 refused account, wrong password) costs one BCrypt verification, against the
 account's hash or a decoy, so the answer time does not reveal whether the
-account exists or which account rule refused it.
+account exists or which account rule refused it. The one exception is a live
+token refused by a rule checked after the credential (below): it is recognized
+without BCrypt, as an accepted token is, which tells the caller only that the
+random 256-bit token it already holds is live.
 
 **Integration accounts.** Give each integration its own account with an active
 provider, no MFA and its PIN flags cleared (`b_RemoteLockSet = 0`, and
@@ -81,12 +86,14 @@ resolved by `XforwardHeaderFilter`). So SOAP failures can lock that account's
 web login from the same address, and web failures can lock its SOAP password
 use. With the default IP-based lockout (`login_lock` unset) the whole address
 is locked, as for the web login. SOAP counts the attempts the web login counts:
-an unknown account, a wrong password, an expired account and an account whose
-network needs a PIN count whatever was presented. An account with a pending
-reset, an inactive provider or an MFA enrolment is refused even with the right
-password or a live token, but, as at the web login, only a wrong credential
-counts, so an integration that keeps retrying the right one cannot lock the other
-accounts at its address. A live token is not subject to the lockout, as an
+an unknown account, a wrong password, an account the web login treats as expired
+(`b_ExpireSet = 1`) and an account whose network needs a PIN count whatever was
+presented. An account with a pending reset, an inactive provider or an MFA
+enrolment is refused even with the right password or a live token, but, as at
+the web login, only a wrong credential counts. The same holds for an account
+with a past expiry date and `b_ExpireSet` off, which only SOAP refuses (the web
+login admits it). An integration that keeps retrying the right credential
+therefore cannot lock the other accounts at its address. A live token is not subject to the lockout, as an
 existing web session is not. The packaged nginx also limits every SOAP service
 per address. `LoginService` and the OAuth token legs share the `carlos_wsauth`
 request zone (10 requests a second, burst 20) and the `carlos_wsauth_conn`
