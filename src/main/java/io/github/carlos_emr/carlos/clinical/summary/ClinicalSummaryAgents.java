@@ -52,7 +52,7 @@ public final class ClinicalSummaryAgents {
         return switch (properties.getProperty(PREFIX + "agent", "ollama")) {
             case "ollama" -> new OllamaClinicalSummaryAgent(
                     Integer.parseInt(properties.getProperty(PREFIX + "ollama.port", "11434")),
-                    properties.getProperty(PREFIX + "ollama.model", "qwen3.5:2b"),
+                    properties.getProperty(PREFIX + "ollama.model", "qwen3.5:35b"),
                     timeoutMillis(properties.getProperty(PREFIX + "ollama.timeoutSeconds", "600")));
             case "http" -> new HttpClinicalSummaryAgent(
                     Integer.parseInt(properties.getProperty(PREFIX + "http.port", "11435")),
