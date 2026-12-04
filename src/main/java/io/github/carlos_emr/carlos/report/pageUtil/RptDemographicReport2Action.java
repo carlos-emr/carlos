@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,6 +41,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
+import io.github.carlos_emr.carlos.report.data.DemographicReportColumns;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.report.data.RptDemographicQuery2Builder;
 import io.github.carlos_emr.carlos.report.data.RptDemographicQuery2Loader;
@@ -55,6 +58,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 public class RptDemographicReport2Action extends ActionSupport implements ModelDriven<RptDemographicReport2Form> {
+    private static final Set<String> QUERY_CRITERIA_INTENTS = Set.of(
+            "Run Query", "Save Query", "Add to Study", "Run Query And Save to Patient Set");
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -80,6 +86,21 @@ public class RptDemographicReport2Action extends ActionSupport implements ModelD
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        if (query == null || !QUERY_CRITERIA_INTENTS.contains(query)) {
+            return executeQuery(loggedInInfo, query);
+        }
+        try {
+            DemographicReportColumns.requireKnown(form.getSelect());
+            AgeMonthsParser.requireAgeBound(form.getStartYear());
+            AgeMonthsParser.requireAgeBound(form.getEndYear());
+            return executeQuery(loggedInInfo, query);
+        } catch (IllegalArgumentException invalidCriteria) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic report criteria");
+            return NONE;
+        }
+    }
+
+    private String executeQuery(LoggedInInfo loggedInInfo, String query) {
         String[] select = form.getSelect();
         String studyId = form.getStudyId();
 

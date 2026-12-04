@@ -247,16 +247,30 @@ class RptDemographicReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepRequestTextOutOfTheAuditRow_whenAColumnNameIsNotAnIdentifier() throws Exception {
-        request.setMethod("GET");
+    void shouldRefuseBeforeAuditing_whenAColumnNameIsNotAllowlisted() throws Exception {
+        request.setMethod("POST");
         var action = new RptDemographicReport2Action();
-        // Column keys come from fixed checkboxes; a crafted request must not turn the row into free text.
-        action.getModel().setSelect(new String[]{"demographic_no", "FAKE-SURNAME, Jane; DROP", "hin"});
+        action.getModel().setSelect(new String[]{"demographic_no", "unlisted_column", "hin"});
 
-        run(action, "Run Query", listing("41"));
+        assertThat(run(action, "Run Query", listing("41"))).isEqualTo(ActionSupport.NONE);
 
-        logActionMock.verify(() -> LogAction.addLog(login, LogConst.READ, LogConst.CON_DEMOGRAPHIC_REPORT, null, null,
-                "run=Run Query; columns=demographic_no,hin; rows=1"));
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("searchedArray")).isNull();
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRefuseBeforeSaving_whenAMonthBoundIsInvalid() throws Exception {
+        request.setMethod("POST");
+        var action = new RptDemographicReport2Action();
+        action.getModel().setQuery("Save Query");
+        action.getModel().setStartYear("18.5m");
+
+        try (var saver = mockConstruction(RptDemographicQuery2Saver.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(saver.constructed()).isEmpty();
+        }
     }
 
     @Test

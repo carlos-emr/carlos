@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.managers.EFormReportToolManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prev.reports.Report;
 import io.github.carlos_emr.carlos.prev.reports.ReportBuilder;
+import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.web.PatientListApptBean;
@@ -282,7 +283,15 @@ public class ReportingService extends AbstractServiceImpl {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_PREVENTION, "w", null)) {
             return RestResponse.errorResponse("Access Denied");
         }
-        //Next thing to do is to save the JSON object to the database
+        try {
+            if (preventionSearch == null) {
+                return RestResponse.errorResponse("Invalid age criteria");
+            }
+            AgeMonthsParser.requireAgeBound(preventionSearch.getAge1());
+            AgeMonthsParser.requireAgeBound(preventionSearch.getAge2());
+        } catch (IllegalArgumentException invalidAge) {
+            return RestResponse.errorResponse("Invalid age criteria");
+        }
         ObjectMapper mapper = OBJECT_MAPPER;
         try {
             String jsonStr = mapper.writeValueAsString(preventionSearch);

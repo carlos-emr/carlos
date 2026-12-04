@@ -108,6 +108,13 @@
   the `qbe-reporting-account` helper in the devcontainer. See
   `docs/query-by-example-least-privilege.md`.
 
+## Demographic Report Tool SQL
+
+Both demographic query builders select SQL projections from `DemographicReportColumns`.
+Update the report checkbox, column title, and registry together when adding a column.
+`AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
+The save and execution paths validate report criteria, including criteria loaded from existing favourites.
+
 ## PDF and Report Fonts
 
 - Never let a host font decide what prints (#5046). Jasper templates name a bundled DejaVu family
