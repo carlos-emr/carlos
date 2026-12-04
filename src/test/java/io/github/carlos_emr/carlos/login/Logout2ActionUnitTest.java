@@ -74,7 +74,10 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should expire each cookie at the context path where the session cookie lives and at the root")
     void shouldExpireCookies_atContextPathAndRoot() {
         request.setContextPath("/carlos");
-        request.setCookies(new Cookie("JSESSIONID", "session-id"), new Cookie("drawdata", "x"));
+        request.setSecure(true);
+        Cookie session = new Cookie("JSESSIONID", "session-id");
+        session.setDomain("example.test");
+        request.setCookies(session, new Cookie("drawdata", "x"));
 
         new Logout2Action().logout();
 
@@ -85,6 +88,15 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
                         tuple("JSESSIONID", "/", "", 0),
                         tuple("drawdata", "/carlos", "", 0),
                         tuple("drawdata", "/", "", 0));
+        assertThat(response.getCookies())
+                .filteredOn(cookie -> "JSESSIONID".equals(cookie.getName()))
+                .extracting(Cookie::getDomain)
+                .containsExactly("example.test", "example.test");
+        assertThat(response.getCookies()).allSatisfy(cookie -> {
+            assertThat(cookie.getSecure()).isTrue();
+            assertThat(cookie.isHttpOnly()).isTrue();
+            assertThat(cookie.getAttribute("SameSite")).isEqualTo("Strict");
+        });
     }
 
     @Test
@@ -96,8 +108,9 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
         new Logout2Action().logout();
 
         assertThat(response.getCookies())
-                .extracting(Cookie::getName, Cookie::getPath, Cookie::getMaxAge)
-                .containsExactly(tuple("JSESSIONID", "/", 0));
+                .extracting(Cookie::getName, Cookie::getPath, Cookie::getMaxAge, Cookie::getSecure,
+                        Cookie::isHttpOnly, cookie -> cookie.getAttribute("SameSite"))
+                .containsExactly(tuple("JSESSIONID", "/", 0, false, true, "Strict"));
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {

@@ -41,12 +41,27 @@ class DocumentDelete2ActionTest extends CarlosUnitTestBase {
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private List<String> deletedDocNos;
+    private List<String> documentOperations;
     private TestDocumentDelete2Action action;
 
-    /** Subclass that captures EDocUtil.deleteDocument(...) calls without touching the real static. */
     static class TestDocumentDelete2Action extends DocumentDelete2Action {
         final List<String> deleted = new ArrayList<>();
-        @Override protected void deleteDocument(String docNo) { deleted.add(docNo); }
+        final List<String> operations = new ArrayList<>();
+        boolean denyDocumentAccess;
+
+        @Override
+        protected void requireDocumentWriteAccess(SecurityInfoManager security, LoggedInInfo info, String docNo) {
+            operations.add("authorize " + docNo);
+            if (denyDocumentAccess) {
+                throw new SecurityException("Patient document write access denied");
+            }
+        }
+
+        @Override
+        protected void deleteDocument(String docNo) {
+            operations.add("delete " + docNo);
+            deleted.add(docNo);
+        }
     }
 
     @BeforeEach
@@ -72,6 +87,7 @@ class DocumentDelete2ActionTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         action = new TestDocumentDelete2Action();
         deletedDocNos = action.deleted;
+        documentOperations = action.operations;
     }
 
     @AfterEach
@@ -121,6 +137,7 @@ class DocumentDelete2ActionTest extends CarlosUnitTestBase {
         action.setViewstatus("active");
         action.execute();
         assertThat(deletedDocNos).containsExactly("42");
+        assertThat(documentOperations).containsExactly("authorize 42", "delete 42");
         assertThat(mockResponse.getRedirectedUrl())
             .contains("/documentManager/ViewDocumentReport")
             .contains("function=demographic")
@@ -190,5 +207,36 @@ class DocumentDelete2ActionTest extends CarlosUnitTestBase {
         assertThat(deletedDocNos).isEmpty();
         assertThat(mockResponse.getStatus()).isNotEqualTo(400);
         assertThat(mockResponse.getRedirectedUrl()).contains("ViewDocumentReport");
+    }
+
+    @Test
+    void shouldRefuseDelete_whenStoredDocumentAccessIsDenied() {
+        action.setDelDocumentNo("42");
+        action.denyDocumentAccess = true;
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThat(documentOperations).containsExactly("authorize 42");
+        assertThat(deletedDocNos).isEmpty();
+        assertThat(mockResponse.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    void shouldClosePopup_afterAuthorizedDelete() throws Exception {
+        action.setSource("popup");
+        action.setDelDocumentNo("42");
+
+        assertThat(action.execute()).isEqualTo("closePopup");
+        assertThat(documentOperations).containsExactly("authorize 42", "delete 42");
+        assertThat(mockResponse.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    void shouldClosePopup_withoutCheckingOrDeletingAnEmptySelection() throws Exception {
+        action.setSource("popup");
+        action.setDelDocumentNo("");
+
+        assertThat(action.execute()).isEqualTo("closePopup");
+        assertThat(documentOperations).isEmpty();
+        assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
 }

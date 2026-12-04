@@ -17,6 +17,8 @@ BOUND_FAMILIES = {
     "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
     "BilledProviderReportDaoIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
+    "ReportConnectionLeaseIntegrationTest":
+        "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest",
     "BillingOnOutputFilenamesIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnOutputFilenamesIntegrationTest",
     "BillingOnFileAccessServiceIntegrationTest":
@@ -52,6 +54,7 @@ REQUIRED_CASES = {
         "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
     },
     "ReportConnectionLeaseIntegrationTest": {
+        "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride",
         "shouldHonorConfiguredTimeout_withoutDisablingLeakDetection",
@@ -369,7 +372,7 @@ REQUIRED_CASES = {
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
 REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
                           "BilledProviderReportDaoIntegrationTest": 2,
-                          "ReportConnectionLeaseIntegrationTest": 3,
+                          "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
                           "JdbcConnectorMariaDbIntegrationTest": 47,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,

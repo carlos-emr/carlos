@@ -48,6 +48,9 @@ splitting a large result into subqueries cannot multiply request memory use; a
 query's CSV is no larger than its HTML, except for characters the HTML encoder
 replaces with a space (Unicode noncharacters; up to four times larger).
 
+Parameter choice queries return one value column or a value and label column.
+They also follow the configured column and cell limits.
+
 `LegacyJdbcQuery.getBoundedReportResultSet` validates the SELECT and binds its
 parameters before execution. It sets a JDBC row ceiling with one overflow row,
 a query timeout derived from the remaining request deadline, and Connector/J's

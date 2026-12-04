@@ -22,34 +22,24 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.jdom2.Element;
 
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
 
 /**
  * Save-time SQL policy for Report by Template definitions.
  *
- * <p>A template carries SQL in two places, and both reach the database: the {@code <query>}
- * body runs when the report is generated, and every {@code <param>}'s {@code <param-query>}
- * runs as soon as anyone opens the template, to fill that parameter's choice list. Before this
- * check a template was stored with whatever SQL it held, so an UPDATE or DELETE was accepted at
- * upload and only refused (for {@code <query>}) once someone ran the report, while a
- * {@code <param-query>} was never checked at all.</p>
- *
- * <p>The rule applied here is exactly the one the run-time boundary already enforces
- * ({@link LegacyJdbcQuery#validateReportSelectQuery(String)}): a single SELECT, no comments,
- * no stacked statements and no file access. Applying it when the template is saved means a
- * template that could never run is rejected with a message the author can act on, and the same
- * rule is re-checked before a stored {@code <param-query>} executes, which covers templates
- * saved before this check existed.</p>
- *
- * <p>This is also the application-side control the packaged WAF exclusion for the template
- * editor relies on: the front door stops scoring {@code ARGS:xmltext} for SQL keywords,
- * because SQL is what that argument is for, so the statement shape has to be enforced here.</p>
+ * <p>Validate report SQL in the same executable form used by the reporting-account
+ * policy, before persisting a template. The reporting service validates the stored
+ * statements again at execution time.</p>
  *
  * @since 2026-10-01
  */
@@ -66,6 +56,10 @@ public final class ReportTemplateSqlValidator {
      *         message (starting with {@code "Error:"}) naming the statement that was refused
      */
     public static String validateReport(Element report) {
+        return validateReport(report, CarlosProperties.getInstance());
+    }
+
+    static String validateReport(Element report, Properties properties) {
         if (report == null) {
             return null;
         }
@@ -82,7 +76,7 @@ public final class ReportTemplateSqlValidator {
                     ? ReportObjectGeneric.splitSequencedSql(query)
                     : List.of(query);
             for (int i = 0; i < statements.size(); i++) {
-                String refusal = refusalFor(statements.get(i));
+                String refusal = templateQueryRefusal(statements.get(i), properties);
                 if (refusal != null) {
                     String which = sequence ? " (statement " + (i + 1) + ")" : "";
                     return "Error: The <query>" + which + " was refused: " + refusal;
@@ -94,7 +88,7 @@ public final class ReportTemplateSqlValidator {
             if (paramQuery == null) {
                 continue;
             }
-            String refusal = refusalFor(paramQuery);
+            String refusal = refusalFor(paramQuery, properties);
             if (refusal != null) {
                 String id = param.getAttributeValue("id");
                 return "Error: The <param-query> of parameter '" + (id == null ? "" : id)
@@ -104,14 +98,19 @@ public final class ReportTemplateSqlValidator {
         return null;
     }
 
-    /**
-     * Returns whether one stored statement may be executed by the template machinery.
-     *
-     * @param sql statement text, with any {@code {param}} placeholders still in place
-     * @return {@code true} when the statement passes the report SELECT policy
-     */
-    public static boolean isAllowedStatement(String sql) {
-        return refusalFor(sql) == null;
+    /** Returns the runtime JDBC statement shape, or null for an unclosed placeholder. */
+    static String executableShape(String sql) {
+        Map<String, String[]> sampleParameters = new HashMap<>();
+        int position = 0;
+        while ((position = sql.indexOf('{', position)) >= 0) {
+            int end = sql.indexOf('}', position + 1);
+            if (end < 0) {
+                return null;
+            }
+            sampleParameters.put(sql.substring(position + 1, end), new String[] {"x"});
+            position = end + 1;
+        }
+        return new ReportObjectGeneric().parameterizeTemplateSql(sql, sampleParameters).getSql();
     }
 
     /** A blank or {@code sql} type is run by SQLReporter (see ReportFactory). */
@@ -122,13 +121,20 @@ public final class ReportTemplateSqlValidator {
         return type == null || type.isEmpty() || ReportFactory.SQL_TYPE.equalsIgnoreCase(type);
     }
 
-    private static String refusalFor(String sql) {
+    private static String templateQueryRefusal(String sql, Properties properties) {
         try {
-            LegacyJdbcQuery.validateReportSelectQuery(sql);
+            String shape = executableShape(sql);
+            return shape == null ? "A parameter placeholder is not closed" : refusalFor(shape, properties);
+        } catch (IllegalArgumentException e) {
+            return "Use template parameter placeholders for JDBC values";
+        }
+    }
+
+    private static String refusalFor(String sql, Properties properties) {
+        try {
+            QueryByExampleSqlValidator.validateTemplateStatement(sql, properties);
             return null;
         } catch (SQLException e) {
-            // The validator's messages are fixed strings ("Only SELECT statements are allowed",
-            // ...); they never echo the SQL back, so they are safe to show the template author.
             return e.getMessage();
         }
     }

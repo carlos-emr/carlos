@@ -77,7 +77,7 @@
         "scripts/rtl-measurement-browser-check.js"
       ],
       "source": "scripts/rtl-measurement-browser-check.js",
-      "sourceSha256": "c4f40caec250981165e96a9b886457455bffae80d1f928ac6316985dae9046b9",
+      "sourceSha256": "56b105440495989754cbdd25f84576e6870ddd5a952eda92083fae3fe1ca1c15",
       "minimumAssertions": 202
     },
     {

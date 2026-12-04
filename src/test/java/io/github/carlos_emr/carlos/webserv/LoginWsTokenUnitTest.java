@@ -42,9 +42,9 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityManager.class, passwords);
         account = new Security();
         account.setId(41);
+        account.setProviderNo("41");
         account.setPassword(java.util.UUID.randomUUID().toString());
         account.setUserName(loginName);
-        account.setProviderNo("41");
         // The entity defaults to a pending forced reset; a settled account has it cleared.
         account.setForcePasswordReset(Boolean.FALSE);
         Provider active = new Provider();
@@ -79,7 +79,7 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
         var current = login.login2(loginName, loginPassword);
         assertThat(current.getSecurityId()).isEqualTo(41);
         assertThat(current.getSecurityTokenKey()).isEqualTo(TOKEN);
-        assertThat(current.getProvider()).extracting("providerNo").isEqualTo("41");
+        assertThat(current.getProvider().getProviderNo()).isEqualTo("41");
         verify(tokens, times(2)).issue(account);
     }
 
@@ -87,8 +87,8 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
     void shouldReturnTheProviderBillingIdentifiers_onLoginWithoutBillingRead() throws Exception {
         // The registered policy denies every privilege; a login response never depended on _billing.
         var policy = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
-        provider.setProviderNo("41"); provider.setLastName("Synthetic");
+        var provider = new Provider();
+        provider.setProviderNo("41"); provider.setLastName("Synthetic"); provider.setStatus("1");
         provider.setBillingNo("FAKE-BILLING"); provider.setOhipNo("FAKE-OHIP");
         provider.setRmaNo("FAKE-RMA"); provider.setHsoNo("FAKE-HSO");
         account.setProviderNo("41");

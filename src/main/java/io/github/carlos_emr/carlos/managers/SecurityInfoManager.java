@@ -58,6 +58,18 @@ public interface SecurityInfoManager {
      * Use for discovery that may inspect records belonging to several patients. */
     public boolean hasPrivilegeReadOnly(LoggedInInfo loggedInInfo, String objectName, String privilege, String demographicNo);
 
+    /** Evaluate a privilege with the existing session effects and propagate policy lookup failures. */
+    default boolean hasPrivilegeOrThrow(LoggedInInfo loggedInInfo, String objectName,
+            String privilege, String demographicNo) {
+        return hasPrivilege(loggedInInfo, objectName, privilege, demographicNo);
+    }
+
+    /** Read-only privilege check for synchronization, where a failed policy read must fail the feed. */
+    default boolean hasPrivilegeReadOnlyOrThrow(LoggedInInfo loggedInInfo, String objectName,
+            String privilege, String demographicNo) {
+        return hasPrivilegeReadOnly(loggedInInfo, objectName, privilege, demographicNo);
+    }
+
     /**
      * Checks every distinct patient's demographic read policy before a bulk read.
      * Implementations may batch the role/privilege reads, but must retain patient overrides
