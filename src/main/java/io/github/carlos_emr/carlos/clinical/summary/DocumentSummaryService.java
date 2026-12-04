@@ -200,7 +200,7 @@ public final class DocumentSummaryService {
             DocumentSummaryRepair.Result repaired = DocumentSummaryRepair.repair(answered, text);
             validate(repaired.output(), text);
             reportRepairs(repaired.repairs());
-            return new DocumentSummary(repaired.output());
+            return new DocumentSummary(repaired.output(), text);
         } catch (ClinicalSummaryGenerationException expected) {
             throw expected;
         } catch (ClinicalSummaryAgentRefusedException refused) {

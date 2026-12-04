@@ -118,7 +118,7 @@ class AiDocumentSummaryJspRegressionTest {
                 "documentSummary.review.removePoint", "documentSummary.review.save", "documentSummary.review.confirmSaved",
                 "documentSummary.review.affirm", "documentSummary.review.record", "documentSummary.review.recorded",
                 "documentSummary.review.deliveryUnavailable", "documentSummary.review.regenerate",
-                "documentSummary.review.discard");
+                "documentSummary.review.discard", "documentSummary.steeringMatch");
         // The action messages have no fmt:message tag; they resolve from the same bundle server-side.
         keys.addAll(java.util.List.of("documentSummary.review.unavailable", "documentSummary.review.correctionNotSaved",
                 "documentSummary.changedDuringGeneration", "documentSummary.contentUnavailable"));
@@ -246,6 +246,22 @@ class AiDocumentSummaryJspRegressionTest {
             properties.load(in);
         }
         return properties;
+    }
+
+    @Test
+    @DisplayName("should mark a steered point by the host's index set inside the points loop, never from the point itself")
+    void shouldMarkASteeredPoint_byTheHostIndexSetInsideThePointsLoop() throws IOException {
+        String source = Files.readString(AI_DOCUMENT_SUMMARY_JSP, StandardCharsets.UTF_8);
+        int loop = source.indexOf("<c:forEach items=\"${documentSummaryPoints}\" var=\"point\" varStatus=\"shown\">");
+        int badge = source.indexOf("documentSummarySteeringMatches.contains(shown.index)");
+        int loopEnd = source.indexOf("</c:forEach>", loop);
+        assertThat(loop).isNotNegative();
+        assertThat(badge).isGreaterThan(loop).isLessThan(loopEnd);
+        assertThat(source.substring(badge, source.indexOf("</c:if>", badge)))
+                .contains("<fmt:message key=\"documentSummary.steeringMatch\"/>");
+        // The mark is the host's: the page never reads it from the point's own fields, which a model writes.
+        assertThat(source).doesNotContain("point.steering", "point['steering");
+        assertThat(source).contains("${documentSummarySteeringMatches != null && ");
     }
 
     private static final Path AI_DOCUMENT_SUMMARY_JSP =
