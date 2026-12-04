@@ -149,8 +149,22 @@ final class ClinicAiTransport implements AutoCloseable {
     }
 
     JsonNode post(String path, byte[] body, int timeoutMs) throws IOException {
+        return post(path, body, timeoutMs, null);
+    }
+
+    /**
+     * A POST at {@code permit}'s place at the model gate (null: not gated). When the gate cancels a background call for a
+     * clinician, the request is aborted: an open connection is closed, and a request not yet sent never connects (HttpClient
+     * refuses to execute an aborted request), so the cancel cannot be lost between admission and the connection opening.
+     */
+    JsonNode post(String path, byte[] body, int timeoutMs, SummaryLaneGate.Permit permit) throws IOException {
         HttpPost post = new HttpPost(uri(path));
         post.setEntity(new ByteArrayEntity(body, ContentType.APPLICATION_JSON));
+        if (permit != null) {
+            // Runs at once if the permit was already cancelled (SummaryLaneGate.Permit#onCancel).
+            permit.onCancel(post::cancel);
+            if (permit.cancelled()) throw new SummaryLaneGate.ModelCallCancelledException();
+        }
         return exchange(post, timeoutMs);
     }
 
@@ -163,7 +177,8 @@ final class ClinicAiTransport implements AutoCloseable {
         return "https://" + ClinicAiEndpoint.uriHost(address) + ":" + port + path;
     }
 
-    private JsonNode exchange(HttpUriRequestBase request, int timeoutMs) throws IOException {
+    /** Package-private for the test that an aborted request is never sent. */
+    JsonNode exchange(HttpUriRequestBase request, int timeoutMs) throws IOException {
         ClinicalSummaryAgentProtocol.validateConnection(port, timeoutMs);
         // Under a generation deadline the call never outlives it (#3630 F3), as on the loopback transport.
         request.setConfig(RequestConfig.custom()

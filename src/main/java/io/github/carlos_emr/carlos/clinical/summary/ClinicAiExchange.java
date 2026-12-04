@@ -21,6 +21,9 @@ import java.util.regex.Pattern;
  * proves which machine answers. A passing report is trusted for
  * {@link #HEALTH_SECONDS}; a failing or unreachable one is never cached, and nothing is sent. The report is a claim by the
  * pinned machine, so it proves configuration, not behaviour: the pin proves which machine answers.
+ *
+ * <p>Every send that makes the model generate goes through {@link SummaryLaneGate}, like the loopback agents, so the clinic
+ * machine serves clinicians first and background summaries only when no clinician waits.
  */
 final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
     static final int HEALTH_SECONDS = 60;
@@ -35,13 +38,17 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
         JsonNode read(int timeoutMs) throws IOException;
     }
 
-    /** The send itself: {@link ClinicAiTransport#post} in service, a stub in tests. */
+    /**
+     * The send itself: {@link ClinicAiTransport#post} in service, a stub in tests. {@code permit} is the call's place at the model
+     * gate (null for a call that does not generate); the send registers how to stop its request on it.
+     */
     interface Send {
-        JsonNode post(String path, byte[] body, int timeoutMs) throws IOException;
+        JsonNode post(String path, byte[] body, int timeoutMs, SummaryLaneGate.Permit permit) throws IOException;
     }
 
     private final Health health;
     private final Send send;
+    private final SummaryLaneGate gate;
     private final String model;
     private final String digest;
     private final String gatewayCode;
@@ -55,6 +62,11 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
     }
 
     ClinicAiExchange(Health health, Send send, String model, String digest, String gatewayCode, LongSupplier clockMillis) {
+        this(health, send, model, digest, gatewayCode, clockMillis, SummaryLaneGate.shared());
+    }
+
+    ClinicAiExchange(Health health, Send send, String model, String digest, String gatewayCode, LongSupplier clockMillis,
+            SummaryLaneGate gate) {
         if (model == null || model.isBlank() || model.length() > 200 || model.chars().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Invalid clinic AI model name");
         }
@@ -66,6 +78,7 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
         }
         this.health = Objects.requireNonNull(health);
         this.send = Objects.requireNonNull(send);
+        this.gate = Objects.requireNonNull(gate);
         this.model = model;
         this.digest = digest;
         this.gatewayCode = gatewayCode;
@@ -82,10 +95,19 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
         return gatewayCode.substring(0, 12);
     }
 
+    /**
+     * Sends through the same model gate as the loopback agents (#6503): a clinician's call goes first, and a background call is
+     * cancelled for one, its request aborted even before its connection opens. Health is checked before the wait, so a machine
+     * that is down fails at once without queueing or holding the model's slot, and again once admitted, which reads
+     * {@code /health} again only if the passing report expired while the call queued.
+     */
     @Override
     public JsonNode post(String path, byte[] body, int timeoutMs) throws IOException {
         requireHealthy();
-        return send.post(path, body, timeoutMs);
+        return ClinicalSummaryAgentProtocol.throughGate(gate, path, body, timeoutMs, (left, permit) -> {
+            requireHealthy();
+            return send.post(path, body, left, permit);
+        });
     }
 
     /** Refuses unless the machine's report passes (cached while it passed less than {@link #HEALTH_SECONDS} ago). */

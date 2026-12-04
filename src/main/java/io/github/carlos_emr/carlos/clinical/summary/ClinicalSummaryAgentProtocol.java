@@ -82,15 +82,31 @@ final class ClinicalSummaryAgentProtocol {
         if (!path.matches("/[A-Za-z0-9/_-]+") || (body != null && body.length > MAX_REQUEST_BYTES)) {
             throw new IllegalArgumentException("Invalid agent path or oversized request");
         }
-        // A call that makes the model generate waits its turn at the one gate (interactive first; background calls are
-        // cancelled for a clinician). Model listings and /api/show do not occupy the model and pass straight through.
+        return throughGate(SummaryLaneGate.shared(), path, body, timeoutMs,
+                (left, permit) -> send(port, path, body, left, permit));
+    }
+
+    /** One model call made under the gate: {@code leftMs} is its time left after the wait; {@code permit} is null for a call that does not generate. */
+    @FunctionalInterface
+    interface GatedCall {
+        JsonNode call(int leftMs, SummaryLaneGate.Permit permit) throws IOException;
+    }
+
+    /**
+     * Runs {@code call} under {@code gate}, for every transport that reaches a model: the loopback agents here and the clinic AI
+     * machine ({@link ClinicAiExchange}). A call that makes the model generate waits its turn at the one gate (interactive
+     * first; background calls are cancelled for a clinician). Model listings and /api/show do not occupy the model and pass
+     * straight through. The call registers its own cancel hook on the permit, since only it knows how to close its connection.
+     */
+    static JsonNode throughGate(SummaryLaneGate gate, String path, byte[] body, int timeoutMs, GatedCall call)
+            throws IOException {
         long waitStarted = System.nanoTime();
-        SummaryLaneGate.Permit permit = generates(path, body) ? admit(timeoutMs) : null;
+        SummaryLaneGate.Permit permit = generates(path, body) ? admit(gate, timeoutMs) : null;
         // One budget for the wait and the call together: time spent queued at the gate comes off the read timeout, so a
         // queued call never runs to twice its configured timeout.
         int left = (int) Math.max(1, timeoutMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - waitStarted));
         try {
-            return send(port, path, body, left, permit);
+            return call.call(left, permit);
         } catch (IOException failure) {
             // A background call whose connection the gate closed reports that, not "agent unavailable".
             if (permit != null && permit.cancelled()) throw new SummaryLaneGate.ModelCallCancelledException();
@@ -105,10 +121,10 @@ final class ClinicalSummaryAgentProtocol {
         return body != null && !"/api/show".equals(path);
     }
 
-    private static SummaryLaneGate.Permit admit(int timeoutMs) throws IOException {
+    private static SummaryLaneGate.Permit admit(SummaryLaneGate gate, int timeoutMs) throws IOException {
         try {
             // The wait counts against the call's own timeout and the generation's time left, never beyond either.
-            return SummaryLaneGate.shared().acquire(GenerationDeadline.clamp(timeoutMs));
+            return gate.acquire(GenerationDeadline.clamp(timeoutMs));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new java.io.InterruptedIOException("Interrupted while waiting for the AI model");
