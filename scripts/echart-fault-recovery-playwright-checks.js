@@ -143,7 +143,8 @@ async function workflow(s) {
       let intercepted = false;
       const loginHtml = '<!doctype html><html><head><title>CARLOS Login</title></head><body><form id="loginForm"><input id="username" name="username"><input id="password" name="password"></form></body></html>';
       const saveHandler = async route => {
-        if (route.request().method() === 'POST') {
+        const postData = route.request().postData() || '';
+        if (route.request().method() === 'POST' && /(?:^|&)method=autosave(?:&|$)/.test(postData)) {
           intercepted = true;
           await route.fulfill({
             status: 200,
@@ -163,17 +164,22 @@ async function workflow(s) {
         while (!intercepted && Date.now() < deadline) {
           await new Promise(resolve => setTimeout(resolve, 100));
         }
-        h.assert(intercepted, 'E-Chart autoSave did not issue a CaseManagementEntry POST');
-        await new Promise(resolve => setTimeout(resolve, 500));
+        h.assert(intercepted, 'E-Chart autoSave did not issue a CaseManagementEntry method=autosave POST');
+
+        const statusEl = chart.locator('#autosaveTime');
+        await statusEl.waitFor({ state: 'attached', timeout: 10000 });
+        await chart.waitForFunction(
+          () => document.getElementById('autosaveTime')?.getAttribute('data-autosave-state') === 'failed',
+          null,
+          { timeout: 10000 },
+        );
+        const state = await statusEl.getAttribute('data-autosave-state');
+        h.assert(state === 'failed',
+          `E-Chart expected data-autosave-state="failed" after sign-in page response, got "${state}"`);
 
         const currentText = await noteBox.inputValue();
         h.assert(currentText.includes(draftText),
           `E-Chart lost typed draft after sign-in HTML response: got "${currentText}"`);
-        const statusEl = chart.locator('#autosaveTime');
-        if (await statusEl.count() > 0) {
-          const state = await statusEl.getAttribute('data-autosave-state');
-          h.assert(state !== 'saved', 'E-Chart falsely marked autosave as saved after sign-in page response');
-        }
       } finally {
         await chart.unroute('**/CaseManagementEntry*', saveHandler);
         // Excuse expected console error emitted when autoSave rejects the sign-in HTML response.

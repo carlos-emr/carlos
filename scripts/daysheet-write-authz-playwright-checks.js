@@ -78,7 +78,8 @@ async function workflow(s) {
   let writerSession;
   try {
     let previewUrl;
-    let updatedMillis;
+    let writerSheet;
+    let renderedDisplayedAppointment;
 
     await s.step('read-only user previews new Day Sheet without an acknowledgment form', async () => {
       readerSession = await signIn(s, reader);
@@ -108,13 +109,36 @@ async function workflow(s) {
         'Read-only user was offered the Day Sheet acknowledgment form');
       h.assert(apptState()[0][0] === 't' && archiveCount() === 0, 'Preview mutated the appointment or archive');
       previewUrl = preview;
-      updatedMillis = sql.value(
-        'SELECT UNIX_TIMESTAMP(updatedatetime)*1000 FROM appointment WHERE appointment_no=?',
-        [apptId],
-      );
     });
 
     await s.step('direct acknowledgment POST by read-only user is refused 403 without mutating appointment', async () => {
+      // Open the writer's preview first (without acknowledging) to read the exact server-rendered
+      // `displayedAppointment` editVersion token so DB/JVM timezone differences cannot cause drift.
+      writerSession = await signIn(s, writer);
+      writerSession.context.on('page', page => h.wireStrictPage(page, 'daysheet-write-authz', s.recorder));
+      const { page: writerIndex } = await ui.clickOpensPopupOrNavigates(
+        writerSession.page,
+        writerSession.page.locator("a[onclick*='/report/ViewReportindex']").first(),
+        { context: writerSession.context, recorder: s.recorder, label: 'daysheet-authz-writer-index', timeout: 20000 },
+      );
+      await writerIndex.locator('#asdate').waitFor();
+      await writerIndex.locator('select[name="provider_no"]').selectOption(apptOwner);
+      await ui.pickDate(writerIndex, '#asdate', today);
+      await ui.pickDate(writerIndex, '#aedate', today);
+      await writerIndex.locator('select[name="sTime"]').selectOption('8');
+      await writerIndex.locator('select[name="eTime"]').selectOption('20');
+      writerSheet = await ui.clickOpensPopup(writerIndex, writerIndex.getByRole('link', { name: 'All appointments' }),
+        { context: writerSession.context, recorder: s.recorder, label: 'daysheet-authz-writer-preview', timeout: 20000 });
+      const writerPreview = new URL(writerSheet.url());
+      writerPreview.searchParams.set('dsmode', 'new');
+      const writerPreviewResp = await writerSheet.goto(writerPreview.href, { waitUntil: 'domcontentloaded' });
+      h.assert(writerPreviewResp.status() === 200, `Writer Day Sheet preview returned HTTP ${writerPreviewResp.status()}`);
+      const tokenInputs = writerSheet.locator('form:has(input[name="acknowledge"][value="true"]) input[name="displayedAppointment"]');
+      const renderedTokens = await tokenInputs.evaluateAll(nodes => nodes.map(n => n.value));
+      renderedDisplayedAppointment = renderedTokens.find(val => val.startsWith(`${apptId}:`));
+      h.assert(renderedDisplayedAppointment,
+        `Writer Day Sheet preview did not render displayedAppointment token for ${apptId}: ${JSON.stringify(renderedTokens)}`);
+
       const before = apptState();
       const token = await sessionToken(readerSession.page, s.config.baseUrl);
       const form = new URLSearchParams({
@@ -126,7 +150,7 @@ async function workflow(s) {
         eTime: '20',
         acknowledge: 'true',
         displayedAppointmentCount: '1',
-        displayedAppointment: `${apptId}:${updatedMillis}`,
+        displayedAppointment: renderedDisplayedAppointment,
       });
       const response = await readerSession.context.request.post(
         h.appUrl(s.config.baseUrl, '/report/ViewReportdaysheet'),
@@ -153,28 +177,9 @@ async function workflow(s) {
     });
 
     await s.step('user with _appointment write acknowledges the rendered Day Sheet appointment', async () => {
-      writerSession = await signIn(s, writer);
-      writerSession.context.on('page', page => h.wireStrictPage(page, 'daysheet-write-authz', s.recorder));
-      const { page: index } = await ui.clickOpensPopupOrNavigates(
-        writerSession.page,
-        writerSession.page.locator("a[onclick*='/report/ViewReportindex']").first(),
-        { context: writerSession.context, recorder: s.recorder, label: 'daysheet-authz-writer-index', timeout: 20000 },
-      );
-      await index.locator('#asdate').waitFor();
-      await index.locator('select[name="provider_no"]').selectOption(apptOwner);
-      await ui.pickDate(index, '#asdate', today);
-      await ui.pickDate(index, '#aedate', today);
-      await index.locator('select[name="sTime"]').selectOption('8');
-      await index.locator('select[name="eTime"]').selectOption('20');
-      const sheet = await ui.clickOpensPopup(index, index.getByRole('link', { name: 'All appointments' }),
-        { context: writerSession.context, recorder: s.recorder, label: 'daysheet-authz-writer-preview', timeout: 20000 });
-      const preview = new URL(sheet.url());
-      preview.searchParams.set('dsmode', 'new');
-      const response = await sheet.goto(preview.href, { waitUntil: 'domcontentloaded' });
-      h.assert(response.status() === 200, `Writer Day Sheet preview returned HTTP ${response.status()}`);
-      const ackButton = sheet.locator('form:has(input[name="acknowledge"][value="true"]) button[type="submit"]');
+      const ackButton = writerSheet.locator('form:has(input[name="acknowledge"][value="true"]) button[type="submit"]');
       h.assert(await ackButton.count() === 1, 'Authorized writer has no Day Sheet acknowledgment button');
-      await ui.clickAndAwaitReload(sheet, ackButton, { label: 'writer acknowledge day sheet', timeout: 20000 });
+      await ui.clickAndAwaitReload(writerSheet, ackButton, { label: 'writer acknowledge day sheet', timeout: 20000 });
       h.assert(apptState()[0][0] === 'T' && archiveCount() === 1,
         'Authorized writer acknowledgment did not update status to T and write 1 archive row');
     });

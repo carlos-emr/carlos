@@ -123,8 +123,11 @@ class LabMeasurementFilingQueueDaoIntegrationTest extends CarlosTestBase {
                     .isFalse();
         });
 
-        List<PendingLabMeasurementFiling> deferred = queueDao.pendingAfter(labId - 1, now.plusSeconds(10), 20);
-        assertThat(deferred).extracting(PendingLabMeasurementFiling::getId).doesNotContain(labId);
+        List<PendingLabMeasurementFiling> deferredBeforeRetry = queueDao.pendingAfter(labId - 1, retryAt.minusSeconds(1), 20);
+        assertThat(deferredBeforeRetry).extracting(PendingLabMeasurementFiling::getId).doesNotContain(labId);
+
+        List<PendingLabMeasurementFiling> dueAtOriginalRetry = queueDao.pendingAfter(labId - 1, retryAt, 20);
+        assertThat(dueAtOriginalRetry).extracting(PendingLabMeasurementFiling::getId).contains(labId);
 
         // Re-enqueueing with a new patient match updates patient_no and clears next_attempt_at.
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> queueDao.enqueue(labId, 2002));

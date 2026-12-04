@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @since 2026-12-03
  */
 @Tag("integration")
+@Tag("dao")
 @Tag("report")
 @Transactional
 class RptFormQueryIntegrationTest extends CarlosTestBase {

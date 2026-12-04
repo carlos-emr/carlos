@@ -79,6 +79,7 @@ class RptReportConfigDataOrderUnitTest extends CarlosUnitTestBase {
 
         new ReportConfigurationService(configDao, captionDao).moveBefore(10, "v1", 1, 1);
 
+        assertThat(row.getOrderNo()).isEqualTo(1);
         verify(configDao, never()).merge(any());
     }
 

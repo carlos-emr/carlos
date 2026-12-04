@@ -51,7 +51,7 @@ class SpecialistContactEditPersisterUnitTest {
 
         assertThatThrownBy(() -> persister.update(info, submitted, "any-version"))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_demographic");
+                .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(em);
     }
 
@@ -111,9 +111,12 @@ class SpecialistContactEditPersisterUnitTest {
         submitted.setAddress("100 King St, Unit 5");
         submitted.setCity("Toronto");
 
-        assertThatThrownBy(() -> persister.update(info, submitted, version))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("commas");
+        try (MockedStatic<DemographicContactCreator> creator = mockStatic(DemographicContactCreator.class)) {
+            assertThatThrownBy(() -> persister.update(info, submitted, version))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("commas");
+            creator.verifyNoInteractions();
+        }
         verify(em, never()).flush();
     }
 

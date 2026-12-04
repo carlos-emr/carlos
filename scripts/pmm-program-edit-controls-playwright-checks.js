@@ -30,8 +30,10 @@ async function workflow(s) {
   const noPmmRole = fixture.addRole({ _appointment: 'r' });
   const pmmAdmin = fixture.addLogin(pmmRole);
   const nonAdmin = fixture.addLogin(noPmmRole);
+  fixture.joinTestLoginPrograms(pmmAdmin, { copyDefaults: true });
 
   let pmmSession;
+  let freshStaffSession;
   let nonAdminSession;
 
   try {
@@ -70,7 +72,7 @@ async function workflow(s) {
           h.assert(resp.status() === 200, `Program Manager tab "${tab}" returned HTTP ${resp.status()}`);
           await h.assertNotErrorPage(page, `Program Manager tab ${tab}`);
           const html = await page.content();
-          h.assert(!/<html:(text|hidden|select|cancel|submit)\b/i.test(html),
+          h.assert(!/<html:[a-z][\w-]*\b/i.test(html),
             `Program Manager tab "${tab}" leaked raw legacy <html:*> Struts tag markup`);
           h.assert(await page.locator(requiredSelector).count() >= 1,
             `Program Manager tab "${tab}" is missing expected control (${requiredSelector})`);
@@ -78,17 +80,34 @@ async function workflow(s) {
       });
 
       await s.step('Staff tab populates active providers without relying on session state', async () => {
-        const target = urlFor(s.config, `/PMmodule/ProgramManager?method=edit&id=${programId}&view.tab=Staff`);
-        const resp = await page.goto(target, { waitUntil: 'domcontentloaded' });
-        h.assert(resp.status() === 200, `Staff tab returned HTTP ${resp.status()}`);
-        const options = await page.locator('select[name="provider.providerNo"] option').count();
-        h.assert(options >= 1, `Staff tab availableProviders select rendered ${options} options`);
+        // Use a brand-new authenticated session that has never opened any Program Manager tab.
+        freshStaffSession = await signIn(s, pmmAdmin);
+        const freshPage = await freshStaffSession.context.newPage();
+        h.wireStrictPage(freshPage, 'pmm-program-edit-controls-fresh-staff', s.recorder);
+        try {
+          const target = urlFor(s.config, `/PMmodule/ProgramManager?method=edit&id=${programId}&view.tab=Staff`);
+          const resp = await freshPage.goto(target, { waitUntil: 'domcontentloaded' });
+          h.assert(resp.status() === 200, `Fresh-session Staff tab returned HTTP ${resp.status()}`);
+          await h.assertNotErrorPage(freshPage, 'fresh-session Staff tab');
+          const nonEmptyOptions = await freshPage
+            .locator('select[name="provider.providerNo"] option:not([value=""])')
+            .count();
+          h.assert(nonEmptyOptions >= 1,
+            `Fresh-session Staff tab availableProviders select rendered ${nonEmptyOptions} non-empty provider options`);
+        } finally {
+          await freshPage.close();
+        }
       });
 
       await s.step('saving service restriction settings for a missing program returns cleanly to the program list', async () => {
-        const missingId = '999999';
+        const missingId = sql.value('SELECT COALESCE(MAX(id), 0) + 10000 FROM program');
+        h.assert(/^[1-9]\d*$/.test(missingId), `Failed to derive missing program ID sentinel: "${missingId}"`);
         h.assert(sql.value('SELECT COUNT(*) FROM program WHERE id=?', [Number(missingId)]) === '0',
           `Test sentinel program ID ${missingId} unexpectedly exists`);
+        const snapshotPrograms = () => sql.rows(
+          'SELECT id,maximumServiceRestrictionDays,defaultServiceRestrictionDays FROM program ORDER BY id',
+        );
+        const beforeSnapshot = snapshotPrograms();
         const token = await sessionToken(page, s.config.baseUrl);
         const data = new URLSearchParams({
           method: 'save_restriction_settings',
@@ -107,6 +126,7 @@ async function workflow(s) {
             'CSRF-TOKEN': token,
           },
           data: data.toString(),
+          maxRedirects: 0,
         });
         try {
           h.assert(resp.status() === 200,
@@ -114,14 +134,25 @@ async function workflow(s) {
           const html = await resp.text();
           h.assert(!/CARLOS has encountered an unexpected error|NullPointerException/i.test(html),
             'Missing-program restriction save rendered an error page instead of program list');
+          h.assert(/name="method"\s+value="list"/.test(html)
+              && /name="searchStatus"/.test(html)
+              && /name="searchType"/.test(html)
+              && /name="searchFacilityId"/.test(html)
+              && /id="program"/.test(html),
+            'Missing-program restriction save did not render the Program Manager list view');
+          h.assert(!/id="maximum-restriction-days"/.test(html),
+            'Missing-program restriction save unexpectedly redisplayed the Service Restrictions edit form');
         } finally {
           await resp.dispose();
         }
+        h.assert(JSON.stringify(snapshotPrograms()) === JSON.stringify(beforeSnapshot),
+          'Missing-program save_restriction_settings mutated the program table');
       });
     } finally {
       await page.close();
     }
   } finally {
+    if (freshStaffSession) await freshStaffSession.context.close();
     if (pmmSession) await pmmSession.context.close();
     if (nonAdminSession) await nonAdminSession.context.close();
   }

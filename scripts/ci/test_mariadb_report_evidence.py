@@ -441,32 +441,60 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[2]
                     / '.github/workflows/maven-project.yml').read_text()
         blocks = re.split(r'(?m)^      - name: ', workflow)
-        families = {
-            'LabMeasurementFilingQueueDaoIntegrationTest': 6,
-            'FormBPMHDaoPersistenceIntegrationTest': 2,
-            'SpecialistContactEditPersisterIntegrationTest': 4,
-            'RptFormQueryIntegrationTest': 2,
+        expected_cases = {
+            'LabMeasurementFilingQueueDaoIntegrationTest': (
+                'shouldUpsertPatientAndResetDeferral_whenReenqueueingExistingLab',
+                'shouldStoreZeroSentinelForNullPatient_andCompleteOnlyMatchingPatient',
+                'shouldRestoreCompletedEntry_whenFilingTransactionRollsBack',
+                'shouldPageDueEntriesInOrder_andReportHighestQueuedLabNo',
+                'shouldDiscardPendingRow_onlyWhenReportInfoIsMissing',
+                'shouldRejectQueueMutations_whenNoTransactionIsActive',
+            ),
+            'FormBPMHDaoPersistenceIntegrationTest': (
+                'shouldPersistAndReloadWideMedicationHistoryAndNote_beyondLegacyBlobLimit',
+                'shouldPreserveBlankAndNullableFields_whenSavingMinimalBpmhRecord',
+            ),
+            'SpecialistContactEditPersisterIntegrationTest': (
+                'shouldPersistAddressUpdateAndRefreshTimestamp_whenVersionMatches',
+                'shouldRejectStaleVersion_withoutMutatingCommittedSpecialist',
+                'shouldRollBackInvalidCommaAddress_withoutMutatingCommittedSpecialist',
+                'shouldRefuseUpdate_whenCallerLacksDemographicWritePrivilege',
+            ),
+            'RptFormQueryIntegrationTest': (
+                'shouldBindStoredPredicatesFromDatabase_andIgnoreForgedRequestSql',
+                'shouldRefuseInactiveOrDeletedFilter_whenSubmittedByStaleBrowserForm',
+            ),
         }
         self.seed()
         self.assertEqual(self.invoke().returncode, 0)
+        for family, cases in expected_cases.items():
+            self.assertEqual(set(MODULE.REQUIRED_CASES[family]), set(cases))
         for mode, title in (
                 ('flyway', 'Verify critical DAO paths against the Flyway schema'),
                 ('bc-flyway', 'Verify BC billing, encounter and day-sheet transactions against the Flyway schema')):
             block = next(block for block in blocks if block.startswith(title + '\n'))
             selection = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
-            for family, count in families.items():
+            for family, cases in expected_cases.items():
+                count = len(cases)
                 with self.subTest(mode=mode, family=family):
                     self.assertIn(family, selection)
                     self.assertEqual(MODULE.REQUIRED[mode].get(family), count)
                     self.assertEqual(MODULE.REQUIRED['generated'].get(family), count)
-                    self.assertEqual(len(MODULE.REQUIRED_CASES[family]), count)
                     report = self.reports / f'TEST-{self.suite(family)}-{mode}.xml'
-                    original = report.read_bytes()
+                    original = report.read_text()
+                    for name in cases:
+                        with self.subTest(mode=mode, family=family, case=name):
+                            report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                            try:
+                                self.assert_refused(self.invoke(),
+                                                    f'Required MariaDB {mode} cases missing: {family}: {name}')
+                            finally:
+                                report.write_text(original)
                     report.unlink()
                     try:
                         self.assert_refused(self.invoke(), f'Required MariaDB {mode} coverage missing: {family}')
                     finally:
-                        report.write_bytes(original)
+                        report.write_text(original)
 
     def test_rehab_study_evidence_is_required_in_both_flyway_lanes(self):
         family = 'RehabStudyFormDaoIntegrationTest'

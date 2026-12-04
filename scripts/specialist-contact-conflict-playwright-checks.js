@@ -23,7 +23,7 @@ async function workflow(s) {
   const initialPhone = '416-555-0111';
   const tabAPhone = '416-555-0222';
   const tabBPhone = '416-555-0333';
-  const initialAddress = '100 Main St,Toronto,ON,M5V1A1,CA';
+  const initialAddress = '100 Main St,Toronto,M5V1A1,ON,CA';
   let specNo;
   let demoContactId;
 

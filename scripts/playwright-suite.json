@@ -20099,7 +20099,7 @@
         "all"
       ],
       "timeoutSec": 180,
-      "fixtures": "Owned FAKE- patient and custom authzReadFixture login lacking _pmm_management write privilege; reads the first active program in place and posts save_restriction_settings against a non-existent program ID (999999); cleanup removes the custom login, role, and owned patient with zero residue.",
+      "fixtures": "Owned FAKE- patient and custom authzReadFixture login lacking _pmm_management write privilege; reads the first active program in place and posts save_restriction_settings against a missing program ID derived above MAX(id); cleanup removes the custom login, role, and owned patient with zero residue.",
       "notes": "#6298: user without _pmm_management write privilege is refused HTTP 403 on Program Manager edit; edit tabs (Staff, Teams, Access, Client Status, Service Restrictions) render real HTML controls without raw <html:*> Struts tags, populate request-scoped Staff options, and return cleanly to the program list when restriction saves target a missing program."
     },
     {

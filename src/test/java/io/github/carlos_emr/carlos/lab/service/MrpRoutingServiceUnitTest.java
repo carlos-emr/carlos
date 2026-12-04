@@ -75,6 +75,7 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
     private DemographicDao demographicDao;
     private ProviderDao providerDao;
     private HrmProviderRoutingService hrmRouting;
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
     private MockedStatic<CommonLabResultData> labResults;
     private MrpRoutingService service;
     private MockedConstruction<CommonLabResultData> matchingLabs;
@@ -98,7 +99,8 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         demographicDao = mock(DemographicDao.class);
         providerDao = mock(ProviderDao.class);
         hrmRouting = mock(HrmProviderRoutingService.class);
-        service = new MrpRoutingService(rules, demographicDao, providerDao, hrmRouting, mock(org.springframework.transaction.PlatformTransactionManager.class));
+        transactionManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        service = new MrpRoutingService(rules, demographicDao, providerDao, hrmRouting, transactionManager);
     }
 
     @AfterEach
@@ -419,6 +421,8 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
                 service.matchPatientLab("555", "CML", PATIENT, "999998");
 
                 filing.verifyNoInteractions();
+                verify(transactionManager).getTransaction(any());
+                verify(transactionManager).commit(any());
                 labResults.verify(() -> CommonLabResultData.updatePatientLabRouting(
                         eq(java.util.List.of(555)), eq(Integer.toString(PATIENT)), eq("CML")));
             }

@@ -63,6 +63,7 @@ async function workflow(s) {
       ['hin', stored.hin],
       ['address', stored.address],
       ['city', stored.city],
+      ['cytolNum', stored.cytolNum],
       ['demo_cell', stored.demoCell],
     ]) {
       h.assert(viewText.includes(expected),
@@ -87,7 +88,7 @@ async function workflow(s) {
       ['input[name="demo_cell"]', stored.demoCell, 'demo_cell'],
     ]) {
       const locator = s.master.locator(selector);
-      if (await locator.count() === 0) continue;
+      h.assert(await locator.count() > 0, `Master Record edit form is missing expected input ${label}`);
       const actual = await locator.first().inputValue();
       h.assert(actual === expected,
         `Master Record edit form ${label} expected "${expected}", got "${actual}"`);

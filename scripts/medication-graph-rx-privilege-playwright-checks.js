@@ -126,15 +126,17 @@ async function workflow(s) {
       h.assert(imgSrc && imgSrc.includes(`drug=${regionalId}`),
         `Authorized ViewLabValuesGraph omitted selected drug in graph image src: ${imgSrc}`);
 
-      const medGraph = await labAndRxSession.context.request.get(
-        urlFor(s.config, `/encounter/GraphMeasurements?method=ChartMeds&demographic_no=${patient}&drug=${regionalId}`),
-        { maxRedirects: 0 },
-      );
-      try {
-        h.assert(medGraph.status() === 200 && /image\/png/i.test(medGraph.headers()['content-type'] || ''),
-          `Authorized ChartMeds graph failed: HTTP ${medGraph.status()}`);
-      } finally {
-        await medGraph.dispose();
+      for (const route of [
+        `/encounter/GraphMeasurements?method=ChartMeds&demographic_no=${patient}&drug=${regionalId}`,
+        `/encounter/GraphMeasurements?method=actualLab&demographic_no=${patient}&labType=HL7&identifier=NULL&testName=WT&drug=${regionalId}`,
+      ]) {
+        const medGraph = await labAndRxSession.context.request.get(urlFor(s.config, route), { maxRedirects: 0 });
+        try {
+          h.assert(medGraph.status() === 200 && /image\/png/i.test(medGraph.headers()['content-type'] || ''),
+            `Authorized medication overlay graph failed on ${route}: HTTP ${medGraph.status()}`);
+        } finally {
+          await medGraph.dispose();
+        }
       }
     });
   } finally {

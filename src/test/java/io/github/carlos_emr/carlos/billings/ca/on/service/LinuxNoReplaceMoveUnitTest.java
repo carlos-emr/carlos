@@ -13,6 +13,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class LinuxNoReplaceMoveUnitTest {
 
     @Test
+    @EnabledOnOs(OS.LINUX)
     void shouldMoveFileAtomically_whenTargetDoesNotExist(@TempDir Path dir) throws Exception {
         Path source = Files.writeString(dir.resolve("source.txt"), "claim-bytes");
         Path target = dir.resolve("published.txt");
@@ -40,6 +43,7 @@ class LinuxNoReplaceMoveUnitTest {
     }
 
     @Test
+    @EnabledOnOs(OS.LINUX)
     void shouldThrowFileAlreadyExistsException_whenTargetAlreadyExists(@TempDir Path dir) throws Exception {
         Path source = Files.writeString(dir.resolve("source.txt"), "new-bytes");
         Path target = Files.writeString(dir.resolve("existing.txt"), "original-bytes");
@@ -51,6 +55,7 @@ class LinuxNoReplaceMoveUnitTest {
     }
 
     @Test
+    @EnabledOnOs(OS.LINUX)
     void shouldThrowNoSuchFileException_whenSourceFileDoesNotExist(@TempDir Path dir) {
         Path missing = dir.resolve("missing.txt");
         Path target = dir.resolve("published.txt");

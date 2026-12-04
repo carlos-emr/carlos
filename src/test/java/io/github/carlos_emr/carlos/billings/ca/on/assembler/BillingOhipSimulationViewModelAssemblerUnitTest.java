@@ -141,7 +141,9 @@ class BillingOhipSimulationViewModelAssemblerUnitTest {
         var lookup = mock(BillingOnLookupService.class);
         var login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("101");
-        when(reviews.getTeamProviderBillingStr("101")).thenReturn(List.of());
+        when(reviews.getTeamProviderBillingStr("101")).thenReturn(
+                List.of(),
+                List.of(new ProviderDropdownEntry("101", "FAKE", "Doctor", "010100", "0000", "00")));
         ObjectFactory<OhipClaimFileService> factory = () -> { throw new AssertionError("unexpected claim read"); };
         var assembler = new BillingOhipSimulationViewModelAssembler(reviews, lookup, factory);
 

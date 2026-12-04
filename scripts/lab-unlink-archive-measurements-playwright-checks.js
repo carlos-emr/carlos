@@ -31,7 +31,10 @@ async function workflow(s) {
     }
     if (labNo) {
       sql.execute("DELETE FROM providerLabRouting WHERE lab_type='HL7' AND lab_no=?", [labNo]);
-      sql.execute('DELETE FROM providerLabRoutingLock WHERE lab_no=?', [labNo]);
+      sql.execute(
+        "DELETE FROM providerLabRoutingLock WHERE lab_no=? AND NOT EXISTS (SELECT 1 FROM providerLabRouting other WHERE other.lab_no=providerLabRoutingLock.lab_no AND other.lab_type<>'HL7')",
+        [labNo],
+      );
       sql.execute("DELETE FROM patientLabRouting WHERE lab_type='HL7' AND lab_no=?", [labNo]);
       sql.execute('DELETE FROM labMeasurementFilingQueue WHERE lab_no=?', [labNo]);
       sql.execute('DELETE FROM hl7TextInfo WHERE lab_no=? AND accessionNum=?', [labNo, accession]);
@@ -166,8 +169,12 @@ async function workflow(s) {
       const alert = page.locator('[data-carlos-lab-unlink-notice="1"]').first();
       await alert.waitFor({ state: 'visible', timeout: 10000 });
       const alertText = await alert.innerText();
-      h.assert(/1\s+.*(measurement|reading)|archived/i.test(alertText),
-        `Reloaded labDisplay alert did not mention archived measurement count: "${alertText}"`);
+      h.assert(
+        /\barchived\b/i.test(alertText)
+          && /\b(readings?|measurements?)\b/i.test(alertText)
+          && /(?:(?:readings?|measurements?)\s+archived:\s*1\b|\b1\s+(?:reading|measurement)\b)/i.test(alertText),
+        `Reloaded labDisplay alert did not report exactly 1 archived reading/measurement: "${alertText}"`,
+      );
     });
   } finally {
     await page.close();

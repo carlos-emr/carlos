@@ -79,5 +79,7 @@ class OhipClaimFileServiceWithdrawUnitTest {
             service.deleteOhipFileQuietly();
             service.deleteHtmlFileQuietly();
         }).doesNotThrowAnyException();
+        verify(claimPub).withdraw();
+        verify(htmlPub).withdraw();
     }
 }
