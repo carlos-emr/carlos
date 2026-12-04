@@ -83,9 +83,10 @@ routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 |----------|---------|-------------|
 | `WAF_RATE_LIMIT_ENABLED` | `true` | Master toggle. `true`, `yes`, or `on` enables it. |
 | `WAF_RATE_LIMIT_MODE` | `enforce` | `enforce` = block with HTTP 429; `detect` = log only. |
-| `WAF_RATE_LIMIT_DEFAULT_REQUESTS` | `3000` | Global max requests per window for every path, static assets included. A request that also matches a path tier must pass both counters. A flood backstop sized for a clinic sharing one NAT address, not a per-user limit. |
+| `WAF_RATE_LIMIT_DEFAULT_REQUESTS` | `3000` | Global max requests per window for every path, static assets included. A request that also matches a path tier must pass both counters, unless that tier is listed in `WAF_RATE_LIMIT_INDEPENDENT_PATHS`. A flood backstop sized for a clinic sharing one NAT address, not a per-user limit. |
 | `WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS` | `60` | Global window duration in seconds. |
 | `WAF_RATE_LIMIT_PATHS` | *(see below)* | Comma-separated path tiers: `path=requests/windowSeconds`. |
+| `WAF_RATE_LIMIT_INDEPENDENT_PATHS` | `/ws/rs/soapTokens` | Comma-separated tiers, each written exactly as in `WAF_RATE_LIMIT_PATHS`, counted on their own counter alone: a request on one takes nothing from the global allowance and is not refused when that allowance is used up. An entry that is not a tier is skipped with a warning, and its requests keep the global counter. A missing key lists none. |
 | `WAF_RATE_LIMIT_EXEMPT_IPS` | `127.0.0.1,::1,0:0:0:0:0:0:0:1` | IPs exempt from rate limiting. |
 | `WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS` | `300` | Stale counter eviction interval. |
 
@@ -100,13 +101,16 @@ routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 /ws/oauth/=60/60                 — OAuth 1.0a token endpoints
 /lab/CMLlabUpload=30/60          — external lab integration
 /lab/newLabUpload=30/60          — external lab integration
-/ws/rs/soapTokens=30/60          — SOAP token revocation
+/ws/rs/soapTokens=30/60          — SOAP token revocation (independent of the global counter)
 /ws/=1200/60                     — REST and SOAP API traffic
 ```
 
-`/ws/rs/soapTokens` has its own counter so that an administrator can still revoke a SOAP token
-while API traffic from the same address, such as a stolen token flooding `/ws/` from inside a
-clinic network, has used up that address's `/ws/` allowance. The front doors keep the same
+`/ws/rs/soapTokens` has its own counter, and is listed in `WAF_RATE_LIMIT_INDEPENDENT_PATHS`, so
+that an administrator can still revoke a SOAP token while other traffic from the same address has
+used up that address's allowances. A stolen token flooding `/ws/` from inside a clinic network uses
+up the address's `/ws/` tier, and it can use up the global counter too, alone or together with the
+clinic's own pages and static assets. A revocation request is counted on neither: its own tier,
+30 a minute, is the only limit it meets in this filter. The front doors keep the same
 separation: the Debian nginx site and the carlos-podman WAF give `/carlos/ws/rs/soapTokens` its own
 `limit_req` zone (`carlos_wsrevoke`), apart from the `carlos_wsrest` zone the rest of `/ws/rs`
 shares. Otherwise the edge would answer the revocation with 429 before this filter saw it.
