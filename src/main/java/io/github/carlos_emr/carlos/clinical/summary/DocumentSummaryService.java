@@ -105,9 +105,51 @@ public final class DocumentSummaryService {
 
     private final ClinicalSummaryAgent agent;
 
-    public DocumentSummaryService() { this(ClinicalSummaryAgents.configuredDocument()); }
+    /** Whether a summary must carry proof that the document was screened for instructions to an AI (see {@link #summarize}). */
+    private final boolean requirePrescreen;
 
-    public DocumentSummaryService(ClinicalSummaryAgent agent) { this.agent = agent; }
+    /** Production: the configured agent, and the pre-screen requirement from {@code clinical.ai_summary_generation.require_prescreen} (default on). */
+    public DocumentSummaryService() {
+        this(ClinicalSummaryAgents.configuredDocument(), ClinicalSummaryAgents.requirePrescreen());
+    }
+
+    /**
+     * An agent supplied by the caller, with NO pre-screen requirement: tests only. It is package-private on purpose, so no
+     * production class outside this package can build the service fail-open; a production caller uses the no-argument
+     * constructor or passes {@link ClinicalSummaryAgents#requirePrescreen()} through the two-argument one (a unit test also
+     * fails the build if a production class in any package builds it with this one).
+     */
+    DocumentSummaryService(ClinicalSummaryAgent agent) { this(agent, false); }
+
+    /**
+     * @param requirePrescreen when true the request asks the agent to prove the pre-screen ran, and the summary is refused,
+     *     with its own plain message, unless the agent can prove it and does
+     */
+    public DocumentSummaryService(ClinicalSummaryAgent agent, boolean requirePrescreen) {
+        this.agent = agent;
+        this.requirePrescreen = requirePrescreen;
+    }
+
+    // Fixed, document-free texts shown to the clinician when the pre-screen is required and not proven (never "agent unavailable").
+    static final String NO_PRESCREEN = "No summary was made: this AI setup cannot run the safety check that screens a document for "
+            + "instructions to the AI before it is summarised. Ask your administrator. The document is unchanged.";
+    static final String PRESCREEN_NOT_CONFIRMED = "No summary was made: the AI service did not confirm that its safety check ran. "
+            + "Ask your administrator. The document is unchanged.";
+    static final String PRESCREEN_FAILED = "No summary was made: the safety check that runs before summarising could not finish. "
+            + "Try again, or read the original. The document is unchanged.";
+    static final String PRESCREEN_OFF = "No summary was made: the AI service's safety check is switched off. Ask your administrator. "
+            + "The document is unchanged.";
+    static final String AGENT_DEADLINE = "No summary was made: the AI service ran out of time (its limit covers the safety check and "
+            + "the summary together). Try again, or read the original. The document is unchanged.";
+
+    private static String refusalText(ClinicalSummaryAgentRefusedException refused) {
+        return switch (refused.kind()) {
+            case PRESCREEN_NOT_CONFIRMED -> PRESCREEN_NOT_CONFIRMED;
+            case PRESCREEN_FAILED -> PRESCREEN_FAILED;
+            case PRESCREEN_OFF -> PRESCREEN_OFF;
+            case DEADLINE -> AGENT_DEADLINE;
+        };
+    }
 
     /**
      * Summarizes text already loaded and authorized by the caller. This method has no record access
@@ -117,6 +159,16 @@ public final class DocumentSummaryService {
     public DocumentSummary summarize(String text) throws ClinicalSummaryGenerationException {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("Readable document text is required");
+        }
+        // Ben's rule (2 Dec 2026): no instruction in a document may reach the AI. The pre-screen is the gateway's, so with it
+        // required an agent that cannot prove it (the direct Ollama adapter) is refused before the document goes anywhere.
+        if (requirePrescreen && !agent.screensDocuments()) {
+            // The clinician is told to ask an administrator; this fixed line tells the administrator which settings decide it
+            // (no document text, no identifier).
+            LOG.warn("AI document summary refused: the configured agent cannot prove the pre-screen ran while "
+                    + "clinical.ai_summary_generation.require_prescreen is on. Set clinical.ai_summary_generation.agent=http "
+                    + "to use the gateway, or require_prescreen=false to run without the proof.");
+            throw new ClinicalSummaryGenerationException(NO_PRESCREEN);
         }
         if (!CAPACITY.tryAcquire()) {
             throw new ClinicalSummaryGenerationException("A document summary is already being generated. Try again when it finishes.");
@@ -130,6 +182,10 @@ public final class DocumentSummaryService {
                     .put("instructions", ClinicalSummaryAgentProtocol.resource("document-summary-prompt.txt"));
             request.putArray("sources").add(source);
             request.set("output_schema", JSON.readTree(ClinicalSummaryAgentProtocol.resource("document-summary-schema.json")));
+            // Asks the service to answer the pre-screen's counts as proof; an agent that does not (or cannot) is refused below.
+            if (requirePrescreen) {
+                request.put(HttpClinicalSummaryAgent.PRESCREEN_FIELD, HttpClinicalSummaryAgent.PRESCREEN_REQUIRED);
+            }
             if (JSON.writeValueAsBytes(request).length > agent.requestBytes()) {
                 throw new ClinicalSummaryGenerationException("This document is too large for the configured model. No partial summary was generated.");
             }
@@ -147,6 +203,9 @@ public final class DocumentSummaryService {
             return new DocumentSummary(repaired.output());
         } catch (ClinicalSummaryGenerationException expected) {
             throw expected;
+        } catch (ClinicalSummaryAgentRefusedException refused) {
+            // Before the generic IOException: the safety check's own failure is said in its own words.
+            throw new ClinicalSummaryGenerationException(refusalText(refused));
         } catch (ClinicalSummaryOutputLimitException truncated) {
             throw new ClinicalSummaryGenerationException("The model could not finish this document within its output limit. No partial summary was generated.");
         } catch (SocketTimeoutException timeout) {

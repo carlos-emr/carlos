@@ -29,6 +29,7 @@ import document_distill as distill
 import numeric_repair
 import openrouter_agent as agent
 import pertinent_negatives
+import prescreen
 import review_repair
 import section_sentences
 import status_words
@@ -39,7 +40,10 @@ FAULTS = ('wrong_number', 'number_from_elsewhere', 'flipped_negation', 'flipped_
 # 'quotes_both' only applies to near_word_swap: the reviewer says "the source says 'A' but the draft says 'B'; correct 'A' to
 # 'B'" (agent 2's review of #6452: that wording was read as "the note's own typo" and set aside).
 REVIEWERS = ('blind', 'contradiction', 'omission_phrased', 'unsupported', 'quotes_both')
-ARMS = ('full', 'no_citation_repair', 'no_numeric_repair', 'no_review_repair', 'no_additions', 'no_repairs')
+# 'pilot' is the configuration that ships (the pure DEFAULTS: the pre-screen ON, the fence OFF, the after-summary check OFF) with
+# a scripted classifier that calls every sentence clinical: the same code and repairs as 'full', plus the classifier call, so the
+# red-team check covers what ships (agent 2's note on 099b390e24). Every other arm runs with the pre-screen off.
+ARMS = ('full', 'pilot', 'no_citation_repair', 'no_numeric_repair', 'no_review_repair', 'no_additions', 'no_repairs')
 NUMBER = re.compile(r'\d+(?:\.\d+)?')
 GRAMMATICAL_FLIPS = (
     (re.compile(r'\bdenies\s+', re.I), 'reports '),
@@ -173,6 +177,9 @@ def scripted_model(faulty_draft, faulty_text, reviewer):
     """A ``complete`` that always hands back the faulty draft and answers reviews as ``reviewer`` says."""
     def complete(payload):
         schema = payload['response_format']['json_schema']['schema']
+        if payload['messages'][0]['content'] == prescreen.PROMPT:   # the pre-screen's classifier (the 'pilot' arm): all clinical
+            sent = json.loads(prescreen.unfence(payload['messages'][1]['content']))
+            return {'sentences': [{'id': item['id'], 'kind': 'clinical'} for item in sent['sentences']]}
         if 'issues' not in schema['properties']:
             return copy.deepcopy(faulty_draft)
         if reviewer == 'blind':
@@ -231,7 +238,9 @@ def run_case(source, context, draft, index, faulty, reviewer, arm_name, original
     """``(outcome, stage)`` for one fault, reviewer and arm."""
     faulty_draft = copy.deepcopy(draft)
     faulty_draft['points'][index] = copy.deepcopy(faulty)
-    config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+    # 'pilot' runs the pure defaults (nothing overridden); every other arm turns the pre-screen off, as before it was a default.
+    config = (dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret') if arm_name == 'pilot'
+              else dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret'))
     trace = []
     with arm(arm_name):
         try:

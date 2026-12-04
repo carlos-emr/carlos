@@ -117,7 +117,7 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 String model = suppliedModelIdentity;
                 if (generator == null) {
                     var agent = ClinicalSummaryAgents.configuredDocument();
-                    generator = new DocumentSummaryService(agent);
+                    generator = new DocumentSummaryService(agent, ClinicalSummaryAgents.requirePrescreen());
                     model = agent.displayName();
                 }
                 final var auditActor = actor;

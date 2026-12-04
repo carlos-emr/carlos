@@ -153,7 +153,7 @@ class ReviewOfSixFourFiveOne(unittest.TestCase):
             return {'points': [{'text': 'Seen today with a cough.', 'evidence_ids': ['1']}]}
         source = ("Presenting Complaint\nSeen today with a cough.\n\nDiscussion\nStart amoxicillin 500 mg three times daily. "
                   "Hair is brown. Refer to cardiology.\n\nOther notes\nStart amoxicillin 500 mg three times daily.\n")
-        config = dict(agent.DEFAULTS, api_key='test-key-never-a-real-secret')
+        config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
         texts = [p['text'] for p in distill.run(config, source, complete, [], protect=True)['points']]
         self.assertEqual(sum('amoxicillin' in t for t in texts), 1)
         self.assertTrue(any('cardiology' in t for t in texts))
