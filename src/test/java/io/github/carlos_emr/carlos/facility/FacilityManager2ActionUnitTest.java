@@ -208,6 +208,21 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseSaveBeforeWriting_whenTheSessionDisappearsAfterAuthorization() {
+        dispatch("POST", "save");
+        grant("w");
+        sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(session).thenReturn(null);
+        FacilityManager2Action action = new FacilityManager2Action();
+        action.setFacility(new Facility("FAKE New", "FAKE description"));
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(facilities);
+    }
+
+    @Test
     @DisplayName("should save a new facility posted by an administration writer")
     void shouldPersistFacility_whenSaveIsPostedWithAdministrationWrite() {
         dispatch("POST", "save");

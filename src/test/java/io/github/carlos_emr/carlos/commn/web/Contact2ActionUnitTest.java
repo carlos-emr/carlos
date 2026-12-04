@@ -689,6 +689,20 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldRefuseManagedContactSaveBeforeWriting_whenThereIsNoSession() {
+        prepareSave("1", "0");
+        addSaveRow("contact_1", "0", "45", "2");
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+
+        withContactDao(() -> {
+            assertThatThrownBy(() -> new Contact2Action().saveManage())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verifyNoInteractions(mockSecurityInfoManager, mockContactDao, mockDemographicContactDao);
+        });
+    }
+
+    @Test
     void shouldPersistProfessionalFlags_whenPersonalFieldsHaveOppositeValues() {
         prepareSave("0", "1");
         prepareFacility();

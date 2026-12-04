@@ -344,7 +344,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             return;
         }
 
-        try (ByteArrayOutputStream baosPDF = generatePDFDocumentBytesOrReportFaxFailure(pdfRequest, signatureImage, isFax, res)) {
+        try (ByteArrayOutputStream baosPDF =
+                     generatePDFDocumentBytesOrReportFaxFailure(pdfRequest, loggedInInfo, signatureImage, isFax, res)) {
             if (baosPDF == null) {
                 return;
             }
@@ -518,9 +519,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     }
 
     private ByteArrayOutputStream generatePDFDocumentBytesOrReportFaxFailure(HttpServletRequest request,
-            byte[] signatureImage, boolean isFax, HttpServletResponse response) throws DocumentException, IOException {
+            LoggedInInfo loggedInInfo, byte[] signatureImage, boolean isFax, HttpServletResponse response)
+            throws DocumentException, IOException {
         try {
-            return generatePDFDocumentBytes(request, getServletContext(), signatureImage);
+            return generatePDFDocumentBytes(request, getServletContext(), loggedInInfo, signatureImage);
         } catch (IOException | RuntimeException failure) {
             // org.openpdf.text.DocumentException in OpenPDF 3 is a RuntimeException,
             // so this includes it (unlike the separate legacy com.lowagie API).
@@ -1770,6 +1772,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      *
      * @param req HttpServletRequest containing all prescription form parameters
      * @param ctx ServletContext for resource resolution
+     * @param loggedInInfo authorized caller's session context
      * @param signatureImage decoded signature image bytes to draw above the signature line, or
      *                       {@code null} to leave the line blank (see {@link #resolveSignatureImage})
      * @return ByteArrayOutputStream containing the generated PDF bytes
@@ -1778,10 +1781,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req, final ServletContext ctx, final byte[] signatureImage) throws DocumentException, IOException {
+    private ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req, final ServletContext ctx,
+            final LoggedInInfo loggedInInfo, final byte[] signatureImage) throws DocumentException, IOException {
         logger.debug("***in generatePDFDocumentBytes2 FrmCustomedPDFServlet.java***");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
         String newline = System.getProperty("line.separator");
         String method = req.getParameter("__method");
         String origPrintDate = null;

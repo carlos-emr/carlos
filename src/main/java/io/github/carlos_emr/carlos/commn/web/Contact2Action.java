@@ -88,6 +88,7 @@ public class Contact2Action extends ActionSupport {
     private static final String CONTACT_ROLE_SUFFIX = ".role";
     private static final String CONTACT_TYPE_SUFFIX = ".type";
     private static final String CONTACT_NOTE_SUFFIX = ".note";
+    private static final String CONTACT_WRITE_ACCESS_REQUIRED = "missing required sec object (_demographic)";
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -232,6 +233,9 @@ public class Contact2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String saveManagedContacts() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
+        }
 
         int demographicNo = authorizedContactPatientId(loggedInInfo, request.getParameter("demographic_no"));
         String forward = "windowClose";
@@ -271,7 +275,7 @@ public class Contact2Action extends ActionSupport {
 
     private void requireContactWriteAccess(LoggedInInfo loggedInInfo, String demographicNo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
         }
     }
 

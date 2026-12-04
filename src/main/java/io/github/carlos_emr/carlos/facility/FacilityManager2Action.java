@@ -66,6 +66,7 @@ public class FacilityManager2Action extends ActionSupport {
     private static final String FORWARD_EDIT = "edit";
     private static final String FORWARD_LIST = "list";
     private static final String BEAN_FACILITIES = "facilities";
+    private static final String ADMIN_ACCESS_REQUIRED = "missing required sec object (_admin)";
 
     /** Struts builds this action through its no-argument constructor. */
     public FacilityManager2Action() {
@@ -90,7 +91,7 @@ public class FacilityManager2Action extends ActionSupport {
         // Checked here, not left to LoginFilter or the menu: an anonymous request (null session) fails it too.
         String right = write ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", right, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
         }
         if ("edit".equals(method)) {
             return edit();
@@ -142,7 +143,9 @@ public class FacilityManager2Action extends ActionSupport {
 
     public String save() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
+        if (loggedInInfo == null) {
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
 
         Facility facility = this.getFacility();
 
