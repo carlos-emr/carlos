@@ -611,12 +611,13 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldPostProgramDeletion_fromTheListConfirmation() throws IOException {
+    void shouldPostProgramDeletionWithCsrfToken_fromTheListConfirmation() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramManagerList.jsp"));
         assertThat(jsp)
                 .doesNotContain("ProgramManager?method=delete")
                 .containsSubsequence("/PMmodule/ProgramManager\" method=\"post\"",
                         "onsubmit=\"return confirmDelete(",
+                        "name=\"<csrf:tokenname/>\" value=\"<csrf:tokenvalue/>\"",
                         "name=\"method\" value=\"delete\"", "name=\"id\"", "name=\"name\"");
     }
 }
