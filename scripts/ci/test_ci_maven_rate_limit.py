@@ -79,6 +79,17 @@ class CiMavenRateLimitTest(unittest.TestCase):
                 self.assertIsNotNone(script, 'make must run in a single-quoted container script')
                 self.assertIn(PATH_EXPORT, block[script.end():match.start()])
 
+    def test_container_scripts_find_the_wrapper_first_on_path(self):
+        blocks = list(run_blocks(workflow('maven-project.yml')))
+        for script in ('check-ci-permission-test.sh', 'compile-edit-appointment-jsp.sh'):
+            with self.subTest(script=script):
+                invocation = f'bash scripts/{script}'
+                prefixes = [block.split(invocation, 1)[0] for block in blocks if invocation in block]
+                self.assertEqual(len(prefixes), 1)
+                shell = re.search(r"docker exec carlos-tomcat-dev bash -e?c '", prefixes[0])
+                self.assertIsNotNone(shell)
+                self.assertIn(PATH_EXPORT, prefixes[0][shell.end():])
+
     def test_native_tier_runs_its_maven_commands_through_the_wrapper(self):
         invocations = [(name, line.strip()) for name in WORKFLOWS
                        for line in workflow(name).splitlines()

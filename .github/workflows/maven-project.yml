@@ -143,6 +143,7 @@ jobs:
       - name: Compile packaged Edit Appointment servlet
         run: |
           docker exec carlos-tomcat-dev bash -c '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
             bash scripts/compile-edit-appointment-jsp.sh /usr/local/tomcat/webapps/carlos
           '
 
@@ -209,7 +210,11 @@ jobs:
           '
 
       - name: Exercise permission-sensitive startup refusal
-        run: docker exec carlos-tomcat-dev bash scripts/check-ci-permission-test.sh
+        run: |
+          docker exec carlos-tomcat-dev bash -c '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            bash scripts/check-ci-permission-test.sh
+          '
 
       - name: Verify H2 and permission test evidence
         run: |
