@@ -176,13 +176,22 @@ def freeze_commit_problems(root, repo_commit, freeze_path):
         relative = Path(freeze_path).resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:
         relative = None
+    why = ""
     if len(later) == 1:
         sha, *parents = later[0].split()
         changed = git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", "--no-renames", sha).splitlines()
         if parents == [repo_commit] and relative is not None and changed == [relative]:
             return []
+        # Say what is wrong with the one commit, so the refusal does not read like the allowed case (agent 3's nit).
+        others = [name for name in changed if name != relative]
+        if parents != [repo_commit]:
+            why = f"; {sha[:12]} is a merge, not a commit made on the candidate"
+        elif others and relative is not None:
+            why = f"; {sha[:12]} also changes {others[0]}" + (f" and {len(others) - 1} more file(s)" if len(others) > 1 else "")
+        elif relative is not None:
+            why = f"; {sha[:12]} does not change the freeze file"
     return [f"{len(later)} commit(s) follow the frozen candidate commit {repo_commit[:12]}: only one commit, changing only "
-            f"the freeze file ({relative or 'which is outside this repository'}), may follow it"]
+            f"the freeze file ({relative or 'which is outside this repository'}), may follow it{why}"]
 
 
 def repo_root(candidate_tools):

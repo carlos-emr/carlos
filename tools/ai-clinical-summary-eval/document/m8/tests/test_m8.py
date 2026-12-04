@@ -1524,6 +1524,12 @@ class CandidateComposition(unittest.TestCase):
                     self.merge(side, "Merge the freeze")
                 problems = self.check(freeze, path)
                 self.assertTrue(any(refused in p for p in problems), problems)
+                # The refusal says what is wrong with a single commit, so it does not read like the allowed case.
+                said = {"other-file": "also changes src/main/java/io/github/carlos_emr/carlos/clinical/summary/NotTheFreeze.java",
+                        "freeze-and-other": "also changes tools/ai-clinical-summary-draft/sneaked.py",
+                        "merge": None}[build_extra]
+                if said:
+                    self.assertTrue(any(p.startswith("1 commit(s)") and p.endswith(said) for p in problems), problems)
         # A freeze file outside the repository cannot be the commit that follows.
         self.git("checkout", "-q", "-B", "candidate", frozen)
         self.commit_freeze(freeze)
