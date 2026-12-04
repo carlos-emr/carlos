@@ -115,15 +115,39 @@ class CanonicalRequestPathFilterUnitTest {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    /**
+     * The rules judge only what follows the context path. Asserting the judged path itself, rather than
+     * a canonical URI that passes whether or not the context is stripped, makes a regression in the
+     * stripping fail here.
+     */
     @Test
     @DisplayName("should judge the path below the context path only")
     void shouldJudgePathBelowContext_whenContextPathHasNoAlias() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/tickler/addTickler");
         request.setContextPath("/carlos");
 
+        assertThat(CanonicalRequestPathFilter.pathBelowContext(request)).isEqualTo("/tickler/addTickler");
         filter.doFilter(request, response, chain);
 
         verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("should judge the context's own root as an empty path")
+    void shouldJudgeEmptyPath_whenRequestIsTheContextRoot() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos");
+        request.setContextPath("/carlos");
+
+        assertThat(CanonicalRequestPathFilter.pathBelowContext(request)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should judge the whole raw URI when it does not start with the context path")
+    void shouldJudgeWholeUri_whenUriIsOutsideContextPath() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/other/tickler/addTickler");
+        request.setContextPath("/carlos");
+
+        assertThat(CanonicalRequestPathFilter.pathBelowContext(request)).isEqualTo("/other/tickler/addTickler");
     }
 
     @Test

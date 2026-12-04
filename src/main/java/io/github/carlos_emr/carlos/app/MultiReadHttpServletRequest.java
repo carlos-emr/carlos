@@ -582,8 +582,11 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
      * <p>The naive search this replaces compared up to the whole pattern at every position, so a
      * body made of near-copies of the boundary cost body length times boundary length. Here every
      * byte of the body is compared a bounded number of times, whatever the body holds.</p>
+     *
+     * <p>Package-private so a unit test can pin {@link #fallback}, the table that bound rests on,
+     * without timing the scan.</p>
      */
-    private static final class BytePattern {
+    static final class BytePattern {
 
         private final byte[] pattern;
 
@@ -592,7 +595,7 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
          * {@code pattern[0..i]} that is also a suffix of it: where a partial match resumes after
          * a mismatch, without re-reading the body.
          */
-        private final int[] fallback;
+        final int[] fallback;
 
         BytePattern(byte[] pattern) {
             this.pattern = pattern;

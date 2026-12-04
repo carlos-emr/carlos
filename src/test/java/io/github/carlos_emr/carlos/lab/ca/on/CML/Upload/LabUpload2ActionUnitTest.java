@@ -129,17 +129,24 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /**
+     * The upload is present, so only the key comparison can deny it: an implementation that accepted a
+     * prefix would go on to validate the file's path, which this test forbids.
+     */
     @Test
-    void shouldDenyUpload_whenKeyIsOnlyAPrefixOfConfiguredKey() {
+    void shouldDenyUpload_whenKeyIsOnlyAPrefixOfConfiguredKey() throws Exception {
         request.setParameter("key", "fixture");
-        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+        Path uploaded = Files.writeString(root.resolve("lab.txt"), "lab", StandardCharsets.UTF_8);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+             MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn("fixture-key");
 
-            assertThat(execute(null)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
 
             assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
+            paths.verifyNoInteractions();
         }
     }
 

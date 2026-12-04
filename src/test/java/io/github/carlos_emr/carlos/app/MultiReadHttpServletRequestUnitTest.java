@@ -579,45 +579,55 @@ class MultiReadHttpServletRequestUnitTest {
             assertThat(result.get("note")).containsExactly("\r\n\r\r\n\r\n\r\n\r\r\n");
         }
 
-        @Test
-        @DisplayName("should scan a body of near-boundary bytes in time linear in its length")
-        void shouldScanPathologicalBody_inLinearTime() {
-            int size = 8 * 1024 * 1024;
-            String boundary = "-".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH - 1) + "x";
-            String contentType = "multipart/form-data; boundary=" + boundary;
-            byte[] pathological = bodyAfterPreamble(size, (byte) '-', boundary);
-            byte[] ordinary = bodyAfterPreamble(size, (byte) 'a', boundary);
+        /**
+         * The scan is linear because a mismatch after a partial match resumes at the longest border of
+         * what matched (KMP) instead of re-reading the body from the next byte; the body index never
+         * moves back, so each byte is compared a bounded number of times. That bound rests entirely on
+         * the fallback table, so the table is pinned here against its definition, deterministically, for
+         * the worst-case boundary marker and for patterns with every kind of border. (A wall-clock
+         * comparison of an adversarial body with an ordinary one used to stand here; it could fail on a
+         * loaded CI runner without any change to the code.)
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "--" + "------------------------------------------------------------------------x",
+                "--abcabcabd", "--aaaa", "--abab--abab", "\r\n\r\n", "--x"})
+        @DisplayName("should resume a broken partial match at its longest border, never back at the start")
+        void shouldResumePartialMatch_atItsLongestBorder(String marker) {
+            byte[] pattern = marker.getBytes(StandardCharsets.ISO_8859_1);
 
-            long pathologicalNanos = Long.MAX_VALUE;
-            long ordinaryNanos = Long.MAX_VALUE;
-            for (int run = 0; run < 3; run++) {
-                long started = System.nanoTime();
-                Map<String, List<String>> fields = MultiReadHttpServletRequest
-                        .parseMultipartFormFields(ordinary, ordinary.length, contentType);
-                ordinaryNanos = Math.min(ordinaryNanos, System.nanoTime() - started);
-                assertThat(fields.get("CSRF-TOKEN")).containsExactly("abc123");
+            int[] fallback = new MultiReadHttpServletRequest.BytePattern(pattern).fallback;
 
-                started = System.nanoTime();
-                fields = MultiReadHttpServletRequest
-                        .parseMultipartFormFields(pathological, pathological.length, contentType);
-                pathologicalNanos = Math.min(pathologicalNanos, System.nanoTime() - started);
-                assertThat(fields.get("CSRF-TOKEN")).containsExactly("abc123");
+            assertThat(fallback).hasSize(pattern.length);
+            for (int i = 0; i < pattern.length; i++) {
+                assertThat(fallback[i]).as("fallback[%d] of %s", i, marker).isEqualTo(longestBorder(pattern, i + 1));
             }
-
-            // A naive search compares up to the 72-byte marker at every one of the 8 MiB of dashes,
-            // tens of times the work of the ordinary body; a linear search does at most about twice.
-            assertThat(pathologicalNanos)
-                    .as("pathological %d ns against ordinary %d ns", pathologicalNanos, ordinaryNanos)
-                    .isLessThan(ordinaryNanos * 8 + 20_000_000L);
         }
 
-        private byte[] bodyAfterPreamble(int preambleSize, byte fill, String boundary) {
-            byte[] tail = ("\r\n" + bodyWithBoundaryString(boundary, "CSRF-TOKEN", "abc123"))
-                    .getBytes(StandardCharsets.ISO_8859_1);
-            byte[] body = new byte[preambleSize + tail.length];
-            Arrays.fill(body, 0, preambleSize, fill);
-            System.arraycopy(tail, 0, body, preambleSize, tail.length);
-            return body;
+        @Test
+        @DisplayName("should keep the worst-case boundary's partial matches one byte short of the restart")
+        void shouldKeepPartialMatch_whenBoundaryIsMadeOfDashes() {
+            String boundary = "-".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH - 1) + "x";
+            byte[] marker = ("--" + boundary).getBytes(StandardCharsets.ISO_8859_1);
+
+            int[] fallback = new MultiReadHttpServletRequest.BytePattern(marker).fallback;
+
+            // A run of dashes keeps all but one byte of its partial match: a naive restart would resume at 0
+            // and compare up to the 72-byte marker again at every byte of a body made of dashes.
+            for (int i = 0; i < marker.length - 1; i++) {
+                assertThat(fallback[i]).isEqualTo(i);
+            }
+            assertThat(fallback[marker.length - 1]).isZero();
+        }
+
+        /** The length of the longest proper prefix of {@code pattern[0..length)} that is also its suffix. */
+        private int longestBorder(byte[] pattern, int length) {
+            for (int border = length - 1; border > 0; border--) {
+                if (Arrays.equals(pattern, 0, border, pattern, length - border, length)) {
+                    return border;
+                }
+            }
+            return 0;
         }
 
         private byte[] bodyWithBoundary(String boundary, String name, String value) {
