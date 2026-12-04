@@ -156,8 +156,10 @@ public final class PortalMyCarlosStaffApprovalService {
                 new PortalMyCarlosDeviceApprovalChallengeDao(factory), new PortalMyCarlosAcceptedDeviceDao(factory),
                 new PortalMyCarlosDeviceApprovalOutboxDao(factory), security, transactionalSource, source,
                 new ClinicSigner(), this::nonce, UUID::randomUUID, Clock.systemUTC(), event -> {
-                    // Accepted/removed rows retain the actor and immutable exact signed evidence
-                    // in the same transaction. Application log content never carries device keys.
+                    // Accepted/removed rows retain the actor and immutable exact signed evidence in the same
+                    // transaction; the log report gets one entry per committed decision, after commit, with
+                    // identifiers only (never a device key).
+                    PortalMyCarlosAuditTrail.deviceDecision(event);
                 });
     }
     private Bytes nonce() { byte[] value = new byte[32];
