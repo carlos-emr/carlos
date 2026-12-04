@@ -110,6 +110,11 @@ public class ChartSpaceLayoutValidator {
         this.blocks = blocks;
         Map<String, ChartSpaceWidgetType> byId = new LinkedHashMap<>();
         for (ChartSpaceWidgetType type : widgetTypes) {
+            if (!type.available()) {
+                // Built but not offered yet (ChartSpaceWidgetType.available): unknown to layouts, so a
+                // stored or submitted widget of this type is dropped like any unknown type.
+                continue;
+            }
             String id = type.typeId();
             if (id == null || !ChartSpaceBlockResolver.BLOCK_ID.matcher(id).matches()) {
                 throw new IllegalStateException("Invalid ChartSpace widget type id from " + type.getClass().getName());

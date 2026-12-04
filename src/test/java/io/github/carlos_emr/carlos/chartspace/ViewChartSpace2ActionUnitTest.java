@@ -253,6 +253,26 @@ class ViewChartSpace2ActionUnitTest {
         }
     }
 
+    /** The Ocean widget is on hold (OceanWidgetType.AVAILABLE); its tests run once it is available. */
+    static boolean oceanAvailable() {
+        return OceanWidgetType.AVAILABLE;
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.DisabledIf("oceanAvailable")
+    void shouldNeitherOfferNorLoadOcean_whileTheOceanWidgetIsOnHold() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(true);
+        givenOceanWidgetLayout();
+
+        executeWithCmeJs("ocean");
+
+        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(false);
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(false);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+    }
+
     private void givenOceanWidgetLayout() {
         ChartSpaceLayout preset = ChartSpacePreset.EYE_CARE.layout();
         java.util.List<String> right = new java.util.ArrayList<>(preset.right());
@@ -264,6 +284,8 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    // Runs again once the Ocean widget is available (OceanWidgetType.AVAILABLE).
+    @org.junit.jupiter.api.condition.EnabledIf("oceanAvailable")
     void shouldLoadTheOceanToolbar_whenConfiguredShownAndTheLayoutHasAnOceanWidget() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
@@ -278,6 +300,8 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    // Runs again once the Ocean widget is available (OceanWidgetType.AVAILABLE).
+    @org.junit.jupiter.api.condition.EnabledIf("oceanAvailable")
     void shouldNotLoadTheOceanToolbar_whenTheLayoutHasNoOceanWidget() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
@@ -290,6 +314,8 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    // Runs again once the Ocean widget is available (OceanWidgetType.AVAILABLE).
+    @org.junit.jupiter.api.condition.EnabledIf("oceanAvailable")
     void shouldNotLoadTheOceanToolbar_whenTheProviderOrClinicTurnedItOff() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);

@@ -148,7 +148,9 @@ public class ViewChartSpace2Action extends ActionSupport {
         // loaded from Ocean.
         boolean oceanWidget = layout.layout().widgets().values().stream()
                 .anyMatch(widget -> OceanWidgetType.TYPE_ID.equals(widget.type()));
-        boolean oceanConfigured = "ocean".equals(CarlosProperties.getInstance().getProperty("cme_js"));
+        // OceanWidgetType.AVAILABLE: the widget is on hold, so it is neither offered nor loaded.
+        boolean oceanConfigured = OceanWidgetType.AVAILABLE
+                && "ocean".equals(CarlosProperties.getInstance().getProperty("cme_js"));
         boolean oceanShown = oceanConfigured && displayPreferences.isOceanShown(preferences);
         request.setAttribute("csOceanConfigured", oceanConfigured);
         request.setAttribute("csOceanShown", oceanShown);
