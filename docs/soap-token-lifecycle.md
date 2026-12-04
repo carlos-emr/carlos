@@ -86,8 +86,9 @@ lockout, as an existing web session is not. The packaged nginx also limits
 every SOAP service per address: `LoginService` and the OAuth token legs share
 the `carlos_wsauth` zone (10 requests a second, burst 20, 12 connections), and
 the other SOAP services share `carlos_wssoap` (20 a second, burst 40, the
-carlos-podman WAF's zone), so an integration's ordinary calls cannot use up the
-budget another integration at the same address needs to obtain a token.
+carlos-podman WAF's zone, and 24 connections), so an integration's ordinary calls
+cannot use up the budget another integration at the same address needs to obtain
+a token.
 
 ## Revocation
 

@@ -66,6 +66,13 @@ def limit_req_rates():
         r"limit_req_zone\s+\S+\s+zone=(\w+):\S+\s+rate=(\d+)r/s;", text)}
 
 
+def zone_keys():
+    """zone name -> the key each limit_req_zone / limit_conn_zone counts by."""
+    text = strip_comments(LIMITS.read_text(encoding="utf-8"))
+    return {m.group(2): m.group(1) for m in re.finditer(
+        r"limit_(?:req|conn)_zone\s+(\S+)\s+zone=(\w+):", text)}
+
+
 def soap_endpoints():
     """(address, authenticated) for every jaxws:endpoint in spring_ws.xml."""
     tree = ET.parse(SPRING_WS)
@@ -101,6 +108,10 @@ class TestSoapAuthRateLimit(unittest.TestCase):
                     body = route_body(path) or ""
                     self.assertIn(SOAP_DATA_ZONE, body)
                     self.assertIn("limit_req_status 429", body)
+                    # proxy_request_buffering is off, so a slow-drip body holds a
+                    # Tomcat worker: these pre-auth routes need a connection ceiling.
+                    self.assertIn("limit_conn carlos_wssoap_conn ", body)
+                    self.assertIn("limit_conn_status 429", body)
 
     def test_soap_data_services_do_not_spend_the_credential_budget(self):
         for address, authenticated in soap_endpoints():
@@ -123,6 +134,12 @@ class TestSoapAuthRateLimit(unittest.TestCase):
         rates = limit_req_rates()
         self.assertEqual(rates.get("carlos_wssoap"), 20)
         self.assertEqual(rates.get("carlos_wsauth"), 10)
+
+    def test_soap_zones_count_per_client_address(self):
+        keys = zone_keys()
+        for zone in ("carlos_wsauth", "carlos_wsauth_conn", "carlos_wssoap", "carlos_wssoap_conn"):
+            with self.subTest(zone=zone):
+                self.assertEqual(keys.get(zone), "$binary_remote_addr")
 
     def test_non_soap_ws_routes_stay_out_of_the_soap_zones(self):
         for path in ("/carlos/ws/rs/schedule/x", "/carlos/ws/services/demographics",
