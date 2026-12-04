@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.report.data.RptByExampleData;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
+import io.github.carlos_emr.carlos.report.gate.ViewReport2Action;
 import io.github.carlos_emr.carlos.report.pageUtil.RptByExample2Action;
 import io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesAllFavorites2Action;
 import io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavorite2Action;
@@ -118,6 +119,49 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         if (servletActionContextMock != null) {
             servletActionContextMock.close();
         }
+    }
+
+    @Test
+    @DisplayName("template editor accepts delegated authoring access without report read access")
+    void shouldOpenTemplateEditor_whenOnlyDelegatedAuthoringIsAllowed() throws Exception {
+        request.setMethod("GET");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
+                .thenReturn(true);
+
+        ViewReport2Action action = new ViewReport2Action();
+        assertThat(action.templateEditor()).isEqualTo(ActionSupport.SUCCESS);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    @DisplayName("template library only checks active template configuration for authors")
+    void shouldCheckTemplateConfiguration_whenReportReaderCanAlsoAuthor() throws Exception {
+        request.setMethod("GET");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null))
+                .thenReturn(true);
+        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
+            assertThat(new ViewReport2Action().templateLibrary()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(reportManagers.constructed()).isEmpty();
+
+            when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
+                    .thenReturn(true);
+            assertThat(new ViewReport2Action().templateLibrary()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(reportManagers.constructed()).hasSize(1);
+            verify(reportManagers.constructed().getFirst()).findRefusedTemplates();
+        }
+    }
+
+    @Test
+    @DisplayName("report view requires one of its allowed HTTP methods")
+    void shouldRejectUnsupportedMethod_whenOpeningReportView() throws Exception {
+        request.setMethod("PUT");
+
+        assertThat(new ViewReport2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
+        verifyNoInteractions(securityInfoManager);
     }
 
     @Test
