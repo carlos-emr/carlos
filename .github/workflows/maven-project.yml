@@ -109,13 +109,16 @@ jobs:
           maven-cache: save
 
       - name: Build project (no tests)
+        # make looks Maven up on PATH: put the Central rate-limit wrapper first on the
+        # container's PATH (single quotes, so $PATH is expanded in the container).
         run: |
-          docker exec carlos-tomcat-dev bash -c "
-            echo '========================================='
-            echo 'Building project without tests'
-            echo '========================================='
+          docker exec carlos-tomcat-dev bash -c '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            echo "========================================="
+            echo "Building project without tests"
+            echo "========================================="
             make install
-          "
+          '
 
       - name: Verify native XML objects and unchanged published clients
         run: |
@@ -538,12 +541,15 @@ jobs:
           maven-cache: restore
 
       - name: Compile JSPs
+        # make looks Maven up on PATH: put the Central rate-limit wrapper first on the
+        # container's PATH (single quotes, so $PATH is expanded in the container).
         run: |
-          docker exec carlos-tomcat-dev bash -ec "
-            echo '========================================='
-            echo 'Compiling JSPs (jspc profile)'
-            echo '========================================='
+          docker exec carlos-tomcat-dev bash -ec '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            echo "========================================="
+            echo "Compiling JSPs (jspc profile)"
+            echo "========================================="
             make jspc
-            mvn -B -ntp dependency:build-classpath -DincludeScope=compile -Dmdep.outputFile=target/jsp-classpath.txt
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp dependency:build-classpath -DincludeScope=compile -Dmdep.outputFile=target/jsp-classpath.txt
             python3 scripts/check-jsp-directives.py --classpath-file target/jsp-classpath.txt
-          "
+          '

@@ -1,11 +1,11 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
-"""Keep the CDS workflows' container Maven runs behind the Maven Central rate-limit wrapper.
+"""Keep the build container's Maven runs behind the Maven Central rate-limit wrapper.
 
 Maven Central answers GitHub-hosted runners with HTTP 429. Plain Maven then backs off for
-about five minutes per request before it gives up, so a CDS job that has to fetch two
-artifacts spends ten minutes and fails with no test evidence at all. The dev-container
-wrapper caps that backoff and retries the same command once through the Google Cloud
-mirror of Central; a failure that is not a Central 429 is never retried.
+about five minutes per request before it gives up, so a job that has to fetch two
+artifacts spends ten minutes and fails with no build or test evidence at all. The
+dev-container wrapper caps that backoff and retries the same command once through the
+Google Cloud mirror of Central; a failure that is not a Central 429 is never retried.
 """
 import json
 import os
@@ -18,7 +18,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = '/workspace/.github/actions/dev-container/bin/mvn'
-WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml')
+# `make` (.devcontainer/development/scripts/make) calls `mvn` by name.
+PATH_EXPORT = 'export PATH="/workspace/.github/actions/dev-container/bin:$PATH"'
+WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml', 'maven-project.yml')
 # Verbatim from a CDS job that Central throttled (only the timestamp prefix removed).
 CENTRAL_RATE_LIMIT = (
     '[ERROR] Non-resolvable import POM: The following artifacts could not be resolved: '
@@ -33,14 +35,41 @@ def workflow(name):
     return (ROOT / '.github' / 'workflows' / name).read_text()
 
 
-class CdsMavenRateLimitTest(unittest.TestCase):
-    def test_cds_workflows_run_container_maven_only_through_the_wrapper(self):
+def run_blocks(text):
+    """Each step's run: value, inline or block, as written in the workflow."""
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r'^(\s*)(?:- )?run:(.*)$', line)
+        if match:
+            block = [match.group(2)]
+            for following in lines[index + 1:]:
+                if following.strip() and len(following) - len(following.lstrip()) <= len(match.group(1)):
+                    break
+                block.append(following)
+            yield '\n'.join(block)
+
+
+class CiMavenRateLimitTest(unittest.TestCase):
+    def test_workflows_run_container_maven_only_through_the_wrapper(self):
         for name in WORKFLOWS:
             with self.subTest(workflow=name):
                 text = workflow(name)
                 bare = re.findall(r'(?<![\w./-])mvn(?![\w.-])', text)
                 self.assertEqual(bare, [], name + ' must run Maven through ' + WRAPPER)
                 self.assertIn(WRAPPER, text)
+
+    def test_container_make_targets_find_the_wrapper_first_on_path(self):
+        targets = []
+        for name in WORKFLOWS:
+            for block in run_blocks(workflow(name)):
+                targets.extend((name, block, match) for match in re.finditer(r'^\s*make\b.*$', block, re.M))
+        self.assertTrue(targets)
+        for name, block, match in targets:
+            with self.subTest(workflow=name, target=match.group(0).strip()):
+                script = re.search(r"bash -e?c '", block)
+                # Single quotes, so $PATH is the container's and not the runner's.
+                self.assertIsNotNone(script, 'make must run in a single-quoted container script')
+                self.assertIn(PATH_EXPORT, block[script.end():match.start()])
 
     def test_native_tier_runs_its_maven_commands_through_the_wrapper(self):
         invocations = [(name, line.strip()) for name in WORKFLOWS
