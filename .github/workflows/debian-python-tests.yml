@@ -98,7 +98,7 @@ jobs:
       - name: Install the CLI's runtime dependency
         run: 'python3 -m pip install --require-hashes --only-binary=:all: -r debian/assets/tests/requirements.txt'
       - name: Java Properties preflight regression runtime
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v4.7.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
         with:
           distribution: temurin
           java-version: '25'

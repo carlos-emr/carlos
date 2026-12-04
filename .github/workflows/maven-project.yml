@@ -503,7 +503,7 @@ jobs:
           ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
       - name: Set up JDK 25 for hermetic source checks
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v4.7.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
         with:
           distribution: temurin
           java-version: '25'
