@@ -88,6 +88,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin.eform", "r", null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/" + route);
         request.setParameter("method", "importEForm");
+        request.setParameter("fid", "1");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
                 MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
