@@ -55,8 +55,11 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           maven-cache: restore
+      # Maven runs through the dev-container wrapper: it caps Maven Central's 429 backoff,
+      # and when a 429 fails the build before any test starts, it retries once through the
+      # Google Cloud mirror of Central.
       - name: Build the actual packaged application
-        run: docker exec --workdir /workspace carlos-tomcat-dev mvn -B -DskipTests package
+        run: docker exec --workdir /workspace carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests package
       - name: Qualify exact-WAR export resources with a bounded heap
         run: python3 scripts/ci/run-cds-export-resources.py --profile '${{ matrix.profile }}'
       - name: Preserve only synthetic counts, hashes and resource evidence
