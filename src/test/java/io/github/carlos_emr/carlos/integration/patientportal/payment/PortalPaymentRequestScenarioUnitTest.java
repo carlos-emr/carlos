@@ -86,7 +86,10 @@ class PortalPaymentRequestScenarioUnitTest {
 
         @Override public PortalPaymentRequest find(long id) { return rows.get(id); }
         @Override public PortalPaymentRequest findForUpdate(long id) { return rows.get(id); }
-        @Override public void persist(PortalPaymentRequest request) { request.setId(next++); rows.put(request.getId(), request); }
+        @Override public void persist(PortalPaymentRequest request) {
+            request.setId(next++);
+            rows.put(request.getId(), request);
+        }
         @Override public List<PortalPaymentRequest> findByBillingNo(int billingNo) {
             List<PortalPaymentRequest> found = new ArrayList<>();
             rows.values().forEach(row -> { if (row.getBillingNo() == billingNo) { found.add(row); } });
