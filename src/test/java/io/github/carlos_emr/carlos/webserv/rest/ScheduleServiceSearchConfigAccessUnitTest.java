@@ -24,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -211,7 +212,7 @@ class ScheduleServiceSearchConfigAccessUnitTest extends CarlosUnitTestBase {
 
     private static AppointmentSearch configuration(int id, String providerNo) {
         AppointmentSearch search = new AppointmentSearch();
-        search.setId(id);
+        ReflectionTestUtils.setField(search, "id", id);
         search.setProviderNo(providerNo);
         search.setUuid("FAKE-uuid");
         return search;
