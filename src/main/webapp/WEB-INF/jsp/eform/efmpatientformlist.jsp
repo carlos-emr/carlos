@@ -223,7 +223,7 @@
                     <fmt:message key="eform.showmyform.btnDeleted"/></a>
 
                 <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
-                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>">
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
                     <a href="#" onclick="javascript: return popup(600, 1200, '${pageContext.request.contextPath}/administration?show=Forms', 'manageeforms');" style="color: #835921;">
                        <fmt:message key="eform.showmyform.msgManageEFrm"/></a>
                 <% } %>

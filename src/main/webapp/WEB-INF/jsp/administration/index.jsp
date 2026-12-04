@@ -346,7 +346,7 @@
                 </security:oscarSec>
 
                 <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
-                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>">
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
                     <div class="card card-body bg-body-tertiary quick-links">
                         <a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms"><i
                                 class="fa-solid fa-file fa-4x"></i>

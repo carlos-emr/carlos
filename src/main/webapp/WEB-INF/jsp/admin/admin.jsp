@@ -440,7 +440,7 @@
                            onclick='popupPage(500,1000,"${pageContext.request.contextPath}/form/formXmlUpload");return false;'><fmt:message key="admin.admin.btnImportFormData"/></a></li>
                 </security:oscarSec>
                 <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
-                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>">
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
                     <li><a href="${pageContext.request.contextPath}/eform/efmformmanager">
                         <fmt:message key="admin.admin.btnUploadForm"/>
                     </a></li>
