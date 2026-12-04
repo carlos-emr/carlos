@@ -115,9 +115,10 @@ Both limits are counted per address and before authentication. Neither the edge 
 tell an authorized responder from an anonymous caller: an attacker can rotate any key that would
 separate them, such as a session cookie. So a flood aimed at the revocation route itself, from the
 administrator's own address, can still exhaust it. The fallback does not use that route. Changing
-the account's password or setting its expiry date invalidates every SOAP token it holds, because
-`SoapTokenService` binds each token to the stored password hash, provider and user name and
-refuses an expired account. Tokens also live at most 24 hours.
+the account's password, or setting its expiry date to today or earlier, invalidates every SOAP token
+it holds, because `SoapTokenService` binds each token to the stored password hash, provider and
+user name and refuses an account whose expiry date has arrived. A future expiry date leaves the
+tokens valid until that date. Tokens also live at most 24 hours.
 
 Tiers are matched on the container-decoded path, so an encoded alias such as `/%6cogin` counts
 against `/login`.
