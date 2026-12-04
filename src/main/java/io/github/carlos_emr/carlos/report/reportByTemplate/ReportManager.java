@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import com.google.common.base.Utf8;
 import org.jdom2.Document;
 import org.jdom2.Content;
 import org.jdom2.JDOMException;
@@ -394,22 +395,50 @@ public class ReportManager {
             if (reports.size() > 1 && (templateId != null || requestedUuid != null)) {
                 return "Error: An update must contain exactly one report template";
             }
+            if (exceedsCharacterLimit(requestedUuid, ReportTemplates.UUID_MAX_LENGTH)) {
+                return "Error: The template UUID must be at most " + ReportTemplates.UUID_MAX_LENGTH + " characters";
+            }
+            List<PreparedTemplate> prepared = new ArrayList<>(reports.size());
+            Format xmlFormat = Format.getRawFormat();
+            // JDOM still validates character data and escapes XML metacharacters.
+            // Literal UTF-8 avoids feeding numeric character references to the legacy reader.
+            xmlFormat.setEscapeStrategy(character -> false);
+            XMLOutputter xmlOutput = new XMLOutputter(xmlFormat);
             for (Element report : reports) {
+                String title = report.getAttributeValue("title");
+                if (title == null) {
+                    return "Error: Attribute 'title' missing in <report> tag";
+                }
+                if (exceedsCharacterLimit(title, ReportTemplates.TITLE_MAX_LENGTH)) {
+                    return "Error: The report title must be at most " + ReportTemplates.TITLE_MAX_LENGTH + " characters";
+                }
+                String description = report.getAttributeValue("description");
+                if (description == null) {
+                    return "Error: Attribute 'description' missing in <report> tag";
+                }
+                if (exceedsCharacterLimit(report.getChildTextTrim("type"), ReportTemplates.TYPE_MAX_LENGTH)) {
+                    return "Error: The report type must be at most " + ReportTemplates.TYPE_MAX_LENGTH + " characters";
+                }
+                if (exceedsTextCapacity(description)) {
+                    return "Error: The report description is too large to store";
+                }
+                if (exceedsTextCapacity(report.getChildText("query"))) {
+                    return "Error: The report query is too large to store";
+                }
                 String sqlRefusal = ReportTemplateSqlValidator.validateReport(report);
                 if (sqlRefusal != null) {
                     return sqlRefusal;
                 }
-                if (report.getAttributeValue("title") == null) {
-                    return "Error: Attribute 'title' missing in <report> tag";
+                String xml = UtilXML.unescapeXML(xmlOutput.outputString(report).trim());
+                if (exceedsTextCapacity(xml)) {
+                    return "Error: The report template XML is too large to store";
                 }
-                if (report.getAttributeValue("description") == null) {
-                    return "Error: Attribute 'description' missing in <report> tag";
-                }
+                prepared.add(new PreparedTemplate(report, xml));
             }
             TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
             transaction.executeWithoutResult(status -> {
-                for (Element report : reports) {
-                    saveTemplate(requestedUuid, templateId, report, loggedInInfo);
+                for (PreparedTemplate template : prepared) {
+                    saveTemplate(requestedUuid, templateId, template, loggedInInfo);
                 }
             });
         } catch (Exception e) {
@@ -419,7 +448,19 @@ public class ReportManager {
         return "Saved Successfully";
     }
 
-    private void saveTemplate(String uuid, String templateId, Element report, LoggedInInfo loggedInInfo) {
+    private static boolean exceedsCharacterLimit(String value, int limit) {
+        // The installed utf8mb4 VARCHAR columns count Unicode code points.
+        return value != null && value.codePointCount(0, value.length()) > limit;
+    }
+
+    private static boolean exceedsTextCapacity(String value) {
+        return value != null && Utf8.encodedLength(value) > ReportTemplates.TEMPLATE_TEXT_MAX_BYTES;
+    }
+
+    private record PreparedTemplate(Element report, String xml) { }
+
+    private void saveTemplate(String uuid, String templateId, PreparedTemplate template, LoggedInInfo loggedInInfo) {
+        Element report = template.report();
         ReportTemplates row = null;
         if (uuid != null) {
             row = dao.findByUuid(uuid);
@@ -442,7 +483,7 @@ public class ReportManager {
         row.setTemplateTitle(report.getAttributeValue("title"));
         row.setTemplateDescription(report.getAttributeValue("description"));
         row.setTemplateSql(report.getChildText("query"));
-        row.setTemplateXml(UtilXML.unescapeXML(new XMLOutputter().outputString(report).trim()));
+        row.setTemplateXml(template.xml());
         row.setActive(active);
         row.setType(type == null ? "" : type);
         row.setSequence(Boolean.parseBoolean(report.getAttributeValue("sequence")));
