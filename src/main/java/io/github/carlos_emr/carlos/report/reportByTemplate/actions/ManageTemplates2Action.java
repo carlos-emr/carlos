@@ -121,6 +121,7 @@ public class ManageTemplates2Action extends ActionSupport {
             message = manager.deleteTemplate(templateId, loggedInInfo);
             if (message.isEmpty()) {
                 if (securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
+                    request.setAttribute("refusedReportTemplates", manager.findRefusedTemplates());
                     return "deleted";
                 }
                 request.setAttribute("message", "Deleted Successfully");

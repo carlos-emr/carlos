@@ -137,10 +137,7 @@
             <result name="done">/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp</result>
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp</result>
             <result name="fail">/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp</result>
-            <result name="deleted" type="redirectAction">
-                <param name="actionName">oscarReport/reportByTemplate/ViewHomePage</param>
-                <param name="namespace">/</param>
-            </result>
+            <result name="deleted">/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp</result>
         </action>
         <action name="oscarReport/reportByTemplate/generateOutFilesAction" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFiles2Action">
             <!-- Downloads are written directly (NONE). A result token this session no longer holds, or a
