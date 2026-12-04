@@ -329,6 +329,11 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 
 /* Editing the layout (chartspace-editor.js): drag a box by its title bar; the gear opens its settings. */
 .cs-block-head[draggable="true"], .cs-chip[draggable="true"] { cursor: grab; }
+/* The layout editor is a mode (chartspace-editor.js): outside it the gears and the layout buttons are
+   not there at all, so reading the chart never moves or changes it. */
+.cs-page:not(.cs-editing) :is(.cs-gear, .cs-edit-only) { display: none !important; }
+.cs-editing .cs-block-head[draggable="true"] { outline: 1px dashed rgba(255, 255, 255, .7); outline-offset: -3px; }
+#cs-layout-edit[aria-pressed="true"] { background: var(--cs-link); border-color: var(--cs-link); color: #fff; }
 .cs-gear {
   flex: none; width: var(--cs-head-h); height: var(--cs-head-h); padding: 0; border: 0; border-radius: 3px;
   background: transparent; color: inherit; font: inherit; line-height: 1; opacity: 0;

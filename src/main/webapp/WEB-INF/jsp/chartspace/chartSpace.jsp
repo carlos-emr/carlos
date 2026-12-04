@@ -180,6 +180,9 @@
 <fmt:message key="chartspace.edit.edited" var="csEdit_edited"/>
 <fmt:message key="chartspace.edit.topFull" var="csEdit_topFull"/>
 <fmt:message key="chartspace.edit.addWidget" var="csEdit_addWidget"/>
+<fmt:message key="chartspace.edit.editLayout" var="csEdit_editLayout"/>
+<fmt:message key="chartspace.edit.doneEditing" var="csEdit_doneEditing"/>
+<fmt:message key="chartspace.edit.editingOn" var="csEdit_editingOn"/>
 <fmt:message key="chartspace.edit.widgetType" var="csEdit_widgetType"/>
 <fmt:message key="chartspace.edit.widgetLatest" var="csEdit_widgetLatest"/>
 <fmt:message key="chartspace.edit.widgetFindings" var="csEdit_widgetFindings"/>
@@ -215,10 +218,13 @@
     <fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>
     <span id="cs-layout-name" class="cs-layout-name"><carlos:encode value="${csLayoutLabel}"/> <carlos:encode value="${csLayoutName}"/><span id="cs-layout-edited"${csLayoutCustomised ? '' : ' hidden'}> <carlos:encode value="${csEdit_edited}"/></span></span>
     <c:if test="${csCanEditLayout}">
-        <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_addWidget}"/></button>
-        <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
+        <%-- The layout editor is a mode (chartspace-editor.js): the buttons after this one, the gears and
+             dragging appear only while it is on. --%>
+        <button type="button" id="cs-layout-edit" class="btn btn-outline-secondary btn-sm" aria-pressed="false"><carlos:encode value="${csEdit_editLayout}"/></button>
+        <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_addWidget}"/></button>
+        <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm cs-edit-only" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
         <c:if test="${csCanSaveClinicLayout}">
-            <button type="button" id="cs-layout-save-clinic" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csEdit_saveClinic}"/></button>
+            <button type="button" id="cs-layout-save-clinic" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_saveClinic}"/></button>
         </c:if>
         <span id="cs-layout-status" class="cs-layout-status" role="status" aria-live="polite"></span>
     </c:if>
@@ -409,6 +415,9 @@
                     edited: '${carlos:forJavaScript(csEdit_edited)}',
                     topFull: '${carlos:forJavaScript(csEdit_topFull)}',
                     addWidget: '${carlos:forJavaScript(csEdit_addWidget)}',
+                    editLayout: '${carlos:forJavaScript(csEdit_editLayout)}',
+                    doneEditing: '${carlos:forJavaScript(csEdit_doneEditing)}',
+                    editingOn: '${carlos:forJavaScript(csEdit_editingOn)}',
                     widgetType: '${carlos:forJavaScript(csEdit_widgetType)}',
                     widgetLatest: '${carlos:forJavaScript(csEdit_widgetLatest)}',
                     widgetFindings: '${carlos:forJavaScript(csEdit_widgetFindings)}',

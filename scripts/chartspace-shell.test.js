@@ -62,8 +62,11 @@ function buildPage() {
  * and waits for the load to settle. The allergies module is also required
  * fresh so its renderer captures the fake window as its root.
  */
-async function startShell(json, overrides, initOptions, windowProps) {
+async function startShell(json, overrides, initOptions, windowProps, pageSetup) {
   const doc = buildPage();
+  if (pageSetup) {
+    pageSetup(doc);
+  }
   const fakeWindow = global.window = Object.assign({ document: doc }, windowProps);
   [SHELL_PATH, ALLERGIES_PATH].forEach((p) => delete require.cache[require.resolve(p)]);
   try {
@@ -135,7 +138,7 @@ test('a tucked box with data gets a counted chip and the toggle says how many ha
   const chip = byClass($('cs-drawer-chips'), 'cs-chip')[0];
   assert.match(chip.className, /\bhas-data\b/);
   assert.deepEqual(byText(chip, 'cs-chip-n'), ['2']);
-  assert.equal(chip.getAttribute('draggable'), 'true', 'draggable when the provider may edit the layout');
+  assert.equal(chip.getAttribute('draggable'), null, 'not draggable while the layout editor is off');
   const toggle = $('cs-hidden-toggle');
   assert.equal(toggle.getAttribute('data-has-data'), 'true');
   assert.match(toggle.textContent, /Hidden \(1\).*1 with data/);
@@ -520,4 +523,15 @@ test('a legacy popup opened from ChartSpace reloads a box through opener.reloadN
   shell.win.flush();
   await settleAll();
   assert.equal(shell.calls(), 2);
+});
+
+test('a More boxes chip is draggable only while the layout editor is on', async () => {
+  const layout = { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'tuck' } } };
+  const editing = await startShell(OK_JSON, undefined, { layout, canEdit: true }, undefined,
+    (doc) => { doc.body.className = 'cs-page cs-editing'; });
+  assert.equal(byClass(editing.$('cs-drawer-chips'), 'cs-chip')[0].getAttribute('draggable'), 'true');
+  const reader = await startShell(OK_JSON, undefined, { layout, canEdit: false }, undefined,
+    (doc) => { doc.body.className = 'cs-page cs-editing'; });
+  assert.equal(byClass(reader.$('cs-drawer-chips'), 'cs-chip')[0].getAttribute('draggable'), null,
+    'never without the right to edit');
 });
