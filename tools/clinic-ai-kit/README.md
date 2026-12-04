@@ -174,9 +174,14 @@ until the keys exist.
 Then, stopping at the first refusal (each one names what failed):
 1. **Ollama.** It installs the pinned release under `/opt/carlos-clinic-ai/ollama/<version>/`, checked by its sha256.
    It runs as `carlos-clinic-ai-ollama.service`: on `127.0.0.1:11434` only, with no network but this machine's own.
+   - Its models live in the kit's own store, `/var/lib/carlos-clinic-ai/ollama/`. A clinic Ollama's
+     `/usr/share/ollama` is never used or removed.
 2. **The model.** It pulls the pinned model, or loads it from a copy with `--model-from <models folder>` (the encrypted
    USB route). Then it checks the model's digest.
    - The local Ollama may reach the internet only while the pull runs. A wrong digest removes the model again.
+   - **If the session drops mid-pull** (ssh closes, or the install is stopped), the install closes the window before
+     it exits. If it was killed outright, the next `install.sh` or `--enable` closes it first, before anything else.
+     A reboot also closes it.
 3. **The gateway.** It copies the frozen gateway to `/opt/carlos-clinic-ai/<commit>/`.
    - It checks the copy with the freeze's own `freeze_v2.py gateway` before the copy replaces anything.
 4. **The config.** It writes `/etc/carlos-clinic-ai/gateway.json` with `prescreen: true` and `prescreen_fence: false`.
@@ -223,7 +228,9 @@ It pins the CARLOS certificate (exactly one certificate, never a key), then runs
 - **`sudo clinic-ai-kit/uninstall.sh`** removes:
   - the model (through the local Ollama), then the three services and the `carlos_clinic_ai` firewall table;
   - `/opt/carlos-clinic-ai/`: the gateway, the pinned Ollama and the firewall rules file;
-  - the Ollama model store, and the `ollama` user if the kit created it.
+  - the kit's model store `/var/lib/carlos-clinic-ai/ollama/` (never a clinic Ollama's `/usr/share/ollama`);
+  - the `ollama` user, only if the kit created it and it is still that user. Once removed, it leaves the record, so
+    an `ollama` user the clinic makes later is never the kit's to delete.
 - **It keeps:**
   - the install record, with `uninstalled_at` added;
   - the log;
@@ -235,8 +242,9 @@ It pins the CARLOS certificate (exactly one certificate, never a key), then runs
 
 ## Test-only options: never in a clinic
 **`--test-model <name> <digest>`** installs a small stand-in model, and **`--skip-hardware-check`** lets a small VM
-through. They exist for the disposable Ubuntu VM that proves install, uninstall and reinstall before install day. Each
-prints a TEST-ONLY warning, and the record marks the model `test_only`.
+through. **`--pins <file>`** installs from a pins file other than the kit's own, which `SHA256SUMS` does not cover.
+They exist for the disposable Ubuntu VM that proves install, uninstall and reinstall before install day. Each prints a
+TEST-ONLY warning, and the record marks the install `test_only` (and names the pins file used).
 
 ## For developers
 ```

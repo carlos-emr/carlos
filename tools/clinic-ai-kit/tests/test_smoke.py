@@ -305,6 +305,35 @@ class CommandLine(unittest.TestCase):
             self.assertTrue(out.getvalue().startswith("REFUSED:"))
 
 
+class SetTwoStaysOutOfRepositories(unittest.TestCase):
+    """The set-2 part holds planted and look-alike text: never inside any git work tree, whichever --gateway-dir names."""
+
+    def test_any_work_tree_is_found_a_repository_or_a_worktree(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            (base / "repo" / ".git").mkdir(parents=True)
+            (base / "worktree").mkdir()
+            (base / "worktree" / ".git").write_text("gitdir: /elsewhere/.git/worktrees/x\n")
+            (base / "plain").mkdir()
+            self.assertEqual(ss.git_work_tree(base / "repo" / "deep" / "s2.json"), (base / "repo").resolve())
+            self.assertEqual(ss.git_work_tree(base / "worktree" / "s2.json"), (base / "worktree").resolve())
+            self.assertIsNone(ss.git_work_tree(base / "plain" / "s2.json"))
+
+    def test_the_builder_refuses_before_reading_anything(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / ".git").mkdir()
+            out = io.StringIO()
+            missing = os.path.join(folder, "missing")
+            code = ss.main(["--freeze", missing, "--gateway-dir", "/nonexistent/tools/ai-clinical-summary-draft",
+                            "--dev-facts", missing, "--set2", missing, "--hosted-dev", missing,
+                            "--hosted-set2", missing, "--candidate", "C5 test",
+                            "--out", os.path.join(folder, "m.json"), "--out-set2", os.path.join(folder, "s2.json")],
+                           out=out)
+            self.assertEqual(code, 2)
+            self.assertIn("inside the git work tree", out.getvalue())
+            self.assertFalse(os.path.exists(os.path.join(folder, "s2.json")))
+
+
 def dev_entries(count):
     return [{"label": "doc%d" % n, "fixture": "F", "note_index": n} for n in range(count)]
 

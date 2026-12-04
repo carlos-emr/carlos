@@ -44,7 +44,7 @@ CORES_PASS_FROM = 8
 CORES_WARN_FROM = 4
 # A "24 GB" card reports a little under 24 GiB (an RTX 4090 shows 24564 MiB).
 GPU_PASS_FROM_MIB = 23 * 1024
-DEFAULT_MODEL_PATH = "/usr/share/ollama"
+DEFAULT_MODEL_PATH = "/var/lib/carlos-clinic-ai/ollama"  # install_kit.OLLAMA_HOME: the kit's own model store
 SUPPORTED_OS = ("ubuntu", "24.04")
 SUPPORTED_MACHINES = ("x86_64", "aarch64")
 RFC1918 = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))

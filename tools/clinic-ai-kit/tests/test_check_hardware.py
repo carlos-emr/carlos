@@ -129,14 +129,15 @@ def good_box(**changes):
              "/proc/meminfo": meminfo(65_634_000), "/proc/cpuinfo": cpuinfo(8)}
     commands = {
         FINDMNT + ("/",): (0, "/dev/mapper/ubuntu--vg-ubuntu--lv\n"),
-        FINDMNT + ("/usr/share",): (0, "/dev/mapper/ubuntu--vg-ubuntu--lv\n"),
+        FINDMNT + ("/var/lib",): (0, "/dev/mapper/ubuntu--vg-ubuntu--lv\n"),
         LSBLK + ("/dev/mapper/ubuntu--vg-ubuntu--lv",): (0, LVM_ON_LUKS),
         NVIDIA: (0, "NVIDIA GeForce RTX 4090, 24564\n"),
         IP: (0, ONE_PRIVATE_ADDRESS),
         TIMEDATECTL: (0, "yes\n"),
     }
-    options = dict(files=files, commands=commands, exists=("/run/systemd/system", "/usr/share"),
-                   free={"/usr/share": 400 * hw.GB})
+    # Before the install, the kit's model store does not exist yet: /var/lib is its existing parent.
+    options = dict(files=files, commands=commands, exists=("/run/systemd/system", "/var/lib"),
+                   free={"/var/lib": 400 * hw.GB})
     for key, value in changes.items():
         if key in ("files", "commands") and isinstance(value, dict):
             merged = dict(options[key])
@@ -207,12 +208,12 @@ class RealDevContainerCapture(unittest.TestCase):
             files={"/proc/version": captured("proc_version"), "/etc/os-release": captured("os-release"),
                    "/proc/meminfo": captured("meminfo"), "/proc/cpuinfo": captured("cpuinfo")},
             commands={FINDMNT + ("/",): captured_command("findmnt-root.txt"),
-                      # /usr/share is on the same overlay root in the container (the capture is of /).
-                      FINDMNT + ("/usr/share",): captured_command("findmnt-root.txt"),
+                      # /var/lib is on the same overlay root in the container (the capture is of /).
+                      FINDMNT + ("/var/lib",): captured_command("findmnt-root.txt"),
                       LSBLK + ("overlay",): captured_command("lsblk-overlay.txt"),
                       ("hostname", "-I"): (0, captured("hostname-I.txt")),
                       TIMEDATECTL: captured_command("timedatectl.txt")},
-            exists=("/usr/share",), free={"/usr/share": 773 * hw.GB})
+            exists=("/var/lib",), free={"/var/lib": 773 * hw.GB})
 
     def test_it_is_refused_with_the_reasons_named(self):
         out = io.StringIO()
@@ -224,7 +225,7 @@ class RealDevContainerCapture(unittest.TestCase):
         self.assertEqual(items["ram"]["status"], hw.FAIL)
         self.assertIn("23.5 GiB", items["ram"]["summary"])
         self.assertEqual(items["encryption"]["status"], hw.FAIL)
-        self.assertIn("could not tell whether / and /usr/share (overlay) are encrypted, so they count as not "
+        self.assertIn("could not tell whether / and /var/lib (overlay) are encrypted, so they count as not "
                       "encrypted", items["encryption"]["summary"], "one filesystem named once, not once per folder")
         self.assertEqual(items["time"]["status"], hw.WARN)
         self.assertEqual(items["cpu"]["status"], hw.WARN, "3 physical cores, AVX2 present")
@@ -250,7 +251,7 @@ class Os(unittest.TestCase):
                          hw.WARN)
 
     def test_no_systemd_wsl_other_systems_and_32_bit_arm_fail(self):
-        self.assertEqual(self.status(exists=("/usr/share",))["status"], hw.FAIL)
+        self.assertEqual(self.status(exists=("/var/lib",))["status"], hw.FAIL)
         self.assertEqual(self.status(env={"WSL_DISTRO_NAME": "Ubuntu-24.04"})["status"], hw.FAIL)
         self.assertEqual(self.status(system="Darwin")["status"], hw.FAIL)
         self.assertEqual(self.status(system="Windows")["status"], hw.FAIL)
@@ -287,13 +288,17 @@ class Ram(unittest.TestCase):
 class Disk(unittest.TestCase):
     def test_free_space_classes_in_decimal_gigabytes(self):
         for free, expected in ((49 * hw.GB, hw.FAIL), (79 * hw.GB, hw.WARN), (80 * hw.GB, hw.PASS)):
-            result = hw.check_disk(good_box(free={"/usr/share": free}))
+            result = hw.check_disk(good_box(free={"/var/lib": free}))
             self.assertEqual(result["status"], expected, result["summary"])
 
     def test_the_model_folder_is_checked_where_it_will_be_even_before_it_exists(self):
         result = hw.check_disk(good_box())
         self.assertEqual((result["details"]["model_path"], result["details"]["checked_path"]),
-                         ("/usr/share/ollama", "/usr/share"))
+                         ("/var/lib/carlos-clinic-ai/ollama", "/var/lib"))
+        # The same store the install configures (install_kit.OLLAMA_HOME), so the check traces the disk it will use.
+        sys.path.insert(0, str(Path(hw.__file__).resolve().parent))
+        import install_kit
+        self.assertEqual(hw.DEFAULT_MODEL_PATH, install_kit.OLLAMA_HOME)
 
     def test_ollama_models_and_the_override_choose_the_path(self):
         system = good_box(env={"OLLAMA_MODELS": "/srv/models"}, exists=("/run/systemd/system", "/srv/models"),
@@ -351,15 +356,15 @@ class Encryption(unittest.TestCase):
         self.assertEqual(hw.check_encryption(good_box())["status"], hw.PASS)
 
     def test_a_model_disk_without_encryption_fails_by_name(self):
-        system = good_box(commands={FINDMNT + ("/usr/share",): (0, "/dev/sdb1\n"),
+        system = good_box(commands={FINDMNT + ("/var/lib",): (0, "/dev/sdb1\n"),
                                     LSBLK + ("/dev/sdb1",): (0, PLAIN_PARTITION)})
         result = hw.check_encryption(system)
         self.assertEqual(result["status"], hw.FAIL)
-        self.assertIn("/usr/share (/dev/sdb1) is not encrypted", result["summary"])
+        self.assertIn("/var/lib (/dev/sdb1) is not encrypted", result["summary"])
 
     def test_a_btrfs_subvolume_is_traced_to_its_device(self):
         system = good_box(commands={FINDMNT + ("/",): (0, "/dev/mapper/luks-root[/@]\n"),
-                                    FINDMNT + ("/usr/share",): (0, "/dev/mapper/luks-root[/@]\n"),
+                                    FINDMNT + ("/var/lib",): (0, "/dev/mapper/luks-root[/@]\n"),
                                     LSBLK + ("/dev/mapper/luks-root",): (0, json.dumps({"blockdevices": [
                                         {"name": "luks-root", "type": "crypt", "children": [
                                             {"name": "nvme0n1p2", "type": "part"}]}]}))})
@@ -368,7 +373,7 @@ class Encryption(unittest.TestCase):
     def test_what_cannot_be_traced_counts_as_not_encrypted(self):
         zfs = good_box(commands={FINDMNT + ("/",): (0, "rpool/ROOT/ubuntu_abc123\n")})
         self.assertEqual(hw.check_encryption(zfs)["status"], hw.FAIL)
-        no_findmnt = FakeSystem(exists=("/usr/share",))
+        no_findmnt = FakeSystem(exists=("/var/lib",))
         self.assertEqual(hw.check_encryption(no_findmnt)["status"], hw.FAIL)
         broken_lsblk = good_box(commands={LSBLK + ("/dev/mapper/ubuntu--vg-ubuntu--lv",): (1, "")})
         self.assertEqual(hw.check_encryption(broken_lsblk)["status"], hw.FAIL)

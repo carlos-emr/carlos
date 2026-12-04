@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -322,8 +323,10 @@ class FreshInstall(Box):
                      "OLLAMA_MAX_LOADED_MODELS=1", "OLLAMA_MAX_QUEUE=1", "IPAddressDeny=any",
                      "/opt/carlos-clinic-ai/ollama/0.13.0/bin/ollama serve"):
             self.assertIn(line, ollama)
-        self.assertIn("ProtectSystem=full\n# ProtectSystem=full makes /usr read-only; the models live in the ollama "
-                      "user's home under it.\nReadWritePaths=/usr/share/ollama\n", ollama)
+        self.assertIn("Environment=HOME=/var/lib/carlos-clinic-ai/ollama\n"
+                      "Environment=OLLAMA_MODELS=/var/lib/carlos-clinic-ai/ollama/models\n", ollama)
+        self.assertIn("\nReadWritePaths=/var/lib/carlos-clinic-ai/ollama\n", ollama)
+        self.assertNotIn("/usr/share/ollama", ollama, "a clinic Ollama's store is never the kit's")
         # The gateway user owns /etc/carlos-clinic-ai, so the rules root loads at boot must not live there.
         self.assertFalse(ik.FIREWALL_RULES.startswith(ik.ETC + "/"))
         self.assertIsNone(self.host.owners[ik.FIREWALL_RULES])
@@ -586,7 +589,7 @@ class Uninstall(Box):
         cert = Path(self.temp.name) / "carlos.crt"
         cert.write_text(FAKE_CARLOS_CERTIFICATE)
         self.installer().enable(str(cert))
-        (self.root / "usr/share/ollama/.ollama/models").mkdir(parents=True, exist_ok=True)
+        (self.root / ik.OLLAMA_MODELS.lstrip("/") / "blobs").mkdir(parents=True, exist_ok=True)
 
     def uninstall(self, destroy_keys=False):
         ik.uninstall(self.host, self.lines.append, destroy_keys)
@@ -601,7 +604,8 @@ class Uninstall(Box):
         for name in (ik.GATEWAY_UNIT, ik.OLLAMA_UNIT, ik.FIREWALL_UNIT):
             self.assertFalse((self.root / "etc/systemd/system" / name).exists(), name)
         self.assertFalse((self.root / "opt/carlos-clinic-ai").exists())
-        self.assertFalse((self.root / "usr/share/ollama/.ollama").exists())
+        self.assertFalse((self.root / ik.OLLAMA_HOME.lstrip("/")).exists())
+        self.assertTrue((self.root / ik.RECORD.lstrip("/")).exists(), "the record beside the store is kept")
         self.assertNotIn("ollama", self.host.users, "the kit created it, so it goes")
         self.assertIn("carlos-ai", self.host.users, "it owns the kept keys")
         self.assertTrue((self.root / ik.SERVER_KEY.lstrip("/")).exists())
@@ -648,6 +652,143 @@ class Uninstall(Box):
         out = io.StringIO()
         self.assertEqual(ik.main(["--uninstall", "--listen", LISTEN], host=self.host, out=out), 1)
         self.assertIn("no install options", out.getvalue())
+
+
+def drop_in(box):
+    return box.root / ik.PULL_DROP_IN.lstrip("/")
+
+
+class PullWindowNeverStaysOpen(Box):
+    """A pull window a killed run left open is closed by the next run, and a SIGHUP or SIGTERM mid-pull closes it."""
+
+    def leave_window_open(self):
+        drop_in(self).parent.mkdir(parents=True, exist_ok=True)
+        drop_in(self).write_text(ik.PULL_WINDOW)
+
+    def test_a_rerun_with_the_model_already_present_closes_a_window_left_open(self):
+        self.install()
+        self.leave_window_open()
+        self.host.commands.clear()
+        self.install()
+        self.assertFalse(drop_in(self).exists())
+        self.assertIn("   closed a model-pull window an earlier run left open: the local Ollama has no outbound "
+                      "internet again", self.lines)
+        self.assertTrue(self.lines[-1].startswith("INSTALLED:"))
+        first_reload = self.host.commands.index(["systemctl", "daemon-reload"])
+        self.assertLess(first_reload, self.host.commands.index(["systemctl", "daemon-reload"], first_reload + 1),
+                        "closed before services() reloads and restarts Ollama")
+
+    def test_a_refused_rerun_still_closes_it_first(self):
+        self.install()
+        self.leave_window_open()
+        self.host.active.add(ik.OLLAMA_UNIT)
+        self.host.ollama_version = "0.12.9"   # the re-run is refused later, at services()
+        self.host.commands.clear()
+        self.refused(self.install, "not the pinned 0.13.0")
+        self.assertFalse(drop_in(self).exists())
+        self.assertEqual(self.host.commands[:2], [["systemctl", "daemon-reload"],
+                                                  ["systemctl", "is-active", "--quiet", ik.OLLAMA_UNIT]])
+        self.assertEqual(self.host.commands[2], ["systemctl", "restart", ik.OLLAMA_UNIT])
+
+    def test_enable_closes_it_too(self):
+        self.install()
+        for path in (ik.SERVER_KEY, ik.SERVER_CERTIFICATE):
+            (self.root / path.lstrip("/")).write_text("made by the IT person")
+        cert = Path(self.temp.name) / "carlos.crt"
+        cert.write_text(FAKE_CARLOS_CERTIFICATE)
+        self.leave_window_open()
+        self.installer().enable(str(cert))
+        self.assertFalse(drop_in(self).exists())
+
+    def test_a_sighup_mid_pull_closes_the_window_and_later_signals_cannot_interrupt_that(self):
+        replaced = ik.stop_on_signals()
+        self.addCleanup(lambda: [signal.signal(number, handler) for number, handler in replaced.items()])
+        original = self.host.http
+
+        def http(method, path, body=None, timeout=30):
+            if path == "/api/pull":
+                self.assertTrue(drop_in(self).exists())
+                signal.raise_signal(signal.SIGHUP)   # the ssh session drops while the pull runs
+            return original(method, path, body, timeout)
+        self.host.http = http
+        self.refused(self.install, "stopped by SIGHUP")
+        self.assertFalse(drop_in(self).exists())
+        self.assertEqual(self.host.commands[-2:], [["systemctl", "daemon-reload"], ["systemctl", "restart", ik.OLLAMA_UNIT]])
+        self.assertIs(signal.getsignal(signal.SIGTERM), signal.SIG_IGN)
+
+    def test_main_puts_the_previous_handlers_back(self):
+        before = {number: signal.getsignal(number) for number in ik.STOP_SIGNALS}
+        ik.main(["--carlos-ip", CARLOS_IP], host=self.host, out=io.StringIO())
+        self.assertEqual({number: signal.getsignal(number) for number in ik.STOP_SIGNALS}, before)
+
+
+class TheKitsOwnStoreAndUsers(Box):
+    def test_a_clinic_ollama_store_is_never_used_or_removed(self):
+        clinic = self.root / "usr/share/ollama/.ollama/models/blobs"
+        clinic.mkdir(parents=True)
+        (clinic / "sha256-clinic").write_text("a clinic's own model")
+        self.host.users.add("ollama")
+        self.install()
+        self.assertEqual((self.host.owners[ik.OLLAMA_HOME], self.host.owners[ik.OLLAMA_MODELS]), ("ollama", "ollama"))
+        ik.uninstall(self.host, self.lines.append)
+        self.assertTrue((clinic / "sha256-clinic").exists())
+        self.assertFalse((self.root / ik.OLLAMA_HOME.lstrip("/")).exists())
+
+    def test_a_same_named_user_made_after_an_uninstall_is_never_deleted(self):
+        self.install()
+        ik.uninstall(self.host, self.lines.append)
+        self.assertEqual(json.loads(self.file(ik.RECORD))["created_users"], ["carlos-ai"])
+        self.host.users.add("ollama")        # the clinic installs its own Ollama afterwards
+        self.install()
+        self.assertEqual(json.loads(self.file(ik.RECORD))["created_users"], ["carlos-ai"])
+        ik.uninstall(self.host, self.lines.append)
+        self.assertIn("ollama", self.host.users)
+        self.assertEqual([c for c in self.host.commands if c[0] == "userdel"], [["userdel", "ollama"]])
+
+    def test_a_listed_user_that_is_gone_is_dropped_on_the_next_install(self):
+        self.install()
+        self.host.users.discard("ollama")    # removed by hand
+        self.host.users.add("ollama-other")
+        self.install()                       # makes it again, so it is the kit's again
+        self.assertEqual(json.loads(self.file(ik.RECORD))["created_users"], ["carlos-ai", "ollama"])
+
+
+class ReviewNits(Box):
+    def test_the_gateway_commit_must_be_lowercase_hex(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for commit in (COMMIT.upper(), "../../../tmp/x" + "a" * 26, "g" * 40):
+                path = os.path.join(folder, "pins.json")
+                Path(path).write_text(json.dumps(pins(gateway={"commit": commit, "code_sha256": CODE})))
+                with self.assertRaises(ik.Refused):
+                    ik.load_pins(path)
+
+    def test_the_working_gateway_is_set_aside_until_the_checked_one_is_in_place(self):
+        self.install()
+        stale = self.root / ("opt/carlos-clinic-ai/%s.kit-old" % COMMIT[:12])
+        stale.mkdir()                        # left by a run that died between the two renames
+        self.host.commands.clear()
+        self.install()
+        self.assertFalse(stale.exists())
+        self.assertEqual(os.readlink(self.root / "opt/carlos-clinic-ai/current"), COMMIT[:12])
+        self.assertTrue((self.root / ("opt/carlos-clinic-ai/%s" % COMMIT[:12]) / ik.GATEWAY_RELATIVE).is_dir())
+
+    def test_an_os_error_is_a_refusal_in_the_log_not_a_traceback(self):
+        out = io.StringIO()
+        code = ik.main(["--carlos-ip", CARLOS_IP, "--listen", LISTEN, "--pins", os.path.join(self.temp.name, "none")],
+                       host=self.host, out=out)
+        self.assertEqual(code, 1)
+        self.assertTrue(out.getvalue().splitlines()[-1].startswith("REFUSED: FileNotFoundError"))
+
+    def test_another_pins_file_is_test_only_and_recorded(self):
+        path = os.path.join(self.temp.name, "other-pins.json")
+        Path(path).write_text(json.dumps(self.pins()))
+        out = io.StringIO()
+        self.assertEqual(ik.main(["--pins", path, "--carlos-ip", CARLOS_IP], host=self.host, out=out), 1)
+        self.assertTrue(out.getvalue().startswith("WARNING: a TEST-ONLY option is in use"))
+        self.install(pins_file={"path": path, "sha256": "0" * 64, "kit_own": False})
+        record = json.loads(self.file(ik.RECORD))
+        self.assertTrue(record["test_only"])
+        self.assertEqual(record["pins_file"]["path"], path)
 
 
 def gateway_repository():

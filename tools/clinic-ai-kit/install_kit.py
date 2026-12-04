@@ -15,6 +15,7 @@ Layout (uninstall.sh removes all but the record and the log):
   /opt/carlos-clinic-ai/current -> <commit12>
   /etc/carlos-clinic-ai/gateway.json (0600) + tls/  the config and the IT person's certificates, owned by carlos-ai
   /etc/systemd/system/carlos-clinic-ai-{ollama,gateway,firewall}.service
+  /var/lib/carlos-clinic-ai/ollama/                 the kit's Ollama home and models (never /usr/share/ollama)
   /var/lib/carlos-clinic-ai/install-record.json     kept by uninstall
   /var/log/carlos-clinic-ai/install.log             kept by uninstall
 """
@@ -25,6 +26,7 @@ import ipaddress
 import json
 import os
 import shutil
+import signal
 import ssl
 import subprocess
 import sys
@@ -67,7 +69,10 @@ FIREWALL_RULES = OPT + "/firewall.nft"
 NFT_TABLE = "carlos_clinic_ai"
 GATEWAY_USER = "carlos-ai"
 OLLAMA_USER = "ollama"
-OLLAMA_HOME = "/usr/share/ollama"
+# The kit's Ollama keeps its home and models here, never in /usr/share/ollama: a clinic's own Ollama (stopped, or
+# installed later) keeps its models there, and this kit must neither serve them nor remove them.
+OLLAMA_HOME = STATE + "/ollama"
+OLLAMA_MODELS = OLLAMA_HOME + "/models"
 OLLAMA_ADDRESS = "127.0.0.1:11434"
 OLLAMA_URL = "http://" + OLLAMA_ADDRESS
 GATEWAY_PORT = 11437
@@ -110,7 +115,9 @@ def load_pins(path, test_model=None):
         model = {"name": test_model[0], "digest": test_model[1], "test_only": True}
     gateway, ollama, freeze = pins.get("gateway") or {}, pins.get("ollama") or {}, pins.get("freeze") or {}
     checks = (
-        ("gateway.commit", isinstance(gateway.get("commit"), str) and len(gateway["commit"]) == 40),
+        # 40 lowercase hex: its first 12 characters name a folder under /opt.
+        ("gateway.commit", isinstance(gateway.get("commit"), str) and len(gateway["commit"]) == 40
+         and all(c in "0123456789abcdef" for c in gateway["commit"])),
         ("gateway.code_sha256", hex64(gateway.get("code_sha256"))),
         ("freeze.path", isinstance(freeze.get("path"), str) and not os.path.isabs(freeze["path"])),
         ("freeze.sha256", hex64(freeze.get("sha256"))),
@@ -198,6 +205,7 @@ User=%(user)s
 Group=%(user)s
 # The same environment as the gateway's serve-local-model.sh: loopback, no cloud models, one request at a time.
 Environment=HOME=%(home)s
+Environment=OLLAMA_MODELS=%(models)s
 Environment=OLLAMA_HOST=%(address)s
 Environment=OLLAMA_NO_CLOUD=1
 Environment=OLLAMA_NUM_PARALLEL=1
@@ -208,7 +216,7 @@ Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
 ProtectSystem=full
-# ProtectSystem=full makes /usr read-only; the models live in the ollama user's home under it.
+# The kit's own Ollama home and model store, never a clinic Ollama's own store.
 ReadWritePaths=%(home)s
 ProtectHome=yes
 PrivateTmp=yes
@@ -219,7 +227,37 @@ IPAddressAllow=localhost
 
 [Install]
 WantedBy=multi-user.target
-""" % {"version": version, "user": OLLAMA_USER, "home": OLLAMA_HOME, "address": OLLAMA_ADDRESS, "opt": OPT}
+""" % {"version": version, "user": OLLAMA_USER, "home": OLLAMA_HOME, "models": OLLAMA_MODELS,
+       "address": OLLAMA_ADDRESS, "opt": OPT}
+
+
+def close_pull_window(host, say):
+    """Closes a model-pull window that an earlier run left open (it was killed mid-pull, so its `finally` never ran):
+    removes the drop-in and restarts the local Ollama without it. Every install and enable starts with this, before
+    anything else can return early. True when one was open."""
+    if not host.exists(PULL_DROP_IN):
+        return False
+    host.remove(PULL_DROP_IN)
+    host.run(["systemctl", "daemon-reload"])
+    if host.run(["systemctl", "is-active", "--quiet", OLLAMA_UNIT], check=False)[0] == 0:
+        host.run(["systemctl", "restart", OLLAMA_UNIT])
+    say("   closed a model-pull window an earlier run left open: the local Ollama has no outbound internet again")
+    return True
+
+
+STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM)
+
+
+def stop_on_signals():
+    """SIGHUP (a dropped ssh session during the hours-long pull) and SIGTERM end Python without unwinding, so the pull
+    window's `finally` would never close it. The first one becomes an exception instead, and any after it is ignored
+    while that cleanup runs. Returns the handlers it replaced, for main() to put back."""
+    def stop(signum, frame):
+        for number in STOP_SIGNALS:
+            signal.signal(number, signal.SIG_IGN)
+        raise Refused("stopped by %s before the install finished; what it had opened was closed again. Run install.sh "
+                      "again" % signal.Signals(signum).name)
+    return {number: signal.signal(number, stop) for number in STOP_SIGNALS}
 
 
 PULL_WINDOW = """\
@@ -494,6 +532,7 @@ class Installer:
         self.step("1. preconditions")
         if self.host.euid() != 0:
             raise Refused("run install.sh with sudo")
+        close_pull_window(self.host, self.say)
         carlos_ip = private_address(carlos_ip, "--carlos-ip")
         listen = private_address(listen, "--listen")
         if carlos_ip == listen:
@@ -515,13 +554,18 @@ class Installer:
     # 2. Users and folders ----------------------------------------------------------------------------------------------
     def users(self):
         self.step("2. users and folders")
-        # Users this kit created, kept across re-runs: uninstall removes only these, never an ollama user it found.
+        # Users this kit created, kept across re-runs: uninstall removes only these, never an ollama user it found. An
+        # entry whose user is gone is dropped: a same-named user made later is not this kit's.
         previous = json.loads(self.host.read(RECORD) or "{}").get("created_users") or []
-        self.created_users = list(previous)
+        self.created_users = [name for name in previous if self.host.user_exists(name)]
+        self.host.makedirs(STATE, 0o755)
         if not self.host.user_exists(OLLAMA_USER):
-            self.host.run(["useradd", "--system", "--user-group", "--home-dir", OLLAMA_HOME, "--create-home",
+            self.host.run(["useradd", "--system", "--user-group", "--home-dir", OLLAMA_HOME, "--no-create-home",
                            "--shell", "/usr/sbin/nologin", OLLAMA_USER])
             self.created_users.append(OLLAMA_USER)
+        # The kit's own store, whoever's `ollama` user runs it (the unit sets HOME and OLLAMA_MODELS to it).
+        self.host.makedirs(OLLAMA_HOME, 0o750, OLLAMA_USER)
+        self.host.makedirs(OLLAMA_MODELS, 0o750, OLLAMA_USER)
         if not self.host.user_exists(GATEWAY_USER):
             self.host.run(["useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent",
                            "--shell", "/usr/sbin/nologin", GATEWAY_USER])
@@ -640,9 +684,8 @@ class Installer:
         for part in ("manifests", "blobs"):
             if not os.path.isdir(os.path.join(folder, part)):
                 raise Refused("--model-from %s is not an Ollama models folder (no %s/)" % (folder, part))
-        models = OLLAMA_HOME + "/.ollama/models"
-        self.host.makedirs(OLLAMA_HOME + "/.ollama", 0o755, OLLAMA_USER)
-        self.host.makedirs(models, 0o755, OLLAMA_USER)
+        models = OLLAMA_MODELS
+        self.host.makedirs(models, 0o750, OLLAMA_USER)
         self.host.run(["cp", "-R", "--no-preserve=ownership", os.path.join(folder, "manifests"),
                        os.path.join(folder, "blobs"), models + "/"])
         self.host.run(["chown", "-R", "%s:%s" % (OLLAMA_USER, OLLAMA_USER), models])
@@ -703,10 +746,18 @@ class Installer:
             self.host.remove_tree(staging)
             raise Refused("the installed gateway could not read its committed FAKE notes, so it would not start: %s"
                           % out.strip()[-400:])
+        # The working copy is set aside, not deleted, until the checked one is in place. `current` points at nothing
+        # only between the two renames, not for a whole tree removal; and the gateway then fails closed (it cannot
+        # start). A run that dies there leaves `.kit-old`, which the next run clears before it renames again.
+        aside = target + ".kit-old"
+        if self.host.exists(aside):
+            self.host.remove_tree(aside)
         if self.host.exists(target):
-            self.host.remove_tree(target)
+            self.host.rename(target, aside)
         self.host.rename(staging, target)
         self.host.symlink(self.commit[:12], OPT + "/current")
+        if self.host.exists(aside):
+            self.host.remove_tree(aside)
         return recorded
 
     # 7. The config ---------------------------------------------------------------------------------------------------
@@ -736,7 +787,9 @@ class Installer:
                       (self.host.read(FIREWALL_RULES) or "").encode("utf-8")).hexdigest(),
                   "gateway_enabled": enabled, "carlos_certificate_sha256": pin,
                   "created_users": sorted(set(getattr(self, "created_users", []))),
-                  "test_only": bool(self.pins["model"].get("test_only"))}
+                  "pins_file": self.pins.get("pins_file"),
+                  "test_only": bool(self.pins["model"].get("test_only"))
+                  or not (self.pins.get("pins_file") or {}).get("kit_own", True)}
         self.host.write(RECORD, json.dumps(record, indent=2, sort_keys=True) + "\n", 0o644)
         return record
 
@@ -768,6 +821,7 @@ class Installer:
         self.step("enable: the CARLOS certificate, the gateway's own check, then start")
         if self.host.euid() != 0:
             raise Refused("run install.sh with sudo")
+        close_pull_window(self.host, self.say)
         record_text = self.host.read(RECORD)
         if not record_text:
             raise Refused("install.sh has not run on this machine yet")
@@ -876,7 +930,7 @@ def uninstall(host, say, destroy_keys=False):
             host.http("DELETE", "/api/delete", {"model": model})
             say("   removed %s" % model)
         except (OSError, ValueError):
-            say("   the local Ollama did not answer: the model files go with %s/.ollama below" % OLLAMA_HOME)
+            say("   the local Ollama did not answer: the model files go with %s below" % OLLAMA_HOME)
     say("== 2. services and firewall")
     units = (GATEWAY_UNIT, OLLAMA_UNIT, FIREWALL_UNIT)
     host.run(["systemctl", "disable", "--now"] + list(units), check=False)  # the firewall unit's stop drops its table
@@ -886,12 +940,16 @@ def uninstall(host, say, destroy_keys=False):
     host.remove(PULL_DROP_IN)
     host.run(["systemctl", "daemon-reload"], check=False)
     say("== 3. files")
-    for path in (OPT, OLLAMA_HOME + "/.ollama"):
+    # Only the kit's own store: a clinic Ollama's /usr/share/ollama is never touched.
+    for path in (OPT, OLLAMA_HOME):
         if host.exists(path):
             host.remove_tree(path)
-    created = record.get("created_users") or []
+    created = list(record.get("created_users") or [])
     if OLLAMA_USER in created and host.user_exists(OLLAMA_USER):
-        host.run(["userdel", "--remove", OLLAMA_USER], check=False)
+        # No --remove: its home is the kit's store, removed above; nothing else of the user's is the kit's to delete.
+        host.run(["userdel", OLLAMA_USER], check=False)
+    if OLLAMA_USER in created and not host.user_exists(OLLAMA_USER):
+        created.remove(OLLAMA_USER)
     if destroy_keys:
         say("== 4. keys and config (shredded)")
         for path in (SERVER_KEY, SERVER_CERTIFICATE, CLIENT_CERTIFICATE, CONFIG):
@@ -901,10 +959,14 @@ def uninstall(host, say, destroy_keys=False):
             host.remove_tree(ETC)
         if GATEWAY_USER in created and host.user_exists(GATEWAY_USER):
             host.run(["userdel", GATEWAY_USER], check=False)
+        if GATEWAY_USER in created and not host.user_exists(GATEWAY_USER):
+            created.remove(GATEWAY_USER)
     else:
         say("== 4. keys and config kept in %s (uninstall.sh --destroy-keys removes them)" % ETC)
     if record:
-        record.update(uninstalled_at=host.now(), keys_destroyed=bool(destroy_keys), gateway_enabled=False)
+        # A user deleted here leaves the list: one made later under the same name is not this kit's to delete.
+        record.update(uninstalled_at=host.now(), keys_destroyed=bool(destroy_keys), gateway_enabled=False,
+                      created_users=sorted(created))
         host.write(RECORD, json.dumps(record, indent=2, sort_keys=True) + "\n", 0o644)
     say("UNINSTALLED: services, firewall rules, Ollama, the model and the gateway are gone; kept: %s and %s%s"
         % (RECORD, LOG, "" if destroy_keys else ", and the keys"))
@@ -922,7 +984,9 @@ def main(argv=None, host=None, out=None):
                         "kit's downloads/, else the pinned URL)")
     parser.add_argument("--model-from", help="an Ollama models folder copied from an encrypted USB drive, in place of "
                         "the pull (it is checked by the same digest)")
-    parser.add_argument("--pins", default=os.path.join(KIT, "pins.json"))
+    parser.add_argument("--pins", default=os.path.join(KIT, "pins.json"),
+                        help="TEST VMs ONLY, never in a clinic: another pins file (the kit's own is the one SHA256SUMS "
+                        "covers)")
     parser.add_argument("--write-sums", action="store_true", help="kit maintainers: rewrite SHA256SUMS and stop")
     parser.add_argument("--make-key", action="store_true", help="(keys-ai-machine.sh) IT key runbook step 1: this "
                         "machine's key and certificate, made here")
@@ -947,6 +1011,7 @@ def main(argv=None, host=None, out=None):
         except OSError:
             pass
 
+    replaced = stop_on_signals()
     try:
         if args.write_sums:
             lines = kit_sum_lines()
@@ -967,9 +1032,14 @@ def main(argv=None, host=None, out=None):
                 raise Refused("uninstall takes no install options")
             uninstall(host, say, args.destroy_keys)
             return 0
-        if (args.test_model or args.skip_hardware_check):
+        own_pins = os.path.realpath(args.pins) == os.path.realpath(os.path.join(KIT, "pins.json"))
+        if args.test_model or args.skip_hardware_check or not own_pins:
             say("WARNING: a TEST-ONLY option is in use. This install is not a clinic install.")
-        installer = Installer(host, load_pins(args.pins, args.test_model), say=say)
+        pins = load_pins(args.pins, args.test_model)
+        # Which pins file was used, so the record shows an install from one SHA256SUMS does not cover.
+        pins["pins_file"] = {"path": os.path.realpath(args.pins), "sha256": sha256_file(args.pins),
+                             "kit_own": own_pins}
+        installer = Installer(host, pins, say=say)
         if args.enable:
             if args.carlos_ip or args.listen:
                 raise Refused("--enable takes no --carlos-ip or --listen: they were set by the install")
@@ -983,6 +1053,13 @@ def main(argv=None, host=None, out=None):
     except Refused as refused:
         say("REFUSED: %s" % refused)
         return 1
+    except OSError as error:
+        # A missing file or a full disk: a refusal in the log too, not a bare traceback.
+        say("REFUSED: %s: %s" % (type(error).__name__, error))
+        return 1
+    finally:
+        for number, handler in replaced.items():
+            signal.signal(number, handler)
 
 
 if __name__ == "__main__":

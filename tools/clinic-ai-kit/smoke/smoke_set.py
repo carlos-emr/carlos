@@ -159,6 +159,16 @@ def build(freeze, texts, facts, cases, hosted_dev, hosted_set2, candidate, sourc
             part(set2, "set 2, kept outside the repository"))
 
 
+def git_work_tree(path):
+    """The git work tree holding `path` (any repository or worktree, not only the one --gateway-dir names), or None.
+    A `.git` folder or file (a worktree's) in the path's folder or any folder above it marks one."""
+    folder = path.resolve().parent
+    for candidate in (folder, *folder.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
 def read_set2(path):
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     cases = data.get("cases") if isinstance(data, dict) else None
@@ -184,6 +194,11 @@ def main(argv=None, out=None):
     parser.add_argument("--out-set2", required=True, help="the set-2 part, with its text: OUTSIDE the repository")
     args = parser.parse_args(argv)
     try:
+        # First, before any input is read: the set-2 part (planted and look-alike text) never lands in a repository.
+        tree = git_work_tree(Path(args.out_set2))
+        if tree is not None:
+            raise compare.Refused("--out-set2 is inside the git work tree %s: set 2 is never committed; write it "
+                                  "outside every repository" % tree)
         freeze = json.loads(Path(args.freeze).read_text(encoding="utf-8"))
         sys.path.insert(0, str(Path(args.gateway_dir).resolve()))
         agent = importlib.import_module("openrouter_agent")
@@ -197,8 +212,6 @@ def main(argv=None, out=None):
         sources = {"freeze": file_sha(args.freeze), "dev_facts": file_sha(args.dev_facts), "set2": file_sha(args.set2),
                    "hosted_dev": [file_sha(p) for p in args.hosted_dev], "hosted_set2": file_sha(args.hosted_set2),
                    "notes": {name: file_sha(repo / name) for name in NOTE_FILES}}
-        if Path(args.out_set2).resolve().is_relative_to(repo):
-            raise compare.Refused("--out-set2 is inside the repository: set 2 is not committed; write it to for-ben")
         manifest, set2_part = build(freeze, texts, development_facts(args.dev_facts, m8), read_set2(args.set2),
                        [compare.read_jsonl(p) for p in args.hosted_dev], compare.read_jsonl(args.hosted_set2),
                        args.candidate, sources)
