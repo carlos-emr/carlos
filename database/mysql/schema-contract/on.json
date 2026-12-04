@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "b793937fe14188befb4f8962a1785a289486844e3dd08bdd15bfee8a64ad0237",
+ "migration_sha256": "367bb226b9bc4fcb38bb31adebe42be46f088c6e330e819574aa850f0dccbc37",
  "province": "on",
  "schema": {
   "checks": [
@@ -141934,6 +141934,28 @@
     0,
     1,
     "challenge_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "ix_mycarlos_code_issued",
+    1,
+    1,
+    "clinic_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "ix_mycarlos_code_issued",
+    1,
+    2,
+    "issued_at",
     "A",
     null,
     "BTREE",
