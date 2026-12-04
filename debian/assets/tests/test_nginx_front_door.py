@@ -10,12 +10,15 @@ already answered, the regex locations in file order, and finally the prefix
 chosen above. The request path is normalised as nginx normalises $uri
 (percent-decoding, merged slashes, `.` and `..` resolved) before the location
 match; the raw form is what the guard sees. Named locations, `if` blocks inside
-locations and the other rewrite-phase directives are not modelled.
+locations and the other rewrite-phase directives are not modelled, except the
+catch-all server's own `set` / `if` / `return` sequence, which
+catch_all_answer() runs against nginx's $host and $server_addr values.
 
   * Plain HTTP answers an unknown Host with 444 from a catch-all that is the
     first server on the HTTP listeners, and never declares default_server
     (Debian's stock default site already does; two on one port stop nginx).
-    A Host naming the server's own address is sent to HTTPS on that address.
+    A Host naming the server's own address, IPv4 or bracketed IPv6, is sent
+    to HTTPS on that address with the request's path and query.
   * The HTTPS redirect is built from $server_name, never the client's Host.
   * JavaMelody (/carlos/monitoring and below) is refused at the edge.
   * A raw path segment that Tomcat would empty or collapse (`;x`, `.;x`,
@@ -214,6 +217,74 @@ def answer(raw_path):
     return proxied(zones[0] if zones else None)
 
 
+def nginx_host(raw_host, server_name):
+    """$host as nginx derives it from a Host header (ngx_http_validate_host):
+    lower-cased, an IPv6 literal kept in its brackets, a port and one trailing
+    dot dropped; the server's own name when the request has no Host."""
+    if raw_host is None:
+        return server_name
+    host = raw_host.lower()
+    if host.startswith("["):
+        return host[:host.index("]") + 1]
+    host = host.split(":", 1)[0]
+    return host[:-1] if host.endswith(".") else host
+
+
+def expand(value, variables):
+    """A directive argument with its $name / ${name} variables substituted."""
+    return re.sub(r"\$\{?(\w+)\}?", lambda m: variables[m.group(1)], value)
+
+
+def condition_holds(args, variables):
+    """An `if` condition as nginx's rewrite module evaluates it: a bare
+    variable, = / != comparison, or a ~ / ~* / !~ / !~* regex match."""
+    args = list(args)
+    args[0] = args[0][1:]
+    if args[-1] == ")":
+        args.pop()
+    else:
+        args[-1] = args[-1][:-1]
+    left = expand(args[0], variables)
+    if len(args) == 1:
+        return left not in ("", "0")
+    operator, right = args[1], args[2]
+    if operator in ("=", "!="):
+        return (left == expand(right, variables)) == (operator == "=")
+    flags = re.IGNORECASE if operator.endswith("*") else 0
+    return bool(re.search(right, left, flags)) != operator.startswith("!")
+
+
+def run_rewrite(block, variables):
+    """(code, url) of the first `return` the block reaches, running its
+    set / if / return directives in order; None if it falls through."""
+    for name, args, body in block:
+        if name == "set":
+            variables[args[0][1:]] = expand(args[1], variables)
+        elif name == "if":
+            if condition_holds(args, variables):
+                answered = run_rewrite(body, variables)
+                if answered:
+                    return answered
+        elif name == "return":
+            return (args[0], expand(args[1], variables) if len(args) > 1 else None)
+        else:
+            assert name in ("include", "listen", "server_name", "server_tokens"), (
+                f"catch_all_answer() does not model the {name} directive")
+    return None
+
+
+def catch_all_answer(server_addr, host, request_uri):
+    """What the plain-HTTP catch-all answers: ('308', url) or ('444', None).
+    server_addr is the local address the connection arrived on as nginx's
+    $server_addr gives it, without brackets even for IPv6 (ngx_sock_ntop
+    with no port); host is the raw Host header, or None for none."""
+    catch_all = servers()[0]
+    name = directives(catch_all, "server_name")[0][0]
+    variables = {"server_addr": server_addr, "request_uri": request_uri,
+                 "host": nginx_host(host, name), "server_name": name}
+    return run_rewrite(catch_all, variables)
+
+
 def limit_req_zones():
     text = LIMITS.read_text(encoding="utf-8")
     return {m.group(1): int(m.group(2))
@@ -258,16 +329,45 @@ class TestUnknownHostCatchAll(unittest.TestCase):
         self.assertNotIn("default_server", tokens)
         self.assertFalse([t for t in tokens if t.startswith("default_server")])
 
-    def test_a_client_that_typed_the_servers_own_address_is_sent_to_https_on_it(self):
-        # README.Debian section 5 supports reaching a LAN install by IP
-        # address. The redirect target is the address the connection arrived
-        # on, never a value the client chose, and only when the Host header
-        # names that same address; every other unknown Host still gets 444.
-        first = servers()[0]
+    # README.Debian section 5 supports reaching a LAN install by IP address.
+    # The redirect target is the address the connection arrived on, never a
+    # value the client chose, and only when the Host header names that same
+    # address; every other unknown Host still gets 444.
+
+    def test_a_client_that_typed_the_servers_own_ipv4_address_is_sent_to_https_on_it(self):
         self.assertEqual(
-            [(args, body) for name, args, body in first if name == "if"],
-            [(["($host", "=", "$server_addr)"],
-              [("return", ["308", "https://$server_addr$request_uri"], None)])])
+            catch_all_answer("192.0.2.10", "192.0.2.10", "/carlos/login?next=%2Fcarlos%2Fx&a=1"),
+            ("308", "https://192.0.2.10/carlos/login?next=%2Fcarlos%2Fx&a=1"))
+        self.assertEqual(catch_all_answer("192.0.2.10", "192.0.2.10:80", "/"),
+                         ("308", "https://192.0.2.10/"))
+
+    def test_a_client_that_typed_the_servers_own_ipv6_address_is_sent_to_https_on_it(self):
+        # nginx keeps the URL brackets in $host but gives $server_addr bare;
+        # the redirect writes the address in brackets, as a URL must.
+        self.assertEqual(
+            catch_all_answer("2001:db8::5", "[2001:db8::5]", "/carlos/login?next=%2Fcarlos%2Fx&a=1"),
+            ("308", "https://[2001:db8::5]/carlos/login?next=%2Fcarlos%2Fx&a=1"))
+        self.assertEqual(catch_all_answer("2001:db8::5", "[2001:DB8::5]:80", "/"),
+                         ("308", "https://[2001:db8::5]/"))
+        self.assertEqual(catch_all_answer("fe80::1", "[fe80::1]", "/carlos/?q=a%20b"),
+                         ("308", "https://[fe80::1]/carlos/?q=a%20b"))
+
+    def test_a_host_naming_any_other_address_or_name_gets_no_answer(self):
+        cases = [
+            ("192.0.2.10", "192.0.2.11"),
+            ("192.0.2.10", "[192.0.2.10]"),
+            ("192.0.2.10", "evil.example"),
+            ("192.0.2.10", None),
+            ("2001:db8::5", "[2001:db8::6]"),
+            ("2001:db8::5", "2001:db8::5"),
+            ("2001:db8::5", "[2001:db8:0::5]"),
+            ("2001:db8::5", "evil.example"),
+            ("2001:db8::5", "[evil.example]"),
+            ("2001:db8::5", None),
+        ]
+        for server_addr, host in cases:
+            with self.subTest(server_addr=server_addr, host=host):
+                self.assertEqual(catch_all_answer(server_addr, host, "/x?y=1"), ("444", None))
 
     def test_catch_all_name_cannot_match_or_collide_with_a_real_host(self):
         names = [n for args in directives(servers()[0], "server_name") for n in args]
