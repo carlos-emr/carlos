@@ -405,4 +405,107 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(action::generate).isInstanceOf(SecurityException.class);
         verify(request, never()).setAttribute(eq("documentSummaryGenerated"), any());
     }
+
+    // ---- Saved summaries (S2): off by default; when on, reuse on open, save after generating, honour the opt-out.
+
+    private static final String SHA = "a".repeat(64);
+    private static final DocumentSummaryKey KEY = new DocumentSummaryKey(42, SHA, "single-document-summary/1", "b".repeat(64),
+            "ollama/fake@sha256:01", "en");
+    private final SavedDocumentSummaryService saved = mock(SavedDocumentSummaryService.class);
+
+    private AiDocumentSummary2Action savedOn() throws Exception {
+        when(properties.getProperty(SavedDocumentSummaryService.ENABLED_PROPERTY, "false")).thenReturn("true");
+        when(saved.currentKey(eq(42), eq(3001), any())).thenReturn(java.util.Optional.of(KEY));
+        when(saved.findCurrent(eq(user), eq(KEY), any())).thenReturn(java.util.Optional.empty());
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        return new AiDocumentSummary2Action(summarizer, saved);
+    }
+
+    @Test
+    void shouldOnlyReadTheOptOut_whenTheFlagIsOff() throws Exception {
+        var withService = new AiDocumentSummary2Action(summarizer, saved);
+        assertThat(withService.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(summarizer).summarize("Blood work planned.");
+        verify(saved).summariesRefused(3001);
+        verifyNoMoreInteractions(saved);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseEverySummaryAndChartUpdates_whenThePatientOptedOutWhateverTheFlag(boolean savedOn) throws Exception {
+        var withSaved = savedOn ? savedOn() : new AiDocumentSummary2Action(summarizer, saved);
+        when(saved.summariesRefused(3001)).thenReturn(true);
+        assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(summarizer, never()).summarize(anyString());
+        verify(request).setAttribute("documentSummaryOptedOut", true);
+        verify(request).setAttribute("documentSummaryAllowed", false);
+        verify(request).setAttribute("documentSummaryReviewAvailable", false);
+        // Checked before the file is read: an opted-out patient's document is not even text-extracted (review b).
+        reader.verifyNoInteractions();
+        // The last word on chart updates is "off", whatever the three flags said earlier on the page.
+        var chartUpdates = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(request, org.mockito.Mockito.atLeastOnce()).setAttribute(eq("chartUpdatesEnabled"), chartUpdates.capture());
+        assertThat(chartUpdates.getAllValues().getLast()).isEqualTo(false);
+        verify(saved, never()).findCurrent(any(), any(), any());
+        verify(saved, never()).saveDraft(any(), anyInt(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAskOnlyForSummariesThisRouteMade_whenLookingForASavedOne() throws Exception {
+        var withSaved = savedOn();
+        when(summarizer.summarize(anyString())).thenReturn(DocumentSummaryTestFactory.of("FAKE new overview"));
+        when(saved.saveDraft(any(), anyInt(), any(), any(), any(), any()))
+                .thenReturn(DocumentSummarySaveResult.refused(DocumentSummarySaveResult.Outcome.REFUSED_DOCUMENT_CHANGED));
+        withSaved.generate();
+        // A SCHEDULED summary of a real patient is never shown on the plain route (review S2, D1).
+        verify(saved).findCurrent(user, KEY, java.util.EnumSet.of(Origin.INTERACTIVE));
+    }
+
+    @Test
+    void shouldShowTheSavedSummaryWithoutTheModel_whenOneIsCurrent() throws Exception {
+        var withSaved = savedOn();
+        var row = new SavedDocumentSummary("0f8fad5b-d9cb-469f-a165-70867728950e", KEY, 3001, Origin.INTERACTIVE, "999998",
+                new DraftPayload("{\"overview\":\"FAKE saved overview\",\"points\":[]}"), java.util.Optional.empty(), null, null,
+                TraceCounts.NONE, java.time.Instant.parse("2026-12-03T12:00:00Z"), 0);
+        when(saved.findCurrent(eq(user), eq(KEY), any())).thenReturn(java.util.Optional.of(row));
+        assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(summarizer, never()).summarize(anyString());
+        verify(request).setAttribute("documentSummaryOverview", "FAKE saved overview");
+        verify(request).setAttribute("documentSummaryGenerated", true);
+        verify(request).setAttribute(eq("documentSummarySavedAt"), anyString());
+        verify(saved, never()).saveDraft(any(), anyInt(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldSaveTheNewSummaryAsInteractive_whenNoneIsCurrent() throws Exception {
+        var withSaved = savedOn();
+        when(summarizer.summarize(anyString())).thenReturn(DocumentSummaryTestFactory.of("FAKE new overview"));
+        when(saved.saveDraft(any(), anyInt(), any(), any(), any(), any()))
+                .thenReturn(DocumentSummarySaveResult.refused(DocumentSummarySaveResult.Outcome.REFUSED_DOCUMENT_CHANGED));
+        assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(summarizer).summarize("Blood work planned.");
+        verify(saved).saveDraft(eq(KEY), eq(3001), eq(Origin.INTERACTIVE), eq("999998"), any(DraftPayload.class), eq(TraceCounts.NONE));
+        verify(request).setAttribute("documentSummarySaveOutcome", "REFUSED_DOCUMENT_CHANGED");
+        verify(request).setAttribute("documentSummaryGenerated", true);
+    }
+
+    @Test
+    void shouldStillShowTheSummary_whenSavingFails() throws Exception {
+        var withSaved = savedOn();
+        when(summarizer.summarize(anyString())).thenReturn(DocumentSummaryTestFactory.of("FAKE new overview"));
+        when(saved.saveDraft(any(), anyInt(), any(), any(), any(), any())).thenThrow(new IllegalStateException("no keyring"));
+        assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(request).setAttribute("documentSummaryGenerated", true);
+        verify(request, never()).setAttribute(eq("documentSummarySaveOutcome"), any());
+    }
+
+    @Test
+    void shouldGenerateWithoutSaving_whenNoKeyCanBeBuilt() throws Exception {
+        var withSaved = savedOn();
+        when(saved.currentKey(eq(42), eq(3001), any())).thenReturn(java.util.Optional.empty());
+        assertThat(withSaved.generate()).isEqualTo(ActionSupport.SUCCESS);
+        verify(summarizer).summarize("Blood work planned.");
+        verify(saved, never()).findCurrent(any(), any(), any());
+        verify(saved, never()).saveDraft(any(), anyInt(), any(), any(), any(), any());
+    }
 }

@@ -56,7 +56,8 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpSession session = new MockHttpSession();
     private final ChartUpdateChartRecords records = mock(ChartUpdateChartRecords.class);
-    private final ChartUpdateContext context = new ChartUpdateContext(security, documents, notes, ticklers, programs, programManager, ticklerAccess, records);
+    private final SavedDocumentSummaryService optOut = mock(SavedDocumentSummaryService.class);
+    private final ChartUpdateContext context = new ChartUpdateContext(security, documents, notes, ticklers, programs, programManager, ticklerAccess, records, optOut);
     private MockedStatic<CarlosProperties> settings;
     private MockedStatic<EDocUtil> visibility;
     private MockedStatic<ClinicalSummaryTextExtractor> reader;
@@ -186,6 +187,16 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> context.load(user, 42)).isInstanceOf(SecurityException.class);
         reader.verifyNoInteractions();
         verifyNoInteractions(ticklers, notes);
+    }
+
+    @Test void shouldRefuseProposals_beforeReadingAnything_whenThePatientOptedOut() {
+        when(optOut.summariesRefused(3001)).thenReturn(true);
+        assertThatThrownBy(() -> context.load(user, 42))
+                .isInstanceOf(SavedDocumentSummaryService.SummariesRefusedException.class)
+                .hasMessage(SavedDocumentSummaryService.OPTED_OUT_MESSAGE);
+        reader.verifyNoInteractions();
+        verifyNoInteractions(ticklers, notes, records);
+        verify(documents, never()).getDocument(any(), anyInt());
     }
 
     @Test void shouldFormatObservationDate_forReminderDefaults() {

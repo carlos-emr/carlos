@@ -952,6 +952,23 @@ public final class EDocUtil {
             d.setStatus('D');
             d.setUpdatedatetime(MyDateFormat.getSysDate(getDmsDateTime()));
             getDocumentDao().merge(d);
+            withdrawSavedSummaries(d.getDocumentNo(), ctlDocumentDao().getCtrlDocument(d.getDocumentNo()));
+        }
+    }
+
+    /**
+     * A deleted document keeps no saved AI summary (S2): undeleting it later means summarizing it again. The
+     * document's own delete has already committed, so a failure here is logged, not thrown: the rows stay unreadable
+     * meanwhile, because the summary page refuses a deleted document before it reads one.
+     */
+    private static void withdrawSavedSummaries(Integer documentNo, CtlDocument link) {
+        if (documentNo == null || link == null || !link.isDemographicDocument() || link.getId().getModuleId() == null) return;
+        try {
+            SpringUtils.getBean(io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService.class)
+                    .withdrawDocumentIfEnabled(documentNo, link.getId().getModuleId(),
+                            io.github.carlos_emr.carlos.clinical.summary.SavedSummaryWithdrawalListener.Reason.DOCUMENT_DELETED);
+        } catch (RuntimeException failure) {
+            logger.warn("Saved AI summaries of a deleted document were not withdrawn ({})", failure.getClass().getSimpleName());
         }
     }
 

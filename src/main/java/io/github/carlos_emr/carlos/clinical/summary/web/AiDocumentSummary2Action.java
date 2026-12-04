@@ -26,7 +26,14 @@ import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryGenerationException;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryGenerationService;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryTextExtractor;
+import io.github.carlos_emr.carlos.clinical.summary.DocumentSummary;
+import io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryKey;
 import io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryService;
+import io.github.carlos_emr.carlos.clinical.summary.DraftPayload;
+import io.github.carlos_emr.carlos.clinical.summary.Origin;
+import io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummary;
+import io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService;
+import io.github.carlos_emr.carlos.clinical.summary.TraceCounts;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
@@ -37,7 +44,12 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Objects;
+import java.util.Optional;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -45,11 +57,22 @@ import org.apache.struts2.ServletActionContext;
 public final class AiDocumentSummary2Action extends ActionSupport {
     private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
     private final DocumentManager documents = SpringUtils.getBean(DocumentManager.class);
+    private static final Logger LOG = LogManager.getLogger(AiDocumentSummary2Action.class);
+    private static final DateTimeFormatter SAVED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
     private final DocumentSummaryService summarizer;
+    /** Saved summaries (S2); {@code null} only in tests of the on-demand path, which then saves and reads nothing. */
+    private final SavedDocumentSummaryService saved;
 
-    public AiDocumentSummary2Action() { this(new DocumentSummaryService()); }
+    public AiDocumentSummary2Action() {
+        this(new DocumentSummaryService(), SpringUtils.getBean(SavedDocumentSummaryService.class));
+    }
 
-    AiDocumentSummary2Action(DocumentSummaryService summarizer) { this.summarizer = summarizer; }
+    AiDocumentSummary2Action(DocumentSummaryService summarizer) { this(summarizer, null); }
+
+    AiDocumentSummary2Action(DocumentSummaryService summarizer, SavedDocumentSummaryService saved) {
+        this.summarizer = summarizer;
+        this.saved = saved;
+    }
 
     @Override
     public String execute() throws Exception { return render(false); }
@@ -87,17 +110,39 @@ public final class AiDocumentSummary2Action extends ActionSupport {
         }
         var document = authorizedDocument(user, documentId);
         DocumentSummaryMessages.prepare(request);
+        request.setAttribute("documentSummaryId", documentId);
+        boolean optedOut = saved != null && saved.summariesRefused(document.patientId());
+        request.setAttribute("documentSummaryReviewAvailable",
+                !optedOut && io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewContext.enabled());
+        if (optedOut) {
+            // Ben: a patient's opt-out stops every document summary, this button and chart updates included, whether or
+            // not saved summaries are switched on. Checked before the file is read: an opted-out patient's document is
+            // not even text-extracted for AI. Nothing is generated or shown.
+            request.setAttribute("documentSummaryTitle", document.title());
+            request.setAttribute("documentSummaryOptedOut", true);
+            request.setAttribute("documentSummaryAllowed", false);
+            request.setAttribute("chartUpdatesEnabled", false);
+            return SUCCESS;
+        }
         String contentUnavailable = DocumentSummaryMessages.text(request, "documentSummary.contentUnavailable");
         ClinicalSummaryTextExtractor.Extract extract = extract(document.filename(), document.contentType(), contentUnavailable);
-        request.setAttribute("documentSummaryId", documentId);
-        request.setAttribute("documentSummaryReviewAvailable",
-                io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewContext.enabled());
         // Same three flags as the eChart header, layout and document report, plus readable text.
         request.setAttribute("chartUpdatesEnabled",
                 ChartUpdateContext.enabled() && extract.complete() && !extract.text().isBlank());
         request.setAttribute("documentSummaryTitle", document.title());
         request.setAttribute("documentSummaryExtraction", extract.reason());
         request.setAttribute("documentSummaryAllowed", !extract.text().isBlank());
+        boolean savedOn = saved != null
+                && "true".equals(properties.getProperty(SavedDocumentSummaryService.ENABLED_PROPERTY, "false"));
+        Optional<DocumentSummaryKey> savedKey = savedOn ? savedKey(documentId, document.patientId()) : Optional.empty();
+        if (savedKey.isPresent()) {
+            // Reopening the page, or pressing the button again, never runs the model twice for the same bytes.
+            Optional<SavedDocumentSummary> current = findSaved(user, savedKey.get());
+            if (current.isPresent()) {
+                show(request, current.get());
+                return SUCCESS;
+            }
+        }
         if (generate && !extract.text().isBlank()) {
             LogAction.addLogSynchronous(user, "DocumentSummary.generate", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
                     Integer.toString(documentId), document.patientId(), "documentId=" + documentId);
@@ -117,6 +162,7 @@ public final class AiDocumentSummary2Action extends ActionSupport {
                 request.setAttribute("documentSummaryPoints", summary.points());
                 request.setAttribute("documentSummaryLeftOut", summary.leftOut());
                 request.setAttribute("documentSummaryGenerated", true);
+                if (savedKey.isPresent()) save(request, savedKey.get(), document.patientId(), user, summary);
             } catch (ClinicalSummaryGenerationException rejected) {
                 request.setAttribute("documentSummaryError", rejected.getMessage());
                 LogAction.addLogSynchronous(user, "DocumentSummary.generateRejected", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
@@ -124,6 +170,50 @@ public final class AiDocumentSummary2Action extends ActionSupport {
             }
         }
         return SUCCESS;
+    }
+
+    // Saved summaries fail open to the on-demand page: a missing keyring or table, or an unreadable row, only means
+    // nothing is reused or kept. Logs carry the failure's class, never text or identifiers.
+
+    private Optional<DocumentSummaryKey> savedKey(int documentId, int patientId) {
+        try {
+            return saved.currentKey(documentId, patientId, summarizer);
+        } catch (IOException | RuntimeException unavailable) {
+            LOG.warn("A saved-summary key could not be built ({})", unavailable.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private Optional<SavedDocumentSummary> findSaved(LoggedInInfo user, DocumentSummaryKey key) {
+        try {
+            // Only what this route could have made itself (review finding S2, D1): a scheduled summary is never shown here.
+            return saved.findCurrent(user, key, java.util.EnumSet.of(Origin.INTERACTIVE));
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (RuntimeException unavailable) {
+            LOG.warn("A saved summary could not be read ({})", unavailable.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private void save(HttpServletRequest request, DocumentSummaryKey key, int patientId, LoggedInInfo user, DocumentSummary summary) {
+        try {
+            var result = saved.saveDraft(key, patientId, Origin.INTERACTIVE, user.getLoggedInProviderNo(), DraftPayload.of(summary),
+                    TraceCounts.NONE);
+            request.setAttribute("documentSummarySaveOutcome", result.outcome().name());
+        } catch (RuntimeException unavailable) {
+            // The clinician still sees the summary; it is only not kept.
+            LOG.warn("A document summary was shown but not saved ({})", unavailable.getClass().getSimpleName());
+        }
+    }
+
+    private static void show(HttpServletRequest request, SavedDocumentSummary row) {
+        DocumentSummary summary = row.shown().toSummary();
+        request.setAttribute("documentSummaryOverview", summary.overview());
+        request.setAttribute("documentSummaryPoints", summary.points());
+        request.setAttribute("documentSummaryLeftOut", summary.leftOut());
+        request.setAttribute("documentSummaryGenerated", true);
+        request.setAttribute("documentSummarySavedAt", SAVED_AT.format(row.createdAt()));
     }
 
     // Copy values before inference: a managed entity (including its Date) may be mutable.

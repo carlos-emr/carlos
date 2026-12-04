@@ -267,6 +267,12 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 if (response.isCommitted()) throw unavailable;
                 response.sendError(409); return NONE;
             }
+            if (unavailable instanceof io.github.carlos_emr.carlos.clinical.summary.SavedDocumentSummaryService.SummariesRefusedException) {
+                // The clinician is told why: the patient's opt-out, in the page's own wording, not "unavailable".
+                request.setAttribute("documentSummaryOptedOut", true);
+                request.setAttribute("documentSummaryAllowed", false);
+                return SUCCESS;
+            }
             // Never include model output, patient details, file paths or upstream diagnostics here.
             request.setAttribute("documentSummaryError", DocumentSummaryMessages.text(request, REVIEW_UNAVAILABLE_KEY));
             return SUCCESS;
