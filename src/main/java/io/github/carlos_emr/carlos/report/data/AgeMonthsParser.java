@@ -13,6 +13,8 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 
 /**
  * Parses age bounds shared by demographic and prevention report criteria.
@@ -42,5 +44,14 @@ public final class AgeMonthsParser {
         } catch (NumberFormatException notYears) {
             parseMonths(value);
         }
+    }
+
+    public static void requireDemographicBounds(String ageCriterion, String start, String end) {
+        // Mode 4 is the report's "Age Between" option. A report with no age criterion can leave both fields empty.
+        if (NumberUtils.toInt(ageCriterion) == 4 && StringUtils.isAnyBlank(start, end)) {
+            throw new IllegalArgumentException("Invalid age criterion");
+        }
+        requireAgeBound(start);
+        requireAgeBound(end);
     }
 }

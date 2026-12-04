@@ -276,6 +276,22 @@ class RptDemographicReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseBeforeAuditing_whenTheAgeRangeIsMissingAnEndpoint() throws Exception {
+        request.setMethod("POST");
+        var action = new RptDemographicReport2Action();
+        action.getModel().setSelect(new String[]{"demographic_no"});
+        action.getModel().setAge("4");
+        action.getModel().setStartYear("18m");
+
+        assertThat(run(action, "Run Query", listing("41"))).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getErrorMessage()).isEqualTo("Invalid age criterion");
+        assertThat(request.getAttribute("searchedArray")).isNull();
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
     void shouldCapTheIdCriterion_whenVeryManyIdsAreGiven() throws Exception {
         request.setMethod("GET");
         var action = new RptDemographicReport2Action();

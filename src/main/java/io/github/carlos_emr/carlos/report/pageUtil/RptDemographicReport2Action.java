@@ -89,8 +89,7 @@ public class RptDemographicReport2Action extends ActionSupport implements ModelD
         if (query != null && QUERY_CRITERIA_INTENTS.contains(query)) {
             try {
                 DemographicReportColumns.requireKnown(form.getSelect());
-                AgeMonthsParser.requireAgeBound(form.getStartYear());
-                AgeMonthsParser.requireAgeBound(form.getEndYear());
+                AgeMonthsParser.requireDemographicBounds(form.getAge(), form.getStartYear(), form.getEndYear());
             } catch (IllegalArgumentException invalidCriteria) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidCriteria.getMessage());
                 return NONE;
