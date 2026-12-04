@@ -58,8 +58,9 @@ import org.springframework.stereotype.Service;
  * <p>Each model call runs in the {@link SummaryLaneGate.Lane#BACKGROUND} lane: an interactive request cancels it
  * ({@link BackgroundCallCancelledException}) and a busy gate refuses it ({@link BackgroundServerBusyException}). Either
  * puts the job back at the end of the list, to be redone from its start. So does an agent that cannot be reached
- * ({@link BackgroundAgentUnavailableException}: refused, reset or timed out), with a rest that doubles from 30 seconds to
- * 5 minutes until a call gets through; one job is put back at most {@link #UNAVAILABLE_TRIES} times for that, then it
+ * ({@link BackgroundAgentUnavailableException}: refused, reset or a connect timeout, whether for the summary or for the
+ * key, which asks the agent its model), with a rest that doubles from 30 seconds to 5 minutes until a summary is made; a
+ * read timeout is a failure, since the agent was reached. One job is put back at most {@link #UNAVAILABLE_TRIES} times for that, then it
  * fails. Any other outcome is final for the day: a
  * document with no text or too much text, an opted-out patient, a save S2 refused ({@code REFUSED_*}, no retry), a
  * document with no key because the agent cannot name its model ({@code not-savable}, no model call), or a failed call.
@@ -116,8 +117,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         /** The background lane was busy; the job goes back to the end. */
         BUSY,
         /**
-         * The agent could not be reached (refused, reset or timed out); the job goes back to the end and the worker rests
-         * longer each time, until a call gets through. A job put back {@link #UNAVAILABLE_TRIES} times then fails.
+         * The agent could not be reached (refused, reset or a connect timeout); the job goes back to the end and the worker
+         * rests longer each time, until a summary is made. A job put back {@link #UNAVAILABLE_TRIES} times then fails.
          */
         UNAVAILABLE,
         /** The model call or the file read failed; not retried today. */
@@ -300,8 +301,10 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
                 return pause;
             }
         }
-        synchronized (this) {
-            unavailablePause = RETRY_PAUSE; // the agent answered
+        if (outcome == Outcome.DONE) {
+            // Only a summary made proves the agent is back (agent 1's N1 on #6506): outcomes that make no model call
+            // (already saved, no text, opted out ...) say nothing about it, so they leave the rest as it is.
+            synchronized (this) { unavailablePause = RETRY_PAUSE; }
         }
         current.add(outcome);
         boolean retry = outcome == Outcome.CANCELLED_FOR_INTERACTIVE || outcome == Outcome.BUSY;
@@ -384,7 +387,15 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             Optional<ScheduledSummaryCandidateDao.Source> source = candidates.source(job.documentNo());
             if (source.isEmpty() || source.get().demographicNo() != patient) return Outcome.REFUSED;
             DocumentSummaryService service = summarizer();
-            Optional<DocumentSummaryKey> key = saved.currentKey(job.documentNo(), patient, service);
+            Optional<DocumentSummaryKey> key;
+            try {
+                // The key asks the agent which model it runs (Ollama: POST /api/show), so an agent that is down fails
+                // HERE first, before any summary call (agent 1's R1 on #6506).
+                key = saved.currentKey(job.documentNo(), patient, service);
+            } catch (IOException keyFailure) {
+                if (BackgroundAgentUnavailableException.isTransport(keyFailure)) return Outcome.UNAVAILABLE;
+                throw keyFailure;
+            }
             if (key.isEmpty()) return Outcome.NOT_SAVABLE;
             if (saved.hasCurrent(key.get())) return Outcome.EXISTING;
             ClinicalSummaryTextExtractor.Extract extract = text.read(source.get().filename(), source.get().contentType());

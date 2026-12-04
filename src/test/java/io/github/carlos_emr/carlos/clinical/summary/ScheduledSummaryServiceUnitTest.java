@@ -39,6 +39,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.clinical.summary.ScheduledSummaryListLoader.DayList;
 import io.github.carlos_emr.carlos.clinical.summary.ScheduledSummaryListLoader.Job;
 import io.github.carlos_emr.carlos.clinical.summary.ScheduledSummaryService.Outcome;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -231,6 +232,38 @@ class ScheduledSummaryServiceUnitTest {
         assertThat(counts.count(Outcome.DONE)).isEqualTo(1);
         assertThat(service.queued()).isEqualTo(1);
         assertThat(counts.line()).contains(" unavailable=3 ");
+    }
+
+    @Test
+    void shouldPutTheJobBack_whenTheAgentCannotBeReachedForTheKey() throws Exception {
+        // Agent 1's R1 on #6506: the key asks the agent which model it runs (Ollama: /api/show) before any summary call,
+        // so an agent that is down fails there first. That is "later", not a failed document.
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"));
+        at("2026-12-03T06:00");
+        org.mockito.Mockito.doThrow(new java.net.ConnectException("FAKE refused"))
+                .doThrow(new IOException("FAKE prompt resource unreadable"))
+                .when(saved).currentKey(anyInt(), anyInt(), any());
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(service.step()).isEqualTo(Duration.ZERO); // 502: a key failure that is not the transport fails
+        verifyNoInteractions(summarizer);
+        assertThat(reads).isEmpty();
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.count(Outcome.UNAVAILABLE)).isEqualTo(1);
+        assertThat(counts.count(Outcome.FAILED)).isEqualTo(1);
+        assertThat(service.queued()).isEqualTo(1); // 501, back at the end
+    }
+
+    @Test
+    void shouldKeepTheLongerRest_afterAJobThatMadeNoModelCall() throws Exception {
+        // Agent 1's N1 on #6506: only a summary made proves the agent is back; an already saved document does not.
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"));
+        at("2026-12-03T06:00");
+        when(saved.hasCurrent(key(502))).thenReturn(true);
+        when(summarizer.summarize(TEXT)).thenThrow(new BackgroundAgentUnavailableException(),
+                new BackgroundAgentUnavailableException());
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(30)); // 501, put back
+        assertThat(service.step()).isEqualTo(Duration.ZERO);          // 502, already saved: no model call
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(60)); // 501 again: the rest kept growing
     }
 
     @Test

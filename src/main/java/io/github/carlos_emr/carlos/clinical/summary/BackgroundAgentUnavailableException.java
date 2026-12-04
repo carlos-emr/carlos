@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.clinical.summary;
 
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
+import java.util.regex.Pattern;
 
 /**
  * A background generation could not reach the agent: the connection was refused or reset, or it timed out. Nothing is
@@ -23,10 +24,21 @@ public final class BackgroundAgentUnavailableException extends ClinicalSummaryGe
         super("The AI agent could not be reached, so the background summary was not made. It can be done again later.");
     }
 
-    /** Whether {@code failure} is the transport failing (refused, reset, timed out) rather than the answer. */
+    /**
+     * Whether {@code failure} means the agent could not be reached: the connection was refused, reset or had no route
+     * ({@link SocketException}), or the connect itself timed out. A READ timeout is not (agent 1's N2 on #6506): the
+     * agent was reached and was still generating, so trying the same document again would only spend the timeout again.
+     * The adapters use {@code HttpURLConnection}, whose connect timeout says "Connect timed out" and read timeout
+     * "Read timed out".
+     */
     static boolean isTransport(Exception failure) {
-        return failure instanceof SocketException || failure instanceof SocketTimeoutException;
+        if (failure instanceof SocketTimeoutException timeout) {
+            return timeout.getMessage() != null && CONNECT_TIMEOUT.matcher(timeout.getMessage()).find();
+        }
+        return failure instanceof SocketException;
     }
+
+    private static final Pattern CONNECT_TIMEOUT = Pattern.compile("connect timed out", Pattern.CASE_INSENSITIVE);
 
     /** This type in the background lane; otherwise the clinician's {@code clinicianMessage}. */
     static ClinicalSummaryGenerationException forCurrentLane(String clinicianMessage) {
