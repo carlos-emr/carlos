@@ -1099,6 +1099,29 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should treat an empty MFA code as no code and refuse a password login on the MFA route")
+    void shouldRejectPasswordLogin_whenMfaRouteCodeIsEmpty() throws Exception {
+        request.setRequestURI("/carlos/mfa/loginMfa");
+        request.removeParameter("forcedpasswordchange");
+        try (MockedConstruction<LoginCheckLogin> login = mockConstruction(LoginCheckLogin.class)) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("2026");
+            action.setCode("");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).contains("/loginfailed");
+            assertThat(login.constructed()).allSatisfy(created -> verifyNoInteractions(created));
+            verify(securityDao, never()).findByUserName(anyString());
+            logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN,
+                    "mfa_route_without_code", request.getRemoteAddr()));
+        }
+    }
+
+    @Test
     @DisplayName("should redirect to facility selector when provider has multiple facilities")
     void shouldRedirectToFacilitySelector_whenProviderHasMultipleFacilities() throws Exception {
         Security security = forcedResetSecurity();

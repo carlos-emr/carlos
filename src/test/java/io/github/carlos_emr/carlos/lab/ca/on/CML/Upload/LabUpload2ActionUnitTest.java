@@ -150,6 +150,37 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /**
+     * The key matches, so only the upload-source check can deny the request: a file the validator refuses
+     * (outside the container's temporary upload area) is reported as denied before its checksum is read.
+     */
+    @Test
+    void shouldDenyUpload_whenUploadSourceFailsPathValidation() throws Exception {
+        Path uploaded = Files.writeString(root.resolve("lab.txt"), "lab", StandardCharsets.UTF_8);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+             MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
+             MockedStatic<FileUploadCheck> checksums = mockStatic(FileUploadCheck.class)) {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn("fixture-key");
+            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile()))
+                    .thenThrow(new SecurityException("outside the upload area"));
+
+            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
+            checksums.verifyNoInteractions();
+        }
+    }
+
+    /** A missing key on either side never matches, so neither an absent parameter nor an unset property opens the upload. */
+    @Test
+    void shouldRefuseKeyMatch_whenEitherKeyIsMissing() {
+        assertThat(LabUpload2Action.uploadKeyMatches(null, "fixture-key")).isFalse();
+        assertThat(LabUpload2Action.uploadKeyMatches("fixture-key", null)).isFalse();
+        assertThat(LabUpload2Action.uploadKeyMatches("fixture-key", "fixture-key")).isTrue();
+    }
+
     @Test
     void shouldRecordChecksumAndSaveInOneTransaction_whenAuthorizedUploadIsNew() throws Exception {
         Path uploaded = Files.writeString(root.resolve("source.hl7"), "MSH|fixture CML content");
