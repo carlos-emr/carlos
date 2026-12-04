@@ -142,7 +142,13 @@ final class PortalMyCarlosDeviceApprovalService {
         @Override public String toString() { return "ApprovalHistory[REDACTED]";
         }
     }
-    record Audit(String clinic, long bindingId, long deviceId, String operation, String provider) {}
+    /**
+     * One committed decision, handed to the audit consumer after commit: {@code operation} is "accepted",
+     * "reenrolled" (a replacement first device on the patient's existing binding, which the audit trail logs as an
+     * approval) or "removed", {@code provider} the staff member (null when the approval was imported from the portal
+     * or accepted by emailed code).
+     */
+    record Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider) {}
     record Actor(String provider, int securityNo) {
         Actor { Checks.text(provider, 6);
             Checks.positive(securityNo);
@@ -623,7 +629,8 @@ final class PortalMyCarlosDeviceApprovalService {
                 "status", "accepted", "acceptance", acceptance.compact(), "reason", null), cfg, now);
         // A device that is not the binding's first and has no predecessor was approved as a re-enrolment.
         boolean reenrolled = approval == null && !binding.rootKid().equals(row.candidateKid());
-        afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), reenrolled ? "reenrolled" : "accepted", actor == null ? null : actor.provider()));
+        afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), reenrolled ? "reenrolled" : "accepted",
+                actor == null ? null : actor.provider()));
         return new Decision(device, false, reenrolled);
     }
 
@@ -734,7 +741,7 @@ final class PortalMyCarlosDeviceApprovalService {
             devices.markRemoved(device, removed);
             for (var open : pending) if (Objects.equals(open.predecessorKid(), kid) || open.candidateKid().equals(kid)) cancel(open, now, "predecessor_removed", cfg);
             enqueue(original, "removal", removalBody(command, patient, binding.recipientId(), kid, material.at()), cfg, material.at());
-            afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), "removed", actor.provider()));
+            afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "removed", actor.provider()));
             return removed;
         });
     }

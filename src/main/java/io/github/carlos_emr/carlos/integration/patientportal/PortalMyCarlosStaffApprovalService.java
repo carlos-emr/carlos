@@ -156,8 +156,10 @@ public final class PortalMyCarlosStaffApprovalService {
                 new PortalMyCarlosDeviceApprovalChallengeDao(factory), new PortalMyCarlosAcceptedDeviceDao(factory),
                 new PortalMyCarlosDeviceApprovalOutboxDao(factory), security, transactionalSource, source,
                 new ClinicSigner(), this::nonce, UUID::randomUUID, Clock.systemUTC(), event -> {
-                    // Accepted/removed rows retain the actor and immutable exact signed evidence
-                    // in the same transaction. Application log content never carries device keys.
+                    // Accepted/removed rows retain the actor and immutable exact signed evidence in the same
+                    // transaction; the log report gets one entry per committed decision, after commit, with
+                    // identifiers only (never a device key).
+                    PortalMyCarlosAuditTrail.deviceDecision(event);
                 });
     }
     private Bytes nonce() { byte[] value = new byte[32];
@@ -185,7 +187,9 @@ public final class PortalMyCarlosStaffApprovalService {
     /**
      * Whether emailed codes are paused for the whole clinic: the clinic-wide wrong-code cap holds now, or its
      * setting is invalid (the code job then refuses to run, so no code is issued or accepted either). Read-only;
-     * a count over the clinic, nothing about one patient.
+     * a count over the clinic, nothing about one patient. Call it outside a transaction: inside one the count
+     * refuses to run, the failure below reads as "not paused" and the notice would never show (a warning is
+     * logged each time).
      */
     private boolean clinicCodesPaused(PortalMyCarlosDeviceApprovalService.Current binding) {
         int cap;

@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ */
+package io.github.carlos_emr.carlos.integration.patientportal;
+
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * The audit-log entries of the myCarlos device and delivery features: who approved or removed a device for a patient,
+ * and who sent (or re-sent) which saved document to a device. A delivery sends the patient's document outside CARLOS,
+ * so each one is on the log report like any other disclosure.
+ *
+ * <p>Entries carry identifiers only: the acting provider, the patient, the delivery UUID or the numeric device row id
+ * and a fixed outcome word. They never carry a device key, a fingerprint, a document title or any clinical text.
+ * Writing is best effort and never throws: the delivery's own durable outbox, not this log, is what makes a retry safe.
+ */
+final class PortalMyCarlosAuditTrail {
+    static final String DEVICE_APPROVED = "mycarlosDeviceApproved";
+    static final String DEVICE_REMOVED = "mycarlosDeviceRemoved";
+    static final String DELIVERY_SEND = "mycarlosDeliverySend";
+    static final String DELIVERY_RETRY = "mycarlosDeliveryRetry";
+    /** The provider recorded for an approval imported from the portal: no staff member acted in CARLOS. */
+    static final String SYSTEM_PROVIDER = "-1";
+
+    private PortalMyCarlosAuditTrail() {}
+
+    /** A committed approval or removal, from the approval service's after-commit audit consumer. */
+    static void deviceDecision(PortalMyCarlosDeviceApprovalService.Audit event) {
+        boolean removed = "removed".equals(event.operation());
+        LogAction.addLog(event.provider() == null ? SYSTEM_PROVIDER : event.provider(),
+                removed ? LogConst.DELETE : LogConst.ADD, removed ? DEVICE_REMOVED : DEVICE_APPROVED,
+                Long.toString(event.deviceId()), null, Integer.toString(event.demographicNo()), null);
+    }
+
+    /**
+     * A send or a retry of a saved copy by this staff member. {@code detail} is a fixed word: "new" or "retry" for a
+     * send, the outbox outcome name for a retry done by Check status.
+     */
+    static void delivery(LoggedInInfo info, String content, int demographicNo, String deliveryId, String detail) {
+        LogAction.addLogSynchronous(info, LogConst.EXPORT, content, deliveryId, Integer.toString(demographicNo), detail);
+    }
+}

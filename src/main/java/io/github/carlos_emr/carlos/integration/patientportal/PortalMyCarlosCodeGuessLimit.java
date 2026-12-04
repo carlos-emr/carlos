@@ -56,6 +56,18 @@ final class PortalMyCarlosCodeGuessLimit {
     static final int MAX_CLINIC_CAP = 500;
     /** How far back wrong codes count, measured from when each request was issued. */
     static final Duration WINDOW = Duration.ofHours(24);
+
+    // The plain clinic_id compare lets MariaDB use an index that leads with clinic_id (the column is utf8mb4_bin, so
+    // it is already exact); BINARY on the column alone would rule every index out and scan the whole table, which
+    // never shrinks. The BINARY recheck keeps the match exact even if the column's collation ever changes. An index
+    // on (clinic_id, issued_at) makes the window a range read (a migration patch for Ben, not in this commit).
+    private static final String PATIENT_SUM = """
+            SELECT COALESCE(SUM(k.wrong_attempts),0) FROM mycarlos_device_approval_code k
+            JOIN mycarlos_device_approval_challenge h ON h.challenge_id=k.challenge_id
+            WHERE k.clinic_id=? AND BINARY k.clinic_id=BINARY ? AND h.demographic_no=? AND k.issued_at>?""";
+    private static final String CLINIC_SUM = """
+            SELECT COALESCE(SUM(wrong_attempts),0) FROM mycarlos_device_approval_code
+            WHERE clinic_id=? AND BINARY clinic_id=BINARY ? AND issued_at>?""";
     /** Why a first device goes to staff, as the job's log line says it (no patient or address). */
     static final String REASON = "too many wrong codes lately";
     /** The same for the clinic-wide cap. */
@@ -141,12 +153,11 @@ final class PortalMyCarlosCodeGuessLimit {
         Objects.requireNonNull(clinicId);
         Objects.requireNonNull(since);
         return Jdbc.owned(factory, c -> {
-            try (var q = c.prepareStatement("SELECT COALESCE(SUM(k.wrong_attempts),0) FROM mycarlos_device_approval_code k"
-                    + " JOIN mycarlos_device_approval_challenge h ON h.challenge_id=k.challenge_id"
-                    + " WHERE BINARY k.clinic_id=BINARY ? AND h.demographic_no=? AND k.issued_at>?")) {
+            try (var q = c.prepareStatement(PATIENT_SUM)) {
                 q.setString(1, clinicId);
-                q.setInt(2, patient);
-                Jdbc.timestamp(q, 3, since);
+                q.setString(2, clinicId);
+                q.setInt(3, patient);
+                Jdbc.timestamp(q, 4, since);
                 try (var rows = q.executeQuery()) {
                     return rows.next() ? rows.getLong(1) : 0L;
                 }
@@ -163,10 +174,10 @@ final class PortalMyCarlosCodeGuessLimit {
         Objects.requireNonNull(clinicId);
         Objects.requireNonNull(since);
         return Jdbc.owned(factory, c -> {
-            try (var q = c.prepareStatement("SELECT COALESCE(SUM(wrong_attempts),0) FROM mycarlos_device_approval_code"
-                    + " WHERE BINARY clinic_id=BINARY ? AND issued_at>?")) {
+            try (var q = c.prepareStatement(CLINIC_SUM)) {
                 q.setString(1, clinicId);
-                Jdbc.timestamp(q, 2, since);
+                q.setString(2, clinicId);
+                Jdbc.timestamp(q, 3, since);
                 try (var rows = q.executeQuery()) {
                     return rows.next() ? rows.getLong(1) : 0L;
                 }

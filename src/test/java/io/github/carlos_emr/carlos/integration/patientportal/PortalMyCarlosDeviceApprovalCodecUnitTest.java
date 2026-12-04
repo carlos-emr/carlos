@@ -206,10 +206,28 @@ class PortalMyCarlosDeviceApprovalCodecUnitTest {
         }
         assertThrows(IllegalArgumentException.class,
                 () -> PortalMyCarlosDeviceApprovalCodec.envelope("x".repeat(8193)));
-        assertEquals("opaque recipient", new Scope("clinic", "opaque recipient", "https://example.invalid").recipientId());
+        assertEquals("rcp-FAKE_0001", new Scope("clinic", "rcp-FAKE_0001", "https://example.invalid").recipientId());
+        assertEquals("x".repeat(64), new Scope("clinic", "x".repeat(64), "https://example.invalid").recipientId());
         assertThrows(IllegalArgumentException.class, () -> new Scope("clinic", "é", "https://example.invalid"));
         assertThrows(IllegalArgumentException.class,
                 () -> new Scope("clinic", "x".repeat(65), "https://example.invalid"));
+    }
+
+    /** The approval side accepts exactly what delivery accepts, so no approved binding can be unable to receive. */
+    @Test
+    void scopeRecipientMatchesDeliveryPattern_rejectsControlCharactersAndOtherPunctuation() {
+        for (String bad : new String[] {"", "a\u0000b", "a\nb", "a\tb", "a\u007fb", "a b", "a.b", "a/b", "a:b", "\u0001"}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new Scope("clinic", bad, "https://example.invalid"), "approval must refuse " + bad.length() + " chars");
+            assertThrows(IllegalArgumentException.class, () -> PortalMyCarlosDeliveryCodec.recipient(bad));
+        }
+        for (String good : new String[] {"a", "rcp-FAKE0001aaaaaaaaaaaa", "A_b-9", "x".repeat(64)}) {
+            assertEquals(good, new Scope("clinic", good, "https://example.invalid").recipientId());
+            PortalMyCarlosDeliveryCodec.recipient(good);
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> new Scope("clinic", "x".repeat(65), "https://example.invalid"));
+        assertThrows(IllegalArgumentException.class, () -> new Scope("clinic", null, "https://example.invalid"));
     }
 
     @Test
