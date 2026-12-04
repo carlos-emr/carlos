@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS mycarlos_device_approval_code (
   PRIMARY KEY (challenge_id),
   UNIQUE KEY uq_mycarlos_code_request (clinic_id, request_id),
   KEY ix_mycarlos_code_open (clinic_id, matched_at, refused_at, expires_at),
+  KEY ix_mycarlos_code_issued (clinic_id, issued_at),
   CONSTRAINT fk_mycarlos_code_challenge FOREIGN KEY (challenge_id)
     REFERENCES mycarlos_device_approval_challenge(challenge_id),
   CONSTRAINT chk_mycarlos_code_policy CHECK (policy IN ('code','code_and_staff')),
