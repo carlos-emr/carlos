@@ -175,7 +175,7 @@ function loadPage({pathname = '/carlos/billing/CA/ON/history', evaluations = 1} 
     document.baseURI = url;
   }
 
-  return {submitted, observers, form, dispatchSubmit, HTMLFormElement, setBase};
+  return {submitted, observers, form, dispatchSubmit, HTMLFormElement, setBase, windowListeners};
 }
 
 const tokensIn = fields => fields.filter(([name]) => name === 'CSRF-TOKEN').map(([, value]) => value);
@@ -248,6 +248,16 @@ test('forms nested in inserted HTML get the token, including numerically named c
   page.observers[0]([{type: 'childList', addedNodes: [wrapper]}]);
   assert.deepEqual(tokenFieldsOf(groups), [TOKEN]);
   assert.deepEqual(tokenFieldsOf(later), [TOKEN]);
+});
+
+test('the client registers no unload listener', () => {
+  // Chrome is retiring the unload event, and on desktop any unload listener keeps
+  // the page out of the back/forward cache. Upstream's two were cleanup only (an
+  // old IE listener flush and an unbound observer disconnect, which threw), and
+  // moving them to pagehide would strip the token listeners from a page the
+  // browser later restores from that cache.
+  const page = loadPage();
+  assert.deepEqual(Object.keys(page.windowListeners).filter(type => /unload|pagehide/.test(type)), []);
 });
 
 test('the submit hook wraps form.submit() only once per window', () => {

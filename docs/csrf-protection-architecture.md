@@ -192,15 +192,17 @@ The `csrfguard.js` script (served by the JavascriptServlet) automatically handle
 
 ### CARLOS patches to the client template
 
-CARLOS serves CSRFGuard 4.5.0's unminified client template with three marked patches
-(issue #4130). Each fixes a way the upstream script let a POST leave without a token, which
-`CarlosCsrfGuardFilter` then rejected with a 403 the user never saw:
+CARLOS serves CSRFGuard 4.5.0's unminified client template with four marked patches
+(issue #4130). The first three each fix a way the upstream script let a POST leave without a
+token, which `CarlosCsrfGuardFilter` then rejected with a 403 the user never saw; the fourth
+removes upstream's `unload` listeners:
 
 | # | Upstream defect | Symptom | Patch |
 |---|-----------------|---------|-------|
 | 1 | `injectTokenForm()` found existing token fields with `Object.keys(form.elements)` and `form.elements[key].name` | A form with numerically named controls (dx code search results) threw `TypeError … reading 'name'`, and no later form on the page got a token | Walk `form.elements` by position; isolate each form's injection in `try`/`catch` |
 | 2 | The dynamic-node `MutationObserver` only injected into added nodes that are themselves `<form>` | Forms inside HTML inserted with jQuery `.load()`/`.html()` (the Administration panel) had no token | Also inject into every `<form>` nested inside each added node |
 | 3 | Injection runs at load and in a `MutationObserver` callback | A form built in script and submitted in the same task was posted before any callback ran (Unbill, Delete Template, eForm restore, RA settle, Messenger link …) | Wrap `HTMLFormElement.prototype.submit` and add a capture-phase `submit` listener; each injects the token just before submission |
+| 4 | Two `unload` listeners: an `EventCache` flush (an old Internet Explorer leak workaround) and an unbound `MutationObserver.disconnect` | The disconnect threw `Illegal invocation` on every page exit; on desktop Chrome any `unload` listener keeps the page out of the back/forward cache, and Chrome is retiring the event | Register neither. They are not moved to `pagehide`: the flush would strip the token listeners from a page later restored from that cache |
 
 Patch 3 adds the token only when the effective method is `post` and the effective action, resolved
 against the document base, has exactly the page's own origin (scheme, host and port). That is
