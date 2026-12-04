@@ -17,9 +17,16 @@ local-route-design-agent3-20261203.md, PR "L1"). What it guarantees on its own:
 - every call runs with ``think: false``, ``num_ctx`` 32768, a fixed seed and the payload's JSON schema;
 - an answer whose prompt may have been cut to fit the context is refused, never passed on as a draft.
 
-Known limit: ``prompt_eval_count`` counts only tokens Ollama evaluated for this call, so a prefix it
-reused from its cache is not counted and the cut check can under-count. A host's run therefore measures
-the largest development document first (M8 local plan, section 4 step 3).
+The cut check and Ollama's prompt cache: ``prompt_eval_count`` counts only the tokens Ollama evaluated for
+this call. With ``keep_alive`` the shared system prompt is reused from the cache on every call after the
+first, so it is left out of the count. A prompt could then pass a check on the count alone, run past
+``num_ctx`` while the answer is generated, and be context-shifted (Ollama drops the start of the context,
+the system prompt included, and still reports "stop"). So the check also counts every message before
+the last as if none of it had been evaluated: its UTF-8 bytes (a token is at least one byte) plus a fixed
+allowance per message for the chat template. On a call with nothing cached, that part is counted twice,
+which only refuses sooner. Residual: a cached prefix reaching into the last message (the same document sent
+again unchanged) is not counted; the first sending of that document was counted, and was refused if it did
+not fit.
 """
 import ipaddress
 import json
@@ -30,6 +37,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 NUM_CTX = 32768
 MAX_PREDICT = 4096
+TEMPLATE_TOKENS_PER_MESSAGE = 32
 PROVIDER = "ollama-local"
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -62,6 +70,12 @@ def loopback_base(url):
         raise ValueError("The local model URL must use a loopback IP address and a port")
     host = f"[{address}]" if address.version == 6 else str(address)
     return f"http://{host}:{port}"
+
+
+def cacheable_bound(messages):
+    """An upper bound on the tokens of every message before the last, which Ollama may reuse from its cache
+    without counting them in prompt_eval_count: UTF-8 bytes plus a chat-template allowance per message."""
+    return sum(len(message["content"].encode("utf-8")) + TEMPLATE_TOKENS_PER_MESSAGE for message in messages[:-1])
 
 
 def _call(base, path, body, timeout):
@@ -165,7 +179,8 @@ class OllamaTransport:
         if not isinstance(message, dict) or not isinstance(message.get("content"), str):
             raise LocalUpstreamError("The local model's answer has no text")
         prompt_tokens = answer.get("prompt_eval_count")
-        if type(prompt_tokens) is not int or prompt_tokens >= NUM_CTX - body["options"]["num_predict"]:
+        if type(prompt_tokens) is not int or prompt_tokens < 0 \
+                or prompt_tokens + cacheable_bound(body["messages"]) >= NUM_CTX - body["options"]["num_predict"]:
             raise LocalUpstreamError("The document may not have fit the local model's context; no draft accepted")
         reason = answer.get("done_reason")
         if reason not in ("stop", "length"):
