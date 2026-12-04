@@ -121,6 +121,19 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseMultipleReports_whenAnUploadTargetsOneTemplate() {
+        var author = new LoggedInInfo();
+        when(security.hasPrivilege(author, "_admin", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        String upload = "<report-list>" + TEMPLATE + TEMPLATE + "</report-list>";
+
+        assertThat(manager.updateTemplate(null, "1", upload, author))
+                .isEqualTo("Error: An update must contain exactly one report template");
+        assertThat(manager.addTemplate("fixture-template-uuid", upload, author))
+                .isEqualTo("Error: An update must contain exactly one report template");
+        verifyNoInteractions(dao);
+    }
+
+    @Test
     void shouldRollBackTheWholeUpload_whenALaterTemplateCannotBeStored() {
         var author = new LoggedInInfo();
         when(security.hasPrivilege(author, "_admin", SecurityInfoManager.WRITE, null)).thenReturn(true);

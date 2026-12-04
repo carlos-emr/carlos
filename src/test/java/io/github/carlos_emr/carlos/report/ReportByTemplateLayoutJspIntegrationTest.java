@@ -169,6 +169,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         assertThat(html.select("#rbtTable a[href$='ViewAddEditTemplate?templateid=" + TEMPLATE_ID + "']").text())
                 .isEqualTo(TITLE);
         assertThat(html.select("#rbtTable a[href*=ViewReportConfiguration]")).isEmpty();
+        assertThat(html.select("a[href$='/rbtGroup']")).isEmpty();
     }
 
     @ParameterizedTest

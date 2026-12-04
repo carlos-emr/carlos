@@ -160,7 +160,9 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
                 .thenReturn(true);
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
-            assertThat(new ViewReport2Action().templateLibrary()).isEqualTo(ActionSupport.SUCCESS);
+            var views = new ViewReport2Action();
+            assertThat(views.templateLibrary()).isEqualTo(ActionSupport.SUCCESS);
+            assertThatThrownBy(views::execute).isInstanceOf(SecurityException.class);
             assertThat(reportManagers.constructed()).hasSize(1);
             verify(reportManagers.constructed().getFirst()).findRefusedTemplates();
         }

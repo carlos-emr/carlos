@@ -390,6 +390,9 @@ public class ReportManager {
             if (reports.isEmpty()) {
                 return "Error: The upload contains no report templates";
             }
+            if (reports.size() > 1 && (templateId != null || (uuid != null && !uuid.trim().isEmpty()))) {
+                return "Error: An update must contain exactly one report template";
+            }
             for (Element report : reports) {
                 String sqlRefusal = ReportTemplateSqlValidator.validateReport(report);
                 if (sqlRefusal != null) {

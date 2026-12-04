@@ -22,9 +22,14 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.ReportConfig;
+import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Tag;
@@ -38,6 +43,7 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -49,6 +55,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
     @Autowired private ReportConfigDao configurations;
+    @Autowired private ReportTemplatesDao templates;
     @Autowired private ReportTableFieldCaptionDao captions;
     @Autowired private ReportConfigurationService service;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -69,6 +76,37 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             for (ReportConfig r : configurations.findByReportId(5549)) configurations.remove(r.getId());
         });
+    }
+
+    @Test
+    void shouldLeaveNoEarlierTemplateSaved_whenTheSecondUploadRowCannotBeStored() {
+        String prefix = "Report upload fixture " + UUID.randomUUID();
+        LoggedInInfo author = new LoggedInInfo();
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(author, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        String upload = """
+                <report-list>
+                  <report title="%s first" description="Fixture"><query>SELECT 1</query></report>
+                  <report title="%s second%s" description="Fixture"><query>SELECT 2</query></report>
+                </report-list>
+                """;
+
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            ReportManager manager = new ReportManager();
+
+            assertThat(manager.addTemplate(null, upload.formatted(prefix, prefix, "x".repeat(512)), author))
+                    .isEqualTo("Error: The report template could not be saved");
+            assertThat(templates.findAll()).noneMatch(row -> row.getTemplateTitle().startsWith(prefix));
+
+            assertThat(manager.addTemplate(null, upload.formatted(prefix, prefix, ""), author))
+                    .isEqualTo("Saved Successfully");
+            assertThat(templates.findAll()).filteredOn(row -> row.getTemplateTitle().startsWith(prefix))
+                    .extracting(ReportTemplates::getTemplateTitle).containsExactlyInAnyOrder(prefix + " first", prefix + " second");
+        } finally {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> templates.findAll().stream()
+                    .filter(row -> row.getTemplateTitle().startsWith(prefix)).forEach(row -> templates.remove(row.getId())));
+        }
     }
 
     @Test
