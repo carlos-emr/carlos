@@ -440,7 +440,7 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `dropped-columns` | columns CARLOS has no home for held data (preserved as `import_archived_<column>`) |
 | `charset-repair` | double-encoded text is repaired row by row during the copy |
 | `keep-unrepairable-text` | preserve the complete original value where lossless repair leaves unresolved encoding |
-| `appointment-status-codes` | the clinic gave a status code CARLOS adds (`f`, `h`) its own meaning, or uses a code that differs from a CARLOS code only by letter case; the clinic's row is carried and wins |
+| `appointment-status-codes` | the clinic gave a status code CARLOS adds (`f`, `h`) its own meaning, or uses a new code that matches a CARLOS code only when case is ignored; the clinic's row is carried and wins |
 | `latest-billing-generation` | use the highest ID for a repeated exact filename within one generation table after the clinic confirms it owns the surviving file |
 | `olis-gone` | OLIS was in use; CARLOS has no OLIS module |
 | `no-documents` | import without the documents tree (with `--skip-documents`) |
@@ -845,13 +845,14 @@ seed-wins rule (issue #6479):
   count as stock), its values are written onto CARLOS's row, which keeps
   its id. Codes are compared exactly, letter case included, so a clinic
   `A` beside CARLOS's `a` is carried as a status of its own. A clinic `f`
-  or `h` with its own values, or a code differing from a CARLOS code only
-  by case, is a blocker cleared by `--accept appointment-status-codes`:
+  or `h` with its own values, or a new code matching a CARLOS code only
+  when case is ignored, is a blocker cleared by `--accept appointment-status-codes`:
   CARLOS gives `h` its own meaning (Confirmed, followed by Here).
 - **Lab test mappings** (`measurementMap`) merge on lab type, identifier
   and LOINC code, so mappings the clinic added are carried. Verification
   stops if the merged mappings introduce competing flowsheet destinations
-  for an identifier. Review the identifiers in `content-details.txt`, resolve
+  for an identifier under the default identifier-only matching. Review the
+  identifiers in `content-details.txt`, resolve
   the mappings with the clinic, then rehearse the corrected source on a
   fresh target.
 - **Diagnosis code tables** (`icd9`, `icd10`, `ichppccode`, `OscarCode`)
