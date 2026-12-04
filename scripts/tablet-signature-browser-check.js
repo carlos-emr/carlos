@@ -29,7 +29,10 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       const url = new URL(route.request().url());
       if (url.pathname === '/signature_pad/SaveSignatureUpload') {
         uploads.push(new URLSearchParams(route.request().postData()));
-        await route.fulfill({ status: result.status, contentType: 'text/html', body: result.body });
+        // A reply can be held back (result.hold) to act on the pad while its save is pending.
+        const reply = result;
+        if (reply.hold) await reply.hold;
+        await route.fulfill({ status: reply.status, contentType: 'text/html', body: reply.body });
       } else if (url.pathname === '/control.js') {
         await route.fulfill({ contentType: 'text/javascript', body: control });
       } else if (url.pathname === '/control') {
@@ -116,6 +119,63 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       assert.equal(await page.locator('#save').isVisible(), false);
     }
 
+    // #5141 review: while a save waits for its reply the pad is locked. A stroke, Clear, or a second Save
+    // changes and sends nothing, so the reply describes exactly the drawing that was uploaded and the
+    // parent (the Rich Text Letter inserts an image per success) gets one success for one capture.
+    function heldReply(status, body) {
+      let release;
+      const hold = new Promise(resolve => { release = resolve; });
+      result = { status, body, hold };
+      return release;
+    }
+    async function strokeAcross() {
+      const box = await page.locator('#canvas').boundingBox();
+      await page.mouse.move(box.x + 30, box.y + 80);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 400, box.y + 10, { steps: 12 });
+      await page.mouse.up();
+    }
+    {
+      const drawing = await draw(true);
+      const release = heldReply(200, '<input type="hidden" name="signatureId" value="74"/>');
+      await page.locator('#save').click();
+      await page.waitForFunction(() => document.getElementById('save').disabled);
+      assert.equal(uploads.length, 1);
+      assert.equal(await page.locator('#clear').isDisabled(), true);
+      await page.evaluate(() => { saveCanvas(); saveCanvas(); clearCanvas(); });
+      await strokeAcross();
+      assert.equal(await page.locator('#canvas').evaluate(canvas => canvas.toDataURL()), drawing);
+      release();
+      await page.waitForFunction(() => events.some(event => event.isSave));
+      await page.waitForTimeout(200);
+      assert.equal(uploads.length, 1);
+      assert.equal(uploads[0].get('signatureImage'), drawing);
+      assert.equal(await page.evaluate(() => events.filter(event => event.isSave).length), 1);
+      assert.equal(await page.evaluate(() => events.at(-1).storedImageUrl), storedUrl(74));
+      assert.equal(await page.locator('#save').isVisible(), false);
+      assert.equal(await page.locator('#clear').isDisabled(), false);
+    }
+    {
+      // A failed reply unlocks the pad: the clinician can keep drawing and retry.
+      const drawing = await draw(true);
+      const release = heldReply(500, 'Save failed');
+      await page.locator('#save').click();
+      await page.waitForFunction(() => document.getElementById('save').disabled);
+      release();
+      await page.waitForFunction(() => alerts.length === 1);
+      assert.equal(await page.locator('#save').isDisabled(), false);
+      assert.equal(await page.locator('#save').isVisible(), true);
+      await strokeAcross();
+      const redrawn = await page.locator('#canvas').evaluate(canvas => canvas.toDataURL());
+      assert.notEqual(redrawn, drawing);
+      result = { status: 200, body: '<input type="hidden" name="signatureId" value="75"/>' };
+      await page.locator('#save').click();
+      await page.waitForFunction(() => events.some(event => event.isSave));
+      assert.equal(uploads.length, 2);
+      assert.equal(uploads[1].get('signatureImage'), redrawn);
+      assert.equal(await page.evaluate(() => events.at(-1).storedImageUrl), storedUrl(75));
+    }
+
     // Consultations retain their temporary capture until the parent form is saved.
     await draw(false);
     result = { status: 200, body: '<input type="hidden" name="signatureId" value=""/>' };
@@ -146,7 +206,7 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       if (mode === 'eform') assert.match(await page.locator('#signatureValue').inputValue(), /digitalSignatureId=73/);
     }
     assert.deepEqual(errors, []);
-    console.log('PASS: rejected uploads, login HTML, invalid IDs, retained drawings, retries, temporary captures and RTL/eForm patient-bound saves');
+    console.log('PASS: rejected uploads, login HTML, invalid IDs, retained drawings, retries, a pad locked while its save is pending, temporary captures and RTL/eForm patient-bound saves');
   } finally {
     await browser.close();
   }

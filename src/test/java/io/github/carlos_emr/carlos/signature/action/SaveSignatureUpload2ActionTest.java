@@ -43,6 +43,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 import org.owasp.encoder.Encode;
@@ -419,6 +420,28 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
             mockRequest.setParameter("source", "IPAD");
             mockRequest.setParameter("signatureImage", dataUri);
             mockRequest.setParameter("saveToDB", "true");
+            mockRequest.setParameter(ModuleType.class.getSimpleName(), ModuleType.E_FORM.name());
+        }
+
+        @ParameterizedTest(name = "module \"{0}\"")
+        @NullSource
+        @ValueSource(strings = {"", " ", "e_form", "LETTER"})
+        @DisplayName("should refuse a persistent upload, save nothing and drop the capture when its module is missing or unknown")
+        void shouldRefuseAndSaveNothing_whenModuleIsMissingOrUnknown(String module) throws Exception {
+            primeIpadUpload();
+            mockRequest.setParameter("demographicNo", "42");
+            mockRequest.removeParameter(ModuleType.class.getSimpleName());
+            if (module != null) {
+                mockRequest.setParameter(ModuleType.class.getSimpleName(), module);
+            }
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            // A row with no module is one the stored-image servlet refuses (403): never report it as saved.
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(mockResponse.getContentAsString()).doesNotContain("signatureId");
+            assertThat(new File(DigitalSignatureUtils.getTempFilePath(signatureKey))).doesNotExist();
+            verifyNoInteractions(mockDigitalSignatureManager);
         }
 
         @Test

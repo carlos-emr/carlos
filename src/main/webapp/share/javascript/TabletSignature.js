@@ -24,6 +24,21 @@ var bCY = 0;
 var bX = 0;
 var bY = 0;
 
+// A save waiting for its reply (#5141 review): while it runs, the drawing is locked and Save and
+// Clear do nothing. So the reply always describes the drawing that was sent: a stroke added while
+// it was pending can no longer be marked saved without being in the uploaded image. And a second
+// click cannot send the same capture again (a parent such as the Rich Text Letter inserts an image
+// for each success). A failed reply unlocks the pad, so the capture can be retried.
+var saveInFlight = false;
+
+function setSaveInFlight(inFlight) {
+    saveInFlight = inFlight;
+    var save = document.getElementById("save");
+    var clear = document.getElementById("clear");
+    if (save) save.disabled = inFlight;
+    if (clear) clear.disabled = inFlight;
+}
+
 
 function init() {
 
@@ -50,6 +65,8 @@ function init() {
 function onTouchStart(e) {
 
     e.preventDefault();
+    // No new strokes while a save is waiting for its reply.
+    if (saveInFlight) return;
 
     //we are dealing with a single touch event
     if (e.touches.length == 1) {
@@ -166,6 +183,8 @@ function onTouchCancel(e) {
 function onMouseDown(e) {
 
     e.preventDefault();
+    // No new strokes while a save is waiting for its reply.
+    if (saveInFlight) return;
 
     started = false;
     moved = false;
@@ -256,6 +275,7 @@ function onMouseCancel(e) {
 }
 
 function clearCanvas() {
+    if (saveInFlight) return;
 
     ctx.fillStyle = 'rgb(255,255,255)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -265,16 +285,23 @@ function clearCanvas() {
 }
 
 function saveCanvas() {
+    // One save at a time: a second click while one is pending sends nothing.
+    if (saveInFlight) return false;
     var strDataURI = canvas.toDataURL("image/png");
 
     document.getElementById("signatureImage").value = strDataURI;
     // Used to submit the form using Ajax.
     if (_in_window) {
+        setSaveInFlight(true);
         jQuery.ajax({
             type: "POST",
             url: contextPath + "/signature_pad/SaveSignatureUpload",
             data: jQuery("#signatureForm").serialize(),
+            // A reply that never comes must not lock the pad for good: give up, unlock it, and let
+            // the clinician retry (a retry of the same capture returns its original id).
+            timeout: 120000,
             success: function (data) {
+                setSaveInFlight(false);
                 // A timed-out login can redirect the upload to a 200 HTML login page. Only
                 // the upload action's explicit result is a successful capture.
                 var result = jQuery.parseHTML(data, document, false);
@@ -291,6 +318,7 @@ function saveCanvas() {
             // a CSRF rejection, a 400/500) was swallowed and the pad simply did
             // nothing. A failed reply can also follow a successful save.
             error: function (xhr) {
+                setSaveInFlight(false);
                 signatureSaveFailed(xhr && xhr.status);
             }
         });

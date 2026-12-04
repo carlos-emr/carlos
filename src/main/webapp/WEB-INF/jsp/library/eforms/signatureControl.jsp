@@ -28,7 +28,8 @@
       patient cannot be previewed or printed. Patientless eForm previews/intake (-1) show an inline
       availability note; malformed patient context still gets an alert.
     - The pad's URL always carries demographicNo and a ModuleType (E_FORM unless the URL already names
-      one); the upload saves both with the signature.
+      one; an empty one becomes E_FORM too); the upload saves both with the signature and refuses a
+      persistent upload with a missing or unknown module.
     - window.signatureHandler(e) receives the pad's events: e.isDirty, and e.isSave with e.storedImageUrl.
 
     Parameters (the options given to initialize):
@@ -164,7 +165,9 @@
                 // must reach the upload: a row saved with -1/null cannot be previewed or printed.
                 var padUrl = new URL(element.sigHTML, document.baseURI);
                 padUrl.searchParams.set('demographicNo', element.demographicNo);
-                if (!padUrl.searchParams.has('ModuleType')) padUrl.searchParams.set('ModuleType', 'E_FORM');
+                // An absent or blank module is an eForm's (#5141 review): the upload refuses a blank one,
+                // which would otherwise save a signature that can never be shown.
+                if (!(padUrl.searchParams.get('ModuleType') || '').trim()) padUrl.searchParams.set('ModuleType', 'E_FORM');
                 var padFrame = jQuery('<iframe title="Signature pad">').attr({id: 'signatureFrame', src: padUrl.href})
                     .css({width: '500px', height: '132px'});
                 jQuery(element.signatureInput).empty().append('Signature:', jQuery('<br>'), padFrame);

@@ -92,3 +92,18 @@ test('a patientless custom pad retains the invalid-context alert', () => {
   assert.equal(page.frames.length, 0);
   assert.equal(page.input.content, '');
 });
+
+// #5141 review: a custom pad URL with an empty module would reach the upload as ModuleType=, which it
+// refuses. An absent or blank module is an eForm's; a module the URL names is kept as written.
+for (const [query, expected] of [['', 'E_FORM'], ['?ModuleType=', 'E_FORM'], ['?ModuleType=%20', 'E_FORM'],
+  ['?ModuleType=PRESCRIPTION', 'PRESCRIPTION']]) {
+  test(`a custom pad URL "${query}" opens the pad with module ${expected}`, () => {
+    const page = initialize('421', {sigHTML: `/carlos/signature_pad/tabletSignature${query}`,
+      demographicNo: '421', signatureInput: '#signatureInput', signatureDisplay: '#signatureDisplay'});
+    assert.deepEqual(page.alerts, []);
+    assert.equal(page.frames.length, 1);
+    const url = new URL(page.frames[0].attributes.src);
+    assert.deepEqual(url.searchParams.getAll('ModuleType'), [expected]);
+    assert.equal(url.searchParams.get('demographicNo'), '421');
+  });
+}

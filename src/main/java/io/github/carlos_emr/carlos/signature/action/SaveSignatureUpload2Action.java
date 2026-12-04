@@ -263,6 +263,15 @@ public final class SaveSignatureUpload2Action extends ActionSupport {
 
         if (demographicNo != null) {
             ModuleType moduleType = ModuleType.getByName(request.getParameter(ModuleType.class.getSimpleName()));
+            if (moduleType == null) {
+                // A missing, empty or unknown module (#5141 review): a row saved with no module is one the
+                // stored-image servlet refuses (403), so the clinician would see "saved" for a signature that
+                // can never be shown. Refuse before anything is saved or a receipt is recorded.
+                MiscUtils.getLogger().warn("Signature upload refused: missing or unknown module");
+                deleteQuietly(safeTarget);
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown module");
+                return NONE;
+            }
             String digest;
             try (InputStream capture = Files.newInputStream(safeTarget.toPath())) {
                 digest = DigestUtils.sha256Hex(capture);

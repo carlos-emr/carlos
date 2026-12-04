@@ -35,6 +35,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -146,7 +147,7 @@ class SaveSignatureUpload2ActionIssuedKeyUnitTest extends CarlosUnitTestBase {
         DigitalSignature duplicate = mock(DigitalSignature.class);
         when(first.getId()).thenReturn(101);
         when(duplicate.getId()).thenReturn(102);
-        when(mockDigitalSignatureManager.processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, null))
+        when(mockDigitalSignatureManager.processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, ModuleType.E_FORM))
                 .thenReturn(first, duplicate);
         configureCapture(mockRequest);
 
@@ -163,7 +164,7 @@ class SaveSignatureUpload2ActionIssuedKeyUnitTest extends CarlosUnitTestBase {
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsString()).contains("value=\"101\"");
-        verify(mockDigitalSignatureManager).processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, null);
+        verify(mockDigitalSignatureManager).processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, ModuleType.E_FORM);
     }
 
     @Test
@@ -175,7 +176,7 @@ class SaveSignatureUpload2ActionIssuedKeyUnitTest extends CarlosUnitTestBase {
         DigitalSignature changed = mock(DigitalSignature.class);
         when(first.getId()).thenReturn(101);
         when(changed.getId()).thenReturn(102);
-        when(mockDigitalSignatureManager.processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, null))
+        when(mockDigitalSignatureManager.processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, ModuleType.E_FORM))
                 .thenReturn(first, changed);
         var changedResponse = new MockHttpServletResponse();
         var replayResponse = new MockHttpServletResponse();
@@ -191,7 +192,7 @@ class SaveSignatureUpload2ActionIssuedKeyUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getContentAsString()).contains("value=\"101\"");
         assertThat(changedResponse.getContentAsString()).contains("value=\"102\"");
         assertThat(replayResponse.getContentAsString()).contains("value=\"101\"");
-        verify(mockDigitalSignatureManager, times(2)).processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, null);
+        verify(mockDigitalSignatureManager, times(2)).processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, ModuleType.E_FORM);
     }
 
     @ParameterizedTest
@@ -201,7 +202,7 @@ class SaveSignatureUpload2ActionIssuedKeyUnitTest extends CarlosUnitTestBase {
         DigitalSignature duplicate = mock(DigitalSignature.class);
         when(first.getId()).thenReturn(101);
         when(duplicate.getId()).thenReturn(102);
-        when(mockDigitalSignatureManager.processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, null))
+        when(mockDigitalSignatureManager.processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, ModuleType.E_FORM))
                 .thenReturn(first, duplicate);
         configureCapture(mockRequest);
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -240,7 +241,7 @@ class SaveSignatureUpload2ActionIssuedKeyUnitTest extends CarlosUnitTestBase {
 
         assertThat(retryResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(DigitalSignatureUtils.isIssued(session, issuedKey)).isFalse();
-        verify(mockDigitalSignatureManager).processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, null);
+        verify(mockDigitalSignatureManager).processAndSaveDigitalSignature(mockLoggedInInfo, issuedKey, 1, ModuleType.E_FORM);
     }
 
     @Test
@@ -263,6 +264,8 @@ class SaveSignatureUpload2ActionIssuedKeyUnitTest extends CarlosUnitTestBase {
         request.setParameter("signatureImage", "data:image/png;base64,AQID");
         request.setParameter("saveToDB", "true");
         request.setParameter("demographicNo", "1");
+        // A persistent upload names its module; the action refuses one without it (#5141 review).
+        request.setParameter(ModuleType.class.getSimpleName(), ModuleType.E_FORM.name());
     }
 
     @Test
