@@ -15,6 +15,7 @@ import os
 import re
 import runpy
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -261,7 +262,8 @@ class TestGenerator(unittest.TestCase):
                 "(2,'Site Manager','Site Manager'),\n(3,'O\\'Neil','x'),"
                 "(4,'O''Brien','x'),(5,'back\\\\slash','x');\n"
                 "INSERT INTO `other` VALUES (9,'nope','n');\n")
-        self.assertEqual(self.gen.seed_string_column(text, "secRole", 1),
+        self.assertEqual(self.gen.seed_string_column(
+            text, "secRole", ["role_no", "role_name", "description"], "role_name"),
                          ["doctor", "Site Manager", "O'Neil", "O'Brien",
                           "back\\slash"])
 
@@ -398,6 +400,42 @@ class TestGenerator(unittest.TestCase):
             self.gen.seed_rows("insert into t values (now());", "t", ["a"])
         with self.assertRaises(SystemExit):
             self.gen.seed_rows("insert into t values (1, 2);", "t", ["a"])
+
+    def test_seed_literals_decode_mariadb_string_escapes(self):
+        self.assertEqual(self.gen.sql_scalar(r"'a\0\b\n\r\t\Z\\\'\"\%\_''b'"),
+                         "a\0\b\n\r\t\x1a\\'\"\\%\\_'b")
+        self.assertEqual(self.gen.sql_scalar('"double""quote"'), 'double"quote')
+        with self.assertRaises(SystemExit):
+            self.gen.sql_scalar(r"'unknown\q'")
+        with self.assertRaises(SystemExit):
+            self.gen.sql_scalar("'one' 'two'")
+
+    def test_seed_string_column_honors_reordered_named_columns(self):
+        sql = ("INSERT INTO appointment_status (`description`, `STATUS`) "
+               "VALUES ('Confirmed','h');\n"
+               "INSERT INTO appointment_status (description) VALUES ('No code');\n"
+               "INSERT INTO appointment_status VALUES ('A','Active');")
+        self.assertEqual(self.gen.seed_string_column(
+            sql, "appointment_status", ["status", "description"], "status"), ["h", "A"])
+        with self.assertRaises(SystemExit):
+            self.gen.seed_string_column(
+                "INSERT INTO appointment_status VALUES (LOWER('A'));",
+                "appointment_status", ["status", "description"], "status")
+
+    def test_stock_rows_detect_updates_relative_to_the_checkout(self):
+        schema = self.gen.Schema()
+        schema.apply_create("appointment_status", "status CHAR(1), description VARCHAR(20)")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "updates" / "oscar"
+            (root / "updates").mkdir(parents=True)
+            seed = root / "seed.sql"
+            update = root / "updates" / "add_status.sql"
+            seed.write_text("INSERT INTO appointment_status VALUES ('a','Active');")
+            update.write_text("INSERT INTO appointment_status VALUE ('f','Future');")
+            rows, fresh = self.gen.stock_rows(
+                root, [seed, update], schema, "appointment_status", ["status", "description"])
+        self.assertEqual(rows, [["a", "Active"], ["f", "Future"]])
+        self.assertEqual(fresh, ["a"])
 
     def test_column_default_reads_the_declared_default(self):
         """An omitted column takes its default, or NULL if nullable."""

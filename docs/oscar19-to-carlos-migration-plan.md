@@ -709,7 +709,7 @@ checks, UI smoke — before clinical use.
   CalVer-shaped). `test_manifest_integrity.py` (stdlib unittest, in
   `scripts/migration/o19/tests/`) refuses any unclassified table.
 - Current classification (580 O19 tables at commit `a7900d5`): 338 copy /
-  36 merge / 23 reference / 155 archive (patient-data subset flagged for the
+  41 merge / 18 reference / 155 archive (patient-data subset flagged for the
   B1 blocker; includes security/session tokens and unfinished OAuth handshakes, which
   remain archived; established OAuth access tokens are copied live) / 28 drop / 0 unknown. Four
   copy-class credential tables (`ServiceClient`, `ServiceAccessToken`, `oscarKeys`, `publicKeys`)
@@ -726,12 +726,13 @@ checks, UI smoke — before clinical use.
     `report_filter`) are archived, and twins O19's own updates already dropped
     (`facility`, `Vacancy`) fall to the unknown-table flow on unpatched sites.
 - Seeded shared tables get three explicit treatments: `reference` (CARLOS
-  wins: `secPrivilege`, error codes…; the ICD tables were reference until
-  issue #6479 moved them to `merge`), **`replace_seed`** (seed rows
+  wins: `secPrivilege`, error codes…), **`replace_seed`** (seed rows
   deleted, clinic rows copied id-intact because clinic data references those
   ids: `issue`, `program`, `clinic`, schedule config, role matrix), and
   `merge` on a natural key with surrogate-id reassignment flagged for the ETL
-  (`measurementType`, `billingservice`, lookup lists…).
+  (`measurementType`, `billingservice`, lookup lists…). Issue #6479 moved
+  `measurementMap`, `icd9`, `icd10`, `ichppccode`, and `OscarCode` from
+  `reference` to `merge`.
 - Vendored fixtures (`scripts/migration/o19/fixtures/`, provenance in
   `PROVENANCE.md`): O19 `release/demo.sql` (GPL v2 header preserved), stock
   `oscar_mcmaster.properties`, a synthetic clinic-example properties file

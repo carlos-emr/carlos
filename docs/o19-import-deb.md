@@ -838,7 +838,7 @@ The report gives each table's count.
 Three groups of clinic-customised lookup data are not left to the
 seed-wins rule (issue #6479):
 
-- **Appointment statuses.** Every booked appointment carries a status
+- **Appointment statuses.** Booked appointments can carry a status
   code, so the clinic's own names, colours, icons, in-use settings and
   short letters win: where the clinic's row differs from every stock
   OSCAR 19 row for that code (fresh-install and upgraded variants both
@@ -849,15 +849,20 @@ seed-wins rule (issue #6479):
   by case, is a blocker cleared by `--accept appointment-status-codes`:
   CARLOS gives `h` its own meaning (Confirmed, followed by Here).
 - **Lab test mappings** (`measurementMap`) merge on lab type, identifier
-  and LOINC code, so mappings the clinic added are carried.
+  and LOINC code, so mappings the clinic added are carried. Verification
+  stops if the merged mappings introduce competing flowsheet destinations
+  for an identifier. Review the identifiers in `content-details.txt`, resolve
+  the mappings with the clinic, then rehearse the corrected source on a
+  fresh target.
 - **Diagnosis code tables** (`icd9`, `icd10`, `ichppccode`, `OscarCode`)
   merge on the code: CARLOS's row wins where both have the code, and codes
   only the clinic has are added. The Disease Registry lists an entry only
   when its code has a row in its coding system's table, so after the copy
   the verification lists every registry entry (not deleted) whose code is
   still missing, by coding system, and fails until each is resolved: add
-  the code row to the CARLOS table or recode the entries, then re-run with
-  `--resume`. The codes and how many entries carry each are in
+  the missing code rows to the CARLOS table, then re-run with `--resume`.
+  If the table is missing, restore it from the CARLOS schema first. The
+  codes and how many entries carry each are in
   `content-details.txt`; the report says how many of them the clinic's own
   OSCAR 19 table lacked as well.
 

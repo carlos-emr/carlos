@@ -751,56 +751,28 @@ def count_insert_rows(text: str) -> Dict[str, int]:
     return counts
 
 
-def _unquote_sql(body: str) -> str:
-    """Undo SQL string-literal quoting: backslash-escaped characters
-    (`\\'`, `\\\\`; any other `\\x` becomes `x`, which is what the seeds
-    contain) and doubled `''`. Not a full MySQL unescaper — it serves the
-    role-name and prevention-code columns only."""
-    out = []
-    i = 0
-    n = len(body)
-    while i < n:
-        c = body[i]
-        if c == "\\" and i + 1 < n:
-            out.append(body[i + 1])
-            i += 2
-        elif c == "'" and i + 1 < n and body[i + 1] == "'":
-            out.append("'")
-            i += 2
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+_SQL_STRING_ESCAPES = {
+    "0": "\0", "b": "\b", "n": "\n", "r": "\r", "t": "\t", "Z": "\x1a",
+    "'": "'", '"': '"', "\\": "\\", "%": r"\%", "_": r"\_",
+}
+_SQL_STRING = r"'(?:[^'\\]|\\[\s\S]|'')*'|\"(?:[^\"\\]|\\[\s\S]|\"\")*\""
+_SQL_STRING_RE = re.compile(_SQL_STRING)
 
 
-def seed_string_column(text: str, table: str, index: int) -> List[str]:
-    """The `index`-th quoted field of every VALUES tuple inserted into
-    `table` (e.g. secRole.role_name), in file order."""
-    out: List[str] = []
-    for m in _INSERT_RE.finditer(text):
-        if m.group(2) != table:
-            continue
-        i = m.end()
-        n = len(text)
-        while i < n:
-            while i < n and text[i] in " \r\n\t":
-                i += 1
-            if i >= n or text[i] != "(":
-                break
-            end = _walk_parens(text, i)
-            fields = _split_top_level(text[i + 1:end - 1])
-            if len(fields) > index:
-                f = fields[index].strip()
-                if len(f) >= 2 and f[0] == f[-1] and f[0] in "'\"":
-                    out.append(_unquote_sql(f[1:-1]))
-            i = end
-            while i < n and text[i] in " \r\n\t":
-                i += 1
-            if i < n and text[i] == ",":
-                i += 1
-                continue
-            break
-    return out
+def _unquote_sql(literal: str) -> str:
+    """Decode one MariaDB string literal in the seed scripts' SQL mode."""
+    quote = literal[0]
+    body = literal[1:-1]
+
+    def decode(match):
+        escaped = match.group(1)
+        if escaped is None:
+            return quote
+        if escaped not in _SQL_STRING_ESCAPES:
+            raise SystemExit(f"unsupported SQL string escape: {match.group()!r}")
+        return _SQL_STRING_ESCAPES[escaped]
+
+    return re.sub(r"\\([\s\S])|" + re.escape(quote * 2), decode, body)
 
 
 #: An INSERT whose rows `seed_rows` reads: an optional column list, and
@@ -810,9 +782,7 @@ _SEED_INSERT_RE = re.compile(
     r"insert\s+(?:ignore\s+)?into\s+`?(\w+)`?\s*(\([^()]*\))?\s*"
     r"values?\s*(?=\()", re.I)
 _SEED_INT_RE = re.compile(r"[-+]?\d+")
-_DEFAULT_RE = re.compile(
-    r"\bdefault\s+('(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.)*\"|null\b|[-+]?\d+)",
-    re.I)
+_DEFAULT_RE = re.compile(r"\bdefault\s+(" + _SQL_STRING + r"|null\b|[-+]?\d+)", re.I)
 
 
 def sql_scalar(field: str):
@@ -821,8 +791,8 @@ def sql_scalar(field: str):
     function call) is refused: a seed row the generator cannot read
     exactly must not become a "stock" value by approximation."""
     f = field.strip()
-    if len(f) >= 2 and f[0] == f[-1] and f[0] in "'\"":
-        return _unquote_sql(f[1:-1])
+    if _SQL_STRING_RE.fullmatch(f):
+        return _unquote_sql(f)
     if f.upper() == "NULL":
         return None
     if _SEED_INT_RE.fullmatch(f):
@@ -839,14 +809,33 @@ def seed_rows(text: str, table: str, columns: List[str]) -> List[Dict[str, objec
     written before later columns were appended fills only the leading
     ones. A column the statement does not set is ABSENT from the dict,
     for the caller to take at its default."""
-    out: List[Dict[str, object]] = []
+    return [{name: sql_scalar(value) for name, value in fields.items()}
+            for fields in _seed_insert_fields(text, table, columns)]
+
+
+def seed_string_column(text: str, table: str, columns: List[str], column: str) -> List[str]:
+    """Read the quoted field for a named column without decoding other fields."""
+    out: List[str] = []
+    for fields in _seed_insert_fields(text, table, columns):
+        if column not in fields:
+            continue
+        value = sql_scalar(fields[column])
+        if not isinstance(value, str):
+            raise SystemExit(f"{table}.{column}: expected a quoted seed value")
+        out.append(value)
+    return out
+
+
+def _seed_insert_fields(text: str, table: str, columns: List[str]):
     for m in _SEED_INSERT_RE.finditer(text):
         if m.group(1) != table:
             continue
         names = columns
         if m.group(2):
-            names = [unquote_identifier(c.strip())
+            canonical_names = {name.lower(): name for name in columns}
+            names = [unquote_identifier(c.strip()).lower()
                      for c in m.group(2)[1:-1].split(",")]
+            names = [canonical_names.get(name, name) for name in names]
         i = m.end()
         n = len(text)
         while i < n:
@@ -859,7 +848,7 @@ def seed_rows(text: str, table: str, columns: List[str]) -> List[Dict[str, objec
             if len(fields) > len(names):
                 raise SystemExit("{0}: a seed row has {1} values for {2} "
                                  "columns".format(table, len(fields), len(names)))
-            out.append({names[k]: sql_scalar(v) for k, v in enumerate(fields)})
+            yield dict(zip(names, fields))
             i = end
             while i < n and text[i] in " \r\n\t":
                 i += 1
@@ -867,7 +856,6 @@ def seed_rows(text: str, table: str, columns: List[str]) -> List[Dict[str, objec
                 i += 1
                 continue
             break
-    return out
 
 
 def column_default(table: str, column: str, definition: str):
@@ -883,7 +871,7 @@ def column_default(table: str, column: str, definition: str):
     return None
 
 
-def stock_rows(sources: List[Path], o19: "Schema", table: str,
+def stock_rows(oscar_root: Path, sources: List[Path], o19: "Schema", table: str,
                columns: List[str]) -> Tuple[List[list], List[str]]:
     """The stock OSCAR rows of `table`: every row an OSCAR 19 seed or
     update script inserts, projected onto `columns` (key first), a column
@@ -907,10 +895,10 @@ def stock_rows(sources: List[Path], o19: "Schema", table: str,
             values = tuple(row[c] if c in row else column_default(
                 table, c, o19.tables[table][c]) for c in columns)
             rows.add(values)
-            if "updates" not in path.parts:
+            if "updates" not in path.relative_to(oscar_root).parts:
                 fresh.add(values[0])
-    if not rows:
-        raise SystemExit("{0}: no stock OSCAR 19 rows found".format(table))
+    if not fresh:
+        raise SystemExit(f"{table}: no fresh-install stock OSCAR 19 rows found")
     return ([list(r) for r in sorted(rows, key=repr)],
             sorted(fresh))
 
@@ -2748,7 +2736,9 @@ def build_profile(oscar: Path, province: str, ov_schema) -> Dict:
         for t, n in count_insert_rows(text).items():
             seed_counts[t] = seed_counts.get(t, 0) + n
         # secRole VALUES (role_no, role_name, description)
-        stock_role_names.extend(seed_string_column(text, "secRole", 1))
+        if "secRole" in carlos.tables:
+            stock_role_names.extend(seed_string_column(
+                text, "secRole", list(carlos.tables["secRole"]), "role_name"))
     # rows a later migration DELETEs again are not part of the floor
     for t, n in sorted(getattr(ov_schema, "SEED_COUNT_DELETIONS",
                                {}).items()):
@@ -2785,7 +2775,7 @@ def build_profile(oscar: Path, province: str, ov_schema) -> Dict:
                 raise SystemExit(
                     "fk_remap {}.{} -> {}: the parent has no surrogate PK "
                     "to remap ({} profile)".format(t, col, parent, province))
-    status_rules = apply_clinic_wins(tables, o19, carlos, carlos_files,
+    status_rules = apply_clinic_wins(oscar, tables, o19, carlos, carlos_files,
                                      o19_sources, ov_schema, province)
     return {"province": province, "o19": o19, "carlos": carlos,
             "tables": tables, "seed_counts": seed_counts,
@@ -2798,7 +2788,7 @@ def build_profile(oscar: Path, province: str, ov_schema) -> Dict:
 APPOINTMENT_STATUS_TABLE = "appointment_status"
 
 
-def apply_clinic_wins(tables, o19, carlos, carlos_files, o19_sources, ov,
+def apply_clinic_wins(oscar_root, tables, o19, carlos, carlos_files, o19_sources, ov,
                       province: str) -> Dict:
     """Attach `clinic_wins` to every CLINIC_WINS table's entry and return
     the APPOINTMENT_STATUS_RULES the preflight checks status codes with.
@@ -2831,15 +2821,14 @@ def apply_clinic_wins(tables, o19, carlos, carlos_files, o19_sources, ov,
         if bad:
             raise SystemExit("CLINIC_WINS {}: {} not copied non-key "
                              "column(s)".format(t, bad))
-        stock, fresh = stock_rows(o19_sources, o19, t, keys + list(cols))
+        stock, fresh = stock_rows(oscar_root, o19_sources, o19, t, keys + list(cols))
         entry["clinic_wins"] = {"cols": list(cols), "stock": stock}
         if t != APPOINTMENT_STATUS_TABLE:
             continue
-        index = list(carlos.tables[t]).index(keys[0])
         carlos_codes = []
         for f in carlos_files:
             carlos_codes.extend(seed_string_column(
-                strip_line_comments(read_sql(f)), t, index))
+                strip_line_comments(read_sql(f)), t, list(carlos.tables[t]), keys[0]))
         if not carlos_codes:
             raise SystemExit("{}: no CARLOS seed rows found".format(t))
         rules = {"columns": keys + list(cols), "stock": stock,
