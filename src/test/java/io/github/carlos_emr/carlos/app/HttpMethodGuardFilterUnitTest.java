@@ -1378,4 +1378,49 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain).doFilter(any(), any());
         }
     }
+
+    @Nested
+    @DisplayName("Null bytes in the request path")
+    class NullBytes {
+
+        @Test
+        @DisplayName("should refuse a GET whose raw URI carries a null byte")
+        void shouldRefuseWithBadRequest_whenRawUriHasNullByte() throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/provider/providercontrol\0.jsp");
+            when(request.getServletPath()).thenReturn("/provider/providercontrol");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("should refuse a GET whose decoded container path carries a null byte")
+        void shouldRefuseWithBadRequest_whenContainerPathHasNullByte() throws Exception {
+            // The raw URI keeps %00 encoded; only the decoded container path holds the byte.
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/provider/providercontrol%00.jsp");
+            when(request.getServletPath()).thenReturn("/provider/providercontrol\0.jsp");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("should judge the container path when a request double reports no raw URI")
+        void shouldPassThrough_whenRawUriIsNullAndPathIsReadOnly() throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn(null);
+            when(request.getServletPath()).thenReturn("/provider/providercontrol");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response, never()).sendError(anyInt(), anyString());
+            verify(chain).doFilter(request, response);
+        }
+    }
 }
