@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/db/LegacyJdbcQuery.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.77777777777777,
+    "instructions": 97.58454106280193,
+    "branches": 87.5,
+    "sourceBlob": "3bf8185da917fe8fa2718103e7e95585f2b639ff"
+  },
+  "evidenceSha256": "eb4cd693ff2eeb67b94c180b0ada0521e27b0ebad902b4b2539273f8c724041f"
+}
