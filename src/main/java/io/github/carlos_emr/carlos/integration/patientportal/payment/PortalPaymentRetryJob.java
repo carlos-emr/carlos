@@ -56,6 +56,8 @@ public class PortalPaymentRetryJob {
     private ScheduledExecutorService executor;
     private long afterId;
     private int reconcileAfter;
+    /** The hourly confirm's cursor over request ids; 0 starts a new pass. */
+    private long confirmAfter;
     private long throughId;
 
     @Autowired
@@ -110,10 +112,18 @@ public class PortalPaymentRetryJob {
             reconcileAfter = requests.reconcileUnsettled(reconcileAfter, PAGE_SIZE);
             // Then show the patient what CARLOS saved but whose confirm was lost: the portal holds
             // such a request unseen until it is confirmed.
+            // The confirm pass and the settlement reports below are independent: a confirm pass
+            // that fails outright (a database error) must not cost this tick's settlement reports.
+            // Its cursor stays where it was, so the next tick resumes it. Only the exception's class
+            // is logged: a message could carry patient or billing identifiers.
             try {
-                requests.confirmSaved(job, PAGE_SIZE);
-            } catch (PatientPortalException failure) {
-                LOGGER.warn("Portal payment confirm deferred; kind={}", failure.kind());
+                PortalPaymentRequestService.ConfirmPass pass = requests.confirmSaved(job, confirmAfter, PAGE_SIZE);
+                confirmAfter = pass.resumeAfterId();
+                if (pass.stopped() != null) {
+                    LOGGER.warn("Portal payment confirm deferred; kind={}", pass.stopped().kind());
+                }
+            } catch (RuntimeException failure) {
+                LOGGER.warn("Portal payment confirm pass failed; {}", failure.getClass().getSimpleName());
             }
             if (paused()) {
                 return;

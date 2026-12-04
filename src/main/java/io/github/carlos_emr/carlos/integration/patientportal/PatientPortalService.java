@@ -684,11 +684,15 @@ public class PatientPortalService implements Closeable {
         return fetch(POST, CONFIRMATIONS_PATH, body.toString(), OK, caller, payload -> {
             long confirmedId = PortalJson.positiveLong(payload, "request_id");
             String state = PortalJson.requiredText(payload, "state");
+            // A sent or read request is opened in CARLOS as shown to the patient, so the portal must
+            // say it is confirmed; anything else fails closed and the row stays pending.
+            boolean shown = PortalJson.requiredBool(payload, "confirmed");
             if (PortalJson.positiveInt(payload, "demographic_no") != demographicNo
                     || !operationId.equals(PortalJson.requiredText(payload, "operation_id"))
                     || !invoiceRef.equals(PortalJson.requiredText(payload, "invoice_ref"))
                     || (requestId != null && confirmedId != requestId)
-                    || !PAYMENT_STATES.contains(state)) {
+                    || !PAYMENT_STATES.contains(state)
+                    || (("sent".equals(state) || "read".equals(state)) && !shown)) {
                 throw new PortalContractException("portal did not acknowledge this confirm");
             }
             return new PaymentConfirmReceipt(confirmedId, state);

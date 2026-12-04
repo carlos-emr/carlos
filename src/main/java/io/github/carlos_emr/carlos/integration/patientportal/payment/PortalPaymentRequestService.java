@@ -202,31 +202,47 @@ public class PortalPaymentRequestService {
     static final Duration CONFIRM_HORIZON = Duration.ofDays(1);
 
     /**
-     * What the hourly job does for a send whose confirm was lost: asks the portal to show each saved,
-     * still-pending request, by its operation and invoice reference. Bounded by {@code limit}.
+     * One page of the hourly confirm.
      *
-     * @return how many rows the portal answered for (confirmed, or closed there)
-     * @throws PatientPortalException the portal is unavailable or refused the job; the rest wait for
-     *     the next run. A request the portal never received is skipped, not thrown.
+     * @param resumeAfterId where the next run starts: {@code 0} when this page ended the pass
+     * @param answered how many rows the portal answered for (confirmed, or closed there)
+     * @param stopped the portal-wide failure that ended the page early, or {@code null}
      */
-    public int confirmSaved(PortalJobAssertionSigner job, int limit) {
+    public record ConfirmPass(long resumeAfterId, int answered, PatientPortalException stopped) {}
+
+    /**
+     * What the hourly job does for a send whose confirm was lost: asks the portal to show each saved,
+     * still-pending request, by its operation and invoice reference. Pages through the window by id
+     * from {@code afterId}, at most {@code limit} rows, like the settlement retry: the cursor moves
+     * before each call, so rows the portal never received (or refuses for a reason of their own)
+     * cannot keep newer lost confirms from being reached. A portal-wide failure (transport,
+     * throttling, a 5xx, a refused job key, an unexpected 404) ends the page; any other refusal of
+     * one row is skipped until the next pass.
+     */
+    public ConfirmPass confirmSaved(PortalJobAssertionSigner job, long afterId, int limit) {
         Instant now = clock.instant();
         List<PortalPaymentRequest> pending = Objects.requireNonNull(transactions.execute(status ->
                 requests.findPendingCreatedBetween(Date.from(now.minus(CONFIRM_HORIZON)),
-                        Date.from(now.minus(CONFIRM_GRACE)), limit)));
+                        Date.from(now.minus(CONFIRM_GRACE)), afterId, limit)));
+        if (pending.isEmpty()) {
+            return new ConfirmPass(0, 0, null);
+        }
+        long lastInPage = pending.size() < limit ? pending.getLast().getId() : -1;
         int answered = 0;
+        long cursor = afterId;
         for (PortalPaymentRequest row : pending) {
+            cursor = row.getId() == lastInPage ? 0 : row.getId();
             PatientPortalService.PaymentConfirmReceipt receipt;
             try {
                 receipt = portal.get().confirmSavedOperation(row.getDemographicNo(), row.getOperationId(),
                         row.getInvoiceRef(), row.getPortalRequestId(), job);
             } catch (PatientPortalException refused) {
-                if (refused.statusCode() == 404
-                        && PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(refused.detail())) {
-                    // The create never reached the portal: nothing to show. A resend replays it.
-                    continue;
+                if (portalWide(refused)) {
+                    return new ConfirmPass(cursor, answered, refused);
                 }
-                throw refused;
+                // The create never reached the portal (a resend replays it), or the portal refused
+                // this one row: the next pass asks again.
+                continue;
             }
             transactions.executeWithoutResult(status -> {
                 if (holdPortalId(row.getId(), receipt.requestId(), receipt.state())) {
@@ -235,7 +251,16 @@ public class PortalPaymentRequestService {
             });
             answered++;
         }
-        return answered;
+        return new ConfirmPass(cursor, answered, null);
+    }
+
+    /** A failure that says nothing about one row: stop asking until the next run. */
+    static boolean portalWide(PatientPortalException failure) {
+        return failure.kind() == PatientPortalException.Kind.TRANSPORT_FAILURE
+                || failure.kind() == PatientPortalException.Kind.THROTTLED
+                || failure.statusCode() >= 500 || failure.statusCode() == 401 || failure.statusCode() == 403
+                || (failure.statusCode() == 404
+                        && !PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(failure.detail()));
     }
 
     /** Reads the invoice, and creates or reuses the pending row. Runs in a transaction. */

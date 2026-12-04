@@ -84,14 +84,16 @@ public class PortalPaymentRequestDao {
     }
 
     /**
-     * Pending requests created in {@code [from, to)}, oldest first, for the hourly confirm of a send
-     * whose confirm was lost. Bounded by {@code limit}.
+     * Pending requests created in {@code [from, to)} with an id above {@code afterId}, in id order,
+     * for the hourly confirm of a send whose confirm was lost. Bounded by {@code limit}; the caller
+     * keeps the cursor so rows the portal cannot confirm never hide newer ones.
      */
-    public List<PortalPaymentRequest> findPendingCreatedBetween(Date from, Date to, int limit) {
+    public List<PortalPaymentRequest> findPendingCreatedBetween(Date from, Date to, long afterId, int limit) {
         return entityManager.createQuery("from PortalPaymentRequest where status = :pending "
-                        + "and createdAt >= :from and createdAt < :to order by id", PortalPaymentRequest.class)
+                        + "and createdAt >= :from and createdAt < :to and id > :after order by id",
+                        PortalPaymentRequest.class)
                 .setParameter("pending", PortalPaymentRequest.PENDING)
-                .setParameter("from", from).setParameter("to", to)
+                .setParameter("from", from).setParameter("to", to).setParameter("after", afterId)
                 .setMaxResults(limit).getResultList();
     }
 

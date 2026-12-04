@@ -391,6 +391,25 @@ class PatientPortalPaymentRequestCallsUnitTest {
             assertThatThrownBy(() -> service(bad).confirmSavedOperation(patient, operation, reference, 1L, job))
                     .isInstanceOf(PatientPortalException.class);
         }
+        // A sent or read request is opened in CARLOS as shown, so the portal must say it confirmed it;
+        // a missing flag fails closed too. A closed request (expired) needs no confirm.
+        for (String state : List.of("sent", "read")) {
+            var unconfirmed = (com.fasterxml.jackson.databind.node.ObjectNode) receipt.deepCopy();
+            unconfirmed.put("state", state).put("confirmed", false);
+            Exchange bad = new Exchange().reply(200, unconfirmed.toString());
+            assertThatThrownBy(() -> service(bad).confirmSavedOperation(patient, operation, reference, null, job))
+                    .isInstanceOf(PatientPortalException.class);
+        }
+        var noFlag = (com.fasterxml.jackson.databind.node.ObjectNode) receipt.deepCopy();
+        noFlag.remove("confirmed");
+        Exchange missing = new Exchange().reply(200, noFlag.toString());
+        assertThatThrownBy(() -> service(missing).confirmSavedOperation(patient, operation, reference, null, job))
+                .isInstanceOf(PatientPortalException.class);
+        var expired = (com.fasterxml.jackson.databind.node.ObjectNode) receipt.deepCopy();
+        expired.put("state", "expired").put("confirmed", false);
+        assertThat(service(new Exchange().reply(200, expired.toString()))
+                .confirmSavedOperation(patient, operation, reference, null, job))
+                .isEqualTo(new PatientPortalService.PaymentConfirmReceipt(receipt.get("request_id").longValue(), "expired"));
         Exchange denied = new Exchange();
         assertThatThrownBy(() -> service(denied).confirmSavedOperation(patient, operation, reference, null, null))
                 .isInstanceOf(PortalRequestPreparationException.class);

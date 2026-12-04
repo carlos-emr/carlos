@@ -193,10 +193,34 @@ class PortalPaymentRequestServiceUnitTest {
         assertThat(paid.isPortalSynced()).isTrue();
     }
 
+    /** A mocked service whose confirm pass has nothing to do, as the settlement tests assume. */
+    private static void nothingToConfirm(PortalPaymentRequestService reports) {
+        when(reports.confirmSaved(any(), anyLong(), anyInt()))
+                .thenReturn(new PortalPaymentRequestService.ConfirmPass(0, 0, null));
+    }
+
+    @Test
+    void shouldStillReportSettlements_whenTheConfirmPassFailsOutright() {
+        var reports = mock(PortalPaymentRequestService.class);
+        var job = mock(PortalJobAssertionSigner.class);
+        var paid = stored(PortalPaymentRequest.PAID);
+        when(reports.confirmSaved(any(), anyLong(), anyInt()))
+                .thenThrow(new IllegalStateException("FAKE database failure for demographic 4242"));
+        when(reports.lastPaidRequestId()).thenReturn(paid.getId());
+        when(reports.paidPageAfter(0, paid.getId(), PortalPaymentRetryJob.PAGE_SIZE)).thenReturn(List.of(paid));
+        when(reports.reportSettlement(paid, job)).thenReturn(true);
+
+        new PortalPaymentRetryJob(reports, () -> true, () -> false).runSafely(job);
+
+        verify(reports).confirmSaved(job, 0L, PortalPaymentRetryJob.PAGE_SIZE);
+        verify(reports).reportSettlement(paid, job);
+    }
+
     @Test
     void shouldAdvanceToOtherRows_whenTheFirstReportKeepsFailing() {
         var reports = mock(PortalPaymentRequestService.class);
         var job = mock(PortalJobAssertionSigner.class);
+        nothingToConfirm(reports);
         var worker = new PortalPaymentRetryJob(reports, () -> true, () -> false);
         long end = PortalPaymentRetryJob.PAGE_SIZE;
         List<PortalPaymentRequest> initial = java.util.stream.LongStream.rangeClosed(1, end)
@@ -227,6 +251,7 @@ class PortalPaymentRequestServiceUnitTest {
     void shouldRetryMissingRowAfterTwoFullPages_whileNewRowsArrive() {
         var reports = mock(PortalPaymentRequestService.class);
         var job = mock(PortalJobAssertionSigner.class);
+        nothingToConfirm(reports);
         var worker = new PortalPaymentRetryJob(reports, () -> true, () -> false);
         int size = PortalPaymentRetryJob.PAGE_SIZE;
         var rows = java.util.stream.LongStream.rangeClosed(1, size * 3L)
@@ -585,7 +610,7 @@ class PortalPaymentRequestServiceUnitTest {
         closedThere.setId(4L);
         closedThere.setOperationId("op-ref-4");
         closedThere.setInvoiceRef("inv-ref-4");
-        when(dao.findPendingCreatedBetween(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(dao.findPendingCreatedBetween(any(), any(), anyLong(), anyInt()))
                 .thenReturn(List.of(lost, neverArrived, closedThere));
         when(dao.findForUpdate(2L)).thenReturn(lost);
         when(dao.findForUpdate(4L)).thenReturn(closedThere);
@@ -596,11 +621,13 @@ class PortalPaymentRequestServiceUnitTest {
         when(portal.confirmSavedOperation(123, "op-ref-4", "inv-ref-4", null, job))
                 .thenReturn(new PatientPortalService.PaymentConfirmReceipt(14L, "expired"));
 
-        assertThat(service.confirmSaved(job, 50)).isEqualTo(2);
+        // A page shorter than the limit ends the pass: the next run starts over.
+        assertThat(service.confirmSaved(job, 0, 50))
+                .isEqualTo(new PortalPaymentRequestService.ConfirmPass(0, 2, null));
 
         verify(dao).findPendingCreatedBetween(
                 java.util.Date.from(CLOCK.instant().minus(PortalPaymentRequestService.CONFIRM_HORIZON)),
-                java.util.Date.from(CLOCK.instant().minus(PortalPaymentRequestService.CONFIRM_GRACE)), 50);
+                java.util.Date.from(CLOCK.instant().minus(PortalPaymentRequestService.CONFIRM_GRACE)), 0L, 50);
         assertThat(lost.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
         assertThat(neverArrived.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
         assertThat(closedThere.getStatus()).isEqualTo(PortalPaymentRequest.EXPIRED);
@@ -613,15 +640,96 @@ class PortalPaymentRequestServiceUnitTest {
         PortalPaymentRequest first = stored(PortalPaymentRequest.PENDING);
         PortalPaymentRequest second = stored(PortalPaymentRequest.PENDING);
         second.setId(3L);
-        when(dao.findPendingCreatedBetween(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(dao.findPendingCreatedBetween(any(), any(), anyLong(), anyInt()))
                 .thenReturn(List.of(first, second));
         when(portal.confirmSavedOperation(eq(123), any(), any(), any(), same(job)))
                 .thenThrow(PatientPortalException.ofStatus(503, "/payment-confirmations", "unavailable"));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.confirmSaved(job, 50))
-                .isInstanceOf(PatientPortalException.class);
+        var pass = service.confirmSaved(job, 0, 50);
+
+        // The cursor moved past the row it was asking about, so an outage on one row cannot hold
+        // the first slot every hour; the row itself stays pending for the next pass.
+        assertThat(pass.stopped().statusCode()).isEqualTo(503);
+        assertThat(pass.resumeAfterId()).isEqualTo(2L);
+        assertThat(pass.answered()).isZero();
         verify(portal, org.mockito.Mockito.times(1)).confirmSavedOperation(eq(123), any(), any(), any(), same(job));
         assertThat(first.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+    }
+
+    @Test
+    void shouldReachANewerLostConfirm_pastAFullPageOfCreatesThePortalNeverGot() {
+        // After an outage, staff retries can leave more creates that never arrived than one page holds.
+        // They stay pending for a day; the cursor still reaches the lost confirm behind them.
+        var job = mock(PortalJobAssertionSigner.class);
+        List<PortalPaymentRequest> neverArrived = new java.util.ArrayList<>();
+        for (long id = 1; id <= 101; id++) {
+            PortalPaymentRequest row = stored(PortalPaymentRequest.PENDING);
+            row.setId(id);
+            row.setOperationId("op-miss-" + id);
+            neverArrived.add(row);
+        }
+        PortalPaymentRequest lost = stored(PortalPaymentRequest.PENDING);
+        lost.setId(102L);
+        lost.setPortalRequestId(9L);
+        when(dao.findPendingCreatedBetween(any(), any(), anyLong(), anyInt())).thenAnswer(call -> {
+            long after = call.getArgument(2);
+            int limit = call.getArgument(3);
+            List<PortalPaymentRequest> all = new java.util.ArrayList<>(neverArrived);
+            all.add(lost);
+            return all.stream().filter(row -> row.getId() > after).limit(limit).toList();
+        });
+        when(dao.findForUpdate(102L)).thenReturn(lost);
+        when(portal.confirmSavedOperation(eq(123), org.mockito.ArgumentMatchers.startsWith("op-miss-"), any(), any(),
+                same(job))).thenThrow(PatientPortalException.ofStatus(
+                        404, "/payment-confirmations", PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL));
+        when(portal.confirmSavedOperation(123, "op-ref", "inv-ref", 9L, job))
+                .thenReturn(new PatientPortalService.PaymentConfirmReceipt(9L, "sent"));
+
+        var first = service.confirmSaved(job, 0, 100);
+        assertThat(first).isEqualTo(new PortalPaymentRequestService.ConfirmPass(100, 0, null));
+        assertThat(lost.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+
+        var second = service.confirmSaved(job, first.resumeAfterId(), 100);
+        assertThat(second).isEqualTo(new PortalPaymentRequestService.ConfirmPass(0, 1, null));
+        assertThat(lost.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+    }
+
+    @Test
+    void shouldConfirmTheNextRow_whenThePortalRefusesOneRow() {
+        // A refusal about one row (#188's confirm race answers 409; a 422 or a contract mismatch is
+        // the same) must not stop every row behind it.
+        var job = mock(PortalJobAssertionSigner.class);
+        PortalPaymentRequest refused = stored(PortalPaymentRequest.PENDING);
+        refused.setId(1L);
+        refused.setOperationId("op-ref-1");
+        PortalPaymentRequest lost = stored(PortalPaymentRequest.PENDING);
+        lost.setPortalRequestId(9L);
+        when(dao.findPendingCreatedBetween(any(), any(), anyLong(), anyInt())).thenReturn(List.of(refused, lost));
+        when(dao.findForUpdate(2L)).thenReturn(lost);
+        when(portal.confirmSavedOperation(123, "op-ref-1", "inv-ref", null, job))
+                .thenThrow(PatientPortalException.ofStatus(409, "/payment-confirmations", "state_conflict"));
+        when(portal.confirmSavedOperation(123, "op-ref", "inv-ref", 9L, job))
+                .thenReturn(new PatientPortalService.PaymentConfirmReceipt(9L, "sent"));
+
+        assertThat(service.confirmSaved(job, 0, 50))
+                .isEqualTo(new PortalPaymentRequestService.ConfirmPass(0, 1, null));
+        assertThat(refused.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+        assertThat(lost.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,TRANSPORT,true", "429,,true", "500,,true", "401,,true", "403,,true", "404,,true",
+            "404,PAYMENT_REQUEST_NOT_FOUND,false", "409,,false", "422,,false", "400,,false", "200,MALFORMED,false"})
+    void shouldStopThePageOnlyForPortalWideFailures_notForOneRowsRefusal(int status, String marker, boolean wide) {
+        PatientPortalException failure = "TRANSPORT".equals(marker)
+                ? PatientPortalException.ofTransportFailure("/payment-confirmations", new java.io.IOException("FAKE"))
+                : "MALFORMED".equals(marker)
+                ? PatientPortalException.ofMalformedResponse(status, "/payment-confirmations",
+                        new IllegalStateException("FAKE contract mismatch"))
+                : PatientPortalException.ofStatus(status, "/payment-confirmations",
+                        "PAYMENT_REQUEST_NOT_FOUND".equals(marker)
+                                ? PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL : "other");
+        assertThat(PortalPaymentRequestService.portalWide(failure)).isEqualTo(wide);
     }
 
     @Test
