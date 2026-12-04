@@ -90,6 +90,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -751,7 +752,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @DisplayName("should redirect to login failure when MFA session is missing")
     void shouldRedirectToLoginFailure_whenMfaSessionIsMissing() throws Exception {
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
 
         String result = action.execute();
 
@@ -765,7 +766,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute(Login2Action.PENDING_MFA_AUTH_ATTR, Boolean.TRUE);
         request.getSession().setAttribute("mfaSecret", "stale-secret");
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
 
         try (LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
             String result = action.execute();
@@ -786,7 +787,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     void shouldClearPendingMfaSession_whenSecurityRecordIsMissing() throws Exception {
         stagePendingMfaChallenge(12345, "999998", STR_AUTH, null);
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
 
         String result = action.execute();
 
@@ -803,7 +804,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute(PENDING_MFA_TOKEN_ATTR, "missing-token");
         request.getSession().setAttribute(PENDING_MFA_ATTEMPTS_ATTR, 2);
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
 
         String result = action.execute();
 
@@ -821,7 +822,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String token = currentPendingMfaToken();
         assertThat(PendingMfaChallengeCache.getInstance().consume(token)).isNotNull();
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
 
         String result = action.execute();
 
@@ -839,7 +840,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         stagePendingMfa(security);
         when(securityDao.find(security.getSecurityNo())).thenThrow(new IllegalStateException("db unavailable"));
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
 
         String result = action.execute();
 
@@ -856,7 +857,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         stagePendingMfa(security);
         when(mfaManager.getMfaSecret(security)).thenThrow(new IllegalStateException("secret lookup failed"));
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
 
         String result = action.execute();
 
@@ -875,7 +876,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("000000")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
             action.setMfaRegistrationFlow(true);
 
             String result = action.execute();
@@ -905,7 +906,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                                  .thenThrow(new InvalidKeyException("bad key"));
                      })) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -923,7 +924,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         stagePendingMfa(security);
         when(mfaManager.getMfaSecret(security)).thenReturn("");
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
 
         String result = action.execute();
 
@@ -948,7 +949,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                          when(mock.generateOneTimePasswordString(any(), any())).thenReturn("654321");
                      })) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -974,7 +975,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             String result = null;
             for (int attempt = 0; attempt < 5; attempt++) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 result = action.execute();
             }
@@ -997,7 +998,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<TotpGenerator> ignored =
                      mockTotpReturning("654321")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
             action.setMfaRegistrationFlow(true);
 
             String result = action.execute();
@@ -1029,7 +1030,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                          when(mock.generateOneTimePasswordString(any(), any())).thenReturn("123456");
                      })) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -1038,6 +1039,62 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR)).isNull();
             assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
             assertThat(PendingMfaChallengeCache.getInstance().peek(token)).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse an MFA code posted to the CSRF-exempt login route")
+    void shouldRejectMfaCode_whenPostedToLoginRoute() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        String token = currentPendingMfaToken();
+        stubSuccessfulProviderLogin();
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        request.setRequestURI("/carlos/login");
+
+        try (MockedConstruction<TotpGenerator> totp =
+                     mockConstruction(TotpGenerator.class, (mock, context) -> {
+                         when(mock.getAlgorithm()).thenReturn("HmacSHA1");
+                         when(mock.getTimeStep()).thenReturn(java.time.Duration.ofSeconds(30));
+                         when(mock.generateOneTimePasswordString(any(), any())).thenReturn("123456");
+                     })) {
+            Login2Action action = newAction(null, null, null);
+            action.setCode("123456");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).contains("/loginfailed");
+            assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorUnableToProcess"));
+            assertThat(totp.constructed()).isEmpty();
+            assertThat(request.getSession(false).getAttribute("user")).isNull();
+            assertThat(PendingMfaChallengeCache.getInstance().peek(token)).isNotNull();
+            logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN,
+                    "mfa_code_wrong_route", request.getRemoteAddr()));
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a password login posted to the MFA route")
+    void shouldRejectPasswordLogin_whenPostedToMfaRoute() throws Exception {
+        request.setRequestURI("/carlos/mfa/loginMfa");
+        request.removeParameter("forcedpasswordchange");
+        try (MockedConstruction<LoginCheckLogin> login = mockConstruction(LoginCheckLogin.class)) {
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(VALID_PASSWORD);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).contains("/loginfailed");
+            assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorUnableToProcess"));
+            assertThat(login.constructed()).allSatisfy(created -> verifyNoInteractions(created));
+            verify(securityDao, never()).findByUserName(anyString());
+            logActionMock.verify(() -> LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN,
+                    "mfa_route_without_code", request.getRemoteAddr()));
         }
     }
 
@@ -1053,7 +1110,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -1079,7 +1136,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                     .isInstanceOf(IllegalStateException.class).hasMessage("FAKE facility lookup failure");
@@ -1103,7 +1160,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                     .isInstanceOf(java.io.IOException.class).hasMessage("FAKE landing redirect failure");
@@ -1128,7 +1185,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             // The caller must see why the sign-in failed, not why its audit row could not be written.
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
@@ -1149,7 +1206,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             action.execute();
 
@@ -1170,7 +1227,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -1198,7 +1255,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -1225,7 +1282,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             action.execute();
 
@@ -1252,7 +1309,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             action.execute();
 
@@ -1275,7 +1332,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             action.execute();
 
@@ -1300,7 +1357,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             action.execute();
 
@@ -1333,7 +1390,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("caisi", "yes");
             try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1372,7 +1429,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456");
                  LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1418,7 +1475,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456");
                  LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1459,7 +1516,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 alertTimerMock.when(() -> AlertTimer.getInstance(any(String[].class), eq(120000L)))
                         .thenReturn(mock(AlertTimer.class));
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1493,7 +1550,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                  LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1534,7 +1591,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                  LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1571,7 +1628,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                  LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1608,7 +1665,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                  LogCapture capture = LogCapture.forLogger(Login2Action.class);
                  MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1650,7 +1707,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 alertTimerMock.when(() -> AlertTimer.getInstance(any(String[].class), eq(120000L)))
                         .thenThrow(new RuntimeException("timer failed"));
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1680,7 +1737,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -1753,7 +1810,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("useProgramLocation", "true");
             try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1781,7 +1838,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("useProgramLocation", "true");
             try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1811,7 +1868,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().setProperty("useProgramLocation", "true");
             try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
                 Login2Action action = newAction(null, null, null);
-                action.setCode("123456");
+                submitMfaCode(action, "123456");
 
                 String result = action.execute();
 
@@ -1841,7 +1898,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -1863,7 +1920,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security, STR_AUTH, "JBSWY3DPEHPK3PXP");
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
         action.setMfaRegistrationFlow(true);
         doThrow(new IllegalStateException("save failed"))
                 .when(mfaManager).saveMfaSecret(any(), any(), anyString());
@@ -1895,7 +1952,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String token = currentPendingMfaToken();
         stubSuccessfulProviderLogin();
         Login2Action action = newAction(null, null, null);
-        action.setCode("123456");
+        submitMfaCode(action, "123456");
         action.setMfaRegistrationFlow(true);
 
         try (MockedConstruction<TotpGenerator> ignored =
@@ -1932,7 +1989,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                          when(mock.generateOneTimePasswordString(any(), any())).thenReturn("123456");
                      })) {
             Login2Action action = newAction(null, null, null);
-            action.setCode("123456");
+            submitMfaCode(action, "123456");
 
             String result = action.execute();
 
@@ -2417,6 +2474,12 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(json.get("success").booleanValue()).isTrue();
         assertThat(json.get("providerNo").textValue()).isEqualTo("999998");
         assertThat(json.get("providerName").textValue()).isEqualTo("Provider, " + firstName);
+    }
+
+    /** Posts the code where the MFA form posts it: the only route that accepts one. */
+    private void submitMfaCode(Login2Action action, String code) {
+        request.setRequestURI("/carlos/mfa/loginMfa");
+        action.setCode(code);
     }
 
     private Login2Action newAction(String oldPassword, String newPassword, String confirmPassword) {
