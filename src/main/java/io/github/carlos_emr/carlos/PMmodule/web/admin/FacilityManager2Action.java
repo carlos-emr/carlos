@@ -89,17 +89,21 @@ public class FacilityManager2Action extends ActionSupport {
     private static final String BEAN_FACILITIES = "facilities";
     private static final String BEAN_ASSOCIATED_PROGRAMS = "associatedPrograms";
     private static final String BEAN_ASSOCIATED_CLIENTS = "associatedClients";
+    private static final String ADMIN_ACCESS_REQUIRED = "missing required sec object (_admin)";
     private static final String registrationIntakeName = "Registration Intake";
 
     @Override
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
         String method = request.getParameter("method");
         boolean mutatingMethod = "delete".equals(method) || "save".equals(method);
         String privilege = mutatingMethod ? "w" : "r";
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", privilege, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
         }
 
         if (mutatingMethod && !"POST".equals(request.getMethod())) {
@@ -258,6 +262,9 @@ public class FacilityManager2Action extends ActionSupport {
 
     public String save() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
         Facility facility = this.getFacility();
 
         if (request.getParameter("facility.hic") == null) facility.setHic(false);
