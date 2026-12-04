@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
@@ -33,9 +34,55 @@ class DrlLiteralUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not numeric", "3 to 6", "NaN", "Infinity", "1e999", "1e-999", "8mg", "18.5 24.9"})
+    @NullAndEmptySource
+    @ValueSource(strings = {"not numeric", "3 to 6", "NaN", "Infinity", "1e999", "1e-999", "8mg",
+        "18.5 24.9", "+1", ".5", "1.", "1e", "1e+", "1e0000", "١"})
     void shouldRejectNumber_whenOutsideNumericGrammar(String number) {
         assertThatThrownBy(() -> DrlLiteral.number(number))
+                .isInstanceOf(InvalidRuleDefinitionException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"001.00E+003", "-0", "0e-999", "4.9e-324", "-1.25e-3"})
+    void shouldKeepNumericSpelling_whenTokenRepresentsAValidNumber(String number) {
+        assertThat(DrlLiteral.number(" \t" + number + " \n")).isEqualTo(number);
+    }
+
+    @Test
+    void shouldReadBothBounds_whenNegativeExponentsAndWhitespaceSurroundTheRangeSeparator() {
+        assertThat(DrlLiteral.range("-1.25E-3 \t\n\013\f\r- \t-2e-4"))
+                .isEqualTo(new DrlLiteral.Range("-1.25E-3", "-2e-4"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "-1", "1-", "1e--2", "1.-2", "1-+2", "1-2.3-", "1 -2"})
+    void shouldRefuseRange_whenEitherBoundOrSeparatorIsInvalid(String range) {
+        assertThat(DrlLiteral.range(range)).isNull();
+    }
+
+    @Test
+    void shouldPreserveQualifiedClassNames_whenAnIdentifierExceedsTheMethodNameLimit() {
+        String identifier = "A".repeat(64);
+        assertThat(DrlLiteral.identifier(identifier)).isEqualTo(identifier);
+        assertThatThrownBy(() -> DrlLiteral.identifier(identifier + "A"))
+                .isInstanceOf(InvalidRuleDefinitionException.class);
+        String qualifiedName = "a0._package." + identifier + "_9";
+        assertThat(DrlLiteral.className(qualifiedName)).isEqualTo(qualifiedName);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"A.", ".A", "p..A", "p.9A", "p.A-B", "p.É", "p.Alpha$Nested", "p.q "})
+    void shouldRefuseQualifiedClassName_whenAComponentIsInvalid(String className) {
+        assertThatThrownBy(() -> DrlLiteral.className(className))
+                .isInstanceOf(InvalidRuleDefinitionException.class);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"1a", "a.b"})
+    void shouldRejectMethodIdentifier_whenAnAsciiIdentifierIsRequired(String identifier) {
+        assertThatThrownBy(() -> DrlLiteral.identifier(identifier))
                 .isInstanceOf(InvalidRuleDefinitionException.class);
     }
 
@@ -61,6 +108,33 @@ class DrlLiteralUnitTest {
         assertThat(conditions).allSatisfy(condition -> assertThat(condition.getType()).isEqualTo("getDataAsDouble()"));
         assertThat(conditions).extracting(condition -> condition.getComparision() + " " + condition.getValue())
                 .containsExactly(comparisons.split(","));
+    }
+
+    @Test
+    void shouldKeepTheNotEqualOperator_whenTheRecommendationComparesWholeYears() {
+        RecommendationCondition condition = new RecommendationCondition();
+        condition.setType("patientAge");
+        condition.setValue("!= 18");
+        ArrayList<DSCondition> conditions = new ArrayList<>();
+        condition.getRuleBaseElement(conditions, "WT");
+
+        assertThat(conditions).singleElement().satisfies(comparison -> {
+            assertThat(comparison.getType()).isEqualTo("getAge()");
+            assertThat(comparison.getComparision()).isEqualTo("!=");
+            assertThat(comparison.getValue()).isEqualTo("18");
+        });
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"18.5", "2147483648"})
+    void shouldRefuseAgeComparison_whenTheThresholdIsNotAnInteger(String age) {
+        RecommendationCondition condition = new RecommendationCondition();
+        condition.setType("patientAge");
+        condition.setValue(age);
+
+        assertThatThrownBy(() -> condition.getRuleBaseElement(new ArrayList<>(), "WT"))
+                .isInstanceOf(InvalidRuleDefinitionException.class);
     }
 
     @Test

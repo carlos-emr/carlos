@@ -21,10 +21,10 @@ final class RuleThreshold {
             String value, boolean integerSingleValue, boolean legacyLessThan, boolean allowNotEqual) {
         String input = value == null ? "" : value.trim().replace("&gt;", ">").replace("&lt;", "<");
         var range = DrlLiteral.range(input);
-        if (range.matches()) {
+        if (range != null) {
             // Legacy ranges accepted decimal bounds, including split measurements.
-            String lower = DrlLiteral.number(range.group(1));
-            String upper = DrlLiteral.number(range.group(2));
+            String lower = DrlLiteral.number(range.lower());
+            String upper = DrlLiteral.number(range.upper());
             if (new BigDecimal(lower).compareTo(new BigDecimal(upper)) > 0) {
                 throw new InvalidRuleDefinitionException("Reversed rule threshold range");
             }
