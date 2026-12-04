@@ -44,6 +44,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -97,6 +99,39 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDenyUpload_whenKeyDoesNotMatch() {
         request.setParameter("key", "wrong-key");
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn("fixture-key");
+
+            assertThat(execute(null)).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
+        }
+    }
+
+    /** F-13: a blank configured key is "no key", never a key that an empty parameter matches. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void shouldDenyUpload_whenConfiguredKeyIsBlank(String blankKey) throws Exception {
+        request.setParameter("key", blankKey);
+        Path uploaded = Files.writeString(root.resolve("lab.txt"), "lab", StandardCharsets.UTF_8);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+             MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
+            CarlosProperties properties = mock(CarlosProperties.class);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("CML_UPLOAD_KEY")).thenReturn(blankKey);
+
+            assertThat(execute(uploaded)).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(request.getAttribute("outcome")).isEqualTo("accessDenied");
+            paths.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void shouldDenyUpload_whenKeyIsOnlyAPrefixOfConfiguredKey() {
+        request.setParameter("key", "fixture");
         try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);

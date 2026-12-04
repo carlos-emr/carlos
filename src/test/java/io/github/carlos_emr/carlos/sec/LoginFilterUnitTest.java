@@ -515,6 +515,34 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
         }
+
+        /**
+         * F-13: these exemptions outlived their routes. The lab uploads and the tablet-signature
+         * actions check the session themselves, so an exemption only let an anonymous caller
+         * spool a multipart upload and mint a session before the action refused it; the other
+         * two paths no longer resolve to anything.
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/lab/CMLlabUpload",
+                "/lab/newLabUpload",
+                "/LabViewForPdfGenerationServlet",
+                "/signature_pad/tabletSignature",
+                "/signature_pad/SaveSignatureUpload",
+                "/oscarFacesheet/token_error.jsp"
+        })
+        @DisplayName("should redirect routes whose stale exemptions were retired when unauthenticated")
+        void shouldRedirectRetiredExemptions_whenUnauthenticated(String path)
+                throws ServletException, IOException {
+            MockHttpServletRequest request = request("POST", CONTEXT_PATH + path);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+        }
     }
 
     @Nested
