@@ -76,6 +76,62 @@ class PortalDelivery2ActionUnitTest {
             verify(application).send(any(), eq(6001), eq(44), anyString(), eq("A".repeat(43)), isNull());
         }
     }
+    @Test void shouldAnswerSendingStopped_whenThePatientAskedTheClinicToStopSending() throws Exception {
+        var request = request("POST", "send");
+        var response = new MockHttpServletResponse();
+        var application = mock(PortalMyCarlosDeliveryApplicationService.class);
+        when(application.send(any(), anyInt(), anyInt(), anyString(), anyString(), any()))
+                .thenThrow(new PortalMyCarlosDeliveryApplicationService.SendingStopped());
+        try (var servlet = mockStatic(ServletActionContext.class); var beans = mockStatic(SpringUtils.class);
+             var identity = mockStatic(LoggedInInfo.class); var enabled = mockStatic(PortalMyCarlosDeliveryApplicationService.class);
+             var portal = mockStatic(PatientPortalSettings.class)) {
+            configure(servlet, beans, identity, enabled, request, response);
+            beans.when(() -> SpringUtils.getBean(PortalMyCarlosDeliveryApplicationService.class)).thenReturn(application);
+            assertEquals("none", action().execute());
+            assertEquals(409, response.getStatus());
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+            assertFalse(json.get("ok").booleanValue());
+            assertEquals("sending_stopped", json.get("reason").textValue());
+            assertEquals("mycarlos.delivery.sendingStoppedRefused", json.get("message").textValue());
+        }
+    }
+    @Test void shouldReportThePatientsStop_withItsSourceAndDate() throws Exception {
+        var request = request("GET", "read");
+        var response = new MockHttpServletResponse();
+        var application = mock(PortalMyCarlosDeliveryApplicationService.class);
+        var stop = new PortalMyCarlosDeliveryApplicationService.Sending(true, "device", java.time.Instant.parse("2026-11-20T12:00:00Z"));
+        when(application.read(any(), eq(6001), eq(44), eq(0L), any())).thenReturn(
+                new PortalMyCarlosDeliveryApplicationService.State("FAKE Document", List.of(), List.of(), null, null, null, stop));
+        try (var servlet = mockStatic(ServletActionContext.class); var beans = mockStatic(SpringUtils.class);
+             var identity = mockStatic(LoggedInInfo.class); var enabled = mockStatic(PortalMyCarlosDeliveryApplicationService.class);
+             var portal = mockStatic(PatientPortalSettings.class)) {
+            configure(servlet, beans, identity, enabled, request, response);
+            beans.when(() -> SpringUtils.getBean(PortalMyCarlosDeliveryApplicationService.class)).thenReturn(application);
+            var action = action();
+            assertEquals("none", action.execute());
+            assertEquals(200, response.getStatus());
+            var sending = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).get("sending");
+            assertTrue(sending.get("stopped").booleanValue());
+            assertEquals("device", sending.get("by").textValue());
+            assertEquals("2026-11-20", sending.get("at").textValue());
+            assertSame(stop, action.getSending());
+        }
+    }
+    @Test void shouldReportNoStop_whenThePatientNeverStoppedSending() throws Exception {
+        var request = request("GET", "read");
+        var response = new MockHttpServletResponse();
+        var application = mock(PortalMyCarlosDeliveryApplicationService.class);
+        when(application.read(any(), eq(6001), eq(44), eq(0L), any())).thenReturn(
+                new PortalMyCarlosDeliveryApplicationService.State("FAKE Document", List.of(), List.of(), null, null));
+        try (var servlet = mockStatic(ServletActionContext.class); var beans = mockStatic(SpringUtils.class);
+             var identity = mockStatic(LoggedInInfo.class); var enabled = mockStatic(PortalMyCarlosDeliveryApplicationService.class);
+             var portal = mockStatic(PatientPortalSettings.class)) {
+            configure(servlet, beans, identity, enabled, request, response);
+            beans.when(() -> SpringUtils.getBean(PortalMyCarlosDeliveryApplicationService.class)).thenReturn(application);
+            assertEquals("none", action().execute());
+            assertTrue(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).get("sending").isNull());
+        }
+    }
     @Test void shouldRedactSigningAndClinicalDiagnostics_whenApplicationCannotPrepareDelivery() throws Exception {
         var request = request("POST", "send");
         var response = new MockHttpServletResponse();

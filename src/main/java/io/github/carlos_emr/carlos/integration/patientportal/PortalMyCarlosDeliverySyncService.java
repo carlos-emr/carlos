@@ -34,7 +34,7 @@ final class PortalMyCarlosDeliverySyncService {
     private final Supplier<Current> configuration;
     private final Clock clock;
     private final PropertyDao properties;
-    private final SkipAudit audit;
+    private final EventAudit audit;
     private static final String COLLECTOR_BINDING = "mycarlos.delivery.collector.binding.v1";
     /**
      * How old an event about something CARLOS has no record of must be before it is passed over:
@@ -48,18 +48,33 @@ final class PortalMyCarlosDeliverySyncService {
      */
     static final long UNKNOWN_SETTLED_SECONDS = 900;
 
-    /** Audit of an event passed over; written only after the collection that passed it commits. */
-    @FunctionalInterface
-    interface SkipAudit { void skipped(String clinic, long sequence, String kind); }
+    /**
+     * Audit of what a collection did with events that are not delivery evidence: an event passed over, and
+     * a patient's stop or resume that CARLOS applied. Both are written only after the collection commits.
+     */
+    interface EventAudit {
+        void skipped(String clinic, long sequence, String kind);
+        /** The patient's own stop or resume, applied for this patient's binding. */
+        void sendingChoice(String clinic, long sequence, String kind, int demographicNo, String by);
+    }
+
+    /** The audit log: entries carry the feed sequence, the patient number and a fixed word, nothing else. */
+    private static final EventAudit LOG = new EventAudit() {
+        @Override public void skipped(String clinic, long sequence, String kind) {
+            LogAction.addLog("-1", LogConst.UPDATE, "mycarlosDeliveryEventSkipped",
+                    Long.toString(sequence), null, null, "kind=" + kind + " reason=unknown_recipient");
+        }
+        @Override public void sendingChoice(String clinic, long sequence, String kind, int demographicNo, String by) {
+            PortalMyCarlosAuditTrail.sendingChoice("sending_stopped".equals(kind), sequence, demographicNo, by);
+        }
+    };
 
     PortalMyCarlosDeliverySyncService(PortalMyCarlosDeviceApprovalTransactions transactions,
             PortalMyCarlosDeliveryEventDao events, PortalMyCarlosDeliveryOutboxDao outbox,
             PortalMyCarlosDeliveryOutboxService sender, PortalMyCarlosAcceptedDeviceDao devices,
             PortalMyCarlosPatientBindingDao bindings, PortalMyCarlosDeliveryClient client,
             PortalMyCarlosDeliveryCipher cipher, Supplier<Current> configuration, Clock clock, PropertyDao properties) {
-        this(transactions, events, outbox, sender, devices, bindings, client, cipher, configuration, clock, properties,
-                (clinic, sequence, kind) -> LogAction.addLog("-1", LogConst.UPDATE, "mycarlosDeliveryEventSkipped",
-                        Long.toString(sequence), null, null, "kind=" + kind + " reason=unknown_recipient"));
+        this(transactions, events, outbox, sender, devices, bindings, client, cipher, configuration, clock, properties, LOG);
     }
 
     PortalMyCarlosDeliverySyncService(PortalMyCarlosDeviceApprovalTransactions transactions,
@@ -67,7 +82,7 @@ final class PortalMyCarlosDeliverySyncService {
             PortalMyCarlosDeliveryOutboxService sender, PortalMyCarlosAcceptedDeviceDao devices,
             PortalMyCarlosPatientBindingDao bindings, PortalMyCarlosDeliveryClient client,
             PortalMyCarlosDeliveryCipher cipher, Supplier<Current> configuration, Clock clock, PropertyDao properties,
-            SkipAudit audit) {
+            EventAudit audit) {
         this.transactions = Objects.requireNonNull(transactions);
         this.events = Objects.requireNonNull(events);
         this.outbox = Objects.requireNonNull(outbox);
@@ -84,10 +99,14 @@ final class PortalMyCarlosDeliverySyncService {
 
     enum Result { BUSY, COLLECTED, RECOVERED_ACK, QUARANTINED }
     private record Writer(String clinic, String token, long through, long acknowledged, String configHash) {}
-    private record Collected(long through, boolean quarantined, List<Skip> skipped) {}
+    private record Collected(long through, boolean quarantined, List<Skip> skipped, List<Choice> choices) {}
     private record Skip(long sequence, String kind) {}
-    private record Prepared(Runnable apply, boolean proofVerified, boolean skipped) {
-        Prepared(Runnable apply, boolean proofVerified) { this(apply, proofVerified, false); }
+    /** A patient's stop or resume applied by this collection, audited after it commits. */
+    private record Choice(long sequence, String kind, int demographicNo, String by) {}
+    /** {@code choice} is read after {@code apply} runs: the stop or resume it applied, or null if it changed nothing. */
+    private record Prepared(Runnable apply, boolean proofVerified, boolean skipped, Supplier<Choice> choice) {
+        Prepared(Runnable apply, boolean proofVerified) { this(apply, proofVerified, false, null); }
+        Prepared(Runnable apply, boolean proofVerified, boolean skipped) { this(apply, proofVerified, skipped, null); }
     }
     private static final class Untrusted extends IllegalArgumentException {
         private static final long serialVersionUID = 1L;
@@ -137,6 +156,7 @@ final class PortalMyCarlosDeliverySyncService {
             long through = writer.through();
             String failure = null;
             List<Skip> skipped = new ArrayList<>();
+            List<Choice> choices = new ArrayList<>();
             for (var event : page.events()) {
                 if (through == Long.MAX_VALUE || event.sequence() != through + 1) { failure = "event_gap";
                     break; }
@@ -148,13 +168,17 @@ final class PortalMyCarlosDeliverySyncService {
                 // A passed-over event keeps its place in the sequence as an unverified row.
                 events.event(writer.clinic(), event, pageId, prepared.proofVerified());
                 if (prepared.skipped()) skipped.add(new Skip(event.sequence(), event.kind()));
+                var applied = prepared.choice() == null ? null : prepared.choice().get();
+                if (applied != null) choices.add(applied);
                 through = event.sequence();
             }
             if (failure != null) events.quarantinePage(pageId, failure);
             events.commitThrough(writer.clinic(), writer.token(), writer.through(), through);
-            return new Collected(through, failure != null, List.copyOf(skipped));
+            return new Collected(through, failure != null, List.copyOf(skipped), List.copyOf(choices));
         });
         collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
+        collected.choices().forEach(choice -> audit.sendingChoice(writer.clinic(), choice.sequence(), choice.kind(),
+                choice.demographicNo(), choice.by()));
         // Only the durable prefix may leave CARLOS as an acknowledgment. A quarantined suffix
         // keeps the feed visibly paused until reconciled and can never become Picked up by status.
         if (collected.through() > writer.through() || !collected.quarantined()) acknowledge(writer, collected.through());
@@ -181,6 +205,23 @@ final class PortalMyCarlosDeliverySyncService {
         // unproven event writes no block on its key.
         if (unknownToCarlos(clinic, event) && event.occurredAt() <= now() - UNKNOWN_SETTLED_SECONDS)
             return new Prepared(() -> {}, false, true);
+        if (PortalMyCarlosDeliveryClient.BINDING_EVENTS.contains(event.kind())) {
+            // The patient's own stop or resume, about the whole binding. It carries no proof to verify:
+            // the portal enforces the stop itself (uploads get 409 sending_stopped), and CARLOS only
+            // mirrors it, so a forged stop could only stop sending and a forged resume only lets CARLOS
+            // ask a portal that still refuses.
+            var binding = bindings.findByClinicRecipientForUpdate(clinic, event.recipientId())
+                    .orElseThrow(() -> new Untrusted("unknown_binding"));
+            var choice = new Choice(event.sequence(), event.kind(), binding.demographicNo(), event.by());
+            // Audited only when the stored choice changed: a repeated stop, or a resume with nothing to lift, is not.
+            boolean[] changed = new boolean[1];
+            Supplier<Choice> applied = () -> changed[0] ? choice : null;
+            if ("sending_stopped".equals(event.kind()))
+                return new Prepared(() -> changed[0] = outbox.stopSending(clinic, binding.recipientId(), binding.demographicNo(),
+                        event.by(), event.sequence(), event.occurredAt()), false, false, applied);
+            return new Prepared(() -> changed[0] = outbox.resumeSending(clinic, binding.recipientId(), event.by(), event.sequence(),
+                    event.occurredAt()), false, false, applied);
+        }
         if (event.deliveryId() == null) {
             var device = devices.findByKidForUpdate(event.deviceKid()).orElseThrow(() -> new Untrusted("unknown_binding"));
             var binding = bindings.findByClinicRecipientForUpdate(clinic, event.recipientId()).orElseThrow(() -> new Untrusted("unknown_binding"));
@@ -216,12 +257,15 @@ final class PortalMyCarlosDeliverySyncService {
     /**
      * Whether CARLOS holds nothing the event could be about: no binding for its recipient, and no
      * accepted device (device events) or outbox copy of that delivery under any key (delivery
-     * events) it names, as after a link's records were removed. Anything CARLOS does know keeps
+     * events) it names, as after a link's records were removed. A binding event (stop, resume) is
+     * about the binding alone. Anything CARLOS does know keeps
      * every check below, so a delivery held under another key, or an accepted device bound
      * elsewhere, is still refused there.
      */
     private boolean unknownToCarlos(String clinic, PortalMyCarlosDeliveryClient.Event event) {
         if (bindings.findByClinicRecipientForUpdate(clinic, event.recipientId()).isPresent()) return false;
+        // A stop or resume names only the binding: with none, there is nothing of this patient's to send.
+        if (event.deviceKid() == null) return true;
         return event.deliveryId() == null ? devices.findByKidForUpdate(event.deviceKid()).isEmpty()
                 : outbox.findForDelivery(clinic, event.deliveryId()).isEmpty();
     }

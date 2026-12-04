@@ -3,7 +3,9 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal.web;
 
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalConfigurationException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeliveryApplicationService;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosStaffApprovalService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -57,10 +59,23 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
                 if (row.removedAt() == null) device.putNull("removedAt");
                 else device.put("removedAt", row.removedAt().toString());
             }
+            // The patient's "stop sending", so staff approving a device are not surprised that nothing goes out.
+            var sending = sendingOf(info, patient);
+            if (sending == null) json.putNull("sending");
+            else json.putObject("sending").put("stopped", sending.stopped()).put("by", sending.by()).put("at", sending.getAtDate());
             return write(response, 200, json);
         } catch (PatientPortalException failure) { return portalFailure(response, failure); }
         catch (IllegalArgumentException failure) { return badRequest(response, getText("mycarlos.approval.error.changed")); }
         catch (IllegalStateException failure) { return unavailable(response); }
+    }
+    /** Null when sending to myCarlos is off or not configured, or the patient never stopped sending. */
+    PortalMyCarlosDeliveryApplicationService.Sending sendingOf(LoggedInInfo info, int patient) {
+        try {
+            if (!PortalMyCarlosDeliveryApplicationService.isEnabled()) return null;
+            return SpringUtils.getBean(PortalMyCarlosDeliveryApplicationService.class).sending(info, patient).orElse(null);
+        } catch (PatientPortalConfigurationException | IllegalStateException off) {
+            return null;
+        }
     }
     private String unavailable(jakarta.servlet.http.HttpServletResponse response) throws IOException {
         return write(response, 503, newPayload().put("ok", false).put("reason", "approval_unavailable")
