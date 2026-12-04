@@ -4,6 +4,8 @@
 import argparse
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
+import contextvars
 import copy
 import functools
 from datetime import datetime, timezone
@@ -635,7 +637,8 @@ class Gateway:
         order = ["results_observations"] + [key for key in SECTION_SCOPES if key != "results_observations"]
         pool = ThreadPoolExecutor(max_workers=self.config["section_workers"])
         try:
-            futures = {section: pool.submit(generate_section, section) for section in order}
+            # A copy of this thread's context per section, so CARLOS closing the request still stops its model calls.
+            futures = {section: pool.submit(contextvars.copy_context().run, generate_section, section) for section in order}
             merged = pipeline.finish(pipeline.merge([futures[section].result() for section in SECTION_SCOPES], sources), sources)
             return self.repair(sources, merged) if repair else merged
         finally:
@@ -799,7 +802,21 @@ def handler_for(gateway):
                 operation = (gateway.run_chart_updates if self.path == chart_updates.PATH else
                              gateway.run_document if self.path == document_summary.PATH else
                              gateway.run_repair if self.path.endswith("/repair") else gateway.run)
-                output = operation(loads(raw))
+                # Local mode: when CARLOS closes the connection while the model works (its deadline, or a user who
+                # cancelled), the model call is stopped and nothing is answered (L1 follow-up; pairs with #6503).
+                cancel = ollama_upstream.Cancel()
+                local = gateway.config.get("upstream") == local_mode.UPSTREAM
+                try:
+                    with (local_mode.stop_when_client_leaves(self.connection, cancel) if local
+                          else contextlib.nullcontext()), \
+                            (ollama_upstream.cancel_scope(cancel) if local else contextlib.nullcontext()):
+                        output = operation(loads(raw))
+                except Exception:
+                    if not cancel.fired:
+                        raise   # Not a stop: answered by the handlers below exactly as before.
+                if cancel.fired:   # CARLOS has gone: whatever the model or the checks gave is dropped, unanswered.
+                    print(ollama_upstream.STOPPED + "; nothing answered", flush=True)
+                    return
                 require(len(json.dumps(output).encode("utf-8")) <= MAX_RESPONSE_BYTES, "Oversized output")
                 self.respond(200, output)
                 if self.path.endswith("/repair"):

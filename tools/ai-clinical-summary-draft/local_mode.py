@@ -13,11 +13,13 @@ listens only at a private or loopback IP literal. The OpenRouter mode is untouch
 What this proves, and what it does not: a pinned key proves which machine answers, not where it is.
 "The AI machine stays in the clinic and its key never leaves it" is an operator rule (runbook).
 """
+import contextlib
 import functools
 import hashlib
 import ipaddress
 import os
 from pathlib import Path
+import select
 import socket
 import ssl
 import stat
@@ -33,6 +35,7 @@ RESOURCES = ROOT.parents[1] / "src/main/resources/clinical/summary"
 PRIVATE_NETWORKS = tuple(ipaddress.ip_network(network) for network in
                          ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
 HANDSHAKE_SECONDS = 10
+CLIENT_POLL_SECONDS = 0.5   # how soon a request CARLOS has given up on stops the model
 MAX_CONNECTIONS = 8   # CARLOS sends one document at a time; a few more for /health and a second clinician
 REQUIRED = frozenset({"upstream", "model", "ollama_url", "ollama_digest", "seed", "listen_address", "port",
                       "tls_certificate", "tls_key", "client_certificate", "client_certificate_sha256"})
@@ -190,6 +193,60 @@ class MutualTLSServer(ThreadingHTTPServer):
                 connection.close()
             except OSError:
                 pass
+
+
+def client_closed(connection):
+    """True when CARLOS has closed or reset ``connection``, the request's TLS socket.
+
+    Called only while the handler thread waits on the model, after the whole request was read, so nothing else uses the
+    socket. A TLS socket cannot be peeked, so a readable socket is read without blocking: no bytes (a close, with or
+    without TLS close_notify) or a reset means closed; a TLS record that carried no data means still open. A byte CARLOS
+    sent after its request would be dropped, which is harmless: the handler speaks HTTP/1.0 and answers one request.
+    """
+    if connection.pending():
+        return False
+    readable, _, _ = select.select([connection], [], [], 0)
+    if not readable:
+        return False
+    timeout = connection.gettimeout()
+    connection.setblocking(False)
+    try:
+        return connection.recv(1) == b""
+    except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+        return False
+    except OSError:   # A reset, or a TLS stream that broke off (ssl.SSLError is an OSError)
+        return True
+    finally:
+        connection.settimeout(timeout)
+
+
+@contextlib.contextmanager
+def stop_when_client_leaves(connection, cancel, interval=CLIENT_POLL_SECONDS):
+    """While the block runs, fires ``cancel`` (an ``ollama_upstream.Cancel``) as soon as CARLOS closes ``connection``.
+
+    Ollama generates for a client only while that client is connected, so firing shuts the request's model calls and
+    frees the model for the next request (CARLOS's own deadline and cancel are #6503). The watch has ended before the
+    block returns, so the handler thread alone writes the answer, and the handler thread (and its connection slot) still
+    ends normally."""
+    done = threading.Event()
+
+    def watch():
+        while not done.wait(interval):
+            try:
+                gone = client_closed(connection)
+            except (ValueError, TypeError):
+                return   # The socket is already closed here: nothing left to watch, and nothing to stop.
+            if gone:
+                cancel.fire()
+                return
+
+    watcher = threading.Thread(target=watch, name="carlos-client-watch", daemon=True)
+    watcher.start()
+    try:
+        yield cancel
+    finally:
+        done.set()
+        watcher.join()
 
 
 @functools.lru_cache(maxsize=1)

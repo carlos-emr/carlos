@@ -3,9 +3,13 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import select
+import socket
 import sys
 import threading
+import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -28,6 +32,24 @@ def payload(**changes):
     return value
 
 
+HOLD_SECONDS = 10
+
+
+def client_left(connection, received, seconds=HOLD_SECONDS):
+    """Signals ``received``, then waits up to ``seconds`` for the client to close ``connection`` (a plain socket)."""
+    received.set()
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        readable, _, _ = select.select([connection], [], [], 0.05)
+        if readable:
+            try:
+                if connection.recv(1, socket.MSG_PEEK) == b"":
+                    return True
+            except OSError:
+                return True
+    return False
+
+
 class FakeOllama:
     def __init__(self):
         self.requests = []
@@ -36,6 +58,10 @@ class FakeOllama:
         self.chat = {"model": MODEL, "done": True, "done_reason": "stop", "prompt_eval_count": 1200,
                      "eval_count": 40, "message": {"role": "assistant", "content": json.dumps({"points": ["FAKE point."]})}}
         self.redirect = False
+        # hold: /api/chat answers only after HOLD_SECONDS, unless its client leaves first (recorded in hung_up), as a
+        # real model would stop generating.
+        self.hold = False
+        self.received, self.hung_up = threading.Event(), threading.Event()
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -62,6 +88,9 @@ class FakeOllama:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 fake.requests.append(("POST", self.path, body))
+                if fake.hold and self.path == "/api/chat" and client_left(self.connection, fake.received):
+                    fake.hung_up.set()
+                    return
                 self.answer(fake.show if self.path == "/api/show" else fake.chat)
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -199,6 +228,61 @@ class OllamaUpstreamTest(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 local.OllamaTransport(self.fake.url, *args)
         self.assertEqual([], self.fake.requests)
+
+    def test_a_fired_switch_stops_the_model_call_and_the_model_sees_its_client_leave(self):
+        # CARLOS gave the request up while the model was generating: the call is shut, so the model stops, and the
+        # call ends with an error, never a partial answer.
+        transport, cancel, outcome = self.transport(), local.Cancel(), {}
+        self.fake.hold = True
+
+        def call():
+            with local.cancel_scope(cancel):
+                try:
+                    outcome["answer"] = transport(self.config, "chat/completions", payload())
+                except local.LocalUpstreamError as error:
+                    outcome["error"] = str(error)
+
+        caller = threading.Thread(target=call)
+        caller.start()
+        self.assertTrue(self.fake.received.wait(5))
+        started = time.monotonic()
+        cancel.fire()
+        caller.join(5)
+        self.assertFalse(caller.is_alive())
+        self.assertTrue(self.fake.hung_up.wait(5))
+        self.assertLess(time.monotonic() - started, 5)   # Not the hold, not the call's own timeout.
+        self.assertEqual({"error": local.STOPPED}, outcome)
+        self.assertEqual(set(), cancel._open)
+
+    def test_a_call_after_the_switch_fired_is_refused_before_any_request(self):
+        transport, cancel = self.transport(), local.Cancel()
+        before = len(self.fake.requests)
+        cancel.fire()
+        with local.cancel_scope(cancel), self.assertRaisesRegex(local.LocalUpstreamError, local.STOPPED):
+            transport(self.config, "chat/completions", payload())
+        self.assertEqual(before, len(self.fake.requests))
+
+    def test_an_unfired_switch_changes_nothing_and_keeps_no_socket(self):
+        transport, cancel = self.transport(), local.Cancel()
+        with local.cancel_scope(cancel):
+            result = transport(self.config, "chat/completions", payload())
+        self.assertEqual({"points": ["FAKE point."]}, json.loads(result["choices"][0]["message"]["content"]))
+        self.assertEqual(set(), cancel._open)
+        self.assertFalse(cancel.fired)
+        # Outside the block the request's switch is gone: a later call on this thread is not tied to it.
+        cancel.fire()
+        transport(self.config, "chat/completions", payload())
+
+    def test_the_switch_keeps_the_no_proxy_and_no_redirect_rules(self):
+        transport, cancel = self.transport(), local.Cancel()
+        self.fake.redirect = True
+        with local.cancel_scope(cancel), self.assertRaisesRegex(local.LocalUpstreamError, "HTTP 302"):
+            transport(self.config, "chat/completions", payload())
+        self.fake.redirect = False
+        with local.cancel_scope(cancel), patch.dict("os.environ", {"http_proxy": "http://192.0.2.1:9",
+                                                                   "HTTP_PROXY": "http://192.0.2.1:9"}):
+            transport(self.config, "chat/completions", payload())   # Reached the loopback fake directly.
+        self.assertEqual(("POST", "/api/chat"), self.fake.requests[-1][:2])
 
 
 if __name__ == "__main__":
