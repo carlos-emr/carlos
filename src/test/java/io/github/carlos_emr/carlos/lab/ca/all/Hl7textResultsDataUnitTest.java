@@ -621,6 +621,64 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(Hl7textResultsData.getMatchingLabs("4616")).isEqualTo("1111,4616,5000");
     }
 
+    @Test
+    @DisplayName("should keep a later version with no patient routing yet in the chain a patient match chooses from")
+    void shouldKeepAnUnroutedLaterVersionInTheChain_whenChoosingTheCurrentVersion() {
+        // Deliberate (#6142 review): only a version routed to a DIFFERENT patient is left out. A later version with
+        // no routing yet stays, because it may be this patient's own newer delivery waiting for its match; filing
+        // the older one now would put superseded values on the chart.
+        routedTo(5001, 4711);
+
+        IntPredicate chain = patientMatchChainFilter("4616", "42");
+
+        assertThat(chain.test(4616)).as("the named report").isTrue();
+        assertThat(chain.test(5000)).as("a version not matched to anyone yet").isTrue();
+        assertThat(chain.test(5001)).as("another patient's version").isFalse();
+    }
+
+    @Test
+    @DisplayName("should keep a version whose routing names no patient yet in the chain a patient match chooses from")
+    void shouldKeepVersionsWithNoUsableOwner_inTheChain() {
+        PatientLabRouting unassigned = new PatientLabRouting();
+        unassigned.setDemographicNo(0);
+        PatientLabRouting noPatient = new PatientLabRouting();
+        noPatient.setDemographicNo(null);
+        var routing = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        when(routing.findByLabNoAndLabType(5001, "HL7")).thenReturn(List.of(unassigned));
+        when(routing.findByLabNoAndLabType(5002, "HL7")).thenReturn(List.of(noPatient));
+        routedTo(5003, 42);
+
+        IntPredicate chain = patientMatchChainFilter("4616", "42");
+
+        assertThat(chain.test(5001)).as("routed to patient 0").isTrue();
+        assertThat(chain.test(5002)).as("routed to no patient").isTrue();
+        assertThat(chain.test(5003)).as("this patient's own version").isTrue();
+    }
+
+    /**
+     * The filter a patient match ({@link Hl7textResultsData#populateCurrentVersionMeasurements}) resolves the chain with,
+     * captured as it is passed; nothing is filed.
+     */
+    private static IntPredicate patientMatchChainFilter(String labNo, String patient) {
+        var filter = new java.util.concurrent.atomic.AtomicReference<IntPredicate>();
+        try (MockedStatic<Factory> factory = mockStatic(Factory.class);
+                var versions = mockStatic(Hl7textResultsData.class, CALLS_REAL_METHODS)) {
+            factory.when(() -> Factory.getHandler(labNo)).thenReturn(mock(MessageHandler.class));
+            versions.when(() -> Hl7textResultsData.getMatchingLabs(eq(labNo), any(IntPredicate.class))).thenAnswer(call -> {
+                filter.set(call.getArgument(1));
+                return labNo;
+            });
+            versions.when(() -> Hl7textResultsData.populateMeasurementsTable(
+                    org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenAnswer(call -> null);
+
+            Hl7textResultsData.populateCurrentVersionMeasurements(labNo, patient);
+
+            versions.verify(() -> Hl7textResultsData.populateMeasurementsTable(labNo, patient));
+        }
+        assertThat(filter.get()).as("the chain filter a patient match uses").isNotNull();
+        return filter.get();
+    }
+
     /** Report 4616 and these other reports share one accession, dated within the window that joins versions. */
     private void accessionShared(int... others) {
         Hl7TextInfo incoming = reportInfo(4616);

@@ -242,12 +242,12 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     void shouldWriteNothingAfterCommit_whenTheLabIsNotMatchedYet() {
         // #6142: a lab not matched to a patient yet is filed when it is matched, not before; release's earlier
         // rule wrote it (and audited the failure) with no patient.
-        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
         inTransactionWithSynchronization();
         service("101").fileAfterCommit(filing("101", null, false));
 
         commit();
 
+        verify(patientRoutings, never()).findByLabNoAndLabTypeForUpdate(anyInt(), anyString());
         verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
     }
 
@@ -325,11 +325,10 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     void shouldFileNothing_whenNoPatientIsKnown() {
         // #6142: with no usable patient there is no chart to file under, so nothing is read, archived or written
         // (release's earlier rule replaced the report's own values here).
-        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
-
         assertThat(service("100,101").file(filing("101", null, false)))
                 .isEqualTo(LabMeasurementFilingService.Result.PATIENT_CHANGED);
 
+        verify(patientRoutings, never()).findByLabNoAndLabTypeForUpdate(anyInt(), anyString());
         verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
     }
 
