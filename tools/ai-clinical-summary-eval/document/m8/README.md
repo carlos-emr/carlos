@@ -107,6 +107,20 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
   the local run rebuilds its configuration from the freeze. The loopback URL is configuration, not part of it.
 - `freeze_v2.py check --code local --model-identity <the local identity>` is the AI machine's check: everything the hosted check
   compares except re-reading the hosted private config, plus the freeze's local sections against each other.
+- **The clinic gateway's code identity** (supervisor, 4 Dec; L2's `clinic.gateway_code_sha256` pins it).
+  - When the candidate has the clinic gateway (`local_mode.py`), `write` records `gateway_identity`:
+    - `code_sha256`, the value of the gateway's `local_mode.code_identity()` and what its `/health` reports;
+    - the sha256 and size of every file that value covers: each `.py`, `.txt` and `.json` file directly in the gateway
+      folder, and five resources.
+  - `write` checks the freeze's rule against the gateway's own function (run with `python3 -I -B`, nothing written) and
+    refuses if they differ. The local route is refused without it.
+  - `check` compares the folder file by file. With `--health-code-sha256 HEX` (the AI machine's `/health` value) it
+    compares that too.
+  - On the AI machine, with no git, `freeze_v2.py gateway --freeze FILE --gateway-dir <the gateway folder as it runs>
+    [--health-code-sha256 HEX]` names each file that is missing, changed or added. It prints
+    `GATEWAY FROZEN: clinic.gateway_code_sha256=<value>`, the line the pilot configuration copies.
+  - A private config file left in the gateway folder counts as an added `.json` and changes `/health`'s value: keep it
+    outside the folder.
 - `holdout_runner.py --code local --ollama-url http://127.0.0.1:<port> --model-identity <the local identity> ...` runs the
   candidate's code through **L1's `ollama_upstream.OllamaTransport`**, imported from the candidate's own gateway directory, so the run
   measures the transport the pilot runs. It refuses a freeze without `local_confirmation`, a run number above `runs_allowed`,

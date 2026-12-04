@@ -22,11 +22,19 @@ runs of this freeze were identical (`local_evidence.py`).
 frozen machine's, and the hosted route's private config is not re-read (the local run's configuration is rebuilt from the
 freeze itself).
 
+When the candidate has the clinic gateway (`local_mode.py`, L1), `write` also records `gateway_identity`: the value of the
+gateway's `local_mode.code_identity()` (its `/health` `code_sha256`; L2's `clinic.gateway_code_sha256` is set to it) and the
+sha256 and size of every file in it, after checking that the gateway's own function gives the same value. The local route
+cannot be frozen without it. `check --health-code-sha256 HEX` compares the AI machine's `/health` value with it, and
+`freeze_v2.py gateway --freeze FILE --gateway-dir DIR [--health-code-sha256 HEX]` checks a copied gateway file by file
+without git, naming each file that is missing, changed or added, and prints the pilot's value.
+
 `check` refuses (exit 1, one line per thing that moved) if ANY of these moved since the freeze: a document, a prompt or
 resource, a Java or gateway file, a tool, the decision rule, a pull request head, the model identity, or v1 itself; or if
 the heads cannot be verified. A moved hash means a new candidate and a new freeze, never an edit of the file.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -357,6 +365,79 @@ def machine_problems(freeze, asset):
     return [] if asset == frozen else [f"this is not the frozen AI machine (asset tag {asset}, frozen {frozen})"]
 
 
+# The clinic gateway's code identity (L1 `local_mode.code_identity()`, reported as `/health`'s `code_sha256`; L2's
+# `clinic.gateway_code_sha256` must equal it): every `.py`, `.txt` and `.json` file directly in the gateway folder, then these
+# resources, each fed to SHA-256 as its name (4-byte length first) and its content (8-byte length first). The freeze records the
+# value and a per-file manifest, so a copy on the AI machine is checked file by file without git (`gateway` below).
+GATEWAY_IDENTITY_SUFFIXES = (".py", ".txt", ".json")
+GATEWAY_IDENTITY_RESOURCES = ("document-summary-prompt.txt", "document-summary-schema.json", "chart-update-prompt.txt",
+                              "chart-update-schema.json", "nhs-generation-fixtures.json")
+
+
+def gateway_entries(gateway_dir):
+    """[(name, path)] in `local_mode.code_identity()`'s order: the folder's own files sorted, then the resources by name."""
+    root = Path(gateway_dir).resolve()
+    files = sorted(path for path in root.iterdir() if path.is_file() and path.suffix in GATEWAY_IDENTITY_SUFFIXES)
+    resources = root.parents[1] / RESOURCES_RELATIVE
+    return [(path.name, path) for path in files] + [("resources/" + name, resources / name)
+                                                     for name in GATEWAY_IDENTITY_RESOURCES]
+
+
+def gateway_identity(gateway_dir, missing_ok=False):
+    """`{"code_sha256", "files": {name: {"sha256", "bytes"}}}` of a gateway folder. A missing resource is a ValueError, or,
+    with `missing_ok` (the check, which names it), left out of `files`."""
+    digest = hashlib.sha256()
+    files = {}
+    for name, path in gateway_entries(gateway_dir):
+        if not path.is_file():
+            if missing_ok:
+                continue
+            raise ValueError(f"the gateway reads {name}, which is missing")
+        content, label = path.read_bytes(), name.encode("utf-8")
+        digest.update(len(label).to_bytes(4, "big") + label + len(content).to_bytes(8, "big") + content)
+        files[name] = {"sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}
+    return {"code_sha256": digest.hexdigest(), "files": files}
+
+
+def gateway_own_identity(gateway_dir, run=subprocess.run):
+    """What the gateway's own `local_mode.code_identity()` says, run in a separate isolated interpreter (the freeze must agree
+    with it, or the rule above has drifted from the gateway's); None when the folder has no `local_mode.py`."""
+    if not (Path(gateway_dir) / "local_mode.py").is_file():
+        return None
+    script = "import sys; sys.path.insert(0, sys.argv[1]); import local_mode; print(local_mode.code_identity())"
+    # -B: no __pycache__ is written into the candidate's tree (it would be an uncommitted change under the frozen files).
+    result = run([sys.executable, "-I", "-B", "-c", script, str(Path(gateway_dir).resolve())], capture_output=True, text=True,
+                 check=False, timeout=60)
+    value = (result.stdout or "").strip()
+    if result.returncode != 0 or not common._HEX64.fullmatch(value):
+        raise ValueError("the gateway's own code_identity() could not be read")
+    return value
+
+
+def gateway_problems(recorded, gateway_dir, health_code_sha256=None):
+    """What differs between the frozen gateway identity and a gateway folder (and, if given, the AI machine's `/health`)."""
+    if not isinstance(recorded, dict) or not common._HEX64.fullmatch(str(recorded.get("code_sha256"))):
+        return ["the freeze records no gateway code identity"]
+    problems = []
+    if health_code_sha256 is not None and health_code_sha256 != recorded["code_sha256"]:
+        problems.append("the AI machine's /health code_sha256 is not the frozen gateway's")
+    try:
+        current = gateway_identity(gateway_dir, missing_ok=True)
+    except (OSError, ValueError) as error:
+        return problems + [f"the gateway cannot be read: {error}"]
+    frozen, now = recorded.get("files") or {}, current["files"]
+    for name in sorted(set(frozen) | set(now)):
+        if name not in now:
+            problems.append(f"gateway {name}: missing")
+        elif name not in frozen:
+            problems.append(f"gateway {name}: added since the freeze (any .py, .txt or .json file in the folder counts)")
+        elif now[name] != frozen[name]:
+            problems.append(f"gateway {name}: changed")
+    if current["code_sha256"] != recorded["code_sha256"] and not problems:
+        problems.append("the gateway code identity differs from the freeze's")
+    return problems
+
+
 def local_problems(freeze):
     """What is wrong with a freeze's local sections on their own (empty when it has none, or they agree)."""
     if not any(key in freeze for key in ("local_confirmation", "ai_machine", "local_run_config")):
@@ -405,6 +486,14 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
     if problems:
         raise ValueError("v1's documents do not match the files: " + "; ".join(problems[:5]))
     run_config = current_run_config(candidate_tools, model_identity, settings, config_reader)
+    # The clinic gateway's code identity, when the candidate has the clinic gateway (L1). It must equal what the gateway
+    # itself computes (its /health value); the local route cannot be frozen without it, because the pilot's
+    # clinic.gateway_code_sha256 (L2) is copied from here.
+    gateway = gateway_identity(candidate_tools) if (Path(candidate_tools) / "local_mode.py").is_file() else None
+    if gateway is not None and gateway_own_identity(candidate_tools) != gateway["code_sha256"]:
+        raise ValueError("the gateway's own code_identity() differs from the freeze's rule: update GATEWAY_IDENTITY_*")
+    if local is not None and gateway is None:
+        raise ValueError("the local route freezes the clinic gateway's code identity: the candidate has no local_mode.py")
     frozen = {
         "version": VERSION,
         "frozen_utc": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -430,6 +519,8 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
             "limits": ["Hosted provider and quantization can change answers: the model identity is part of the freeze.",
                        "Held-back notes are counted, not read, until a candidate is frozen.",
                        "clinical validity: not established"]}}
+    if gateway is not None:
+        frozen["gateway_identity"] = {"rule": "local_mode.code_identity", **gateway}
     if local is not None:
         # Plan D2: the local run on the clinic AI machine gates the pilot; the hosted runs are the comparison.
         frozen.update(local_sections(local, run_config))
@@ -457,7 +548,7 @@ def config_moved(freeze, key, tools, config_reader=None):
 
 
 def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text,
-          config_reader=None, baseline_tools=None, code="candidate", asset=None):
+          config_reader=None, baseline_tools=None, code="candidate", asset=None, health_code_sha256=None):
     """The list of things that moved since the freeze (empty: nothing moved). `heads` None means unverified.
 
     The run's effective configuration is recomputed here (the private config file under the freeze's own model settings) and
@@ -467,12 +558,17 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
     `code="local"` is the check of the local run on the AI machine: `model_identity` must be the frozen LOCAL identity, and
     the hosted route's private config is not re-read (the AI machine has none, and the local run never uses it: its
     configuration is rebuilt from the freeze, so the freeze's own local sections must agree with each other instead), and
-    `asset` must be the frozen AI machine's asset tag."""
+    `asset` must be the frozen AI machine's asset tag.
+
+    The gateway code identity, when frozen, is checked against the candidate's gateway folder file by file, and against
+    `health_code_sha256` (what the AI machine's `/health` reports) when that is given."""
     if code == "local":
         problems = local_problems(freeze) if "local_confirmation" in freeze else ["the freeze records no local model"]
         problems += machine_problems(freeze, asset)
     else:
         problems = config_moved(freeze, "run_config", candidate_tools, config_reader) + local_problems(freeze)
+    if "gateway_identity" in freeze or code == "local" or health_code_sha256 is not None:
+        problems += gateway_problems(freeze.get("gateway_identity"), candidate_tools, health_code_sha256)
     if baseline_tools is not None:
         problems += baseline_problems_for(freeze, baseline_tools, v1) if Path(v1).is_file() else ["v1 changed or is missing"]
         problems += config_moved(freeze, "baseline_run_config", baseline_tools, config_reader)
@@ -554,14 +650,32 @@ def main(argv=None):
     verify.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
     verify.add_argument("--expect-freeze-sha256", help="the sha256 recorded when the freeze was written; with it the file "
                         "must also be tracked and unmodified in git")
+    verify.add_argument("--health-code-sha256", metavar="HEX64",
+                        help="the code_sha256 the AI machine's /health reports; it must be the frozen gateway's")
     group = verify.add_mutually_exclusive_group()
     group.add_argument("--live-heads", action="store_true")
     group.add_argument("--heads-file", type=Path)
     printer = sub.add_parser("sha", help="print the sha256 of the freeze file, for the supervisor to record before the first held-back call")
     printer.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
+    gateway = sub.add_parser("gateway", help="check a copy of the clinic gateway (on the AI machine; no git needed) against the "
+                             "frozen code identity, and print the value for clinic.gateway_code_sha256")
+    gateway.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
+    gateway.add_argument("--gateway-dir", type=Path, required=True,
+                         help="the gateway folder as it runs (tools/ai-clinical-summary-draft; its resources two levels up)")
+    gateway.add_argument("--health-code-sha256", metavar="HEX64")
     args = parser.parse_args(argv)
     if args.command == "sha":
         print(common.file_sha(args.freeze))
+        return 0
+    if args.command == "gateway":
+        recorded = json.loads(args.freeze.read_text(encoding="utf-8")).get("gateway_identity")
+        problems = gateway_problems(recorded, args.gateway_dir, args.health_code_sha256)
+        for problem in problems:
+            print(problem)
+        if problems:
+            print(f"MOVED: {len(problems)} thing(s); this is not the frozen gateway")
+            return 1
+        print(f"GATEWAY FROZEN: clinic.gateway_code_sha256={recorded['code_sha256']}")
         return 0
     if args.command == "write":
         if args.out.exists():
@@ -589,7 +703,7 @@ def main(argv=None):
     elif args.heads_file:
         heads = json.loads(args.heads_file.read_text(encoding="utf-8"))
     problems = check(freeze, args.candidate_tools, heads, args.model_identity, baseline_tools=args.baseline_tools,
-                     code=args.code, asset=args.asset)
+                     code=args.code, asset=args.asset, health_code_sha256=args.health_code_sha256)
     if args.expect_freeze_sha256:
         problems += pin_problems(args.freeze, args.expect_freeze_sha256, common.REPO)
     for problem in problems:
