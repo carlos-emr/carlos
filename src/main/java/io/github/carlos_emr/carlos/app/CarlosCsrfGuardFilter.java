@@ -37,6 +37,7 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Locale;
 
@@ -54,6 +55,13 @@ import java.util.Locale;
  * <p>Additionally wraps multipart/form-data requests with {@link MultiReadHttpServletRequest}
  * so that the request body input stream can be read multiple times — once by {@link CsrfValidator}
  * for CSRF token extraction, and again by downstream servlets for normal request processing.</p>
+ *
+ * <p>Finding a token in a multipart body means buffering the body in heap and scanning it, and
+ * this filter runs before {@code LoginFilter}. So a multipart request on a protected method to a
+ * page that is not CSRF-exempt is refused before its body is read unless its session is logged
+ * in (403, as a missing token would be), and refused before it is buffered unless its boundary
+ * is a valid RFC 2046 boundary (400). CSRF-exempt pages such as {@code /ws/*} are wrapped as
+ * before.</p>
  *
  * <p>Replaces the legacy {@code OscarCsrfGuardFilter} (deleted in the CSRFGuard 4.5 migration)
  * which used CSRFGuard 3.1.0 APIs.</p>
@@ -112,6 +120,25 @@ public class CarlosCsrfGuardFilter implements Filter {
 
         // Wrap multipart requests so the input stream can be read by both CsrfValidator and downstream servlets
         if (isMultipartContent(httpRequest)) {
+            if (isProtectedRequest(httpRequest)) {
+                // A token in a multipart body can only be found by buffering the body (up to
+                // MAX_BODY_SIZE) in heap and scanning it. This filter runs before LoginFilter, so do
+                // that only for a logged-in session: any other request would be refused downstream
+                // anyway, and no unauthenticated page posts multipart. Refuse it here, as a missing
+                // token would be, before a byte of its body is read.
+                if (!hasAuthenticatedSession(httpRequest)) {
+                    LOGGER.warn("Refusing multipart {} request without an authenticated session "
+                            + "before reading its body", httpRequest.getMethod());
+                    httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return;
+                }
+                if (!MultiReadHttpServletRequest.hasValidBoundary(httpRequest.getContentType())) {
+                    LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
+                            + "RFC 2046 boundary", httpRequest.getMethod());
+                    httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return;
+                }
+            }
             // Reject oversized requests before buffering the entire body into memory.
             // When Content-Length is absent (-1), this check is bypassed; cacheInputStream()
             // enforces the limit during streaming as a second line of defense.
@@ -194,6 +221,36 @@ public class CarlosCsrfGuardFilter implements Filter {
                 return containerUri;
             }
         };
+    }
+
+    /**
+     * Reports whether CSRFGuard will demand a token for this request: a protected method on a page
+     * that is not exempt, judged on the container path exactly as the validation below judges it.
+     *
+     * @param request the current request
+     * @return {@code true} if {@link CsrfValidator} would validate a token for it
+     */
+    private static boolean isProtectedRequest(HttpServletRequest request) {
+        return new CsrfValidator()
+                .isProtectedPageAndMethod(forContainerPath(request).getRequestURI(), request.getMethod())
+                .isProtected();
+    }
+
+    /**
+     * Reports whether the request belongs to a logged-in session, by the rule {@code LoginFilter}
+     * applies: a session whose {@code user} attribute is present and, when text, not blank.
+     * Never creates a session.
+     *
+     * @param request the current request
+     * @return {@code true} only for a session with a usable {@code user} attribute
+     */
+    private static boolean hasAuthenticatedSession(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return false;
+        }
+        Object user = session.getAttribute("user");
+        return user instanceof String name ? !name.isBlank() : user != null;
     }
 
     /**

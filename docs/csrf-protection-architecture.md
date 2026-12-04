@@ -77,9 +77,36 @@ fail validation are rejected, and configured actions (Log + Redirect) handle the
 request body, it consumes the input stream, breaking downstream file upload processing.
 
 **Multipart handling:**
-- Detects multipart requests via `ServletFileUpload.isMultipartContent()`
+- Detects multipart requests by a `multipart/` content type
 - Wraps them with `MultiReadHttpServletRequest` so the body can be read twice — once by
   `CsrfValidator` for token extraction, and again by downstream servlets
+
+**Multipart requests before login.** This filter runs before `LoginFilter`, and finding a token
+in a multipart body means buffering the whole body in heap (up to 50 MB) and scanning it. So
+for a multipart request on a protected method (`POST`, `PUT`, `DELETE`, `PATCH`) to a page that
+is not CSRF-exempt, judged on the container path, the filter first checks two things and
+reads nothing until both hold:
+
+1. **The session is logged in.** The request must carry a session whose `user` attribute is
+   present and, when text, not blank — the rule `LoginFilter` applies. No session, or a session
+   that has not logged in (one opened by the login page, the forced password reset or the MFA
+   screens), is refused with **403** before a byte of the body is read, the answer a missing
+   token gets. No unauthenticated page posts multipart: the login, password-reset and MFA forms
+   are URL-encoded, and the external lab feed (`lab/newLabUpload`) logs in first because its
+   action needs `_lab` write rights. `ValidateWhenNoSessionExists=true` does not change this:
+   a request without a session never had a token to send.
+2. **The boundary is an RFC 2046 boundary**: 1 to 70 characters from `bchars` (letters,
+   digits and `'()+_,-./:=?` and space), not ending in a space. A missing, empty, longer or
+   otherwise malformed boundary is refused with **400** before the body is buffered. Browsers,
+   curl, Java, .NET and Python clients all generate boundaries well inside this.
+
+Then the existing 50 MB `Content-Length` check (413) applies and the request is wrapped.
+
+CSRF-exempt pages keep their old behaviour exactly: `/ws/*` (SOAP, including MTOM
+`multipart/related`), `/ws/rs/*`, `/index`, `/login`, `/logout`, `/logoutPage` and `*.ico`
+are still wrapped, without the session or boundary checks, and so are `GET` and other
+unprotected methods. `CarlosCsrfGuardFilterMultipartIntegrationTest` pins all of this against
+the shipped configuration.
 
 ### 3. `MultiReadHttpServletRequest`
 
@@ -88,6 +115,18 @@ request body, it consumes the input stream, breaking downstream file upload proc
 `HttpServletRequestWrapper` that caches the request body in a `ByteArrayOutputStream` on first
 read and returns a new `ByteArrayInputStream` on subsequent reads. Used exclusively by
 `CarlosCsrfGuardFilter` for multipart request dual-read support.
+
+Its multipart text-field parser (behind `getParameter()`, which is how `CsrfValidator` reads a
+body token) is bounded so that no body can make it do more than linear work:
+
+- the boundary must be a valid RFC 2046 boundary (above); otherwise no fields are parsed;
+- the boundary and the header/body separator are found with a linear-time (Knuth-Morris-Pratt)
+  search, so a body made of near-copies of the boundary costs no more than any other body of
+  its size (a naive search cost body length times boundary length);
+- a part's header block may be at most 10 KiB (`MAX_PART_HEADER_SIZE`, commons-fileupload's
+  traditional part-header limit); parsing stops at the first part whose blank line is further
+  away;
+- at most 256 parts (`MAX_MULTIPART_PART_COUNT`) and 50 MB of body (`MAX_BODY_SIZE`).
 
 ### 4. CSRFGuard JavascriptServlet (mapped to `/csrfguard`)
 
