@@ -108,6 +108,13 @@
   the `qbe-reporting-account` helper in the devcontainer. See
   `docs/query-by-example-least-privilege.md`.
 
+## Demographic Report Tool SQL
+
+Both demographic query builders select SQL projections from `DemographicReportColumns`.
+Update the report checkbox, column title, and registry together when adding a column.
+`AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
+The save and execution paths validate report criteria, including criteria loaded from existing favourites.
+
 ## PDF and Report Fonts
 
 - Never let a host font decide what prints (#5046). Jasper templates name a bundled DejaVu family
@@ -264,6 +271,8 @@ CARLOS provides null-safe wrappers around OWASP Encoder. **Use the CARLOS wrappe
 **Why the CARLOS wrapper?** `Encode.forHtmlContent(null)` returns the literal 4-character string `"null"` — `<e:forHtmlContent value='<%= x %>'/>` renders the word `null` in every cell where `x` is a nullable DB field. JSTL `<c:out>` rendered null as empty; the mass `<c:out>` → OWASP migration silently broke this. `<carlos:encode>`, `${carlos:forXxx(...)}`, and `SafeEncode.forXxx(...)` coalesce null to empty before delegating to OWASP.
 
 **CI enforces this.** `scripts/lint/check-encoder-null-safety.sh` runs on every PR and fails if new code uses `<e:forXxx>`, an `e:forXxx(...)` call anywhere inside `${...}`/`#{...}` (nested calls included), or `<%= Encode.forXxx(...) %>`. It also fails any JSP that declares the OWASP encoder taglib: `encoder-jakarta-jsp` is not shipped, so such a page cannot translate (#5477).
+
+`JspOutputEncodingPolicyUnitTest` rejects direct request-derived EL in JSP output without a CARLOS encoder. The rule has no file allowlist. It also records two counts per file for unencoded JSP expressions and direct scriptlet writer calls in `src/test/resources/policy/jsp-raw-scriptlet-baseline.txt`. After removing raw output, regenerate the baseline with `mvn test -Dtest=JspOutputEncodingPolicyUnitTest -Dcarlos.jspRawOutput.writeBaseline=true` and commit the reduced counts.
 
 **Taglib declaration** (once per JSP that uses the tag or EL functions):
 ```jsp

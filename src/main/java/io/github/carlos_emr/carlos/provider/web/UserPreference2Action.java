@@ -265,10 +265,13 @@ public class UserPreference2Action extends ActionSupport {
         if (selectedValue == null) {
             selectedValue = new String();
         }
-        sb.append("<select name=\"" + key + "\">");
+        sb.append("<select name=\"").append(SafeEncode.forHtmlAttribute(key)).append("\">");
         for (LabelValueBean option : options) {
-            String selected = (option.getValue().equals(selectedValue)) ? "selected=\"selected\"" : "";
-            sb.append("<option value=\"" + option.getValue() + "\" " + selected + ">" + option.getLabel() + "</option>\n");
+            String value = option.getValue();
+            String selected = Objects.equals(value, selectedValue) ? "selected=\"selected\"" : "";
+            sb.append("<option value=\"").append(SafeEncode.forHtmlAttribute(value))
+                    .append("\" ").append(selected).append(">")
+                    .append(SafeEncode.forHtmlContent(option.getLabel())).append("</option>\n");
         }
         sb.append("</select>");
         return sb.toString();
