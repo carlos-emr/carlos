@@ -159,11 +159,13 @@ class ChartSpaceLayout2ActionUnitTest {
         verifyNoInteractions(layoutService);
     }
 
-    @Test
-    @DisplayName("should require _admin w for the clinic default, even with _pref w")
-    void shouldRequireAdminWrite_forClinicScope() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"save", "reset"})
+    @DisplayName("should require _admin w to save or reset the clinic default, even with _pref w")
+    void shouldRequireAdminWrite_forClinicScope(String method) {
         grant("_pref");
-        ask("reset", "clinic");
+        ask(method, "clinic");
+        request.setParameter("layout", LAYOUT);
 
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");

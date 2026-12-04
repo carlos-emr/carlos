@@ -181,6 +181,9 @@
 <fmt:message key="chartspace.edit.topFull" var="csEdit_topFull"/>
 <fmt:message key="chartspace.edit.addWidget" var="csEdit_addWidget"/>
 <fmt:message key="chartspace.edit.editLayout" var="csEdit_editLayout"/>
+<fmt:message key="chartspace.edit.resetClinic" var="csEdit_resetClinic"/>
+<fmt:message key="chartspace.edit.confirmResetClinic" var="csEdit_confirmResetClinic"/>
+<fmt:message key="chartspace.edit.clinicResetDone" var="csEdit_clinicResetDone"/>
 <fmt:message key="chartspace.edit.doneEditing" var="csEdit_doneEditing"/>
 <fmt:message key="chartspace.edit.editingOn" var="csEdit_editingOn"/>
 <fmt:message key="chartspace.edit.widgetType" var="csEdit_widgetType"/>
@@ -225,6 +228,7 @@
         <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm cs-edit-only" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
         <c:if test="${csCanSaveClinicLayout}">
             <button type="button" id="cs-layout-save-clinic" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_saveClinic}"/></button>
+            <button type="button" id="cs-layout-reset-clinic" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_resetClinic}"/></button>
         </c:if>
         <span id="cs-layout-status" class="cs-layout-status" role="status" aria-live="polite"></span>
     </c:if>
@@ -416,6 +420,9 @@
                     topFull: '${carlos:forJavaScript(csEdit_topFull)}',
                     addWidget: '${carlos:forJavaScript(csEdit_addWidget)}',
                     editLayout: '${carlos:forJavaScript(csEdit_editLayout)}',
+                    resetClinic: '${carlos:forJavaScript(csEdit_resetClinic)}',
+                    confirmResetClinic: '${carlos:forJavaScript(csEdit_confirmResetClinic)}',
+                    clinicResetDone: '${carlos:forJavaScript(csEdit_clinicResetDone)}',
                     doneEditing: '${carlos:forJavaScript(csEdit_doneEditing)}',
                     editingOn: '${carlos:forJavaScript(csEdit_editingOn)}',
                     widgetType: '${carlos:forJavaScript(csEdit_widgetType)}',

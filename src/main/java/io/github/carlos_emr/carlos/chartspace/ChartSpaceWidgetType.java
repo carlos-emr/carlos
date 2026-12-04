@@ -60,6 +60,14 @@ public interface ChartSpaceWidgetType {
      */
     String defaultTitle(Map<String, Object> settings);
 
+    /**
+     * @return {@code false} while the type is built but not yet offered: no layout may hold it
+     *         ({@link ChartSpaceLayoutValidator} drops it) and the page does not offer it
+     */
+    default boolean available() {
+        return true;
+    }
+
     /** @return {@code true} when a layout may hold at most one widget of this type (Ocean) */
     default boolean onePerLayout() {
         return false;

@@ -36,7 +36,8 @@
  *    dragging does, from the keyboard.
  *  - Every change shows at once and is saved to the provider's own layout
  *    (encounter/chartspace/layout, POST with the CSRF token); "Reset my layout"
- *    removes it, and an administrator can save it as the clinic default.
+ *    removes it, and an administrator can save it as the clinic default or reset
+ *    the clinic default to the built-in layout (both ask first).
  *
  * Layout changes go through chartspace-edit.js, which never mutates its input;
  * handlers always read the current layout when they run, never a copy captured
@@ -179,6 +180,27 @@
           page.relayout(answer.layout);
           showSource(answer.source, answer.customised);
           say(t.resetDone);
+        }).catch(function () {
+          say(t.saveFailed);
+        });
+      });
+    }
+
+    var resetClinicButton = doc.getElementById('cs-layout-reset-clinic');
+    if (resetClinicButton) {
+      // The endpoint checks _admin w again; the button is only rendered for administrators.
+      resetClinicButton.hidden = !options.canSaveClinic;
+      resetClinicButton.addEventListener('click', function () {
+        if (!root.confirm(t.confirmResetClinic || '')) {
+          return;
+        }
+        root.clearTimeout(saveTimer);
+        say(t.saving);
+        post({ method: 'reset', scope: 'clinic' }).then(function (answer) {
+          // What this administrator now sees: unchanged when they have their own layout.
+          page.relayout(answer.layout);
+          showSource(answer.source, answer.customised);
+          say(t.clinicResetDone);
         }).catch(function () {
           say(t.saveFailed);
         });

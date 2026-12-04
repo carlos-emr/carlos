@@ -111,6 +111,11 @@ class ChartSpaceWidgetTypesUnitTest {
         return new ChartSpaceBlockContext(info, 2, "doctor,999998");
     }
 
+    /** The Ocean widget is on hold (OceanWidgetType.AVAILABLE); its tests run once it is available. */
+    static boolean oceanAvailable() {
+        return OceanWidgetType.AVAILABLE;
+    }
+
     @Nested
     @DisplayName("Latest result")
     class LatestResult {
@@ -322,6 +327,8 @@ class ChartSpaceWidgetTypesUnitTest {
 
         @Test
         @DisplayName("should keep one Ocean widget per layout")
+        // Runs again once the Ocean widget is available (OceanWidgetType.AVAILABLE).
+        @org.junit.jupiter.api.condition.EnabledIf("io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetTypesUnitTest#oceanAvailable")
         void shouldKeepOneOceanWidget_perLayout() {
             ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
                     List.of(new OceanWidgetType()));
@@ -333,6 +340,21 @@ class ChartSpaceWidgetTypesUnitTest {
             assertThat(layout.widgets()).containsOnlyKeys("w1");
             assertThat(layout.widgets().get("w1").title()).isEqualTo("Ocean");
             assertThat(layout.right()).contains("w1").doesNotContain("w2");
+        }
+
+        @Test
+        @DisplayName("should drop every Ocean widget while the Ocean widget is on hold")
+        @org.junit.jupiter.api.condition.DisabledIf("io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetTypesUnitTest#oceanAvailable")
+        void shouldDropOceanWidget_whileOnHold() {
+            ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
+                    List.of(new OceanWidgetType()));
+
+            ChartSpaceLayout layout = validator.parse("{\"version\":2,\"right\":[\"w1\"],\"widgets\":{"
+                    + "\"w1\":{\"type\":\"ocean\",\"title\":\"\",\"settings\":{}}}}").orElseThrow();
+
+            assertThat(layout.widgets()).isEmpty();
+            assertThat(layout.right()).doesNotContain("w1");
+            assertThat(validator.widgetType(OceanWidgetType.TYPE_ID)).isEmpty();
         }
 
         @Test
