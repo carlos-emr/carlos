@@ -339,6 +339,24 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
             verify(response).sendError(eq(429), anyString());
         }
 
+        /**
+         * A response something earlier already committed cannot take a status or a header, so
+         * the refusal writes neither; the request still never reaches the chain.
+         */
+        @Test
+        @DisplayName("should refuse without writing to a response that is already committed")
+        void shouldRefuseWithoutWriting_whenResponseIsAlreadyCommitted() throws Exception {
+            initFilter(true, 1, 60); // limit of 1
+            when(response.isCommitted()).thenReturn(true);
+
+            filter.doFilter(request, response, chain); // 1st — allowed
+            filter.doFilter(request, response, chain); // 2nd — refused
+
+            verify(chain, times(1)).doFilter(request, response);
+            verify(response, never()).setHeader(eq("Retry-After"), anyString());
+            verify(response, never()).sendError(anyInt(), anyString());
+        }
+
         @Test
         @DisplayName("should fallback to global rate when no path matches")
         void shouldFallbackToGlobalRate_whenNoPathMatch() throws Exception {

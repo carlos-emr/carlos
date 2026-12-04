@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.password.PasswordHashHelper;
 import org.junit.jupiter.api.BeforeEach;
@@ -182,6 +183,21 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         assertThat(account.getPassword()).isEqualTo(hash);
         verify(manager, never()).upgradeSavePasswordHash(any(), any());
         verify(dao, never()).merge(any(Security.class));
+    }
+
+    @Test
+    void shouldSignIn_whenTheHistoricalSpaceHashCannotBeUpgraded() {
+        String hash = PasswordHashHelper.encodePassword(RAW.replace(' ', '\b'));
+        account.setPassword(hash);
+        doReturn(false).when(manager).upgradeSavePasswordHash(RAW, account);
+        // A failed upgrade leaves the historical hash in place: the right password still signs
+        // in, and the failure is reported rather than swallowed.
+        try (LogCapture logs = LogCapture.forLogger(LoginCheckLoginBean.class)) {
+            assertThat(login(RAW)).hasSize(7);
+            assertThat(logs.messages()).contains("Error while upgrading legacy space password hash");
+        }
+        assertThat(account.getPassword()).isEqualTo(hash);
+        verify(manager).upgradeSavePasswordHash(RAW, account);
     }
 
     @Test
