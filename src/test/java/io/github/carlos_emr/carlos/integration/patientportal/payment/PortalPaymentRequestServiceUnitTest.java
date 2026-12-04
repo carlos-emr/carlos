@@ -675,12 +675,13 @@ class PortalPaymentRequestServiceUnitTest {
         when(portal.confirmSavedOperation(eq(123), any(), any(), any(), same(job)))
                 .thenThrow(PatientPortalException.ofStatus(503, "/payment-confirmations", "unavailable"));
 
-        var pass = service.confirmSaved(job, 0, 50);
+        var pass = service.confirmSaved(job, 1, 50);
 
-        // The cursor moved past the row it was asking about, so an outage on one row cannot hold
-        // the first slot every hour; the row itself stays pending for the next pass.
+        // An outage says nothing about the row it met: the next run starts with that row again
+        // (from where this one started), so it is not pushed past the portal's window for
+        // unconfirmed requests. A per-row refusal is still skipped (the test above).
         assertThat(pass.stopped().statusCode()).isEqualTo(503);
-        assertThat(pass.resumeAfterId()).isEqualTo(2L);
+        assertThat(pass.resumeAfterId()).isEqualTo(1L);
         assertThat(pass.answered()).isZero();
         verify(portal, org.mockito.Mockito.times(1)).confirmSavedOperation(eq(123), any(), any(), any(), same(job));
         assertThat(first.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);

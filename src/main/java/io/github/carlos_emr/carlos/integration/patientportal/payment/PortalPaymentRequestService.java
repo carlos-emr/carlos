@@ -216,8 +216,8 @@ public class PortalPaymentRequestService {
      * from {@code afterId}, at most {@code limit} rows, like the settlement retry: the cursor moves
      * before each call, so rows the portal never received (or refuses for a reason of their own)
      * cannot keep newer lost confirms from being reached. A portal-wide failure (transport,
-     * throttling, a 5xx, a refused job key, an unexpected 404) ends the page; any other refusal of
-     * one row is skipped until the next pass.
+     * throttling, a 5xx, a refused job key, an unexpected 404) ends the page and the next run starts
+     * at the row it stopped on; any other refusal of one row is skipped until the next pass.
      */
     public ConfirmPass confirmSaved(PortalJobAssertionSigner job, long afterId, int limit) {
         Instant now = clock.instant();
@@ -231,6 +231,7 @@ public class PortalPaymentRequestService {
         int answered = 0;
         long cursor = afterId;
         for (PortalPaymentRequest row : pending) {
+            long before = cursor;
             cursor = row.getId() == lastInPage ? 0 : row.getId();
             PatientPortalService.PaymentConfirmReceipt receipt;
             try {
@@ -238,7 +239,10 @@ public class PortalPaymentRequestService {
                         row.getInvoiceRef(), row.getPortalRequestId(), job);
             } catch (PatientPortalException refused) {
                 if (portalWide(refused)) {
-                    return new ConfirmPass(cursor, answered, refused);
+                    // Nothing was learnt about this row, and the failure would end the page whichever
+                    // row came first: the next run starts with it again. Skipping it could push its
+                    // confirm past the portal's window for unconfirmed requests during an outage.
+                    return new ConfirmPass(before, answered, refused);
                 }
                 // The create never reached the portal (a resend replays it), or the portal refused
                 // this one row: the next pass asks again.
