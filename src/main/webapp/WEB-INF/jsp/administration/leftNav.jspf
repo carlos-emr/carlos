@@ -29,6 +29,10 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="java.util.Properties" %>
@@ -303,7 +307,8 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						<li><a href="${ctx}/form/formXmlUpload" class="contentLink"><fmt:message key="admin.admin.btnImportFormData"/></a></li>
 						</security:oscarSec>
 					
-					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=false%>">
+					<% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+					        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>">
 						<li><a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms">
 							<fmt:message key="eform.showmyform.msgManageEFrm"/>
 						</a></li>
@@ -314,7 +319,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						<li><a href="${ctx}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultFormsGroups">
 							<fmt:message key="admin.admin.frmGroups"/>
 						</a></li>
-					</security:oscarSec>
+					<% } %>
 
 					<li><a href="${ctx}/eform/efmmanageindependent" class="contentLink">
 						<fmt:message key="admin.admin.frmIndependent"/>

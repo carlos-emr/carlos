@@ -23,8 +23,9 @@ So the visual editor is the default only for forms it can be shown to own.
 | `CONVERTIBLE` | a marker whose fingerprint no longer matches (changed outside the editor since), a form the editor saved before the marker existed (`<div id="eform_container">` opening with `<form id="inputForm">`), or the eForm Generator's page structure (`id="page1"` and an `id="BGImage…"` image) | HTML source editor (unchanged) | **Open in Visual eForm Editor** (`fa-object-group`), which warns that scripts are not kept |
 | `HTML` | anything else, including blank markup | HTML source editor (unchanged) | nothing |
 
-A user without `_admin.eform` write cannot open the visual editor, so every row stays `HTML` for them.
-The HTML editor (`/eform/efmformmanageredit?fid=<id>`) is unchanged and still reachable from every row.
+Both editors require [library write access](eform-library-privilege.md). Users with that access can open
+the HTML editor (`/eform/efmformmanageredit?fid=<id>`) from every library row. Opening an existing
+template in the visual editor also requires clinical eForm read access.
 
 ### Why a fingerprint
 
