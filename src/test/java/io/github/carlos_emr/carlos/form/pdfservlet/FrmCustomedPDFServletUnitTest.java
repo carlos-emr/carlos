@@ -1711,6 +1711,9 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         when(prescriptionDao.find(SCRIPT_ID)).thenReturn(unsigned);
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), anyString(), eq(String.valueOf(DEMOGRAPHIC_NO))))
                 .thenReturn(true);
+        // The patient record must be open too. Without this the patient gate refuses first with the
+        // same "not signed" reply, and the signature guard this test is about never runs.
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_demographic"), eq(SecurityInfoManager.READ), eq(String.valueOf(DEMOGRAPHIC_NO))))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq(SecurityInfoManager.WRITE), isNull()))
@@ -1728,6 +1731,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("fax-failure").contains("not signed");
+            verify(securityInfoManager).isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO));
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).doesNotExist();
             verify(faxConfigDao, never()).findAll(any(), any());
             verifyFaxWasNotQueued();
