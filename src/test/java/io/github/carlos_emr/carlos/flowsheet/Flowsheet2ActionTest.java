@@ -118,8 +118,9 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
                 .isEqualTo(message);
     }
 
-    @Test
-    void shouldExtendTheExistingTarget_whenAnAdminAddsAConditionWithoutAValue() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"isMale", "isFemale"})
+    void shouldExtendTheExistingTarget_whenAnAdminAddsAConditionWithoutAValue(String type) throws Exception {
         var flowsheet = new FlowSheetUserCreated();
         flowsheet.setXmlContent("""
                 <flowsheet xmlns="flowsheets.oscarehr.org" name="synthetic">
@@ -132,7 +133,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
                 """);
         when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(flowsheet);
         addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1", "measurementType", "WT",
-                "indicator", "HIGH", "type", "isFemale", "value", ""));
+                "indicator", "HIGH", "type", type, "value", ""));
 
         assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
@@ -150,9 +151,22 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
                     assertThat(threshold.getValue()).isEqualTo(">75");
                 },
                 condition -> {
-                    assertThat(condition.getType()).isEqualTo("isFemale");
+                    assertThat(condition.getType()).isEqualTo(type);
                     assertThat(condition.getValue()).isNull();
                 });
+    }
+
+    @Test
+    void shouldRejectANumericTargetWithoutAThreshold() throws Exception {
+        addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1", "measurementType", "WT",
+                "indicator", "HIGH", "type", "getDataAsDouble", "value", ""));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
+        assertThat(mockResponse.getContentAsString()).contains("Invalid rule definition");
+        verifyNoInteractions(mockFlowSheetUserCreatedDao);
     }
 
     @Test
@@ -215,11 +229,34 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldLeaveTheTargetUnchanged_whenTheMeasurementSelectionIsMissing() throws Exception {
+        String definition = "<flowsheet><header><item measurement_type=\"WT\"/></header></flowsheet>";
+        var stored = new FlowSheetUserCreated();
+        stored.setXmlContent(definition);
+        when(mockFlowSheetUserCreatedDao.find(1)).thenReturn(stored);
+        addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1",
+                "indicator", "HIGH", "type", "isFemale", "value", ""));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(404);
+        assertThat(mockResponse.getContentType()).isEqualTo(JSON_CONTENT_TYPE);
+        assertThat(mockResponse.getContentAsString()).contains("Flowsheet item not found");
+        verify(mockFlowSheetUserCreatedDao).find(1);
+        verifyNoMoreInteractions(mockFlowSheetUserCreatedDao);
+        assertThat(stored.getXmlContent()).isEqualTo(definition);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @DisplayName("should return NONE after writing JSON when listing flowsheets")
-    void shouldReturnNone_whenListWritesJsonResponse() throws Exception {
+    void shouldReturnNone_whenListWritesJsonResponse(boolean selectListExplicitly) throws Exception {
         when(mockFlowSheetUserCreatedDao.getAllUserCreatedFlowSheets())
                 .thenReturn(Collections.emptyList());
-        addRequestParameter("method", "list");
+        mockRequest.setMethod("GET");
+        if (selectListExplicitly) {
+            addRequestParameter("method", "list");
+        }
 
         String result = executeAction(new Flowsheet2Action());
 

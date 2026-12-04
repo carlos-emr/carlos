@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
 import io.github.carlos_emr.carlos.drools.RuleBaseFactory;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DSCondition;
@@ -47,7 +48,12 @@ import io.github.carlos_emr.carlos.prevention.Prevention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -117,8 +123,9 @@ class DSPreventionDroolsUnitTest {
         return "package test;\n" + rule;
     }
 
-    @Test
-    void shouldRenderAndFirePreventionRules_forLiteralTextAndDateArguments() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRenderAndFirePreventionRules_forLiteralTextAndDateArguments(boolean debug) throws Exception {
         String preventionType = "Patient's \"seasonal\" \\ vaccine";
         String messageKey = "prevention.message.last.prevention.done";
         String rules = """
@@ -140,7 +147,13 @@ class DSPreventionDroolsUnitTest {
         when(patient.isLastPreventionWithinRange("Flu", "2020-01-01", "2021-01-01")).thenReturn(false);
         when(patient.getHowManyMonthsSinceLast(preventionType)).thenReturn(3);
 
-        KieBase ruleBase = DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8));
+        CarlosProperties properties = spy(CarlosProperties.getInstance());
+        doReturn(debug).when(properties).getBooleanProperty("DEBUG.PREVENTION", "yes");
+        KieBase ruleBase;
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            ruleBase = DSPreventionDrools.createRuleBase(rules.getBytes(StandardCharsets.UTF_8));
+        }
         KieSession session = ruleBase.newKieSession();
         try {
             session.insert(patient);
@@ -153,6 +166,11 @@ class DSPreventionDroolsUnitTest {
                 .replace("$PREVENTION_TYPE", preventionType).replace("$NUMMONTHS", "3");
         assertThat(patient.getWarnings()).containsExactly(expected);
         assertThat(patient.getReminder()).containsExactly(expected);
+        if (debug) {
+            verify(patient).log(preventionType + "-0");
+        } else {
+            verify(patient, never()).log(anyString());
+        }
     }
 
     @ParameterizedTest
