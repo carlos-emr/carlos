@@ -99,10 +99,13 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
                     .isEqualTo("Error: The report template could not be saved");
             assertThat(templates.findAll()).noneMatch(row -> row.getTemplateTitle().startsWith(prefix));
 
-            assertThat(manager.addTemplate(null, upload.formatted(prefix, prefix, ""), author))
+            assertThat(manager.addTemplate(" ", upload.formatted(prefix, prefix, ""), author))
                     .isEqualTo("Saved Successfully");
-            assertThat(templates.findAll()).filteredOn(row -> row.getTemplateTitle().startsWith(prefix))
-                    .extracting(ReportTemplates::getTemplateTitle).containsExactlyInAnyOrder(prefix + " first", prefix + " second");
+            var saved = templates.findAll().stream().filter(row -> row.getTemplateTitle().startsWith(prefix)).toList();
+            assertThat(saved).extracting(ReportTemplates::getTemplateTitle)
+                    .containsExactlyInAnyOrder(prefix + " first", prefix + " second");
+            assertThat(saved).extracting(ReportTemplates::getUuid).doesNotHaveDuplicates()
+                    .allSatisfy(uuid -> assertThat(uuid).isNotBlank());
         } finally {
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> templates.findAll().stream()
                     .filter(row -> row.getTemplateTitle().startsWith(prefix)).forEach(row -> templates.remove(row.getId())));

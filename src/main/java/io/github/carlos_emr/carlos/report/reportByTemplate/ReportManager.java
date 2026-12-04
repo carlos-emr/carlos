@@ -387,10 +387,11 @@ public class ReportManager {
         ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         try {
             List<Element> reports = templateXML.getRootElement().getChildren();
+            String requestedUuid = uuid == null || uuid.trim().isEmpty() ? null : uuid;
             if (reports.isEmpty()) {
                 return "Error: The upload contains no report templates";
             }
-            if (reports.size() > 1 && (templateId != null || (uuid != null && !uuid.trim().isEmpty()))) {
+            if (reports.size() > 1 && (templateId != null || requestedUuid != null)) {
                 return "Error: An update must contain exactly one report template";
             }
             for (Element report : reports) {
@@ -408,7 +409,7 @@ public class ReportManager {
             TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
             transaction.executeWithoutResult(status -> {
                 for (Element report : reports) {
-                    saveTemplate(uuid, templateId, report, loggedInInfo);
+                    saveTemplate(requestedUuid, templateId, report, loggedInInfo);
                 }
             });
         } catch (Exception e) {
@@ -420,7 +421,7 @@ public class ReportManager {
 
     private void saveTemplate(String uuid, String templateId, Element report, LoggedInInfo loggedInInfo) {
         ReportTemplates row = null;
-        if (uuid != null && !uuid.trim().isEmpty()) {
+        if (uuid != null) {
             row = dao.findByUuid(uuid);
         } else if (templateId != null) {
             row = dao.find(Integer.parseInt(templateId));
