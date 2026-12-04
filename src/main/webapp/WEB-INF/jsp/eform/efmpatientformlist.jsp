@@ -221,7 +221,7 @@
                 <a href="efmpatientformlistdeleted?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&appointment=<carlos:encode value='<%= appointment %>' context="uriComponent"/>&parentAjaxId=<carlos:encode value='<%= parentAjaxId %>' context="uriComponent"/>">
                     <fmt:message key="eform.showmyform.btnDeleted"/></a>
 
-                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="r"
+                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w"
                                    reverse="<%=false%>">
                     <a href="#" onclick="javascript: return popup(600, 1200, '${pageContext.request.contextPath}/administration?show=Forms', 'manageeforms');" style="color: #835921;">
                        <fmt:message key="eform.showmyform.msgManageEFrm"/></a>

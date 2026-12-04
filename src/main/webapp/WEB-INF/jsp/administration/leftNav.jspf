@@ -303,21 +303,19 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						<li><a href="${ctx}/form/formXmlUpload" class="contentLink"><fmt:message key="admin.admin.btnImportFormData"/></a></li>
 						</security:oscarSec>
 					
-					<li><a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms">
-						<fmt:message key="eform.showmyform.msgManageEFrm"/>
-					</a></li>
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=false%>">
+						<li><a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms">
+							<fmt:message key="eform.showmyform.msgManageEFrm"/>
+						</a></li>
+						<li><a href="javascript:void(0);" onclick="window.open('${ctx}/eform/visualEformEditor', '_blank'); return false;"><fmt:message key="eform.visual.editor.title"/></a></li>
+						<li><a href="${ctx}/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultImageUpload">
+							<fmt:message key="admin.admin.btnUploadImage"/>
+						</a></li>
+						<li><a href="${ctx}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultFormsGroups">
+							<fmt:message key="admin.admin.frmGroups"/>
+						</a></li>
+					</security:oscarSec>
 
-					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.eform" rights="w" reverse="<%=false%>">
-				<li><a href="javascript:void(0);" onclick="window.open('${ctx}/eform/visualEformEditor', '_blank'); return false;"><fmt:message key="eform.visual.editor.title"/></a></li>
-				</security:oscarSec>
-
-				<li><a href="${ctx}/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}"  class="contentLink defaultImageUpload">
-						<fmt:message key="admin.admin.btnUploadImage"/>
-					</a></li>
-					<li><a href="${ctx}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultFormsGroups">
-						<fmt:message key="admin.admin.frmGroups"/>
-					</a></li>
-		
 					<li><a href="${ctx}/eform/efmmanageindependent" class="contentLink">
 						<fmt:message key="admin.admin.frmIndependent"/>
 					</a></li>

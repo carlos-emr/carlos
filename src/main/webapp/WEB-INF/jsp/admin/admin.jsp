@@ -435,16 +435,17 @@
                     <li><a href="#"
                            onclick='popupPage(500,1000,"${pageContext.request.contextPath}/form/formXmlUpload");return false;'><fmt:message key="admin.admin.btnImportFormData"/></a></li>
                 </security:oscarSec>
-                <li><a href="${pageContext.request.contextPath}/eform/efmformmanager">
-                    <fmt:message key="admin.admin.btnUploadForm"/>
-                </a></li>
-                <li><a href="${pageContext.request.contextPath}/eform/efmimagemanager">
-                    <fmt:message key="admin.admin.btnUploadImage"/>
-                </a></li>
-                <li><a href="${pageContext.request.contextPath}/eform/efmmanageformgroups">
-                    <fmt:message key="admin.admin.frmGroups"/>
-                </a></li>
-
+                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=false%>">
+                    <li><a href="${pageContext.request.contextPath}/eform/efmformmanager">
+                        <fmt:message key="admin.admin.btnUploadForm"/>
+                    </a></li>
+                    <li><a href="${pageContext.request.contextPath}/eform/efmimagemanager">
+                        <fmt:message key="admin.admin.btnUploadImage"/>
+                    </a></li>
+                    <li><a href="${pageContext.request.contextPath}/eform/efmmanageformgroups">
+                        <fmt:message key="admin.admin.frmGroups"/>
+                    </a></li>
+                </security:oscarSec>
 
                 <li><a href="${pageContext.request.contextPath}/eform/efmmanageindependent">
                     <fmt:message key="admin.admin.frmIndependent"/>
