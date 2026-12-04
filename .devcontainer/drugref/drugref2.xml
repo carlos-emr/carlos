@@ -3,8 +3,10 @@
   External Tomcat context descriptor for the drugref2 webapp.
 
   Mounted at $CATALINA_BASE/conf/Catalina/localhost/drugref2.xml so it takes
-  precedence over META-INF/context.xml inside drugref2.war (which restricts
-  access to 127.0.0.1 only and breaks container-to-container access).
+  precedence over META-INF/context.xml inside drugref2.war. Older WARs carried
+  a valve there that admitted 127.0.0.1 only and broke container-to-container
+  access; current DrugRef ships no valve and gates every call in its servlet.
+  The valve below is an outer address gate that runs before that servlet.
 
   `allow` covers every address a devcontainer network realistically uses
   across Podman (netavark / CNI / slirp4netns) and Docker (bridge / custom):
@@ -20,15 +22,14 @@
   RemoteCIDRValve treats these as IPv4 under the hood, so the IPv4 ranges
   above already cover them.
 
-  Values are hardcoded so this descriptor does not depend on a system property.
-  (The WAR's own descriptor used to fail for a different reason: Tomcat's
-  placeholder default separator is `:-`, as in `${name:-a,b}`, and the WAR
-  wrote `${name:a,b}`, which Tomcat leaves unexpanded. DrugRef fixes that in its
-  own context.xml.) If you need to change the list, replace the attribute value
-  directly, and keep drugref.allowedRemoteAddresses and
+  Values are hardcoded so this descriptor does not depend on a system property:
+  a Tomcat placeholder can read only system properties, never
+  drugref2.properties. If you need to change the list, replace the attribute
+  value directly, and keep drugref.allowedRemoteAddresses and
   drugref.adminAllowedRemoteAddresses in docker-compose.yml in step: DrugRef
-  checks the caller again inside its servlet, and the admin list gates updateDB
-  and getUpdateStatus.
+  checks the caller again inside its servlet, an address this valve refuses
+  never reaches the servlet's shared-secret check, and the admin list gates
+  updateDB and getUpdateStatus.
 -->
 <Context>
     <Valve className="org.apache.catalina.valves.RemoteCIDRValve"
