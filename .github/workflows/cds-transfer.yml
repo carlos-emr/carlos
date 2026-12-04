@@ -45,10 +45,10 @@ jobs:
       - name: Verify source catalogue and compile application and tests once
         run: |
           python3 scripts/verify-cds-export-source-catalogue.py
-          docker exec carlos-tomcat-dev mvn -B -DskipTests test-compile
+          docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests test-compile
       - name: Verify canonical web DAO and Struts action wiring
         if: matrix.shard == 'export'
-        run: docker exec carlos-tomcat-dev mvn -B -Dtest=CdsExportLegacyDaoWiringUnitTest,CdsTransferConstructorInjectionUnitTest,CdsTransferInjectionRegressionTest surefire:test
+        run: docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -Dtest=CdsExportLegacyDaoWiringUnitTest,CdsTransferConstructorInjectionUnitTest,CdsTransferInjectionRegressionTest surefire:test
       - name: Prepare harness workspace ownership
         run: sudo chown -R "$(id -u):$(id -g)" target
       - name: Install hash-pinned harness dependencies
@@ -100,7 +100,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           maven-cache: restore
       - name: Compile actual application and tests
-        run: docker exec carlos-tomcat-dev mvn -B -DskipTests test-compile
+        run: docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests test-compile
       - name: Prepare harness workspace ownership
         run: sudo chown -R "$(id -u):$(id -g)" target
       - name: Install hash-pinned harness dependencies
@@ -111,10 +111,10 @@ jobs:
           echo "$RUNNER_TEMP/cds-compatibility-venv/bin" >> "$GITHUB_PATH"
       - name: Verify catalogue under actual case-folded MariaDB identifiers
         if: matrix.profile == 'case-folded-catalogue'
-        run: python3 scripts/ci/run-cds-native-tier.py --catalogue-case-folded
+        run: python3 scripts/ci/run-cds-native-tier.py --catalogue-case-folded --maven /workspace/.github/actions/dev-container/bin/mvn
       - name: Upgrade both provinces from release/2026.08 with retained clinical data
         if: matrix.profile == 'release-upgrade'
-        run: python3 scripts/ci/run-cds-native-tier.py --release-upgrade
+        run: python3 scripts/ci/run-cds-native-tier.py --release-upgrade --maven /workspace/.github/actions/dev-container/bin/mvn
       - name: Preserve sanitized compatibility evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
