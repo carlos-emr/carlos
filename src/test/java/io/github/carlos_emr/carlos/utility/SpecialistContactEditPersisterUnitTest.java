@@ -3,19 +3,41 @@ package io.github.carlos_emr.carlos.utility;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.ConcurrentModificationException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
+/**
+ * Unit tests for {@link SpecialistContactEditPersister}.
+ *
+ * <p>Extends {@link CarlosUnitTestBase} because {@code mockStatic(DemographicContactCreator.class)}
+ * initializes that class, and its static initializer resolves two collaborators through
+ * {@code SpringUtils.getBean}. Without the mocked registry the outcome depends on test order: run
+ * before any Spring-context test in the same Surefire fork, the initializer throws, the class stays
+ * unusable for the rest of that JVM, and {@code SpecialistContactEditPersisterIntegrationTest} fails
+ * with it. These tests stub every static call they make, so plain mocks suffice.
+ *
+ * @since 2026-11-18
+ */
 @Tag("unit")
-class SpecialistContactEditPersisterUnitTest {
+class SpecialistContactEditPersisterUnitTest extends CarlosUnitTestBase {
+
+    @BeforeEach
+    void registerContactCreatorCollaborators() {
+        createAndRegisterMock(ProfessionalSpecialistDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+    }
+
     @Test
     void shouldRejectStaleForm_withoutReplacingTheNewerAddress() {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
