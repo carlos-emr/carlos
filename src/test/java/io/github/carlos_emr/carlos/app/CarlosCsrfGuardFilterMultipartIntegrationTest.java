@@ -28,7 +28,6 @@ import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletRequest;
-import jakarta.servlet.ServletResponse;
 
 /**
  * Multipart requests through the real {@link CarlosCsrfGuardFilter} and the shipped
@@ -113,7 +112,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         AtomicReference<byte[]> downstreamBody = new AtomicReference<>();
         AtomicReference<String> downstreamToken = new AtomicReference<>();
 
-        Outcome outcome = run(request, (req, res) -> {
+        Outcome outcome = run(request, req -> {
             downstreamToken.set(req.getParameter("CSRF-TOKEN"));
             downstreamBody.set(req.getInputStream().readAllBytes());
         });
@@ -184,7 +183,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         request.setPathInfo("/LabUploadService");
         AtomicReference<byte[]> downstreamBody = new AtomicReference<>();
 
-        Outcome outcome = run(request, (req, res) -> downstreamBody.set(req.getInputStream().readAllBytes()));
+        Outcome outcome = run(request, req -> downstreamBody.set(req.getInputStream().readAllBytes()));
 
         assertThat(outcome.reached()).isTrue();
         assertThat(downstreamBody.get()).isEqualTo(content);
@@ -200,7 +199,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         request.setPathInfo("/rs/consults");
         AtomicReference<byte[]> downstreamBody = new AtomicReference<>();
 
-        Outcome outcome = run(request, (req, res) -> downstreamBody.set(req.getInputStream().readAllBytes()));
+        Outcome outcome = run(request, req -> downstreamBody.set(req.getInputStream().readAllBytes()));
 
         assertThat(outcome.reached()).isTrue();
         assertThat(downstreamBody.get()).isEqualTo(content);
@@ -267,7 +266,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
     }
 
     private static Outcome run(RecordingRequest request) throws Exception {
-        return run(request, (req, res) -> { });
+        return run(request, req -> { });
     }
 
     private static Outcome run(RecordingRequest request, Downstream downstream) throws Exception {
@@ -275,7 +274,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = (req, res) -> {
             reached.set(true);
-            downstream.accept(req, res);
+            downstream.accept(req);
         };
         new CarlosCsrfGuardFilter().doFilter(request, response, chain);
         return new Outcome(reached.get(), response.getStatus());
@@ -283,7 +282,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
 
     @FunctionalInterface
     private interface Downstream {
-        void accept(ServletRequest request, ServletResponse response) throws IOException;
+        void accept(ServletRequest request) throws IOException;
     }
 
     private record Outcome(boolean reached, int status) {

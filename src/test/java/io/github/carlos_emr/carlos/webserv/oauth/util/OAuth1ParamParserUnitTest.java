@@ -10,6 +10,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -53,14 +55,15 @@ class OAuth1ParamParserUnitTest {
         OAuth1Request parsed = new OAuth1ParamParser().parseFromRequest(request);
         Map<String, String> oauth = OAuthRequestParser.extractOAuthParameters(request);
 
-        assertThat(parsed.consumerKey).as("consumer key").isEqualTo(oauth.get("oauth_consumer_key"));
-        assertThat(parsed.token).as("token").isEqualTo(oauth.get("oauth_token"));
-        assertThat(parsed.verifier).as("verifier").isEqualTo(oauth.get("oauth_verifier"));
-        assertThat(parsed.signature).as("signature").isEqualTo(oauth.get("oauth_signature"));
-        assertThat(parsed.signatureMethod).as("signature method").isEqualTo(oauth.get("oauth_signature_method"));
-        assertThat(parsed.timestamp).as("timestamp").isEqualTo(oauth.get("oauth_timestamp"));
-        assertThat(parsed.nonce).as("nonce").isEqualTo(oauth.get("oauth_nonce"));
-        assertThat(parsed.callback).as("callback").isEqualTo(oauth.get("oauth_callback"));
+        assertThat(parsed.consumerKey).as("%s: consumer key", label).isEqualTo(oauth.get("oauth_consumer_key"));
+        assertThat(parsed.token).as("%s: token", label).isEqualTo(oauth.get("oauth_token"));
+        assertThat(parsed.verifier).as("%s: verifier", label).isEqualTo(oauth.get("oauth_verifier"));
+        assertThat(parsed.signature).as("%s: signature", label).isEqualTo(oauth.get("oauth_signature"));
+        assertThat(parsed.signatureMethod).as("%s: signature method", label)
+                .isEqualTo(oauth.get("oauth_signature_method"));
+        assertThat(parsed.timestamp).as("%s: timestamp", label).isEqualTo(oauth.get("oauth_timestamp"));
+        assertThat(parsed.nonce).as("%s: nonce", label).isEqualTo(oauth.get("oauth_nonce"));
+        assertThat(parsed.callback).as("%s: callback", label).isEqualTo(oauth.get("oauth_callback"));
     }
 
     static Stream<Arguments> requestsTheParsersOnceReadDifferently() {
@@ -104,7 +107,7 @@ class OAuth1ParamParserUnitTest {
     @Test
     void shouldReadFirstOAuthHeaderOnly_whenSeveralAuthorizationHeadersArrive() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/services/oauth/info");
-        request.addHeader("Authorization", "Basic Zml4dHVyZTpmaXh0dXJl");
+        request.addHeader("Authorization", BASIC_SCHEME_HEADER);
         request.addHeader("Authorization", "OAuth oauth_token=\"first-token\",oauth_token=\"repeated-token\"");
         request.addHeader("Authorization", "OAuth oauth_token=\"second-token\",oauth_nonce=\"second-nonce\"");
 
@@ -136,6 +139,13 @@ class OAuth1ParamParserUnitTest {
         assertThat(OAuthRequestParser.extractOAuthParameters(request)).containsExactly(
                 Map.entry("oauth_token", "query-token"));
     }
+
+    /**
+     * A non-OAuth Authorization header. Built at run time from obviously fake parts, so no Basic
+     * credential, encoded or plain, is written in the source.
+     */
+    private static final String BASIC_SCHEME_HEADER = "Basic " + Base64.getEncoder()
+            .encodeToString(String.join(":", "FAKE-user", "FAKE-pass").getBytes(StandardCharsets.UTF_8));
 
     private static final String REQUIRED = "oauth_consumer_key=\"consumer\",oauth_signature=\"signature\","
             + "oauth_signature_method=\"HMAC-SHA1\",oauth_timestamp=\"1\",oauth_nonce=\"nonce\"";

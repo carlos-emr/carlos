@@ -24,6 +24,9 @@ package io.github.carlos_emr.carlos.app;
 import java.util.stream.Stream;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
@@ -39,9 +42,11 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * Pins {@link CsrfGuardScriptSessionGateFilter}: CSRFGuard's script servlet mints a session
@@ -100,7 +105,7 @@ class CsrfGuardScriptSessionGateFilterUnitTest {
     }
 
     @Test
-    @DisplayName("should answer an inert script when the session was invalidated under the request")
+    @DisplayName("should answer an inert script when the session was invalidated before the gate looked")
     void shouldAnswerInertScript_whenSessionWasInvalidated() throws Exception {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("user", "999998");
@@ -110,6 +115,28 @@ class CsrfGuardScriptSessionGateFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         verifyNoInteractions(chain);
+        assertThat(response.getContentAsString()).isEqualTo(CsrfGuardScriptSessionGateFilter.NO_SESSION_SCRIPT);
+    }
+
+    @Test
+    @DisplayName("should answer an inert script when a concurrent logout invalidates the session mid-check")
+    void shouldAnswerInertScript_whenSessionIsInvalidatedDuringCheck() throws Exception {
+        // getSession(false) still hands back the session, but a logout on another thread has
+        // invalidated it by the time the gate reads it, so every attribute read throws.
+        HttpSession invalidated = mock(HttpSession.class);
+        when(invalidated.getAttribute(anyString())).thenThrow(new IllegalStateException("invalidated"));
+        HttpServletRequest racing = new HttpServletRequestWrapper(request) {
+            @Override
+            public HttpSession getSession(boolean create) {
+                return invalidated;
+            }
+        };
+
+        filter.doFilter(racing, response, chain);
+
+        verifyNoInteractions(chain);
+        verify(invalidated).getAttribute(anyString());
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo(CsrfGuardScriptSessionGateFilter.NO_SESSION_SCRIPT);
     }
 

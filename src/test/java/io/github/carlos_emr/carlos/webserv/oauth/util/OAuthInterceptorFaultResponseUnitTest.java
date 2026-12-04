@@ -89,18 +89,19 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
             return "reached";
         }
 
+        /** Takes an entity, so CXF must run a body reader before it can call this method. */
         @POST
         @Consumes(PROBE_MEDIA_TYPE)
         @Produces(MediaType.TEXT_PLAIN)
         public String accept(ProbeBody body) {
-            return "reached";
+            return "reached with body read " + body.readNumber();
         }
     }
 
     private static final String PROBE_MEDIA_TYPE = "application/x-carlos-probe";
 
-    /** A request entity only {@link CountingBodyReader} can build. */
-    public static final class ProbeBody {
+    /** A request entity only {@link CountingBodyReader} can build; it carries that reader's count. */
+    public record ProbeBody(int readNumber) {
     }
 
     /** Records every time CXF asks it to deserialize a request body. */
@@ -117,8 +118,7 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
         public ProbeBody readFrom(Class<ProbeBody> type, Type genericType, Annotation[] annotations,
                                   MediaType mediaType, MultivaluedMap<String, String> httpHeaders,
                                   InputStream entityStream) {
-            reads.incrementAndGet();
-            return new ProbeBody();
+            return new ProbeBody(reads.incrementAndGet());
         }
     }
 
@@ -162,7 +162,26 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
         assertThat(reader.reads).hasValue(0);
     }
 
+    @Test
+    @DisplayName("should read the body and reach the probe when no interceptor guards it")
+    void shouldReadBodyIntoProbe_whenInterceptorAbsent() {
+        // Control for the test above: the same call reaches the reader and the resource method once
+        // nothing stops it, so the zero read count there is the interceptor's doing.
+        CountingBodyReader reader = new CountingBodyReader();
+        WebClient client = clientFor("local://oauth-fault-body-control", List.of(reader), false);
+
+        try (Response response = client.path("/probe").type(PROBE_MEDIA_TYPE).post("anonymous payload")) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.readEntity(String.class)).isEqualTo("reached with body read 1");
+        }
+        assertThat(reader.reads).hasValue(1);
+    }
+
     private WebClient clientFor(String address, List<Object> providers) {
+        return clientFor(address, providers, true);
+    }
+
+    private WebClient clientFor(String address, List<Object> providers, boolean guarded) {
         Bus bus = BusFactory.newInstance().createBus();
         buses.add(bus);
         // An HTTP request with no OAuth parameters: the interceptor's anonymous-call branch.
@@ -180,7 +199,9 @@ class OAuthInterceptorFaultResponseUnitTest extends CarlosUnitTestBase {
                 message.put(AbstractHTTPDestination.HTTP_REQUEST, anonymous);
             }
         });
-        sf.getInInterceptors().add(new OAuthInterceptor());
+        if (guarded) {
+            sf.getInInterceptors().add(new OAuthInterceptor());
+        }
         sf.setTransportId(LocalTransportFactory.TRANSPORT_ID);
         servers.add(sf.create());
 

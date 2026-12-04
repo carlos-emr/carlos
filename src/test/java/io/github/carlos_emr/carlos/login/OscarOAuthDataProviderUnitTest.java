@@ -512,7 +512,9 @@ class OscarOAuthDataProviderUnitTest {
                 (ServiceRequestTokenDao) ReflectionTestUtils.getField(provider, "serviceRequestTokenDao");
 
         assertThat(provider.getRequestTokenSecret("FAKE-request", OWNER_KEY)).isNull();
-        verify(requests).remove(org.mockito.ArgumentMatchers.any(ServiceRequestToken.class));
+        ArgumentCaptor<ServiceRequestToken> removed = ArgumentCaptor.forClass(ServiceRequestToken.class);
+        verify(requests).remove(removed.capture());
+        assertThat(removed.getValue().getTokenId()).isEqualTo("FAKE-request");
     }
 
     private static final int OWNER_CLIENT_ID = 41;

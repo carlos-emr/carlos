@@ -73,13 +73,15 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         account.setId(41);
         account.setUserName("FAKE-soap-user");
         account.setProviderNo("41");
-        account.setPassword("FAKE-hash");
+        // No stored hash is needed: SecurityManager is a mock that rejects every password.
         // The entity defaults to a pending forced reset; a settled account has it cleared.
         account.setForcePasswordReset(Boolean.FALSE);
         when(accounts.find(Integer.valueOf(41))).thenReturn(account);
 
         var request = validate(accounts, "41", "FAKE-wrong-password");
 
+        // The password was checked against this account, not the decoy, and refused.
+        verify(passwords).validatePassword("FAKE-wrong-password", account);
         // Shares the web login's counter for this account, whatever identifier the caller used.
         verify(lockouts.constructed().get(0)).updateLoginList(request.getRemoteAddr(), "FAKE-soap-user");
     }
