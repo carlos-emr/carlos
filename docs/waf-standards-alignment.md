@@ -127,6 +127,13 @@ the date is cleared or moved later while they are still live. Change the passwor
 tokens before restoring the date. A future expiry date stops nothing until it arrives. Tokens live
 at most 24 hours.
 
+The fallback page is not on an independent tier: the global counter counts it, so a flood that has
+used up the address's global allowance refuses it too. An independent tier would not help, for the
+reason above: a flood aimed at it from the same address could exhaust it as well. Use the page from
+an address the flood is not coming from. As a last resort, set `WAF_RATE_LIMIT_MODE=detect` and
+restart: this filter then refuses no address until it is set back to `enforce`, while the front
+door's limits and the login lockout stay.
+
 Tiers are matched on the container-decoded path, so an encoded alias such as `/%6cogin` counts
 against `/login`.
 

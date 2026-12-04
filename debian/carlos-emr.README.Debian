@@ -504,14 +504,22 @@ What the front door refuses before the rule set sees it
     counted before CARLOS checks who is asking, so a flood aimed at the
     revocation route itself, from the administrator's own address, can still
     exhaust it. If a revocation answers 429, change the account's password
-    (Administration > User Management > Search/Edit/Delete Security
-    Records). That invalidates every SOAP token the account holds for good,
-    and the page is not under this limit. An expiry date of today or earlier,
-    set on the same page, also stops every token at once, but only while the
-    date stays: the tokens are not deleted. Before you clear the date or move
-    it later, change the password or revoke the tokens, or wait the 24 hours
-    after which every token lapses. A future expiry date stops nothing until
-    it arrives.
+    (Administration > User Management > Search/Edit/Delete Security Records).
+    That invalidates every SOAP token the account holds for good. The page is
+    outside this nginx budget, but CARLOS's own per-address allowance
+    (WAF_RATE_LIMIT_DEFAULT_REQUESTS in carlos.properties: 3000 requests a
+    minute) counts it, so a flood that also reaches the application from the
+    same address can have the page answer 429 as well. Then use the page from
+    an address the flood is not coming from, such as another network or a VPN.
+    As a last resort, set WAF_RATE_LIMIT_MODE=detect in
+    /etc/carlos-emr/carlos.properties and run `sudo carlos-ctl restart`:
+    CARLOS's own rate limiter then refuses nothing, for any address, until you
+    set it back to enforce and restart again. nginx's limits and the login
+    lockout stay. An expiry date of today or earlier, set on the same page,
+    also stops every token at once, but only while the date stays: the tokens
+    are not deleted. Before you clear the date or move it later, change the
+    password or revoke the tokens, or wait the 24 hours after which every
+    token lapses. A future expiry date stops nothing until it arrives.
 
   * A path segment that is empty or a dot segment and carries a ";" parameter
     (/carlos/;x/login, /carlos/x/.;y/../login) answers 400: Tomcat strips the
