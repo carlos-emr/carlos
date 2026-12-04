@@ -60,7 +60,7 @@ jobs:
       - name: Verify inventory partition and non-skipping evidence checks
         run: python3 -m unittest discover -s scripts/ci -p test_run_cds_native_tier.py -v
       - name: Run the reviewed shard against newly migrated owned databases
-        run: python3 scripts/ci/run-cds-native-tier.py --coordinated-shard '${{ matrix.shard }}'
+        run: python3 scripts/ci/run-cds-native-tier.py --coordinated-shard '${{ matrix.shard }}' --maven /workspace/.github/actions/dev-container/bin/mvn
       - name: Preserve sanitized contract reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
