@@ -373,7 +373,7 @@ class SQLReporterSessionStorageTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should show the time limit when the connection pool fails after the deadline (#5849)")
-    void shouldShowTheTimeLimit_whenThePoolFailsAfterTheDeadline() throws Exception {
+    void shouldShowTheTimeLimit_whenConnectionFailsAfterTheDeadline() throws Exception {
         ReportTemplatesDao dao = mock(ReportTemplatesDao.class);
         registerMock(ReportTemplatesDao.class, dao);
         ReportTemplates template = new ReportTemplates();

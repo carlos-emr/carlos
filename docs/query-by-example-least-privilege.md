@@ -283,6 +283,8 @@ keeps working without operator action. What users notice:
   or `OscarJob` are now refused, in addition to the tables PR #3339 already refused.
 - `SELECT *` on `casemgmt_note` or `DigitalSignature` is refused by the database. Name the columns
   instead, for example `SELECT note_id, demographic_no, observation_date, note FROM casemgmt_note`.
+- Template authors who previously relied on `_report` write need `_admin.reporting` write
+  or `_admin` write. Providers who only run templates can keep their existing privileges.
 - Report by Template refuses stored statements that reference restricted or unclassified tables,
   another schema, hidden columns or unapproved functions. It also refuses statements it cannot
   fully analyze. Administrators can review the affected templates and reasons in **Template Library**,

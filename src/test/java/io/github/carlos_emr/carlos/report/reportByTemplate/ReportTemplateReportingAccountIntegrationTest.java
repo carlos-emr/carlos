@@ -25,13 +25,17 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLTransientConnectionException;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
+import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
+import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
@@ -40,10 +44,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @Tag("integration")
@@ -64,9 +71,12 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
         try (var sql = admin.createStatement()) {
             sql.execute("CREATE TABLE demographic (id INT, label VARCHAR(40))");
             sql.execute("CREATE TABLE permission_fixture (id INT)");
+            sql.execute("CREATE TABLE preventions (demographic_no INT, prevention_date DATE)");
+            sql.execute("INSERT INTO preventions VALUES (1, DATE '2019-01-01')");
             sql.execute("INSERT INTO demographic VALUES (1, 'Synthetic row')");
             sql.execute("CREATE USER carlos_report PASSWORD 'fixture'");
             sql.execute("GRANT SELECT ON demographic TO carlos_report");
+            sql.execute("GRANT SELECT ON preventions TO carlos_report");
         }
         applicationDataSource = mock(DataSource.class);
         registerMock(DataSource.class, applicationDataSource);
@@ -100,6 +110,29 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
         }
         assertThat(opens.get()).isOne();
         assertThat(reporting.isClosed()).isTrue();
+    }
+
+    @Test
+    void shouldRenderTheNativeDateAnchor_whenReportingOnPreventionHistory() {
+        var templates = mock(ReportTemplatesDao.class);
+        var active = new ReportTemplates();
+        active.setActive(1);
+        when(templates.find(1)).thenReturn(active);
+        registerMock(ReportTemplatesDao.class, templates);
+        var request = new MockHttpServletRequest();
+        request.setParameter("templateId", "1");
+        var report = mock(ReportObjectGeneric.class);
+        when(report.buildParameterizedSql(request.getParameterMap())).thenReturn(new ParameterizedSql(
+                "SELECT prevention_date FROM preventions WHERE demographic_no = ?", List.of(1)));
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> openReporting(),
+                QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
+        var reporter = new SQLReporter(ReportResultBudget.Limits.defaults(), System::nanoTime, service);
+
+        try (var managers = mockConstruction(ReportManager.class, (manager, context) ->
+                when(manager.getReportTemplateNoParam("1")).thenReturn(report))) {
+            assertThat(reporter.generateReport(request)).isTrue();
+            assertThat(request.getAttribute("csv").toString()).contains("2019-01-01");
+        }
     }
 
     @Test

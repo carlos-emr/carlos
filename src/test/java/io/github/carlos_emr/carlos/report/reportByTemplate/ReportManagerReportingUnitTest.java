@@ -145,7 +145,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
         String xml = "<report><query>SELECT 1</query></report>";
         when(dao.findActive()).thenReturn(List.of(template(1, xml, "SELECT 1"),
                 template(2, xml, "SELECT 1 FROM unclassified_report_fixture"),
-                template(3, "<report>", "SELECT 1")));
+                template(3, "<report>", "SELECT 1"), template(4, "", "SELECT 1")));
 
         assertThat(manager.findRefusedTemplates()).satisfiesExactly(
                 invalid -> {

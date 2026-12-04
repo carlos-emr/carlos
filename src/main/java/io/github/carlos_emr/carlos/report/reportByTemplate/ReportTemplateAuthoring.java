@@ -36,12 +36,13 @@ public final class ReportTemplateAuthoring {
     }
 
     public static boolean isAllowed(SecurityInfoManager security, LoggedInInfo user) {
-        return user != null && (security.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
-                || security.hasPrivilege(user, "_admin.reporting", SecurityInfoManager.WRITE, null));
+        return user != null && (security.hasPrivilegeReadOnly(user, "_admin", SecurityInfoManager.WRITE, null)
+                || security.hasPrivilegeReadOnly(user, "_admin.reporting", SecurityInfoManager.WRITE, null));
     }
 
     public static void require(SecurityInfoManager security, LoggedInInfo user) {
-        if (!isAllowed(security, user)) {
+        if (user == null || !(security.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
+                || security.hasPrivilege(user, "_admin.reporting", SecurityInfoManager.WRITE, null))) {
             throw new SecurityException(REFUSAL);
         }
     }

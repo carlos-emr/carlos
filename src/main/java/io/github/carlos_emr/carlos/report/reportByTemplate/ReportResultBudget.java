@@ -260,6 +260,7 @@ final class ReportResultBudget {
         }
     }
 
+    // The configuration page describes overflow in terms of parameter choices.
     boolean takeChoiceRow() throws LimitExceededException {
         checkDeadline();
         return ++rows <= limits.maxRows();

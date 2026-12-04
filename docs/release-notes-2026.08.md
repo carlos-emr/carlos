@@ -395,7 +395,9 @@ installation and upgrade. On other deployments, configure the account before
 using Report by Template. See [reporting account setup](query-by-example-least-privilege.md).
 
 Only users with `_admin` or `_admin.reporting` write access can save, upload or
-delete templates. Users with report read access can still run permitted reports.
+delete templates. If a template author previously relied on `_report` write,
+assign `_admin.reporting` write to that author. Users with report read access can
+still run permitted reports.
 Administrators can review templates that need SQL changes in **Template Library**.
 
 ### Report limits are settings

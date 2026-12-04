@@ -93,6 +93,8 @@ class ReportTemplateQueryService {
                     + "read-only reporting database account could not be used. Contact your administrator.";
             case QueryByExampleAccessDeniedException ignored -> "This report reads data that reports may not access. "
                     + "An administrator must correct the template.";
+            case SQLTransientConnectionException e when e.getErrorCode() == 1040 ->
+                    "The database is busy. Try again shortly.";
             case SQLTransientConnectionException e when isConnectionLimit(e) ->
                     "Too many reports are running at the moment. Try again shortly.";
             default -> null;
@@ -112,7 +114,7 @@ class ReportTemplateQueryService {
     }
 
     private static boolean isConnectionLimit(SQLException e) {
-        return e.getErrorCode() == 1226 || e.getErrorCode() == 1203;
+        return e.getErrorCode() == 1226 || e.getErrorCode() == 1203 || e.getErrorCode() == 1040;
     }
 
     private final class ReportingRun implements Run {

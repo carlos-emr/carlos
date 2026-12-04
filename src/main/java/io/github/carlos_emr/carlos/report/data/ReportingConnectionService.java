@@ -294,12 +294,16 @@ public class ReportingConnectionService {
             throw e;
         } catch (SQLException e) {
             int code = e.getErrorCode();
-            if (code == ER_ACCESS_DENIED || code == ER_DB_ACCESS_DENIED
-                    || code == MARIADB_ACCOUNT_LOCKED || code == MYSQL_ACCOUNT_LOCKED) {
+            if (code == MARIADB_ACCOUNT_LOCKED || code == MYSQL_ACCOUNT_LOCKED) {
+                logger.warn("The reporting database account is locked (errorCode={}). Check the account's "
+                        + "lock status and restore access before running reports.", code);
+                throw new ReportingAccountUnavailableException("The reporting database account is locked", e);
+            }
+            if (code == ER_ACCESS_DENIED || code == ER_DB_ACCESS_DENIED) {
                 if (logger.isWarnEnabled()) {
-                    logger.warn("Query-by-Example reporting account login refused errorCode={} sqlState={}; "
+                    logger.warn("Reporting account login refused errorCode={} sqlState={}; "
                             + "provision it with carlos-ctl db-users (see docs/query-by-example-least-privilege.md)",
-                            e.getErrorCode(), LogSafe.sanitize(e.getSQLState()));
+                            code, LogSafe.sanitize(e.getSQLState()));
                 }
                 throw new ReportingAccountUnavailableException("MariaDB refused the reporting account", e);
             }

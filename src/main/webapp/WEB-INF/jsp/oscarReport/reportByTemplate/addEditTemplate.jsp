@@ -224,7 +224,7 @@
 
     <% } %>
     <% if (!rbtCanAuthor) { %>
-        <div class="alert alert-warning">Only an administrator can add or change report templates.</div>
+        <div class="alert alert-warning">Only users with _admin or _admin.reporting write access can add or change report templates.</div>
     <% } %>
 
     <script type="text/javascript">

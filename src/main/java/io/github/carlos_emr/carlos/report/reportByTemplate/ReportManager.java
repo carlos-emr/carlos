@@ -131,7 +131,7 @@ public class ReportManager {
             String paramXML = rt.getTemplateXml();
             ArrayList<Parameter> params = new ArrayList<Parameter>();
 
-            if (paramXML != null && !paramXML.isEmpty()) {
+            if (paramXML != null && !paramXML.isBlank()) {
                 Document doc = parseTemplateXml(paramXML);
                 Element root = doc.getRootElement();
 
@@ -233,7 +233,13 @@ public class ReportManager {
         for (ReportTemplates template : dao.findActive()) {
             String refusal;
             try {
-                Element report = parseTemplateXml(template.getTemplateXml()).getRootElement();
+                String xml = template.getTemplateXml();
+                Element report = xml == null || xml.isBlank() ? new Element("report")
+                        : parseTemplateXml(xml).getRootElement();
+                if (template.getType() != null) {
+                    report.removeChildren("type");
+                    report.addContent(new Element("type").setText(template.getType()));
+                }
                 // Runtime reads the SQL and sequence flag from their own columns, including for older rows.
                 report.removeChildren("query");
                 if (template.getTemplateSql() != null) {

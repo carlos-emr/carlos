@@ -127,7 +127,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         when(groups.getGroup(any(), any())).thenReturn(List.of(member));
 
         SecurityInfoManager security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_admin"),
+        when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
                 org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
                 .thenReturn(true);
 
