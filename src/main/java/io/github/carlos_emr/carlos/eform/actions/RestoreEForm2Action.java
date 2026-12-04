@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -79,9 +80,7 @@ public class RestoreEForm2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         // EFormUtil.restoreEForm parses fid with a lenient converter that maps non-numeric input
         // to 0, so an unvalidated "abc" would restore nothing yet report success. Require a
