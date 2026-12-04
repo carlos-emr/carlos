@@ -799,13 +799,14 @@ and inspect the resulting diff. Review changes to rule generation and compilatio
 entry points against `DrlGeneratorManifestUnitTest`.
 
 Opening Clinical Reports uses GET with no report selected. Running a report requires
-`_report` read access and POST. Flowsheet administration reads require `_admin` read
-or `_admin.flowsheet` read. Writes require POST and write access to either object.
-Invalid rule definitions are refused before saving a customization or importing
-an uploaded flowsheet.
+`_report` read access and POST. The `/admin/Flowsheet` editor action requires
+`_admin` or `_admin.flowsheet` read access. Writes require POST and write access
+to either object. The separate management and upload actions also accept
+`_admin.misc` at their corresponding access levels. Invalid rules are refused
+before saving a customization or importing an uploaded flowsheet.
 
 After upgrading, inspect rows reported as `Stored flowsheet rule rejected: source=… id=…`.
 The source identifies uploaded flowsheets, user-created flowsheets, or a customization.
-Correct the named rule and reload the flowsheet. When an item colour rule is rejected,
-other items' colour rules remain available. An invalid saved customization is skipped
-so other customizations can still apply.
+Correct the named rule and reload the flowsheet. Valid recommendations and
+unaffected items' colour rules remain available. An invalid saved customization
+is skipped so other customizations can still apply.

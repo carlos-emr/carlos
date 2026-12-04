@@ -21,12 +21,14 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.servlet.FilterChain;
@@ -1174,9 +1176,11 @@ class HttpMethodGuardFilterUnitTest {
         @ParameterizedTest
         @ValueSource(strings = {"numerator", "denominator", "numerator10"})
         void shouldRequirePost_whenClinicalReportIsSelected(String parameter) throws Exception {
-            var response = doFilter("HEAD", "/RunClinicalReport", parameter, "measurementReport");
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            for (String method : java.util.List.of("GET", "HEAD")) {
+                var response = doFilter(method, "/RunClinicalReport", parameter, "measurementReport");
+                assertThat(response.getStatus()).isEqualTo(405);
+                assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            }
             verify(chain, never()).doFilter(any(), any());
         }
 
@@ -1186,8 +1190,12 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain).doFilter(any(), any());
         }
 
+        static java.util.stream.Stream<String> flowsheetWrites() {
+            return Flowsheet2Action.MUTATING_METHODS.stream().sorted();
+        }
+
         @ParameterizedTest
-        @ValueSource(strings = {"addNewFlowsheet", "addMeasurement", "addPrevention", "reload"})
+        @MethodSource("flowsheetWrites")
         void shouldRequirePost_forFlowsheetAdminWrites(String method) throws Exception {
             var response = doFilter("GET", "/admin/Flowsheet", "method", method);
             assertThat(response.getStatus()).isEqualTo(405);

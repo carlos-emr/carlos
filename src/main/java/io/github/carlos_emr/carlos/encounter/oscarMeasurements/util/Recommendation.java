@@ -270,6 +270,9 @@ public class Recommendation {
             throw new InvalidRuleDefinitionException("Missing recommendation measurement");
         }
         String item = DrlLiteral.string(measurement);
+        if (text != null) {
+            DrlLiteral.validateStringLength(text);
+        }
         ArrayList<DSCondition> conditions = new ArrayList<>();
         for (RecommendationCondition condition : getRecommendationCondition()) {
             condition.getRuleBaseElement(conditions, measurement);

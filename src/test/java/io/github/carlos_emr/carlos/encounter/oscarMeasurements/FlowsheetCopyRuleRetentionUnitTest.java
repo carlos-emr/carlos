@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
+import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
@@ -34,6 +36,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendati
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
@@ -258,7 +261,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should keep the missing rules file on a copy of a flowsheet whose file did not load")
     void shouldKeepMissingRulesFile_whenCopyingFlowsheetWhoseFileDidNotLoad() throws Exception {
-        MeasurementFlowSheet base = parse("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
+        MeasurementFlowSheet base = parseStored("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
                 + "<item measurement_type='WT' display_name='Weight'/></flowsheet>");
 
         MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
@@ -331,7 +334,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should name the rules file that did not load instead of blaming compilation")
     void shouldNameMissingRulesFile_whenDeclaredRulesFailToLoad() {
-        MeasurementFlowSheet flowsheet = parse("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
+        MeasurementFlowSheet flowsheet = parseStored("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
                 + "<item measurement_type='WT' display_name='Weight'/></flowsheet>");
 
         assertThat(flowsheet.getDsRulesFileName()).isEqualTo("issue4433-absent.drl");
@@ -350,7 +353,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         try (var _ = mockConstruction(RuleBaseCreator.class,
                 (creator, context) -> when(creator.getRuleBase(anyString(), anyList()))
                         .thenThrow(new IllegalStateException("simulated item rule compilation failure")))) {
-            MeasurementFlowSheet flowsheet = parse("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
+            MeasurementFlowSheet flowsheet = parseStored("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
                     + "<item measurement_type='A1C' display_name='A1C'><rules>"
                     + "<recommendation strength='warning' message='issue4433 item A1C rule'>"
                     + "<condition type='monthrange' param='' value='-1'/></recommendation></rules></item></flowsheet>");
@@ -370,7 +373,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         try (var _ = mockConstruction(RuleBaseCreator.class,
                 (creator, context) -> when(creator.getRuleBase(anyString(), anyList()))
                         .thenThrow(new IllegalStateException("simulated item rule compilation failure")))) {
-            MeasurementFlowSheet flowsheet = parse("<flowsheet name='issue4433'>"
+            MeasurementFlowSheet flowsheet = parseStored("<flowsheet name='issue4433'>"
                     + "<item measurement_type='A1C' display_name='A1C'><rules>"
                     + "<recommendation strength='warning' message='issue4433 item A1C rule'>"
                     + "<condition type='monthrange' param='' value='-1'/></recommendation></rules></item></flowsheet>");
@@ -514,7 +517,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should run a customization's recommendations on a flowsheet whose rules file did not load")
     void shouldRunCustomizationRules_whenBaseRulesFileDidNotLoad() throws Exception {
-        MeasurementFlowSheet base = parse("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
+        MeasurementFlowSheet base = parseStored("<flowsheet name='issue4433' ds_rules='issue4433-absent.drl'>"
                 + "<item measurement_type='WT' display_name='Weight'/></flowsheet>");
         MeasurementTemplateFlowSheetConfig spied = spy(configuration);
         doReturn(base).when(spied).getFlowSheet("issue4433");
@@ -607,12 +610,16 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldFailClosed_whenStoredRecommendationIsInvalid() {
-        var source = new java.io.ByteArrayInputStream(invalidRecommendation().getBytes(StandardCharsets.UTF_8));
-        MeasurementFlowSheet flowsheet = configuration.createflowsheet(source);
-        assertThat(flowsheet.itemRulesLoaded()).isFalse();
-        assertThatThrownBy(() -> flowsheet.getMessages(new MeasurementInfo("1")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("item recommendations did not compile");
+        try (var capture = LogCapture.forLogger(MeasurementTemplateFlowSheetConfig.class)) {
+            MeasurementFlowSheet flowsheet = parseStored(invalidRecommendation());
+            assertThat(flowsheet.itemRulesLoaded()).isFalse();
+            assertThatThrownBy(() -> flowsheet.getMessages(new MeasurementInfo("1")))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("item recommendations did not compile");
+            assertThat(capture.events()).filteredOn(event -> event.getLevel() == org.apache.logging.log4j.Level.WARN)
+                    .extracting(event -> event.getMessage().getFormattedMessage())
+                    .containsExactly("Stored flowsheet rule rejected: source=FlowSheetUserCreated id=42");
+        }
     }
 
     @Test
@@ -631,8 +638,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                     </item>
                 </flowsheet>
                 """;
-        MeasurementFlowSheet flowsheet = configuration.createflowsheet(
-                new java.io.ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        MeasurementFlowSheet flowsheet = parseStored(xml);
         assertThat(flowsheet.itemRulesLoaded()).isFalse();
         assertThat(flowsheet.getFlowSheetItem("A1C").getRuleBase()).isNull();
         assertThat(flowsheet.getFlowSheetItem("WT").getRuleBase()).isNotNull();
@@ -669,6 +675,39 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         assertThat(flowsheet.getMessages(new MeasurementInfo("1")).getWarnings()).containsExactly("Record weight");
     }
 
+    @Test
+    void shouldKeepOtherRecommendations_whenOneStoredRuleIsInvalid() throws Exception {
+        String xml = """
+                <flowsheet name="synthetic">
+                    <item measurement_type="WT">
+                        <rules>
+                            <recommendation strength="invalid"><condition type="monthrange" value="-1"/></recommendation>
+                            <recommendation strength="warning" message="Record weight">
+                                <condition type="monthrange" value="-1"/>
+                            </recommendation>
+                        </rules>
+                    </item>
+                </flowsheet>
+                """;
+        MeasurementFlowSheet flowsheet = parseStored(xml);
+
+        assertThat(flowsheet.itemRulesLoaded()).isFalse();
+        assertThat(flowsheet.getMessages(new MeasurementInfo("1")).getWarnings()).containsExactly("Record weight");
+        assertThat(configuration.validateFlowsheet(xml)).isNull();
+    }
+
+    @Test
+    void shouldRejectUpload_whenADeclaredRuleFileIsMissing() {
+        assertThat(configuration.validateFlowsheet("""
+                <flowsheet name="synthetic">
+                    <item measurement_type="WT" ds_rules="missing-item-rules.drl"/>
+                </flowsheet>
+                """)).isNull();
+        assertThat(configuration.validateFlowsheet("""
+                <flowsheet name="synthetic" ds_rules="missing-flowsheet-rules.drl"/>
+                """)).isNull();
+    }
+
     private static String invalidRecommendation() {
         return """
                 <flowsheet name="synthetic">
@@ -679,6 +718,15 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                     </item>
                 </flowsheet>
                 """;
+    }
+
+    private MeasurementFlowSheet parseStored(String xml) {
+        var dao = createAndRegisterMock(FlowSheetUserCreatedDao.class);
+        var stored = mock(FlowSheetUserCreated.class);
+        when(stored.getId()).thenReturn(42);
+        when(stored.getXmlContent()).thenReturn(xml);
+        when(dao.findByPatientScope("stored-test", 1)).thenReturn(stored);
+        return configuration.getFlowSheet("stored-test", "999998", 1);
     }
 
     private MeasurementFlowSheet parse(String xml) {

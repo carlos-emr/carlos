@@ -25,10 +25,7 @@ public final class DrlLiteral {
     }
 
     public static String string(String value) {
-        if (value == null || value.length() > MAX_STRING_LENGTH) {
-            throw new InvalidRuleDefinitionException("Invalid rule string");
-        }
-
+        validateStringLength(value);
         StringBuilder literal = new StringBuilder(value.length() + 2).append('"');
         for (int i = 0; i < value.length(); i++) {
             char character = value.charAt(i);
@@ -47,6 +44,12 @@ public final class DrlLiteral {
             }
         }
         return literal.append('"').toString();
+    }
+
+    static void validateStringLength(String value) {
+        if (value == null || value.length() > MAX_STRING_LENGTH) {
+            throw new InvalidRuleDefinitionException("Invalid rule string");
+        }
     }
 
     public static String number(String value) {

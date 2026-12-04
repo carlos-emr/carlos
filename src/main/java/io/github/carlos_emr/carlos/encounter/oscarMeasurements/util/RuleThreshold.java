@@ -5,6 +5,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -17,12 +18,18 @@ final class RuleThreshold {
     }
 
     static void addConditions(List<DSCondition> conditions, String method, List<?> arguments,
-            String value, boolean integer, boolean legacyLessThan, boolean allowNotEqual) {
+            String value, boolean integerSingleValue, boolean legacyLessThan, boolean allowNotEqual) {
         String input = value == null ? "" : value.trim().replace("&gt;", ">").replace("&lt;", "<");
         var range = DrlLiteral.range(input);
         if (range.matches()) {
-            conditions.add(DSCondition.withArguments(method, arguments, ">=", range.group(1)));
-            conditions.add(DSCondition.withArguments(method, arguments, "<=", range.group(2)));
+            // Legacy ranges accepted decimal bounds, including split measurements.
+            String lower = DrlLiteral.number(range.group(1));
+            String upper = DrlLiteral.number(range.group(2));
+            if (new BigDecimal(lower).compareTo(new BigDecimal(upper)) > 0) {
+                throw new InvalidRuleDefinitionException("Reversed rule threshold range");
+            }
+            conditions.add(DSCondition.withArguments(method, arguments, ">=", lower));
+            conditions.add(DSCondition.withArguments(method, arguments, "<=", upper));
             return;
         }
 
@@ -39,7 +46,7 @@ final class RuleThreshold {
         }
 
         String number = DrlLiteral.number(input);
-        if (integer) {
+        if (integerSingleValue) {
             try {
                 number = Integer.toString(Integer.parseInt(number));
             } catch (NumberFormatException ignored) {

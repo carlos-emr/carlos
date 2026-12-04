@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import org.apache.logging.log4j.Logger;
 import org.jdom2.Element;
+import org.apache.commons.lang3.StringUtils;
 import org.jdom2.output.Format;
 import org.jdom2.output.XMLOutputter;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -137,7 +138,9 @@ public class FlowSheetCustom2Action extends ActionSupport {
         return new ScopeContext(flowsheet, measurement, demographicNo, scope, providerNo);
     }
 
-    private String invalidRule(String flowsheet, String demographicNo) {
+    private String invalidRule(String flowsheet, String demographicNo, InvalidRuleDefinitionException failure) {
+        logger.warn("Rejected flowsheet customization rule for {}: {}", LogSafe.sanitize(flowsheet),
+                LogSafe.sanitize(failure.getMessage()));
         request.setAttribute("errorMessage", "Invalid rule definition.");
         setResponseAttributes(flowsheet, demographicNo);
         return ERROR;
@@ -322,7 +325,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
                         FlowsheetRuleValidator.validate(recommendation, measurementType);
                     }
                 } catch (InvalidRuleDefinitionException e) {
-                    return invalidRule(flowsheet, demographicNo);
+                    return invalidRule(flowsheet, demographicNo, e);
                 }
                 String providerNo = "clinic".equals(scope) ? "" : loggedInInfo.getLoggedInProviderNo();
 
@@ -424,7 +427,11 @@ public class FlowSheetCustom2Action extends ActionSupport {
                                 cond.setType(type);
                                 cond.setParam(param);
                                 cond.setValue(value);
-                                conds.add(cond);
+                                boolean emptyEditorRow = StringUtils.isBlank(value) && StringUtils.isBlank(param)
+                                        && ("monthrange".equals(type) || "lastValueAsInt".equals(type));
+                                if (!emptyEditorRow) {
+                                    conds.add(cond);
+                                }
                             }
                         } else {
                             go = false;
@@ -477,7 +484,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
                     FlowsheetRuleValidator.validate(recommendation, item.getItemName());
                 }
             } catch (InvalidRuleDefinitionException e) {
-                return invalidRule(flowsheet, demographicNo);
+                return invalidRule(flowsheet, demographicNo, e);
             }
             item.setTargetColour(targets);
             item.setRecommendations(recommendations);

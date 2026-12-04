@@ -64,6 +64,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 
@@ -747,16 +748,24 @@ public class MeasurementFlowSheet {
         }
         ruleBase = null;
         rulesLoaded = false;
-        try {
-            List<String> rules = new ArrayList<>();
-            for (Object item : itemList.values()) {
-                List<Recommendation> recommendations = ((FlowSheetItem) item).getRecommendations();
-                if (recommendations != null) {
-                    for (Recommendation recommendation : recommendations) {
-                        rules.add(recommendation.getRuleBaseElement());
-                    }
+        List<String> rules = new ArrayList<>();
+        for (Object item : itemList.values()) {
+            List<Recommendation> recommendations = ((FlowSheetItem) item).getRecommendations();
+            if (recommendations == null) {
+                continue;
+            }
+            for (Recommendation recommendation : recommendations) {
+                try {
+                    rules.add(recommendation.getRuleBaseElement());
+                } catch (InvalidRuleDefinitionException e) {
+                    itemRecommendationsFailed = true;
                 }
             }
+        }
+        if (rules.isEmpty()) {
+            return;
+        }
+        try {
             ruleBase = new RuleBaseCreator().getRuleBase("rulesetName", rules);
             rulesLoaded = true;
         } catch (Exception e) {
@@ -766,13 +775,15 @@ public class MeasurementFlowSheet {
     }
 
     boolean itemRulesLoaded() {
-        if (itemRecommendationsFailed) {
+        if (itemRecommendationsFailed || (dsRulesFileName != null && flowsheetRuleBase == null)) {
             return false;
         }
         for (Object value : itemList.values()) {
             FlowSheetItem item = (FlowSheetItem) value;
-            if (item.getTargetColour() != null && !item.getTargetColour().isEmpty()
-                    && item.getRuleBase() == null) {
+            String rulesFile = item.getAllFields().get("ds_rules");
+            boolean declaresRules = (rulesFile != null && !rulesFile.isBlank())
+                    || (item.getTargetColour() != null && !item.getTargetColour().isEmpty());
+            if (declaresRules && item.getRuleBase() == null) {
                 return false;
             }
         }

@@ -68,12 +68,13 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseInvalidThreshold_beforeEvaluatingTheReport(String parameter) throws Exception {
         var request = reportRequest();
         request.setParameter(parameter, "invalid");
+        request.setParameter(parameter + "_measurements", "WT");
         request.setParameter(parameter + "_value", "not a number");
         var history = List.of("existing history");
         request.getSession().setAttribute("ClinicalReports", history);
         var numerator = new DroolsNumerator2();
         numerator.setId("invalid");
-        numerator.parseReplaceValues("value");
+        numerator.parseReplaceValues("measurements,value");
         var reports = mock(ClinicalReportManager.class);
         var denominator = mock(Denominator.class);
         when(reports.getDenominatorById("d")).thenReturn(denominator);

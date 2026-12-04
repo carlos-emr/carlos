@@ -86,9 +86,10 @@ public class TargetCondition {
         switch (type) {
             case "getDataAsDouble" -> RuleThreshold.addConditions(list, type, List.of(), value, false, false, false);
             case "isMale", "isFemale" -> {
-                if (value == null || value.equalsIgnoreCase("true")) {
-                    list.add(new DSCondition(type, "", "==", "true"));
+                if (value != null && !value.isBlank() && !value.equalsIgnoreCase("true")) {
+                    throw new InvalidRuleDefinitionException("Invalid gender condition value");
                 }
+                list.add(new DSCondition(type, "", "==", "true"));
             }
             case "getNumberFromSplit" -> addSplitConditions(list);
             case "isDataEqualTo" -> {

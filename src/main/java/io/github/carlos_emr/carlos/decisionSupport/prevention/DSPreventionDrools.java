@@ -26,6 +26,7 @@
 package io.github.carlos_emr.carlos.decisionSupport.prevention;
 
 import java.io.ByteArrayInputStream;
+import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -40,6 +41,7 @@ import org.jdom2.Element;
 import org.jdom2.input.SAXBuilder;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.IsoDates;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DSCondition;
@@ -370,7 +372,7 @@ public class DSPreventionDrools {
      */
     private static void processLastPreventionIsWithinRange(List<DSCondition> dsConditions, Element condition) {
         String preventionType = condition.getAttributeValue("param");
-        if (preventionType == null) {
+        if (preventionType == null || preventionType.isBlank()) {
             throw new InvalidRuleDefinitionException("Missing prevention type");
         }
         String[] dates = dateRange(condition);
@@ -390,7 +392,7 @@ public class DSPreventionDrools {
      */
     private static void processLastPreventionIsNotWithinRange(List<DSCondition> dsConditions, Element condition) {
         String preventionType = condition.getAttributeValue("param");
-        if (preventionType == null) {
+        if (preventionType == null || preventionType.isBlank()) {
             throw new InvalidRuleDefinitionException("Missing prevention type");
         }
         String[] dates = dateRange(condition);
@@ -440,7 +442,14 @@ public class DSPreventionDrools {
     private static String[] dateRange(Element condition) {
         String value = condition.getAttributeValue("value", "");
         String[] dates = value.split(",", -1);
-        if (dates.length != 2 || dates[0].isBlank() || dates[1].isBlank()) {
+        if (dates.length != 2) {
+            throw new InvalidRuleDefinitionException("Invalid prevention date range");
+        }
+        try {
+            if (!IsoDates.parseStrictDate(dates[0]).before(IsoDates.parseStrictDate(dates[1]))) {
+                throw new InvalidRuleDefinitionException("Invalid prevention date range");
+            }
+        } catch (ParseException e) {
             throw new InvalidRuleDefinitionException("Invalid prevention date range");
         }
         return dates;

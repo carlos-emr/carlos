@@ -125,7 +125,7 @@ public class TargetColour {
     public TargetColour(Element recowarn) {
         indicationColor = recowarn.getAttributeValue("indicationColor");
         @SuppressWarnings("unchecked")
-        List<Element> cond = recowarn.getChildren("condition");
+        List<Element> cond = recowarn.getChildren("condition", recowarn.getNamespace());
         for (Element ele : cond) {
             targetConditions.add(new TargetCondition(ele));
         }
@@ -165,6 +165,12 @@ public class TargetColour {
      * @see MeasurementDSHelper
      */
     public String getRuleBaseElement(String ruleName) {
+        if (targetConditions.isEmpty()) {
+            throw new InvalidRuleDefinitionException("Missing target conditions");
+        }
+        if (!marksInRange && (indicationColor == null || indicationColor.isBlank())) {
+            throw new InvalidRuleDefinitionException("Missing target colour");
+        }
 
         ArrayList<DSCondition> conditions = new ArrayList<>();
         for (TargetCondition condition : getTargetConditions()) {

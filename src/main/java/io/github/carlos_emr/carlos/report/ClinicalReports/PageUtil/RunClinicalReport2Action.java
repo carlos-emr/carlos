@@ -120,6 +120,8 @@ public class RunClinicalReport2Action extends ActionSupport {
         if (n == null) {
             return unknownReport("numerator", numeratorId);
         }
+        request.setAttribute("numeratorId", numeratorId);
+        request.setAttribute("denominatorId", denominatorId);
         if (!setNumeratorValues("numerator", n)) {
             return SUCCESS;
         }
@@ -132,6 +134,8 @@ public class RunClinicalReport2Action extends ActionSupport {
             }
             if (numerators[x] != null) {
                 maxNumerator = x;
+                request.setAttribute("numerator" + x + "Id", numeratorIds[x]);
+                request.setAttribute("max_numerator", maxNumerator);
                 if (!setNumeratorValues("numerator" + x, numerators[x])) {
                     return SUCCESS;
                 }
@@ -139,6 +143,8 @@ public class RunClinicalReport2Action extends ActionSupport {
 
         }
 
+
+        request.setAttribute("max_numerator", maxNumerator);
 
         List<Map.Entry<String, String>> extraVal = null;
         for (Object params : request.getParameterMap().keySet()) {
@@ -198,19 +204,12 @@ public class RunClinicalReport2Action extends ActionSupport {
         request.setAttribute("name", re.getName());
         request.setAttribute("numerator", Integer.toString(num));
         request.setAttribute("denominator", Integer.toString(denom));
-        request.setAttribute("numeratorId", numeratorId);
-
-        for (int x = 0; x < 11; x++) {
-            request.setAttribute("numerator" + x + "Id", numeratorIds[x]);
-        }
-        request.setAttribute("denominatorId", denominatorId);
         request.setAttribute("percentage", Integer.toString(Float.valueOf(percentage).intValue()));
         request.setAttribute("csv", re.getCSV());
         request.setAttribute("list", re.getReportResultList());
         request.setAttribute("outputfields", n.getOutputFields());
         request.setAttribute("includeNonPositiveResults", inclNonPositiveResults);
 
-        request.setAttribute("max_numerator", maxNumerator);
         return SUCCESS;
     }
 

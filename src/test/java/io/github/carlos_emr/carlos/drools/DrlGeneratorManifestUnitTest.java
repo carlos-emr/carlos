@@ -27,7 +27,7 @@ class DrlGeneratorManifestUnitTest {
     private static final Path SOURCE = Path.of("src/main/java/io/github/carlos_emr/carlos");
     private static final Pattern BLOCK_COMMENT = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL);
     private static final Pattern RULE_ENTRY = Pattern.compile(
-            "\\.\\s*getRule\\s*\\(|\\bKieServices\\s*\\.|\\bDroolsHelper\\s*\\.\\s*"
+            "\\bgetRule\\s*\\(|\\bKieServices\\s*\\.|\\bDroolsHelper\\s*\\.\\s*"
                     + "(?:createKieBaseFromDrl|loadFromInputStream|loadFromUrl|loadMeasurementRuleBase)\\s*\\(");
     private static final Set<String> REVIEWED = Set.of(
             "decisionSupport/model/impl/drools/DSGuidelineDrools.java",

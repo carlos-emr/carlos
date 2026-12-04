@@ -14,6 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
@@ -39,17 +40,46 @@ class DrlLiteralUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"<0.0001", "18.5-24.9", "3 - 6", "-1", ">-2.0", "1e-12", "-3--1", ">=7"})
-    void shouldRenderNumericThreshold_forSupportedInput(String input) {
+    @CsvSource(delimiter = '|', textBlock = """
+            <0.0001  | < 1.0E-4
+            18.5-24.9 | >= 18.5,<= 24.9
+            3 - 6   | >= 3,<= 6
+            -1      | == -1.0
+            >-2.0   | > -2.0
+            1e-12   | == 1.0E-12
+            -3--1   | >= -3,<= -1
+            >=7     | >= 7.0
+            """)
+    void shouldRenderNumericThreshold_forSupportedInput(String input, String comparisons) {
         TargetCondition target = new TargetCondition();
         target.setType("getDataAsDouble");
         target.setValue(input);
         ArrayList<DSCondition> conditions = new ArrayList<>();
         target.getRuleBaseElement(conditions);
-        assertThat(conditions).isNotEmpty().allSatisfy(condition -> {
-            assertThat(condition.getType()).isEqualTo("getDataAsDouble()");
-            assertThat(DrlLiteral.number(condition.getValue())).isEqualTo(condition.getValue());
-        });
+
+        assertThat(conditions).allSatisfy(condition -> assertThat(condition.getType()).isEqualTo("getDataAsDouble()"));
+        assertThat(conditions).extracting(condition -> condition.getComparision() + " " + condition.getValue())
+                .containsExactly(comparisons.split(","));
+    }
+
+    @Test
+    void shouldRefuseInvalidRule_whenConditionsWouldBeMissingOrNeverMatch() {
+        TargetCondition range = new TargetCondition();
+        range.setType("getDataAsDouble");
+        range.setValue("20-10");
+        assertThatThrownBy(() -> range.getRuleBaseElement(new ArrayList<>()))
+                .isInstanceOf(InvalidRuleDefinitionException.class);
+
+        TargetCondition gender = new TargetCondition();
+        gender.setType("isMale");
+        gender.setValue("false");
+        assertThatThrownBy(() -> gender.getRuleBaseElement(new ArrayList<>()))
+                .isInstanceOf(InvalidRuleDefinitionException.class);
+
+        TargetColour colour = new TargetColour();
+        colour.setIndicationColor("HIGH");
+        assertThatThrownBy(() -> FlowsheetRuleValidator.validate(colour))
+                .isInstanceOf(InvalidRuleDefinitionException.class);
     }
 
     @Test
