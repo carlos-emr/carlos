@@ -255,6 +255,7 @@ class RptDemographicReport2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(run(action, "Run Query", listing("41"))).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getErrorMessage()).isEqualTo("Unknown demographic report column");
         assertThat(request.getAttribute("searchedArray")).isNull();
         logActionMock.verifyNoInteractions();
     }
@@ -269,6 +270,7 @@ class RptDemographicReport2ActionUnitTest extends CarlosUnitTestBase {
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class)) {
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getErrorMessage()).isEqualTo("Invalid age criterion");
             assertThat(saver.constructed()).isEmpty();
         }
     }

@@ -86,18 +86,17 @@ public class RptDemographicReport2Action extends ActionSupport implements ModelD
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (query == null || !QUERY_CRITERIA_INTENTS.contains(query)) {
-            return executeQuery(loggedInInfo, query);
+        if (query != null && QUERY_CRITERIA_INTENTS.contains(query)) {
+            try {
+                DemographicReportColumns.requireKnown(form.getSelect());
+                AgeMonthsParser.requireAgeBound(form.getStartYear());
+                AgeMonthsParser.requireAgeBound(form.getEndYear());
+            } catch (IllegalArgumentException invalidCriteria) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidCriteria.getMessage());
+                return NONE;
+            }
         }
-        try {
-            DemographicReportColumns.requireKnown(form.getSelect());
-            AgeMonthsParser.requireAgeBound(form.getStartYear());
-            AgeMonthsParser.requireAgeBound(form.getEndYear());
-            return executeQuery(loggedInInfo, query);
-        } catch (IllegalArgumentException invalidCriteria) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic report criteria");
-            return NONE;
-        }
+        return executeQuery(loggedInInfo, query);
     }
 
     private String executeQuery(LoggedInInfo loggedInInfo, String query) {
@@ -128,8 +127,6 @@ public class RptDemographicReport2Action extends ActionSupport implements ModelD
             ArrayList searchedArray = demoQ.buildQuery(loggedInInfo, form);
             auditListing(loggedInInfo, query, searchedArray.size());
             request.setAttribute("searchedArray", searchedArray);
-            MiscUtils.getLogger().info("SELECT ARRAY IS NULL " + String.valueOf(select == null));
-            MiscUtils.getLogger().info("STUDY ID IS " + studyId);
             request.setAttribute("selectArray", select);
             request.setAttribute("studyId", studyId);
             return "addToStudy";
