@@ -49,7 +49,7 @@ async function workflow(s) {
   const validSql = "SELECT demographic_no, last_name FROM demographic WHERE last_name LIKE '%{surname}%'"
     + ' AND demographic_no IN ({patients}) UNION ALL SELECT demographic_no, last_name FROM demographic WHERE 1=0';
   const parameters = '<param id="surname" type="text" description="Surname"></param>'
-    + '<param id="patients" type="text" description="Patient numbers"></param>'
+    + '<param id="patients" type="textlist" description="Patient numbers"></param>'
     + '<param id="p" type="list" description="Reporting choice"><param-query>'
     + "SELECT 41, 'Available choice'</param-query></param>";
 
@@ -63,8 +63,9 @@ async function workflow(s) {
   const runButton = page => page.locator('input[value="Run Query"]');
   const fillReport = async page => {
     await page.locator('#surname').fill(marker);
-    await page.locator('#patients').fill(patient);
-    h.assert(await page.locator('#p option').allTextContents().then(choices => choices.includes('Available choice')),
+    await page.locator('#patients').fill(`${patient},${patient}`);
+    const choices = await page.locator('#p option').allTextContents();
+    h.assert(choices.some(choice => choice.trim() === 'Available choice'),
       'The reporting parameter choice was missing');
   };
   const save = async xml => {
@@ -134,12 +135,13 @@ async function workflow(s) {
       const snapshot = () => sql.rows(`SELECT templateid,templatedescription,templatesql,templatexml
         FROM reportTemplates WHERE ${own} ORDER BY templateid`);
       const before = snapshot();
-      const form = {templateid: validId, xmltext: template(titles.valid, 'SELECT 2'), 'CSRF-TOKEN': token};
+      const xmltext = template(titles.valid, 'SELECT 2');
       for (const action of ['add', 'edit', 'delete', 'upload']) {
-        const request = {action: action === 'upload' ? 'add' : action, ...form};
+        const request = {action: action === 'upload' ? 'add' : action, templateid: validId, 'CSRF-TOKEN': token};
         const url = h.appUrl(config.baseUrl, `${route}/${action === 'upload' ? 'uploadTemplates' : 'addEditTemplatesAction'}`);
         const data = action === 'upload' ? {multipart: {...request,
-          templateFile: {name: 'report.xml', mimeType: 'text/xml', buffer: Buffer.from(form.xmltext)}}} : {form: request};
+          templateFile: {name: 'report.xml', mimeType: 'text/xml', buffer: Buffer.from(xmltext)}}}
+          : {form: action === 'delete' ? request : {...request, xmltext}};
         const response = await context.request.post(url, {...data, maxRedirects: 0});
         try {
           await h.assertRefused(s, {response, table: 'reportTemplates', where: own, before: before.length, label: action});

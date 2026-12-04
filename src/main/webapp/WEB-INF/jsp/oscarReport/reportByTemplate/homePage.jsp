@@ -88,7 +88,7 @@
         RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        List<String> templateGroups = rbtGroupManager.getTemplateGroups(loggedInInfo);
+        List<String> templateGroups = rbtCanViewGroups ? rbtGroupManager.getTemplateGroups(loggedInInfo) : List.of();
         String value = "";
     %>
     <div class="row">

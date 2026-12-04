@@ -169,7 +169,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         assertAuthorizedMigrationGateAllowsActionBody();
 
-        verify(securityInfoManager, times(7))
+        verify(securityInfoManager, times(6))
                 .hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null);
         verify(securityInfoManager, never())
                 .hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null);
@@ -184,9 +184,9 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         assertAuthorizedMigrationGateAllowsActionBody();
 
-        verify(securityInfoManager, times(7))
+        verify(securityInfoManager, times(6))
                 .hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null);
-        verify(securityInfoManager, times(7))
+        verify(securityInfoManager, times(6))
                 .hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null);
     }
 
@@ -706,7 +706,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         }
         verify(reporter).generateReport(request);
 
-        // Uploading requires POST and administrator write access (checked after the read gate counted above).
+        // Uploading independently requires POST and administrator write access.
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setParameter("action", "noop");

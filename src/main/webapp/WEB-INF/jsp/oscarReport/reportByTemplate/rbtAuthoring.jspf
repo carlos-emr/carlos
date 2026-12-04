@@ -7,4 +7,6 @@
     LoggedInInfo rbtUser = LoggedInInfo.getLoggedInInfoFromSession(request);
     boolean rbtCanAuthor = rbtUser != null
             && ReportTemplateAuthoring.isAllowed(SpringUtils.getBean(SecurityInfoManager.class), rbtUser);
+    boolean rbtCanViewGroups = rbtUser != null && SpringUtils.getBean(SecurityInfoManager.class)
+            .hasPrivilegeReadOnly(rbtUser, "_admin", SecurityInfoManager.READ, null);
 %>
