@@ -60,7 +60,7 @@
 			     SOAP envelopes are parsed (for WS-Security, built into a DOM) and /ws/rs bodies unmarshalled before
 			     the caller is authenticated, so these bound what an anonymous request can make the server do.
 			     The size limits sit above the 50 MB body the front door admits (nginx client_max_body_size,
-			     ModSecurity SecRequestBodyLimit, Tomcat maxPostSize), so they only bind traffic that reaches Tomcat
+			     ModSecurity SecRequestBodyLimit), so they only bind traffic that reaches Tomcat
 			     directly; the shape limits stay far above any message CARLOS or MCEDT/HCV exchange.
 			     Depth, children per element, attribute count and attribute size restate the CXF 4.1 defaults so an
 			     upgrade cannot silently loosen them. Element count is tightened from 5,000,000 to 1,000,000 (a 50 MB

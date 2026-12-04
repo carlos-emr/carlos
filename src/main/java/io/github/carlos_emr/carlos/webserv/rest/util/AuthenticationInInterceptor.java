@@ -53,7 +53,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
  *
  * <p>Refusing must cost an anonymous caller as little as possible: the lookup never creates a
  * session, and the synchronous {@code REST WS: NOT AUTHORIZED} audit rows are bounded per client address
- * and server-wide by a {@link FailureAuditBudget}, the same budget {@code OAuthInterceptor} applies to
+ * and server-wide by a {@link FailureAuditBudget} with the same limits {@code OAuthInterceptor} applies to
  * {@code /ws/services}. When the budget closes, one {@code REST WS: NOT AUTHORIZED SUPPRESSED} row records
  * it, so the audit trail still shows a flood without one database write per request.
  */
