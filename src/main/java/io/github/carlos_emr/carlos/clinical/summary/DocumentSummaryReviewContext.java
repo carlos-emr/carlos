@@ -68,7 +68,10 @@ public class DocumentSummaryReviewContext {
                 || !security.hasPrivilege(actor, "_eChart", "w", patient)
                 || !security.isAllowedAccessToPatientRecord(actor, patient)) deny();
         var demographic = demographics.getDemographic(actor, Integer.valueOf(patient));
-        if (demographic == null || SyntheticSummaryScope.fixtureId(demographic).isEmpty()) {
+        // A real patient's document only with real_documents=local-only AND the clinic AI machine (design v2); the machine's
+        // health is then checked at every send. Otherwise only the synthetic fixtures, as before.
+        if (demographic == null || (SyntheticSummaryScope.fixtureId(demographic).isEmpty()
+                && !ClinicalSummaryAgents.realDocumentsPermitted())) {
             throw new IllegalStateException("This review trial accepts only the verified synthetic patient fixtures.");
         }
         boolean visible = EDocUtil.listDocs(actor, "demographic", Integer.toString(patient), "all", EDocUtil.PRIVATE,

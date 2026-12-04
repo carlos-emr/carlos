@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -32,14 +33,25 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
     private final DocumentSummaryReviewContext context;
     private final DocumentSummaryService suppliedGenerator;
     private final String suppliedModelIdentity;
+    private final Supplier<String> sentToIdentity;
 
     public AiReviewedDocumentSummary2Action() {
-        this(SpringUtils.getBean(DocumentSummaryReviewContext.class), null, null);
+        this(SpringUtils.getBean(DocumentSummaryReviewContext.class), null, null,
+                () -> ClinicalSummaryAgents.clinicAgentConfigured() ? ClinicalSummaryAgents.clinicAuditIdentity() : null);
     }
     AiReviewedDocumentSummary2Action(DocumentSummaryReviewContext context, DocumentSummaryService generator, String modelIdentity) {
+        this(context, generator, modelIdentity, () -> null);
+    }
+    /**
+     * @param sentToIdentity where a generated document is sent, for its audit row: the clinic AI machine's model, digest
+     *                       prefix and pinned server key (design v2), or null for the loopback agent. Never document text.
+     */
+    AiReviewedDocumentSummary2Action(DocumentSummaryReviewContext context, DocumentSummaryService generator, String modelIdentity,
+                                     Supplier<String> sentToIdentity) {
         this.context = context;
         this.suppliedGenerator = generator;
         this.suppliedModelIdentity = modelIdentity;
+        this.sentToIdentity = sentToIdentity;
     }
     @Override public String execute() throws Exception { return handle("view"); }
     public String generate() throws Exception { return handle("generate"); }
@@ -121,11 +133,13 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                     model = agent.displayName();
                 }
                 final var auditActor = actor;
+                // Read after the agent is built: the clinic link it names is the one this generation uses.
+                final String sentTo = sentToIdentity.get();
                 try {
                     pending = DocumentSummaryReviewSession.generate(snapshot.scope(), snapshot.metadata(),
                             () -> {
                                 // Called only once the cap has admitted this request, before any model call.
-                                audit(auditActor, "DocumentSummary.reviewGenerate", snapshot.scope());
+                                audit(auditActor, "DocumentSummary.reviewGenerate", snapshot.scope(), sentTo);
                                 return context.read(snapshot);
                             }, generator, model, actor, snapshot.noticeLanguage());
                 } catch (DocumentSummaryReviewSession.CapacityFullException refused) {
@@ -278,8 +292,13 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
 
     /** The audit row names the document and the patient; the note carries no document text. */
     private static void audit(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope) {
+        audit(actor, action, scope, null);
+    }
+    /** {@code sentTo}, when present, records which clinic AI machine and model received the document (design v2). */
+    private static void audit(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope,
+                              String sentTo) {
         LogAction.addLogSynchronous(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
-                scope.patientId(), "documentId=" + scope.documentId());
+                scope.patientId(), "documentId=" + scope.documentId() + (sentTo == null ? "" : "," + sentTo));
     }
     private static void clearOwned(HttpSession session, UUID generation, DocumentSummaryReviewSession observed) {
         try {

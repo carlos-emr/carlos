@@ -25,10 +25,13 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryGenerationException;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryGenerationService;
+import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgents;
 import io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryTextExtractor;
 import io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryService;
+import io.github.carlos_emr.carlos.clinical.summary.SyntheticSummaryScope;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -38,6 +41,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -46,10 +50,35 @@ public final class AiDocumentSummary2Action extends ActionSupport {
     private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
     private final DocumentManager documents = SpringUtils.getBean(DocumentManager.class);
     private final DocumentSummaryService summarizer;
+    private final DemographicManager demographics;
+    private final BooleanSupplier clinicAgent;
 
-    public AiDocumentSummary2Action() { this(new DocumentSummaryService()); }
+    public AiDocumentSummary2Action() {
+        this(new DocumentSummaryService(), SpringUtils.getBean(DemographicManager.class),
+                ClinicalSummaryAgents::clinicAgentConfigured);
+    }
 
-    AiDocumentSummary2Action(DocumentSummaryService summarizer) { this.summarizer = summarizer; }
+    AiDocumentSummary2Action(DocumentSummaryService summarizer) {
+        this(summarizer, null, () -> false);
+    }
+
+    AiDocumentSummary2Action(DocumentSummaryService summarizer, DemographicManager demographics, BooleanSupplier clinicAgent) {
+        this.summarizer = summarizer;
+        this.demographics = demographics;
+        this.clinicAgent = clinicAgent;
+    }
+
+    /**
+     * The plain (unreviewed) route never sends a real patient's document to the clinic AI machine (design v2, D1): that
+     * machine's gateway accepts real text, so with it configured only a synthetic fixture patient is summarised here. Real
+     * documents go through the reviewed route. With any other adapter the gateway's own synthetic allow-list still applies.
+     */
+    private boolean plainRouteMayGenerate(LoggedInInfo user, int patientId) {
+        if (!clinicAgent.getAsBoolean()) return true;
+        if (demographics == null) return false;
+        var demographic = demographics.getDemographic(user, Integer.valueOf(patientId));
+        return demographic != null && !SyntheticSummaryScope.fixtureId(demographic).isEmpty();
+    }
 
     @Override
     public String execute() throws Exception { return render(false); }
@@ -98,7 +127,11 @@ public final class AiDocumentSummary2Action extends ActionSupport {
         request.setAttribute("documentSummaryTitle", document.title());
         request.setAttribute("documentSummaryExtraction", extract.reason());
         request.setAttribute("documentSummaryAllowed", !extract.text().isBlank());
-        if (generate && !extract.text().isBlank()) {
+        if (generate && !extract.text().isBlank() && !plainRouteMayGenerate(user, document.patientId())) {
+            request.setAttribute("documentSummaryError", DocumentSummaryMessages.text(request, "documentSummary.reviewedRouteOnly"));
+            LogAction.addLogSynchronous(user, "DocumentSummary.generateRejected", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
+                    Integer.toString(documentId), document.patientId(), "documentId=" + documentId + ",reason=reviewed_route_only");
+        } else if (generate && !extract.text().isBlank()) {
             LogAction.addLogSynchronous(user, "DocumentSummary.generate", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
                     Integer.toString(documentId), document.patientId(), "documentId=" + documentId);
             try {
