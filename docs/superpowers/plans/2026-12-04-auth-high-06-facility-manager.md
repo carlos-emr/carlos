@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Status:** the 2026.08 line is still exploitable until PR 1 merges. The defect itself is already public as issue #2342 and PR #2375; see Decision 2 before opening PR 1.
+> **Status:** tracked in #6516. The 2026.08 line is still exploitable until PR 1 merges.
 
 **Goal:** Stop any authenticated user from creating, overwriting or disabling Facility records through `/FacilityManager`, then remove the duplicate action that caused the gap.
 
@@ -30,7 +30,7 @@
 ## Decisions needed before Task 1
 
 1. **Target branch for PR 1.** `docs/release-process.md` and `SECURITY.md` say a security fix for a supported release starts from and targets `release/2026.08`, then is forward-merged. The plan assumes that. This session's branch `claude/tender-galileo-tnf95g` was cut from `main`, which is ahead of `release/2026.08`, and it cannot be re-pointed without a force push. Starting from the release line therefore needs approval for a new branch, `claude/auth-high-06-facility-manager`. If fixes for this beta are being landed on `main` directly (as #6492 was), the same three-file change applies unchanged there; set `BASE=main` in Task 1 and keep this session's branch.
-2. **Embargo.** The repository is public. A normal PR discloses the bug the moment it is pushed. If any site runs a 2026.08 beta with untrusted low-privilege logins, land PR 1 through the private security-advisory workflow instead; the tasks are the same.
+2. **Disclosure.** Settled: tracked in the open as #6516 at the maintainer's direction, as #2342 was.
 
 ## Global Constraints
 
@@ -256,7 +256,7 @@ Expected: `clean on the fix's paths`. The command lists conflicted files only; c
 
 - [ ] **Step 2: Push and open the PR against `BASE`**
 
-Title: `fix(facility): require _admin and POST for FacilityManager writes`. Body: what the route allowed, the two commits, the test evidence from Tasks 2 and 3, that it backports #2375 for the 2026.08 line, that the contract-manifest registration is left to `develop` on purpose, and that PR 2 will remove the duplicate on `develop`. End with the session's PR attribution. Opening the PR needs the user's go-ahead (Decision 2).
+Title: `fix(facility): require _admin and POST for FacilityManager writes`. Body: what the route allowed, the two commits, the test evidence from Tasks 2 and 3, that it backports #2375 for the 2026.08 line, that the contract-manifest registration is left to `develop` on purpose, and that PR 2 will remove the duplicate on `develop`. Reference #6516. End with the session's PR attribution.
 
 ---
 
