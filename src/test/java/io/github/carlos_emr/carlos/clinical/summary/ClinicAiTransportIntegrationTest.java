@@ -283,6 +283,21 @@ class ClinicAiTransportIntegrationTest {
     }
 
     @Test
+    void shouldReportAnUncancelledRefusalAsTheErrorItIs_notAsACancellation() throws Exception {
+        // Agent 2's review of #6513 (C1): only a request the gate cancelled becomes ModelCallCancelledException. A closed
+        // connection pool also makes HttpClient refuse unchecked, and that must stay the error it is.
+        int port = serveJson("{}");
+        ClinicAiTransport transport = transport(port, pin(serverKeys));
+        transport.close();
+        HttpPost live = new HttpPost("https://127.0.0.1:" + port + "/v1/document-summary");
+        live.setEntity(new ByteArrayEntity("{}".getBytes(StandardCharsets.UTF_8), ContentType.APPLICATION_JSON));
+        assertThatThrownBy(() -> transport.exchange(live, 5_000))
+                .isInstanceOf(IllegalStateException.class)
+                .isNotInstanceOf(SummaryLaneGate.ModelCallCancelledException.class);
+        assertThat(served).isEmpty();
+    }
+
+    @Test
     void shouldAbortABackgroundRequestInFlight_whenAClinicianArrives() throws Exception {
         int port = serveJson("{}");
         CountDownLatch arrived = new CountDownLatch(1);

@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.clinical.summary;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
@@ -117,8 +118,13 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
     public JsonNode post(String path, byte[] body, int timeoutMs) throws IOException {
         requireHealthy();
         return ClinicalSummaryAgentProtocol.throughGate(gate, path, body, timeoutMs, (left, permit) -> {
+            // A /health re-read here (only when the passing report lapsed while the call queued) spends the same budget as
+            // the wait and the send: what it took is taken off the send, so the call never runs past timeoutMs (agent 4's
+            // review of #6513).
+            long checking = System.nanoTime();
             requireHealthy();
-            return send.post(path, body, left, permit);
+            int remaining = (int) Math.max(1, left - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - checking));
+            return send.post(path, body, remaining, permit);
         });
     }
 

@@ -321,6 +321,42 @@ class ClinicAiExchangeUnitTest {
     }
 
     @Test
+    void shouldTakeTheHealthReReadOffTheSendsTime_soTheCallNeverRunsPastItsBudget() throws Exception {
+        // Agent 4's review of #6513: the re-read after admission spends the same budget as the wait and the send.
+        SummaryLaneGate gate = new SummaryLaneGate(1, 0);
+        List<Integer> sendTimeouts = new ArrayList<>();
+        ClinicAiExchange exchange = gated(gate, timeout -> {
+            if (healthReads.incrementAndGet() == 2) {
+                try {
+                    Thread.sleep(400);   // the lapsed report is read again, slowly
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return passing();
+        }, (path, body, timeout, permit) -> {
+            sendTimeouts.add(timeout);
+            return ClinicalSummaryAgentProtocol.JSON.createObjectNode();
+        });
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        try {
+            Future<Object> queued;
+            try (SummaryLaneGate.Permit other = gate.acquire(SummaryLaneGate.Lane.INTERACTIVE, 1_000)) {
+                queued = caller.submit(() -> exchange.post("/v1/document-summary",
+                        "{}".getBytes(StandardCharsets.UTF_8), 2_000));
+                awaitTrue(() -> gate.waitingInteractive() == 1);
+                clock.addAndGet(61_000);                        // the passing report expires while it queues
+            }
+            queued.get(5, TimeUnit.SECONDS);
+        } finally {
+            caller.shutdownNow();
+        }
+        assertThat(healthReads).hasValue(2);
+        assertThat(sendTimeouts).hasSize(1);
+        assertThat(sendTimeouts.get(0)).as("2 s budget less the 400 ms re-read").isLessThanOrEqualTo(1_600);
+    }
+
+    @Test
     void shouldReadHealthAgain_whenThePassingReportExpiredWhileTheCallQueued() throws Exception {
         SummaryLaneGate gate = new SummaryLaneGate(1, 0);
         ObjectNode report = passing();
