@@ -500,11 +500,15 @@ What the front door refuses before the rule set sees it
     up and have nginx refuse an administrator's revocation. The budget is
     counted before CARLOS checks who is asking, so a flood aimed at the
     revocation route itself, from the administrator's own address, can still
-    exhaust it. If a revocation answers 429, change the account's password,
-    or set its expiry date to today or earlier (Administration > User
-    Management > Search/Edit/Delete Security Records). Either one invalidates
-    every SOAP token the account holds, and neither page is under this limit.
-    A future expiry date does not: tokens stay valid until that date arrives.
+    exhaust it. If a revocation answers 429, change the account's password
+    (Administration > User Management > Search/Edit/Delete Security
+    Records). That invalidates every SOAP token the account holds for good,
+    and the page is not under this limit. An expiry date of today or earlier,
+    set on the same page, also stops every token at once, but only while the
+    date stays: the tokens are not deleted. Before you clear the date or move
+    it later, change the password or revoke the tokens, or wait the 24 hours
+    after which every token lapses. A future expiry date stops nothing until
+    it arrives.
 
   * A path segment that is empty or a dot segment and carries a ";" parameter
     (/carlos/;x/login, /carlos/x/.;y/../login) answers 400: Tomcat strips the
