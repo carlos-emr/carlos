@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -102,6 +103,7 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     private final List<String> quarantined = new ArrayList<>();
     private final List<Long> acks = new ArrayList<>();
     private final List<String> audited = new ArrayList<>();
+    private final List<String> choices = new ArrayList<>();
 
     @BeforeEach
     void wireFakeCollectorState() throws Exception {
@@ -147,7 +149,14 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         Current current = Current.fromValidated(settings, "https://portal.example.test", true, true);
         return new PortalMyCarlosDeliverySyncService(transactions, events, outbox, sender, devices, bindings, client, cipher,
                 () -> current, Clock.fixed(Instant.ofEpochSecond(NOW), ZoneOffset.UTC), properties,
-                (clinic, sequence, kind) -> audited.add(clinic + ":" + sequence + ":" + kind));
+                new PortalMyCarlosDeliverySyncService.EventAudit() {
+                    @Override public void skipped(String clinic, long sequence, String kind) {
+                        audited.add(clinic + ":" + sequence + ":" + kind);
+                    }
+                    @Override public void sendingChoice(String clinic, long sequence, String kind, int demographicNo, String by) {
+                        choices.add(clinic + ":" + sequence + ":" + kind + ":" + demographicNo + ":" + by);
+                    }
+                });
     }
 
     private static ObjectNode envelope(long sequence, String kind, long occurredAt, String recipient) {
@@ -342,14 +351,15 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         knownBinding(4242);
         portalSends(bindingEvent(1, "sending_stopped", NOW - 30, KNOWN_RECIPIENT, "patient"));
         assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
-        verify(outbox).stopSending(CLINIC, KNOWN_RECIPIENT, 4242, "patient", 1L);
-        verify(outbox, never()).resumeSending(anyString(), anyString());
+        verify(outbox).stopSending(CLINIC, KNOWN_RECIPIENT, 4242, "patient", 1L, NOW - 30);
+        verify(outbox, never()).resumeSending(anyString(), anyString(), anyString(), anyLong(), anyLong());
         verify(outbox, never()).fenceDevice(anyString(), anyString());
         verify(devices, never()).findByKidForUpdate(any());
         assertEquals(List.of("1:sending_stopped:false"), recorded);
         assertEquals(List.of(1L), acks);
         assertTrue(quarantined.isEmpty());
         assertTrue(audited.isEmpty());
+        assertEquals(List.of("clinic-a:1:sending_stopped:4242:patient"), choices);
     }
 
     @Test
@@ -360,10 +370,23 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
                 bindingEvent(2, "sending_resumed", NOW - 30, KNOWN_RECIPIENT, "patient"));
         assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
         var order = org.mockito.Mockito.inOrder(outbox);
-        order.verify(outbox).stopSending(CLINIC, KNOWN_RECIPIENT, 4242, "device", 1L);
-        order.verify(outbox).resumeSending(CLINIC, KNOWN_RECIPIENT);
+        order.verify(outbox).stopSending(CLINIC, KNOWN_RECIPIENT, 4242, "device", 1L, NOW - 60);
+        order.verify(outbox).resumeSending(CLINIC, KNOWN_RECIPIENT, "patient", 2L, NOW - 30);
         assertEquals(List.of("1:sending_stopped:false", "2:sending_resumed:false"), recorded);
         assertEquals(List.of(2L), acks);
+        assertEquals(List.of("clinic-a:1:sending_stopped:4242:device", "clinic-a:2:sending_resumed:4242:patient"), choices);
+    }
+
+    @Test
+    @DisplayName("should write no stop audit when the collection holding the stop does not commit")
+    void shouldNotAuditStop_whenCollectionFails() throws Exception {
+        knownBinding(4242);
+        portalSends(bindingEvent(1, "sending_stopped", NOW - 30, KNOWN_RECIPIENT, "patient"));
+        org.mockito.Mockito.doThrow(new IllegalStateException("FAKE commit failure")).when(events)
+                .commitThrough(anyString(), anyString(), anyLong(), anyLong());
+        assertThrows(IllegalStateException.class, () -> collector().poll());
+        assertTrue(choices.isEmpty());
+        assertTrue(acks.isEmpty());
     }
 
     @Test
@@ -373,7 +396,8 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
         assertEquals(List.of("1:sending_stopped:false"), recorded);
         assertEquals(List.of("clinic-a:1:sending_stopped"), audited);
-        verify(outbox, never()).stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong());
+        verify(outbox, never()).stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong(), anyLong());
+        assertTrue(choices.isEmpty());
         verify(devices, never()).findByKidForUpdate(any());
     }
 
@@ -385,7 +409,7 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         assertEquals(List.of("unknown_binding"), quarantined);
         assertTrue(recorded.isEmpty());
         assertTrue(acks.isEmpty());
-        verify(outbox, never()).stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong());
+        verify(outbox, never()).stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong(), anyLong());
     }
 
     @Test

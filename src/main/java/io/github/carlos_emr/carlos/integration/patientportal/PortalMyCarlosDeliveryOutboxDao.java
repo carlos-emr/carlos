@@ -223,12 +223,24 @@ final class PortalMyCarlosDeliveryOutboxDao {
     }
 
     /**
+     * The patient's last stop or resume for one binding, as the staff screens show it: whether sending is
+     * stopped now, who asked ({@code patient} on the portal, {@code device} from the app) and when the portal
+     * says it happened (epoch seconds).
+     */
+    record SendingChoice(boolean stopped, String by, long at) {}
+
+    /**
      * Whether the patient behind this binding asked the portal to stop sending (a {@code sending_stopped}
      * event with no {@code sending_resumed} after it). Unlike a device fence it is lifted by the patient's
      * resume, and only by that: CARLOS has no staff action that clears it.
      */
     boolean sendingStopped(String clinic, String recipient) {
-        return owned(c -> stoppedRow(c, clinic, recipient) != null);
+        return sendingChoice(clinic, recipient).map(SendingChoice::stopped).orElse(false);
+    }
+
+    /** The patient's last stop or resume for this binding, or empty if the patient never stopped sending. */
+    Optional<SendingChoice> sendingChoice(String clinic, String recipient) {
+        return owned(c -> Optional.ofNullable(choiceRow(c, clinic, recipient)).map(StoredChoice::choice));
     }
 
     /**
@@ -236,19 +248,11 @@ final class PortalMyCarlosDeliveryOutboxDao {
      * mailbox or is still waiting there; the portal has already withdrawn the waiting ones. Fenced copies
      * stay fenced after a resume: nothing is sent again by itself. A repeated stop keeps the first record.
      */
-    void stopSending(String clinic, String recipient, int demographic, String by, long sequence) {
-        if (demographic <= 0 || sequence <= 0 || !java.util.Set.of("patient", "device").contains(by)) throw invalid();
+    void stopSending(String clinic, String recipient, int demographic, String by, long sequence, long at) {
+        if (demographic <= 0) throw invalid();
         owned(c -> {
-            if (stoppedRow(c, clinic, recipient) == null) {
-                String value = new String(PortalMyCarlosDeliveryCodec.canonical(java.util.Map.of("v", 1L,
-                        "clinic_id", clinic, "recipient_id", recipient, "by", by, "sequence", Long.toString(sequence))),
-                        java.nio.charset.StandardCharsets.UTF_8);
-                try (var q = c.prepareStatement("INSERT INTO property (name,value,provider_no) VALUES (?,?,NULL)")) {
-                    q.setString(1, stopProperty(clinic, recipient));
-                    q.setString(2, value);
-                    changed(q.executeUpdate());
-                }
-            }
+            var stored = choiceRow(c, clinic, recipient);
+            if (stored == null || !stored.choice().stopped()) writeChoice(c, stored, clinic, recipient, true, by, sequence, at);
             try (var q = c.prepareStatement("UPDATE mycarlos_delivery_outbox SET state='fenced',lease_id=NULL,lease_until=NULL,failure_code='sending_stopped',row_version=row_version+1 WHERE clinic_id=? AND demographic_no=? AND state IN ('staged','waiting')")) {
                 q.setString(1, clinic);
                 q.setInt(2, demographic);
@@ -258,33 +262,58 @@ final class PortalMyCarlosDeliveryOutboxDao {
         });
     }
 
-    /** Lifts the patient's stop. A resume with no stop before it changes nothing. */
-    void resumeSending(String clinic, String recipient) {
+    /**
+     * Lifts the patient's stop and keeps who resumed it and when, for the staff screens. A resume with no stop
+     * before it, or a second resume, changes nothing.
+     */
+    void resumeSending(String clinic, String recipient, String by, long sequence, long at) {
         owned(c -> {
-            Long id = stoppedRow(c, clinic, recipient);
-            if (id != null) {
-                try (var q = c.prepareStatement("DELETE FROM property WHERE id=?")) {
-                    q.setLong(1, id);
-                    changed(q.executeUpdate());
-                }
-            }
+            var stored = choiceRow(c, clinic, recipient);
+            if (stored != null && stored.choice().stopped()) writeChoice(c, stored, clinic, recipient, false, by, sequence, at);
             return null;
         });
     }
 
-    /** The stop row's id, or null; a row that does not describe exactly this binding is refused. */
-    private static Long stoppedRow(Connection connection, String clinic, String recipient) throws SQLException {
+    private record StoredChoice(long id, SendingChoice choice) {}
+
+    private static void writeChoice(Connection connection, StoredChoice stored, String clinic, String recipient,
+            boolean stopped, String by, long sequence, long at) throws SQLException {
+        if (sequence <= 0 || at < 0 || !java.util.Set.of("patient", "device").contains(by)) throw invalid();
+        String value = new String(PortalMyCarlosDeliveryCodec.canonical(java.util.Map.of("v", 1L,
+                "clinic_id", clinic, "recipient_id", recipient, "state", stopped ? "stopped" : "resumed", "by", by,
+                "sequence", Long.toString(sequence), "at", at)), java.nio.charset.StandardCharsets.UTF_8);
+        if (stored == null) {
+            try (var q = connection.prepareStatement("INSERT INTO property (name,value,provider_no) VALUES (?,?,NULL)")) {
+                q.setString(1, stopProperty(clinic, recipient));
+                q.setString(2, value);
+                changed(q.executeUpdate());
+            }
+        } else {
+            try (var q = connection.prepareStatement("UPDATE property SET value=? WHERE id=?")) {
+                q.setString(1, value);
+                q.setLong(2, stored.id());
+                changed(q.executeUpdate());
+            }
+        }
+    }
+
+    /** The binding's stop row, or null; a row that does not describe exactly this binding is refused. */
+    private static StoredChoice choiceRow(Connection connection, String clinic, String recipient) throws SQLException {
         try (var q = connection.prepareStatement("SELECT id,value FROM property WHERE name=? AND (provider_no IS NULL OR TRIM(provider_no)='') FOR UPDATE")) {
             q.setString(1, stopProperty(clinic, recipient));
             try (var r = q.executeQuery()) {
                 if (!r.next()) return null;
                 long id = r.getLong(1);
                 var stored = PortalMyCarlosDeliveryCodec.object(PortalMyCarlosDeviceApprovalCodec.utf8(r.getString(2)), 4096);
-                PortalMyCarlosDeliveryCodec.fields(stored, java.util.Set.of("v", "clinic_id", "recipient_id", "by", "sequence"));
+                PortalMyCarlosDeliveryCodec.fields(stored, java.util.Set.of("v", "clinic_id", "recipient_id", "state", "by", "sequence", "at"));
+                String state = PortalMyCarlosDeliveryCodec.text(stored, "state");
+                String by = PortalMyCarlosDeliveryCodec.text(stored, "by");
                 if (r.next() || PortalMyCarlosDeliveryCodec.epoch(stored, "v") != 1
                         || !clinic.equals(PortalMyCarlosDeliveryCodec.text(stored, "clinic_id"))
-                        || !recipient.equals(PortalMyCarlosDeliveryCodec.text(stored, "recipient_id"))) throw invalid();
-                return id;
+                        || !recipient.equals(PortalMyCarlosDeliveryCodec.text(stored, "recipient_id"))
+                        || !java.util.Set.of("stopped", "resumed").contains(state)
+                        || !java.util.Set.of("patient", "device").contains(by)) throw invalid();
+                return new StoredChoice(id, new SendingChoice("stopped".equals(state), by, PortalMyCarlosDeliveryCodec.epoch(stored, "at")));
             }
         }
     }

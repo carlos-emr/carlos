@@ -37,6 +37,27 @@ import org.junit.jupiter.api.io.TempDir;
 
 @Tag("unit")
 class PortalMyCarlosSenderApplicationUnitTest {
+    @Test void shouldReadTheFeedOnce_beforeASend() {
+        var sync = mock(PortalMyCarlosDeliverySyncService.class);
+        when(sync.poll()).thenReturn(PortalMyCarlosDeliverySyncService.Result.COLLECTED);
+        PortalMyCarlosDeliveryApplicationService.latestStop(sync);
+        verify(sync, times(1)).poll();
+    }
+
+    @Test void shouldLeaveTheStopToThePortal_whenTheFeedCannotBeReadBeforeASend() {
+        var sync = mock(PortalMyCarlosDeliverySyncService.class);
+        when(sync.poll()).thenThrow(PatientPortalException.ofTransportFailure("/FAKE/delivery-events", new java.io.IOException("FAKE")))
+                .thenThrow(new IllegalStateException("myCarlos delivery sync is disabled"));
+        assertDoesNotThrow(() -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
+        assertDoesNotThrow(() -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
+    }
+
+    @Test void shouldNotHideAnUnexpectedFailure_whenReadingTheFeedBeforeASend() {
+        var sync = mock(PortalMyCarlosDeliverySyncService.class);
+        when(sync.poll()).thenThrow(new IllegalArgumentException("FAKE programming error"));
+        assertThrows(IllegalArgumentException.class, () -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
+    }
+
     @TempDir Path temporary;
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DocumentAttachmentManager renderer = mock(DocumentAttachmentManager.class);

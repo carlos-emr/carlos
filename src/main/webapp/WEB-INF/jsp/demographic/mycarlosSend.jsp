@@ -18,7 +18,8 @@
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <main class="mycarlos-send" id="mycarlos-send" data-context="${carlos:forHtmlAttribute(ctx)}"
       data-patient="${carlos:forHtmlAttribute(demographicNo)}" data-document="${carlos:forHtmlAttribute(documentId)}"
-      data-delivery="${carlos:forHtmlAttribute(deliveryId)}" data-next="${carlos:forHtmlAttribute(nextCursor)}">
+      data-delivery="${carlos:forHtmlAttribute(deliveryId)}" data-next="${carlos:forHtmlAttribute(nextCursor)}"
+      data-stopped="${not empty sending and sending.stopped}">
     <header><h1><fmt:message key="mycarlos.delivery.title"/></h1>
         <p class="document-title"><carlos:encode value="${documentTitle}"/></p>
         <c:if test="${available}"><p><fmt:message key="mycarlos.delivery.serviceDate"/>: <span id="delivery-service-date"><c:choose>
@@ -27,6 +28,12 @@
         </c:choose></span></p></c:if></header>
     <p><fmt:message key="mycarlos.delivery.description"/></p>
     <div id="delivery-message" role="status" aria-live="polite"></div>
+    <%-- The patient's own "stop sending" (or its undo), from the portal's delivery feed. Only the patient lifts it. --%>
+    <p id="delivery-sending" class="${not empty sending and sending.stopped ? 'delivery-warning' : ''}" ${empty sending ? 'hidden' : ''}><c:if test="${not empty sending}"><c:choose>
+        <c:when test="${sending.stopped and sending.fromApp}"><fmt:message key="mycarlos.delivery.sendingStopped.app"><fmt:param value="${sending.atDate}"/></fmt:message></c:when>
+        <c:when test="${sending.stopped}"><fmt:message key="mycarlos.delivery.sendingStopped.portal"><fmt:param value="${sending.atDate}"/></fmt:message></c:when>
+        <c:otherwise><fmt:message key="mycarlos.delivery.sendingResumed"><fmt:param value="${sending.atDate}"/></fmt:message></c:otherwise>
+    </c:choose></c:if></p>
     <c:choose>
         <c:when test="${not available}"><p class="delivery-warning"><fmt:message key="mycarlos.delivery.unavailable"/></p></c:when>
         <c:otherwise>
@@ -70,6 +77,10 @@
         <span data-copy="error"><fmt:message key="mycarlos.delivery.error"/></span>
         <span data-copy="sync"><fmt:message key="mycarlos.delivery.syncWarning"/></span>
         <span data-copy="busy"><fmt:message key="mycarlos.delivery.busy"/></span>
+        <%-- Templates: the script puts the date where {0} is. --%>
+        <span data-copy="stoppedPortal"><fmt:message key="mycarlos.delivery.sendingStopped.portal"><fmt:param value="{0}"/></fmt:message></span>
+        <span data-copy="stoppedApp"><fmt:message key="mycarlos.delivery.sendingStopped.app"><fmt:param value="{0}"/></fmt:message></span>
+        <span data-copy="resumed"><fmt:message key="mycarlos.delivery.sendingResumed"><fmt:param value="{0}"/></fmt:message></span>
     </div>
 </main>
 <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/demographic/mycarlos-send.js"></script>
