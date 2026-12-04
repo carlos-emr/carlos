@@ -81,7 +81,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         registerMock(ConsultationRequestDao.class, mock(ConsultationRequestDao.class));
         registerMock(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class));
         registerMock(EFormDao.class, mock(EFormDao.class));
-        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("w"), isNull()))
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
     }
 

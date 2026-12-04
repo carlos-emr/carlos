@@ -417,7 +417,7 @@ class EFormImagePublicationOwnershipUnitTest {
         var response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         var security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(), eq("_eform"), eq("w"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
              MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);

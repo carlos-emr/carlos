@@ -76,7 +76,7 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
                 .thenReturn(mockLoggedInInfo);
 
         when(mockRequest.getMethod()).thenReturn("GET");
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/efmformmanager.jsp"))
                 .thenReturn(mockDispatcher);
@@ -107,7 +107,7 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(ActionSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         verify(mockSecurityInfoManager)
-                .hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull());
+                .hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -210,6 +210,31 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseLibraryPage_whenOnlyClinicalWriteHeld() {
+        ActionContext.of().withActionName("eform/efmformmanager").bind();
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.eform", "w", null))
+                .thenReturn(false);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", null))
+                .thenReturn(true);
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.eform or _admin)");
+        org.mockito.Mockito.verifyNoInteractions(mockDispatcher);
+    }
+
+    @Test
+    void shouldForwardLibraryPage_whenOnlyBroadAdminWriteHeld() throws Exception {
+        ActionContext.of().withActionName("eform/efmformmanager").bind();
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.eform", "w", null))
+                .thenReturn(false);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin", "w", null))
+                .thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(mockDispatcher).forward(mockRequest, mockResponse);
+    }
+
+    @Test
     void shouldThrowWhenReadPrivilegeDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
@@ -244,7 +269,7 @@ class ViewEFormPage2ActionTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.eform");
+                .hasMessage("missing required sec object (_admin.eform or _admin)");
     }
 
     @Test
