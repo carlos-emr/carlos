@@ -81,6 +81,11 @@ public class ScheduledSummaryCandidateDao {
             from document d
             join ctl_document c on c.document_no = d.document_no and c.module = 'demographic'
             where d.document_no = ?1 and d.status = 'A' and c.module_id > 0""";
+    /** Whether the record is in a current merge, either side: merged into another record, or others merged into it. */
+    private static final String IN_MERGE = """
+            select count(*)
+            from demographic_merged m
+            where m.deleted = 0 and (m.demographic_no = ?1 or m.merged_to = ?1)""";
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -131,6 +136,19 @@ public class ScheduledSummaryCandidateDao {
         if (rows.size() != 1) return Optional.empty();
         Object[] values = (Object[]) rows.get(0);
         return Optional.of(new Source(((Number) values[0]).intValue(), (String) values[1], (String) values[2]));
+    }
+
+    /**
+     * Whether the patient's record is part of a current merge, as the record merged into another or as the one others
+     * were merged into. Nothing here reads a merged group's opt-out as one yet (agent 3's SHOULD on #6506), so the
+     * background summaries leave every such record out rather than miss an opt-out made on the other record.
+     *
+     * @return {@code true} when a current (not undone) merge names the record on either side
+     */
+    @Transactional(readOnly = true)
+    public boolean inMerge(int demographicNo) {
+        Object count = entityManager.createNativeQuery(IN_MERGE).setParameter(1, demographicNo).getSingleResult();
+        return ((Number) count).longValue() > 0;
     }
 
     private static LocalTime time(Object value) {

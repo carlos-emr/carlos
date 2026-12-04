@@ -109,7 +109,7 @@ class ScheduledSummaryServiceUnitTest {
     }
 
     private void plan(LocalDate day, Job... jobs) {
-        when(loader.load(eq(day), any())).thenReturn(new DayList(day, List.of(jobs), 0, 0, false));
+        when(loader.load(eq(day), any())).thenReturn(new DayList(day, List.of(jobs), 0, 0, false, 0));
     }
 
     private static Job job(int document, String appointment) {
@@ -241,16 +241,73 @@ class ScheduledSummaryServiceUnitTest {
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"));
         at("2026-12-03T06:00");
         org.mockito.Mockito.doThrow(new java.net.ConnectException("FAKE refused"))
-                .doThrow(new IOException("FAKE prompt resource unreadable"))
+                .doThrow(new java.net.SocketTimeoutException("Connect timed out"))
                 .when(saved).currentKey(anyInt(), anyInt(), any());
         assertThat(service.step()).isEqualTo(Duration.ofSeconds(30));
-        assertThat(service.step()).isEqualTo(Duration.ZERO); // 502: a key failure that is not the transport fails
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(60));
         verifyNoInteractions(summarizer);
         assertThat(reads).isEmpty();
         var counts = service.counts().orElseThrow();
-        assertThat(counts.count(Outcome.UNAVAILABLE)).isEqualTo(1);
-        assertThat(counts.count(Outcome.FAILED)).isEqualTo(1);
-        assertThat(service.queued()).isEqualTo(1); // 501, back at the end
+        assertThat(counts.count(Outcome.UNAVAILABLE)).isEqualTo(2);
+        assertThat(counts.count(Outcome.FAILED)).isZero();
+        assertThat(service.queued()).isEqualTo(2); // both back at the end
+    }
+
+    @Test
+    void shouldPutTheJobBackAndRest_whenTheAgentIsSlowOrErroringForTheKey() throws Exception {
+        // Agent 3's MUST on #6506: a slow Ollama (still loading: a read timeout at /api/show) or one without the model
+        // (404) or erroring (500) failed every job at once, final for the day, with no rest. The key asks only for the
+        // model, so any failure there is the agent not ready, never this document.
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"), job(503, "11:00"));
+        at("2026-12-03T06:00");
+        org.mockito.Mockito.doThrow(new java.net.SocketTimeoutException("Read timed out"))
+                .doThrow(new IOException("FAKE Agent request rejected: 404"))
+                .doThrow(new IOException("FAKE Agent request rejected: 500"))
+                .when(saved).currentKey(anyInt(), anyInt(), any());
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(60));
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(120));
+        verifyNoInteractions(summarizer);
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.count(Outcome.UNAVAILABLE)).isEqualTo(3);
+        assertThat(counts.count(Outcome.FAILED)).isZero();
+        assertThat(service.queued()).isEqualTo(3); // the day's list is kept
+    }
+
+    @Test
+    void shouldRestLongerAfterEachFailedCall_untilASummaryIsMade() throws Exception {
+        // Agent 3's MUST on #6506: a failed call is final for its document, but an agent that fails every call (say a
+        // misconfigured pre-screen) must not burn the day's list in seconds.
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"), job(503, "11:00"), job(504, "12:00"));
+        at("2026-12-03T06:00");
+        when(summarizer.summarize(TEXT)).thenThrow(new ClinicalSummaryGenerationException("FAKE refused"),
+                new ClinicalSummaryGenerationException("FAKE refused"))
+                .thenReturn(DocumentSummaryTestFactory.of("FAKE overview"))
+                .thenThrow(new ClinicalSummaryGenerationException("FAKE refused"));
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(60));
+        assertThat(service.step()).isEqualTo(Duration.ZERO);           // a summary made
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(30)); // the rest starts over
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.count(Outcome.FAILED)).isEqualTo(3);
+        assertThat(counts.count(Outcome.DONE)).isEqualTo(1);
+        assertThat(service.queued()).isZero(); // failed jobs are not put back
+    }
+
+    @Test
+    void shouldLeaveARecordOut_whenItWentIntoAMergeSincePlanning() throws Exception {
+        // Agent 3's SHOULD on #6506: an opt-out made on the other record of a merge is not read here, so a merged
+        // record gets no summary at all.
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"));
+        at("2026-12-03T06:00");
+        when(candidates.inMerge(PATIENT)).thenReturn(true);
+        assertThat(service.step()).isEqualTo(Duration.ZERO);
+        verifyNoInteractions(summarizer);
+        verify(saved, never()).currentKey(anyInt(), anyInt(), any());
+        assertThat(reads).isEmpty();
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.count(Outcome.MERGED)).isEqualTo(1);
+        assertThat(counts.line()).contains(" merged=1 ");
     }
 
     @Test
@@ -406,7 +463,7 @@ class ScheduledSummaryServiceUnitTest {
             clinician.start();
             clinician.join(5000);
             withdrawalFinished[0] = !clinician.isAlive();
-            return new DayList(day, List.of(job(501, "09:00"), job(502, "09:00"), job(503, "09:00")), 0, 0, false);
+            return new DayList(day, List.of(job(501, "09:00"), job(502, "09:00"), job(503, "09:00")), 0, 0, false, 0);
         });
         when(saved.summariesRefused(anyInt())).thenReturn(false);
         service.step(); // plans the day (the withdrawal lands during the plan) and runs 501

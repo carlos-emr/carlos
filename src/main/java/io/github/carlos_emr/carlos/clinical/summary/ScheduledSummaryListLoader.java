@@ -31,7 +31,9 @@ import org.springframework.stereotype.Component;
 /**
  * Builds one day's list of documents to summarise in the background (design v3 §1 and §3): the patients booked that
  * day, earliest appointment first, and for each the documents received since their last visit, or in the look-back
- * window when that is shorter, newest first. An opted-out patient gets no job at all.
+ * window when that is shorter, newest first. An opted-out patient gets no job at all, and nor does a record in a current
+ * merge ({@link ScheduledSummaryCandidateDao#inMerge}): an opt-out made on the other record of the merge would not be
+ * seen here, so such a record is left out until a merged group's opt-out is read as one.
  *
  * <p>The caps keep a backlog (a week of faxes for one patient, say) from taking the whole day: at most
  * {@link Limits#perPatient()} documents per patient (the newest) and {@link Limits#perDay()} in all. A patient booked
@@ -76,8 +78,10 @@ public class ScheduledSummaryListLoader {
      * @param optedOutPatients booked patients left out for their opt-out
      * @param cappedPatients booked patients with more documents than {@link Limits#perPatient()}
      * @param dayCapReached whether {@link Limits#perDay()} left booked documents out
+     * @param mergedPatients booked patients left out because their record is in a current merge
      */
-    public record DayList(LocalDate day, List<Job> jobs, int optedOutPatients, int cappedPatients, boolean dayCapReached) {
+    public record DayList(LocalDate day, List<Job> jobs, int optedOutPatients, int cappedPatients, boolean dayCapReached,
+            int mergedPatients) {
         public DayList {
             jobs = List.copyOf(jobs);
         }
@@ -89,12 +93,17 @@ public class ScheduledSummaryListLoader {
         Objects.requireNonNull(limits, "limits");
         List<Job> jobs = new ArrayList<>();
         int optedOut = 0;
+        int merged = 0;
         int capped = 0;
         boolean dayCap = false;
         for (var booking : candidates.bookingsOn(day)) {
             int patient = booking.demographicNo();
             if (saved.summariesRefused(patient)) {
                 optedOut++;
+                continue;
+            }
+            if (candidates.inMerge(patient)) {
+                merged++;
                 continue;
             }
             List<Integer> documents = candidates.documentsSince(patient, since(patient, day, limits), limits.perPatient() + 1);
@@ -118,7 +127,7 @@ public class ScheduledSummaryListLoader {
             }
             if (dayCap) break;
         }
-        return new DayList(day, jobs, optedOut, capped, dayCap);
+        return new DayList(day, jobs, optedOut, capped, dayCap, merged);
     }
 
     /** The later of the patient's last visit before the day and the start of the look-back window. */
