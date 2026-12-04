@@ -135,18 +135,14 @@ runs:
         restore-keys: |
           ${{ runner.os }}-maven-
 
-    - name: Prepare Maven cache directory and purge stale local_repo artifacts
+    - name: Prepare Maven cache directory
       shell: bash
       run: |
         # Create the mount point as the runner user (a cache miss would otherwise
-        # let dockerd create it root-owned), then evict the two formerly-JitPack
-        # groupIds: they are vendored in local_repo with bytes that differ from
-        # what JitPack ever served, a restored cache copy shadows local_repo
-        # (Maven prefers ~/.m2 and never re-verifies cached bytes), so they must
-        # re-copy from file://local_repo on every run.
+        # let dockerd create it root-owned). The formerly-JitPack groupIds are no
+        # longer vendored in local_repo (OpenPDF 3 comes from Maven Central since
+        # #5515), so the cached copies are kept rather than refetched every run.
         mkdir -p .m2-cache
-        rm -rf .m2-cache/repository/com/github/openosp \
-               .m2-cache/repository/com/github/librepdf
 
     - name: Build dev container (fallback)
       if: steps.pull.outputs.pulled == 'false' && steps.pull.outputs.reason == 'not-found'
