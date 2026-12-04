@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +26,19 @@ import freeze_v2  # noqa: E402
 import holdout_runner  # noqa: E402
 import review_sheet  # noqa: E402
 import tolerance  # noqa: E402
+
+REAL_RUNS_LOG = common.RUNS_LOG
+
+
+def setUpModule():
+    """No test may write the real run log (supervisor, 4 Dec: a mutation run of these tests put three FAKE local runs in it
+    on 3 Dec). holdout_runner takes the log only from `--runs-log`; any other tool's default is pointed at a temporary file
+    for the whole module, so even a mutant that reaches a write cannot touch /root/supervisor."""
+    guard = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(guard.cleanup)
+    unittest.addModuleCleanup(setattr, common, "RUNS_LOG", common.RUNS_LOG)
+    common.RUNS_LOG = Path(guard.name) / "guard-runs.log"
+
 
 LABELS = [f"FAKE-note-{n}" for n in range(1, 7)]
 
@@ -354,7 +368,10 @@ class Freeze(unittest.TestCase):
                                                   "draft_tools": {"document_distill.py": common.file_sha(
                                                       self.baseline / "document_distill.py")}},
                                        "policy": {"holdout_rule_sha256": "r"}}), encoding="utf-8")
-        self.heads = {"5656": "a" * 40, "6442": "b" * 40}
+        # The named heads must be commits the candidate is made of (freeze_v2.composition): by default both follow the test
+        # repo's current commit at each build; a test that sets its own heads turns `heads_follow` off.
+        self.heads = {"5656": "", "6442": ""}
+        self.heads_follow = True
         self.identity = "openrouter:fake/model:fakeprovider:temp0"
         self.text = lambda entry: self.texts[entry["fixture"]]
         # the private config file the runner would read, by side: only these fields are in the effective configuration
@@ -369,7 +386,13 @@ class Freeze(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
 
+    def head(self):
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, check=True, capture_output=True,
+                              text=True).stdout.strip()
+
     def build(self, **over):
+        if self.heads_follow:
+            self.heads = dict.fromkeys(self.heads, self.head())
         return freeze_v2.build(self.tools, self.heads, self.identity, self.v1, self.text, config_reader=self.reader,
                                baseline_tools=self.baseline, **over)
 
@@ -397,7 +420,7 @@ class Freeze(unittest.TestCase):
 
     def test_a_moved_head_a_changed_identity_and_unverifiable_heads_are_refused(self):
         freeze = self.build()
-        self.assertEqual(self.check(freeze, heads={"5656": "a" * 40, "6442": "c" * 40}), ["#6442 moved"])
+        self.assertEqual(self.check(freeze, heads={"5656": self.head(), "6442": "c" * 40}), ["#6442 moved"])
         self.assertIn("the model identity differs from the freeze", self.check(freeze, identity="openrouter:other"))
         self.assertIn("the pull request heads could not be verified", freeze_v2.check(
             freeze, self.tools, None, self.identity, self.v1, self.text, config_reader=self.reader))
@@ -780,7 +803,7 @@ class Runner(unittest.TestCase):
                     candidate_tools=Path("."), baseline_tools=Path("."), model_identity="id", limit=0)
         return SimpleNamespace(**{**base, **over})
 
-    def preflight(self, args, text=None, check=lambda *a: [], pin=lambda *a: [], baseline_check=lambda *a: [],
+    def preflight(self, args, text=None, check=lambda *a, **k: [], pin=lambda *a: [], baseline_check=lambda *a: [],
                   baseline_config=lambda *a: []):
         text = text or json.dumps({"candidate": {"pr_heads": {}}})
         return holdout_runner.preflight(args, text, check, pin=pin, baseline_check=baseline_check, baseline_config=baseline_config)
@@ -795,7 +818,7 @@ class Runner(unittest.TestCase):
             self.preflight(confirmed)
 
     def test_a_moved_freeze_stops_a_candidate_or_held_back_run_before_anything_is_sent(self):
-        moved = lambda *a: ["#6442 moved"]  # noqa: E731
+        moved = lambda *a, **k: ["#6442 moved"]  # noqa: E731
         with self.assertRaises(SystemExit):
             self.preflight(self.args(), check=moved)
         with self.assertRaises(SystemExit):
@@ -820,6 +843,7 @@ class Runner(unittest.TestCase):
     def test_there_is_no_out_option_and_no_limit_on_the_held_back_split(self):
         with self.assertRaises(SystemExit):
             holdout_runner.main(["--split", "development", "--code", "candidate", "--run", "1", "--model-identity", "x",
+                                 "--runs-log", str(self.dir / "runs.log"),
                                  "--out", "run1-again.jsonl"])  # --out is gone: the name is derived
         for limit in (1, 5):
             with self.subTest(limit=limit), self.assertRaisesRegex(SystemExit, "--limit is refused"):
@@ -1413,6 +1437,337 @@ class Determinism(unittest.TestCase):
         source = (M8 / "determinism_check.py").read_text(encoding="utf-8")
         for word in ("/api/pull", "/api/create", "/api/delete", "/api/push"):
             self.assertNotIn(word, source.replace("`", "").split('"""')[2])
+
+
+class CandidateComposition(unittest.TestCase):
+    """The candidate must be made of the named pull requests: each named head inside it, and nothing else in it except merges
+    of them and explicitly allowed commits (agent 3's point, 4 Dec). Built with real branches and merges in the test repo."""
+    setUp = Freeze.setUp
+    tearDown = Freeze.tearDown
+    git = Freeze.git
+    head = Freeze.head
+
+    def commit(self, name, message):
+        path = self.root / "src/main/java/io/github/carlos_emr/carlos/clinical/summary" / f"{name}.java"
+        path.write_text(f"class {name} {{}}\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", message)
+        return self.head()
+
+    def branch(self, name):
+        """A FAKE pull request: one commit on its own branch off the first commit; returns its head."""
+        self.git("checkout", "-q", "-b", name, self.base)
+        sha = self.commit(name.capitalize(), f"FAKE PR {name}")
+        self.git("checkout", "-q", "candidate")
+        return sha
+
+    def merge(self, sha, message):
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "merge", "-q", "--no-ff", "-m", message, sha)
+        return self.head()
+
+    def candidate(self):
+        """The candidate branch: the first commit plus the merges of two named pull requests."""
+        self.base = self.head()
+        self.git("checkout", "-q", "-b", "candidate")
+        self.heads_follow = False
+        self.heads = {"7001": self.branch("first"), "7002": self.branch("second")}
+        self.merges = [self.merge(self.heads["7001"], "Merge #7001"), self.merge(self.heads["7002"], "Merge #7002")]
+
+    def build(self, **over):
+        return Freeze.build(self, **over)
+
+    def check(self, freeze, freeze_path=freeze_v2.DEFAULT_OUT):
+        return freeze_v2.check(freeze, self.tools, self.heads, self.identity, self.v1, self.text, config_reader=self.reader,
+                               freeze_path=freeze_path)
+
+    def commit_freeze(self, freeze, extra=None):
+        """Freeze-day step 1.4: write the freeze file into the candidate and commit it (with `extra`, another file too)."""
+        path = self.root / "tools/ai-clinical-summary-eval/document/FIXTURE-FREEZE-v2.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self.git("add", str(path.relative_to(self.root)))
+        if extra:
+            (self.root / extra).write_text("FAKE extra\n", encoding="utf-8")
+            self.git("add", extra)
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "freeze")
+        return path
+
+    def test_a_committed_freeze_checks_clean_and_its_file_is_pinned(self):
+        # agent 3's freeze-day rehearsal (4 Dec): committing the freeze made check refuse the freeze's own commit.
+        self.candidate()
+        freeze = self.build()
+        path = self.commit_freeze(freeze)
+        self.assertNotEqual(freeze["candidate"]["repo_commit"], self.head())
+        self.assertEqual([], self.check(freeze, path))
+        self.assertEqual([], freeze_v2.pin_problems(path, common.file_sha(path), self.root))
+
+    def test_only_the_one_commit_of_the_freeze_file_may_follow_the_frozen_candidate(self):
+        self.candidate()
+        freeze = self.build()
+        frozen = freeze["candidate"]["repo_commit"]
+        refused = f"follow the frozen candidate commit {frozen[:12]}: only one commit, changing only the freeze file"
+        path = self.commit_freeze(freeze)
+        self.commit("AfterFreeze", "a commit after the freeze's own")  # a second commit
+        self.assertTrue(any(p.startswith("2 commit(s)") and refused in p for p in self.check(freeze, path)))
+        for build_extra in ("other-file", "freeze-and-other", "merge"):
+            with self.subTest(build_extra):
+                self.git("checkout", "-q", "-B", "candidate", frozen)
+                if build_extra == "other-file":
+                    self.commit("NotTheFreeze", "one commit, of another file")
+                elif build_extra == "freeze-and-other":
+                    self.commit_freeze(freeze, extra="tools/ai-clinical-summary-draft/sneaked.py")
+                else:  # the freeze committed on a side branch and merged: not a single child of the candidate
+                    self.git("checkout", "-q", "-b", f"side-{build_extra}", self.base)
+                    self.commit_freeze(freeze)
+                    side = self.head()
+                    self.git("checkout", "-q", "-B", "candidate", frozen)
+                    self.merge(side, "Merge the freeze")
+                problems = self.check(freeze, path)
+                self.assertTrue(any(refused in p for p in problems), problems)
+                # The refusal says what is wrong with a single commit, so it does not read like the allowed case.
+                said = {"other-file": "also changes src/main/java/io/github/carlos_emr/carlos/clinical/summary/NotTheFreeze.java",
+                        "freeze-and-other": "also changes tools/ai-clinical-summary-draft/sneaked.py",
+                        "merge": None}[build_extra]
+                if said:
+                    self.assertTrue(any(p.startswith("1 commit(s)") and p.endswith(said) for p in problems), problems)
+        # A freeze file outside the repository cannot be the commit that follows.
+        self.git("checkout", "-q", "-B", "candidate", frozen)
+        self.commit_freeze(freeze)
+        self.assertTrue(any("which is outside this repository" in p for p in self.check(freeze)))
+
+    def test_a_frozen_candidate_commit_that_is_not_in_the_history_is_refused(self):
+        self.candidate()
+        freeze = self.build()
+        self.assertIn(f"the frozen candidate commit {'a' * 12} is not in the checked-out repository's history",
+                      self.check(dict(freeze, candidate=dict(freeze["candidate"], repo_commit="a" * 40))))
+        self.assertIn("the freeze records no candidate commit",
+                      self.check(dict(freeze, candidate=dict(freeze["candidate"], repo_commit="abc"))))
+
+    def test_a_candidate_of_named_heads_and_their_merges_is_recorded_and_checks_clean(self):
+        self.candidate()
+        freeze = self.build()
+        clean = lambda sha: {"sha": sha, "resolution_files": [], "resolution_lines": 0, "new_lines": 0}  # noqa: E731
+        self.assertEqual({"rule": "named heads, merges of them, allowed commits",
+                          "merges": [clean(sha) for sha in self.merges[::-1]], "allowed_commits": []},
+                         freeze["candidate"]["composition"])
+        self.assertEqual([], self.check(freeze))
+        self.assertEqual([], freeze_v2.resolution_report(freeze["candidate"]["composition"]))
+
+    def test_an_unnamed_commit_is_refused_unless_allowed_and_then_recorded(self):
+        self.candidate()
+        patch = self.commit("StackPatch", "a stack-only patch")
+        with self.assertRaisesRegex(ValueError, f"commit {patch[:12]} is in no named pull request"):
+            self.build()
+        freeze = self.build(allowed_commits=[patch])
+        self.assertEqual([patch], freeze["candidate"]["composition"]["allowed_commits"])
+        self.assertEqual([], self.check(freeze))
+        self.commit("Later", "added after the freeze")  # the candidate moved on: check refuses it
+        self.assertTrue(any(p.startswith("1 commit(s) follow the frozen candidate commit") for p in self.check(freeze)))
+
+    def test_a_named_head_outside_the_candidate_is_refused(self):
+        self.candidate()
+        self.git("checkout", "-q", "-b", "elsewhere", self.base)
+        outside = self.commit("Outside", "FAKE PR never merged")
+        self.git("checkout", "-q", "candidate")
+        self.heads["7003"] = outside
+        with self.assertRaisesRegex(ValueError, "#7003's head is not in the candidate"):
+            self.build()
+        self.heads["7003"] = "f" * 40  # not even a commit of this repository
+        with self.assertRaisesRegex(ValueError, "#7003's head is not in the candidate"):
+            self.build()
+
+    def test_a_merge_of_an_unnamed_branch_or_an_old_head_is_refused(self):
+        self.candidate()
+        stray = self.branch("stray")
+        merged = self.merge(stray, "Merge an unnamed branch")
+        with self.assertRaisesRegex(ValueError, f"merge {merged[:12]} brings in commits that no named pull request holds"):
+            self.build()
+
+    def test_an_allowed_commit_that_is_not_there_or_not_a_full_sha_is_refused(self):
+        self.candidate()
+        for allowed, said in ((["e" * 40], "is not in the candidate"), ([self.heads["7001"]], "is not in the candidate"),
+                              (["abc123"], "full 40-character sha")):
+            with self.subTest(allowed=allowed[0][:8]), self.assertRaisesRegex(ValueError, said):
+                self.build(allowed_commits=allowed)
+
+    def test_a_freeze_without_a_composition_is_refused_by_check(self):
+        self.candidate()
+        freeze = self.build()
+        del freeze["candidate"]["composition"]
+        self.assertIn("the freeze records no candidate composition", self.check(freeze))
+
+    def conflicting(self, resolve):
+        """Two named pull requests that change the same line; the merge of the second is resolved by `resolve(path)`."""
+        self.base = self.head()
+        self.git("checkout", "-q", "-b", "candidate")
+        self.heads_follow = False
+        prompt = self.root / "src/main/resources/clinical/summary/document-summary-prompt.txt"
+        heads = {}
+        for number, text in (("7001", "prompt from 7001\n"), ("7002", "prompt from 7002\n")):
+            self.git("checkout", "-q", "-b", f"pr{number}", self.base)
+            prompt.write_text(text, encoding="utf-8")
+            self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-am", f"FAKE PR {number}")
+            heads[number] = self.head()
+        self.git("checkout", "-q", "candidate")
+        self.heads = heads
+        self.merge(heads["7001"], "Merge #7001")
+        subprocess.run(["git", "merge", "-q", "--no-ff", heads["7002"]], cwd=self.root, capture_output=True)  # conflicts
+        resolve(prompt)
+        self.git("add", str(prompt))  # only the resolved file (an untracked fixture file added here would be merge-only code)
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "--no-edit")
+        return self.head()
+
+    def test_a_resolved_merge_is_measured_recorded_and_printed_and_a_merge_that_writes_its_own_code_shows_it(self):
+        for resolve, lines, new in ((lambda p: p.write_text("prompt from 7002\n", encoding="utf-8"), 0, 0),
+                                    (lambda p: p.write_text("prompt from 7001\nprompt from 7002\n", encoding="utf-8"), 2, 0),
+                                    (lambda p: p.write_text("prompt from 7002\nEVIL: a line no PR has\n", encoding="utf-8"),
+                                     3, 1)):
+            with self.subTest(lines=lines, new=new):
+                self.tearDown()
+                self.setUp()
+                merge = self.conflicting(resolve)
+                freeze = self.build()
+                record = next(m for m in freeze["candidate"]["composition"]["merges"] if m["sha"] == merge)
+                if not lines:  # taking one side whole is not a resolution of the merge's own (--cc shows nothing)
+                    self.assertEqual({"sha": merge, "resolution_files": [], "resolution_lines": 0, "new_lines": 0}, record)
+                    continue
+                path = "src/main/resources/clinical/summary/document-summary-prompt.txt"
+                self.assertEqual({"sha": merge, "resolution_files": [path], "resolution_lines": lines, "new_lines": new},
+                                 record)
+                self.assertEqual([f"merge {merge[:12]}: its own resolution changes {lines} line(s), {new} in no parent, "
+                                  f"in 1 file(s): {path}"], freeze_v2.resolution_report(freeze["candidate"]["composition"]))
+                self.assertEqual([], self.check(freeze))
+                # an edited record (a resolution hidden from the reviewer) no longer matches the candidate
+                edited = json.loads(json.dumps(freeze))
+                for m in edited["candidate"]["composition"]["merges"]:
+                    m.update(resolution_files=[], resolution_lines=0, new_lines=0)
+                self.assertIn("the candidate's merges differ from the freeze's: 0 added, 0 gone", self.check(edited))
+
+    def test_write_and_check_print_each_resolved_merge(self):
+        merge = self.conflicting(lambda p: p.write_text("prompt from 7002\nEVIL: a line no PR has\n", encoding="utf-8"))
+        out = self.root / "frozen.json"
+        from unittest import mock  # noqa: PLC0415
+        printed = io.StringIO()
+        real_build = freeze_v2.build  # main's write, with the fixture's readers (main itself passes the real ones)
+
+        def fixture_build(tools, heads, identity, **kwargs):
+            return real_build(self.tools, heads, identity, self.v1, self.text, config_reader=self.reader,
+                              baseline_tools=self.baseline, allowed_commits=kwargs["allowed_commits"])
+        with mock.patch.object(freeze_v2, "build", fixture_build), redirect_stdout(printed):
+            self.assertEqual(0, freeze_v2.main(["write", "--model-identity", self.identity, "--out", str(out),
+                                                *[f"--pr={n}={s}" for n, s in self.heads.items()]]))
+        line = f"merge {merge[:12]}: its own resolution changes 3 line(s), 1 in no parent, in 1 file(s): "
+        self.assertIn(line, printed.getvalue())
+        printed = io.StringIO()
+        with mock.patch.object(freeze_v2, "check", lambda *a, **k: []), redirect_stdout(printed):
+            freeze_v2.main(["check", "--freeze", str(out), "--model-identity", self.identity])
+        self.assertIn("frozen " + line, printed.getvalue())
+
+    def test_write_passes_each_allow_commit_through(self):
+        from unittest import mock  # noqa: PLC0415
+        seen = {}
+
+        def fake_build(*args, **kwargs):
+            seen.update(kwargs)
+            raise ValueError("stop here")
+        with mock.patch.object(freeze_v2, "build", fake_build), self.assertRaisesRegex(SystemExit, "stop here"):
+            freeze_v2.main(["write", "--pr", f"7001={'a' * 40}", "--model-identity", self.identity,
+                            "--allow-commit", "b" * 40, "--allow-commit", "c" * 40, "--out", str(self.root / "new.json")])
+        self.assertEqual(["b" * 40, "c" * 40], seen["allowed_commits"])
+
+
+class RunsLogIsAlwaysNamed(unittest.TestCase):
+    """No tool appends to the supervisor's run log unless it is named by --runs-log, checked before anything is read or sent
+    (supervisor, 4 Dec, after a mutation run of these tests wrote three FAKE lines into it; agent 1's SHOULD for the rest)."""
+    EVAL = common.DOCUMENT.parent
+    TOOLS = (common.DOCUMENT / "run_candidate.py", common.DOCUMENT / "m7" / "draft_facts.py")
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+
+    def test_no_tool_opens_the_default_log(self):
+        # Whitespace-insensitive, so a call split over lines is found too.
+        for path in sorted(self.EVAL.rglob("*.py")):
+            if "tests" in path.parts:
+                continue
+            squeezed = "".join(path.read_text(encoding="utf-8").split())
+            with self.subTest(tool=path.name):
+                self.assertNotIn("RUNS_LOG.open(", squeezed)
+                self.assertNotIn("open(RUNS_LOG", squeezed)
+
+    def test_the_determinism_run_logs_only_to_the_named_file_and_refuses_an_unwritable_one_first(self):
+        import openrouter_determinism as od  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        body = "FAKE development note"
+        frozen = self.dir / "v1.json"
+        frozen.write_text(json.dumps({
+            "sha256": {"development_documents": [{"fixture": "fx", "note_index": 0, "document_sha256": common.sha(body)}]},
+            "model": {"id": "fake/model", "provider": "fakeprovider",
+                      "settings": {"timeout_seconds": 90, "temperature": 0, "max_tokens": 4096}}}), encoding="utf-8")
+        agent = SimpleNamespace(runtime_directory=lambda: self.dir, read_config=lambda path: {"request_bytes": 50000},
+                                committed_notes=lambda: ([("fx", "FAKE title", body)], None))
+        run = {"accepted": True, "answer_sha256": "a" * 64, "calls": [{"reply_sha256": "r", "provider": "p", "model": "m",
+                                                                          "cost": 0.0}]}
+        log, out = self.dir / "runs.log", self.dir / "report.json"
+        command = ["--positions", "1", "--variants", "a,b", "--out", str(out)]
+        saved_path = list(sys.path)
+        self.addCleanup(sys.path.__setitem__, slice(None), saved_path)
+        with mock.patch.dict(sys.modules, {"openrouter_agent": agent}), mock.patch.object(od, "V1", frozen), \
+                mock.patch.object(od, "one_run", lambda *a: run), redirect_stdout(io.StringIO()):
+            with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as missing:
+                od.main(command)
+            self.assertEqual(2, missing.exception.code)
+            with mock.patch.object(od, "V1", self.dir / "never-read.json"):  # a read would raise FileNotFoundError instead
+                for target, refusal in ((self.dir / "no-folder" / "runs.log", "does not exist"),
+                                        (self.dir, "cannot be opened for append")):
+                    with self.subTest(target=target.name), \
+                            self.assertRaisesRegex(SystemExit, f"{refusal}.*; nothing was read or sent"):
+                        od.main(command + ["--runs-log", str(target)])
+            self.assertEqual(0, od.main(command + ["--runs-log", str(log)]))
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(["openrouter-determinism-a", "openrouter-determinism-b"], [line.split()[2] for line in lines])
+        self.assertFalse(common.RUNS_LOG.exists())  # nor the module guard's stand-in for the default
+        self.assertTrue(out.exists())
+
+    def test_the_other_paid_tools_refuse_to_start_without_a_writable_log(self):
+        # Run as the operator runs them; the refusal comes before the freeze, the private config or any note is read.
+        # These are PAID tools, so the test is built to send nothing even if a start check were gone (agent 1's review):
+        # 1. the private config is found through `git rev-parse --git-common-dir` (openrouter_agent.runtime_directory);
+        #    GIT_DIR=/nonexistent makes it fail, and that is CHECKED below before any tool starts, so a change to git or to
+        #    the locator stops the test instead of letting it send;
+        # 2. the tools run under a wrapper in which every socket connect raises, and the test fails if one was attempted.
+        #    (A proxy variable would be no barrier: openrouter_agent builds its opener with ProxyHandler({}) on purpose.)
+        # run_candidate also gets the held-back split, which it refuses right after the arguments.
+        environment = {"PATH": "/usr/bin:/bin", "GIT_DIR": "/nonexistent"}
+        draft = common.REPO / freeze_v2.DRAFT_RELATIVE
+        locator = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=draft, env=environment, capture_output=True,
+                                 text=True, timeout=30)
+        if locator.returncode == 0:
+            self.fail("the private-config locator still finds a git folder under GIT_DIR=/nonexistent: the paid tools are not "
+                      "started")
+        blocked = ("import runpy, socket, sys\n"
+                   "def refuse(*args, **kwargs):\n"
+                   "    raise OSError('NETWORK BLOCKED BY THE TEST')\n"
+                   "socket.socket.connect = socket.socket.connect_ex = socket.create_connection = refuse\n"
+                   "sys.argv = sys.argv[1:]\n"
+                   "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+        for tool in self.TOOLS:
+            split = "holdout" if tool.name == "run_candidate.py" else "development"
+            base = ["--split", split, "--model", "fake/model", "--provider", "fakeprovider", "--name", "FAKE",
+                    "--out", str(self.dir / "out")]
+            for extra, code, said in (([], 2, "--runs-log"),
+                                      (["--runs-log", str(self.dir / "no-folder" / "runs.log")], 1,
+                                       "does not exist; nothing was read or sent"),
+                                      (["--runs-log", str(self.dir)], 1, "cannot be opened for append")):
+                with self.subTest(tool=tool.name, extra=extra):
+                    result = subprocess.run([sys.executable, "-I", "-B", "-c", blocked, str(tool), *base, *extra],
+                                            capture_output=True, text=True, timeout=120, cwd=self.dir, env=environment)
+                    self.assertEqual(code, result.returncode, result.stderr[-300:])
+                    self.assertIn(said, result.stderr)
+                    self.assertNotIn("NETWORK BLOCKED BY THE TEST", result.stderr)
+        self.assertEqual([], [p.name for p in self.dir.iterdir()])  # no output folder, no log file was created
 
 
 if __name__ == "__main__":

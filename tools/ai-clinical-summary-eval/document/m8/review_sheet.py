@@ -572,6 +572,8 @@ def main(argv=None):
         step = sub.add_parser(name)
         step.add_argument("--freeze", type=Path, required=True)
         step.add_argument("--runs", type=Path, nargs="+", required=True)
+        step.add_argument("--side", choices=("candidate", "local"), default="candidate",
+                          help="whose runs --runs are: local for the gating local run(s) on the AI machine (plan D2)")
         step.add_argument("--split", choices=("development", "holdout"), required=True)
         step.add_argument("--seed")
         step.add_argument("--facts", type=Path)
@@ -601,7 +603,7 @@ def main(argv=None):
     if blinded and not args.baseline_runs:
         sys.exit("a blinded sheet is built from the baseline's runs as well: give --baseline-runs (or --unblinded)")
     try:
-        validated_runs(freeze, freeze_sha, args.split, "candidate", args.runs)
+        validated_runs(freeze, freeze_sha, args.split, args.side, args.runs)
         if blinded:
             validated_runs(freeze, freeze_sha, args.split, "baseline", args.baseline_runs)
             rows, key = blind_rows(freeze, args.baseline_runs, args.runs, args.split, seed, facts, args.structural_own_words, meaning)

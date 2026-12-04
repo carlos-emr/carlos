@@ -14,7 +14,8 @@ It sends the SAME committed FAKE development notes through the gateway's own Ope
 review step and all), twice per variant, each time with a fresh gateway and no cache. For every request it keeps only a
 hash of the model's reply and which provider and model answered; for every run, a hash of the final answer. The report is
 counts and yes/no: no note, no answer, no key. The key is read by `openrouter_agent` from its private config and never
-printed, written or put in a header here; every run is logged to /root/supervisor/carlos-ai-runs.log and the run stops when
+printed, written or put in a header here; every run is logged to the required `--runs-log` (real runs:
+/root/supervisor/carlos-ai-runs.log; checked before anything is sent) and the run stops when
 the cost passes `--max-cost`. The first request of a variant may fall on a cold endpoint: a difference there is reported with
 the others, not hidden.
 Usage: openrouter_determinism.py --positions 1,7,14 --variants a,b,c --runs 2 --max-cost 0.3 --out report.json
@@ -124,7 +125,12 @@ def main(argv=None):
     parser.add_argument("--max-cost", type=float, default=0.30)
     parser.add_argument("--tools", type=Path, default=DRAFT)
     parser.add_argument("--out", type=Path, required=True)
+    # Required, no default, checked before anything is read or sent (supervisor, 4 Dec; agent 1's SHOULD): no m8 tool reaches
+    # the real run log unless it is named.
+    parser.add_argument("--runs-log", type=Path, required=True, metavar="FILE",
+                        help=f"the run log the cost lines are appended to (real runs: {common.RUNS_LOG})")
     args = parser.parse_args(argv)
+    args.runs_log = common.runs_log_ready(args.runs_log)
     freeze = json.loads(V1.read_text(encoding="utf-8"))
     development = freeze["sha256"]["development_documents"]
     positions = [int(p) for p in args.positions.split(",")]
@@ -160,7 +166,7 @@ def main(argv=None):
         line = (f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} agent1 openrouter-determinism-{variant} "
                 f"{identity} split=development documents={len(positions)}x{args.runs} answered={answered} "
                 f"cost_usd={cost:.5f} seconds={time.monotonic() - started:.0f}\n")
-        with common.RUNS_LOG.open("a", encoding="utf-8") as handle:
+        with args.runs_log.open("a", encoding="utf-8") as handle:
             handle.write(line)
         if stopped:
             break

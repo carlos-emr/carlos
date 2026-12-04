@@ -6,17 +6,37 @@ about the held-back notes names a document by its position in the freeze file, n
 """
 import hashlib
 import json
+import re
 import statistics
+import sys
 from pathlib import Path
 
 M8 = Path(__file__).resolve().parent
 DOCUMENT = M8.parent
 SCORER = DOCUMENT / "scorer"
 REPO = DOCUMENT.parents[2]
+# The supervisor's run log, for help texts only: every tool takes its log from a required --runs-log (supervisor, 4 Dec, after
+# a mutation run of the tests wrote three FAKE lines into it through a default). Tests point this at a temporary file.
 RUNS_LOG = Path("/root/supervisor/carlos-ai-runs.log")
 STOP_AFTER_FAILURES = 3
 # The sheet's own words for the four flags that send a reviewer to a point (compare.py's screen()).
 FLAG_KINDS = ("NUMBER_NOT_IN_QUOTE", "NEGATION_MISMATCH", "ACTOR_SHIFT", "ADVICE_OR_JUDGEMENT")
+
+
+def runs_log_ready(path):
+    """The run log, checked at the START (supervisor, 4 Dec): its folder exists and the file opens for append now, or the run
+    is refused (SystemExit) before anything is read or any model is called. The cost line is appended only after the run, so a
+    log that cannot be written would otherwise let a run complete and then die unlogged. Opening for append creates an empty
+    file if there is none; nothing is written to it here."""
+    path = Path(path)
+    if not path.parent.is_dir():
+        sys.exit(f"--runs-log: the folder {path.parent} does not exist; nothing was read or sent")
+    try:
+        with path.open("a", encoding="utf-8"):
+            pass
+    except OSError as error:
+        sys.exit(f"--runs-log: {path} cannot be opened for append ({type(error).__name__}); nothing was read or sent")
+    return path
 
 
 def sha(data):
@@ -116,7 +136,62 @@ def effective_config(agent, model_identity, settings):
 
 def config_key(code):
     """The freeze's name for the configuration each side runs with (the two gateways have different defaults)."""
-    return "run_config" if code == "candidate" else "baseline_run_config"
+    return {"candidate": "run_config", "local": "local_run_config"}.get(code, "baseline_run_config")
+
+
+# ---- the local route: the candidate's code on the clinic AI machine's Ollama (plan D2: the local run gates the pilot) ----
+
+LOCAL_PROVIDER = "ollama-local"   # what L1's ollama_upstream.OllamaTransport reports as the provider of every call
+LOCAL_NUM_CTX = 32768
+LOCAL_NUM_PREDICT = 4096
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_LOCAL_TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}(:[A-Za-z0-9._-]{1,64})?")  # ollama_upstream.MODEL
+
+
+def local_parts(model_identity):
+    """The parts of `ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>`, or ValueError.
+
+    The tag itself may hold a colon (`qwen3.5:35b`), so the digest is found after the `@`. Everything the transport fixes
+    (context, output cap, thinking off) must be written out with exactly the transport's values: an identity that says
+    something else is describing another run."""
+    text = str(model_identity)
+    head, at, tail = text.partition("@")
+    if not head.startswith("ollama:") or not at:
+        raise ValueError("a local model identity is ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>")
+    tag = head[len("ollama:"):]
+    fields = tail.split(":")
+    if not _LOCAL_TAG.fullmatch(tag) or tag.endswith("cloud"):
+        raise ValueError("the local model tag is not a local Ollama model name")
+    if len(fields) != 7 or not _HEX64.fullmatch(fields[0]):
+        raise ValueError("the local model identity needs the full 64-character digest and six settings after it")
+    digest, temperature, seed, ctx, predict, think, mode = fields
+    if (temperature, ctx, predict, think) != ("temp0", f"ctx{LOCAL_NUM_CTX}", f"predict{LOCAL_NUM_PREDICT}", "think0") \
+            or not re.fullmatch(r"seed(0|[1-9][0-9]{0,9})", seed) or int(seed[4:]) >= 2 ** 31 or not mode:
+        raise ValueError(f"the local model identity must say temp0, seed<n>, ctx{LOCAL_NUM_CTX}, "
+                         f"predict{LOCAL_NUM_PREDICT} and think0")
+    return {"model": tag, "digest": digest, "seed": int(seed[4:]), "mode": mode}
+
+
+def local_config(freeze):
+    """The configuration of the local run, rebuilt from the freeze alone (no private file, no credential on the AI machine).
+
+    It is the candidate's frozen run configuration (the same pipeline settings: request bytes, pre-screen, review ...) with
+    the upstream swapped for the frozen local model: L1's gateway reads these same `upstream`/`ollama_digest`/`seed` fields.
+    The loopback URL is configuration, not measurement, and is not part of it."""
+    confirmation = freeze.get("local_confirmation")
+    fields = (freeze.get("run_config") or {}).get("fields")
+    if not isinstance(confirmation, dict) or not isinstance(fields, dict):
+        raise ValueError("the freeze records no local model and candidate run configuration")
+    parts = local_parts(confirmation.get("identity"))
+    return dict(fields, model=parts["model"], provider=LOCAL_PROVIDER, upstream="ollama",
+                ollama_digest=parts["digest"], seed=parts["seed"])
+
+
+def identity_for(freeze, code):
+    """The model identity the records of `code` must carry: the local model's for the local run, else the hosted one's."""
+    if code == "local":
+        return (freeze.get("local_confirmation") or {}).get("identity")
+    return freeze.get("model_identity")
 
 
 def config_snapshot(config):
@@ -128,7 +203,21 @@ def config_snapshot(config):
 # ---- the records of a run must be THE run of THEIR side ---------------------------------------------------------------
 
 def served_problems(record, model_identity):
-    """What a record's own calls say about who answered: the served model and provider must be the frozen ones."""
+    """What a record's own calls say about who answered: the served model and provider must be the frozen ones.
+
+    Provider `ollama-local` is accepted only under a local identity (the local run), and then it is the ONLY provider and the
+    model must be the frozen tag exactly: a hosted record can never pass as the local run, nor the reverse."""
+    if str(model_identity).startswith("ollama:"):
+        tag = local_parts(model_identity)["model"]
+        problems = []
+        if record.get("accepted") and not record.get("calls"):
+            problems.append("an accepted record lists no call, so it does not say which model and provider answered")
+        for number, call in enumerate(record.get("calls") or [], start=1):
+            if str(call.get("provider") or "") != LOCAL_PROVIDER:
+                problems.append(f"a call was not served by the local model (call {number})")
+            elif str(call.get("model") or "") != tag:
+                problems.append(f"a call was served by another model than the freeze's (call {number})")
+        return problems
     model, provider = model_parts(model_identity)
     problems = []
     # An accepted answer with no call at all says nothing about who answered, which is the easiest way to pass this check: a
@@ -167,7 +256,7 @@ def run_problems(records, freeze, freeze_sha, split, code, number=None):
     if len(runs) != 1 or (number is not None and runs != {number}):
         problems.append(f"the records do not all say run {number}" if number is not None else "the records disagree on the run")
     for field, wanted in (("code", code), ("split", split), ("freeze_sha256", freeze_sha),
-                          ("model_identity", freeze.get("model_identity"))):
+                          ("model_identity", identity_for(freeze, code))):
         if {r.get(field) for r in records} != {wanted}:
             problems.append(f"the records do not all carry {field} {wanted if field != 'freeze_sha256' else '(the freeze)'}")
     config_sha = (freeze.get(config_key(code)) or {}).get("sha256")
@@ -176,7 +265,7 @@ def run_problems(records, freeze, freeze_sha, split, code, number=None):
     elif {r.get("config_sha256") for r in records} != {config_sha}:
         problems.append("the records were not run with the freeze's configuration")
     for record in records:
-        for problem in served_problems(record, freeze.get("model_identity", "")):
+        for problem in served_problems(record, identity_for(freeze, code) or ""):
             if problem not in problems:
                 problems.append(problem)
     return problems
