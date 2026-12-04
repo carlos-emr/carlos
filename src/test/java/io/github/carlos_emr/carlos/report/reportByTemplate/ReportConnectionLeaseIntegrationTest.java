@@ -68,7 +68,7 @@ class ReportConnectionLeaseIntegrationTest {
     @Test
     void shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(mariaDb);
-        var service = new ReportTemplateQueryService(ignored -> {
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> {
             var connection = direct.getConnection();
             try (var statement = connection.createStatement()) {
                 statement.execute("SET SESSION max_statement_time = 1");

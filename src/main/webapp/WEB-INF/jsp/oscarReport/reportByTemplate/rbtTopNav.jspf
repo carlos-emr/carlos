@@ -1,4 +1,3 @@
-<%@ include file="rbtAuthoring.jspf" %>
 <%--
 
 Top navigation bar for Report by Template

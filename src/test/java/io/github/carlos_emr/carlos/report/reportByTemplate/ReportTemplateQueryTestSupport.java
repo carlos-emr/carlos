@@ -35,7 +35,7 @@ public final class ReportTemplateQueryTestSupport {
         Properties properties = new Properties();
         // The policy only compares schema qualifiers. Test queries use unqualified table names.
         properties.setProperty("db_name", "carlos");
-        var queries = new ReportTemplateQueryService(ignored -> dataSource.getConnection(),
+        var queries = new ReportTemplateQueryService((ignored, deadlineNanos) -> dataSource.getConnection(),
                 QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
         return new SQLReporter(ReportResultBudget.Limits.defaults(), System::nanoTime, queries);
     }

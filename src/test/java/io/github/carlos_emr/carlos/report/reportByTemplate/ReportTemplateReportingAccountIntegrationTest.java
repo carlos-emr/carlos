@@ -84,7 +84,7 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReuseReportingConnection_whenExecutingTwoStatements() throws Exception {
-        var service = new ReportTemplateQueryService(ignored -> openReporting(),
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> openReporting(),
                 QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
         try (var run = service.open(10)) {
             try (var rows = run.query("SELECT label FROM demographic WHERE id = ?", new Object[] {1}, 2, deadline())) {
@@ -104,7 +104,7 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepDatabaseGrantsEffective_whenPolicyAllowsTheFixtureStatement() throws Exception {
-        var service = new ReportTemplateQueryService(ignored -> openReporting(),
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> openReporting(),
                 (sql, ignored) -> LegacyJdbcQuery.trustedReportSelectSql(sql), () -> properties);
         try (var run = service.open(10)) {
             assertThatThrownBy(() -> run.query("SELECT id FROM permission_fixture", new Object[0], 2, deadline()))
@@ -115,7 +115,7 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldValidateBeforeConnecting_whenAStatementIsRefused() throws Exception {
-        var service = new ReportTemplateQueryService(ignored -> openReporting(),
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> openReporting(),
                 QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
         try (var run = service.open(10)) {
             assertThatThrownBy(() -> run.query("SELECT 1 FROM permission_fixture", new Object[0], 2, deadline()))
@@ -126,7 +126,7 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReportBusy_whenReportingAccountReachesItsConnectionLimit() {
-        var service = new ReportTemplateQueryService(ignored -> {
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> {
             throw new SQLException("Synthetic connection limit", "42000", 1226);
         }, QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
         try (var run = service.open(10)) {

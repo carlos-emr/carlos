@@ -214,7 +214,7 @@ public class ReportManager {
             return ": " + budget.timeLimit().getMessage();
         } catch (SQLException | IOException e) {
             MiscUtils.getLogger().warn("Could not read parameter choices for report template {} ({})",
-                    LogSafe.sanitize(templateId), e.getClass().getSimpleName());
+                    LogSafe.sanitize(templateId), ReportTemplateQueryService.diagnostic(e));
             if (e instanceof SQLException sqlFailure) {
                 String refusal = ReportTemplateQueryService.refusalMessage(sqlFailure);
                 if (refusal != null) {

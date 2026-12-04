@@ -5509,6 +5509,24 @@
       ]
     },
     {
+      "name": "report-by-template-least-privilege",
+      "script": "scripts/report-by-template-least-privilege-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD"
+      ],
+      "fixtures": "Owns a synthetic patient, a doctor-only login and report templates. Restores the dedicated reporting account after testing temporary unavailability. Requires a disposable installation."
+    },
+    {
       "name": "report-by-template",
       "script": "scripts/report-by-template-playwright-checks.js",
       "tiers": [

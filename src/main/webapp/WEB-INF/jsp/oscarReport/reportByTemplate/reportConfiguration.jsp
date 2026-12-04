@@ -115,7 +115,8 @@
 
     <body class="rbt-page">
 
-        <%@ include file="rbtTopNav.jspf" %>
+        <%@ include file="rbtAuthoring.jspf" %>
+    <%@ include file="rbtTopNav.jspf" %>
 
             <%if (templateid == null) { %>
         <jsp:forward page="/oscarReport/reportByTemplate/ViewHomePage"/>

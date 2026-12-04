@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -47,7 +48,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 class ReportTemplateQueryService {
     @FunctionalInterface
     interface ConnectionProvider {
-        Connection open(Properties properties) throws SQLException;
+        Connection open(Properties properties, long deadlineNanos) throws SQLException;
     }
 
     @FunctionalInterface
@@ -89,13 +90,25 @@ class ReportTemplateQueryService {
             case QueryByExampleValidationException e -> "This report template was refused: " + e.getMessage()
                     + ". An administrator must correct the template.";
             case ReportingAccountUnavailableException ignored -> "Report by Template is unavailable because the "
-                    + "read-only reporting database account is not set up. Contact your administrator.";
+                    + "read-only reporting database account could not be used. Contact your administrator.";
             case QueryByExampleAccessDeniedException ignored -> "This report reads data that reports may not access. "
                     + "An administrator must correct the template.";
             case SQLTransientConnectionException e when isConnectionLimit(e) ->
                     "Too many reports are running at the moment. Try again shortly.";
             default -> null;
         };
+    }
+
+    /** JDBC messages and stacks can include SQL text and values. Log only safe diagnostics. */
+    static String diagnostic(Exception failure) {
+        if (failure instanceof ReportingAccountUnavailableException unavailable) {
+            return LogSafe.sanitize(unavailable.getMessage());
+        }
+        if (failure instanceof SQLException sqlFailure) {
+            return failure.getClass().getSimpleName() + ", SQLState=" + LogSafe.sanitize(sqlFailure.getSQLState())
+                    + ", errorCode=" + sqlFailure.getErrorCode();
+        }
+        return failure.getClass().getSimpleName();
     }
 
     private static boolean isConnectionLimit(SQLException e) {
@@ -126,7 +139,7 @@ class ReportTemplateQueryService {
             LegacyJdbcQuery.TrustedSql trusted = validator.validate(sql, configuration);
             try {
                 if (connection == null) {
-                    connection = connect();
+                    connection = connect(deadlineNanos);
                 }
                 return LegacyJdbcQuery.getBoundedReportResultSet(connection, trusted, maxRows, deadlineNanos, params);
             } catch (SQLException e) {
@@ -144,10 +157,10 @@ class ReportTemplateQueryService {
             }
         }
 
-        private Connection connect() throws SQLException {
+        private Connection connect(long deadlineNanos) throws SQLException {
             Connection opened;
             try {
-                opened = connections.open(configuration);
+                opened = connections.open(configuration, deadlineNanos);
             } catch (SQLException e) {
                 if (isConnectionLimit(e)) {
                     throw new SQLTransientConnectionException("Reporting account connection limit reached",
@@ -156,13 +169,15 @@ class ReportTemplateQueryService {
                 throw e;
             }
             try {
-                opened.setReadOnly(true);
-                if ("MariaDB".equals(opened.getMetaData().getDatabaseProductName())) {
-                    try (PreparedStatement statement = opened.prepareStatement("SET SESSION max_statement_time = ?")) {
-                        statement.setInt(1, timeoutSeconds);
-                        statement.execute();
+                LegacyJdbcQuery.configureBoundedReportConnection(opened, deadlineNanos, ready -> {
+                    ready.setReadOnly(true);
+                    if ("MariaDB".equals(ready.getMetaData().getDatabaseProductName())) {
+                        try (PreparedStatement statement = ready.prepareStatement("SET SESSION max_statement_time = ?")) {
+                            statement.setInt(1, timeoutSeconds);
+                            statement.execute();
+                        }
                     }
-                }
+                });
                 return opened;
             } catch (SQLException | RuntimeException e) {
                 try {

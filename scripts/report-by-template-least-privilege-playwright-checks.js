@@ -117,7 +117,7 @@ async function workflow(s) {
     try {
       const page = await h.login(context, {...config, testUser: doctor.username}, s.recorder, {label: 'rbt-doctor'});
       const token = await csrfToken(page, config.baseUrl);
-      for (const action of ['ViewHomePage', `ViewReportConfiguration?templateid=${validId}`,
+      for (const action of ['ViewHomePage', 'ViewListTemplates', `ViewReportConfiguration?templateid=${validId}`,
         `ViewViewTemplate?templateid=${validId}`, `ViewAddEditTemplate?templateid=${validId}&opentext=1`]) {
         const response = await go(page, action);
         h.assert(response.ok(), `${action} failed with HTTP ${response.status()}`);

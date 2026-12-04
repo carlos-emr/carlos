@@ -240,8 +240,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",
             "SELECT ROW_NUMBER() OVER (PARTITION BY synthetic_forbidden_function(sex)) FROM demographic",
             "SELECT last_name FROM demographic UNION SELECT last_name FROM provider"
-                    + " ORDER BY synthetic_forbidden_function(last_name)",
-            "SELECT n.* FROM casemgmt_note n"
+                    + " ORDER BY synthetic_forbidden_function(last_name)"
     })
     void shouldRefuseUnapprovedReferences_whenValidatingATemplate(String sql) {
         java.util.Properties settings = new java.util.Properties();

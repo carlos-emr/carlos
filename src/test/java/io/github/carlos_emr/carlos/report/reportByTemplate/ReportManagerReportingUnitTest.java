@@ -95,7 +95,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldFillParameterChoices_whenReportingQueryReturnsOneColumn() throws Exception {
-        when(dao.find(1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
+        when(dao.find((Object) 1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
         ResultSet rows = choiceRows();
         when(rows.next()).thenReturn(true, false);
         when(rows.getString(1)).thenReturn("42");
@@ -114,7 +114,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDiscardParameterChoices_whenReportingAccountUnavailable() throws Exception {
-        when(dao.find(1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
+        when(dao.find((Object) 1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
         when(run.query(eq(CHOICES_SQL), any(Object[].class), anyInt(), anyLong()))
                 .thenThrow(new ReportingAccountUnavailableException("test configuration"));
 
@@ -127,7 +127,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectTheEntireChoiceList_whenTheLimitIsExceeded() throws Exception {
-        when(dao.find(1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
+        when(dao.find((Object) 1)).thenReturn(template(1, TEMPLATE, "SELECT 1"));
         ResultSet rows = choiceRows();
         when(rows.next()).thenReturn(true, true, true, false);
         when(rows.getString(1)).thenReturn("1", "2", "3");

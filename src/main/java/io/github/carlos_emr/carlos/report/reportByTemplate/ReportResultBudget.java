@@ -158,7 +158,7 @@ final class ReportResultBudget {
     private int rows;
     private int queries;
     private int htmlBytes;
-    private int choiceCharacters;
+    private int choiceBytes;
 
     ReportResultBudget() {
         this(Limits.defaults(), System::nanoTime);
@@ -266,8 +266,10 @@ final class ReportResultBudget {
     }
 
     void countChoiceText(String id, String label) throws LimitExceededException {
-        choiceCharacters += id.length() + label.length();
-        if (choiceCharacters > limits.maxHtmlBytes()) {
+        // Allow for the markup and indentation of list and checkbox choices in the JSP.
+        choiceBytes += 256 + Encode.forHtmlAttribute(id).getBytes(StandardCharsets.UTF_8).length
+                + Encode.forHtml(label).getBytes(StandardCharsets.UTF_8).length;
+        if (choiceBytes > limits.maxHtmlBytes()) {
             throw new LimitExceededException(Limit.HTML, limits.maxHtmlBytes() / MIB);
         }
     }

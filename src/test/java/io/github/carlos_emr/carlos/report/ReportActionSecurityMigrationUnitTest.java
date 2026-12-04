@@ -564,6 +564,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     @DisplayName("UploadTemplates shows a refused upload in the editor so it can be fixed")
     void shouldReshowUploadedXml_whenUploadRefused() throws Exception {
         authorizeTemplateUpload();
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
         String xml = "<report title=\"FAKE\" description=\"FAKE\"><query>DELETE FROM demographic</query></report>";
 
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class, (mock, context) ->

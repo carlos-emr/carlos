@@ -42,6 +42,7 @@
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <security:oscarSec roleName="<%=roleName$%>"
                    objectName="_admin,_report" rights="r" reverse="<%=true%>">
@@ -68,23 +69,21 @@
 
     <body class="rbt-page">
 
+    <%@ include file="rbtAuthoring.jspf" %>
     <%@ include file="rbtTopNav.jspf" %>
 
     <h3>Template Library</h3>  <!-- add to oscarResources_en.properties? -->
-    <% if (rbtCanAuthor) { %>
-        <% List<ReportManager.RefusedTemplate> refusedTemplates = new ReportManager().findRefusedTemplates();
-           if (!refusedTemplates.isEmpty()) { %>
+    <c:if test="${not empty refusedReportTemplates}">
         <div class="alert alert-warning" id="refusedReportTemplates">
             These report templates will not run until an administrator corrects them:
             <ul>
-                <% for (ReportManager.RefusedTemplate template : refusedTemplates) { %>
-                <li><a href="ViewAddEditTemplate?templateid=<carlos:encode value='<%= template.templateId() %>' context="uriComponent"/>&amp;opentext=1"><carlos:encode value='<%= template.title() %>'/></a>
-                    <carlos:encode value='<%= template.refusal() %>'/></li>
-                <% } %>
+                <c:forEach var="template" items="${refusedReportTemplates}">
+                    <li><a href="ViewAddEditTemplate?templateid=<carlos:encode value="${template.templateId()}" context="uriComponent"/>&amp;opentext=1"><carlos:encode value="${template.title()}"/></a>
+                        <carlos:encode value="${template.refusal()}"/></li>
+                </c:forEach>
             </ul>
         </div>
-        <% } %>
-    <% } %>
+    </c:if>
     <%
         RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
 

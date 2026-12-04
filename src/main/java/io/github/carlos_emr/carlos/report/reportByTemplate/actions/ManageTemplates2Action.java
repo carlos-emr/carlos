@@ -96,20 +96,20 @@ public class ManageTemplates2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
-
         String action = request.getParameter("action");
-        if (action != null && MUTATING_ACTIONS.contains(action)) {
-            // Refuse a cross-site GET before anything is written: these operations replace or
-            // remove stored SQL that later runs against the clinical database.
-            if (!"POST".equals(request.getMethod())) {
+        boolean mutation = action != null && MUTATING_ACTIONS.contains(action);
+        if (mutation && "POST".equals(request.getMethod())) {
+            ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
+        } else {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)
+                    && !ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)) {
+                throw new SecurityException("missing required sec object (_report)");
+            }
+            if (mutation) {
                 response.setHeader("Allow", "POST");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
             }
-            ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         }
 
         String templateId = request.getParameter("templateid");
@@ -117,8 +117,15 @@ public class ManageTemplates2Action extends ActionSupport {
         String uuid = request.getParameter("uuid");
         String message = "Error: Improper request - Action param missing";
         if ("delete".equals(action)) {
-            message = reportManagerFactory.get().deleteTemplate(templateId, loggedInInfo);
-            if (message.equals("")) return "deleted";
+            ReportManager manager = reportManagerFactory.get();
+            message = manager.deleteTemplate(templateId, loggedInInfo);
+            if (message.isEmpty()) {
+                if (securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
+                    return "deleted";
+                }
+                request.setAttribute("message", "Deleted Successfully");
+                return SUCCESS;
+            }
         } else if ("add".equals(action)) {
             message = reportManagerFactory.get().addTemplate(uuid, xmltext, loggedInInfo);
         } else if ("edit".equals(action)) {
@@ -138,7 +145,8 @@ public class ManageTemplates2Action extends ActionSupport {
 
         if (request.getParameter("done") != null
                 && "done".equalsIgnoreCase(request.getParameter("done"))
-                && !failed) {
+                && !failed
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
             return "done";
         }
 

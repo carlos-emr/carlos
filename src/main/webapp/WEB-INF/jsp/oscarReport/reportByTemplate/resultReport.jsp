@@ -128,7 +128,8 @@
 
     <body class="rbt-page" onunload="clearSession();">
 
-        <%@ include file="rbtTopNav.jspf" %>
+        <%@ include file="rbtAuthoring.jspf" %>
+    <%@ include file="rbtTopNav.jspf" %>
 
     <h3 id="rbtReportHeading">
         ${carlos:forHtml(reportobject.title)}<br>

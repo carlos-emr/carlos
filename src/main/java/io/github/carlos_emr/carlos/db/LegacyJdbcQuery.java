@@ -236,6 +236,29 @@ public final class LegacyJdbcQuery {
         }
     }
 
+    @FunctionalInterface
+    public interface ReportConnectionSetup {
+        void configure(Connection connection) throws SQLException;
+    }
+
+    /** Interrupts reporting connection setup at the same absolute deadline as its statements. */
+    public static void configureBoundedReportConnection(Connection connection, long deadlineNanos,
+            ReportConnectionSetup setup) throws SQLException {
+        try (var deadline = new ReportQueryDeadline(connection, deadlineNanos)) {
+            try {
+                setup.configure(connection);
+            } catch (SQLException e) {
+                if (deadline.isExpired() || deadlineNanos - System.nanoTime() <= 0) {
+                    throw new SQLTimeoutException("Report query deadline exceeded", e);
+                }
+                throw e;
+            }
+            if (deadline.isExpired() || deadlineNanos - System.nanoTime() <= 0) {
+                throw new SQLTimeoutException("Report query deadline exceeded");
+            }
+        }
+    }
+
     @SuppressFBWarnings(
             value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
             justification = "Only TrustedSql created by structural SELECT validation reaches this preparation sink")

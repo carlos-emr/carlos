@@ -261,7 +261,7 @@ it provisions the account, Query by Example and Report by Template report that t
 Both the report query and any parameter-choice queries use the dedicated `carlos_report`
 account. The application checks the same schema, function and grant policy before saving a
 template and again before running its SQL. Template queries can use set operations, and each
-branch must meet the policy. Report run permissions still use the report read grants. Adding,
+branch must meet the policy. Running a template requires `_admin` or `_report` read. Adding,
 uploading, editing and deleting templates requires write access to `_admin` or
 `_admin.reporting`.
 

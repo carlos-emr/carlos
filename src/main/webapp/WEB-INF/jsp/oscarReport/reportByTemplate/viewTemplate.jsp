@@ -72,6 +72,7 @@
 
     <body class="rbt-page">
 
+    <%@ include file="rbtAuthoring.jspf" %>
     <%@ include file="rbtTopNav.jspf" %>
     <h3>
         ${carlos:forHtml(curreport.title)}<br/>

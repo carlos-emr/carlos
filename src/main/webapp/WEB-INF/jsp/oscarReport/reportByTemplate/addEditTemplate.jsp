@@ -42,12 +42,15 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@ taglib prefix="s" uri="/struts-tags" %>
+<%@ include file="rbtAuthoring.jspf" %>
+<% if (!rbtCanAuthor) { %>
 <security:oscarSec roleName="<%=roleName$%>"
                    objectName="_admin,_report" rights="r" reverse="<%=true%>">
     <%
         response.sendRedirect(request.getContextPath() + "/logoutPage");
     %>
 </security:oscarSec>
+<% } %>
 <!DOCTYPE html>
 
 <html>

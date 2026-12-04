@@ -168,6 +168,7 @@ public class SQLReporter implements Reporter {
             try {
                 query = ((ReportObjectGeneric) curReport).buildParameterizedSql(parameterMap);
             } catch (IllegalArgumentException invalidParameters) {
+                logParameterMismatch(templateId);
                 query = null;
             }
             if (query == null || query.getSql().trim().isEmpty()) {
@@ -232,6 +233,7 @@ public class SQLReporter implements Reporter {
                 try {
                     query = genericReport.buildParameterizedSql(x, parameterMap);
                 } catch (IllegalArgumentException invalidParameters) {
+                    logParameterMismatch(templateId);
                     clearSequenceOutput(request, x);
                     request.setAttribute("errormsg", "Error: Cannot find all parameters for the query.  Check the template.");
                     request.setAttribute("templateid", templateId);
@@ -271,6 +273,11 @@ public class SQLReporter implements Reporter {
         return true;
     }
 
+    private static void logParameterMismatch(String templateId) {
+        MiscUtils.getLogger().warn("Report template {} has mismatched parameter placeholders",
+                LogSafe.sanitize(templateId));
+    }
+
     private void clearSequenceOutput(HttpServletRequest request, int count) {
         for (int previous = 0; previous < count; previous++) {
             request.removeAttribute("csv-" + previous);
@@ -299,12 +306,12 @@ public class SQLReporter implements Reporter {
                 String refusal = ReportTemplateQueryService.refusalMessage(sqlFailure);
                 if (refusal != null) {
                     MiscUtils.getLogger().warn("Refused query for report template {} ({})",
-                            LogSafe.sanitize(templateId), e.getClass().getSimpleName());
+                            LogSafe.sanitize(templateId), ReportTemplateQueryService.diagnostic(e));
                     return new QueryResult("Error: " + refusal, null, false, null);
                 }
             }
-            MiscUtils.getLogger().warn("Could not generate report template {} ({})",
-                    LogSafe.sanitize(templateId), e.getClass().getSimpleName());
+            MiscUtils.getLogger().error("Could not generate report template {} ({})",
+                    LogSafe.sanitize(templateId), ReportTemplateQueryService.diagnostic(e));
             if (budget.pastDeadline()) {
                 return timeLimit(budget);
             }

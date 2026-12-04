@@ -29,6 +29,7 @@ import java.util.Map;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
+import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import org.junit.jupiter.api.DisplayName;
@@ -195,7 +196,7 @@ class SQLReporterSessionStorageTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"Only SELECT statements are allowed", "synthetic <query> & failure"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Synthetic database unavailable", "synthetic <query> & failure"})
     @DisplayName("should retain result-page navigation for an ordinary JDBC failure")
     void shouldKeepResultPageNavigation_whenJdbcQueryFails(String message) throws Exception {
         ReportTemplatesDao dao = mock(ReportTemplatesDao.class);
@@ -219,6 +220,30 @@ class SQLReporterSessionStorageTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("csv")).isEqualTo("");
             assertThat(request.getAttribute("resultsethtml")).isEqualTo("An SQL query error has occurred. Contact your administrator.");
             assertThat(request.getAttribute("errormsg")).isNull();
+        }
+    }
+
+    @Test
+    void shouldReturnToConfiguration_whenPolicyRefusesAStatement() throws Exception {
+        ReportTemplatesDao dao = mock(ReportTemplatesDao.class);
+        registerMock(ReportTemplatesDao.class, dao);
+        ReportTemplates template = new ReportTemplates();
+        template.setActive(1);
+        when(dao.find(1)).thenReturn(template);
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("templateId", "1");
+        ReportObjectGeneric report = mock(ReportObjectGeneric.class);
+        when(report.buildParameterizedSql(request.getParameterMap())).thenReturn(new ParameterizedSql("select 1", List.of()));
+        ReportTemplateQueryService.Run run = mock(ReportTemplateQueryService.Run.class);
+        when(run.query(any(), any(Object[].class), anyInt(), anyLong()))
+                .thenThrow(new QueryByExampleValidationException("The stored statement was refused"));
+        try (MockedConstruction<ReportManager> managers = mockConstruction(ReportManager.class,
+                (manager, context) -> when(manager.getReportTemplateNoParam("1")).thenReturn(report))) {
+            assertThat(reporter(run, ReportResultBudget.Limits.defaults(), System::nanoTime).generateReport(request)).isFalse();
+            assertThat(request.getAttribute("errormsg").toString())
+                    .contains("This report template was refused", "The stored statement was refused");
+            assertThat(request.getAttribute("resultsethtml")).isNull();
+            verify(run).close();
         }
     }
 
@@ -263,7 +288,7 @@ class SQLReporterSessionStorageTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("sql-0")).isNull();
             assertThat(request.getAttribute("resultsethtml-0")).isNull();
             assertThat(request.getAttribute("errormsg").toString())
-                    .contains(missingParameters ? "Cannot find all parameters" : "synthetic <query> & failure");
+                    .contains(missingParameters ? "Cannot find all parameters" : "An SQL query error has occurred");
             verify(report, never()).buildParameterizedSql(2, parameters);
             verify(rs).close();
         }
@@ -291,8 +316,8 @@ class SQLReporterSessionStorageTest extends CarlosUnitTestBase {
                 (manager, context) -> when(manager.getReportTemplateNoParam("1")).thenReturn(report))) {
             when(run.query(any(), any(Object[].class), anyInt(), anyLong()))
                     .thenAnswer(call -> {
-                        rowLimits.add(call.getArgument(1));
-                        deadlines.add(call.getArgument(2));
+                        rowLimits.add(call.getArgument(2));
+                        deadlines.add(call.getArgument(3));
                         return deadlines.size() == 1 ? first : second;
                     });
             assertThat(reporter(run, ReportResultBudget.Limits.defaults(), System::nanoTime).generateSequencedReport(request)).isFalse();
