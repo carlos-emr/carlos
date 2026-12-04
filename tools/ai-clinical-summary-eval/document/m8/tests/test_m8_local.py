@@ -280,6 +280,7 @@ class LocalFreeze(unittest.TestCase):
     """`write` with what was measured on the AI machine, and the AI machine's `check --code local --asset TAG`."""
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
+    head = test_m8.Freeze.head
     build = test_m8.Freeze.build
     setUp = local_setup
 
@@ -373,16 +374,22 @@ class LocalFreeze(unittest.TestCase):
                 self.build(local=local_measurement(**wrong))
         self.assertNotIn("local_confirmation", self.build(local=dict.fromkeys(freeze_v2.LOCAL_FIELDS)))
 
-    def test_the_chain_heads_plus_l1_and_l2_fit(self):
-        self.heads = {str(6400 + n): f"{n:040x}" for n in range(18)}
+    def test_the_chain_heads_plus_l1_and_l2_fit_with_room_to_spare(self):
+        # 20 named on 4 Dec (16 chain heads, L1, L2, #6507, #6453); MAX_PR_HEADS 32 leaves room (supervisor, 4 Dec).
+        self.assertEqual(32, freeze_v2.MAX_PR_HEADS)
+        self.heads = {str(6400 + n): "" for n in range(32)}  # each follows the test repo's commit at build
         freeze = self.build(local=local_measurement())
-        self.assertEqual(18, len(freeze["candidate"]["pr_heads"]))
+        self.assertEqual(32, len(freeze["candidate"]["pr_heads"]))
+        self.heads = {str(6400 + n): "" for n in range(33)}
+        with self.assertRaisesRegex(ValueError, "full 40-character head"):
+            self.build(local=local_measurement())
 
 
 class GatewayIdentity(unittest.TestCase):
     """The clinic gateway's code identity in the freeze: what L2's clinic.gateway_code_sha256 pins (supervisor, 4 Dec)."""
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
+    head = test_m8.Freeze.head
     build = test_m8.Freeze.build
     check = LocalFreeze.check
     setUp = local_setup
@@ -470,6 +477,7 @@ class PilotPrescreenSettings(unittest.TestCase):
     4 Dec: `prescreen_fence` was in neither, so whichever way it is decided it was not held)."""
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
+    head = test_m8.Freeze.head
     build = test_m8.Freeze.build
     check = LocalFreeze.check
     setUp = local_setup

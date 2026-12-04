@@ -368,7 +368,10 @@ class Freeze(unittest.TestCase):
                                                   "draft_tools": {"document_distill.py": common.file_sha(
                                                       self.baseline / "document_distill.py")}},
                                        "policy": {"holdout_rule_sha256": "r"}}), encoding="utf-8")
-        self.heads = {"5656": "a" * 40, "6442": "b" * 40}
+        # The named heads must be commits the candidate is made of (freeze_v2.composition): by default both follow the test
+        # repo's current commit at each build; a test that sets its own heads turns `heads_follow` off.
+        self.heads = {"5656": "", "6442": ""}
+        self.heads_follow = True
         self.identity = "openrouter:fake/model:fakeprovider:temp0"
         self.text = lambda entry: self.texts[entry["fixture"]]
         # the private config file the runner would read, by side: only these fields are in the effective configuration
@@ -383,7 +386,13 @@ class Freeze(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
 
+    def head(self):
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, check=True, capture_output=True,
+                              text=True).stdout.strip()
+
     def build(self, **over):
+        if self.heads_follow:
+            self.heads = dict.fromkeys(self.heads, self.head())
         return freeze_v2.build(self.tools, self.heads, self.identity, self.v1, self.text, config_reader=self.reader,
                                baseline_tools=self.baseline, **over)
 
@@ -411,7 +420,7 @@ class Freeze(unittest.TestCase):
 
     def test_a_moved_head_a_changed_identity_and_unverifiable_heads_are_refused(self):
         freeze = self.build()
-        self.assertEqual(self.check(freeze, heads={"5656": "a" * 40, "6442": "c" * 40}), ["#6442 moved"])
+        self.assertEqual(self.check(freeze, heads={"5656": self.head(), "6442": "c" * 40}), ["#6442 moved"])
         self.assertIn("the model identity differs from the freeze", self.check(freeze, identity="openrouter:other"))
         self.assertIn("the pull request heads could not be verified", freeze_v2.check(
             freeze, self.tools, None, self.identity, self.v1, self.text, config_reader=self.reader))
@@ -1428,6 +1437,109 @@ class Determinism(unittest.TestCase):
         source = (M8 / "determinism_check.py").read_text(encoding="utf-8")
         for word in ("/api/pull", "/api/create", "/api/delete", "/api/push"):
             self.assertNotIn(word, source.replace("`", "").split('"""')[2])
+
+
+class CandidateComposition(unittest.TestCase):
+    """The candidate must be made of the named pull requests: each named head inside it, and nothing else in it except merges
+    of them and explicitly allowed commits (agent 3's point, 4 Dec). Built with real branches and merges in the test repo."""
+    setUp = Freeze.setUp
+    tearDown = Freeze.tearDown
+    git = Freeze.git
+    head = Freeze.head
+
+    def commit(self, name, message):
+        path = self.root / "src/main/java/io/github/carlos_emr/carlos/clinical/summary" / f"{name}.java"
+        path.write_text(f"class {name} {{}}\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", message)
+        return self.head()
+
+    def branch(self, name):
+        """A FAKE pull request: one commit on its own branch off the first commit; returns its head."""
+        self.git("checkout", "-q", "-b", name, self.base)
+        sha = self.commit(name.capitalize(), f"FAKE PR {name}")
+        self.git("checkout", "-q", "candidate")
+        return sha
+
+    def merge(self, sha, message):
+        self.git("-c", "user.name=T", "-c", "user.email=t@example.test", "merge", "-q", "--no-ff", "-m", message, sha)
+        return self.head()
+
+    def candidate(self):
+        """The candidate branch: the first commit plus the merges of two named pull requests."""
+        self.base = self.head()
+        self.git("checkout", "-q", "-b", "candidate")
+        self.heads_follow = False
+        self.heads = {"7001": self.branch("first"), "7002": self.branch("second")}
+        self.merges = [self.merge(self.heads["7001"], "Merge #7001"), self.merge(self.heads["7002"], "Merge #7002")]
+
+    def build(self, **over):
+        return Freeze.build(self, **over)
+
+    def check(self, freeze):
+        return freeze_v2.check(freeze, self.tools, self.heads, self.identity, self.v1, self.text, config_reader=self.reader)
+
+    def test_a_candidate_of_named_heads_and_their_merges_is_recorded_and_checks_clean(self):
+        self.candidate()
+        freeze = self.build()
+        self.assertEqual({"rule": "named heads, merges of them, allowed commits", "merges": self.merges[::-1],
+                          "allowed_commits": []}, freeze["candidate"]["composition"])
+        self.assertEqual([], self.check(freeze))
+
+    def test_an_unnamed_commit_is_refused_unless_allowed_and_then_recorded(self):
+        self.candidate()
+        patch = self.commit("StackPatch", "a stack-only patch")
+        with self.assertRaisesRegex(ValueError, f"commit {patch[:12]} is in no named pull request"):
+            self.build()
+        freeze = self.build(allowed_commits=[patch])
+        self.assertEqual([patch], freeze["candidate"]["composition"]["allowed_commits"])
+        self.assertEqual([], self.check(freeze))
+        later = self.commit("Later", "added after the freeze")  # the candidate moved on: check names it
+        self.assertIn(f"commit {later[:12]} is in no named pull request and is not an allowed commit", self.check(freeze))
+
+    def test_a_named_head_outside_the_candidate_is_refused(self):
+        self.candidate()
+        self.git("checkout", "-q", "-b", "elsewhere", self.base)
+        outside = self.commit("Outside", "FAKE PR never merged")
+        self.git("checkout", "-q", "candidate")
+        self.heads["7003"] = outside
+        with self.assertRaisesRegex(ValueError, "#7003's head is not in the candidate"):
+            self.build()
+        self.heads["7003"] = "f" * 40  # not even a commit of this repository
+        with self.assertRaisesRegex(ValueError, "#7003's head is not in the candidate"):
+            self.build()
+
+    def test_a_merge_of_an_unnamed_branch_or_an_old_head_is_refused(self):
+        self.candidate()
+        stray = self.branch("stray")
+        merged = self.merge(stray, "Merge an unnamed branch")
+        with self.assertRaisesRegex(ValueError, f"merge {merged[:12]} brings in commits that no named pull request holds"):
+            self.build()
+
+    def test_an_allowed_commit_that_is_not_there_or_not_a_full_sha_is_refused(self):
+        self.candidate()
+        for allowed, said in ((["e" * 40], "is not in the candidate"), ([self.heads["7001"]], "is not in the candidate"),
+                              (["abc123"], "full 40-character sha")):
+            with self.subTest(allowed=allowed[0][:8]), self.assertRaisesRegex(ValueError, said):
+                self.build(allowed_commits=allowed)
+
+    def test_a_freeze_without_a_composition_is_refused_by_check(self):
+        self.candidate()
+        freeze = self.build()
+        del freeze["candidate"]["composition"]
+        self.assertIn("the freeze records no candidate composition", self.check(freeze))
+
+    def test_write_passes_each_allow_commit_through(self):
+        from unittest import mock  # noqa: PLC0415
+        seen = {}
+
+        def fake_build(*args, **kwargs):
+            seen.update(kwargs)
+            raise ValueError("stop here")
+        with mock.patch.object(freeze_v2, "build", fake_build), self.assertRaisesRegex(SystemExit, "stop here"):
+            freeze_v2.main(["write", "--pr", f"7001={'a' * 40}", "--model-identity", self.identity,
+                            "--allow-commit", "b" * 40, "--allow-commit", "c" * 40, "--out", str(self.root / "new.json")])
+        self.assertEqual(["b" * 40, "c" * 40], seen["allowed_commits"])
 
 
 class RunsLogIsAlwaysNamed(unittest.TestCase):
