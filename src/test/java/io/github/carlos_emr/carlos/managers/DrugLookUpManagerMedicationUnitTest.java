@@ -66,15 +66,15 @@ class DrugLookUpManagerMedicationUnitTest {
     }
 
     @Test
-    void shouldMarkIncomplete_whenComponentsPayloadIsNullOrNonIterable() {
+    void shouldLeaveCompletenessUnknown_whenComponentsPayloadIsNullOrNonIterable() {
         var nullResult = new DrugSearchTo1();
         DrugLookUpManager.populateComponents(nullResult, null);
-        assertThat(nullResult.getComponentDataComplete()).isFalse();
+        assertThat(nullResult.getComponentDataComplete()).isNull();
         assertThat(nullResult.getComponents()).isEmpty();
 
         var scalarResult = new DrugSearchTo1();
         DrugLookUpManager.populateComponents(scalarResult, "not-iterable");
-        assertThat(scalarResult.getComponentDataComplete()).isFalse();
+        assertThat(scalarResult.getComponentDataComplete()).isNull();
         assertThat(scalarResult.getComponents()).isEmpty();
     }
 
