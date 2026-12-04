@@ -24,6 +24,11 @@
  * Editing the layout on the ChartSpace page (#4349). Attached by chartspace.js
  * only when the provider may change their own layout (_pref w).
  *
+ *  - Editing is a mode: "Edit layout" in the patient bar turns it on and "Done"
+ *    off, and every page opens with it off. Only while it is on can a box be
+ *    dragged, its gear be seen, and a widget be added, the layout reset or saved
+ *    as the clinic default; the rest of the time the chart is only read.
+ *
  *  - Drag a box by its title bar, or a "More boxes" chip, to a place in the left
  *    or right column or above the notes, or onto "More boxes" to tuck it away.
  *  - The gear in a box's title bar opens its settings: column, position, mode,
@@ -41,6 +46,8 @@
   'use strict';
 
   var SAVE_DELAY_MS = 500;
+  // Set just before the page reloads after adding a widget, so the editor comes back on.
+  var REOPEN_KEY = 'chartspace.editing.reopen';
 
   function attach(page) {
     var doc = page.doc;
@@ -199,8 +206,6 @@
 
     Object.keys(page.cards).forEach(function (id) {
       var head = page.cards[id].querySelector('.cs-block-head');
-      head.setAttribute('draggable', 'true');
-      head.setAttribute('title', t.dragHint || '');
       var gear = el('button', 'cs-gear', '⚙');
       gear.setAttribute('type', 'button');
       gear.setAttribute('aria-label', fmt(t.settings, [titles[id] || '']));
@@ -289,7 +294,7 @@
     });
 
     doc.addEventListener('dragstart', function (event) {
-      dragId = sourceOf(event.target);
+      dragId = editing ? sourceOf(event.target) : null;
       if (!dragId) {
         return;
       }
@@ -753,6 +758,11 @@
         message.textContent = t.saving || '';
         // A new widget needs its own card and data, so the page reloads once it is saved.
         post({ method: 'save', scope: 'provider', layout: JSON.stringify(added.layout) }).then(function () {
+          try {
+            root.sessionStorage.setItem(REOPEN_KEY, '1');
+          } catch (e) {
+            // Without storage the page simply opens with the editor off.
+          }
           root.location.reload();
         }).catch(function () {
           submit.disabled = false;
@@ -771,6 +781,64 @@
         addButton.focus();
       });
     }
+
+    // ---- Edit mode ------------------------------------------------------------------------
+
+    var editButton = doc.getElementById('cs-layout-edit');
+    var editing = false;
+
+    /**
+     * Turns the layout editor on or off: the title bars and "More boxes" chips become draggable
+     * (or stop being), and the page's cs-editing class shows the gears and the layout buttons
+     * (chartspace.css). Turning it off closes any open dialog.
+     */
+    function setEditing(on) {
+      editing = on;
+      body.classList.toggle('cs-editing', on);
+      Object.keys(page.cards).forEach(function (id) {
+        var head = page.cards[id].querySelector('.cs-block-head');
+        if (on) {
+          head.setAttribute('draggable', 'true');
+          head.setAttribute('title', t.dragHint || '');
+        } else {
+          head.removeAttribute('draggable');
+          head.removeAttribute('title');
+        }
+      });
+      Array.prototype.forEach.call(doc.querySelectorAll('#cs-drawer-chips .cs-chip'), function (chip) {
+        if (on) {
+          chip.setAttribute('draggable', 'true');
+        } else {
+          chip.removeAttribute('draggable');
+        }
+      });
+      if (!on) {
+        [dialog, adder].forEach(function (open) {
+          if (open.open) {
+            open.close();
+          }
+        });
+      }
+      if (editButton) {
+        editButton.setAttribute('aria-pressed', on ? 'true' : 'false');
+        editButton.textContent = on ? (t.doneEditing || '') : (t.editLayout || '');
+      }
+      say(on ? t.editingOn : '');
+    }
+
+    if (editButton) {
+      editButton.addEventListener('click', function () {
+        setEditing(!editing);
+      });
+    }
+    var reopen = false;
+    try {
+      reopen = root.sessionStorage.getItem(REOPEN_KEY) === '1';
+      root.sessionStorage.removeItem(REOPEN_KEY);
+    } catch (e) {
+      reopen = false;
+    }
+    setEditing(reopen);
   }
 
   root.ChartSpace = root.ChartSpace || {};

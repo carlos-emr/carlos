@@ -584,8 +584,9 @@
         if (!chip) {
           chip = chipEls[id] = el('span', 'cs-chip');
           chip.setAttribute('data-block', id);
-          if (options.canEdit) {
-            // A chip can be dragged back into a column (chartspace-editor.js).
+          if (options.canEdit && /(^|\s)cs-editing(\s|$)/.test(doc.body.className || '')) {
+            // While the layout editor is on, a chip can be dragged back into a column
+            // (chartspace-editor.js, which also turns this on and off with the editor).
             chip.setAttribute('draggable', 'true');
           }
         }
