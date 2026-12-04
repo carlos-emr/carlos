@@ -70,16 +70,19 @@ than 50 MB before upload handlers execute.
 
 All configuration via `carlos.properties`. See also `src/main/webapp/WEB-INF/waf-rules.properties`.
 
-The shipped defaults are intentionally non-blocking: rate limiting is disabled, and enabling it
-without changing `WAF_RATE_LIMIT_MODE` runs in detect-only mode. Production deployments that rely
-on this control for brute-force or DoS protection must set both `WAF_RATE_LIMIT_ENABLED=true` and
-`WAF_RATE_LIMIT_MODE=enforce`.
+Rate limiting is enforced by default (F-18), so a deployment with no WAF in front of Tomcat still
+throttles credential guessing on the pre-authentication routes. Counters are kept per client
+address. Behind a reverse proxy on another host, set `WAF_TRUSTED_PROXY_IPS` or
+`WAF_TRUSTED_PROXY_CIDRS` so `XforwardHeaderFilter` restores the client address; otherwise every
+user shares the proxy's counter. A same-host proxy connects from loopback, which is exempt, so
+there the proxy's own limits apply (the Debian nginx site ships `limit_req` zones for these
+routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `WAF_RATE_LIMIT_ENABLED` | `false` | Master toggle. Set to `true`, `yes`, or `on` to enable. |
-| `WAF_RATE_LIMIT_MODE` | `detect` | `enforce` = block with HTTP 429; `detect` = log only. |
-| `WAF_RATE_LIMIT_DEFAULT_REQUESTS` | `100` | Global max requests per window for unmatched paths. |
+| `WAF_RATE_LIMIT_ENABLED` | `true` | Master toggle. `true`, `yes`, or `on` enables it. |
+| `WAF_RATE_LIMIT_MODE` | `enforce` | `enforce` = block with HTTP 429; `detect` = log only. |
+| `WAF_RATE_LIMIT_DEFAULT_REQUESTS` | `3000` | Global max requests per window for unmatched paths, static assets included. A flood backstop sized for a clinic sharing one NAT address, not a per-user limit. |
 | `WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS` | `60` | Global window duration in seconds. |
 | `WAF_RATE_LIMIT_PATHS` | *(see below)* | Comma-separated path tiers: `path=requests/windowSeconds`. |
 | `WAF_RATE_LIMIT_EXEMPT_IPS` | `127.0.0.1,::1,0:0:0:0:0:0:0:1` | IPs exempt from rate limiting. |
@@ -88,16 +91,22 @@ on this control for brute-force or DoS protection must set both `WAF_RATE_LIMIT_
 **Default path tiers (`WAF_RATE_LIMIT_PATHS`):**
 
 ```
-/login=10/60               — brute force protection
-/mfa/=10/60                — MFA brute force protection
-/forcepasswordreset=5/60   — password reset abuse prevention
-/lab/CMLlabUpload=30/60    — external lab integration
-/lab/newLabUpload=30/60    — external lab integration
-/ws/=200/60                — API traffic patterns
+/login=30/60                     — password guessing (shared by staff behind one NAT)
+/mfa/=30/60                      — MFA code guessing
+/forcepasswordreset=10/60        — forced reset page
+/forcepasswordresetSubmit=10/60  — forced reset submit abuse
+/ws/LoginService=30/60           — SOAP password login
+/ws/oauth/=60/60                 — OAuth 1.0a token endpoints
+/lab/CMLlabUpload=30/60          — external lab integration
+/lab/newLabUpload=30/60          — external lab integration
+/ws/=1200/60                     — REST and SOAP API traffic
 ```
+
+Tiers are matched on the container-decoded path, so an encoded alias such as `/%6cogin` counts
+against `/login`.
 
 ### Deployment Notes
 
-- **Reverse proxy:** If CARLOS is behind a reverse proxy (nginx, Apache), ensure `XforwardHeaderFilter` is mapped before `RateLimitFilter` in `web.xml` so that rate limiting uses the real client IP, not the proxy's IP.
+- **Reverse proxy:** If CARLOS is behind a reverse proxy (nginx, Apache) on another host, list it in `WAF_TRUSTED_PROXY_IPS` or `WAF_TRUSTED_PROXY_CIDRS`. `XforwardHeaderFilter`, mapped before `RateLimitFilter` in `web.xml`, then counts the real client IP rather than the proxy's, which would otherwise throttle every user together.
 - **Shared hosting:** If multiple CARLOS instances share a reverse proxy, per-IP rate limiting is applied independently per instance (no shared state).
 - **Monitoring probes:** Add monitoring probe IPs to `WAF_RATE_LIMIT_EXEMPT_IPS` to prevent false positives.
