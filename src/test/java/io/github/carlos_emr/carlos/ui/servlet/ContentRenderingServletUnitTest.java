@@ -1,0 +1,197 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.ui.servlet;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletConfig;
+import org.springframework.mock.web.MockServletContext;
+
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
+
+/**
+ * The prescription QR code ({@code /contentRenderingServlet/...?source=prescriptionQrCode}) is an
+ * HL7 message carrying the patient's identity and medications. The servlet refuses a request
+ * without a session (401) or without prescription read access (403) before any lookup, and answers
+ * a prescription the caller may not read on its patient like one that does not exist (404).
+ *
+ * @since 2026-12-04
+ */
+@Tag("unit")
+@Tag("prescription")
+@Tag("security")
+@DisplayName("Prescription QR code rendering requires prescription read access")
+class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
+
+    private static final byte[] QR_PNG = {(byte) 0x89, 'P', 'N', 'G'};
+
+    private final MockHttpServletRequest request =
+            new MockHttpServletRequest("GET", "/contentRenderingServlet/prescription_qr_code_5.png");
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private SecurityInfoManager security;
+    private PrescriptionDao prescriptions;
+    private MockedStatic<LoggedInInfo> sessions;
+    private MockedStatic<PrescriptionQrCodeUIBean> qrCodes;
+    private ContentRenderingServlet servlet;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        security = mock(SecurityInfoManager.class);
+        prescriptions = mock(PrescriptionDao.class);
+        // The QR code bean resolves these statically when its class initialises.
+        registerMock(ClinicDAO.class, mock(ClinicDAO.class));
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(DemographicDao.class, mock(DemographicDao.class));
+        registerMock(PrescriptionDao.class, prescriptions);
+        registerMock(DrugDao.class, mock(DrugDao.class));
+        sessions = mockStatic(LoggedInInfo.class);
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
+        qrCodes = mockStatic(PrescriptionQrCodeUIBean.class);
+        qrCodes.when(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(5)).thenReturn(QR_PNG);
+        request.setParameter("source", "prescriptionQrCode");
+        request.setParameter("prescriptionId", "5");
+        servlet = new ContentRenderingServlet(security, prescriptions);
+        servlet.init(new MockServletConfig(new MockServletContext()));
+    }
+
+    @AfterEach
+    void tearDown() {
+        qrCodes.close();
+        sessions.close();
+    }
+
+    private void prescriptionOf(Integer demographicNo) {
+        Prescription prescription = new Prescription();
+        prescription.setDemographicId(demographicNo);
+        when(prescriptions.find(5)).thenReturn(prescription);
+    }
+
+    private void grantPrescriptionRead() {
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("should answer 401 without a session before any lookup")
+    void shouldRefuseQrCode_whenThereIsNoSession() throws Exception {
+        sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(security, prescriptions);
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should answer 403 for a caller without prescription read access before any lookup")
+    void shouldRefuseQrCode_whenPrescriptionReadIsDenied() throws Exception {
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull());
+        verifyNoInteractions(prescriptions);
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should consult the context's security manager when built by the container")
+    void shouldRefuseQrCode_whenBuiltByTheContainerForACallerWithoutPrescriptionRead() throws Exception {
+        registerMock(SecurityInfoManager.class, security);
+        ContentRenderingServlet containerBuilt = new ContentRenderingServlet();
+        containerBuilt.init(new MockServletConfig(new MockServletContext()));
+
+        containerBuilt.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull());
+        verifyNoInteractions(prescriptions);
+    }
+
+    @Test
+    @DisplayName("should answer 404 when the caller may not read the prescription's patient")
+    void shouldAnswerNotFound_whenPatientPrescriptionReadIsDenied() throws Exception {
+        grantPrescriptionRead();
+        prescriptionOf(1373);
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"));
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should answer 404 for a prescription that does not exist")
+    void shouldAnswerNotFound_whenPrescriptionDoesNotExist() throws Exception {
+        grantPrescriptionRead();
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should answer 404 for a prescription that names no patient")
+    void shouldAnswerNotFound_whenPrescriptionHasNoPatient() throws Exception {
+        grantPrescriptionRead();
+        prescriptionOf(null);
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verify(security, org.mockito.Mockito.never()).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"),
+                org.mockito.ArgumentMatchers.anyString());
+        verify(security, org.mockito.Mockito.never()).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), anyInt());
+        qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should render the QR code for a caller who may read the patient's prescriptions")
+    void shouldRenderQrCode_whenPrescriptionReadIsGranted() throws Exception {
+        grantPrescriptionRead();
+        prescriptionOf(1373);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"))).thenReturn(true);
+
+        servlet.doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getContentType()).isEqualTo("image/png");
+        assertThat(response.getContentAsByteArray()).isEqualTo(QR_PNG);
+    }
+}

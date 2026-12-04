@@ -60,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -387,6 +388,115 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
                 .collect(Collectors.toSet());
 
         assertThat(bound).containsExactlyInAnyOrder("getContact", "setContact", "getPcontact", "setPcontact");
+    }
+
+    /**
+     * Sets the parameters each directory view, form and search target reads, so a target that
+     * reached its lookup would act on them.
+     */
+    private void directoryTarget(String method) {
+        registerContactActionBeans();
+        mockRequest.setMethod("GET");
+        addRequestParameter("method", method);
+        addRequestParameter("contact.id", "37");
+        addRequestParameter("pcontact.id", "38");
+        addRequestParameter("searchMode", "search_name");
+        addRequestParameter("orderBy", "c.lastName");
+        addRequestParameter("term", "FAKE");
+    }
+
+    /** Runs a directory scenario with every static directory DAO pointed at this test's mocks. */
+    private void withDirectoryDependencies(Runnable scenario) {
+        ContactSpecialtyDao previous = Contact2Action.contactSpecialtyDao;
+        Contact2Action.contactSpecialtyDao = mockContactSpecialtyDao;
+        try {
+            withStaticWriteDependencies(scenario);
+        } finally {
+            Contact2Action.contactSpecialtyDao = previous;
+        }
+    }
+
+    private void verifyNoDirectoryRead() {
+        verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao,
+                mockContactSpecialtyDao, mockCtlRelationshipsDao, mockDemographicContactDao, mockDemographicManager);
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+    }
+
+    /**
+     * The directory views, forms and search answer only a signed-in caller: the views and search
+     * need patient-directory read, the add/edit forms the write their save requires. An anonymous
+     * request is refused before any directory row is read, even though a signed-in caller would be
+     * granted (the default fixture grants every right to a non-null session).
+     */
+    @ParameterizedTest(name = "{0} without a session")
+    @CsvSource({"viewContact, r", "searchAllContacts, r", "addContact, w", "addProContact, w",
+            "editContact, w", "editProContact, w"})
+    void shouldRefuseDirectoryTarget_whenThereIsNoSession(String method, String right) {
+        directoryTarget(method);
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verify(mockSecurityInfoManager).hasPrivilege(isNull(), eq("_demographic"), eq(right), isNull());
+            verifyNoDirectoryRead();
+        });
+    }
+
+    @ParameterizedTest(name = "{0} without _demographic {1}")
+    @CsvSource({"viewContact, r", "searchAllContacts, r", "addContact, w", "addProContact, w",
+            "editContact, w", "editProContact, w"})
+    void shouldRefuseDirectoryTarget_whenTheRightIsDenied(String method, String right) {
+        directoryTarget(method);
+        denyPrivilege("_demographic", right);
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(right), isNull());
+            verifyNoDirectoryRead();
+        });
+    }
+
+    @ParameterizedTest(name = "{0} with _demographic {1}")
+    @CsvSource({"viewContact, r, view", "addContact, w, cForm", "addProContact, w, pForm",
+            "editContact, w, cForm", "editProContact, w, pForm"})
+    void shouldRenderDirectoryTarget_whenTheRightIsGranted(String method, String right, String result) {
+        directoryTarget(method);
+        io.github.carlos_emr.carlos.commn.model.Contact contact = new io.github.carlos_emr.carlos.commn.model.Contact();
+        contact.setLastName("FAKE-Directory");
+        when(mockContactDao.find(37)).thenReturn(contact);
+        io.github.carlos_emr.carlos.commn.model.ProfessionalContact professional =
+                new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        when(mockProfessionalContactDao.find(38)).thenReturn(professional);
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isEqualTo(result);
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(right), isNull());
+            if (method.equals("viewContact") || method.equals("editContact")) {
+                assertThat(mockRequest.getAttribute("contact")).isSameAs(contact);
+            } else if (method.equals("editProContact")) {
+                assertThat(mockRequest.getAttribute("pcontact")).isSameAs(professional);
+            }
+        });
+    }
+
+    @Test
+    void shouldReturnDirectorySearchJson_whenDirectoryReadIsGranted() throws Exception {
+        directoryTarget("searchAllContacts");
+        io.github.carlos_emr.carlos.commn.model.ProfessionalContact professional =
+                new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        professional.setLastName("FAKE-Specialist");
+        when(mockProfessionalContactDao.search("search_name", "c.lastName", "FAKE")).thenReturn(java.util.List.of(professional));
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isNull();
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull());
+            assertThat(mockResponse.getContentType()).startsWith("application/json");
+            try {
+                assertThat(mockResponse.getContentAsString()).contains("FAKE-Specialist");
+            } catch (java.io.UnsupportedEncodingException e) {
+                throw new IllegalStateException(e);
+            }
+        });
     }
 
     private void withStaticWriteDependencies(Runnable scenario) {

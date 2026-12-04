@@ -141,6 +141,38 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             "patientName", "patientDOB", "patientAddress", "patientCityPostal",
             "patientHIN", "patientPhone", "patientChartNo");
 
+    /**
+     * Sends 401 for a request without a session and 403 for a caller without {@code _rx} read.
+     * The per-patient checks (signature, fax rights, identity binding) still follow for a caller
+     * who passes.
+     *
+     * @return true when the refusal has been sent
+     */
+    private boolean refusesCaller(LoggedInInfo loggedInInfo, HttpServletResponse res) throws java.io.IOException {
+        if (loggedInInfo == null) {
+            res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Login required");
+            return true;
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null)) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, "Prescription read privilege required");
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Lets a subclass refuse a request's input once the caller is authorized and before any record
+     * is read or anything is rendered. This renderer accepts every input here.
+     *
+     * @param req the render or fax request
+     * @param res the response to send a refusal on
+     * @return true when the subclass has sent a refusal
+     * @throws java.io.IOException if sending the refusal fails
+     */
+    protected boolean refusesRenderInput(HttpServletRequest req, HttpServletResponse res) throws java.io.IOException {
+        return false;
+    }
+
     /** Parses a positive script number (prescription.script_no is a signed int); -1 when invalid. */
     private static int parsePositiveInt(String value) {
         if (value == null || !value.matches("\\d{1,10}")) {
@@ -195,6 +227,13 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         if (isFax && !"POST".equals(req.getMethod())) {
             res.setHeader("Allow", "POST");
             res.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Faxing a prescription requires POST");
+            return;
+        }
+
+        // Defence in depth: LoginFilter answers an anonymous request first, but both paths read the
+        // prescription, its signature and the patient, so the renderer refuses on its own before any
+        // of that (and before a subclass's input check) should the filter ever be bypassed.
+        if (refusesCaller(loggedInInfo, res) || refusesRenderInput(req, res)) {
             return;
         }
 

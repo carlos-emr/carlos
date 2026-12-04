@@ -189,6 +189,49 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         registerMock(DrugDao.class, drugDao);
         providerExtDao = mock(ProviderExtDao.class);
         registerMock(ProviderExtDao.class, providerExtDao);
+        // Every render first needs a session with prescription read access (the upfront gate);
+        // the per-patient checks each scenario stubs come after it.
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq(SecurityInfoManager.READ), isNull()))
+                .thenReturn(true);
+    }
+
+    /**
+     * The renderer refuses an anonymous request (401) and a caller without prescription read access
+     * (403) on its own, before it reads the prescription, the signature or the patient, should
+     * LoginFilter ever be bypassed. Both the print and the fax path are covered; a GET fax is still
+     * answered 405 first (see {@link #shouldRejectFax_whenRequestMethodIsNotPost()}).
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    @DisplayName("should refuse a render without a session or without prescription read before any lookup")
+    void shouldRefuseRender_whenCallerIsAnonymousOrLacksPrescriptionRead(boolean fax, boolean signedIn)
+            throws Exception {
+        MockHttpServletRequest request = fax ? createFaxRequest() : createPreviewRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        stubRecordDemographic();
+        LoggedInInfo loggedInInfo = signedIn ? mock(LoggedInInfo.class) : null;
+        if (signedIn) {
+            when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq(SecurityInfoManager.READ), isNull()))
+                    .thenReturn(false);
+        }
+        FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+        servlet.init(new MockServletConfig(new MockServletContext()));
+
+        serviceAs(servlet, request, response, loggedInInfo);
+
+        assertThat(response.getStatus()).isEqualTo(signedIn ? HttpServletResponse.SC_FORBIDDEN
+                : HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        org.mockito.Mockito.verifyNoInteractions(prescriptionDao, digitalSignatureManager, demographicManager,
+                drugDao, faxConfigDao, faxManager, faxJobDao);
+        if (signedIn) {
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null);
+            org.mockito.Mockito.verifyNoMoreInteractions(securityInfoManager);
+        } else {
+            org.mockito.Mockito.verifyNoInteractions(securityInfoManager);
+        }
     }
 
     private static final String RECORD_DRUG_LINE = "Amoxicillin 500 mg capsule\n1 cap PO TID x 7 days";

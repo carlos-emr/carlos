@@ -87,6 +87,7 @@ public class Demographic2Action extends ActionSupport {
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String getSubdivisionCodes()
             throws Exception {
+        requireDemographicRead();
 
         String selectedCountry = request.getParameter("country");
 
@@ -139,6 +140,7 @@ public class Demographic2Action extends ActionSupport {
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String getCountryAndProvinceCodes()
             throws Exception {
+        requireDemographicRead();
 
         String selectedCountry = request.getParameter("country");
         //	String selectedSubDivision = request.getParameter("subdividion");
@@ -277,6 +279,16 @@ public class Demographic2Action extends ActionSupport {
     private static String extensionSuffix(DemographicExtArchive ext) {
         String value = historyExtensionValue(ext);
         return value.isEmpty() ? "" : "x" + value;
+    }
+
+    /**
+     * The country and province lookups serve only the demographic add/edit pages: they answer the same signed-in
+     * demographic reader as the other lookups of this action, never an anonymous request.
+     */
+    private void requireDemographicRead() {
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
     }
 
     /** Missing, null and blank extension rows all represent the same cleared value. */

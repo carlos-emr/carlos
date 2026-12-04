@@ -495,7 +495,23 @@ public class Contact2Action extends ActionSupport {
         return false;
     }
 
+    /**
+     * Refuses a directory view, search or form before it reads a contact row. The views and search
+     * need patient-directory read; the add and edit forms lead only to {@link #saveContact()} or
+     * {@link #saveProContact()}, so they need the write those saves check, as
+     * {@link #editHealthCareTeam()} does. A request without a session is refused by the same check.
+     *
+     * @param right {@code r} or {@code w}
+     * @throws SecurityException when the caller lacks the right on {@code _demographic}
+     */
+    private void requireDirectoryRight(String right) {
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", right, null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+    }
+
     public String addContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         CtlRelationshipsDao relationshipDao = SpringUtils.getBean(CtlRelationshipsDao.class);
         CarlosProperties prop = CarlosProperties.getInstance();
         List<CtlRelationships> relationships = relationshipDao.findAllActive();
@@ -506,6 +522,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String addProContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         ContactSpecialtyDao specialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
         List<ContactSpecialty> specialties = specialtyDao.findAll();
         CarlosProperties prop = CarlosProperties.getInstance();
@@ -582,6 +599,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String editContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         String id = request.getParameter("contact.id");
         String demographicContactId = request.getParameter("demographicContactId");
         Contact contact = null;
@@ -610,6 +628,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String viewContact() {
+        requireDirectoryRight(SecurityInfoManager.READ);
         String id = request.getParameter("contact.id");
         Contact contact = null;
         if (StringUtils.isNotBlank(id)) {
@@ -621,6 +640,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String editProContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         String id = request.getParameter("pcontact.id");
         ProfessionalContact contact = null;
 
@@ -879,6 +899,7 @@ public class Contact2Action extends ActionSupport {
      * based on the "searchMode" request parameter.
      */
     public String searchAllContacts() {
+        requireDirectoryRight(SecurityInfoManager.READ);
 
         String searchMode = request.getParameter("searchMode");
         String orderBy = request.getParameter("orderBy");

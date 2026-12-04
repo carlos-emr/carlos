@@ -413,6 +413,11 @@ public class MeasurementData2Action extends ActionSupport {
 
     public String getDataByType() throws Exception {
         String demoNo = request.getParameter("demoNo");
+        // The values are the patient's own measurements: the same patient read check as the other reads, before any
+        // lookup (an anonymous request reaches no measurement even if LoginFilter were bypassed).
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demoNo)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
         String typeList = request.getParameter("typeList");
         String searchDate = request.getParameter("searchDate");
         String[] type_list = typeList.split(",");
@@ -460,6 +465,9 @@ public class MeasurementData2Action extends ActionSupport {
     public String getMeasurementsByType() throws NumberFormatException, IOException {
         String demographicNo = request.getParameter("demographicNo");
         String measurementType = request.getParameter("measurementType");
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
 
         ObjectNode json = objectMapper.createObjectNode();
         List<Measurement> measurements = measurementDao.findByType(Integer.parseInt(demographicNo), measurementType);

@@ -517,16 +517,6 @@
          before RateLimitFilter, so real client IP is resolved for all WAF and application filters. -->
 
 	<servlet>
-		<servlet-name>UploadDocument</servlet-name>
-		<servlet-class>io.github.carlos_emr.DocumentMgtUploadServlet</servlet-class>
-		<load-on-startup>0</load-on-startup>
-		<multipart-config>
-			<max-file-size>52428800</max-file-size>
-			<max-request-size>52428800</max-request-size>
-			<file-size-threshold>1048576</file-size-threshold>
-		</multipart-config>
-	</servlet>
-	<servlet>
 		<servlet-name>pdfCreator</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet</servlet-class>
 		<load-on-startup>1</load-on-startup>
@@ -660,10 +650,6 @@
 	</servlet-mapping>
 
 
-	<servlet-mapping>
-		<servlet-name>UploadDocument</servlet-name>
-		<url-pattern>/servlet/io.github.carlos_emr.DocumentMgtUploadServlet</url-pattern>
-	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>pdfCreator</servlet-name>
 		<url-pattern>/form/createpdf</url-pattern>
