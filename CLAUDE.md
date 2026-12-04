@@ -265,6 +265,8 @@ CARLOS provides null-safe wrappers around OWASP Encoder. **Use the CARLOS wrappe
 
 **CI enforces this.** `scripts/lint/check-encoder-null-safety.sh` runs on every PR and fails if new code uses `<e:forXxx>`, an `e:forXxx(...)` call anywhere inside `${...}`/`#{...}` (nested calls included), or `<%= Encode.forXxx(...) %>`. It also fails any JSP that declares the OWASP encoder taglib: `encoder-jakarta-jsp` is not shipped, so such a page cannot translate (#5477).
 
+`JspOutputEncodingPolicyUnitTest` rejects direct request-derived EL in JSP output without a CARLOS encoder. The rule has no file allowlist. It also records two counts per file for unencoded JSP expressions and direct scriptlet writer calls in `src/test/resources/policy/jsp-raw-scriptlet-baseline.txt`. After removing raw output, regenerate the baseline with `mvn test -Dtest=JspOutputEncodingPolicyUnitTest -Dcarlos.jspRawOutput.writeBaseline=true` and commit the reduced counts.
+
 **Taglib declaration** (once per JSP that uses the tag or EL functions):
 ```jsp
 <%@ taglib uri="carlos" prefix="carlos" %>
