@@ -121,6 +121,12 @@ comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's com
     `GATEWAY FROZEN: clinic.gateway_code_sha256=<value>`, the line the pilot configuration copies.
   - A private config file left in the gateway folder counts as an added `.json` and changes `/health`'s value: keep it
     outside the folder.
+- **The pilot's pre-screen settings** (agent 3, 4 Dec: `prescreen_fence` was in neither the freeze nor `/health`).
+  - A local freeze requires `prescreen` on and `prescreen_fence` set (true or false) in the run configuration it records.
+    The real config reader always fills both from the gateway's defaults, so this refuses only an edited configuration.
+  - `check --health-json FILE` and `gateway --health-json FILE` compare the AI machine's saved `/health` report with the
+    freeze: `code_sha256`, `prescreen`, `prescreen_fence`, `model` and `digest`.
+  - A gateway that does not report `prescreen_fence` (older than #6510's) fails the comparison.
 - `holdout_runner.py --code local --ollama-url http://127.0.0.1:<port> --model-identity <the local identity> ...` runs the
   candidate's code through **L1's `ollama_upstream.OllamaTransport`**, imported from the candidate's own gateway directory, so the run
   measures the transport the pilot runs. It refuses a freeze without `local_confirmation`, a run number above `runs_allowed`,

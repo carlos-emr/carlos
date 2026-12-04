@@ -137,7 +137,7 @@ def local_measurement(**over):
 def local_freeze(runs_allowed=1):
     """A freeze carrying a candidate run configuration and the local sections, built the way `write` builds them."""
     run_config = common.config_snapshot({"model": "fake/model", "provider": "fakeprovider", "request_bytes": 50000,
-                                         "prescreen": True, "temperature": 0, "max_tokens": 4096,
+                                         "prescreen": True, "prescreen_fence": False, "temperature": 0, "max_tokens": 4096,
                                          "timeout_seconds": 90, "cache_seconds": 0})
     entries = [{"label": label, "fixture": label, "note_index": 0, "document_sha256": common.sha(f"FAKE body {label}")}
                for label in LABELS]
@@ -263,15 +263,23 @@ def add_clinic_gateway(case, local_mode=FAKE_LOCAL_MODE):
     case.git("-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-q", "-m", "clinic gateway")
 
 
+# The real gateway's config reader merges its DEFAULTS into every config (openrouter_agent.read_config), so a real candidate's
+# run configuration always holds both; the local freeze requires them (the pilot's /health is held to them).
+PILOT_PRESCREEN = {"prescreen": True, "prescreen_fence": False}
+
+
+def local_setup(case):
+    test_m8.Freeze.setUp(case)
+    case.private.update(PILOT_PRESCREEN)
+    add_clinic_gateway(case)
+
+
 class LocalFreeze(unittest.TestCase):
     """`write` with what was measured on the AI machine, and the AI machine's `check --code local --asset TAG`."""
     tearDown = test_m8.Freeze.tearDown
     git = test_m8.Freeze.git
     build = test_m8.Freeze.build
-
-    def setUp(self):
-        test_m8.Freeze.setUp(self)
-        add_clinic_gateway(self)
+    setUp = local_setup
 
     def check(self, freeze, identity=LOCAL_ID, code="local", asset=ASSET):
         return freeze_v2.check(freeze, self.tools, self.heads, identity, self.v1, self.text, config_reader=self.reader,
@@ -375,10 +383,7 @@ class GatewayIdentity(unittest.TestCase):
     git = test_m8.Freeze.git
     build = test_m8.Freeze.build
     check = LocalFreeze.check
-
-    def setUp(self):
-        test_m8.Freeze.setUp(self)
-        add_clinic_gateway(self)
+    setUp = local_setup
 
     def test_the_freeze_records_the_gateways_own_identity_and_every_file_it_reads(self):
         freeze = self.build(local=local_measurement())
@@ -456,6 +461,89 @@ class GatewayIdentity(unittest.TestCase):
     def test_the_rule_is_the_real_clinic_gateways(self):
         real = common.REPO / freeze_v2.DRAFT_RELATIVE
         self.assertEqual(freeze_v2.gateway_own_identity(real), freeze_v2.gateway_identity(real)["code_sha256"])
+
+
+class PilotPrescreenSettings(unittest.TestCase):
+    """The pilot's pre-screen and its fence, pinned by the freeze and compared with the AI machine's /health (agent 3's point,
+    4 Dec: `prescreen_fence` was in neither, so whichever way it is decided it was not held)."""
+    tearDown = test_m8.Freeze.tearDown
+    git = test_m8.Freeze.git
+    build = test_m8.Freeze.build
+    check = LocalFreeze.check
+    setUp = local_setup
+
+    def health(self, freeze, **over):
+        """The /health report of the frozen gateway serving the frozen model (L1's fields), with `over` changed."""
+        report = {"service": "carlos-clinic-ai-gateway", "mode": "local", "model": "qwen3.5:35b", "digest": DIGEST,
+                  "prescreen": True, "prescreen_fence": False, "real_text_permitted": True,
+                  "code_sha256": freeze["gateway_identity"]["code_sha256"]}
+        report.update(over)
+        return {k: v for k, v in report.items() if v is not ...}
+
+    def check_health(self, freeze, health):
+        return freeze_v2.check(freeze, self.tools, self.heads, LOCAL_ID, self.v1, self.text, config_reader=self.reader,
+                               code="local", asset=ASSET, health=health)
+
+    def test_the_freeze_pins_the_measured_settings_and_check_holds_health_to_them(self):
+        freeze = self.build(local=local_measurement())
+        self.assertEqual({"prescreen": True, "prescreen_fence": False}, freeze_v2.pilot_gateway_settings(freeze))
+        self.assertEqual([], self.check_health(freeze, self.health(freeze)))
+        self.assertEqual(["the AI machine's /health prescreen_fence is True, the freeze measured False"],
+                         self.check_health(freeze, self.health(freeze, prescreen_fence=True)))
+        self.assertEqual(["the AI machine's /health prescreen is False, the freeze measured True"],
+                         self.check_health(freeze, self.health(freeze, prescreen=False)))
+        self.assertEqual(["the AI machine's /health does not report prescreen_fence (a gateway older than #6510 with it)"],
+                         self.check_health(freeze, self.health(freeze, prescreen_fence=...)))
+        self.assertEqual(["the AI machine's /health prescreen_fence is 0, the freeze measured False"],
+                         self.check_health(freeze, self.health(freeze, prescreen_fence=0)))  # not a JSON false
+        self.assertEqual(["the AI machine's /health code_sha256 is not the frozen gateway's"],
+                         self.check_health(freeze, self.health(freeze, code_sha256="0" * 64)))
+        self.assertEqual(["the AI machine's /health model or digest is not the frozen local model"],
+                         self.check_health(freeze, self.health(freeze, digest=OTHER_DIGEST)))
+        self.assertEqual(["the /health report is not a JSON object"], freeze_v2.health_problems(freeze, ["not", "a", "dict"]))
+
+    def test_a_fence_measured_on_is_held_on(self):
+        self.private["prescreen_fence"] = True
+        freeze = self.build(local=local_measurement())
+        self.assertEqual({"prescreen": True, "prescreen_fence": True}, freeze_v2.pilot_gateway_settings(freeze))
+        self.assertEqual([], self.check_health(freeze, self.health(freeze, prescreen_fence=True)))
+        self.assertEqual(["the AI machine's /health prescreen_fence is False, the freeze measured True"],
+                         self.check_health(freeze, self.health(freeze)))
+
+    def test_a_local_freeze_without_both_settings_is_refused(self):
+        for wrong in ({"prescreen": False}, {"prescreen_fence": "false"}, {"prescreen_fence": None}):
+            with self.subTest(wrong=wrong):
+                self.private.update(PILOT_PRESCREEN, **wrong)
+                with self.assertRaisesRegex(ValueError, "prescreen_fence set"):
+                    self.build(local=local_measurement())
+        del self.private["prescreen_fence"]
+        with self.assertRaisesRegex(ValueError, "prescreen_fence set"):
+            self.build(local=local_measurement())
+        self.private.update(prescreen=False, prescreen_fence="unset")
+        self.assertNotIn("local_run_config", self.build())  # a hosted freeze is not held to the clinic's /health
+
+    def test_the_gateway_command_compares_a_saved_health_report(self):
+        freeze = self.build(local=local_measurement())
+        value = freeze["gateway_identity"]["code_sha256"]
+        frozen_file, health_file = self.root / "freeze.json", self.root / "health.json"
+        frozen_file.write_text(json.dumps(freeze), encoding="utf-8")
+        health_file.write_text(json.dumps(self.health(freeze)), encoding="utf-8")
+        command = ["gateway", "--freeze", str(frozen_file), "--gateway-dir", str(self.tools), "--health-json", str(health_file)]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(0, freeze_v2.main(command))
+        self.assertEqual(f"GATEWAY FROZEN: clinic.gateway_code_sha256={value}\n", out.getvalue())
+        health_file.write_text(json.dumps(self.health(freeze, prescreen_fence=True)), encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(1, freeze_v2.main(command))
+        self.assertIn("the AI machine's /health prescreen_fence is True, the freeze measured False", out.getvalue())
+        self.assertNotIn("GATEWAY FROZEN", out.getvalue())
+        health_file.write_text("not json", encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(1, freeze_v2.main(command))
+        self.assertIn("the /health report is not a JSON object", out.getvalue())
 
 
 class LocalRunner(unittest.TestCase):
