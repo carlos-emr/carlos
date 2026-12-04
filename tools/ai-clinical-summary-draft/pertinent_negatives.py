@@ -40,6 +40,9 @@ def words(value):
     return {w.lower() for w in WORD.findall(value)} - STOP
 
 
+# In text a PDF extractor wrote, a line break is only where the page wrapped: a sentence ends at its full stop, and a
+# line starting a bullet starts a new one. Whether a full stop is an abbreviation's is decided by ``continues`` in both modes.
+SPLIT_WRAPPED = re.compile(r"(?<=[.;])\s+|\n(?=[ \t]*[-*•][ \t])")
 # A full stop after one of these does not end a sentence. Titles never end one ("Dr. Singh"); the others do not when the
 # next word continues the sentence in lower case or with a digit ("pain in R. leg", "Phone no. 613-555-0100", "approx. 5 mg").
 TITLES = {'dr', 'drs', 'mr', 'mrs', 'ms', 'prof', 'st', 'mt'}
@@ -52,37 +55,46 @@ def continues(previous, following):
     """Whether the full stop that ends ``previous`` is an abbreviation's, so ``following`` is the rest of the sentence."""
     last = LAST_TOKEN.search(previous.rstrip())
     start = following.lstrip()[:1]
-    if not last or not start:
-        return False
+    if not last or not start or start in '-*•':
+        return False   # a bullet always starts a new sentence
     token = last.group(1).lower()
     if token in TITLES:
         return True
     return token in ABBREVIATIONS and (start.islower() or start.isdigit())
 
 
-def spans(body):
-    """The (start, end) offsets of the sentences of ``body``: split at a full stop or semicolon plus space and at line breaks,
-    then joined again where the full stop was an abbreviation's (never across a line break)."""
+def spans(body, split=SPLIT, across_lines=False):
+    """The (start, end) offsets of the sentences of ``body``: split at ``split`` (by default a full stop or semicolon plus
+    space, and line breaks), then joined again where the full stop was an abbreviation's. A join never crosses a line break
+    unless ``across_lines`` (a PDF's text, where a line break is only the page's wrap)."""
     pieces, position = [], 0
-    for separator in SPLIT.finditer(body):
+    for separator in split.finditer(body):
         pieces.append((position, separator.start()))
         position = separator.end()
     pieces.append((position, len(body)))
     merged = []
     for start, end in pieces:
-        if merged and '\n' not in body[merged[-1][1]:start] and continues(body[merged[-1][0]:merged[-1][1]], body[start:end]):
+        if (merged and (across_lines or '\n' not in body[merged[-1][1]:start])
+                and continues(body[merged[-1][0]:merged[-1][1]], body[start:end])):
             merged[-1] = (merged[-1][0], end)
         else:
             merged.append((start, end))
     return merged
 
 
-def sentences(passage):
-    """The passage's sentences, as exact substrings, without their heading line (the first line of a passage is its label)."""
-    body = passage.split('\n', 1)[1] if '\n' in passage else ''
+def sentences(passage, wrapped=False):
+    """The passage's sentences, as exact substrings, without their heading line (the first line of a passage is its label).
+
+    ``wrapped`` is for a PDF's text (``context['pdf']``): line breaks are the page's wraps, not the note's, so a sentence
+    runs across them and is returned with its line breaks as they are (an exact piece of the text), and the first line is
+    kept (there the heading runs into the first sentence)."""
+    if wrapped:
+        body, split = passage, SPLIT_WRAPPED
+    else:
+        body, split = (passage.split('\n', 1)[1] if '\n' in passage else ''), SPLIT
     found = []
-    for start, end in spans(body):
-        piece = body[start:end].strip(' \t-•*')
+    for start, end in spans(body, split, across_lines=wrapped):
+        piece = body[start:end].strip(' \t-•*\n') if wrapped else body[start:end].strip(' \t-•*')
         if piece:
             found.append(piece)
     return found
@@ -120,9 +132,10 @@ def unseen(texts, seen):
     return kept
 
 
-def negatives(passage):
+def negatives(passage, wrapped=False):
     """The sentences of ``passage`` that state a negative and record something."""
-    return [s for s in sentences(passage) if NEGATION.search(s) and not EMPTY.search(s) and len(s) <= 800]
+    return [s for s in sentences(passage, wrapped)
+            if NEGATION.search(s) and not EMPTY.search(s) and len(s) <= 800]
 
 
 def stems(value):
@@ -143,17 +156,18 @@ def covered(sentence, carriers):
 def dropped(draft, context, protected=(), scope='history'):
     """``{ref: [sentence, ...]}`` for the passages not copied whole, in document order. ``scope`` is ``history``
     (the complaint, history, review-of-systems, social and allergy sections) or ``all`` (examination too)."""
+    wrapped = bool(context.get('pdf'))
     carriers = [stems(p['text']) for p in draft['points'] if NEGATION.search(p['text'])]
     # Protected passages are shown whole: each of their negatives is said as it is written.
     for ref in protected:
-        carriers.extend(stems(s) for s in negatives(context['passages'][ref]))
+        carriers.extend(stems(s) for s in negatives(context['passages'][ref], wrapped))
     result = {}
     for ref, passage in context['passages'].items():
         if ref in protected:
             continue
         if scope == 'history' and not HISTORY_HEADING.search(passage.split('\n', 1)[0]):
             continue
-        lost = [s for s in negatives(passage) if not covered(s, carriers) and not names_another_person(s)]
+        lost = [s for s in negatives(passage, wrapped) if not covered(s, carriers) and not names_another_person(s)]
         if lost:
             result[ref] = lost
     return result

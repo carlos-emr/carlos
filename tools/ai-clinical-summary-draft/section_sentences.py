@@ -55,6 +55,7 @@ def carried(sentence, carriers):
 def add(draft, context, protected=(), headings=None, critical=CRITICAL):
     """``(draft with the uncarried sentences added, counts)``. ``draft`` is not changed. ``headings`` and
     ``critical`` are compiled patterns (or None) choosing the wanted sentences; both None adds nothing."""
+    wrapped = bool(context.get('pdf'))   # a PDF's text: sentences run across the page's line wraps
     carriers = [profile(p['text']) for p in draft['points']]
     carriers.extend(profile(context['passages'][ref]) for ref in protected)
     points = [dict(p, evidence_ids=list(p['evidence_ids'])) for p in draft['points']]
@@ -66,7 +67,7 @@ def add(draft, context, protected=(), headings=None, critical=CRITICAL):
             continue
         whole = headings is not None and headings.search(passage.split('\n', 1)[0])
         # A sentence naming a relative or another person ("his mother should stop aspirin") is not the patient's plan.
-        lost = [s for s in negatives.sentences(passage)
+        lost = [s for s in negatives.sentences(passage, wrapped)
                 if len(s) <= negatives.MAX_TEXT and (whole or (critical is not None and critical.search(s)))
                 and not carried(s, carriers) and not negatives.names_another_person(s)]
         sentences += len(lost)

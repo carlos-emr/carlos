@@ -200,6 +200,49 @@ class ADuplicateNeverDropsTheOtherAddedPoints(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
 
 
+class AbbreviationsInAPdfsText(unittest.TestCase):
+    """The same abbreviation rules in wrapped (PDF) mode, where a line break is only the page's wrap (stack 6 review)."""
+
+    def sentences(self, passage):
+        return neg.sentences(passage, wrapped=True)
+
+    def test_a_side_letter_title_or_no_dot_does_not_end_a_sentence_in_a_pdfs_text(self):
+        self.assertEqual(self.sentences("Symptom Review\nDenies pain in R. leg. No swelling of L. knee."),
+                         ['Symptom Review\nDenies pain in R. leg.', 'No swelling of L. knee.'])
+        self.assertEqual(self.sentences("Symptom Review\nPhone no. 613-555-0100 on file. Bed no 4."),
+                         ['Symptom Review\nPhone no. 613-555-0100 on file.', 'Bed no 4.'])
+        self.assertEqual(self.sentences("Symptom Review\nNo allergies (e.g. penicillin) known. Lives alone."),
+                         ['Symptom Review\nNo allergies (e.g. penicillin) known.', 'Lives alone.'])
+        self.assertEqual(self.sentences("Symptom Review\nPer Dr. Singh the patient denies chest pain."),
+                         ['Symptom Review\nPer Dr. Singh the patient denies chest pain.'])
+
+    def test_an_abbreviation_at_the_end_of_a_wrapped_line_still_joins_the_next_line(self):
+        self.assertEqual(self.sentences("Symptom Review\nDenies pain in the R.\nleg and no swelling."),
+                         ['Symptom Review\nDenies pain in the R.\nleg and no swelling.'])
+
+    def test_a_bullet_after_an_abbreviation_still_starts_a_new_sentence(self):
+        self.assertEqual(self.sentences("Social History\n- No swelling of L.\n- knee examined later."),
+                         ['Social History', 'No swelling of L.', 'knee examined later.'])
+
+    def test_a_number_abbreviation_is_not_a_negative_in_a_pdfs_text(self):
+        self.assertEqual(neg.negatives("Symptom Review\nPhone no. 613-555-0100 on file. Bed no 4.", wrapped=True), [])
+
+    def test_the_added_texts_keep_their_limb_and_are_exact_pieces_through_add(self):
+        passage = "Symptom Review\nDenies pain in R. leg. No swelling of L. knee."
+        context = {'passages': {'1': 'Patient\nFAKE', '2': passage}, 'pdf': True}
+        after, _ = neg.add(draft(('Patient seen today.', ['1'])), context)
+        added = [p['text'] for p in after['points'] if p['text'] != 'Patient seen today.']
+        self.assertTrue(all(text in passage for text in added))
+        self.assertFalse([t for t in added if t.endswith(' R.') or t.endswith(' L.')])
+        # neighbouring negatives are joined into one exact piece of the passage; both keep their limb
+        self.assertTrue(any('No swelling of L. knee.' in t and 'Denies pain in R. leg.' in t for t in added))
+
+    def test_the_plain_mode_is_unchanged_by_the_wrapped_option(self):
+        passage = "Symptom Review\nNo fever, no abdo\npain and no blood in vomit."
+        self.assertEqual(neg.sentences(passage), ['No fever, no abdo', 'pain and no blood in vomit.'])
+        self.assertEqual(neg.sentences(passage, wrapped=True), ['Symptom Review\nNo fever, no abdo\npain and no blood in vomit.'])
+
+
 class ThroughTheDocumentRun(unittest.TestCase):
     """The three review rows through ``document_distill.run`` (the real path, with a scripted model)."""
 

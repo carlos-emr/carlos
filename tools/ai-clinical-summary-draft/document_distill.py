@@ -9,6 +9,7 @@ import document_summary as document
 import citation_repair
 import meaning_checks
 import numeric_repair
+import pdf_structure
 import pertinent_negatives
 import review_repair
 import section_sentences
@@ -191,7 +192,8 @@ def source_context(source):
     """Keep paragraphs intact except for strictly recognized flat identity/clinical fields."""
     original = fidelity.prepare(source, compact=False)
     passages, groups, mandatory = {}, [], []
-    for old_group in original['paragraph_groups']:
+    for old_group, continues in fidelity.group_runs(original['paragraph_groups']):
+        first_new = len(groups)
         paragraph = ''.join(original['passages'][ref] for ref in old_group)
         lines = paragraph.splitlines(keepends=True)
         units = lines if len(lines) > 1 and all(fidelity.FLAT_FIELD.fullmatch(line.strip()) for line in lines) else [paragraph]
@@ -204,7 +206,13 @@ def source_context(source):
             groups.append(group)
             if fidelity.needs_retention(unit):
                 mandatory.extend(group)
-    return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory}
+        if continues:
+            fidelity.join_with_previous(groups, first_new)
+    # A PDF's letterhead, footer and page lines are passages the model is never offered (and the summary never shows).
+    furniture = pdf_structure.boilerplate_lines(source)
+    boilerplate = [ref for ref, text in passages.items() if pdf_structure.is_boilerplate(text, furniture)]
+    return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory, 'boilerplate': boilerplate,
+            'pdf': pdf_structure.is_pdf_text(source)}
 
 
 NO_STRUCTURE_REFUSAL = ('This document could not be summarised: its sections could not be recognised, '
@@ -234,8 +242,10 @@ def hollow_document(source, context):
 
     A note whose sections carry their own headings is never hollow, however long its few sections are (a two-section
     "Plan" and "Medications" note of 1,400 characters is a complete note): the rule is for text the host could not split,
-    where fewer than half of the passages open with a heading."""
-    passages = context['passages']
+    where fewer than half of the passages open with a heading. A PDF's furniture passages (letterhead, footer) are not
+    counted."""
+    furniture = set(context.get('boilerplate', ()))
+    passages = {ref: text for ref, text in context['passages'].items() if ref not in furniture}
     if not passages or len(source) < HOLLOW_MIN_CHARS:
         return False
     if sum(len(text) for text in passages.values()) / len(passages) < HOLLOW_MIN_MEAN_PASSAGE:
@@ -253,7 +263,8 @@ def protected_ids(context):
     protected = set(context['mandatory_ids'])
     for ref, passage in context['passages'].items():
         if (fidelity.BRIEF_REQUIRED_SECTION.match(passage) or fidelity.FOLLOW_UP.search(passage)
-                or re.match(r"\s*[-*]?\s*(?:Procedure|Past Medical History|Family History|Systems Review|Review of Systems)\s*[:\n]", passage, re.I)
+                or re.match(r"\s*[-*]?\s*(?:Procedure|Past Medical History|Family History|Systems Review|Review of Systems)"
+                            r"(?:\s*[:\n]|(?-i:[ \t]+(?=[-0-9A-Z(\[])))", passage, re.I)
                 or QUALIFIED_NEGATION.search(passage)
                 or fidelity.INLINE_OBSERVATION.search(passage)
                 or (fidelity.TREATMENT_STATUS.search(passage) and fidelity.TREATMENT_DETAIL.search(passage))):
@@ -359,7 +370,9 @@ def run(config, source, complete, trace=None, *, protect=False):
     protected = protected_ids(context) if protect else set()
     content = {'passages': context['passages'], 'required_ids': context['mandatory_ids']}
     generator = CONTEXT_PROMPT if protect else PROMPT
-    selectable = {ref: text for ref, text in context['passages'].items() if ref not in protected}
+    boilerplate = set(context.get('boilerplate', ())) if protect else set()
+    selectable = {ref: text for ref, text in context['passages'].items()
+                  if ref not in protected and ref not in boilerplate}
     if protect:
         content.pop('required_ids')
         content['protected_ids'] = [ref for ref in context['passages'] if ref in protected]
@@ -372,7 +385,8 @@ def run(config, source, complete, trace=None, *, protect=False):
         raise ValueError(NO_STRUCTURE_REFUSAL)
     # A document consisting only of protected sections needs no model selection or paraphrase.
     if protect and not selectable:
-        result = fidelity.resolve({'selected_ids': list(context['passages'])}, context)
+        result = fidelity.resolve({'selected_ids': [ref for ref in context['passages'] if ref not in boilerplate]},
+                                  context)
         document.validate_output(result, source)
         if trace is not None:
             trace.append({'issues': [], 'kinds': [KIND_PROTECTED] * len(result['points']), 'left_out': []})
@@ -411,6 +425,19 @@ def run(config, source, complete, trace=None, *, protect=False):
                 resolve(draft, source, context)
             require(all(ref not in protected for p in draft['points'] for ref in p['evidence_ids']),
                     'Generated context cannot replace protected source passages')
+            # The same protected wording on two pages (an allergy banner, a repeated medication line) is copied ONCE: two identical
+            # points are a "Duplicate document point", which would refuse the whole summary. The later passage is then covered by
+            # the first (same words), so it is no longer required.
+            shown, repeated = set(), []
+            for ref, text in context['passages'].items():
+                if ref in protected:
+                    key = ' '.join(re.findall(r'[^\W_]+', document.normalize(text)))
+                    if key in shown:
+                        repeated.append(ref)
+                    shown.add(key)
+            if repeated:
+                protected = protected - set(repeated)
+                context = dict(context, mandatory_ids=[ref for ref in context['mandatory_ids'] if ref not in repeated])
             tagged = [({'text': text.replace('\r\n', '\n').replace('\r', '\n').strip(), 'evidence_ids': [ref]},
                        KIND_PROTECTED) for ref, text in context['passages'].items() if ref in protected]
             tagged += [(point, KIND_MODEL) for point in draft['points']]
