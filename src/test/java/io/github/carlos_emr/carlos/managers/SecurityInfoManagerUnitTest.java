@@ -860,6 +860,17 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldGrantStrictReadOnlyAccess_forAnActiveRoleWithTheScopedRight() {
+            String patient = TEST_DEMOGRAPHIC_NO.toString();
+            setUpPrivilegeForObject(TEST_OBJECT_NAME + "$" + patient, ROLE_DOCTOR, SecurityInfoManager.READ);
+
+            assertThat(securityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, patient)).isTrue();
+
+            verify(mockLoggedInInfo, never()).getSession();
+        }
+
+        @Test
         void shouldPropagateFailedPrivilegeStorageInStrictMode() {
             var unavailable = new IllegalStateException("policy unavailable");
             when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(unavailable);
