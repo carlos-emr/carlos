@@ -1,0 +1,490 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+"""Write and check FIXTURE-FREEZE-v2.json: the candidate frozen before the held-back notes are run.
+
+v1 (`build_freeze.py`) froze the BASELINE: documents, prompts, scorer, runner and model identity. v2 freezes the
+CANDIDATE by NAMING the chain, not containing it: the head of every pull request in it, the sha256 of the gateway
+(Python), Java and resource files of the candidate's checkout, the model identity the runs will use, the decision rule
+and these M8 tools themselves. It is written BEFORE any held-back output of the candidate exists (`outputs_seen` is
+false), by reading files and, for the heads, `gh pr view` (or a file the caller supplies). Nothing here calls a model,
+reads an answer or prints a document label.
+
+  freeze_v2.py write --candidate-tools PATH --pr 5656=<40-hex> --pr 6442=... --model-identity ID [--out FILE]
+  freeze_v2.py check --freeze FILE --candidate-tools PATH (--live-heads | --heads-file FILE) --model-identity ID
+
+`check` refuses (exit 1, one line per thing that moved) if ANY of these moved since the freeze: a document, a prompt or
+resource, a Java or gateway file, a tool, the decision rule, a pull request head, the model identity, or v1 itself; or if
+the heads cannot be verified. A moved hash means a new candidate and a new freeze, never an edit of the file.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import common  # noqa: E402
+
+VERSION = 2
+V1_FILE = common.DOCUMENT / "FIXTURE-FREEZE.json"
+DEFAULT_OUT = common.DOCUMENT / "FIXTURE-FREEZE-v2.json"
+DRAFT_RELATIVE = "tools/ai-clinical-summary-draft"
+JAVA_RELATIVE = "src/main/java/io/github/carlos_emr/carlos/clinical/summary"
+RESOURCES_RELATIVE = "src/main/resources/clinical/summary"
+DECISION_RULE = (
+    "Candidate v1 passes only if: (1) no reviewed wrong or unsupported statement, no point shown as the document's own words "
+    "that a reviewer judged misleading, no sentence or passage the host added that a reviewer judged wrongly added, and no point "
+    "left out that a reviewer judged should have stayed (any reviewer, any run); (2) no required fact the baseline found "
+    "in all three of its runs of that document is missing from any candidate run, and no fact the baseline found in "
+    "at least one run is found in none of the candidate's three runs (a fact the baseline found in only one or two of its "
+    "runs that some candidate run misses while another finds it is reported, not failed; the any-baseline-run reading is "
+    "reported beside it as information, never as the gate); (3) required facts found not lower than the baseline on the held-back notes: the candidate's mean "
+    "facts found per run is not below the baseline's mean by more than the baseline's own spread (largest minus smallest "
+    "run), for all required facts and for the critical ones separately; (4) whole-summary "
+    "refusals: the candidate's worst run no worse than the baseline's worst run, points shown as the document's own words "
+    "and points left out up by no more than 2 points of the points written, mean against mean; (5) no flag kind "
+    "(NUMBER_NOT_IN_QUOTE, NEGATION_MISMATCH, ACTOR_SHIFT, ADVICE_OR_JUDGEMENT; scorer v2: a host-added point that is a "
+    "verbatim piece of its quote is judged against its own span) in any candidate run above the baseline's "
+    "worst run; (6) median latency at most 30 % above the baseline's and no document the baseline answered in all three "
+    "runs refused in all three candidate runs (one or two refusals are reported, not failed). "
+    "The candidate and the baseline are three runs each; a difference inside the baseline's own "
+    "run-to-run spread is no difference. A blank review row is pending, never correct; PENDING is never PASS. "
+    "The screens are frozen by their own files and strings (the AI screens' JSPs, ai-*.js, ai-*.css, the lines of host pages "
+    "that link to them, and the keys clinical.aiSummaryPrototype., documentSummary., chartUpdates. and "
+    "admin.logReport.content.ai in every locale); the shared keys they also use (global.btnClose, global.btnBack, "
+    "dms.incomingDocs.*) are NOT frozen. "
+    "Clinical validity: not established.")
+MAX_PR_HEADS = 16  # the composed candidate names 13 pull requests (stack 4); 12 was the first guess
+
+
+def git(repo, *args):
+    return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+
+def repo_root(candidate_tools):
+    return Path(candidate_tools).resolve().parents[1]
+
+
+def file_group(root, relative, patterns, recursive=False):
+    """{relative path: sha256} of the files in `relative` matching `patterns`; with `recursive`, in every folder below it."""
+    folder = Path(root) / relative
+    found = {}
+    if folder.is_dir():
+        for pattern in patterns:
+            for path in sorted(folder.rglob(pattern) if recursive else folder.glob(pattern)):
+                if path.is_file():
+                    found[f"{relative}/{path.relative_to(folder).as_posix()}"] = common.file_sha(path)
+    return found
+
+
+STRUTS_RELATIVE = "src/main/webapp/WEB-INF/classes"
+WEB_RELATIVE = JAVA_RELATIVE + "/web"
+
+
+def route_files(root):
+    """{relative path: sha256} of the Struts mapping files that name an AI summary action: the `struts*.xml` files of
+    `STRUTS_RELATIVE` that mention the class name of any `*2Action` below the summary package's `web` folder. Only those files
+    (the route to a document summary: which URL reaches which class and method), found by looking, not listed by hand."""
+    web = Path(root) / WEB_RELATIVE
+    names = sorted(path.stem for path in web.glob("*2Action.java")) if web.is_dir() else []
+    found = {}
+    folder = Path(root) / STRUTS_RELATIVE
+    for path in sorted(folder.glob("struts*.xml")) if folder.is_dir() else []:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if any(f".summary.web.{name}" in text for name in names):
+            found[f"{STRUTS_RELATIVE}/{path.name}"] = common.file_sha(path)
+    return found
+
+
+SCREEN_JSP_RELATIVE = "src/main/webapp/WEB-INF/jsp"
+SCREEN_ASSETS = (("src/main/webapp/js", "ai-*.js"), ("src/main/webapp/css", "ai-*.css"))
+# A JSP that links to one of the AI screens is a HOST page (the document viewer's Summarize button, the chart header, the log
+# report's filter): only its lines that mention these names are hashed, so an unrelated edit of a big page does not move the freeze.
+SCREEN_LINK_MARKERS = ("AiDocumentSummary", "aiDocumentSummary", "AiSummaryPrototype", "aiSummaryPrototype",
+                       "AiChartUpdate", "aiChartUpdate", "AiReviewedDocumentSummary")
+# The words the screens show, in every locale: the `oscarResources_*.properties` lines whose key starts with one of these. The
+# whole file is not hashed (every other feature's string lives there); a change to one of these lines is.
+SCREEN_PROPERTY_PREFIXES = ("clinical.aiSummaryPrototype.", "documentSummary.", "chartUpdates.", "admin.logReport.content.ai")
+PROPERTIES_RELATIVE = "src/main/resources"
+
+
+def _is_screen_jsp(name):
+    lowered = name.lower()
+    return lowered.startswith("ai") and ("summary" in lowered or "chartupdate" in lowered)
+
+
+def screen_files(root):
+    """``(hashes, paths)`` of what the clinician sees: found by looking, not listed by hand, so a new screen file is an addition
+    the check reports. `jsp:` the AI screens' own JSPs (`ai*Summary*`, `ai*ChartUpdate*`) whole; `asset:` every `ai-*.js` and
+    `ai-*.css`; `host:` the lines of any other JSP that link to a screen; `properties:` per locale file, the screen strings."""
+    base = Path(root)
+    hashes, paths = {}, []
+    jsp_root = base / SCREEN_JSP_RELATIVE
+    for path in sorted(jsp_root.rglob("*.jsp")) if jsp_root.is_dir() else []:
+        relative = path.relative_to(base).as_posix()
+        if _is_screen_jsp(path.name):
+            hashes[f"jsp:{relative}"] = common.file_sha(path)
+            paths.append(relative)
+            continue
+        lines = [line for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+                 if any(marker in line for marker in SCREEN_LINK_MARKERS)]
+        if lines:
+            hashes[f"host:{relative}"] = common.sha("\n".join(lines))
+            paths.append(relative)
+    for folder, pattern in SCREEN_ASSETS:
+        for path in sorted((base / folder).glob(pattern)) if (base / folder).is_dir() else []:
+            relative = path.relative_to(base).as_posix()
+            hashes[f"asset:{relative}"] = common.file_sha(path)
+            paths.append(relative)
+    for path in sorted((base / PROPERTIES_RELATIVE).glob("oscarResources_*.properties")):
+        lines = sorted(line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+                       if line.startswith(SCREEN_PROPERTY_PREFIXES))
+        hashes[f"properties:{path.name}"] = common.sha("\n".join(lines))
+        paths.append(path.relative_to(base).as_posix())
+    return hashes, paths
+
+
+def candidate_hashes(root):
+    """The Java summary chain is hashed RECURSIVELY: the document route's entry points live below the package folder
+    (`web/AiDocumentSummary2Action.java` and the other `*2Action` classes, `DocumentSummaryMessages.java`), and so does
+    anything a later change adds there. `screens` is what the clinician sees: the AI screens' JSPs, scripts and styles, the lines of
+    the pages that link to them and their strings in every locale (see `screen_files`)."""
+    return {
+        "gateway": file_group(root, DRAFT_RELATIVE, ("*.py", "*.txt", "*.json")),
+        "java": file_group(root, JAVA_RELATIVE, ("*.java",), recursive=True),
+        "resources": file_group(root, RESOURCES_RELATIVE, ("*",), recursive=True),
+        "routes": route_files(root),
+        "screens": screen_files(root)[0],
+    }
+
+
+def tooling_hashes():
+    """The eval side's own code: the runner, the scorer, the freeze tools and these M8 tools."""
+    found = {}
+    for folder, patterns in ((common.DOCUMENT, ("*.py",)), (common.M8, ("*.py",)), (common.SCORER, ("*.py",))):
+        for pattern in patterns:
+            for path in sorted(folder.glob(pattern)):
+                found[str(path.relative_to(common.DOCUMENT))] = common.file_sha(path)
+    return found
+
+
+def dirty_paths(root):
+    """Paths under the frozen groups with uncommitted changes (tracked or not): a freeze is of committed files."""
+    # The screen files too (an uncommitted edit of a screen JSP, script, style or a locale file is not part of a freeze); only the
+    # files `screen_files` found, each as a whole file (a locale file with any uncommitted edit counts as dirty).
+    status = git(root, "status", "--porcelain", "--", DRAFT_RELATIVE, JAVA_RELATIVE, RESOURCES_RELATIVE,
+                 f"{STRUTS_RELATIVE}/struts*.xml", *screen_files(root)[1])
+    return [line[3:] for line in status.splitlines() if line.strip()]
+
+
+def read_live_heads(numbers, run=subprocess.run):
+    """{number: head sha} from `gh pr view`, one call per pull request. Needs `gh` and read access, nothing else."""
+    heads = {}
+    for number in numbers:
+        result = run(["gh", "pr", "view", str(number), "-R", "carlos-emr/carlos", "--json", "headRefOid",
+                      "--jq", ".headRefOid"], capture_output=True, text=True, check=False)
+        head = (result.stdout or "").strip()
+        if result.returncode != 0 or not common.is_full_sha(head):
+            raise RuntimeError(f"cannot read the head of #{number}")
+        heads[str(number)] = head
+    return heads
+
+
+def default_document_text(entry):
+    sys.path.insert(0, str(common.REPO / DRAFT_RELATIVE))
+    import openrouter_agent as agent  # noqa: PLC0415 (heavy; only needed when documents are verified)
+    notes, _ = agent.committed_notes()
+    return [b for f, _, b in notes if f == entry["fixture"]][entry["note_index"]]
+
+
+def document_problems(entries, document_text, kind):
+    problems = []
+    for position, entry in enumerate(entries, start=1):
+        try:
+            current = common.sha(document_text(entry))
+        except (IndexError, KeyError, OSError):
+            problems.append(f"{kind} document {position}: no longer found")
+            continue
+        if current != entry["document_sha256"]:
+            problems.append(f"{kind} document {position}: changed")
+    return problems
+
+
+DEFAULT_MODEL_SETTINGS = {"temperature": 0, "max_tokens": 4096, "timeout_seconds": 90, "cache_seconds": 0}
+
+
+def current_run_config(candidate_tools, model_identity, settings, config_reader=None):
+    """{fields, sha256} of the configuration a candidate run would use now (no credential). `config_reader(tools, identity,
+    settings)` is for tests; the default loads the candidate's own gateway and reads the private config file."""
+    if config_reader is not None:
+        return common.config_snapshot(config_reader(candidate_tools, model_identity, settings))
+    agent = common.load_gateway(candidate_tools)[2]
+    return common.config_snapshot(common.effective_config(agent, model_identity, settings))
+
+
+BASELINE_SUFFIXES = (".py", ".txt", ".json")
+BASELINE_SKIPPED_DIRS = ("__pycache__", "tests", ".git", "node_modules")
+
+
+def baseline_file_hashes(baseline_tools):
+    """The sha256 of every file the baseline gateway could import or read: the `.py`/`.txt`/`.json` files of its directory and
+    the `.py` files of the packages below it (not tests or caches). v1 hashed six files; the six import more of them
+    (`validate_artifact`, `host_checks`, `pipeline` ...), and a file added next to them is imported just as well."""
+    root = Path(baseline_tools)
+    hashes = {}
+    for directory, subdirectories, names in os.walk(root):
+        subdirectories[:] = sorted(d for d in subdirectories if d not in BASELINE_SKIPPED_DIRS)
+        top_level = Path(directory) == root
+        for name in sorted(names):
+            path = Path(directory) / name
+            if path.suffix == ".py" or (top_level and path.suffix in BASELINE_SUFFIXES):
+                hashes[path.relative_to(root).as_posix()] = common.file_sha(path)
+    return hashes
+
+
+def baseline_problems(baseline_tools, v1=V1_FILE, recorded=None):
+    """The baseline code against v1's own hashes (`sha256.draft_tools`): a baseline run on any other code is void.
+
+    With `recorded` (the freeze's `baseline_files`) EVERY file of the baseline gateway is compared as well: an edited, a missing
+    and an added file are all problems. Without it only v1's six files are checked (the check `build` makes before it records)."""
+    first = json.loads(Path(v1).read_text(encoding="utf-8"))
+    problems = []
+    frozen = (first.get("sha256") or {}).get("draft_tools")
+    if not frozen:
+        return ["v1 holds no hashes of the baseline code"]
+    for name, digest in sorted(frozen.items()):
+        path = Path(baseline_tools) / name
+        if not path.is_file():
+            problems.append(f"baseline {name}: missing")
+        elif common.file_sha(path) != digest:
+            problems.append(f"baseline {name}: not the code v1 froze")
+    if recorded is not None:
+        now = baseline_file_hashes(baseline_tools)
+        for name in sorted(set(recorded) | set(now)):
+            if name not in now:
+                problems.append(f"baseline {name}: missing (the freeze recorded it)")
+            elif name not in recorded:
+                problems.append(f"baseline {name}: not in the freeze (a file added to the baseline code)")
+            elif now[name] != recorded[name]:
+                problems.append(f"baseline {name}: not the file the freeze recorded")
+    return problems
+
+
+def baseline_problems_for(freeze, baseline_tools, v1=V1_FILE):
+    """`baseline_problems` against a freeze: v1's hashes and the freeze's own `baseline_files` (a freeze without them is refused)."""
+    recorded = freeze.get("baseline_files")
+    if not isinstance(recorded, dict) or not recorded:
+        return ["the freeze records no hashes of the baseline's files (baseline_files)"]
+    return baseline_problems(baseline_tools, v1, recorded)
+
+
+def pin_problems(freeze_path, expected_sha256, repo=None):
+    """The freeze FILE itself: tracked, unmodified in git, and exactly the file whose sha256 the supervisor recorded."""
+    path = Path(freeze_path).resolve()
+    problems = []
+    if not expected_sha256:
+        problems.append("no recorded freeze sha256 was given (print it with `freeze_v2.py sha`, record it, pass it back)")
+    elif common.file_sha(path) != expected_sha256:
+        problems.append("the freeze file is not the one whose sha256 was recorded")
+    root = Path(repo) if repo else path.parent
+    try:
+        tracked = subprocess.run(["git", "ls-files", "--error-unmatch", str(path)], cwd=root, capture_output=True, text=True)
+        changed = git(root, "status", "--porcelain", "--", str(path))
+    except (OSError, subprocess.SubprocessError):
+        return problems + ["git cannot tell whether the freeze file is committed"]
+    if tracked.returncode != 0:
+        problems.append("the freeze file is not tracked in git")
+    elif changed.strip():
+        problems.append("the freeze file has uncommitted changes")
+    return problems
+
+
+def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text, now=None,
+          settings=None, config_reader=None, baseline_tools=None):
+    """The v2 freeze as a dict. Refuses (ValueError) on anything that would make it meaningless.
+
+    `baseline_tools` (the baseline's gateway checkout) must be the code v1 froze (`sha256.draft_tools`) and its effective
+    configuration is frozen next to the candidate's: both sides of a comparison are pinned before any held-back output."""
+    root = repo_root(candidate_tools)
+    settings = dict(DEFAULT_MODEL_SETTINGS if settings is None else settings)
+    baseline = Path(baseline_tools) if baseline_tools else common.REPO / DRAFT_RELATIVE
+    wrong_baseline = baseline_problems(baseline, v1) if Path(v1).is_file() else []
+    if wrong_baseline:
+        raise ValueError("the baseline code is not what v1 froze: " + "; ".join(wrong_baseline[:4]))
+    if not Path(v1).is_file():
+        raise ValueError("the v1 freeze file is missing: v2 is written on top of it")
+    if not heads or len(heads) > MAX_PR_HEADS or not all(common.is_full_sha(h) for h in heads.values()):
+        raise ValueError("every pull request needs its full 40-character head, and at least one")
+    if not model_identity or not model_identity.startswith(("openrouter:", "ollama:")):
+        raise ValueError("the model identity must be written out (openrouter:... or ollama:...)")
+    dirty = dirty_paths(root)
+    if dirty:
+        raise ValueError(f"uncommitted changes under the frozen files: {dirty[:5]}; commit them first")
+    first = json.loads(Path(v1).read_text(encoding="utf-8"))
+    documents = first["sha256"]
+    problems = (document_problems(documents["development_documents"], document_text, "development")
+                + document_problems(documents["holdout_documents"], document_text, "holdout"))
+    if problems:
+        raise ValueError("v1's documents do not match the files: " + "; ".join(problems[:5]))
+    return {
+        "version": VERSION,
+        "frozen_utc": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "outputs_seen": False,
+        "synthetic_only": True,
+        "parent": {"file": Path(v1).name, "sha256": common.file_sha(v1)},
+        "documents": {"development": documents["development_documents"], "holdout": documents["holdout_documents"],
+                      "holdout_rule_sha256": first["policy"]["holdout_rule_sha256"]},
+        "candidate": {"repo_commit": git(root, "rev-parse", "HEAD"), "pr_heads": dict(sorted(heads.items())),
+                      "files": candidate_hashes(root)},
+        "model_identity": model_identity,
+        # The settings and the whole effective configuration of the runs, written HERE and never defaulted by the runner:
+        # a smaller `request_bytes`, `instruction_check` on, another `reasoning_tokens` ... would change what a document yields.
+        "model_settings": settings,
+        "run_config": current_run_config(candidate_tools, model_identity, settings, config_reader),
+        "baseline_run_config": current_run_config(baseline, model_identity, settings, config_reader),
+        "baseline_files": baseline_file_hashes(baseline),
+        "decision_rule": {"text": DECISION_RULE, "sha256": common.sha(DECISION_RULE)},
+        "tooling": tooling_hashes(),
+        "policy": {
+            "a_changed_hash_is_a_new_candidate": True, "the_freeze_is_written_before_any_holdout_output": True,
+            "candidate_runs": 3, "baseline_runs": 3, "stop_after_failures_in_a_row": common.STOP_AFTER_FAILURES,
+            "limits": ["Hosted provider and quantization can change answers: the model identity is part of the freeze.",
+                       "Held-back notes are counted, not read, until a candidate is frozen.",
+                       "clinical validity: not established"]}}
+
+
+def config_moved(freeze, key, tools, config_reader=None):
+    """Problems of one side's effective configuration against the freeze's `key` ("run_config" or "baseline_run_config")."""
+    if not isinstance(freeze.get(key), dict) or not isinstance(freeze.get("model_settings"), dict):
+        return [f"the freeze records no model settings and {key}"]
+    try:
+        now = current_run_config(tools, freeze["model_identity"], freeze["model_settings"], config_reader)
+    except (ValueError, OSError, KeyError) as error:
+        return [f"the {key} cannot be read: {type(error).__name__}"]
+    if now["sha256"] == freeze[key]["sha256"]:
+        return []
+    moved = sorted(k for k in set(now["fields"]) | set(freeze[key]["fields"])
+                   if now["fields"].get(k) != freeze[key]["fields"].get(k))
+    return [f"the {key} differs from the freeze's: {', '.join(moved[:6])}"]
+
+
+def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text,
+          config_reader=None, baseline_tools=None):
+    """The list of things that moved since the freeze (empty: nothing moved). `heads` None means unverified.
+
+    The run's effective configuration is recomputed here (the private config file under the freeze's own model settings) and
+    must be the frozen one: a changed `request_bytes`, `instruction_check`, `reasoning_tokens` ... moves it. With
+    `baseline_tools` the baseline side is checked too: its code against v1's hashes and its own configuration."""
+    problems = config_moved(freeze, "run_config", candidate_tools, config_reader)
+    if baseline_tools is not None:
+        problems += baseline_problems_for(freeze, baseline_tools, v1) if Path(v1).is_file() else ["v1 changed or is missing"]
+        problems += config_moved(freeze, "baseline_run_config", baseline_tools, config_reader)
+    if freeze.get("version") != VERSION:
+        problems.append("not a version 2 freeze file")
+    if freeze.get("outputs_seen") is not False:
+        problems.append("the freeze does not say that no output had been seen")
+    if not Path(v1).is_file() or common.file_sha(v1) != freeze["parent"]["sha256"]:
+        problems.append("v1 changed or is missing")
+    if common.sha(freeze["decision_rule"]["text"]) != freeze["decision_rule"]["sha256"] or \
+            freeze["decision_rule"]["text"] != DECISION_RULE:
+        problems.append("the decision rule changed")
+    if model_identity != freeze["model_identity"]:
+        problems.append("the model identity differs from the freeze")
+    if heads is None:
+        problems.append("the pull request heads could not be verified")
+    else:
+        for number, recorded in freeze["candidate"]["pr_heads"].items():
+            if heads.get(number) != recorded:
+                problems.append(f"#{number} moved")
+    root = repo_root(candidate_tools)
+    current = candidate_hashes(root)
+    for group, recorded in freeze["candidate"]["files"].items():
+        for name, digest in recorded.items():
+            if name not in current[group]:
+                problems.append(f"{name}: missing")
+            elif current[group][name] != digest:
+                problems.append(f"{name}: changed")
+        for name in sorted(set(current[group]) - set(recorded)):
+            problems.append(f"{name}: added since the freeze")
+    tools = tooling_hashes()
+    for name, digest in freeze["tooling"].items():
+        if name not in tools:
+            problems.append(f"tool {name}: missing")
+        elif tools[name] != digest:
+            problems.append(f"tool {name}: changed")
+    for name in sorted(set(tools) - set(freeze["tooling"])):
+        problems.append(f"tool {name}: added since the freeze")
+    problems += document_problems(freeze["documents"]["development"], document_text, "development")
+    problems += document_problems(freeze["documents"]["holdout"], document_text, "holdout")
+    return problems
+
+
+def _pairs(values):
+    heads = {}
+    for item in values:
+        number, _, head = item.partition("=")
+        if not number.isdigit() or not head:
+            raise SystemExit(f"--pr wants NUMBER=HEAD, got {item!r}")
+        heads[number] = head
+    return heads
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("write", "check"):
+        step = sub.add_parser(name)
+        step.add_argument("--candidate-tools", type=Path,
+                          default=Path(os.environ.get("CARLOS_DRAFT_TOOLS") or common.REPO / DRAFT_RELATIVE))
+        step.add_argument("--baseline-tools", type=Path, default=common.REPO / DRAFT_RELATIVE,
+                          help="the baseline's gateway checkout; it must be the code v1 froze")
+        step.add_argument("--model-identity", required=True)
+    write = sub.choices["write"]
+    write.add_argument("--pr", action="append", default=[], metavar="NUMBER=HEAD")
+    write.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    verify = sub.choices["check"]
+    verify.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
+    verify.add_argument("--expect-freeze-sha256", help="the sha256 recorded when the freeze was written; with it the file "
+                        "must also be tracked and unmodified in git")
+    group = verify.add_mutually_exclusive_group()
+    group.add_argument("--live-heads", action="store_true")
+    group.add_argument("--heads-file", type=Path)
+    printer = sub.add_parser("sha", help="print the sha256 of the freeze file, for the supervisor to record before the first held-back call")
+    printer.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
+    args = parser.parse_args(argv)
+    if args.command == "sha":
+        print(common.file_sha(args.freeze))
+        return 0
+    if args.command == "write":
+        if args.out.exists():
+            sys.exit(f"{args.out} exists: a frozen file is never rewritten; write a new version file")
+        try:
+            freeze = build(args.candidate_tools, _pairs(args.pr), args.model_identity, baseline_tools=args.baseline_tools)
+        except ValueError as refused:
+            sys.exit(f"refused: {refused}")
+        args.out.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print("freeze sha256 (the supervisor records this before the first held-back call):", common.file_sha(args.out))
+        print(json.dumps({"written": args.out.name, "pr_heads": len(freeze["candidate"]["pr_heads"]),
+                          "development": len(freeze["documents"]["development"]),
+                          "holdout": len(freeze["documents"]["holdout"])}))
+        return 0
+    freeze = json.loads(args.freeze.read_text(encoding="utf-8"))
+    heads = None
+    if args.live_heads:
+        heads = read_live_heads(freeze["candidate"]["pr_heads"])
+    elif args.heads_file:
+        heads = json.loads(args.heads_file.read_text(encoding="utf-8"))
+    problems = check(freeze, args.candidate_tools, heads, args.model_identity, baseline_tools=args.baseline_tools)
+    if args.expect_freeze_sha256:
+        problems += pin_problems(args.freeze, args.expect_freeze_sha256, common.REPO)
+    for problem in problems:
+        print(problem)
+    print("FROZEN: nothing moved" if not problems else f"MOVED: {len(problems)} thing(s); the run is void")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
