@@ -497,7 +497,13 @@ What the front door refuses before the rule set sees it
     one NAT address sends. SOAP token revocation, /carlos/ws/rs/soapTokens,
     has a budget of its own (carlos_wsrevoke: 1 request a second, bursts of
     20), so the rest of the REST traffic from the same address cannot use it
-    up and have nginx refuse an administrator's revocation.
+    up and have nginx refuse an administrator's revocation. The budget is
+    counted before CARLOS checks who is asking, so a flood aimed at the
+    revocation route itself, from the administrator's own address, can still
+    exhaust it. If a revocation answers 429, change the account's password
+    or set its expiry date (Administration > User Management >
+    Search/Edit/Delete Security Records). Either one invalidates every SOAP
+    token the account holds, and neither page is under this limit.
 
   * A path segment that is empty or a dot segment and carries a ";" parameter
     (/carlos/;x/login, /carlos/x/.;y/../login) answers 400: Tomcat strips the
