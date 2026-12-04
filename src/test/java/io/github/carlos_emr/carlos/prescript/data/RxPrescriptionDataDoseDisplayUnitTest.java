@@ -5,6 +5,9 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.math.BigDecimal;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -32,6 +35,20 @@ class RxPrescriptionDataDoseDisplayUnitTest extends CarlosUnitTestBase {
         rx.setTakeMax(takeMax);
         rx.setFrequencyCode("BID");
         return rx;
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, -1})
+    void shouldKeepTheLastExactDose_whenANewFractionHasANonpositiveDenominator(int denominator) {
+        var card = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        card.setTakeMax(BigDecimal.ONE, BigDecimal.valueOf(3));
+
+        assertThatThrownBy(() -> card.setTakeMax(BigDecimal.ONE, BigDecimal.valueOf(denominator)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Dose denominator must be positive");
+
+        assertThat(card.getTakeMaxNumerator()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(card.getTakeMaxDenominator()).isEqualByComparingTo(BigDecimal.valueOf(3));
+        assertThat(card.getTakeMax()).isEqualTo(1f / 3f);
     }
 
     @ParameterizedTest(name = "take {0}-{1} -> {2}")

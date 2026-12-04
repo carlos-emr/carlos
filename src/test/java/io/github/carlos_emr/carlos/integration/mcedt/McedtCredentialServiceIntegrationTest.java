@@ -118,7 +118,7 @@ class McedtCredentialServiceIntegrationTest {
         if (((OwnedDataSource) source).mariaDb) {
             try (Connection connection = source.getConnection()) {
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource(
-                        "db/migration/common/V1.0.59.51__mcedt_encrypted_credential_storage.sql"));
+                        "db/migration/common/V1.0.59.63__mcedt_encrypted_credential_storage.sql"));
             }
         } else {
             tx.executeWithoutResult(status->{

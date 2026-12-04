@@ -1,0 +1,117 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "2f4d8369cfd5e457f3cc7150bd9c3be356878066",
+  "baselineLane": "Java 25 prescribing and clinical exchange verification ran 5,424 tests across 115 suites with zero skips. Tests cover refill counts alongside measured and unparsed package wording, one-sided dose safeguards, fraction boundaries and Unicode spaces, distinct medication history PDF rows, and historical favourite copies with output-only ingredient metadata omitted. All 16 prescribing transaction cases passed on each of the generated, Ontario Flyway and BC Flyway MariaDB schemas. Existing coverage requirements are preserved.",
+  "baselineReportSha256": "6359c5524462a58bf5c1dcc6e260f070ac1cdad59da1d0b5da4ba8846a61efa7",
+  "baselineSourceTree": "f348feb5a228efdebd8f895c3014b2939fa8fbff",
+  "baselineTestSourceTree": "4e21acecee219fccbfab5f29687120c643a31480",
+  "comparisonSha256": "c6f779e33c67b7786a92c37d8bfffd511098ccdadad2900fac39fd2b0a9de76b",
+  "exclusions": {},
+  "executionDataSha256": "c010757848b75706c1ecfe51b1f808356051a8fca9e1da849e23aa68c19004f1",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "4bebca1b5940a09b67333fe10d2f176c3234fe87"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 94.64831804281346,
+      "instructions": 99.43762781186093,
+      "lines": 100.0,
+      "sourceBlob": "5a5d43ce46ced7d3c167aa5133ebc460693f6f9c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "7768d4b4e9f3864238a2b18bd944ca0300271789"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "previousEvidenceSha256": "9dff3177cce3ac386bad895c735ac6a9a7210f3a5660f144ac5cd56fcd6e50c2",
+      "previousSourceBlob": "76a76490ba6cc41598ca451ca0ecfdefe65013de",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "previousEvidenceSha256": "9dff3177cce3ac386bad895c735ac6a9a7210f3a5660f144ac5cd56fcd6e50c2",
+      "previousSourceBlob": "222113fdd71e640ace6877cd1217ab874132ccd1",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "previousEvidenceSha256": "9dff3177cce3ac386bad895c735ac6a9a7210f3a5660f144ac5cd56fcd6e50c2",
+      "previousSourceBlob": "cc010fef1a819ae08227444dc6a1373ea56f32b3",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "f348feb5a228efdebd8f895c3014b2939fa8fbff",
+  "verificationInputs": [
+    {
+      "executionDataSha256": "69563721999f53b19abd487746745aa44f342d6dbd0cc962448beb927ad26f60",
+      "name": "Prescribing and clinical exchange regression suites",
+      "selectedProductionClassCount": 16,
+      "selectedProductionClassSetSha256": "657fed41e884f3242a0bfba92fb557ee2a37695da68e79c8822e58942b3c214c",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 5424
+      },
+      "surefireReportSetSha256": "5b6c5d50debf7aeb387ebfac321889fb9c53cc4cae0cde6c5b5e26836388cbd6",
+      "surefireXmlFiles": 115
+    },
+    {
+      "executionDataSha256": "08b6df14240c6dac12a711585a97507b123831dd8284fb83ce18b6760d6d1100",
+      "name": "java-native-generated physical prescribing transactions including default preservation of SQL NULL and detailed explicit zero dose edits",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "802ab337825d2fabc6b87ff9d526ef957848511c05bcbd86149cfb5aa2f49005",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    },
+    {
+      "executionDataSha256": "1f1e4780a8d23cca2cf87052d2a53c2b80f8d47de7db2b76bf2ba79551e0c98d",
+      "name": "java-native-flyway physical prescribing transactions including default preservation of SQL NULL and detailed explicit zero dose edits",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "c1b56187f4121849bc2b73d7cd1432d8c94bd84e4a926ced52eb279ca2fe5bee",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    },
+    {
+      "executionDataSha256": "26e7afb6ed97b896a3a2114926493b6c5759642808cddfa7570f0f07b6a1d742",
+      "name": "java-native-bc-flyway physical prescribing transactions including default preservation of SQL NULL and detailed explicit zero dose edits",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "f85b85ea69939e3f45020702194cfa950ba2da6ffd740d0fefa3fb2a5ecbdf95",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

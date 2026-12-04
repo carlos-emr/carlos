@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapper.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "91f2ec417a3e0c77fe6f869f442d0fa2784d60fb"
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "d30a07e2c0e7509221a34c090207fd0dd10a2ff1"
   },
-  "evidenceSha256": "6238718a6cf35d3c55077bf341f865b9fbf1abd2f7fe7c58029f35209bb704b0"
+  "evidenceSha256": "4f3b960f02a8fa1a6448ae65c3ec6d1e218584b211cceb59ab8f2bf138f11cb8"
 }

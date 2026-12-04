@@ -216,7 +216,7 @@ async function workflow(session) {
     h.assert(Number(parsedFields.takeMin) === 1 && Number(parsedFields.takeMax) === 1
       && String(parsedFields.frequency).toUpperCase() === 'OD',
     `Short directions were parsed with the wrong dose or frequency: ${JSON.stringify(parsedFields)}`);
-    await rx.waitForFunction((key) => document.getElementById(`frequency_${key}`).textContent.trim().toUpperCase() === 'OD'
+    await rx.waitForFunction((key) => document.getElementById(`frequency_${key}`).value.trim().toUpperCase() === 'OD'
       && Number(document.getElementById(`minimum_${key}`).value) === 1
       && Number(document.getElementById(`maximum_${key}`).value) === 1, retained);
     const directions = await rx.locator(`#instructions_${retained}`).inputValue();

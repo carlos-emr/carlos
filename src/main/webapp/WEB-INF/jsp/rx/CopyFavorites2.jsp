@@ -167,7 +167,7 @@
 
                                             <c:forEach var="fav" items="${copyFavorites}" varStatus="status">
                                                 <c:set var="i" value="${status.index}" />
-                                                <c:set var="isCustom" value="${fav.gcnSeqNo == 0}" />
+                                                <c:set var="isCustom" value="${empty fn:trim(fav.bn) and not empty fn:trim(fav.customName)}" />
                                                 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line1">
                                                     <td colspan="2">

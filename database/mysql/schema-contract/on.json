@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "f8cc5b5f8f1fb179093332c6fa3318a385f43da1f33d196bbb5013e0413b6f65",
+ "migration_sha256": "faa821024b99e0ffcab35ca485541eab822a458dabcb00459b5ff5976bdc23f1",
  "province": "on",
  "schema": {
   "checks": [
@@ -24271,6 +24271,18 @@
    ],
    [
     "drugs",
+    "archived_before_lifecycle",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    66
+   ],
+   [
+    "drugs",
     "archived_date",
     "datetime",
     "YES",
@@ -24283,6 +24295,18 @@
    ],
    [
     "drugs",
+    "archived_date_before_lifecycle",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    67
+   ],
+   [
+    "drugs",
     "archived_reason",
     "varchar(100)",
     "YES",
@@ -24292,6 +24316,18 @@
     "utf8mb4_general_ci",
     null,
     44
+   ],
+   [
+    "drugs",
+    "archived_reason_before_lifecycle",
+    "varchar(100)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    68
    ],
    [
     "drugs",
@@ -24595,8 +24631,20 @@
    ],
    [
     "drugs",
+    "medication_components",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    69
+   ],
+   [
+    "drugs",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",
@@ -26900,7 +26948,7 @@
    [
     "favorites",
     "customName",
-    "varchar(60)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -26948,7 +26996,7 @@
    [
     "favorites",
     "drug_form",
-    "varchar(50)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -26960,7 +27008,7 @@
    [
     "favorites",
     "duration",
-    "varchar(4)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -27008,7 +27056,7 @@
    [
     "favorites",
     "freqcode",
-    "varchar(6)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -27019,8 +27067,20 @@
    ],
    [
     "favorites",
+    "medication_components",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    28
+   ],
+   [
+    "favorites",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",
@@ -27068,7 +27128,7 @@
    [
     "favorites",
     "quantity",
-    "varchar(20)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -27092,7 +27152,7 @@
    [
     "favorites",
     "repeat",
-    "tinyint(4)",
+    "int(11)",
     "YES",
     "NULL",
     "",
@@ -27104,7 +27164,7 @@
    [
     "favorites",
     "route",
-    "varchar(5)",
+    "varchar(120)",
     "YES",
     "'PO'",
     "",
@@ -27116,7 +27176,7 @@
    [
     "favorites",
     "special",
-    "varchar(255)",
+    "mediumtext",
     "NO",
     "''",
     "",
@@ -27152,7 +27212,7 @@
    [
     "favorites",
     "unit",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'tab'",
     "",
@@ -27164,7 +27224,7 @@
    [
     "favorites",
     "unitName",
-    "varchar(10)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -36728,7 +36788,7 @@
    [
     "formBPMH",
     "drugs",
-    "blob",
+    "mediumblob",
     "YES",
     "NULL",
     "",
@@ -36812,7 +36872,7 @@
    [
     "formBPMH",
     "note",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -36820,6 +36880,18 @@
     "utf8mb4_general_ci",
     null,
     9
+   ],
+   [
+    "formBPMH",
+    "otc_reviewed",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    12
    ],
    [
     "formBPMH",
