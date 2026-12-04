@@ -464,7 +464,8 @@ class TestControlDeclaresTheJvmFontLibraries(unittest.TestCase):
         for line in block.group(1).splitlines():
             line = line.strip()
             if line and not line.startswith("#"):
-                names.extend(part.split()[0] for part in line.rstrip(",").split("|"))
+                if "|" not in line:
+                    names.append(line.rstrip(",").split()[0])
         return names
 
     def test_font_libraries_are_explicit_depends_of_carlos_emr(self):
