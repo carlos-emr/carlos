@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 class ClinicAiExchangeUnitTest {
     private static final String DIGEST = "ab".repeat(32);
     private static final String MODEL = "qwen3.5:35b";
+    private static final String CODE = "cd".repeat(32);
     private final AtomicLong clock = new AtomicLong(1_000_000L);
     private final AtomicInteger healthReads = new AtomicInteger();
     private final List<String> sent = new ArrayList<>();
@@ -32,7 +33,7 @@ class ClinicAiExchangeUnitTest {
         ObjectNode report = ClinicalSummaryAgentProtocol.JSON.createObjectNode();
         report.put("service", "carlos-clinic-ai-gateway").put("mode", "local").put("upstream", "ollama-local")
                 .put("model", MODEL).put("digest", DIGEST).put("ollama_version", "0.12.0").put("num_ctx", 32768)
-                .put("prescreen", true).put("real_text_permitted", true).put("code_sha256", "cd".repeat(32));
+                .put("prescreen", true).put("real_text_permitted", true).put("code_sha256", CODE);
         return report;
     }
 
@@ -43,7 +44,7 @@ class ClinicAiExchangeUnitTest {
         }, (path, body, timeout) -> {
             sent.add(path);
             return ClinicalSummaryAgentProtocol.JSON.createObjectNode();
-        }, MODEL, DIGEST, clock::get);
+        }, MODEL, DIGEST, CODE, clock::get);
     }
 
     private void send(ClinicAiExchange exchange) throws IOException {
@@ -56,6 +57,35 @@ class ClinicAiExchangeUnitTest {
         send(exchange);
         assertThat(sent).containsExactly("/v1/document-summary");
         assertThat(exchange.modelIdentity()).isEqualTo(MODEL + "@" + DIGEST.substring(0, 12));
+        assertThat(exchange.gatewayCodeShort()).isEqualTo(CODE.substring(0, 12));
+    }
+
+    /**
+     * Review by agent 4, rated SHOULD by agent 2 (4 Dec 2026): the machine must report the gateway code the freeze measured. A
+     * gateway updated on the machine after the freeze (another prompt, schema or check) is refused; the refusal is not cached.
+     */
+    @Test
+    void shouldSendNothing_whenTheGatewayCodeIsNotTheConfiguredOne() throws IOException {
+        List<Consumer<ObjectNode>> breaks = List.of(
+                report -> report.put("code_sha256", "ef".repeat(32)),
+                report -> report.remove("code_sha256"),
+                report -> report.put("code_sha256", CODE.toUpperCase(java.util.Locale.ROOT)),
+                report -> report.put("code_sha256", CODE.substring(0, 12)),
+                report -> report.putNull("code_sha256"),
+                report -> report.put("code_sha256", 1));
+        for (Consumer<ObjectNode> broken : breaks) {
+            ObjectNode report = passing();
+            broken.accept(report);
+            ClinicAiExchange exchange = exchange(report);
+            int before = healthReads.get();
+            assertThatThrownBy(() -> send(exchange)).as(report.toString())
+                    .isInstanceOf(IOException.class).hasMessage(ClinicAiExchange.UNAVAILABLE);
+            assertThatThrownBy(() -> send(exchange)).isInstanceOf(IOException.class);
+            assertThat(healthReads.get() - before).as("a failure is read again, never cached").isEqualTo(2);
+        }
+        assertThat(sent).isEmpty();
+        send(exchange(passing()));
+        assertThat(sent).containsExactly("/v1/document-summary");
     }
 
     @Test
@@ -93,7 +123,7 @@ class ClinicAiExchangeUnitTest {
         }, (path, body, timeout) -> {
             sent.add(path);
             return null;
-        }, MODEL, DIGEST, clock::get);
+        }, MODEL, DIGEST, CODE, clock::get);
         // The fixed message only: no address, no cause text.
         assertThatThrownBy(() -> send(unreachable)).isInstanceOf(IOException.class).hasMessage(ClinicAiExchange.UNAVAILABLE);
         assertThat(sent).isEmpty();
@@ -128,14 +158,18 @@ class ClinicAiExchangeUnitTest {
     }
 
     @Test
-    void shouldRefuseAnInvalidModelOrDigest_forTheConfiguration() {
+    void shouldRefuseAnInvalidModelDigestOrGatewayCode_forTheConfiguration() {
         for (String digest : List.of("", "AB".repeat(32), "ab".repeat(31), "zz".repeat(32))) {
-            assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t) -> null, MODEL, digest, clock::get))
+            assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t) -> null, MODEL, digest, CODE, clock::get))
                     .isInstanceOf(IllegalArgumentException.class);
         }
         for (String model : List.of("", " ", "qwen\n", "x".repeat(201))) {
-            assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t) -> null, model, DIGEST, clock::get))
+            assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t) -> null, model, DIGEST, CODE, clock::get))
                     .isInstanceOf(IllegalArgumentException.class);
         }
+        java.util.Arrays.asList(null, "", "CD".repeat(32), "cd".repeat(31), "zz".repeat(32)).forEach(code ->
+                assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t) -> null, MODEL, DIGEST, code, clock::get))
+                        .as(String.valueOf(code)).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("The clinic AI gateway code hash must be 64 lower-case hex characters"));
     }
 }

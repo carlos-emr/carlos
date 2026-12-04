@@ -47,6 +47,7 @@ import org.junit.jupiter.api.io.TempDir;
 class ClinicalSummaryAgentsClinicIntegrationTest {
     private static final String PASSWORD = "FAKE-keystore-password";
     private static final String DIGEST = "ab".repeat(32);
+    private static final String CODE = "cd".repeat(32);
     private static final String PREFIX = "clinical.ai_summary_generation.";
 
     @TempDir Path temp;
@@ -56,6 +57,7 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
     private Path keystore;
     private X509Certificate clientCertificate;
     private volatile boolean realTextPermitted = true;
+    private volatile String reportedCode = CODE;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -109,7 +111,7 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
             if ("/health".equals(path)) {
                 answer.put("service", "carlos-clinic-ai-gateway").put("mode", "local").put("upstream", "ollama-local")
                         .put("model", "qwen3.5:35b").put("digest", DIGEST).put("prescreen", true)
-                        .put("real_text_permitted", realTextPermitted);
+                        .put("real_text_permitted", realTextPermitted).put("code_sha256", reportedCode);
             } else {
                 JsonNode asked = ClinicalSummaryAgentProtocol.JSON.readTree(request);
                 answer.set("contract_version", asked.get("contract_version"));
@@ -137,6 +139,7 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
         properties.setProperty(PREFIX + "clinic.client_keystore", keystore.toString());
         properties.setProperty(PREFIX + "clinic.client_keystore_password", PASSWORD);
         properties.setProperty(PREFIX + "clinic.model_digest", DIGEST);
+        properties.setProperty(PREFIX + "clinic.gateway_code_sha256", CODE);
         properties.setProperty(PREFIX + "clinic.timeoutSeconds", "10");
         return properties;
     }
@@ -157,7 +160,16 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
         assertThat(ClinicalSummaryAgents.configuredDocument(clinic()).generate(documentRequest())).isNotNull();
         assertThat(served).containsExactly("GET /health", "POST /v1/document-summary", "POST /v1/document-summary");
         assertThat(ClinicalSummaryAgents.clinicAuditIdentity()).isEqualTo("upstream=clinic-ai,model=qwen3.5:35b@"
-                + DIGEST.substring(0, 12) + ",server_key=" + pin(serverKeys).substring(0, 12));
+                + DIGEST.substring(0, 12) + ",server_key=" + pin(serverKeys).substring(0, 12) + ",code=" + CODE.substring(0, 12));
+    }
+
+    @Test
+    void shouldSendNoDocument_whenTheMachineRunsAnotherGatewayCode() throws Exception {
+        reportedCode = "ef".repeat(32);   // the gateway on the machine changed after the freeze
+        ClinicalSummaryAgent agent = ClinicalSummaryAgents.configuredDocument(clinic());
+        assertThatThrownBy(() -> agent.generate(documentRequest())).isInstanceOf(IOException.class)
+                .hasMessage(ClinicAiExchange.UNAVAILABLE);
+        assertThat(served).containsExactly("GET /health");
     }
 
     @Test
@@ -198,6 +210,7 @@ class ClinicalSummaryAgentsClinicIntegrationTest {
         for (Case bad : List.of(new Case("clinic.address", "8.8.8.8"), new Case("clinic.address", "ai.clinic.lan"),
                 new Case("clinic.server_key_sha256", "short"), new Case("clinic.client_keystore", "relative.p12"),
                 new Case("clinic.client_keystore_password", "wrong-FAKE-password"), new Case("clinic.model_digest", ""),
+                new Case("clinic.gateway_code_sha256", ""), new Case("clinic.gateway_code_sha256", "CD".repeat(32)),
                 new Case("clinic.port", "eleven"), new Case("clinic.port", "70000"))) {
             Properties properties = clinic();
             properties.setProperty(PREFIX + bad.key(), bad.value());

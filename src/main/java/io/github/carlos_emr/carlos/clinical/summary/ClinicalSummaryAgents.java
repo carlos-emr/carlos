@@ -127,7 +127,9 @@ public final class ClinicalSummaryAgents {
      * The clinic AI machine adapter, from {@code clinical.ai_summary_generation.clinic.*}: {@code address} (a private or
      * loopback IP literal), {@code port}, {@code server_key_sha256} (the pin), {@code client_keystore} and
      * {@code client_keystore_password} (CARLOS's PKCS12 key), {@code model} and {@code model_digest} (what the machine must
-     * report), and optionally {@code timeoutSeconds}, {@code requestBytes} and {@code name}. Every refusal has a fixed message.
+     * report), {@code gateway_code_sha256} (the {@code code_sha256} the gateway's {@code /health} reports, as the M8 freeze
+     * records it; when the freeze changes, it is read again from {@code /health} and set again), and optionally
+     * {@code timeoutSeconds}, {@code requestBytes} and {@code name}. Every refusal has a fixed message.
      */
     static ClinicalSummaryAgent clinic(Properties properties, String path, boolean chartCoverageAudit) {
         String address = properties.getProperty(CLINIC_PREFIX + "address", "");
@@ -142,12 +144,13 @@ public final class ClinicalSummaryAgents {
         String password = properties.getProperty(CLINIC_PREFIX + "client_keystore_password", "");
         String model = properties.getProperty(CLINIC_PREFIX + "model", "qwen3.5:35b").trim();
         String digest = properties.getProperty(CLINIC_PREFIX + "model_digest", "").trim();
+        String gatewayCode = properties.getProperty(CLINIC_PREFIX + "gateway_code_sha256", "").trim();
         // The configuration fingerprint keeps the password out of the string it is compared as.
         String configuration = String.join("\n", address.trim(), Integer.toString(port), pin, keystore, model, digest,
-                Integer.toHexString(password.hashCode()));
+                gatewayCode, Integer.toHexString(password.hashCode()));
         ClinicLink link = CLINIC_LINK.get();
         if (link == null || !link.configuration().equals(configuration)) link = openClinicLink(configuration, address, port,
-                pin, keystore, password, model, digest);
+                pin, keystore, password, model, digest, gatewayCode);
         int requestBytes;
         try {
             requestBytes = Integer.parseInt(properties.getProperty(CLINIC_PREFIX + "requestBytes",
@@ -163,7 +166,7 @@ public final class ClinicalSummaryAgents {
 
     /** Builds and publishes the link for a new configuration; one at a time, so a pool is never closed under another build. */
     private static synchronized ClinicLink openClinicLink(String configuration, String address, int port, String pin,
-            String keystore, String password, String model, String digest) {
+            String keystore, String password, String model, String digest, String gatewayCode) {
         ClinicLink current = CLINIC_LINK.get();
         if (current != null && current.configuration().equals(configuration)) return current;
         var inet = ClinicAiEndpoint.privateAddress(address);
@@ -172,7 +175,7 @@ public final class ClinicalSummaryAgents {
             var transport = new ClinicAiTransport(inet, port, pin, ClinicAiTransport.loadKeystore(keystore, secret), secret);
             ClinicAiExchange exchange;
             try {
-                exchange = new ClinicAiExchange(transport, model, digest);
+                exchange = new ClinicAiExchange(transport, model, digest, gatewayCode);
             } catch (IllegalArgumentException invalid) {
                 try { transport.close(); } catch (java.io.IOException ignored) { /* never used */ }
                 throw invalid;
@@ -180,6 +183,8 @@ public final class ClinicalSummaryAgents {
             ClinicLink fresh = new ClinicLink(configuration, transport, exchange);
             CLINIC_LINK.set(fresh);
             if (current != null) {
+                // Closing the superseded pool also ends a request still in flight on it. That happens only when an
+                // administrator edits the clinic properties mid-generation; the request fails, and nothing is left open.
                 try { current.transport().close(); } catch (java.io.IOException ignored) { /* a superseded pool */ }
             }
             return fresh;
@@ -188,10 +193,13 @@ public final class ClinicalSummaryAgents {
         }
     }
 
-    /** For the audit row: {@code upstream=clinic-ai,model=<name>@<12>,server_key=<12>}, or null when no clinic link is open. */
+    /**
+     * For the audit row: {@code upstream=clinic-ai,model=<name>@<12>,server_key=<12>,code=<12>}, or null when no clinic link
+     * is open.
+     */
     public static String clinicAuditIdentity() {
         ClinicLink link = CLINIC_LINK.get();
         return link == null ? null : "upstream=clinic-ai,model=" + link.exchange().modelIdentity()
-                + ",server_key=" + link.transport().serverKeyShort();
+                + ",server_key=" + link.transport().serverKeyShort() + ",code=" + link.exchange().gatewayCodeShort();
     }
 }

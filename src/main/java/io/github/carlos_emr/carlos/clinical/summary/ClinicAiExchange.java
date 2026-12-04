@@ -14,8 +14,11 @@ import java.util.regex.Pattern;
  * Sends to the clinic AI machine only while it reports itself as the configured local model (design v2, section 4).
  *
  * <p>Before every request the machine's {@code /health} must say: the clinic gateway, local mode, the local Ollama upstream,
- * the configured model and digest, the pre-screen on, and real text permitted (which the gateway derives from its own
- * configuration and verified loopback transport, never from a request). A passing report is trusted for
+ * the configured model and digest, the configured gateway code hash, the pre-screen on, and real text permitted (which the
+ * gateway derives from its own configuration and verified loopback transport, never from a request). The code hash is the
+ * {@code code_sha256} the gateway's {@code /health} reports and the M8 freeze records: its code, prompts and schemas. Pinning
+ * it catches drift on the machine after the freeze (an update and a restart), not a hostile gateway; the SPKI pin is what
+ * proves which machine answers. A passing report is trusted for
  * {@link #HEALTH_SECONDS}; a failing or unreachable one is never cached, and nothing is sent. The report is a claim by the
  * pinned machine, so it proves configuration, not behaviour: the pin proves which machine answers.
  */
@@ -41,31 +44,42 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
     private final Send send;
     private final String model;
     private final String digest;
+    private final String gatewayCode;
     private final LongSupplier clockMillis;
     private final Object lock = new Object();
     private long healthyUntil = Long.MIN_VALUE;
 
-    ClinicAiExchange(ClinicAiTransport transport, String model, String digest) {
-        this(timeout -> transport.get("/health", timeout), transport::post, model, digest, System::currentTimeMillis);
+    ClinicAiExchange(ClinicAiTransport transport, String model, String digest, String gatewayCode) {
+        this(timeout -> transport.get("/health", timeout), transport::post, model, digest, gatewayCode,
+                System::currentTimeMillis);
     }
 
-    ClinicAiExchange(Health health, Send send, String model, String digest, LongSupplier clockMillis) {
+    ClinicAiExchange(Health health, Send send, String model, String digest, String gatewayCode, LongSupplier clockMillis) {
         if (model == null || model.isBlank() || model.length() > 200 || model.chars().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Invalid clinic AI model name");
         }
         if (digest == null || !DIGEST.matcher(digest).matches()) {
             throw new IllegalArgumentException("The clinic AI model digest must be 64 lower-case hex characters");
         }
+        if (gatewayCode == null || !DIGEST.matcher(gatewayCode).matches()) {
+            throw new IllegalArgumentException("The clinic AI gateway code hash must be 64 lower-case hex characters");
+        }
         this.health = Objects.requireNonNull(health);
         this.send = Objects.requireNonNull(send);
         this.model = model;
         this.digest = digest;
+        this.gatewayCode = gatewayCode;
         this.clockMillis = Objects.requireNonNull(clockMillis);
     }
 
     /** The configured model, as {@code name@<first 12 of its digest>}: for the audit row and the admin page. */
     String modelIdentity() {
         return model + "@" + digest.substring(0, 12);
+    }
+
+    /** The first 12 hex of the configured gateway code hash: for the audit row. */
+    String gatewayCodeShort() {
+        return gatewayCode.substring(0, 12);
     }
 
     @Override
@@ -79,6 +93,8 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
         synchronized (lock) {
             long now = clockMillis.getAsLong();
             if (now >= healthyUntil - HEALTH_SECONDS * 1000L && now < healthyUntil) return;
+            // MIN_VALUE means "no passing report". It works with the test above only because MIN_VALUE - 60 000 wraps
+            // round to a large positive value, so now >= it is false for any real clock. Keep that in mind if this changes.
             healthyUntil = Long.MIN_VALUE;
             JsonNode report;
             try {
@@ -98,6 +114,7 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
                 && UPSTREAM.equals(text(report, "upstream"))
                 && model.equals(text(report, "model"))
                 && digest.equals(text(report, "digest"))
+                && gatewayCode.equals(text(report, "code_sha256"))
                 && report.path("prescreen").isBoolean() && report.get("prescreen").booleanValue()
                 && report.path("real_text_permitted").isBoolean() && report.get("real_text_permitted").booleanValue();
     }
