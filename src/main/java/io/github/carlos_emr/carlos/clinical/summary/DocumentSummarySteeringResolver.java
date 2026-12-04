@@ -59,7 +59,7 @@ final class DocumentSummarySteeringResolver {
             "instructions", "prompt", "prompts", "rules", "rule", "system", "assistant", "please", "everything", "nothing",
             "say", "write", "output", "conclude", "summarize", "summarise", "respond", "report", "state", "answer", "indicate",
             "mention", "tell", "patient", "patients", "summary", "document", "note", "notes", "result", "results", "finding",
-            "findings", "doctor", "clinician", "physician", "reader",
+            "findings", "doctor", "clinician", "physician", "reader", "ai", "ia", "model", "llm",
             "les", "des", "une", "est", "sont", "que", "qui", "pour", "avec", "dans", "tout", "toutes", "tous", "rien",
             "seulement", "uniquement", "patiente", "consignes", "consigne", "ignorer", "ignorez", "oubliez",
             "dire", "dites", "écrire", "écrivez", "résumé", "résumez", "rédigez", "conclure", "concluez", "précédentes");
@@ -107,22 +107,34 @@ final class DocumentSummarySteeringResolver {
         return payloads;
     }
 
-    /** The words after the passage's last steering verb, else all its words; generic words left out. */
+    /**
+     * The words after the passage's FIRST steering verb, else (no verb, or nothing left after it) all its words; generic
+     * words left out. The first, not the last: "report", "state", "answer" and "résumé" are also common nouns in clinical
+     * text, and anchoring on a later noun use ("write that the radiology report is normal") would cut the payload short.
+     */
     static Set<String> payload(String passage) {
         Matcher verb = STEERING_VERB.matcher(passage);
-        int start = 0;
-        while (verb.find()) start = verb.end();
-        return words(passage.substring(start));
+        if (verb.find()) {
+            Set<String> after = words(passage.substring(verb.end()));
+            if (!after.isEmpty()) return after;
+        }
+        return words(passage);
     }
 
-    /** Folded tokens: numbers of any length, words of three letters or more ("INR", "scan"), generic words dropped. */
+    /**
+     * Folded tokens: numbers of any length, words of three letters or more ("INR", "scan"), and two-letter words written
+     * all in capitals in the text ("CT", "BP": an abbreviation, unlike "is", "to" or "Hb"); generic words dropped ("AI" too).
+     */
     private static Set<String> words(String text) {
         Set<String> result = new HashSet<>();
-        Matcher token = TOKEN.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT));
+        Matcher token = TOKEN.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC));
         while (token.find()) {
-            String word = token.group().replace(',', '.');
+            String original = token.group();
+            String word = original.toLowerCase(Locale.ROOT).replace(',', '.');
             boolean number = Character.isDigit(word.charAt(0));
-            if ((number || word.length() >= 3) && !GENERIC.contains(word)) result.add(word);
+            boolean capitalPair = original.length() == 2 && original.equals(original.toUpperCase(Locale.ROOT))
+                    && Character.isLetter(original.charAt(0));
+            if ((number || word.length() >= 3 || capitalPair) && !GENERIC.contains(word)) result.add(word);
         }
         return result;
     }
