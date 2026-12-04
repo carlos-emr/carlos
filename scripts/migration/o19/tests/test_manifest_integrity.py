@@ -58,6 +58,17 @@ VALID_DISPOSITIONS = {
 
 class TestPackagedTargetSchemaColumns(unittest.TestCase):
 
+    def test_document_import_leaves_the_unrecorded_received_date_unset(self):
+        for province in o19map_schema.SUPPORTED_PROVINCES:
+            with self.subTest(province=province):
+                profile = profile_data(province)
+                document = profile["TABLES"]["document"]
+                self.assertIn("receivedDate", profile["CARLOS_COLUMNS"]["document"])
+                self.assertNotIn("receivedDate", document["cols"])
+                self.assertNotIn("receivedDate", document.get("value_exprs", {}))
+                self.assertIn("observationdate", document["cols"])
+                self.assertIn("contentdatetime", document["cols"])
+
     def test_target_column_inventory_matches_current_migrations_for_every_profile(self):
         # The pinned upstream checkout is unavailable in normal CI. The target side
         # is local, so a new common/province migration must never leave the packaged

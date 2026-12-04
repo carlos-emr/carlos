@@ -129,8 +129,13 @@ Principles:
 ### 4.3 Column-level rules
 
 - **CARLOS-added columns**: rely on schema defaults; where semantics need a value
-  (`document.receivedDate` ≈ `observationdate`, `tickler.creation_date` ≈
-  legacy update timestamp) the manifest carries a per-column SQL expression.
+  (`tickler.creation_date` ≈ legacy update timestamp) the manifest carries a
+  per-column SQL expression. `document.receivedDate` (Date Received) is
+  deliberately left empty (#6477): OSCAR 19 never recorded when a document was
+  received, and the observation date is the date of the clinical event, so an
+  empty value ("not recorded") is the accurate one. CDS export then falls back
+  to the copied `contentdatetime` (the filing time), as it does for any undated
+  CARLOS document.
 - **O19-dropped columns** (39 tables): logged per-table with a non-null/non-default
   row count. Ones worth an explicit implementation decision:
   `demographic.preferred_lang`, `document.fileSignature`,
@@ -297,8 +302,8 @@ importer therefore reconciles the role matrix instead of choosing one side:
   `RptByExample.do` sink, or a dead attach route; a clinic copy with none of
   those is a clinic form and is reported (privately, by fid), never
   disabled.
-- `value_exprs` now also cover `document.receivedDate` (= `observationdate`) and
-  `tickler.creation_date` (= legacy `update_date`, else `service_date`, else the
+- `value_exprs` now also cover `document.receivedDate` (= `observationdate`;
+  withdrawn by #6477, which leaves it empty) and `tickler.creation_date` (= legacy `update_date`, else `service_date`, else the
   fixed `UNKNOWN_DATE_SENTINEL` `1970-01-02 00:00:00` rather than the import time,
   so a re-import is reproducible and the value is visibly unknown; O19's
   `0001-01-01` column default and MySQL zero dates count as absent), and a
