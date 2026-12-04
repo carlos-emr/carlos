@@ -12,6 +12,16 @@ reads an answer or prints a document label.
   freeze_v2.py write --candidate-tools PATH --pr 5656=<40-hex> --pr 6442=... --model-identity ID [--out FILE]
   freeze_v2.py check --freeze FILE --candidate-tools PATH (--live-heads | --heads-file FILE) --model-identity ID
 
+The local route (plan D2: the local run on the clinic AI machine gates the pilot) adds, to `write`, what was measured on
+that machine: --local-model-identity ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>
+--local-digest <64 hex> --local-seed N --local-runs-allowed 3|1 --ollama-version V --ai-machine-spki <64 hex>
+--ai-machine-asset TAG (all of them or none). They become `local_confirmation`, `ai_machine` and `local_run_config`.
+Runs allowed 3 is the default on freeze day. With 1, the held-back run and the gate are refused until two development local
+runs of this freeze were identical (`local_evidence.py`).
+`check --code local --model-identity <the local identity> --asset TAG` is the AI machine's check: the asset tag must be the
+frozen machine's, and the hosted route's private config is not re-read (the local run's configuration is rebuilt from the
+freeze itself).
+
 `check` refuses (exit 1, one line per thing that moved) if ANY of these moved since the freeze: a document, a prompt or
 resource, a Java or gateway file, a tool, the decision rule, a pull request head, the model identity, or v1 itself; or if
 the heads cannot be verified. A moved hash means a new candidate and a new freeze, never an edit of the file.
@@ -57,7 +67,7 @@ DECISION_RULE = (
     "admin.logReport.content.ai in every locale); the shared keys they also use (global.btnClose, global.btnBack, "
     "dms.incomingDocs.*) are NOT frozen. "
     "Clinical validity: not established.")
-MAX_PR_HEADS = 16  # the composed candidate names 13 pull requests (stack 4); 12 was the first guess
+MAX_PR_HEADS = 20  # the local-route candidate names 18: the 16 chain heads after the carry-down, then L1 and L2 (3 Dec)
 
 
 def git(repo, *args):
@@ -302,8 +312,69 @@ def pin_problems(freeze_path, expected_sha256, repo=None):
     return problems
 
 
+LOCAL_FIELDS = ("identity", "digest", "seed", "runs_allowed", "ollama_version", "spki", "asset")
+_VERSION_TEXT = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,39}")
+_ASSET_TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def local_sections(local, run_config):
+    """`local_confirmation`, `ai_machine` and `local_run_config` of the freeze, from what was measured on the AI machine.
+
+    `local` holds LOCAL_FIELDS. The identity must agree with the digest and the seed written beside it; the AI machine is
+    named by its server key's SPKI sha256 (the pilot's `clinic.server_key_sha256` must equal it) and its asset tag."""
+    missing = [name for name in LOCAL_FIELDS if local.get(name) in (None, "")]
+    if missing:
+        raise ValueError(f"the local model needs all of its fields, missing: {missing}")
+    parts = common.local_parts(local["identity"])
+    if parts["digest"] != local["digest"]:
+        raise ValueError("the local digest is not the one in the local model identity")
+    if parts["seed"] != local["seed"]:
+        raise ValueError("the local seed is not the one in the local model identity")
+    if local["runs_allowed"] not in (1, 3):
+        raise ValueError("runs allowed is 3, or 1 (then two development local runs of this freeze must prove it)")
+    if not _VERSION_TEXT.fullmatch(str(local["ollama_version"])):
+        raise ValueError("the Ollama version must be written as the server reports it")
+    if not common._HEX64.fullmatch(str(local["spki"])):
+        raise ValueError("the AI machine's server key SPKI sha256 must be 64 lower-case hex characters")
+    if not _ASSET_TAG.fullmatch(str(local["asset"])):
+        raise ValueError("the AI machine's asset tag must be letters, digits, '.', '_' or '-'")
+    confirmation = {"identity": local["identity"], "model_tag": parts["model"], "digest": parts["digest"],
+                    "ollama_version": str(local["ollama_version"]), "num_ctx": common.LOCAL_NUM_CTX, "think": False,
+                    "seed": parts["seed"], "num_predict": common.LOCAL_NUM_PREDICT, "runs_allowed": local["runs_allowed"]}
+    sections = {"local_confirmation": confirmation,
+                "ai_machine": {"server_key_spki_sha256": local["spki"], "asset_tag": str(local["asset"])}}
+    sections["local_run_config"] = common.config_snapshot(
+        common.local_config({"local_confirmation": confirmation, "run_config": run_config}))
+    return sections
+
+
+def machine_problems(freeze, asset):
+    """The AI machine's check (agent 3's S2): `--code local` runs only where the operator names the frozen machine's asset
+    tag. (Each run record also carries it, with the model's CPU/GPU placement; `local_evidence` compares those.)"""
+    frozen = (freeze.get("ai_machine") or {}).get("asset_tag")
+    if not asset:
+        return ["--asset is needed with --code local: the AI machine's asset tag, as frozen"]
+    return [] if asset == frozen else [f"this is not the frozen AI machine (asset tag {asset}, frozen {frozen})"]
+
+
+def local_problems(freeze):
+    """What is wrong with a freeze's local sections on their own (empty when it has none, or they agree)."""
+    if not any(key in freeze for key in ("local_confirmation", "ai_machine", "local_run_config")):
+        return []
+    try:
+        confirmation, machine = freeze["local_confirmation"], freeze["ai_machine"]
+        again = local_sections({"identity": confirmation["identity"], "digest": confirmation["digest"],
+                                "seed": confirmation["seed"], "runs_allowed": confirmation["runs_allowed"],
+                                "ollama_version": confirmation["ollama_version"],
+                                "spki": machine["server_key_spki_sha256"], "asset": machine["asset_tag"]},
+                               freeze.get("run_config"))
+    except (KeyError, TypeError, ValueError) as error:
+        return [f"the freeze's local model sections are not valid: {error}"]
+    return [f"the freeze's {key} does not agree with its local model" for key in sorted(again) if again[key] != freeze.get(key)]
+
+
 def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text, now=None,
-          settings=None, config_reader=None, baseline_tools=None):
+          settings=None, config_reader=None, baseline_tools=None, local=None):
     """The v2 freeze as a dict. Refuses (ValueError) on anything that would make it meaningless.
 
     `baseline_tools` (the baseline's gateway checkout) must be the code v1 froze (`sha256.draft_tools`) and its effective
@@ -320,6 +391,10 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
         raise ValueError("every pull request needs its full 40-character head, and at least one")
     if not model_identity or not model_identity.startswith(("openrouter:", "ollama:")):
         raise ValueError("the model identity must be written out (openrouter:... or ollama:...)")
+    if local is not None and any(local.get(name) not in (None, "") for name in LOCAL_FIELDS):
+        local_sections(local, {"fields": {}})  # refuses an ill-specified local model before anything is read
+    else:
+        local = None
     dirty = dirty_paths(root)
     if dirty:
         raise ValueError(f"uncommitted changes under the frozen files: {dirty[:5]}; commit them first")
@@ -329,7 +404,8 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
                 + document_problems(documents["holdout_documents"], document_text, "holdout"))
     if problems:
         raise ValueError("v1's documents do not match the files: " + "; ".join(problems[:5]))
-    return {
+    run_config = current_run_config(candidate_tools, model_identity, settings, config_reader)
+    frozen = {
         "version": VERSION,
         "frozen_utc": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "outputs_seen": False,
@@ -343,7 +419,7 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
         # The settings and the whole effective configuration of the runs, written HERE and never defaulted by the runner:
         # a smaller `request_bytes`, `instruction_check` on, another `reasoning_tokens` ... would change what a document yields.
         "model_settings": settings,
-        "run_config": current_run_config(candidate_tools, model_identity, settings, config_reader),
+        "run_config": run_config,
         "baseline_run_config": current_run_config(baseline, model_identity, settings, config_reader),
         "baseline_files": baseline_file_hashes(baseline),
         "decision_rule": {"text": DECISION_RULE, "sha256": common.sha(DECISION_RULE)},
@@ -354,6 +430,15 @@ def build(candidate_tools, heads, model_identity, v1=V1_FILE, document_text=defa
             "limits": ["Hosted provider and quantization can change answers: the model identity is part of the freeze.",
                        "Held-back notes are counted, not read, until a candidate is frozen.",
                        "clinical validity: not established"]}}
+    if local is not None:
+        # Plan D2: the local run on the clinic AI machine gates the pilot; the hosted runs are the comparison.
+        frozen.update(local_sections(local, run_config))
+        # runs_allowed 1 is a promise the freeze cannot prove by itself: the held-back run is refused, and the gate is
+        # refused, until two DEVELOPMENT local runs of this very freeze gave identical answers through the whole pipeline on
+        # this machine (local_evidence.py; agent 3's S1). Without them the freeze must be written with 3.
+        frozen["policy"]["gate"] = "local"
+        frozen["policy"]["local_runs"] = local["runs_allowed"]
+    return frozen
 
 
 def config_moved(freeze, key, tools, config_reader=None):
@@ -372,13 +457,22 @@ def config_moved(freeze, key, tools, config_reader=None):
 
 
 def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_text=default_document_text,
-          config_reader=None, baseline_tools=None):
+          config_reader=None, baseline_tools=None, code="candidate", asset=None):
     """The list of things that moved since the freeze (empty: nothing moved). `heads` None means unverified.
 
     The run's effective configuration is recomputed here (the private config file under the freeze's own model settings) and
     must be the frozen one: a changed `request_bytes`, `instruction_check`, `reasoning_tokens` ... moves it. With
-    `baseline_tools` the baseline side is checked too: its code against v1's hashes and its own configuration."""
-    problems = config_moved(freeze, "run_config", candidate_tools, config_reader)
+    `baseline_tools` the baseline side is checked too: its code against v1's hashes and its own configuration.
+
+    `code="local"` is the check of the local run on the AI machine: `model_identity` must be the frozen LOCAL identity, and
+    the hosted route's private config is not re-read (the AI machine has none, and the local run never uses it: its
+    configuration is rebuilt from the freeze, so the freeze's own local sections must agree with each other instead), and
+    `asset` must be the frozen AI machine's asset tag."""
+    if code == "local":
+        problems = local_problems(freeze) if "local_confirmation" in freeze else ["the freeze records no local model"]
+        problems += machine_problems(freeze, asset)
+    else:
+        problems = config_moved(freeze, "run_config", candidate_tools, config_reader) + local_problems(freeze)
     if baseline_tools is not None:
         problems += baseline_problems_for(freeze, baseline_tools, v1) if Path(v1).is_file() else ["v1 changed or is missing"]
         problems += config_moved(freeze, "baseline_run_config", baseline_tools, config_reader)
@@ -391,7 +485,7 @@ def check(freeze, candidate_tools, heads, model_identity, v1=V1_FILE, document_t
     if common.sha(freeze["decision_rule"]["text"]) != freeze["decision_rule"]["sha256"] or \
             freeze["decision_rule"]["text"] != DECISION_RULE:
         problems.append("the decision rule changed")
-    if model_identity != freeze["model_identity"]:
+    if model_identity != common.identity_for(freeze, code):
         problems.append("the model identity differs from the freeze")
     if heads is None:
         problems.append("the pull request heads could not be verified")
@@ -445,7 +539,18 @@ def main(argv=None):
     write = sub.choices["write"]
     write.add_argument("--pr", action="append", default=[], metavar="NUMBER=HEAD")
     write.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    # What was measured on the clinic AI machine (plan D2); all of them or none.
+    write.add_argument("--local-model-identity", metavar="ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>")
+    write.add_argument("--local-digest", metavar="HEX64")
+    write.add_argument("--local-seed", type=int)
+    write.add_argument("--local-runs-allowed", type=int, choices=(1, 3))
+    write.add_argument("--ollama-version")
+    write.add_argument("--ai-machine-spki", metavar="HEX64", help="sha256 of the AI machine gateway's server key SPKI")
+    write.add_argument("--ai-machine-asset", metavar="TAG", help="the AI machine's asset tag")
     verify = sub.choices["check"]
+    verify.add_argument("--code", choices=("candidate", "local"), default="candidate",
+                        help="local: the AI machine's check, with --model-identity the frozen local identity")
+    verify.add_argument("--asset", metavar="TAG", help="--code local: this machine's asset tag (must be the frozen AI machine's)")
     verify.add_argument("--freeze", type=Path, default=DEFAULT_OUT)
     verify.add_argument("--expect-freeze-sha256", help="the sha256 recorded when the freeze was written; with it the file "
                         "must also be tracked and unmodified in git")
@@ -461,15 +566,21 @@ def main(argv=None):
     if args.command == "write":
         if args.out.exists():
             sys.exit(f"{args.out} exists: a frozen file is never rewritten; write a new version file")
+        local = {"identity": args.local_model_identity, "digest": args.local_digest, "seed": args.local_seed,
+                 "runs_allowed": args.local_runs_allowed, "ollama_version": args.ollama_version,
+                 "spki": args.ai_machine_spki, "asset": args.ai_machine_asset}
         try:
-            freeze = build(args.candidate_tools, _pairs(args.pr), args.model_identity, baseline_tools=args.baseline_tools)
+            # A partial set is refused by build(): a freeze half-bound to a machine is worse than one not bound at all.
+            freeze = build(args.candidate_tools, _pairs(args.pr), args.model_identity, baseline_tools=args.baseline_tools,
+                           local=local)
         except ValueError as refused:
             sys.exit(f"refused: {refused}")
         args.out.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print("freeze sha256 (the supervisor records this before the first held-back call):", common.file_sha(args.out))
         print(json.dumps({"written": args.out.name, "pr_heads": len(freeze["candidate"]["pr_heads"]),
                           "development": len(freeze["documents"]["development"]),
-                          "holdout": len(freeze["documents"]["holdout"])}))
+                          "holdout": len(freeze["documents"]["holdout"]),
+                          "gate": freeze["policy"].get("gate", "hosted")}))
         return 0
     freeze = json.loads(args.freeze.read_text(encoding="utf-8"))
     heads = None
@@ -477,7 +588,8 @@ def main(argv=None):
         heads = read_live_heads(freeze["candidate"]["pr_heads"])
     elif args.heads_file:
         heads = json.loads(args.heads_file.read_text(encoding="utf-8"))
-    problems = check(freeze, args.candidate_tools, heads, args.model_identity, baseline_tools=args.baseline_tools)
+    problems = check(freeze, args.candidate_tools, heads, args.model_identity, baseline_tools=args.baseline_tools,
+                     code=args.code, asset=args.asset)
     if args.expect_freeze_sha256:
         problems += pin_problems(args.freeze, args.expect_freeze_sha256, common.REPO)
     for problem in problems:

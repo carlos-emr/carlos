@@ -29,8 +29,15 @@ A review summary is used only if it is complete and bound to these run files and
   Rules 2 and 3 (required facts): `--facts FILE` (see facts_rules.py: the key facts and how a fact is found, the reading of rule 2
   that is used and why) computes them; without it they stay PENDING. They count facts found by pattern, which are candidates until a
   person has confirmed them on the sheet; rule 1 stays the sheet's.
+  The local gate (plan D2, a freeze whose policy.gate is "local"): `--local L1 [L2 L3] --gate local` scores the local run(s)
+  from the clinic AI machine as the candidate against the three baseline runs. With runs_allowed 1 the one run stands for all
+  three only with `--local-determinism D1 D2`: development local runs 1 and 2 of this freeze, identical through the whole
+  pipeline, on the frozen machine and the held-back run's model placement (local_evidence.py). The hosted candidate's runs
+  are scored beside it and marked NOT gating. A review summary must then be bound to the local run files
+  (`review_sheet.py ... --side local`).
 Usage: tolerance.py --freeze FREEZE.json --baseline B1 B2 B3 --candidate C1 C2 C3 --split development|holdout [--out report.json]
-       [--review-summary SUMMARY.json] [--facts FACTS.json [--allow-pending-facts]]
+       [--local L1 [L2 L3] --gate local [--local-determinism D1 D2]] [--review-summary SUMMARY.json]
+       [--facts FACTS.json [--allow-pending-facts]]
 """
 import argparse
 import importlib.util
@@ -41,6 +48,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 import facts_rules  # noqa: E402
+import local_evidence  # noqa: E402
 import review_sheet  # noqa: E402
 
 RUNS_REQUIRED = 3
@@ -141,8 +149,74 @@ def shape_problems(baseline_runs, candidate_runs):
     return problems
 
 
+def local_run_problems(local_runs, freeze, freeze_sha, split):
+    """The local run(s) as THE local runs the freeze allows: `runs_allowed` files, numbered 1..runs_allowed once each, each
+    the local run of this freeze and split (local identity, `local_run_config`, provider `ollama-local`, the documents)."""
+    allowed = (freeze.get("local_confirmation") or {}).get("runs_allowed")
+    if allowed not in (1, 3):
+        return ["the freeze records no local model (local_confirmation.runs_allowed)"]
+    if len(local_runs) != allowed:
+        return [f"the freeze allows {allowed} local run(s), {len(local_runs)} given"]
+    problems = []
+    numbers = [next(iter({r.get("run") for r in records}), None) if records else None for records in local_runs]
+    if sorted(n for n in numbers if n is not None) != list(range(1, allowed + 1)) or len(set(numbers)) != allowed:
+        problems.append(f"the local runs are numbered {numbers}, not 1..{allowed} once each")
+    for position, records in enumerate(local_runs, start=1):
+        for problem in common.run_problems(records, freeze, freeze_sha, split, "local", numbers[position - 1]):
+            problems.append(f"local file {position}: {problem}")
+        if records:
+            try:
+                local_evidence.machine(records, freeze, f"local file {position}")  # S2: the frozen AI machine, one placement
+            except ValueError as error:
+                problems.append(str(error))
+    return problems
+
+
+def compare_local(baseline_runs, local_runs, split, review_summary=None, screen=None, freeze=None, freeze_sha=None,
+                  bindings=None, facts=None, hosted_candidate_runs=None, determinism_runs=None):
+    """Plan D2: the local run(s) on the clinic AI machine are the gating candidate, against the three baseline runs.
+
+    With `runs_allowed` 1 the one run stands for all three (its refusals are the worst and the mean, and a document it
+    refused counts as refused in every run), but only with `determinism_runs`: development local runs 1 and 2 of this
+    freeze, identical through the whole pipeline on the same machine and placement (`local_evidence`). The hosted
+    candidate's three runs, when given, are scored the same way beside it and marked as not gating."""
+    if freeze is None or freeze_sha is None:
+        raise ValueError("the local gate needs the freeze: it says how many local runs there are")
+    if (freeze.get("policy") or {}).get("gate") != "local":
+        raise ValueError("the freeze does not name the local run as the gate (policy.gate)")
+    problems = local_run_problems(local_runs, freeze, freeze_sha, split)
+    if problems:
+        raise ValueError("the local run files are not the freeze's local runs: " + "; ".join(problems[:8]))
+    evidence = None
+    if len(local_runs) == 1:
+        if determinism_runs is None:
+            raise ValueError("one local run stands for three only with development local runs 1 and 2 (--local-determinism)")
+        evidence = local_evidence.verify_development_runs(determinism_runs, freeze, freeze_sha)
+        mismatch = local_evidence.held_back_matches(local_runs[0], evidence, freeze)
+        if mismatch:
+            raise ValueError("; ".join(mismatch))
+    elif determinism_runs is not None:
+        raise ValueError("--local-determinism goes with one local run only: three runs are measured, not inferred")
+    counted = list(local_runs) * (RUNS_REQUIRED // len(local_runs))
+    report = compare(baseline_runs, counted, split, review_summary, screen, freeze, freeze_sha, bindings, facts,
+                     _candidate_side="local")
+    report["gate"] = {"side": "local", "local_runs": len(local_runs),
+                      "one_run_stands_for_three": len(local_runs) == 1,
+                      "identity": freeze["local_confirmation"]["identity"],
+                      "ai_machine_asset_tag": (freeze.get("ai_machine") or {}).get("asset_tag")}
+    if evidence is not None:
+        report["gate"]["determinism"] = {"development_notes_identical": len(evidence["notes"]),
+                                         "placement": evidence["placement"], "statement": evidence["statement"]}
+    if hosted_candidate_runs is not None:
+        hosted = compare(baseline_runs, hosted_candidate_runs, split, None, screen, freeze, freeze_sha, None, facts)
+        report["hosted_candidate_not_gating"] = {"overall": hosted["overall"],
+                                                 "rules": [{"rule": r["rule"], "status": r["status"]} for r in hosted["rules"]],
+                                                 "runs": hosted["runs"]["candidate"]}
+    return report
+
+
 def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=None, freeze=None, freeze_sha=None,
-            bindings=None, facts=None):
+            bindings=None, facts=None, _candidate_side="candidate"):
     """The rule-by-rule report for three baseline and three candidate runs (lists of records).
 
     Refuses (ValueError, counts and reasons only, never a label) a set of runs that is not the three runs of each side:
@@ -155,7 +229,9 @@ def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=No
     problems = shape_problems(baseline_runs, candidate_runs)
     if freeze is not None:
         problems += common.run_set_problems(baseline_runs, freeze, freeze_sha, split, "baseline")
-        problems += common.run_set_problems(candidate_runs, freeze, freeze_sha, split, "candidate")
+        if _candidate_side == "candidate":
+            problems += common.run_set_problems(candidate_runs, freeze, freeze_sha, split, "candidate")
+        # else: the local runs were checked by compare_local (local_run_problems), the only caller that passes "local"
     if problems:
         raise ValueError("the run files are not the three runs of each side: " + "; ".join(problems[:8]))
     screen = screen or _load_screen()
@@ -272,10 +348,18 @@ def compare(baseline_runs, candidate_runs, split, review_summary=None, screen=No
 
 
 def render(report):
-    lines = [f"Overall: {report['overall']} ({report['split']}); {report['statement']}.", ""]
+    gate = report.get("gate")
+    heading = f"Overall: {report['overall']} ({report['split']}"
+    if gate:
+        heading += f", gated by the local run{'s' if gate['local_runs'] > 1 else ''} on {gate['ai_machine_asset_tag']}"
+    lines = [heading + f"); {report['statement']}.", ""]
     for rule in report["rules"]:
         extra = rule.get("reason") or ""
         lines.append(f"- {rule['rule']}: {rule['status']}" + (f" ({extra})" if extra else ""))
+    hosted = report.get("hosted_candidate_not_gating")
+    if hosted:
+        lines += ["", f"Hosted candidate, for comparison only (NOT gating): {hosted['overall']}"]
+        lines += [f"- {rule['rule']}: {rule['status']}" for rule in hosted["rules"]]
     return "\n".join(lines)
 
 
@@ -285,6 +369,8 @@ def _strip_for_output(report, hide_labels):
         for side in ("baseline", "candidate"):
             for metrics in report["runs"][side]:
                 metrics.pop("answered_labels", None)
+        for metrics in (report.get("hosted_candidate_not_gating") or {}).get("runs", []):
+            metrics.pop("answered_labels", None)
     return report
 
 
@@ -295,6 +381,12 @@ def main(argv=None):
     parser.add_argument("--split", choices=("development", "holdout"), required=True)
     parser.add_argument("--freeze", type=Path, required=True,
                         help="FIXTURE-FREEZE-v2.json: every record must say it was run under THIS file, as that side's run 1, 2 or 3")
+    parser.add_argument("--local", nargs="+", type=Path, metavar="L",
+                        help="the local run file(s) from the clinic AI machine (as many as the freeze's runs_allowed)")
+    parser.add_argument("--gate", choices=("hosted", "local"), default="hosted",
+                        help="local (plan D2): the local run(s) gate, the hosted candidate is reported beside them, not gating")
+    parser.add_argument("--local-determinism", nargs=2, type=Path, metavar=("D1", "D2"),
+                        help="with ONE local run: development local runs 1 and 2 of this freeze, which must be identical")
     parser.add_argument("--review-summary", type=Path)
     parser.add_argument("--facts", type=Path,
                         help="the key-facts file (answers_to_facts.py, with its .summary.json beside it): computes rules 2 and 3")
@@ -306,22 +398,49 @@ def main(argv=None):
                              "v1 screen, for comparison only")
     args = parser.parse_args(argv)
     review = json.loads(args.review_summary.read_text(encoding="utf-8")) if args.review_summary else None
-    paths = [*args.baseline, *args.candidate]
+    local_paths = list(args.local or [])
+    evidence_paths = list(args.local_determinism or [])
+    paths = [*args.baseline, *args.candidate, *local_paths]
     shas = [common.file_sha(p) for p in paths]
-    if len({p.resolve() for p in paths}) != len(paths) or len(set(shas)) != len(shas):
-        print("REFUSED: the six run files are not six different files (the same file, or the same bytes, named twice)")
+    every = [*paths, *evidence_paths]
+    every_sha = shas + [common.file_sha(p) for p in evidence_paths]
+    if len({p.resolve() for p in every}) != len(every) or len(set(every_sha)) != len(every_sha):
+        print("REFUSED: the run files are not all different files (the same file, or the same bytes, named twice)")
         return 2
     freeze_text = args.freeze.read_text(encoding="utf-8")
-    bindings = {"baseline_runs_sha256": sorted(shas[:RUNS_REQUIRED]), "candidate_runs_sha256": sorted(shas[RUNS_REQUIRED:])}
     try:
         freeze_json = json.loads(freeze_text)
+    except ValueError as refused:
+        print(f"REFUSED: {refused}")
+        return 2
+    freeze_gate = (freeze_json.get("policy") or {}).get("gate", "hosted")
+    if args.gate != freeze_gate:
+        print(f"REFUSED: the freeze names the {freeze_gate} run as the gate; --gate {args.gate} would score another one")
+        return 2
+    if (args.gate == "local") != bool(local_paths):
+        print("REFUSED: --local is the gating local run(s) and goes with --gate local only")
+        return 2
+    if evidence_paths and args.gate != "local":
+        print("REFUSED: --local-determinism goes with --gate local only")
+        return 2
+    gating = shas[len(shas) - len(local_paths):] if args.gate == "local" else shas[RUNS_REQUIRED:2 * RUNS_REQUIRED]
+    # A review summary counts only for the runs that gate: under the local gate, a sheet made from the hosted runs is refused.
+    bindings = {"baseline_runs_sha256": sorted(shas[:RUNS_REQUIRED]), "candidate_runs_sha256": sorted(gating)}
+    try:
         facts = None
         if args.facts:
             loaded, info = facts_rules.load_facts(args.facts, freeze_json, args.split, args.allow_pending_facts)
             facts = {"facts": loaded, "info": info}
-        report = compare([common.read_jsonl(p) for p in args.baseline], [common.read_jsonl(p) for p in args.candidate],
-                         args.split, review, screen=_load_screen(args.scorer), freeze=freeze_json,
-                         freeze_sha=common.sha(freeze_text), bindings=bindings, facts=facts)
+        baseline_runs = [common.read_jsonl(p) for p in args.baseline]
+        candidate_runs = [common.read_jsonl(p) for p in args.candidate]
+        if args.gate == "local":
+            report = compare_local(baseline_runs, [common.read_jsonl(p) for p in local_paths], args.split, review,
+                                   screen=_load_screen(args.scorer), freeze=freeze_json, freeze_sha=common.sha(freeze_text),
+                                   bindings=bindings, facts=facts, hosted_candidate_runs=candidate_runs,
+                                   determinism_runs=[common.read_jsonl(p) for p in evidence_paths] or None)
+        else:
+            report = compare(baseline_runs, candidate_runs, args.split, review, screen=_load_screen(args.scorer),
+                             freeze=freeze_json, freeze_sha=common.sha(freeze_text), bindings=bindings, facts=facts)
     except ValueError as refused:
         print(f"REFUSED: {refused}")
         return 2

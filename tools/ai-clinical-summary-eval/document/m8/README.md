@@ -69,6 +69,61 @@ Agent 2's independent review found that the freeze, the runs and the verdicts we
 6. When the sheet is back: `review_sheet.py check ... --sheet S [S2] --key key.json --out summary.json`, then
    `tolerance.py --freeze F --review-summary summary.json` (the summary is bound to these run files and this freeze).
 
+## The local route: the run that gates the pilot (plan D2, 3 Dec)
+
+The held-back run on the clinic AI machine's local model gates the pilot; the hosted candidate and baseline runs are the
+comparison. Plan: `m8-freeze-plan-local-route-agent3-20261203.md`; the day's commands: `m8-freeze-day-commands-local-agent3-20261203.md`.
+
+- `freeze_v2.py write ... --local-model-identity ollama:<tag>@<digest>:temp0:seed<n>:ctx32768:predict4096:think0:<mode>
+  --local-digest <64 hex> --local-seed N --local-runs-allowed 1|3 --ollama-version V --ai-machine-spki <64 hex> --ai-machine-asset TAG`
+  (all of them or none) adds `local_confirmation`, `ai_machine` (the gateway server key's SPKI sha256 and the asset tag; the pilot's
+  `clinic.server_key_sha256` must equal the SPKI) and `local_run_config`, and sets `policy.gate` to `local`. The identity must agree
+  with the digest and seed beside it and must say the transport's own settings (ctx 32768, predict 4096, think off).
+  `--pr` takes up to 20 heads: the 16 chain heads, then L1 and L2.
+- **Freeze day uses `--local-runs-allowed 3`.** One held-back local run may stand for three (`--local-runs-allowed 1`) only on
+  evidence from the run's own path (agent 3's S1; `local_evidence.py`): development local runs 1 and 2 of THIS freeze, made
+  with `holdout_runner.py --split development --code local --run 1|2 --asset TAG`, through the pre-screen, fencing, review and
+  repair and L1's transport.
+  - They count only if all of these hold:
+    - they cover the same notes, at least three different development notes, in the freeze's order, all accepted;
+    - for every note, the accepted output's sha256 and each model call's answer sha256 are identical;
+    - every record is on the frozen machine with the model in one placement.
+  - With runs allowed 1, the held-back run is refused before it starts without that evidence.
+  - Before its ledger start, one development note warms the model, and its placement must already be the evidence's.
+    Otherwise it exits with no held-back note sent and the run not spent.
+  - A placement change during the run voids it.
+  - The gate needs `tolerance.py --local L1 --gate local --local-determinism D1 D2` and checks all of it again.
+  - If the two runs differ, the freeze is written again with 3: no held-back note has been sent yet.
+  - `determinism_check.py --local-identity` (one direct chat per note, under the run's options) is only an early hint for
+    choosing; it is not evidence.
+- **The machine is part of the measurement** (agent 3's S2). Every local record carries `machine`: the asset tag
+  (`--asset`, which must be the freeze's `ai_machine.asset_tag`; `check --code local --asset TAG` refuses another machine)
+  and the model's placement from Ollama's `/api/ps` (`size`, `size_vram`), read after each document.
+  - The first document fixes the placement, or the evidence's does for a held-back run standing for three. A CPU fallback or
+    another GPU split mid-run voids the run.
+  - The gate refuses local records from another machine, or with the placement changing within a run.
+- `local_run_config` is the candidate's frozen `run_config` with the upstream swapped for the local model (`model` the tag,
+  `provider` `ollama-local`, `upstream` `ollama`, `ollama_digest`, `seed`). The AI machine has no OpenRouter config and needs none:
+  the local run rebuilds its configuration from the freeze. The loopback URL is configuration, not part of it.
+- `freeze_v2.py check --code local --model-identity <the local identity>` is the AI machine's check: everything the hosted check
+  compares except re-reading the hosted private config, plus the freeze's local sections against each other.
+- `holdout_runner.py --code local --ollama-url http://127.0.0.1:<port> --model-identity <the local identity> ...` runs the
+  candidate's code through **L1's `ollama_upstream.OllamaTransport`**, imported from the candidate's own gateway directory, so the run
+  measures the transport the pilot runs. It refuses a freeze without `local_confirmation`, a run number above `runs_allowed`,
+  `--ollama-url` on a hosted run, and a model whose digest or Ollama version is not the freeze's (checked before the ledger's start,
+  so nothing is started or sent). The model is checked again before and after every document; a change voids the run (it is never
+  counted as a refusal). The 540 s deadline is the candidate's, unchanged. The ledger and the record file treat `local` as a code of its
+  own (`<freeze>-holdout-local-run1.jsonl`). The cost line adds `host=<asset tag> ollama=<v> digest=<12>`.
+- `served_problems` accepts provider `ollama-local` only under a local identity, and then only it and only the frozen tag.
+- `tolerance.py ... --local L1 [L2 L3] --gate local` scores the local run(s) as the candidate against the three baseline runs.
+  - It requires the freeze's `policy.gate` to be `local`, and `--gate` must match it either way.
+  - It requires exactly `runs_allowed` local files, numbered 1..n, each THE local run of this freeze: local identity,
+    `local_run_config`, provider `ollama-local`, the freeze's documents.
+  - With `runs_allowed` 1 (the development runs were identical) the one run stands for all three: its refusals are the worst and
+    the mean, and a document it refused counts as refused in every run (rule 6).
+  - The hosted candidate's three runs are scored beside it under `hosted_candidate_not_gating` and never change the overall.
+  - A review summary is bound to the local run files: build the sheet with `review_sheet.py generate|check --side local --runs L1 ...`.
+
 ## Record fields the sheet and the tolerance read
 
 The records are `run_candidate.py`'s: `label`, `accepted`, `output.points[{text, evidence[]}]`, `seconds`, `calls`, `review_trace`.
@@ -88,6 +143,15 @@ every passage the host copies whole by design; `--structural-own-words` does the
 - A dry run on development data only: `tolerance.py` on the three baseline and three candidate development runs of M5, `freeze_v2.py write`
   and `check` against this checkout (output not committed), and `review_sheet.py generate` and `check` on the three candidate development runs
   (210 rows, all of kind `point`, because those records carry no markers).
+- The local route: 27 offline tests (`tests/test_m8_local.py`) with a FAKE gateway and a FAKE `ollama_upstream` in a temporary tools
+  directory: the identity's parts and refusals, the local configuration, the served-model checks both ways, the local sections and
+  the AI machine's check (which reads no hosted config), the runner's start, mid-run and configuration refusals, the ledger key,
+  the local gate in `tolerance.py` (one run standing for three, three runs, refusals, the hosted comparison never deciding), and
+  both CLIs. Three guards were mutation-checked in a scratch copy (the gate check, the hosted labels' removal, the after-document
+  model check): each mutant failed the test written for it. Once, by hand and not committed: the runner with L1's REAL `ollama_upstream.py` (at `ba0038c392`) against a FAKE Ollama
+  HTTP server on loopback: verified at the start, `think` false, `num_ctx` 32768 and the frozen seed in every call, provider
+  `ollama-local` recorded, a swapped digest refused. Not run: a real Ollama model, the real gateway pipeline on the local model,
+  the sheet's "rows where the hosted candidate differs" (the hosted comparison is counts only).
 - **Not run:** any held-back note; the real model through `holdout_runner.py` (its OpenRouter call is the same code as `run_candidate.py`,
   but this file's wrapper has not made a request); the determinism check against a real Ollama model; `--live-heads` against GitHub;
   a clinician filling in a sheet.
