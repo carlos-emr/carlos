@@ -213,6 +213,58 @@ class ScheduledSummaryServiceUnitTest {
     }
 
     @Test
+    void shouldPutTheJobBackAndRestLongerEachTime_whenTheAgentCannotBeReached() throws Exception {
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"));
+        at("2026-12-03T06:00");
+        when(summarizer.summarize(TEXT)).thenThrow(new BackgroundAgentUnavailableException(),
+                new BackgroundAgentUnavailableException(), new BackgroundAgentUnavailableException())
+                .thenReturn(DocumentSummaryTestFactory.of("FAKE overview"));
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(60));
+        assertThat(service.step()).isEqualTo(Duration.ofSeconds(120));
+        // The agent answers again: no rest, and the next refusal starts from 30 seconds.
+        assertThat(service.step()).isEqualTo(Duration.ZERO);
+        assertThat(reads).containsExactly("fake-501.pdf", "fake-502.pdf", "fake-501.pdf", "fake-502.pdf");
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.count(Outcome.UNAVAILABLE)).isEqualTo(3);
+        assertThat(counts.count(Outcome.FAILED)).isZero();
+        assertThat(counts.count(Outcome.DONE)).isEqualTo(1);
+        assertThat(service.queued()).isEqualTo(1);
+        assertThat(counts.line()).contains(" unavailable=3 ");
+    }
+
+    @Test
+    void shouldFailOneJob_afterItWasPutBackThreeTimesForAnUnreachableAgent() throws Exception {
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"));
+        at("2026-12-03T06:00");
+        when(summarizer.summarize(TEXT)).thenThrow(new BackgroundAgentUnavailableException());
+        List<Duration> pauses = new ArrayList<>();
+        for (int i = 0; i < 6; i++) pauses.add(service.step());
+        // Three times back on the list, the fourth fails it (still a rest: the agent did not answer); then the day is
+        // done and the worker idles.
+        assertThat(pauses).containsExactly(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofSeconds(120),
+                Duration.ofSeconds(240), Duration.ofMinutes(1), Duration.ofMinutes(1));
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.count(Outcome.UNAVAILABLE)).isEqualTo(ScheduledSummaryService.UNAVAILABLE_TRIES);
+        assertThat(counts.count(Outcome.FAILED)).isEqualTo(1);
+        assertThat(service.queued()).isZero();
+    }
+
+    @Test
+    void shouldKeepTheDaysList_whenTheAgentIsDownAtTheStartOfTheDay() throws Exception {
+        plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"), job(503, "11:00"));
+        at("2026-12-03T00:05");
+        when(summarizer.summarize(TEXT)).thenThrow(new BackgroundAgentUnavailableException());
+        List<Duration> pauses = new ArrayList<>();
+        for (int i = 0; i < 6; i++) pauses.add(service.step());
+        // Before this, every planned document was failed within the first three steps, with no rest.
+        assertThat(pauses).containsExactly(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofSeconds(120),
+                Duration.ofSeconds(240), Duration.ofMinutes(5), Duration.ofMinutes(5));
+        assertThat(service.queued()).isEqualTo(3);
+        assertThat(service.counts().orElseThrow().count(Outcome.FAILED)).isZero();
+    }
+
+    @Test
     void shouldNotRetry_whenSavingIsRefused() throws Exception {
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"));
         at("2026-12-03T06:00");

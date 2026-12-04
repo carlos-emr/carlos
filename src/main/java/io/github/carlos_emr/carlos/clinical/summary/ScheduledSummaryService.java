@@ -33,6 +33,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,7 +55,10 @@ import org.springframework.stereotype.Service;
  *
  * <p>Each model call runs in the {@link SummaryLaneGate.Lane#BACKGROUND} lane: an interactive request cancels it
  * ({@link BackgroundCallCancelledException}) and a busy gate refuses it ({@link BackgroundServerBusyException}). Either
- * puts the job back at the end of the list, to be redone from its start. Any other outcome is final for the day: a
+ * puts the job back at the end of the list, to be redone from its start. So does an agent that cannot be reached
+ * ({@link BackgroundAgentUnavailableException}: refused, reset or timed out), with a rest that doubles from 30 seconds to
+ * 5 minutes until a call gets through; one job is put back at most {@link #UNAVAILABLE_TRIES} times for that, then it
+ * fails. Any other outcome is final for the day: a
  * document with no text or too much text, an opted-out patient, a save S2 refused ({@code REFUSED_*}, no retry), or a
  * failed call.
  *
@@ -81,6 +85,13 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
     static final Duration IDLE = Duration.ofMinutes(1);
     /** How long the worker rests after a cancelled or refused-busy call, so a busy server is not asked at once again. */
     static final Duration RETRY_PAUSE = Duration.ofSeconds(30);
+    /** The longest rest while the agent cannot be reached: the pause starts at {@link #RETRY_PAUSE} and doubles to this. */
+    static final Duration MAX_UNAVAILABLE_PAUSE = Duration.ofMinutes(5);
+    /**
+     * How many times one job is put back because the agent could not be reached. The next time it counts as failed, so a
+     * document whose own call always times out cannot hold the list all day.
+     */
+    static final int UNAVAILABLE_TRIES = 3;
 
     /** What happened to one job. */
     public enum Outcome {
@@ -97,6 +108,11 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         CANCELLED_FOR_INTERACTIVE,
         /** The background lane was busy; the job goes back to the end. */
         BUSY,
+        /**
+         * The agent could not be reached (refused, reset or timed out); the job goes back to the end and the worker rests
+         * longer each time, until a call gets through. A job put back {@link #UNAVAILABLE_TRIES} times then fails.
+         */
+        UNAVAILABLE,
         /** The model call or the file read failed; not retried today. */
         FAILED,
         /** Removed from the list by a withdrawal before it ran. */
@@ -145,7 +161,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
                     + " existing=" + count(Outcome.EXISTING) + " skipped(no-text=" + count(Outcome.NO_TEXT)
                     + " over-limit=" + count(Outcome.OVER_LIMIT) + " opt-out=" + count(Outcome.OPTED_OUT)
                     + " refused=" + count(Outcome.REFUSED) + ") cancelled-for-interactive="
-                    + count(Outcome.CANCELLED_FOR_INTERACTIVE) + " busy=" + count(Outcome.BUSY) + " failed="
+                    + count(Outcome.CANCELLED_FOR_INTERACTIVE) + " busy=" + count(Outcome.BUSY)
+                    + " unavailable=" + count(Outcome.UNAVAILABLE) + " failed="
                     + count(Outcome.FAILED) + " withdrawn=" + count(Outcome.WITHDRAWN) + " not-done=" + notDone
                     + " opted-out-patients=" + optedOutPatients + " capped-patients=" + cappedPatients
                     + " day-cap=" + dayCapReached;
@@ -164,6 +181,10 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
     private LocalDate day;
     private DayCounts counts;
     private DocumentSummaryService summarizer;
+    /** How often each of today's jobs was put back because the agent could not be reached. */
+    private final Map<ScheduledSummaryListLoader.Job, Integer> unavailableTries = new HashMap<>();
+    /** The rest after the next unreachable call; back to {@link #RETRY_PAUSE} once a call gets through. */
+    private Duration unavailablePause = RETRY_PAUSE;
     private volatile boolean running;
     private volatile Thread worker;
 
@@ -241,6 +262,28 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         }
         if (job == null) return untilMidnightOrIdle(now);
         Outcome outcome = run(job);
+        if (outcome == Outcome.UNAVAILABLE) {
+            synchronized (this) {
+                if (counts != current) {
+                    current.add(outcome);
+                    return Duration.ZERO; // the day rolled over during the call; its list is gone
+                }
+                if (unavailableTries.merge(job, 1, Integer::sum) > UNAVAILABLE_TRIES) {
+                    current.add(Outcome.FAILED);
+                } else {
+                    current.add(outcome);
+                    queue.addLast(job);
+                }
+                // Either way the agent did not answer: rest before the next call, longer each time.
+                Duration pause = unavailablePause;
+                Duration doubled = unavailablePause.multipliedBy(2);
+                unavailablePause = doubled.compareTo(MAX_UNAVAILABLE_PAUSE) > 0 ? MAX_UNAVAILABLE_PAUSE : doubled;
+                return pause;
+            }
+        }
+        synchronized (this) {
+            unavailablePause = RETRY_PAUSE; // the agent answered
+        }
         current.add(outcome);
         boolean retry = outcome == Outcome.CANCELLED_FOR_INTERACTIVE || outcome == Outcome.BUSY;
         if (retry) {
@@ -261,6 +304,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             LOG.info(counts.line());
         }
         queue.clear();
+        unavailableTries.clear();
+        unavailablePause = RETRY_PAUSE;
         counts = null;
         day = null;
         summarizer = null;
@@ -317,6 +362,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             return Outcome.CANCELLED_FOR_INTERACTIVE;
         } catch (BackgroundServerBusyException busy) {
             return Outcome.BUSY;
+        } catch (BackgroundAgentUnavailableException unreachable) {
+            return Outcome.UNAVAILABLE;
         } catch (ClinicalSummaryGenerationException | IOException | RuntimeException failed) {
             LOG.warn("A background document summary failed ({})", failed.getClass().getSimpleName());
             return Outcome.FAILED;
