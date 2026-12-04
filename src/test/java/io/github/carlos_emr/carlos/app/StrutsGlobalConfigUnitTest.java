@@ -27,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.xml.XMLConstants;
@@ -164,10 +165,10 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
                 }
             }
         }
-        assertThat(forbidden).as("carlos-default should declare a global \"403\" result").isNotNull();
-        assertThat(forbidden.getAttribute("type")).isEqualTo("httpheader");
+        Element declared = Objects.requireNonNull(forbidden, "carlos-default should declare a global \"403\" result");
+        assertThat(declared.getAttribute("type")).isEqualTo("httpheader");
         Map<String, String> params = new LinkedHashMap<>();
-        NodeList paramNodes = forbidden.getElementsByTagName("param");
+        NodeList paramNodes = declared.getElementsByTagName("param");
         for (int i = 0; i < paramNodes.getLength(); i++) {
             Element param = (Element) paramNodes.item(i);
             params.put(param.getAttribute("name"), param.getTextContent().trim());
