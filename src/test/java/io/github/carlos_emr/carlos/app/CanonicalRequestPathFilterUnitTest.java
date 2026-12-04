@@ -38,7 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * Pins {@link CanonicalRequestPathFilter} (F-01): a raw request path whose meaning changes when the
+ * Pins {@link CanonicalRequestPathFilter}: a raw request path whose meaning changes when the
  * container decodes or normalises it is refused before any filter or action sees it, so no check
  * that still reads the raw URI can be steered past by an alias of a protected route.
  *

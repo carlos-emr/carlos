@@ -110,7 +110,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** F-13: a blank configured key is "no key", never a key that an empty parameter matches. */
+    /** A blank configured key is "no key", never a key that an empty parameter matches. */
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
     void shouldDenyUpload_whenConfiguredKeyIsBlank(String blankKey) throws Exception {

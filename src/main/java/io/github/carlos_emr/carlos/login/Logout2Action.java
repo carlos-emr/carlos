@@ -231,7 +231,7 @@ public class Logout2Action extends ActionSupport {
         // Clear all browser cookies to ensure complete logout. A browser sends a cookie's name and
         // value but not the path it was set with, and only a deletion at that same path removes it.
         // The session cookie lives at the context path; the eForm generator and the download
-        // scripts set theirs at "/". Expire each name at both (F-12).
+        // scripts set theirs at "/". Expire each name at both.
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (String path : deletionPaths(request.getContextPath())) {

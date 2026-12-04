@@ -157,7 +157,7 @@ class LoginJspMigrationRegressionTest {
     }
 
     /**
-     * Pages an anonymous caller can reach must not mint a session (F-07): each session pins
+     * Pages an anonymous caller can reach must not mint a session: each session pins
      * server memory for its timeout and anchors a CSRF token before anyone has logged in. JSP
      * pages create one by default, so each says {@code session="false"} and reads nothing from
      * session scope; neither the page nor anything it includes asks the request for a session that
