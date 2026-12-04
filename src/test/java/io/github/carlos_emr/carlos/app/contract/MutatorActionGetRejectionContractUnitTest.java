@@ -738,6 +738,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> CONDITIONAL_MUTATORS =
             Set.of(
+                    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
+                    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
@@ -1112,6 +1114,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
+                    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
+                    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
                     "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
@@ -1449,6 +1453,8 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
                             new String[] {"_admin", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
+                            new String[] {"_report", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                             new String[] {"_lab", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
@@ -1501,6 +1507,27 @@ class MutatorActionGetRejectionContractUnitTest {
                     privilege[1],
                     httpMethod,
                     Map.of(param, "Ajouter", "messageNo", "1"));
+        }
+    }
+
+    static Stream<Arguments> filterListedWriteMethods() throws Exception {
+        Map<String, String> classByRoute = strutsActionClassesByRoute();
+        List<Arguments> out = new ArrayList<>();
+        for (var route : HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.entrySet()) {
+            String className = classByRoute.get(route.getKey());
+            assertThat(className).as("Struts action for %s", route.getKey()).isNotNull();
+            for (String method : new TreeSet<>(route.getValue())) {
+                out.add(Arguments.of(className, method));
+            }
+        }
+        return out.stream();
+    }
+
+    @ParameterizedTest
+    @MethodSource("filterListedWriteMethods")
+    void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String className, String method) throws Exception {
+        for (String httpMethod : List.of("GET", "HEAD")) {
+            assertRejectsUnsafeMethod(className, "_admin", "w", httpMethod, Map.of("method", method));
         }
     }
 
