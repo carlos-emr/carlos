@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -57,6 +58,7 @@ class FakeHost(ik.Host):
         self.pull_digest = DIGEST   # what a pull brings
         self.pull_status = "success"
         self.freeze_answer = (0, "GATEWAY FROZEN: clinic.gateway_code_sha256=" + CODE + "\n")
+        self.notes_answer = (0, "GATEWAY NOTES: 1234 committed FAKE notes\n")
         self.check_answer = (0, "Local model verified\n")
         self.active, self.enabled = set(), set()
         self.hardware = [{"id": "ram", "status": "PASS"}]
@@ -160,6 +162,8 @@ class FakeHost(ik.Host):
                 self.pull_window_seen = True
         elif argv[0] == "/usr/bin/python3" and "gateway" in argv:
             code, out = self.freeze_answer
+        elif argv[0] == "runuser" and "-c" in argv:
+            code, out = self.notes_answer
         elif argv[0] == "runuser":
             code, out = self.check_answer
         if check and code != 0:
@@ -212,6 +216,8 @@ class Box(unittest.TestCase):
         resources.mkdir(parents=True)
         for name in ik.RESOURCES:
             (resources / name).write_text("FAKE " + name)
+        (self.repo / ik.SEED_RELATIVE).parent.mkdir(parents=True)
+        (self.repo / ik.SEED_RELATIVE).write_text("FAKE seed")
         self.freeze_text = json.dumps({"gateway_identity": {"code_sha256": CODE}})
         (self.repo / "tools" / "freeze.json").write_text(self.freeze_text)
         self.kit = self.repo / "tools" / "clinic-ai-kit"
@@ -273,6 +279,23 @@ class FreshInstall(Box):
         # Checked in its staging folder, before it replaces anything.
         self.assertEqual(freeze_call[-1], "/opt/carlos-clinic-ai/%s.kit-new/%s" % (COMMIT[:12], ik.GATEWAY_RELATIVE))
         self.assertFalse((self.root / ("opt/carlos-clinic-ai/%s.kit-new" % COMMIT[:12])).exists())
+
+    def test_the_synthetic_seed_the_gateway_parses_at_start_is_installed_and_read_as_the_gateway_user(self):
+        self.install()
+        installed = self.root / ("opt/carlos-clinic-ai/%s" % COMMIT[:12])
+        self.assertEqual((installed / ik.SEED_RELATIVE).read_text(), "FAKE seed")
+        notes_call = next(c for c in self.host.commands if c[0] == "runuser" and "-c" in c)
+        self.assertEqual(notes_call[:7], ["runuser", "-u", "carlos-ai", "--", "/usr/bin/python3", "-I", "-B"])
+        self.assertEqual(notes_call[-1], "/opt/carlos-clinic-ai/%s.kit-new/%s" % (COMMIT[:12], ik.GATEWAY_RELATIVE))
+
+    def test_a_gateway_that_cannot_read_its_notes_is_not_installed_and_the_working_one_stays(self):
+        self.install()
+        self.host.notes_answer = (1, "FileNotFoundError: patients.sql")
+        self.refused(self.install, "could not read its committed FAKE notes")
+        self.assertFalse((self.root / ("opt/carlos-clinic-ai/%s.kit-new" % COMMIT[:12])).exists())
+        self.assertEqual(os.readlink(self.root / "opt/carlos-clinic-ai/current"), COMMIT[:12])
+        self.host.notes_answer = (0, "")
+        self.refused(self.install, "could not read its committed FAKE notes")
 
     def test_the_config_says_what_the_pilot_runs_and_holds_no_key(self):
         self.install()
@@ -457,7 +480,7 @@ class Enable(Box):
         config = json.loads(self.file(ik.CONFIG))
         self.assertEqual(config["client_certificate_sha256"], FAKE_CARLOS_PIN)
         self.assertEqual(self.file(ik.CLIENT_CERTIFICATE), FAKE_CARLOS_CERTIFICATE)
-        check = next(c for c in self.host.commands if c[0] == "runuser")
+        check = next(c for c in self.host.commands if c[0] == "runuser" and "check" in c)
         self.assertEqual(check[:3], ["runuser", "-u", "carlos-ai"])
         self.assertEqual(check[-3:], ["check", "--config", ik.CONFIG])
         self.assertIn(ik.GATEWAY_UNIT, self.host.enabled)
@@ -625,6 +648,54 @@ class Uninstall(Box):
         out = io.StringIO()
         self.assertEqual(ik.main(["--uninstall", "--listen", LISTEN], host=self.host, out=out), 1)
         self.assertIn("no install options", out.getvalue())
+
+
+def gateway_repository():
+    """A repository holding the real gateway: this one once the kit sits on the AI chain, or the one beside
+    CARLOS_EVAL_DOCUMENT_DIR (<repo>/tools/ai-clinical-summary-eval/document). None when neither has it."""
+    candidates = [Path(ik.REPO)]
+    if os.environ.get("CARLOS_EVAL_DOCUMENT_DIR"):
+        candidates.append(Path(os.environ["CARLOS_EVAL_DOCUMENT_DIR"]).resolve().parents[2])
+    for repo in candidates:
+        if (repo / ik.GATEWAY_RELATIVE / "openrouter_agent.py").is_file() and (repo / ik.SEED_RELATIVE).is_file():
+            return repo
+    return None
+
+
+class InstalledLayoutStarts(unittest.TestCase):
+    """The real gateway, laid out exactly as the install copies it, finds its notes (NOTES_CHECK, the command install runs).
+    Without the seed it does not: the gap a `check`-only test missed."""
+
+    def layout(self, with_seed):
+        repo = gateway_repository()
+        if repo is None:
+            self.skipTest("no repository with the gateway here (set CARLOS_EVAL_DOCUMENT_DIR)")
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        target = Path(temp.name)
+        gateway = target / ik.GATEWAY_RELATIVE
+        gateway.mkdir(parents=True)
+        for path in (repo / ik.GATEWAY_RELATIVE).iterdir():
+            if path.is_file() and not path.is_symlink():
+                shutil.copyfile(path, gateway / path.name)
+        (target / ik.RESOURCES_RELATIVE).mkdir(parents=True)
+        for name in ik.RESOURCES:
+            shutil.copyfile(repo / ik.RESOURCES_RELATIVE / name, target / ik.RESOURCES_RELATIVE / name)
+        if with_seed:
+            (target / ik.SEED_RELATIVE).parent.mkdir(parents=True)
+            shutil.copyfile(repo / ik.SEED_RELATIVE, target / ik.SEED_RELATIVE)
+        return subprocess.run([sys.executable, "-I", "-B", "-c", ik.NOTES_CHECK, str(gateway)],
+                              capture_output=True, text=True, timeout=120, cwd=temp.name)
+
+    def test_the_installed_layout_reads_its_notes(self):
+        result = self.layout(with_seed=True)
+        self.assertEqual(result.returncode, 0, result.stderr[-800:])
+        self.assertRegex(result.stdout, r"^GATEWAY NOTES: [1-9][0-9]* committed FAKE notes$")
+
+    def test_without_the_seed_the_gateway_could_not_start(self):
+        result = self.layout(with_seed=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("patients.sql", result.stderr)
 
 
 class Pins(unittest.TestCase):

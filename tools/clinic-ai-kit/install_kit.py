@@ -38,6 +38,14 @@ GATEWAY_RELATIVE = os.path.join("tools", "ai-clinical-summary-draft")
 RESOURCES_RELATIVE = os.path.join("src", "main", "resources", "clinical", "summary")
 RESOURCES = ("document-summary-prompt.txt", "document-summary-schema.json", "chart-update-prompt.txt",
              "chart-update-schema.json", "nhs-generation-fixtures.json")
+# The FAKE synthetic seed. The gateway parses it when it starts (Gateway() → SyntheticNotes() → committed_notes()),
+# cross-checked note by note against nhs-generation-fixtures.json, which is in the code identity. The seed itself is not:
+# a wrong or damaged copy fails that cross-check, so the gateway refuses to start rather than run on it.
+SEED_RELATIVE = os.path.join(".devcontainer", "db", "scripts", "nhs-synthetic", "patients.sql")
+# Run with the staged gateway's own code: `openrouter_agent check` returns before the Gateway is built, so it cannot show
+# that `serve` will find its notes. This does, without a model, a key or a listener.
+NOTES_CHECK = ("import sys; sys.path.insert(0, sys.argv[1]); import openrouter_agent as a; "
+               "print('GATEWAY NOTES: %d committed FAKE notes' % len(a.committed_notes()[0]))")
 FREEZE_TOOL = os.path.join("tools", "ai-clinical-summary-eval", "document", "m8", "freeze_v2.py")
 
 OPT = "/opt/carlos-clinic-ai"
@@ -677,11 +685,24 @@ class Installer:
                 self.host.copy(path, os.path.join(gateway_dir, name), 0o644)
         for name in RESOURCES:
             self.host.copy(os.path.join(self.repo, RESOURCES_RELATIVE, name), os.path.join(resources_dir, name), 0o644)
+        seed_dir = staging
+        for part in os.path.dirname(SEED_RELATIVE).split(os.sep):
+            seed_dir = os.path.join(seed_dir, part)
+            self.host.makedirs(seed_dir, 0o755)
+        self.host.copy(os.path.join(self.repo, SEED_RELATIVE), os.path.join(staging, SEED_RELATIVE), 0o644)
         code, out = self.host.run(["/usr/bin/python3", "-I", "-B", os.path.join(self.repo, FREEZE_TOOL), "gateway",
                                    "--freeze", freeze, "--gateway-dir", gateway_dir], check=False)
         if code != 0 or "GATEWAY FROZEN" not in out:
             self.host.remove_tree(staging)
             raise Refused("the installed gateway is not the frozen one: %s" % out.strip()[-400:])
+        # As the gateway user, as `serve` will run: the notes it parses at start are there and match its corpus.
+        # -I: with -c the current folder would come first on sys.path; the gateway folder is put there explicitly.
+        code, out = self.host.run(["runuser", "-u", GATEWAY_USER, "--", "/usr/bin/python3", "-I", "-B", "-c",
+                                   NOTES_CHECK, gateway_dir], check=False)
+        if code != 0 or "GATEWAY NOTES:" not in out:
+            self.host.remove_tree(staging)
+            raise Refused("the installed gateway could not read its committed FAKE notes, so it would not start: %s"
+                          % out.strip()[-400:])
         if self.host.exists(target):
             self.host.remove_tree(target)
         self.host.rename(staging, target)
