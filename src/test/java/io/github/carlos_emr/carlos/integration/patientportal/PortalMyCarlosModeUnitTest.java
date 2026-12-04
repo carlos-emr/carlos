@@ -132,6 +132,19 @@ class PortalMyCarlosModeUnitTest {
     }
 
     @Test
+    void shouldCheckEveryLabel_whenANameHasAsManyLabelsAsFit() {
+        // 125 one-letter labels and "ca" is a 252-character name, the most labels a name may have; one more is too long.
+        String most = "https://" + "a.".repeat(125) + "ca";
+        assertThat(PortalMyCarlosMode.canonicalPublicBase(PortalMyCarlosMode.Mode.CLINIC, most)).isEqualTo(most);
+        assertThat(PortalMyCarlosMode.acceptable(PortalMyCarlosMode.Mode.CLINIC, "https://" + "a.".repeat(126) + "ca")).isFalse();
+        // The same labels in a 1024-byte value, the longest read, are refused without exhausting the stack.
+        String widest = "https://" + "a.".repeat(507) + "ca";
+        assertThat(widest.length()).isEqualTo(1024);
+        assertThat(PortalMyCarlosMode.acceptable(PortalMyCarlosMode.Mode.CLINIC, widest)).isFalse();
+        assertThat(PortalMyCarlosMode.acceptable(PortalMyCarlosMode.Mode.CLINIC, "https://" + "a.".repeat(125) + "c")).isFalse();
+    }
+
+    @Test
     void shouldNameNoValue_whenARefusalIsReported() {
         assertThatThrownBy(() -> PortalMyCarlosMode.canonicalClinicPublicBase("https://FAKE-secret-host.local/patient"))
                 .isInstanceOf(PatientPortalConfigurationException.class)
