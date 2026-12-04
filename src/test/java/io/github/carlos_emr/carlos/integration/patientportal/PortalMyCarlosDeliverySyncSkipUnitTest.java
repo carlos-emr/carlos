@@ -59,7 +59,8 @@ import org.junit.jupiter.params.provider.CsvSource;
  * The delivery status feed passes over an event about something CARLOS has no record of, once it is
  * too old to belong to an approval request still in progress, and keeps every check for anything
  * CARLOS does know. Before this, one such event (for example after a link's records were removed)
- * held the feed for the whole clinic.
+ * held the feed for the whole clinic. It also covers the patient's own stop and resume (binding events),
+ * which name no device or delivery and go through the same known/unknown rule.
  *
  * <p>The collector's transactions, DAOs and Portal client are mocked here, so this runs in every
  * build; PortalMyCarlosDeliverySyncMariaIntegrationTest covers the same rule on a real database
@@ -317,6 +318,74 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         verify(outbox).terminal(row, "expired");
         assertEquals(List.of("1:expired:false"), recorded);
         assertTrue(audited.isEmpty());
+    }
+
+    // The patient's own stop and resume (binding events: no device, no delivery, no proof).
+
+    private static ObjectNode bindingEvent(long sequence, String kind, long occurredAt, String recipient, String by) {
+        var event = envelope(sequence, kind, occurredAt, recipient);
+        event.putNull("device_key_id");
+        event.putNull("delivery_id");
+        event.putObject("payload").put("by", by);
+        return event;
+    }
+    private void knownBinding(int demographic) {
+        var binding = mock(PortalMyCarlosPatientBinding.class);
+        when(binding.recipientId()).thenReturn(KNOWN_RECIPIENT);
+        when(binding.demographicNo()).thenReturn(demographic);
+        when(bindings.findByClinicRecipientForUpdate(CLINIC, KNOWN_RECIPIENT)).thenReturn(Optional.of(binding));
+    }
+
+    @Test
+    @DisplayName("should record the patient's stop for a binding CARLOS knows and fence that patient's copies")
+    void shouldStopSendingToPatient_whenPortalReportsTheirStop() throws Exception {
+        knownBinding(4242);
+        portalSends(bindingEvent(1, "sending_stopped", NOW - 30, KNOWN_RECIPIENT, "patient"));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
+        verify(outbox).stopSending(CLINIC, KNOWN_RECIPIENT, 4242, "patient", 1L);
+        verify(outbox, never()).resumeSending(anyString(), anyString());
+        verify(outbox, never()).fenceDevice(anyString(), anyString());
+        verify(devices, never()).findByKidForUpdate(any());
+        assertEquals(List.of("1:sending_stopped:false"), recorded);
+        assertEquals(List.of(1L), acks);
+        assertTrue(quarantined.isEmpty());
+        assertTrue(audited.isEmpty());
+    }
+
+    @Test
+    @DisplayName("should apply a stop and the resume after it in feed order")
+    void shouldApplyStopThenResume_inFeedOrder() throws Exception {
+        knownBinding(4242);
+        portalSends(bindingEvent(1, "sending_stopped", NOW - 60, KNOWN_RECIPIENT, "device"),
+                bindingEvent(2, "sending_resumed", NOW - 30, KNOWN_RECIPIENT, "patient"));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
+        var order = org.mockito.Mockito.inOrder(outbox);
+        order.verify(outbox).stopSending(CLINIC, KNOWN_RECIPIENT, 4242, "device", 1L);
+        order.verify(outbox).resumeSending(CLINIC, KNOWN_RECIPIENT);
+        assertEquals(List.of("1:sending_stopped:false", "2:sending_resumed:false"), recorded);
+        assertEquals(List.of(2L), acks);
+    }
+
+    @Test
+    @DisplayName("should pass over a settled stop for a recipient CARLOS has no binding for")
+    void shouldPassOverSettledStop_whenCarlosHasNoBinding() throws Exception {
+        portalSends(bindingEvent(1, "sending_stopped", NOW - 3600, UNKNOWN_RECIPIENT, "patient"));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
+        assertEquals(List.of("1:sending_stopped:false"), recorded);
+        assertEquals(List.of("clinic-a:1:sending_stopped"), audited);
+        verify(outbox, never()).stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong());
+        verify(devices, never()).findByKidForUpdate(any());
+    }
+
+    @Test
+    @DisplayName("should hold a young stop for a recipient CARLOS has no binding for, as any unknown event")
+    void shouldHoldYoungStop_whenCarlosHasNoBindingYet() throws Exception {
+        portalSends(bindingEvent(1, "sending_stopped", NOW - 60, UNKNOWN_RECIPIENT, "patient"));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
+        assertEquals(List.of("unknown_binding"), quarantined);
+        assertTrue(recorded.isEmpty());
+        assertTrue(acks.isEmpty());
+        verify(outbox, never()).stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong());
     }
 
     @Test

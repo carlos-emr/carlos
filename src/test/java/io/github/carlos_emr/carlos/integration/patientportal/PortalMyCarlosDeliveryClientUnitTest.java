@@ -107,11 +107,92 @@ class PortalMyCarlosDeliveryClientUnitTest {
                 .upload(123, id, kid, new byte[] {0, -1}));
     }
 
+    private static final String RECIPIENT = "rcp-FAKE0001aaaaaaaaaaaa";
+
+    private static String bindingEvent(String kind, String kid, String delivery, String payload) {
+        return "{\"sequence\":\"3\",\"kind\":\"" + kind + "\",\"occurred_at\":1792454400,\"recipient_id\":\"" + RECIPIENT
+                + "\",\"device_key_id\":" + kid + ",\"delivery_id\":" + delivery + ",\"payload\":" + payload + "}";
+    }
+
+    @Test
+    void shouldReadThePatientsStopAndResume_whenTheyNameOnlyTheBinding() {
+        for (String kind : List.of("sending_stopped", "sending_resumed")) {
+            for (String by : List.of("patient", "device")) {
+                String exact = bindingEvent(kind, "null", "null", "{\"by\":\"" + by + "\"}");
+                var event = PortalMyCarlosDeliveryClient.event(exact.getBytes(StandardCharsets.UTF_8));
+                assertEquals(kind, event.kind());
+                assertEquals(by, event.by());
+                assertEquals(RECIPIENT, event.recipientId());
+                assertNull(event.deviceKid());
+                assertNull(event.deliveryId());
+                String page = "{\"events\":[" + exact + "],\"last_sequence\":\"3\",\"next_cursor\":null}";
+                assertEquals(event, PortalMyCarlosDeliveryClient.page(page.getBytes(StandardCharsets.UTF_8), 2).events().getFirst());
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseAStopOrResume_whenItNamesADeviceADeliveryOrAnyOtherPayload() {
+        String kid = "\"Ebz2sH2jVoqcdFhl1BmIOBRm1xuT-zW5bvFBcCeERPY\"";
+        String delivery = "\"6f1c2a7e-0b9d-4e53-8a41-2d7c9b0e5f13\"";
+        for (String kind : List.of("sending_stopped", "sending_resumed")) {
+            for (String malformed : List.of(
+                    bindingEvent(kind, kid, "null", "{\"by\":\"patient\"}"),
+                    bindingEvent(kind, "null", delivery, "{\"by\":\"patient\"}"),
+                    bindingEvent(kind, "null", "null", "{}"),
+                    bindingEvent(kind, "null", "null", "{\"by\":\"staff\"}"),
+                    bindingEvent(kind, "null", "null", "{\"by\":\"Patient\"}"),
+                    bindingEvent(kind, "null", "null", "{\"by\":null}"),
+                    bindingEvent(kind, "null", "null", "{\"by\":\"patient\",\"reason\":\"x\"}"),
+                    bindingEvent(kind, "null", "null", "null"),
+                    bindingEvent(kind, "null", "null", "{\"by\":\"patient\"}").replace("\"device_key_id\":null,", ""))) {
+                assertThrows(IllegalArgumentException.class,
+                        () -> PortalMyCarlosDeliveryClient.event(malformed.getBytes(StandardCharsets.UTF_8)), malformed);
+            }
+        }
+        // A device event still needs its device: only the two binding kinds may leave it null.
+        for (String kind : List.of("device_removed", "anchor")) {
+            String noDevice = bindingEvent(kind, "null", "null", "{}");
+            assertThrows(IllegalArgumentException.class,
+                    () -> PortalMyCarlosDeliveryClient.event(noDevice.getBytes(StandardCharsets.UTF_8)), kind);
+        }
+        assertThrows(IllegalArgumentException.class, () -> PortalMyCarlosDeliveryClient.event(
+                bindingEvent("sending_paused", "null", "null", "{\"by\":\"patient\"}").getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void shouldAskForTheBindingKinds_andReadOnceWithoutThemOnlyWhenAnOlderPortalRefusesTheQuery() {
+        String empty = "{\"events\":[],\"last_sequence\":\"7\",\"next_cursor\":null}";
+        String base = "/internal/carlos/mycarlos/delivery-events?after=7&limit=25";
+        var current = new Exchange(200, empty);
+        assertEquals(7, client(current).events(7).lastSequence());
+        assertEquals(List.of(base + "&kinds=v2"), current.uris());
+
+        var older = new Exchange(new PatientPortalHttpResponse(400, "{\"code\":\"invalid_cursor\"}"),
+                new PatientPortalHttpResponse(200, empty));
+        assertEquals(7, client(older).events(7).lastSequence());
+        assertEquals(List.of(base + "&kinds=v2", base), older.uris());
+
+        // Any other refusal is the caller's error, and nothing is asked again.
+        for (var refusal : List.of(new PatientPortalHttpResponse(400, "{\"code\":\"cursor_too_old\"}"),
+                new PatientPortalHttpResponse(400, "{}"), new PatientPortalHttpResponse(409, "{\"code\":\"invalid_cursor\"}"),
+                new PatientPortalHttpResponse(500, "{\"code\":\"invalid_cursor\"}"))) {
+            var other = new Exchange(refusal, new PatientPortalHttpResponse(200, empty));
+            assertThrows(PatientPortalException.class, () -> client(other).events(7));
+            assertEquals(List.of(base + "&kinds=v2"), other.uris());
+        }
+        // The read without the query is not retried again.
+        var twice = new Exchange(new PatientPortalHttpResponse(400, "{\"code\":\"invalid_cursor\"}"),
+                new PatientPortalHttpResponse(400, "{\"code\":\"invalid_cursor\"}"));
+        assertThrows(PatientPortalException.class, () -> client(twice).events(7));
+        assertEquals(List.of(base + "&kinds=v2", base), twice.uris());
+    }
+
     @Test
     void shouldBindPagingAndCommitAckBody_whenUsingProductionTransport() throws Exception {
         Exchange events = new Exchange(200, "{\"events\":[],\"last_sequence\":\"7\",\"next_cursor\":null}");
         assertEquals(7, client(events).events(7).lastSequence());
-        assertEquals("/internal/carlos/mycarlos/delivery-events?after=7&limit=25", events.sent.getFirst().getRequestUri());
+        assertEquals("/internal/carlos/mycarlos/delivery-events?after=7&limit=25&kinds=v2", events.sent.getFirst().getRequestUri());
         Exchange ack = new Exchange(200, "{\"acked_through\":\"7\"}");
         assertEquals(7, client(ack).acknowledge(7));
         assertEquals("/internal/carlos/mycarlos/delivery-events/ack", ack.sent.getFirst().getRequestUri());
@@ -128,12 +209,15 @@ class PortalMyCarlosDeliveryClientUnitTest {
         }
     }
 
+    /** Answers each request with the next response; the last one repeats. */
     private static final class Exchange implements PatientPortalHttpExchange {
         final List<ClassicHttpRequest> sent = new ArrayList<>();
-        final PatientPortalHttpResponse response;
-        Exchange(int status, String body) { response = new PatientPortalHttpResponse(status, body); }
+        final List<PatientPortalHttpResponse> responses;
+        Exchange(int status, String body) { this(new PatientPortalHttpResponse(status, body)); }
+        Exchange(PatientPortalHttpResponse... responses) { this.responses = List.of(responses); }
         public PatientPortalHttpResponse send(ClassicHttpRequest request) { sent.add(request);
-            return response; }
+            return responses.get(Math.min(sent.size(), responses.size()) - 1); }
+        List<String> uris() { return sent.stream().map(ClassicHttpRequest::getRequestUri).toList(); }
     }
     private static PortalMyCarlosDeliveryClient client(Exchange exchange) {
         var settings = PatientPortalSettings.fromProperties(Map.of(

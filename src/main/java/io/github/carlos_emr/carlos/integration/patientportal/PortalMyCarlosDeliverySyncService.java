@@ -181,6 +181,18 @@ final class PortalMyCarlosDeliverySyncService {
         // unproven event writes no block on its key.
         if (unknownToCarlos(clinic, event) && event.occurredAt() <= now() - UNKNOWN_SETTLED_SECONDS)
             return new Prepared(() -> {}, false, true);
+        if (PortalMyCarlosDeliveryClient.BINDING_EVENTS.contains(event.kind())) {
+            // The patient's own stop or resume, about the whole binding. It carries no proof to verify:
+            // the portal enforces the stop itself (uploads get 409 sending_stopped), and CARLOS only
+            // mirrors it, so a forged stop could only stop sending and a forged resume only lets CARLOS
+            // ask a portal that still refuses.
+            var binding = bindings.findByClinicRecipientForUpdate(clinic, event.recipientId())
+                    .orElseThrow(() -> new Untrusted("unknown_binding"));
+            if ("sending_stopped".equals(event.kind()))
+                return new Prepared(() -> outbox.stopSending(clinic, binding.recipientId(), binding.demographicNo(),
+                        event.by(), event.sequence()), false);
+            return new Prepared(() -> outbox.resumeSending(clinic, binding.recipientId()), false);
+        }
         if (event.deliveryId() == null) {
             var device = devices.findByKidForUpdate(event.deviceKid()).orElseThrow(() -> new Untrusted("unknown_binding"));
             var binding = bindings.findByClinicRecipientForUpdate(clinic, event.recipientId()).orElseThrow(() -> new Untrusted("unknown_binding"));
@@ -216,12 +228,15 @@ final class PortalMyCarlosDeliverySyncService {
     /**
      * Whether CARLOS holds nothing the event could be about: no binding for its recipient, and no
      * accepted device (device events) or outbox copy of that delivery under any key (delivery
-     * events) it names, as after a link's records were removed. Anything CARLOS does know keeps
+     * events) it names, as after a link's records were removed. A binding event (stop, resume) is
+     * about the binding alone. Anything CARLOS does know keeps
      * every check below, so a delivery held under another key, or an accepted device bound
      * elsewhere, is still refused there.
      */
     private boolean unknownToCarlos(String clinic, PortalMyCarlosDeliveryClient.Event event) {
         if (bindings.findByClinicRecipientForUpdate(clinic, event.recipientId()).isPresent()) return false;
+        // A stop or resume names only the binding: with none, there is nothing of this patient's to send.
+        if (event.deviceKid() == null) return true;
         return event.deliveryId() == null ? devices.findByKidForUpdate(event.deviceKid()).isEmpty()
                 : outbox.findForDelivery(clinic, event.deliveryId()).isEmpty();
     }
