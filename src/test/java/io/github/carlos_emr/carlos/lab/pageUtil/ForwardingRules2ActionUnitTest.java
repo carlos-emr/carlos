@@ -38,7 +38,6 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
     private static final String PROVIDER = "999998";
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo info = mock(LoggedInInfo.class);
     private MockedStatic<ServletActionContext> context;
     private SecurityInfoManager security;
@@ -51,7 +50,7 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         context = mockStatic(ServletActionContext.class);
         context.when(ServletActionContext::getRequest).thenReturn(request);
-        context.when(ServletActionContext::getResponse).thenReturn(response);
+        context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
         dao = createAndRegisterMock(IncomingLabRulesDao.class);
         when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(true);
     }
@@ -67,7 +66,8 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("providerNo", PROVIDER);
         request.addParameter("operation", operation);
         for (String verb : List.of("GET", "HEAD")) {
-            response.reset();
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            context.when(ServletActionContext::getResponse).thenReturn(response);
             request.setMethod(verb);
 
             assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.NONE);
