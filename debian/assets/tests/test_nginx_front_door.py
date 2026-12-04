@@ -20,7 +20,9 @@ locations and the other rewrite-phase directives are not modelled.
   * JavaMelody (/carlos/monitoring and below) is refused at the edge.
   * A raw path segment that Tomcat would empty or collapse (`;x`, `.;x`,
     `%2e;x`) is refused before any path-scoped rule is consulted.
-  * The session REST API (/carlos/ws/rs) has its own generous request zone.
+  * The session REST API (/carlos/ws/rs) has its own generous request zone,
+    and SOAP token revocation within it (/carlos/ws/rs/soapTokens) has a zone
+    the rest of that API cannot use up.
   * The CDS export download alone may wait 24 h for its first byte.
 
 Run (from the repository root):
@@ -362,6 +364,50 @@ class TestSessionRestThrottle(unittest.TestCase):
     def test_names_that_only_start_with_rs_are_not_the_rest_api(self):
         self.assertNotEqual(answer("/carlos/ws/rsx"), proxied("carlos_wsrest"))
         self.assertNotEqual(answer("/carlos/ws/services/x"), proxied("carlos_wsrest"))
+
+
+class TestSoapTokenRevocationThrottle(unittest.TestCase):
+    """SOAP token revocation (/carlos/ws/rs/soapTokens) lives under the session
+    REST API but has a request budget of its own. Otherwise a busy integration,
+    or a flood, from the same address (a whole clinic behind one NAT) could use
+    up the shared carlos_wsrest budget, and nginx would answer an
+    administrator's revocation with 429 before the application saw it."""
+
+    ZONE = "carlos_wsrevoke"
+
+    def test_zone_is_declared_apart_from_the_session_rest_zone(self):
+        zones = limit_req_zones()
+        self.assertIn(self.ZONE, zones)
+        self.assertIn("carlos_wsrest", zones)
+        self.assertGreaterEqual(zones[self.ZONE], 1)
+
+    def test_every_revocation_variant_uses_the_revocation_zone(self):
+        for path in ("/carlos/ws/rs/soapTokens", "/carlos/ws/rs/soapTokens?securityId=7",
+                     "/carlos/ws/rs/soapTokens;x", "/carlos/ws/rs/soapTokens/",
+                     "/carlos/ws/rs;x/soapTokens", "/carlos/ws;x/rs/soapTokens",
+                     "/carlos;jsessionid=x/ws/rs/soapTokens", "/carlos//ws/rs//soapTokens",
+                     "/carlos/ws/rs/%73oapTokens", "/carlos/ws/rs/x/../soapTokens",
+                     "/CARLOS/WS/RS/SOAPTOKENS"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), proxied(self.ZONE))
+
+    def test_other_session_rest_routes_keep_the_shared_rest_zone(self):
+        for path in ("/carlos/ws/rs/soapTokensx", "/carlos/ws/rs/x/soapTokens",
+                     "/carlos/ws/rs/status/checkIfAuthed", "/carlos/ws/rs"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), proxied("carlos_wsrest"))
+
+    def test_revocation_location_is_a_complete_proxy_without_a_connection_ceiling(self):
+        _, _, body = route("/carlos/ws/rs/soapTokens")
+        limits = directives(body, "limit_req")
+        self.assertEqual(len(limits), 1)
+        self.assertIn("nodelay", limits[0])
+        self.assertEqual(directives(body, "limit_req_status"), [["429"]])
+        self.assertEqual(directives(body, "limit_conn"), [])
+        # add_header does not inherit into a block that declares its own
+        self.assertIn("/etc/nginx/snippets/carlos-emr-headers.conf", includes(body))
+        self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(body))
+        self.assertEqual(directives(body, "proxy_pass"), [["http://carlos_backend"]])
 
 
 class TestCdsExportDownloadWait(unittest.TestCase):

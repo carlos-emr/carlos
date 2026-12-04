@@ -106,7 +106,10 @@ routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 
 `/ws/rs/soapTokens` has its own counter so that an administrator can still revoke a SOAP token
 while API traffic from the same address, such as a stolen token flooding `/ws/` from inside a
-clinic network, has used up that address's `/ws/` allowance.
+clinic network, has used up that address's `/ws/` allowance. The front doors keep the same
+separation: the Debian nginx site and the carlos-podman WAF give `/carlos/ws/rs/soapTokens` its own
+`limit_req` zone (`carlos_wsrevoke`), apart from the `carlos_wsrest` zone the rest of `/ws/rs`
+shares. Otherwise the edge would answer the revocation with 429 before this filter saw it.
 
 Tiers are matched on the container-decoded path, so an encoded alias such as `/%6cogin` counts
 against `/login`.

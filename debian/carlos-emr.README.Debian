@@ -494,7 +494,10 @@ What the front door refuses before the rule set sees it
   * The session REST API, /carlos/ws/rs, is rate-limited per client address
     (carlos_wsrest in conf.d/carlos-emr-limits.conf: 50 requests a second,
     bursts of 200; excess answers 429), far above what a whole clinic behind
-    one NAT address sends.
+    one NAT address sends. SOAP token revocation, /carlos/ws/rs/soapTokens,
+    has a budget of its own (carlos_wsrevoke: 1 request a second, bursts of
+    20), so the rest of the REST traffic from the same address cannot use it
+    up and have nginx refuse an administrator's revocation.
 
   * A path segment that is empty or a dot segment and carries a ";" parameter
     (/carlos/;x/login, /carlos/x/.;y/../login) answers 400: Tomcat strips the
