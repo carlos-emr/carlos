@@ -110,16 +110,22 @@ live token from a guess. Integrations that share an address (one interface
 engine running several feeds, or agents behind one NAT address) therefore share
 the data-service budget. A long `LabUploadService` batch holds connections that
 the other services' calls cannot then use, and a burst from one integration can
-make nginx answer another with 429. The limit stops a slow request body from
-tying up a Tomcat worker and caps how fast one address can try passwords, so it
-stays on by default. When integrations share an address and nginx refuses their
-calls (429 in the access log; `limiting requests` or `limiting connections` by
-zone `carlos_wssoap` or `carlos_wssoap_conn` in the error log), give them
-separate addresses. Otherwise, raise `burst` and the `limit_conn` value on the
-data-service location in `/etc/nginx/sites-available/carlos-emr`. It is a
-conffile: dpkg keeps your edit on upgrade and asks before replacing it. Keep the
-connection value well below Tomcat's 200 worker threads: the packaged nginx does
-not buffer request bodies, so each held connection can occupy a worker.
+make nginx answer another with 429. The budget stays on by default: the request
+rate caps how fast one address can try passwords, and the connection limit caps
+how many Tomcat workers one address can hold with slow request bodies. When
+integrations share an address and nginx refuses their calls (429 in the access
+log; `limiting requests` or `limiting connections` by zone `carlos_wssoap` or
+`carlos_wssoap_conn` in the error log), give them separate addresses. Otherwise,
+raise the limit that refuses them. `burst` (40) absorbs only short spikes;
+traffic that stays above 20 requests a second needs a higher rate on the
+`carlos_wssoap` zone (`rate=20r/s` in
+`/etc/nginx/conf.d/carlos-emr-limits.conf`). That rate applies to every address,
+so raising it also lets each address try passwords faster. `burst` and the
+connection limit (`limit_conn`, 24) are on the data-service location in
+`/etc/nginx/sites-available/carlos-emr`. Both files are conffiles: dpkg keeps
+your edit on upgrade and asks before replacing it. Keep the connection value
+well below Tomcat's 200 worker threads: the packaged nginx does not buffer
+request bodies, so each held connection can occupy a worker.
 
 ## Revocation
 
