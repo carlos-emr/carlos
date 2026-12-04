@@ -34,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -44,6 +45,7 @@ import java.util.Date;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 /**
@@ -148,6 +150,23 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
         }
         assertThat(login(RAW)).isNull();
         verify(manager, times(2)).matchesPassword(any(), anyString());
+        verify(dao, never()).merge(any(Security.class));
+    }
+
+    /**
+     * An unprefixed SHA-1 hash (an OSCAR 19 import keeps one until its first sign-in) is checked
+     * without BCrypt, so a refused password spends the decoy's BCrypt checks, as many as a missing
+     * account spends: one, and a second for the historical form of a password with a space. The
+     * account's own hash is not BCrypt, so every BCrypt check here is the decoy's.
+     */
+    @ParameterizedTest
+    @CsvSource({"Different1!X,1", "' Different1!  X ',2"})
+    void shouldSpendTheDecoyChecks_whenALegacyShaHashRefusesThePassword(String wrong, int bcryptChecks) {
+        account.setPassword(RAW_SHA);
+        assertThat(login(wrong)).isNull();
+        verify(manager, times(bcryptChecks)).matchesPassword(any(),
+                argThat(hash -> hash != null && hash.startsWith("{bcrypt}")));
+        assertThat(account.getPassword()).isEqualTo(RAW_SHA);
         verify(dao, never()).merge(any(Security.class));
     }
 

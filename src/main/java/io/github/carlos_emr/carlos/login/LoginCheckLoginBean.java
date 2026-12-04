@@ -127,6 +127,9 @@ public final class LoginCheckLoginBean {
             justification = "BCrypt timing-equalization decoy: a pre-computed hash of a random "
                     + "throwaway password with no usable plaintext, used only to make "
                     + "missing-user paths take the same wall-clock time as real password checks")
+    /** The prefix Spring Security's delegating encoder gives a BCrypt hash. */
+    private static final String BCRYPT_PREFIX = "{bcrypt}";
+
     private static final String MISSING_USER_DUMMY_PASSWORD_HASH =
             "{bcrypt}$2b$10$YzOXP.2axkRiYS07sVHWkuyvQjcuwR.bGeZd5WHQVJ23py57UES8C"; // NOSONAR java:S2068,secrets:S8215 -- BCrypt decoy hash for timing equalization; not a usable credential // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- BCrypt decoy hash for missing-user timing equalization; not a credential
 
@@ -313,7 +316,9 @@ public final class LoginCheckLoginBean {
      *   <li>Legacy password (&lt; 20 chars): constant-time plain comparison, then one decoy BCrypt
      *       verification unless the hash is migrated, so the answer is as slow as a hashed
      *       account's.</li>
-     *   <li>Modern password (&gt;= 20 chars): BCrypt validation.</li>
+     *   <li>Hashed password (&gt;= 20 chars): BCrypt validation, or a legacy SHA-1 hash until the
+     *       account's first sign-in; a refused password against a SHA-1 hash spends the decoy
+     *       BCrypt verification too.</li>
      *   <li>Either form also accepts the historical space-to-backspace value, tried only after the
      *       exact value fails.</li>
      * </ul>
@@ -345,7 +350,7 @@ public final class LoginCheckLoginBean {
                 validateDummyPassword();
             }
         }
-        // Modern password (>= 20 chars): BCrypt validation
+        // Hashed password (>= 20 chars): BCrypt, or legacy SHA-1 until the first sign-in
         else {
             auth = this.securityManager.validatePassword(this.password, this.security);
             if (!auth && password.indexOf(' ') >= 0) {
@@ -355,6 +360,11 @@ public final class LoginCheckLoginBean {
                 if (auth && migrateHash && !this.securityManager.upgradeSavePasswordHash(password, security)) {
                     logger.error("Error while upgrading legacy space password hash");
                 }
+            }
+            if (!auth && isCheckedWithoutBcrypt(userpassword)) {
+                // A legacy SHA-1 hash was checked without BCrypt: spend the decoy, so the refusal
+                // takes as long as for a BCrypt account or a missing one.
+                validateDummyPassword();
             }
         }
         return auth;
@@ -430,6 +440,20 @@ public final class LoginCheckLoginBean {
     // BCrypt timing-equalization decoy: the result is discarded and cannot authorize anything.
     public static void validateDummyPassword(SecurityManager securityManager, String password) {
         securityManager.validatePassword(password == null ? "" : password, missingUserDummySecurity());
+    }
+
+    /**
+     * Reports whether checking a password against {@code storedHash} spends no BCrypt work, so a
+     * caller refusing that password must spend the decoy ({@link #validateDummyPassword(
+     * SecurityManager, String)}) for the refusal to take as long as any other. A hash without the
+     * {@value #BCRYPT_PREFIX} prefix is a legacy SHA-1 one (an OSCAR 19 import keeps it until the
+     * account's first successful sign-in), checked with a single SHA-1 digest.
+     *
+     * @param storedHash the account's stored password hash
+     * @return {@code true} unless {@code storedHash} is a BCrypt hash
+     */
+    public static boolean isCheckedWithoutBcrypt(String storedHash) {
+        return storedHash == null || !storedHash.startsWith(BCRYPT_PREFIX);
     }
 
     /**

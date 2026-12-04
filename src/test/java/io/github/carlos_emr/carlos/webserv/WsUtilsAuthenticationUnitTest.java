@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
@@ -10,6 +11,7 @@ import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.password.PasswordHashHelper;
 import java.util.Date;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -22,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -388,5 +391,71 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         when(tokens.issue(account)).thenReturn(TOKEN);
         assertThat(WsUtils.generateSecurityToken(account)).isEqualTo(TOKEN);
         verify(tokens).issue(account);
+    }
+
+    /**
+     * An OSCAR 19 import keeps its unprefixed SHA-1 hash until the account's first successful
+     * sign-in, and a password is checked against it with one SHA-1 digest, no BCrypt. A wrong
+     * password must then still spend the decoy BCrypt check, or the refusal would come back faster
+     * than an unknown account's and tell the caller the account exists. Uses the real password
+     * encoders and hash migration with a mocked account store.
+     */
+    @Nested
+    class LegacyPasswordHash {
+        // Synthetic fixture: signed-byte SHA-1 of LEGACY_PASSWORD, the format OSCAR 19 stored.
+        private static final String LEGACY_PASSWORD = " Legacy1!  X ";
+        private static final String LEGACY_SHA = "7267-11149695-127-16-336863-53-84-12179-12519-1289323";
+
+        private SecurityDao store;
+
+        @BeforeEach
+        void useTheRealPasswordCheck() {
+            store = mock(SecurityDao.class);
+            passwords = spy(new SecurityManager());
+            ReflectionTestUtils.setField(passwords, "securityDao", store);
+            registerMock(SecurityManager.class, passwords);
+            account.setPassword(LEGACY_SHA);
+        }
+
+        private void verifyTheDecoyWasChecked(String credential) {
+            verify(passwords).validatePassword(eq(credential),
+                    argThat(candidate -> candidate != null && DECOY_HASH.equals(candidate.getPassword())));
+        }
+
+        @Test
+        void shouldSpendTheDecoyCheck_whenALegacyHashRefusesThePassword() {
+            assertThat(authenticate(PASSWORD)).isFalse();
+            verify(passwords).validatePassword(PASSWORD, account);
+            verifyTheDecoyWasChecked(PASSWORD);
+            verify(lockout()).updateLoginList(WAN_IP, USER);
+            assertThat(account.getPassword()).isEqualTo(LEGACY_SHA);
+        }
+
+        @Test
+        void shouldSpendTheDecoyCheck_whenARefusedAccountsLegacyHashRefusesThePassword() {
+            provider.setStatus("0");
+            assertThat(authenticate(PASSWORD)).isFalse();
+            verify(passwords).validatePassword(PASSWORD, account);
+            verifyTheDecoyWasChecked(PASSWORD);
+            verify(lockout()).updateLoginList(WAN_IP, USER);
+        }
+
+        @Test
+        void shouldUpgradeTheHashWithoutTheDecoy_whenALegacyHashAcceptsThePassword() {
+            assertThat(authenticate(LEGACY_PASSWORD)).isTrue();
+            assertThat(account.getPassword()).startsWith("{bcrypt}");
+            assertThat(PasswordHashHelper.matches(LEGACY_PASSWORD, account.getPassword())).isTrue();
+            verify(store).merge(account);
+            verify(passwords, times(1)).validatePassword(any(), any());
+        }
+
+        @Test
+        void shouldSpendNoDecoy_whenABcryptHashRefusesThePassword() {
+            // The account's own BCrypt check already costs what the decoy costs.
+            account.setPassword(PasswordHashHelper.encodePassword("FAKE-other-password"));
+            assertThat(authenticate(PASSWORD)).isFalse();
+            verify(passwords, times(1)).validatePassword(any(), any());
+            verify(passwords).validatePassword(PASSWORD, account);
+        }
     }
 }

@@ -84,10 +84,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * <p>The only fast refusals are a missing credential and an active lockout, both reached the same
  * way whether or not the claimed account exists. Every other refusal costs one BCrypt
  * verification (the account's own hash, or the login bean's decoy hash), so the answer time does
- * not reveal whether an account exists or which account rule refused it. The one exception is a
- * live token refused by a rule checked after the credential: it is recognized without BCrypt, as
- * an accepted token is, which tells the caller only that the 256-bit random value it already holds
- * is live. Throttling belongs to the front-door rate limit, not to a sleep that holds a request
+ * not reveal whether an account exists or which account rule refused it. A wrong password against
+ * a legacy SHA-1 hash, which is checked without BCrypt, spends the decoy as well. The one
+ * exception is a live token refused by a rule checked after the credential: it is recognized
+ * without BCrypt, as an accepted token is, which tells the caller only that the 256-bit random
+ * value it already holds is live. Throttling belongs to the front-door rate limit, not to a sleep that holds a request
  * thread.</p>
  */
 public final class WsUtils {
@@ -163,12 +164,12 @@ public final class WsUtils {
             // The web login reaches these refusals only with the right password and does not count
             // them, so neither does SOAP: the caller already holds the credential, and counting it
             // would let one refused integration lock the whole address. A wrong one counts below.
-            if (checkToken(security, securityToken) || passwords.validatePassword(securityToken, security)) {
+            if (checkToken(security, securityToken) || passwordAccepted(passwords, securityToken, security)) {
                 logRefusal(refusalAfterCredential, security, ip);
                 return false;
             }
             refusal = refusalAfterCredential + ", invalid credential";
-        } else if (passwords.validatePassword(securityToken, security)) {
+        } else if (passwordAccepted(passwords, securityToken, security)) {
             establish(request, security, provider);
             return true;
         } else {
@@ -267,6 +268,23 @@ public final class WsUtils {
         // credential or patient data is logged: the security id identifies the account.
         logger.warn("SOAP authentication refused: reason={}, securityId={}, remote={}", reason,
                 security == null ? "none" : security.getId(), LogSafe.sanitize(ip)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+    }
+
+    /**
+     * Checks the password against the account's stored hash, migrating a correct legacy hash to
+     * BCrypt as {@link SecurityManager#validatePassword} does. A legacy SHA-1 hash (an OSCAR 19
+     * import keeps one until the account's first successful sign-in) is checked without BCrypt, so
+     * a refused password against it also spends the decoy BCrypt check: otherwise the refusal would
+     * come back faster than an unknown account's and tell the caller the account exists.
+     */
+    private static boolean passwordAccepted(SecurityManager passwords, String password, Security security) {
+        if (passwords.validatePassword(password, security)) {
+            return true;
+        }
+        if (LoginCheckLoginBean.isCheckedWithoutBcrypt(security.getPassword())) {
+            LoginCheckLoginBean.validateDummyPassword(passwords, password);
+        }
+        return false;
     }
 
     private static boolean checkToken(Security security, String securityToken) {
