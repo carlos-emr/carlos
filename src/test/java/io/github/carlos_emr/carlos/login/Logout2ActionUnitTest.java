@@ -75,7 +75,9 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
     void shouldExpireCookies_atContextPathAndRoot() {
         request.setContextPath("/carlos");
         request.setSecure(true);
-        request.setCookies(new Cookie("JSESSIONID", "session-id"), new Cookie("drawdata", "x"));
+        Cookie session = new Cookie("JSESSIONID", "session-id");
+        session.setDomain("example.test");
+        request.setCookies(session, new Cookie("drawdata", "x"));
 
         new Logout2Action().logout();
 
@@ -86,6 +88,10 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
                         tuple("JSESSIONID", "/", "", 0),
                         tuple("drawdata", "/carlos", "", 0),
                         tuple("drawdata", "/", "", 0));
+        assertThat(response.getCookies())
+                .filteredOn(cookie -> "JSESSIONID".equals(cookie.getName()))
+                .extracting(Cookie::getDomain)
+                .containsExactly("example.test", "example.test");
         assertThat(response.getCookies()).allSatisfy(cookie -> {
             assertThat(cookie.getSecure()).isTrue();
             assertThat(cookie.isHttpOnly()).isTrue();

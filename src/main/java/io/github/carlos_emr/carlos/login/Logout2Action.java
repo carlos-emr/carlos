@@ -243,9 +243,7 @@ public class Logout2Action extends ActionSupport {
                         deletion.setDomain(cookie.getDomain());
                     }
                     // Browsers reject Secure cookies set over HTTP, including deletions.
-                    if (request.isSecure()) {
-                        deletion.setSecure(true);
-                    }
+                    deletion.setSecure(request.isSecure());
                     deletion.setHttpOnly(true);
                     deletion.setAttribute("SameSite", "Strict");
                     response.addCookie(deletion);
