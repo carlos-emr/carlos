@@ -13,7 +13,8 @@ the freeze, two more times for the baseline code. This script is one run of the 
   * prints ONLY counts for the held-back split (the position of a document, answered or refused, seconds): never a
     label, a document or an answer;
   * stops after three failures in a row and reports the run as incomplete: it is never retried on a better prompt;
-  * appends one cost line to /root/supervisor/carlos-ai-runs.log (the $5/day cap is the supervisor's to watch).
+  * appends one cost line to the run log named by the required `--runs-log` (real runs: /root/supervisor/carlos-ai-runs.log,
+    the $5/day cap is the supervisor's to watch; tests: a temporary file).
 
 `--code candidate` uses the candidate's gateway named by `--candidate-tools` (CARLOS_DRAFT_TOOLS); `--code baseline` uses
 the baseline's, `--baseline-tools`. Build and test on DEVELOPMENT data only; the held-back split runs once the freeze is
@@ -385,6 +386,11 @@ def main(argv=None):
     parser.add_argument("--heads-file", type=Path)
     parser.add_argument("--holdout-confirmed", action="store_true")
     parser.add_argument("--limit", type=int, default=0)
+    # No default (supervisor, 4 Dec): three FAKE local runs of a mutation test landed in the real run log on 3 Dec because
+    # main wrote to common.RUNS_LOG whatever ran it. A real run names the log (the supervisor's, for the daily cap); a test
+    # names a temporary file. Leaving it out is refused before anything is read or sent.
+    parser.add_argument("--runs-log", type=Path, required=True, metavar="FILE",
+                        help=f"the run log the cost line is appended to (real runs: {common.RUNS_LOG})")
     args = parser.parse_args(argv)
     freeze = preflight(args, args.freeze.read_text(encoding="utf-8"))
     tools = args.baseline_tools if args.code == "baseline" else args.candidate_tools
@@ -406,7 +412,7 @@ def main(argv=None):
         except ValueError as refused:
             sys.exit(str(refused))
     summary = run(freeze, args.split, args.code, args.run, args.out, summarize,
-                  freeze_v2.default_document_text, args.model_identity, args.limit, common.RUNS_LOG, log_extra=log_extra)
+                  freeze_v2.default_document_text, args.model_identity, args.limit, args.runs_log, log_extra=log_extra)
     print(json.dumps(summary))
     return 1 if summary["incomplete"] else 0
 
