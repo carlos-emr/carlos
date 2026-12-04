@@ -56,6 +56,13 @@ final class DocumentSummaryExcerpt {
     private static final Pattern LINE_END_HYPHEN =
             Pattern.compile("\\p{IsAlphabetic}([-\u2010])[ \\t]*\\r?\\n[ \\t]*(?=\\p{IsLowercase})");
 
+    /**
+     * A plain wrap: ONE line break with only spaces or tabs around it, between two characters that are not white
+     * space. A blank line (two breaks) never matches, so a paragraph, a list item after a blank line or a table row
+     * separated by one is not joined.
+     */
+    private static final Pattern WRAP = Pattern.compile("(?<=\\S)[ \\t]*\\r?\\n[ \\t]*(?=\\S)");
+
     private static final char SOFT_HYPHEN = '­';
 
     private DocumentSummaryExcerpt() {}
@@ -71,9 +78,26 @@ final class DocumentSummaryExcerpt {
         int at = source.indexOf(excerpt);
         if (at >= 0) return new Place(at, at + excerpt.length(), false);
         List<int[]> splits = splits(source);
-        if (splits.isEmpty() && source.indexOf(SOFT_HYPHEN) < 0) return null;
-        Place dropped = find(source, excerpt, splits, true);
-        return dropped != null ? dropped : find(source, excerpt, splits, false);
+        List<int[]> wraps = wraps(source);
+        if (splits.isEmpty() && wraps.isEmpty() && source.indexOf(SOFT_HYPHEN) < 0) return null;
+        Place dropped = find(source, excerpt, splits, wraps, true, false);
+        if (dropped != null) return dropped;
+        Place compound = find(source, excerpt, splits, wraps, false, false);
+        if (compound != null) return compound;
+        // Last, a quote that runs across a plain line wrap: the document's single line breaks are read as one space,
+        // and so are the excerpt's own (a model copying wrapped text writes a space or a break there).
+        if (wraps.isEmpty() && splits.isEmpty()) return null;
+        String reading = WRAP.matcher(excerpt).replaceAll(" ");
+        Place wrapped = find(source, reading, splits, wraps, true, true);
+        return wrapped != null ? wrapped : find(source, reading, splits, wraps, false, true);
+    }
+
+    /** Each plain wrap as {@code [start, end)}: the white space around one line break. */
+    private static List<int[]> wraps(String source) {
+        List<int[]> found = new ArrayList<>();
+        Matcher matcher = WRAP.matcher(source);
+        while (matcher.find()) found.add(new int[] {matcher.start(), matcher.end()});
+        return found;
     }
 
     /** Each split as {@code [hyphen, resume)}: where the hyphen is and where the next word starts. */
@@ -85,10 +109,12 @@ final class DocumentSummaryExcerpt {
     }
 
     /** Searches a view of the source without the split's break (and, when asked, its hyphen), mapped back. */
-    private static Place find(String source, String excerpt, List<int[]> splits, boolean dropHyphen) {
+    private static Place find(String source, String excerpt, List<int[]> splits, List<int[]> wraps,
+                              boolean dropHyphen, boolean wrapToSpace) {
         StringBuilder view = new StringBuilder(source.length());
         int[] origin = new int[source.length()];
         int next = 0;
+        int nextWrap = 0;
         for (int i = 0; i < source.length(); i++) {
             // A soft hyphen only marks where a word may break; it is never part of a word, so a model's copy has none.
             if (source.charAt(i) == SOFT_HYPHEN) continue;
@@ -96,6 +122,20 @@ final class DocumentSummaryExcerpt {
             if (next < splits.size()) {
                 int[] split = splits.get(next);
                 if (i >= split[0] && i < split[1] && (dropHyphen || i > split[0])) continue;
+            }
+            if (wrapToSpace) {
+                while (nextWrap < wraps.size() && wraps.get(nextWrap)[1] <= i) nextWrap++;
+                if (nextWrap < wraps.size()) {
+                    int[] wrap = wraps.get(nextWrap);
+                    if (i >= wrap[0] && i < wrap[1]) {
+                        // The whole white space around the break becomes one space, placed at its first character.
+                        if (i == wrap[0]) {
+                            origin[view.length()] = i;
+                            view.append(' ');
+                        }
+                        continue;
+                    }
+                }
             }
             origin[view.length()] = i;
             view.append(source.charAt(i));
