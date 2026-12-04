@@ -465,6 +465,15 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRequireDocumentReadPrivilegeBeforeOpeningAScopedPage() {
+            assertThatThrownBy(() -> manager.getDocumentsByProgramProviderDemographicDateForSync(
+                    loggedInInfo, 5, "999998", 100, new Date(1_000), 1, List::copyOf))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("_edoc");
+            verifyNoInteractions(mockDocumentDao);
+        }
+
+        @Test
         @DisplayName("should return documents for program-provider-demographic-date criteria")
         void shouldReturnDocuments_whenCriteriaProvided() {
             grantEdocReadPrivilege();
