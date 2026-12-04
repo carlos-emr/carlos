@@ -26,7 +26,12 @@
 <header class="mb-3">
     <h1 class="h3"><fmt:message key="documentSummary.title"/></h1>
     <p class="text-muted mb-1"><carlos:encode value="${documentSummaryTitle}"/></p>
-    <c:if test="${not documentSummaryReviewWorkflow}"><p class="alert alert-warning"><fmt:message key="documentSummary.warning"/></p></c:if>
+    <%-- The clinician's AI notice shows on every route, the reviewed one included (the pilot's
+         route); once a review is recorded it no longer says no one has checked the draft. --%>
+    <p id="document-summary-ai-notice" class="alert alert-warning"><c:choose>
+        <c:when test="${documentSummaryReviewWorkflow and documentSummaryReviewed}"><fmt:message key="documentSummary.warningReviewed"/></c:when>
+        <c:otherwise><fmt:message key="documentSummary.warning"/></c:otherwise>
+    </c:choose></p>
 </header>
 <c:if test="${documentSummaryReviewAvailable and not documentSummaryReviewWorkflow}">
     <p><a class="btn btn-outline-primary" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/ReviewAiDocumentSummary?documentId=${carlos:forHtmlAttribute(documentSummaryId)}"><fmt:message key="documentSummary.review.prepare"/></a></p>
