@@ -1487,11 +1487,26 @@ class RunsLogIsAlwaysNamed(unittest.TestCase):
 
     def test_the_other_paid_tools_refuse_to_start_without_a_writable_log(self):
         # Run as the operator runs them; the refusal comes before the freeze, the private config or any note is read.
-        # These are PAID tools, so the test is built to send nothing even if the check were gone: the private config is found
-        # through `git rev-parse --git-common-dir`, which GIT_DIR=/nonexistent makes fail, every HTTP(S) request goes to a
-        # closed loopback proxy, and run_candidate gets the held-back split, which it refuses right after the arguments.
-        environment = {"PATH": "/usr/bin:/bin", "GIT_DIR": "/nonexistent", "HTTPS_PROXY": "http://127.0.0.1:9",
-                       "HTTP_PROXY": "http://127.0.0.1:9", "NO_PROXY": ""}
+        # These are PAID tools, so the test is built to send nothing even if a start check were gone (agent 1's review):
+        # 1. the private config is found through `git rev-parse --git-common-dir` (openrouter_agent.runtime_directory);
+        #    GIT_DIR=/nonexistent makes it fail, and that is CHECKED below before any tool starts, so a change to git or to
+        #    the locator stops the test instead of letting it send;
+        # 2. the tools run under a wrapper in which every socket connect raises, and the test fails if one was attempted.
+        #    (A proxy variable would be no barrier: openrouter_agent builds its opener with ProxyHandler({}) on purpose.)
+        # run_candidate also gets the held-back split, which it refuses right after the arguments.
+        environment = {"PATH": "/usr/bin:/bin", "GIT_DIR": "/nonexistent"}
+        draft = common.REPO / freeze_v2.DRAFT_RELATIVE
+        locator = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=draft, env=environment, capture_output=True,
+                                 text=True, timeout=30)
+        if locator.returncode == 0:
+            self.fail("the private-config locator still finds a git folder under GIT_DIR=/nonexistent: the paid tools are not "
+                      "started")
+        blocked = ("import runpy, socket, sys\n"
+                   "def refuse(*args, **kwargs):\n"
+                   "    raise OSError('NETWORK BLOCKED BY THE TEST')\n"
+                   "socket.socket.connect = socket.socket.connect_ex = socket.create_connection = refuse\n"
+                   "sys.argv = sys.argv[1:]\n"
+                   "runpy.run_path(sys.argv[0], run_name='__main__')\n")
         for tool in self.TOOLS:
             split = "holdout" if tool.name == "run_candidate.py" else "development"
             base = ["--split", split, "--model", "fake/model", "--provider", "fakeprovider", "--name", "FAKE",
@@ -1501,10 +1516,11 @@ class RunsLogIsAlwaysNamed(unittest.TestCase):
                                        "does not exist; nothing was read or sent"),
                                       (["--runs-log", str(self.dir)], 1, "cannot be opened for append")):
                 with self.subTest(tool=tool.name, extra=extra):
-                    result = subprocess.run([sys.executable, "-I", "-B", str(tool), *base, *extra], capture_output=True,
-                                            text=True, timeout=120, cwd=self.dir, env=environment)
+                    result = subprocess.run([sys.executable, "-I", "-B", "-c", blocked, str(tool), *base, *extra],
+                                            capture_output=True, text=True, timeout=120, cwd=self.dir, env=environment)
                     self.assertEqual(code, result.returncode, result.stderr[-300:])
                     self.assertIn(said, result.stderr)
+                    self.assertNotIn("NETWORK BLOCKED BY THE TEST", result.stderr)
         self.assertEqual([], [p.name for p in self.dir.iterdir()])  # no output folder, no log file was created
 
 
