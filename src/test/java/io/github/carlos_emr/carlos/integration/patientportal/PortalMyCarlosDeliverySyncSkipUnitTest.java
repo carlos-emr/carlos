@@ -349,6 +349,8 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     @DisplayName("should record the patient's stop for a binding CARLOS knows and fence that patient's copies")
     void shouldStopSendingToPatient_whenPortalReportsTheirStop() throws Exception {
         knownBinding(4242);
+        when(outbox.stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong(), anyLong()))
+                .thenReturn(true);
         portalSends(bindingEvent(1, "sending_stopped", NOW - 30, KNOWN_RECIPIENT, "patient"));
         assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
         verify(outbox).stopSending(CLINIC, KNOWN_RECIPIENT, 4242, "patient", 1L, NOW - 30);
@@ -366,6 +368,9 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     @DisplayName("should apply a stop and the resume after it in feed order")
     void shouldApplyStopThenResume_inFeedOrder() throws Exception {
         knownBinding(4242);
+        when(outbox.stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong(), anyLong()))
+                .thenReturn(true);
+        when(outbox.resumeSending(anyString(), anyString(), anyString(), anyLong(), anyLong())).thenReturn(true);
         portalSends(bindingEvent(1, "sending_stopped", NOW - 60, KNOWN_RECIPIENT, "device"),
                 bindingEvent(2, "sending_resumed", NOW - 30, KNOWN_RECIPIENT, "patient"));
         assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
@@ -378,9 +383,25 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     }
 
     @Test
+    @DisplayName("should not audit a stop or resume that changed nothing")
+    void shouldNotAuditChoice_whenNothingChanged() throws Exception {
+        knownBinding(4242);
+        portalSends(bindingEvent(1, "sending_stopped", NOW - 60, KNOWN_RECIPIENT, "patient"),
+                bindingEvent(2, "sending_resumed", NOW - 30, KNOWN_RECIPIENT, "patient"));
+        // The mock DAO answers false: a repeated stop, then a resume with nothing to lift.
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector().poll());
+        verify(outbox).stopSending(CLINIC, KNOWN_RECIPIENT, 4242, "patient", 1L, NOW - 60);
+        verify(outbox).resumeSending(CLINIC, KNOWN_RECIPIENT, "patient", 2L, NOW - 30);
+        assertTrue(choices.isEmpty());
+        assertEquals(List.of(2L), acks);
+    }
+
+    @Test
     @DisplayName("should write no stop audit when the collection holding the stop does not commit")
     void shouldNotAuditStop_whenCollectionFails() throws Exception {
         knownBinding(4242);
+        when(outbox.stopSending(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString(), anyLong(), anyLong()))
+                .thenReturn(true);
         portalSends(bindingEvent(1, "sending_stopped", NOW - 30, KNOWN_RECIPIENT, "patient"));
         org.mockito.Mockito.doThrow(new IllegalStateException("FAKE commit failure")).when(events)
                 .commitThrough(anyString(), anyString(), anyLong(), anyLong());

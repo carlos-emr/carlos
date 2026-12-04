@@ -103,7 +103,8 @@ final class PortalMyCarlosDeliverySyncService {
     private record Skip(long sequence, String kind) {}
     /** A patient's stop or resume applied by this collection, audited after it commits. */
     private record Choice(long sequence, String kind, int demographicNo, String by) {}
-    private record Prepared(Runnable apply, boolean proofVerified, boolean skipped, Choice choice) {
+    /** {@code choice} is read after {@code apply} runs: the stop or resume it applied, or null if it changed nothing. */
+    private record Prepared(Runnable apply, boolean proofVerified, boolean skipped, Supplier<Choice> choice) {
         Prepared(Runnable apply, boolean proofVerified) { this(apply, proofVerified, false, null); }
         Prepared(Runnable apply, boolean proofVerified, boolean skipped) { this(apply, proofVerified, skipped, null); }
     }
@@ -167,7 +168,8 @@ final class PortalMyCarlosDeliverySyncService {
                 // A passed-over event keeps its place in the sequence as an unverified row.
                 events.event(writer.clinic(), event, pageId, prepared.proofVerified());
                 if (prepared.skipped()) skipped.add(new Skip(event.sequence(), event.kind()));
-                if (prepared.choice() != null) choices.add(prepared.choice());
+                var applied = prepared.choice() == null ? null : prepared.choice().get();
+                if (applied != null) choices.add(applied);
                 through = event.sequence();
             }
             if (failure != null) events.quarantinePage(pageId, failure);
@@ -211,11 +213,14 @@ final class PortalMyCarlosDeliverySyncService {
             var binding = bindings.findByClinicRecipientForUpdate(clinic, event.recipientId())
                     .orElseThrow(() -> new Untrusted("unknown_binding"));
             var choice = new Choice(event.sequence(), event.kind(), binding.demographicNo(), event.by());
+            // Audited only when the stored choice changed: a repeated stop, or a resume with nothing to lift, is not.
+            boolean[] changed = new boolean[1];
+            Supplier<Choice> applied = () -> changed[0] ? choice : null;
             if ("sending_stopped".equals(event.kind()))
-                return new Prepared(() -> outbox.stopSending(clinic, binding.recipientId(), binding.demographicNo(),
-                        event.by(), event.sequence(), event.occurredAt()), false, false, choice);
-            return new Prepared(() -> outbox.resumeSending(clinic, binding.recipientId(), event.by(), event.sequence(),
-                    event.occurredAt()), false, false, choice);
+                return new Prepared(() -> changed[0] = outbox.stopSending(clinic, binding.recipientId(), binding.demographicNo(),
+                        event.by(), event.sequence(), event.occurredAt()), false, false, applied);
+            return new Prepared(() -> changed[0] = outbox.resumeSending(clinic, binding.recipientId(), event.by(), event.sequence(),
+                    event.occurredAt()), false, false, applied);
         }
         if (event.deliveryId() == null) {
             var device = devices.findByKidForUpdate(event.deviceKid()).orElseThrow(() -> new Untrusted("unknown_binding"));

@@ -247,30 +247,36 @@ final class PortalMyCarlosDeliveryOutboxDao {
      * Records the patient's stop and fences every copy for this patient that has not reached the portal's
      * mailbox or is still waiting there; the portal has already withdrawn the waiting ones. Fenced copies
      * stay fenced after a resume: nothing is sent again by itself. A repeated stop keeps the first record.
+     *
+     * @return whether the stored choice changed (false for a repeated stop)
      */
-    void stopSending(String clinic, String recipient, int demographic, String by, long sequence, long at) {
+    boolean stopSending(String clinic, String recipient, int demographic, String by, long sequence, long at) {
         if (demographic <= 0) throw invalid();
-        owned(c -> {
+        return owned(c -> {
             var stored = choiceRow(c, clinic, recipient);
-            if (stored == null || !stored.choice().stopped()) writeChoice(c, stored, clinic, recipient, true, by, sequence, at);
+            boolean changed = stored == null || !stored.choice().stopped();
+            if (changed) writeChoice(c, stored, clinic, recipient, true, by, sequence, at);
             try (var q = c.prepareStatement("UPDATE mycarlos_delivery_outbox SET state='fenced',lease_id=NULL,lease_until=NULL,failure_code='sending_stopped',row_version=row_version+1 WHERE clinic_id=? AND demographic_no=? AND state IN ('staged','waiting')")) {
                 q.setString(1, clinic);
                 q.setInt(2, demographic);
                 q.executeUpdate();
             }
-            return null;
+            return changed;
         });
     }
 
     /**
      * Lifts the patient's stop and keeps who resumed it and when, for the staff screens. A resume with no stop
      * before it, or a second resume, changes nothing.
+     *
+     * @return whether the stored choice changed
      */
-    void resumeSending(String clinic, String recipient, String by, long sequence, long at) {
-        owned(c -> {
+    boolean resumeSending(String clinic, String recipient, String by, long sequence, long at) {
+        return owned(c -> {
             var stored = choiceRow(c, clinic, recipient);
-            if (stored != null && stored.choice().stopped()) writeChoice(c, stored, clinic, recipient, false, by, sequence, at);
-            return null;
+            boolean changed = stored != null && stored.choice().stopped();
+            if (changed) writeChoice(c, stored, clinic, recipient, false, by, sequence, at);
+            return changed;
         });
     }
 

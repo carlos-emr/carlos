@@ -46,16 +46,14 @@ class PortalMyCarlosStopSendingMariaIntegrationTest {
             var queued = pair();
             var service = service(new Exchange(queued.snapshot()));
             long queuedId = service.stage(staff(), queued.copy(), queued.snapshot());
-            tx.withApprovalState(() -> { dao.stopSending("clinic-a", recipient, 123, "patient", 7, 1_796_000_000L);
-                return null; });
+            assertTrue(tx.withApprovalState(() -> dao.stopSending("clinic-a", recipient, 123, "patient", 7, 1_796_000_000L)));
             assertTrue(tx.withApprovalState(() -> dao.sendingStopped("clinic-a", recipient)));
             assertEquals(new PortalMyCarlosDeliveryOutboxDao.SendingChoice(true, "patient", 1_796_000_000L),
                     tx.withApprovalState(() -> dao.sendingChoice("clinic-a", recipient)).orElseThrow());
             assertEquals("sending_stopped", failureCode(queued.snapshot().deliveryId()));
             assertEquals(PortalMyCarlosDeliveryOutboxService.SendResult.NOT_CLAIMED, service.send(queuedId));
             // A repeated stop keeps the one record, and the first stop's source and date.
-            tx.withApprovalState(() -> { dao.stopSending("clinic-a", recipient, 123, "device", 8, 1_796_000_100L);
-                return null; });
+            assertFalse(tx.withApprovalState(() -> dao.stopSending("clinic-a", recipient, 123, "device", 8, 1_796_000_100L)));
             assertEquals(1, stopRows(recipient));
             assertEquals(new PortalMyCarlosDeliveryOutboxDao.SendingChoice(true, "patient", 1_796_000_000L),
                     tx.withApprovalState(() -> dao.sendingChoice("clinic-a", recipient)).orElseThrow());
@@ -68,8 +66,7 @@ class PortalMyCarlosStopSendingMariaIntegrationTest {
             assertEquals(0, count("mycarlos_delivery_outbox", during.snapshot().deliveryId()));
             assertTrue(duringExchange.sent.isEmpty());
 
-            tx.withApprovalState(() -> { dao.resumeSending("clinic-a", recipient, "device", 9, 1_796_000_200L);
-                return null; });
+            assertTrue(tx.withApprovalState(() -> dao.resumeSending("clinic-a", recipient, "device", 9, 1_796_000_200L)));
             assertFalse(tx.withApprovalState(() -> dao.sendingStopped("clinic-a", recipient)));
             // The resume is kept, with who resumed and when, for the staff screens.
             assertEquals(1, stopRows(recipient));
@@ -83,13 +80,11 @@ class PortalMyCarlosStopSendingMariaIntegrationTest {
             long afterId = afterService.stage(staff(), after.copy(), after.snapshot());
             assertEquals(PortalMyCarlosDeliveryOutboxService.SendResult.WAITING, afterService.send(afterId));
             // A second resume changes nothing.
-            tx.withApprovalState(() -> { dao.resumeSending("clinic-a", recipient, "patient", 10, 1_796_000_300L);
-                return null; });
+            assertFalse(tx.withApprovalState(() -> dao.resumeSending("clinic-a", recipient, "patient", 10, 1_796_000_300L)));
             assertEquals(new PortalMyCarlosDeliveryOutboxDao.SendingChoice(false, "device", 1_796_000_200L),
                     tx.withApprovalState(() -> dao.sendingChoice("clinic-a", recipient)).orElseThrow());
             // A stop after a resume stops again, with its own source and date.
-            tx.withApprovalState(() -> { dao.stopSending("clinic-a", recipient, 123, "patient", 11, 1_796_000_400L);
-                return null; });
+            assertTrue(tx.withApprovalState(() -> dao.stopSending("clinic-a", recipient, 123, "patient", 11, 1_796_000_400L)));
             assertEquals(new PortalMyCarlosDeliveryOutboxDao.SendingChoice(true, "patient", 1_796_000_400L),
                     tx.withApprovalState(() -> dao.sendingChoice("clinic-a", recipient)).orElseThrow());
             assertEquals(1, stopRows(recipient));
@@ -101,8 +96,7 @@ class PortalMyCarlosStopSendingMariaIntegrationTest {
     @Test void shouldChangeNothing_whenAResumeHasNoStopBeforeIt() throws Exception {
         String recipient = pair().snapshot().recipientId();
         try {
-            tx.withApprovalState(() -> { dao.resumeSending("clinic-a", recipient, "patient", 3, 1_796_000_000L);
-                return null; });
+            assertFalse(tx.withApprovalState(() -> dao.resumeSending("clinic-a", recipient, "patient", 3, 1_796_000_000L)));
             assertEquals(0, stopRows(recipient));
             assertTrue(tx.withApprovalState(() -> dao.sendingChoice("clinic-a", recipient)).isEmpty());
         } finally {
