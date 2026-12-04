@@ -54,6 +54,25 @@ import org.xml.sax.SAXException;
 @Tag("fast")
 class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
 
+    /**
+     * {@code /loginResource/*} is a plain servlet serving the clinic's login-page images (F-22).
+     * Struts must leave every name under it alone: a {@code .webp} or extensionless logo matches
+     * no static extension, so without the prefix Struts claims it and answers 404 first.
+     */
+    @Test
+    void shouldLeaveLoginResourceServlet_toItsServlet() throws Exception {
+        String exclusion = collectConstants(parseXml(resolveProjectPath(STRUTS_XML)))
+                .get("struts.action.excludePattern");
+        for (String context : List.of("", "/carlos")) {
+            for (String asset : List.of("clinicLogo.png", "clinicLogo.webp", "supportLogo")) {
+                assertThat((context + "/loginResource/" + asset).matches(exclusion)).isTrue();
+            }
+            for (String action : List.of("/login", "/loginResourceAdmin", "/admin/loginResource")) {
+                assertThat((context + action).matches(exclusion)).isFalse();
+            }
+        }
+    }
+
     @Test
     void shouldServeMohStylesheets_withoutBypassingBillingActions() throws Exception {
         String exclusion = collectConstants(parseXml(resolveProjectPath(STRUTS_XML)))
@@ -117,17 +136,6 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * Every module package must extend {@code carlos-default} (declared in struts.xml), not
-     * {@code struts-default} directly, and an action that names a stack must name one of the two
-     * CARLOS stacks. Those stacks are struts-default's {@code defaultStack} and {@code basicStack}
-     * with {@link io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor} in the
-     * exception slot, and nothing else: this test reads {@code struts-default.xml} out of the Struts
-     * jar on the classpath and compares entry for entry, parameter for parameter, so a Struts upgrade
-     * that changes the stock stack fails here instead of silently leaving CARLOS on the old one. A
-     * package or action that reaches past these stacks is one whose failures vanish into the error
-     * page again.
-     */
-    /**
      * Struts 7.5's fetchMetadata interceptor refuses a cross-site POST navigation by returning the
      * bare result name {@code "403"} without setting a status. Without a mapping for that name the
      * refusal fails as an unresolvable result instead of an HTTP 403, so carlos-default, which every
@@ -167,6 +175,17 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
         assertThat(params).containsEntry("error", "403");
     }
 
+    /**
+     * Every module package must extend {@code carlos-default} (declared in struts.xml), not
+     * {@code struts-default} directly, and an action that names a stack must name one of the two
+     * CARLOS stacks. Those stacks are struts-default's {@code defaultStack} and {@code basicStack}
+     * with {@link io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor} in the
+     * exception slot, and nothing else: this test reads {@code struts-default.xml} out of the Struts
+     * jar on the classpath and compares entry for entry, parameter for parameter, so a Struts upgrade
+     * that changes the stock stack fails here instead of silently leaving CARLOS on the old one. A
+     * package or action that reaches past these stacks is one whose failures vanish into the error
+     * page again.
+     */
     @Test
     @DisplayName("module packages should inherit the exception-logging stacks from carlos-default")
     void shouldInheritExceptionLogging_fromCarlosDefaultPackage()

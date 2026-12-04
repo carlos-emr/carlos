@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -96,6 +97,33 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/mfa/mfa_otp_handler.jsp");
     private static final Path LOGIN_FILTER =
             Path.of("src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java");
+
+    /**
+     * Pages an anonymous caller can reach must not mint a session (F-07): each session pins
+     * server memory for its timeout and anchors a CSRF token before anyone has logged in. JSP
+     * pages create one by default, so each says {@code session="false"} and reads nothing from
+     * session scope.
+     */
+    @Test
+    @DisplayName("public login and error pages should not create an HTTP session")
+    void shouldNotCreateSession_forPublicLoginAndErrorPages() throws IOException {
+        List<Path> publicPages = List.of(
+                LOGIN_FAILED_JSP,
+                Path.of("src/main/webapp/WEB-INF/jsp/error/errorpage.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/error/failure.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/error/securityError.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/common/closenreload.jsp"));
+
+        for (Path page : publicPages) {
+            String jsp = Files.readString(page, StandardCharsets.UTF_8);
+            assertThat(jsp)
+                    .as(page.toString())
+                    .containsPattern("<%@\\s*page\\s+session=\"false\"\\s*%>")
+                    .doesNotContain("session=\"true\"")
+                    .doesNotContainPattern("\\bsession\\.(get|set|remove)Attribute")
+                    .doesNotContain("sessionScope");
+        }
+    }
 
     @Test
     @DisplayName("login page should not steal focus after credential entry begins")

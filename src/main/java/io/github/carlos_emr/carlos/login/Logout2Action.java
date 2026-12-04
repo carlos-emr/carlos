@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 
 import jakarta.servlet.http.Cookie;
@@ -221,24 +222,43 @@ public class Logout2Action extends ActionSupport {
             }
         }
 
-        // Clear all browser cookies to ensure complete logout
+        // Clear all browser cookies to ensure complete logout. A browser sends a cookie's name and
+        // value but not the path it was set with, and only a deletion at that same path removes it.
+        // The session cookie lives at the context path; the eForm generator and the download
+        // scripts set theirs at "/". Expire each name at both (F-12).
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
-            for (Cookie cookie : cookies) {
-                // Create a fresh deletion cookie to avoid reflecting attacker-controlled values
-                Cookie deletion = new Cookie(cookie.getName(), "");
-                deletion.setMaxAge(0);
-                deletion.setPath("/");
-                // Preserve domain if it was set on the original cookie
-                if (cookie.getDomain() != null) {
-                    deletion.setDomain(cookie.getDomain());
+            for (String path : deletionPaths(request.getContextPath())) {
+                for (Cookie cookie : cookies) {
+                    response.addCookie(deletionCookie(cookie, path));
                 }
-                deletion.setSecure(request.isSecure());
-                deletion.setHttpOnly(true);
-                deletion.setAttribute("SameSite", "Strict");
-                response.addCookie(deletion);
             }
         }
         return SUCCESS;
+    }
+
+    /** The context path where the session cookie lives, then the root; just the root at the root context. */
+    static List<String> deletionPaths(String contextPath) {
+        if (contextPath == null || contextPath.isEmpty() || "/".equals(contextPath)) {
+            return List.of("/");
+        }
+        return List.of(contextPath, "/");
+    }
+
+    // FindSecBugs INSECURE_COOKIE/COOKIE_USAGE: builds the empty maxAge(0) deletion cookies logout() sends.
+    @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE"}, justification = "builds empty maxAge(0) deletion cookies with HttpOnly and SameSite=Strict, and Secure when the request is over HTTPS; no cookie data is stored")
+    private Cookie deletionCookie(Cookie cookie, String path) {
+        // A fresh cookie, so no attacker-controlled value is reflected back.
+        Cookie deletion = new Cookie(cookie.getName(), "");
+        deletion.setMaxAge(0);
+        deletion.setPath(path);
+        // Preserve domain if it was set on the original cookie
+        if (cookie.getDomain() != null) {
+            deletion.setDomain(cookie.getDomain());
+        }
+        deletion.setSecure(request.isSecure());
+        deletion.setHttpOnly(true);
+        deletion.setAttribute("SameSite", "Strict");
+        return deletion;
     }
 }

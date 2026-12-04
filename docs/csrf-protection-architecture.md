@@ -101,6 +101,16 @@ The template it renders is **CARLOS's patched copy**,
 `JavascriptServlet.sourceFile = classpath:csrfguard/carlos-csrfguard.js`. See
 [CARLOS patches to the client template](#carlos-patches-to-the-client-template).
 
+**Session gate (F-07).** The servlet creates a session, and a master token in it, for any caller.
+`CsrfGuardScriptSessionGateFilter` (mapped to `/csrfguard`, REQUEST only) therefore passes the
+request on only when the caller's existing session holds login state: a logged-in `user`, the
+forced-reset `loginCredentialsToken`, or a pending MFA challenge. Anyone else gets `200
+text/javascript` with an inert comment body and `Cache-Control: no-store`, and no session is
+created. An anonymous page that fetches the token (`csrfTokenFetch.js`, `carlosCsrfForm.js`)
+finds none and refuses its POST, which is correct: every CSRF-protected route needs a session. The
+public login and error pages (`loginfailed`, `errorpage`, `failure`, `securityError`,
+`closenreload`) declare `session="false"` for the same reason.
+
 ---
 
 ## Client-Side Token Injection
@@ -544,6 +554,7 @@ container requires:
 | `CsrfGuardHttpSessionListener` | Cleans up tokens when sessions are destroyed |
 | `CarlosCsrfGuardFilter` + mapping | Registers the custom validation filter |
 | `CsrfServlet` + mapping (`/csrfguard`) | Registers the servlet that serves `csrfguard.js` |
+| `CsrfGuardScriptSessionGate` + mapping (`/csrfguard`) | Keeps the servlet from creating sessions for callers that have not started to log in |
 
 Nothing else should be in `web.xml` for CSRFGuard. Adding functional configuration there creates
 a dual-source-of-truth problem: a developer reading only the properties file would not see the
