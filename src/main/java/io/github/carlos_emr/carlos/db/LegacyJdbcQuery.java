@@ -193,10 +193,11 @@ public final class LegacyJdbcQuery {
             deadline = new ReportQueryDeadline(connection, deadlineNanos);
             ps = prepareStreamingReportStatement(connection, sql);
             ps.setMaxRows(maxRows);
-            // The negative streaming sentinel is specific to Connector/J. Other
-            // JDBC drivers (including H2) require a non-negative fetch size.
+            // MySQL Connector/J uses a negative streaming sentinel. MariaDB Connector/J
+            // streams with a positive fetch size, including on native connections.
             ps.setFetchSize(switch (connection.getMetaData().getDatabaseProductName()) {
-                case "MySQL", "MariaDB" -> Integer.MIN_VALUE;
+                case "MySQL" -> Integer.MIN_VALUE;
+                case "MariaDB" -> 1;
                 case null, default -> Math.min(100, maxRows);
             });
             bindParams(ps, params);

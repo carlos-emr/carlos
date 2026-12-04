@@ -349,7 +349,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"MySQL,-2147483648", "MariaDB,-2147483648", "H2,100"})
+    @org.junit.jupiter.params.provider.CsvSource({"MySQL,-2147483648", "MariaDB,1", "H2,100"})
     void shouldSetStreamingReportBudgets_beforeExecutingAndReleaseResources(String product, int fetchSize) throws Exception {
         DataSource source = mock(DataSource.class);
         Connection connection = mock(Connection.class);
