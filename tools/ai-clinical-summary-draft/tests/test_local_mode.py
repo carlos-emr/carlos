@@ -9,8 +9,10 @@ import io
 import json
 import os
 from pathlib import Path
+import select
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -58,12 +60,30 @@ def summary_answer(body):
     return {"points": [{"text": passages[selected].strip(), "evidence_ids": [selected]}]}
 
 
+def client_left(connection, seconds):
+    """Waits up to ``seconds`` for the client to close ``connection`` (the fake's plain socket); True if it did."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        readable, _, _ = select.select([connection], [], [], 0.05)
+        if readable:
+            try:
+                if connection.recv(1, socket.MSG_PEEK) == b"":
+                    return True
+            except OSError:
+                return True
+    return False
+
+
 class FakeOllama:
     """Answers the pre-screen (every sentence clinical), the review check (no issues) and the summariser."""
 
     def __init__(self, summary):
         self.paths, self.summary, self.digest = [], summary, DIGEST
         self.swap_after_chats = None   # a number: the served digest changes after that many chat answers (an `ollama pull`)
+        # hold_seconds: the FIRST chat answers only after that long, unless its client (the gateway) leaves first, as a
+        # real model stops generating when its client goes (recorded in hung_up).
+        self.hold_seconds = None
+        self.received, self.hung_up = threading.Event(), threading.Event()
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -89,6 +109,11 @@ class FakeOllama:
                 if self.path == "/api/show":
                     self.answer({"details": {"family": "qwen"}})
                     return
+                if fake.hold_seconds and not fake.received.is_set():
+                    fake.received.set()
+                    if client_left(self.connection, fake.hold_seconds):
+                        fake.hung_up.set()
+                        return
                 required = body["format"].get("required")
                 if required == CLASSIFIER:
                     sentences = json.loads(prescreen.unfence(body["messages"][1]["content"]))["sentences"]
@@ -450,6 +475,99 @@ class LocalModeTest(unittest.TestCase):
         self.assertEqual(502, status)
         self.assertEqual([], self.chats())
         self.assertNotIn(MARKER, output.getvalue())
+
+    def listener(self, handler):
+        """A local-mode listener for ``handler``, returned with its port (the slot counter is read off the server)."""
+        server = local_mode.MutualTLSServer(dict(self.read(self.config()), port=0), handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def stop():
+            server.shutdown()
+            thread.join()
+            server.server_close()
+        self.addCleanup(stop)
+        return server, server.server_address[1]
+
+    def post(self, port, text):
+        connection = http.client.HTTPSConnection(
+            "127.0.0.1", port, context=self.client_context(self.client_key, self.client_certificate), timeout=60)
+        connection.request("POST", document.PATH, json.dumps(self.request(text)).encode("utf-8"),
+                           {"Content-Type": "application/json"})
+        return connection
+
+    def test_carlos_leaving_mid_call_stops_the_model_and_frees_the_slot(self):
+        # CARLOS gave the request up (its deadline, or a user who cancelled; #6503) while the local model worked: the
+        # model call is shut, so the model stops, nothing is answered, and the connection's slot comes back.
+        server, port = self.listener(agent.handler_for(self.gateway()))
+        self.fake.hold_seconds = 30
+        printed, errors = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(errors):
+            connection = self.post(port, self.real_text)
+            self.assertTrue(self.fake.received.wait(10))
+            started = time.monotonic()
+            connection.close()   # A plain TCP close, as a JVM gives up on a socket: no TLS close_notify.
+            self.assertTrue(self.fake.hung_up.wait(5))
+            self.assertLess(time.monotonic() - started, 5)   # The poll interval, not the 30 s hold.
+            deadline = time.monotonic() + 5
+            while server.slots._value != local_mode.MAX_CONNECTIONS and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertEqual(local_mode.MAX_CONNECTIONS, server.slots._value)
+            deadline = time.monotonic() + 5
+            while ollama_upstream.STOPPED not in printed.getvalue() and time.monotonic() < deadline:
+                time.sleep(0.05)
+        self.assertIn(ollama_upstream.STOPPED + "; nothing answered", printed.getvalue())
+        self.assertEqual(["/api/chat"], self.chats())   # Nothing after the stopped call.
+        self.assertEqual("", errors.getvalue())          # No traceback from writing to a closed connection.
+        self.assertNotIn(MARKER, printed.getvalue())
+        self.assertEqual(200, self.get(port, self.client_context(self.client_key, self.client_certificate))[0])
+
+    def test_a_carlos_that_waits_for_a_slow_model_gets_its_answer(self):
+        # The watch only stops a request whose client left: one that waits past several polls is answered as before.
+        _server, port = self.listener(agent.handler_for(self.gateway()))
+        self.fake.hold_seconds = 3 * local_mode.CLIENT_POLL_SECONDS + 0.5
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            connection = self.post(port, self.real_text)
+            response = connection.getresponse()
+            body = json.loads(response.read())
+            connection.close()
+        self.assertEqual(200, response.status, body)
+        self.assertEqual("completed", body["status"])
+        self.assertTrue(self.fake.received.is_set())
+        self.assertFalse(self.fake.hung_up.is_set())
+        self.assertNotIn(ollama_upstream.STOPPED, printed.getvalue())
+
+    def test_client_closed_reads_open_closed_and_reset_tls_connections(self):
+        # The watch's own check, on real mutual-TLS sockets: open (nothing sent), closed (no close_notify), and reset.
+        accepted, release = [], threading.Event()
+
+        def hold(connection, _address, _server):
+            # Stands in for the handler: keeps the pinned TLS connection open while the test reads it.
+            accepted.append(connection)
+            release.wait(10)
+
+        _server, port = self.listener(hold)
+        self.addCleanup(release.set)
+        for how in ("open", "closed", "reset"):
+            with self.subTest(how=how):
+                accepted.clear()
+                raw = socket.create_connection(("127.0.0.1", port), timeout=10)
+                client = self.client_context(self.client_key, self.client_certificate).wrap_socket(
+                    raw, server_hostname="127.0.0.1")
+                deadline = time.monotonic() + 5
+                while not accepted and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                server_side = accepted[0]
+                if how == "closed":
+                    client.close()
+                elif how == "reset":   # SO_LINGER 0: the close sends a TCP reset.
+                    client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                    client.close()
+                time.sleep(0.2)
+                self.assertEqual(how != "open", local_mode.client_closed(server_side))
+                self.assertEqual(how != "open", local_mode.client_closed(server_side))  # Asking again changes nothing.
+                if how == "open":
+                    client.close()
 
     def test_health_reports_the_live_digest_and_withdraws_the_permission_when_the_model_changes(self):
         gateway = self.gateway()

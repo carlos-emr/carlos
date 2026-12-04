@@ -28,12 +28,18 @@ which only refuses sooner. Residual: a cached prefix reaching into the last mess
 again unchanged) is not counted; the first sending of that document was counted, and was refused if it did
 not fit.
 """
+import contextlib
+import contextvars
+import functools
+import http.client
 import ipaddress
 import json
 import re
+import socket
+import threading
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.request import HTTPHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 NUM_CTX = 32768
 MAX_PREDICT = 4096
@@ -78,17 +84,115 @@ def cacheable_bound(messages):
     return sum(len(message["content"].encode("utf-8")) + TEMPLATE_TOKENS_PER_MESSAGE for message in messages[:-1])
 
 
+STOPPED = "CARLOS closed the request; the local model call was stopped"
+
+
+class Cancel:
+    """One CARLOS request's abort switch (L1 follow-up, pairs with CARLOS's cancel in #6503).
+
+    Ollama keeps generating for a client only while that client's connection is open. When CARLOS gives up on a
+    request (its own deadline, or its user cancelled), the gateway fires this switch: every model call the request
+    has open is shut, so the model stops and its slot is free for the next request, and any call the request would
+    still start is refused. A stopped call raises :class:`LocalUpstreamError`; it never returns a partial answer.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._fired = False
+        self._open = set()
+
+    @property
+    def fired(self):
+        with self._lock:
+            return self._fired
+
+    def fire(self):
+        with self._lock:
+            self._fired = True
+            sockets, self._open = list(self._open), set()
+        for raw in sockets:
+            with contextlib.suppress(OSError):
+                raw.shutdown(socket.SHUT_RDWR)
+
+    def _register(self, raw):
+        with self._lock:
+            if not self._fired:
+                self._open.add(raw)
+                return True
+        return False
+
+    def _forget(self, raw):
+        with self._lock:
+            self._open.discard(raw)
+
+
+# The switch of the CARLOS request this thread works for. The gateway sets it around a request; a worker pool copies
+# the context into each task, so section passes are covered too. None (the default) means no switch: calls run as before.
+_CANCEL = contextvars.ContextVar("ollama_upstream_cancel", default=None)
+
+
+@contextlib.contextmanager
+def cancel_scope(cancel):
+    """Model calls made inside this block (in this context) are stopped when ``cancel`` fires."""
+    token = _CANCEL.set(cancel)
+    try:
+        yield cancel
+    finally:
+        _CANCEL.reset(token)
+
+
+class _CancellableConnection(http.client.HTTPConnection):
+    """Registers its socket with the current request's switch as soon as it connects."""
+
+    def __init__(self, *args, cancel=None, opened=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._cancel, self._opened = cancel, opened
+
+    def connect(self):
+        super().connect()
+        if self._cancel is not None:
+            if not self._cancel._register(self.sock):
+                self.sock.close()
+                raise OSError(STOPPED)
+            self._opened.append(self.sock)
+
+
+class _CancellableHTTP(HTTPHandler):
+    """urllib's plain-HTTP handler with the connection above; the opener keeps no proxy and no redirect."""
+
+    def __init__(self, cancel, opened):
+        super().__init__()
+        self._connection = functools.partial(_CancellableConnection, cancel=cancel, opened=opened)
+
+    def http_open(self, req):
+        return self.do_open(self._connection, req)
+
+
 def _call(base, path, body, timeout):
     request = Request(base + path, data=None if body is None else json.dumps(body).encode("utf-8"),
                       headers={"Content-Type": "application/json"})
+    cancel, opened = _CANCEL.get(), []
+    if cancel is not None and cancel.fired:
+        raise LocalUpstreamError(STOPPED)
     try:
-        with build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout) as response:
+        with build_opener(ProxyHandler({}), _NoRedirect(), _CancellableHTTP(cancel, opened)).open(
+                request, timeout=timeout) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except HTTPError as error:
         error.close()
+        if cancel is not None and cancel.fired:
+            raise LocalUpstreamError(STOPPED) from None
         raise LocalUpstreamError(f"The local model server answered HTTP {error.code}") from None
-    except (URLError, OSError):
+    except (URLError, OSError, http.client.HTTPException):
+        if cancel is not None and cancel.fired:
+            raise LocalUpstreamError(STOPPED) from None
         raise LocalUpstreamError("The local model server is not reachable") from None
+    finally:
+        for raw_socket in opened:
+            cancel._forget(raw_socket)
+    if cancel is not None and cancel.fired:
+        # Shut while the answer was being read: whatever arrived may be cut short, so none of it is used.
+        raise LocalUpstreamError(STOPPED)
     if len(raw) > MAX_RESPONSE_BYTES:
         raise LocalUpstreamError("The local model's answer is too large")
     try:
