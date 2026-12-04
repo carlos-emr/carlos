@@ -283,6 +283,15 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAdmitAFlaggedReset_whenMandatoryPasswordResetIsOff() {
+        // The web login lets a flagged account in when the operator turned mandatory resets off; SOAP follows.
+        when(properties.getProperty("mandatory_password_reset", "true")).thenReturn("false");
+        account.setForcePasswordReset(Boolean.TRUE);
+        when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
+        assertThat(authenticate(PASSWORD)).isTrue();
+    }
+
+    @Test
     void shouldKeepRefusingOtherPolicies_whenTheSecondFactorOptInIsSet() {
         when(properties.getProperty("soap.auth.allow.second.factor.accounts")).thenReturn("true");
         provider.setStatus("0");

@@ -39,6 +39,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
 import io.github.carlos_emr.carlos.login.LoginCheckLoginBean;
 import io.github.carlos_emr.carlos.managers.MfaManager;
@@ -162,9 +163,11 @@ public final class WsUtils {
         if (isExpired(security)) {
             return "expired";
         }
-        if (Boolean.TRUE.equals(security.isForcePasswordReset())) {
-            // Refused whatever mandatory_password_reset says: the flag marks an administrator-set
-            // password that has to be replaced, and a SOAP client has no way to replace it.
+        if (Login2Action.isMandatoryPasswordResetEnabled() && Boolean.TRUE.equals(security.isForcePasswordReset())) {
+            // The web login sends such an account through the reset, which a SOAP client cannot do,
+            // so it is refused here. When an operator turned mandatory_password_reset off, the web
+            // login admits the account and so does SOAP: the entity defaults the flag to true, and
+            // refusing it regardless would lock every never-reset integration account out.
             return "password reset pending";
         }
         if (provider == null || "0".equals(provider.getStatus())) {
