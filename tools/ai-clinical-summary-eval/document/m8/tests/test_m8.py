@@ -26,6 +26,19 @@ import holdout_runner  # noqa: E402
 import review_sheet  # noqa: E402
 import tolerance  # noqa: E402
 
+REAL_RUNS_LOG = common.RUNS_LOG
+
+
+def setUpModule():
+    """No test may write the real run log (supervisor, 4 Dec: a mutation run of these tests put three FAKE local runs in it
+    on 3 Dec). holdout_runner takes the log only from `--runs-log`; any other tool's default is pointed at a temporary file
+    for the whole module, so even a mutant that reaches a write cannot touch /root/supervisor."""
+    guard = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(guard.cleanup)
+    unittest.addModuleCleanup(setattr, common, "RUNS_LOG", common.RUNS_LOG)
+    common.RUNS_LOG = Path(guard.name) / "guard-runs.log"
+
+
 LABELS = [f"FAKE-note-{n}" for n in range(1, 7)]
 
 
@@ -820,6 +833,7 @@ class Runner(unittest.TestCase):
     def test_there_is_no_out_option_and_no_limit_on_the_held_back_split(self):
         with self.assertRaises(SystemExit):
             holdout_runner.main(["--split", "development", "--code", "candidate", "--run", "1", "--model-identity", "x",
+                                 "--runs-log", str(self.dir / "runs.log"),
                                  "--out", "run1-again.jsonl"])  # --out is gone: the name is derived
         for limit in (1, 5):
             with self.subTest(limit=limit), self.assertRaisesRegex(SystemExit, "--limit is refused"):

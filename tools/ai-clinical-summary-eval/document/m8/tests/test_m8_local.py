@@ -26,6 +26,8 @@ import local_evidence  # noqa: E402
 import test_m8  # noqa: E402
 import tolerance  # noqa: E402
 
+setUpModule = test_m8.setUpModule  # the real run log is never written by these tests either
+
 DIGEST = "d" * 64
 OTHER_DIGEST = "e" * 64
 SEED = 1234
@@ -785,9 +787,40 @@ class LocalRunner(unittest.TestCase):
             holdout_runner.main(["--freeze", str(self.dir / "freeze.json"), "--split", "holdout", "--holdout-confirmed",
                                  "--code", "local", "--run", "1", "--asset", ASSET, "--out-dir", str(self.dir),
                                  "--model-identity", LOCAL_ID, "--candidate-tools", str(self.tools),
-                                 "--ollama-url", "http://127.0.0.1:11434"])
+                                 "--ollama-url", "http://127.0.0.1:11434", "--runs-log", str(self.dir / "runs.log")])
         self.assertFalse(ledger.path_for_sha(freeze["_sha256"]).exists())  # no start written: the run is not spent
         self.assertFalse((self.dir / "held-back.jsonl").exists())
+        self.assertFalse((self.dir / "runs.log").exists())
+
+    def test_main_logs_only_to_the_runs_log_it_is_given(self):
+        # Supervisor, 4 Dec: three FAKE local runs landed in /root/supervisor/carlos-ai-runs.log on 3 Dec, from a mutation
+        # run of the test above (a mutant that skipped the placement check let main run and log to the default path).
+        from unittest import mock  # noqa: PLC0415
+        real = test_m8.REAL_RUNS_LOG
+        before = real.stat().st_size if real.exists() else None
+        log = self.dir / "runs.log"
+
+        def fake_preflight(args, text):
+            args.out, args.evidence = self.dir / "development.jsonl", None
+            return self.freeze
+        (self.dir / "freeze.json").write_text("{}", encoding="utf-8")
+        command = ["--freeze", str(self.dir / "freeze.json"), "--split", "development", "--code", "local", "--run", "1",
+                   "--asset", ASSET, "--out-dir", str(self.dir), "--model-identity", LOCAL_ID,
+                   "--candidate-tools", str(self.tools), "--ollama-url", "http://127.0.0.1:11434"]
+        calls = self.state["calls"]
+        with mock.patch.object(holdout_runner, "preflight", fake_preflight), \
+                mock.patch.object(holdout_runner.freeze_v2, "default_document_text",
+                                  lambda entry: f"FAKE body {entry['label']}"), redirect_stdout(io.StringIO()):
+            with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as refused:
+                holdout_runner.main(command)  # no --runs-log: refused before anything is read or sent
+            self.assertEqual((2, calls), (refused.exception.code, self.state["calls"]))
+            self.assertEqual(0, holdout_runner.main(command + ["--runs-log", str(log)]))
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(1, len(lines))
+        self.assertIn(" m8-local-run1 ", lines[0])
+        self.assertFalse(common.RUNS_LOG.exists())  # nor the module guard's stand-in for the default
+        self.assertNotEqual(real, common.RUNS_LOG)
+        self.assertEqual(before, real.stat().st_size if real.exists() else None)  # the real run log is untouched
 
     def test_development_runs_that_differ_refuse_the_one_held_back_run(self):
         self.development_runs(self.freeze, second_answer="Another FAKE finding.")
@@ -815,7 +848,7 @@ class LocalRunner(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "records no local model"):
             holdout_runner.main(["--freeze", str(freeze_path), "--split", "development", "--code", "local", "--run", "1",
                                  "--out-dir", str(self.dir), "--model-identity", LOCAL_ID,
-                                 "--ollama-url", "http://127.0.0.1:11434"])
+                                 "--ollama-url", "http://127.0.0.1:11434", "--runs-log", str(self.dir / "runs.log")])
 
 
 class LocalGate(unittest.TestCase):
