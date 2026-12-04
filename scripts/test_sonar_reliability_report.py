@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from defusedxml import ElementTree as ET
+
 import sonar_reliability_report as sonar
 
 
@@ -331,6 +333,21 @@ class SonarReliabilityReportTest(unittest.TestCase):
         self.assertNotIn("continue-on-error:", post_analysis)
         self.assertIn("SONAR_INCLUDE_MAINTAINABILITY: 'true'", post_analysis)
         self.assertNotIn("if ! python3 scripts/sonar_reliability_report.py", workflow)
+
+    def test_workflow_releases_test_memory_before_starting_the_scanner(self):
+        root = Path(__file__).resolve().parents[1]
+        steps = (root / ".github/workflows/sonarcloud.yml").read_text().split("\n      - name: ")
+        builds = [step for step in steps if "mvn -B verify" in step]
+        scans = [step for step in steps if "org.sonarsource.scanner.maven:sonar-maven-plugin:" in step]
+        self.assertTrue(builds)
+        self.assertTrue(scans)
+        for scan in scans:
+            for build in builds:
+                self.assertLess(steps.index(build), steps.index(scan), "scanner must start after the test JVMs exit")
+                self.assertIn("-Dtest.forkCount=2", build)
+            self.assertNotIn("-Dsonar.scanner.javaOpts=", scan)
+        heap = ET.parse(root / "pom.xml", forbid_dtd=True).findtext("{*}properties/{*}sonar.scanner.javaOpts")
+        self.assertEqual("-Xmx8g", heap)
 
 
 if __name__ == "__main__":
