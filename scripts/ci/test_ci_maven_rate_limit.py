@@ -8,6 +8,7 @@ dev-container wrapper caps that backoff and runs the same command once more thro
 Google Cloud mirror of Central, but only when a Central 429 failed the build before any
 test started: any other failure, or a run whose tests had started, is never repeated.
 """
+import ast
 import json
 import os
 from pathlib import Path
@@ -23,8 +24,13 @@ ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = '/workspace/.github/actions/dev-container/bin/mvn'
 SETTINGS = ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml'
 GOOGLE_CENTRAL = 'https://storage.googleapis.com/maven-central/maven2'
-WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml', 'maven-project.yml',
-             'sonarcloud.yml')
+WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml',
+             'cds-export-installed.yml', 'maven-project.yml', 'sonarcloud.yml')
+# The CDS harnesses run Maven in the build container from their --maven option. Its
+# default, plain mvn, stays for runs outside these workflows (the native tier's release
+# verifier, the documented manual runs), so each workflow passes the wrapper on the line
+# that starts the harness.
+HARNESSES = ('scripts/ci/run-cds-native-tier.py', 'scripts/ci/run-cds-export-installed-ci.py')
 # `make` (.devcontainer/development/scripts/make), a bare `mvn` and the Maven scripts in
 # maven-project.yml look Maven up on PATH, so their container script must first put the
 # wrapper on the container's own PATH: escaped in a double-quoted script, so that the
@@ -136,14 +142,31 @@ class CiMavenRateLimitTest(unittest.TestCase):
                 self.assertEqual(len(invocations), 1)
                 self.assertTrue(wrapper_first_on_path(text, invocations[0]))
 
-    def test_native_tier_runs_its_maven_commands_through_the_wrapper(self):
-        invocations = [(name, line.strip()) for name in WORKFLOWS
-                       for line in workflow(name).splitlines()
-                       if 'scripts/ci/run-cds-native-tier.py' in line]
-        self.assertTrue(invocations)
-        for name, line in invocations:
-            with self.subTest(workflow=name, invocation=line):
-                self.assertIn('--maven ' + WRAPPER, line)
+    def test_cds_harnesses_run_their_maven_commands_through_the_wrapper(self):
+        for harness in HARNESSES:
+            invocations = [(name, line.strip()) for name in WORKFLOWS
+                           for line in workflow(name).splitlines()
+                           if 'python3 ' + harness in line]
+            self.assertTrue(invocations, harness)
+            for name, line in invocations:
+                with self.subTest(workflow=name, invocation=line):
+                    self.assertIn('--maven ' + WRAPPER, line)
+
+    def test_cds_harnesses_start_every_maven_command_from_their_maven_option(self):
+        for harness in HARNESSES:
+            tree = ast.parse((ROOT / harness).read_text(), harness)
+            literals = [node for node in ast.walk(tree)
+                        if isinstance(node, ast.Constant) and node.value == 'mvn']
+            defaults = [keyword.value for node in ast.walk(tree)
+                        if isinstance(node, ast.Call) and node.args
+                        and isinstance(node.args[0], ast.Constant) and node.args[0].value == '--maven'
+                        for keyword in node.keywords if keyword.arg == 'default']
+            with self.subTest(harness=harness):
+                # The only plain mvn is the option's default: a hardcoded one would skip the
+                # wrapper whatever the workflow passes.
+                self.assertEqual([node.lineno for node in literals],
+                                 [node.lineno for node in defaults],
+                                 harness + ' runs a hardcoded mvn instead of its --maven option')
 
     def run_wrapper(self, first_output, first_status, *, first_report=False, stale_report=False,
                     mirror_status=0, tee_status=0):
