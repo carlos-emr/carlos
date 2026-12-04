@@ -71,6 +71,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *       it is per (account, address).</li>
  * </ul>
  *
+ * <p>SOAP counts the attempts the web login counts. An expired account and a missing PIN are
+ * refused before the password is looked at, and count whatever was presented. A pending reset,
+ * an inactive provider and an MFA enrolment are refused only after a correct password at the web
+ * login, which does not count it; here the presented password or live token is checked against
+ * the account, and only a wrong one counts. Otherwise an integration retrying the right
+ * credential for an account SOAP refuses would lock every account at its address.</p>
+ *
  * <p>The only fast refusals are a missing credential and an active lockout, both reached the same
  * way whether or not the claimed account exists. Every other refusal costs one BCrypt
  * verification (the account's own hash, or the login bean's decoy hash), so the answer time does
@@ -124,11 +131,12 @@ public final class WsUtils {
 
         Provider provider = security == null || security.getProviderNo() == null ? null
                 : SpringUtils.getBean(ProviderDao.class).getProvider(security.getProviderNo());
-        String refusal = security == null ? "unknown account" : accountPolicyRefusal(security, provider, ip);
+        String refusal = security == null ? "unknown account" : refusalBeforeCredential(security, ip);
+        String refusalAfterCredential = refusal == null ? refusalAfterCredential(security, provider) : null;
 
         // A live token proves an earlier password sign-in, so, like a web session, it is not ended
         // by a later password lockout. Tokens are random 256-bit values: there is nothing to guess.
-        if (refusal == null && checkToken(security, securityToken)) {
+        if (refusal == null && refusalAfterCredential == null && checkToken(security, securityToken)) {
             establish(request, security, provider);
             return true;
         }
@@ -145,6 +153,15 @@ public final class WsUtils {
         if (refusal != null) {
             // Spend the same BCrypt work as a real check before refusing.
             LoginCheckLoginBean.validateDummyPassword(passwords, securityToken);
+        } else if (refusalAfterCredential != null) {
+            // The web login reaches these refusals only with the right password and does not count
+            // them, so neither does SOAP: the caller already holds the credential, and counting it
+            // would let one refused integration lock the whole address. A wrong one counts below.
+            if (checkToken(security, securityToken) || passwords.validatePassword(securityToken, security)) {
+                logRefusal(refusalAfterCredential, security, ip);
+                return false;
+            }
+            refusal = refusalAfterCredential + ", invalid credential";
         } else if (passwords.validatePassword(securityToken, security)) {
             establish(request, security, provider);
             return true;
@@ -160,12 +177,25 @@ public final class WsUtils {
     }
 
     /**
-     * Returns why the account may not sign in over SOAP, or {@code null} when it may.
+     * Returns why the account is refused before its credential is looked at, as the web login
+     * refuses an expired account or a missing PIN, or {@code null} when nothing does.
      */
-    private static String accountPolicyRefusal(Security security, Provider provider, String ip) {
+    private static String refusalBeforeCredential(Security security, String ip) {
         if (isExpired(security)) {
             return "expired";
         }
+        if (!secondFactorAccountsAllowed() && LoginCheckLoginBean.isPinRequired(security, ip)) {
+            return "second factor required (PIN)";
+        }
+        return null;
+    }
+
+    /**
+     * Returns why the account is refused once its credential is right, as the web login turns a
+     * correct password into the reset page, the "inactive" message or the MFA challenge, or
+     * {@code null} when the account may sign in over SOAP.
+     */
+    private static String refusalAfterCredential(Security security, Provider provider) {
         if (Login2Action.isMandatoryPasswordResetEnabled() && Boolean.TRUE.equals(security.isForcePasswordReset())) {
             // The web login sends such an account through the reset, which a SOAP client cannot do,
             // so it is refused here. When an operator turned mandatory_password_reset off, the web
@@ -176,13 +206,8 @@ public final class WsUtils {
         if (provider == null || "0".equals(provider.getStatus())) {
             return "inactive provider";
         }
-        if (!secondFactorAccountsAllowed()) {
-            if (MfaManager.isOscarMfaEnabled() && security.isUsingMfa()) {
-                return "second factor required (MFA)";
-            }
-            if (LoginCheckLoginBean.isPinRequired(security, ip)) {
-                return "second factor required (PIN)";
-            }
+        if (!secondFactorAccountsAllowed() && MfaManager.isOscarMfaEnabled() && security.isUsingMfa()) {
+            return "second factor required (MFA)";
         }
         return null;
     }

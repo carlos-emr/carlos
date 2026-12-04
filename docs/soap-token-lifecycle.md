@@ -80,15 +80,22 @@ the account's user name at the caller's address (`request.getRemoteAddr()`, as
 resolved by `XforwardHeaderFilter`). So SOAP failures can lock that account's
 web login from the same address, and web failures can lock its SOAP password
 use. With the default IP-based lockout (`login_lock` unset) the whole address
-is locked, as for the web login. A failed refusal of any kind (unknown account,
-refused account, wrong password) counts. A live token is not subject to the
-lockout, as an existing web session is not. The packaged nginx also limits
-every SOAP service per address: `LoginService` and the OAuth token legs share
-the `carlos_wsauth` zone (10 requests a second, burst 20, 12 connections), and
-the other SOAP services share `carlos_wssoap` (20 a second, burst 40, the
-carlos-podman WAF's zone, and 24 connections), so an integration's ordinary calls
-cannot use up the budget another integration at the same address needs to obtain
-a token.
+is locked, as for the web login. SOAP counts the attempts the web login counts:
+an unknown account, a wrong password, an expired account and an account whose
+network needs a PIN count whatever was presented. An account with a pending
+reset, an inactive provider or an MFA enrolment is refused even with the right
+password or a live token, but, as at the web login, only a wrong credential
+counts, so an integration that keeps retrying the right one cannot lock the other
+accounts at its address. A live token is not subject to the lockout, as an
+existing web session is not. The packaged nginx also limits every SOAP service
+per address. `LoginService` and the OAuth token legs share the `carlos_wsauth`
+request zone (10 requests a second, burst 20) and the `carlos_wsauth_conn`
+connection zone (12 connections). The other SOAP services share the
+`carlos_wssoap` request zone (20 a second, burst 40, the same zone name and rate
+as the carlos-podman WAF) and the `carlos_wssoap_conn` connection zone (24
+connections, which only the Debian package sets). An integration's ordinary
+calls therefore cannot use up the budget another integration at the same address
+needs to obtain a token.
 
 ## Revocation
 

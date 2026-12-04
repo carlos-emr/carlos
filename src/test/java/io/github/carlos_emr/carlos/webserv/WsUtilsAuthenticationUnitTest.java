@@ -183,12 +183,30 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         verify(lockout()).updateLoginList(WAN_IP, USER);
     }
 
-    static Stream<Arguments> refusedAccounts() {
+    /**
+     * Accounts the web login refuses before it looks at the password, counting the attempt
+     * whatever was typed: an expired account, and one whose network needs a PIN the call lacks.
+     */
+    static Stream<Arguments> refusedBeforeThePassword() {
         return Stream.of(
                 Arguments.of("expired", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
                         t.account.setDateExpiredate(new Date(0))),
                 Arguments.of("expiry enforced without a date", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
                         t.account.setBExpireset(1)),
+                Arguments.of("remote PIN required", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
+                        t.account.setBRemotelockset(1)),
+                Arguments.of("local PIN required", (Consumer<WsUtilsAuthenticationUnitTest>) t -> {
+                    t.account.setBLocallockset(1);
+                    t.request.setRemoteAddr(LAN_IP);
+                }));
+    }
+
+    /**
+     * Accounts the web login refuses only after a correct password, which it does not count as a
+     * failed attempt: it shows the MFA challenge, the reset page or the "inactive" message.
+     */
+    static Stream<Arguments> refusedAfterThePassword() {
+        return Stream.of(
                 Arguments.of("forced password reset", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
                         t.account.setForcePasswordReset(Boolean.TRUE)),
                 Arguments.of("inactive provider", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
@@ -198,18 +216,12 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
                 Arguments.of("no provider number", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
                         t.account.setProviderNo(null)),
                 Arguments.of("MFA enrolled", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
-                        t.account.setUsingMfa(true)),
-                Arguments.of("remote PIN required", (Consumer<WsUtilsAuthenticationUnitTest>) t ->
-                        t.account.setBRemotelockset(1)),
-                Arguments.of("local PIN required", (Consumer<WsUtilsAuthenticationUnitTest>) t -> {
-                    t.account.setBLocallockset(1);
-                    t.request.setRemoteAddr(LAN_IP);
-                }));
+                        t.account.setUsingMfa(true)));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("refusedAccounts")
-    void shouldRefuseTheCorrectPassword_whenTheAccountPolicyForbidsIt(String state,
+    @MethodSource("refusedBeforeThePassword")
+    void shouldRefuseAndCountTheCorrectPassword_whenThePolicyRefusesBeforeThePassword(String state,
             Consumer<WsUtilsAuthenticationUnitTest> arrange) {
         arrange.accept(this);
         when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
@@ -219,6 +231,46 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
         verifyOnlyTheDecoyWasChecked(PASSWORD);
         verify(lockout()).updateLoginList(request.getRemoteAddr(), USER);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedAfterThePassword")
+    void shouldRefuseTheCorrectPasswordWithoutCountingIt_whenThePolicyRefusesAfterThePassword(String state,
+            Consumer<WsUtilsAuthenticationUnitTest> arrange) {
+        // An integration that keeps retrying the right password must not lock every account at
+        // its address under the default address-keyed lockout; the web login does not count it.
+        arrange.accept(this);
+        when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
+
+        assertThat(authenticate(PASSWORD)).as(state).isFalse();
+
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+        verify(passwords).validatePassword(PASSWORD, account);
+        verify(lockout(), never()).updateLoginList(anyString(), anyString());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedAfterThePassword")
+    void shouldCountAWrongPassword_whenThePolicyRefusesAfterThePassword(String state,
+            Consumer<WsUtilsAuthenticationUnitTest> arrange) {
+        arrange.accept(this);
+
+        assertThat(authenticate(PASSWORD)).as(state).isFalse();
+
+        verify(passwords).validatePassword(PASSWORD, account);
+        verify(lockout()).updateLoginList(WAN_IP, USER);
+    }
+
+    @Test
+    void shouldRefuseALiveTokenWithoutCountingIt_whenThePolicyRefusesAfterThePassword() {
+        // A token issued before the account was enrolled in MFA still proves the earlier sign-in.
+        account.setUsingMfa(true);
+        when(tokens.validate(account, TOKEN)).thenReturn(true);
+
+        assertThat(authenticate(TOKEN)).isFalse();
+
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+        verify(lockout(), never()).updateLoginList(anyString(), anyString());
     }
 
     @Test
@@ -248,11 +300,12 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotConsultTokenStorage_whenTheAccountPolicyRefuses() {
-        account.setUsingMfa(true);
+    void shouldNotConsultTokenStorage_whenThePolicyRefusesBeforeThePassword() {
+        account.setBRemotelockset(1);
         assertThat(authenticate(TOKEN)).isFalse();
         verifyNoInteractions(tokens);
         verifyOnlyTheDecoyWasChecked(TOKEN);
+        verify(lockout()).updateLoginList(WAN_IP, USER);
     }
 
     @Test

@@ -47,7 +47,8 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
     private static final String OTHER_WAN_IP = "203.0.113.52";
     private static final int MAX_FAILED_TIMES = 3;
     private static final String[] TOUCHED_PROPERTIES = {
-            "login_lock", "login_max_failed_times", "login_max_duration", "login_local_ip"
+            "login_lock", "login_max_failed_times", "login_max_duration", "login_local_ip",
+            "mandatory_password_reset"
     };
 
     private final Map<String, String> previousProperties = new HashMap<>();
@@ -64,6 +65,7 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         properties.setProperty("login_max_failed_times", String.valueOf(MAX_FAILED_TIMES));
         properties.setProperty("login_max_duration", "10");
         properties.setProperty("login_local_ip", "10.255");
+        properties.setProperty("mandatory_password_reset", "true");
         clearLocks();
 
         ProviderDao providers = mock(ProviderDao.class);
@@ -152,5 +154,29 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         assertThat(soap(WAN_IP, PASSWORD)).isFalse();
         verify(passwords, times(MAX_FAILED_TIMES)).validatePassword(WRONG, account);
         verify(passwords, never()).validatePassword(PASSWORD, account);
+    }
+
+    @Test
+    void shouldLeaveTheAddressOpen_whenAResetPendingAccountRetriesItsCorrectPassword() {
+        // Address-keyed lockout (the default): one integration retrying the right password for an
+        // account SOAP refuses must not lock web sign-ins and other integrations at its address.
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        account.setForcePasswordReset(Boolean.TRUE);
+        for (int attempt = 0; attempt <= MAX_FAILED_TIMES; attempt++) {
+            assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isFalse();
+    }
+
+    @Test
+    void shouldStillLockTheAddress_whenAResetPendingAccountGetsWrongPasswords() {
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        account.setForcePasswordReset(Boolean.TRUE);
+        for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
+            assertThat(soap(WAN_IP, WRONG)).isFalse();
+        }
+
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isTrue();
     }
 }
