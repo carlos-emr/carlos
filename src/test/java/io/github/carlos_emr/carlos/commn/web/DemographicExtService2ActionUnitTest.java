@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.commn.web;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -90,13 +91,40 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getContentType()).startsWith("application/json");
-        assertThat(response.getContentAsString()).contains("7");
+        assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("value").asText())
+                .isEqualTo("7");
         verify(dao).persist(any(DemographicExt.class));
         logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", "test-value"));
     }
 
     @Test
-    void shouldRefuseWrite_whenSessionHasNoLoggedInProvider() {
+    void shouldUpdateExistingExtension_whenPostedByAuthorizedProvider() throws Exception {
+        request.setMethod("POST");
+        DemographicExt existing = new DemographicExt();
+        existing.setId(7);
+        existing.setValue("old-value");
+        when(dao.getDemographicExt(42, "test-key")).thenReturn(existing);
+
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(existing.getValue()).isEqualTo("test-value");
+        verify(dao).merge(existing);
+        logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", "test-value"));
+    }
+
+    @Test
+    void shouldRefuseWrite_withoutDemographicWrite() {
+        request.setMethod("POST");
+        when(security.hasPrivilege(info, "_demographic", "w", null)).thenReturn(false);
+
+        assertThatThrownBy(new DemographicExtService2Action()::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+        verifyNoInteractions(dao);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRefuseWrite_whenLoggedInInfoIsMissing() {
         request.setMethod("POST");
         request.getSession().invalidate();
 

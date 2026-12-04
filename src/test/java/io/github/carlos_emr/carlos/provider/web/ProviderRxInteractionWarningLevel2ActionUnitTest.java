@@ -99,6 +99,18 @@ class ProviderRxInteractionWarningLevel2ActionUnitTest extends CarlosUnitTestBas
     }
 
     @Test
+    void shouldRefuseWrite_whenLoggedInInfoIsMissing() {
+        request.setMethod("POST");
+        request.addParameter("value", "4");
+        request.getSession().invalidate();
+
+        assertThatThrownBy(new ProviderRxInteractionWarningLevel2Action()::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_pref)");
+        verifyNoInteractions(dao);
+    }
+
+    @Test
     void shouldRefuseWrite_withoutPreferenceWrite() {
         request.setMethod("POST");
         request.addParameter("value", "4");

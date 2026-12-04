@@ -609,4 +609,14 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
                         "/WEB-INF/jsp/PMmodule/Admin/ProgramManagerView.jsp",
                         "/WEB-INF/jsp/PMmodule/Admin/Facility/ViewFacility.jsp");
     }
+
+    @Test
+    void shouldPostProgramDeletion_fromTheListConfirmation() throws IOException {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramManagerList.jsp"));
+        assertThat(jsp)
+                .doesNotContain("ProgramManager?method=delete")
+                .containsSubsequence("/PMmodule/ProgramManager\" method=\"post\"",
+                        "onsubmit=\"return confirmDelete(",
+                        "name=\"method\" value=\"delete\"", "name=\"id\"", "name=\"name\"");
+    }
 }

@@ -25,6 +25,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -93,8 +94,25 @@ class ProEditAddress2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseAddressSave_withoutPreferenceWrite() {
+        request.setMethod("POST");
+        when(security.hasPrivilege(info, "_pref", "w", null)).thenReturn(false);
+        ProEditAddress2Action action = new ProEditAddress2Action();
+        action.setAddress("1 Test Street");
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_pref)");
+        verifyNoInteractions(dao);
+    }
+
+    @Test
     void shouldSaveAllAddressFields_whenPostedByTheSessionProvider() throws Exception {
         request.setMethod("POST");
+        UserProperty existingCity = new UserProperty();
+        existingCity.setName("rxCity");
+        existingCity.setProviderNo(PROVIDER);
+        existingCity.setValue("Old City");
+        when(dao.getProp(PROVIDER, "rxCity")).thenReturn(existingCity);
         ProEditAddress2Action action = new ProEditAddress2Action();
         action.setAddress("1 Test Street");
         action.setCity("Test City");
@@ -105,6 +123,8 @@ class ProEditAddress2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("status")).isEqualTo("complete");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(dao, times(4)).saveProp(saved.capture());
+        assertThat(saved.getAllValues()).anySatisfy(property -> assertThat(property).isSameAs(existingCity));
+        assertThat(existingCity.getValue()).isEqualTo("Test City");
         assertThat(saved.getAllValues())
                 .allSatisfy(property -> assertThat(property.getProviderNo()).isEqualTo(PROVIDER))
                 .extracting(UserProperty::getName, UserProperty::getValue)

@@ -61,6 +61,8 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.*, io.github.carlos_emr.carlos.commn.model.*, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
+<%@ page import="io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.AcknowledgementData" %>
 <%@ page import="io.github.carlos_emr.carlos.mds.data.ReportStatus" %>
@@ -801,19 +803,27 @@
                                                 <input type="button" tabindex="<%=tabindex++%>" value="eChart"
                                                        onclick="popup(710,1024,'<carlos:encode value='<%= eURL %>' context="javaScriptAttribute"/>','encounter')"/>
                                                 <%
-                                                    if (curdoc.getCreatorId().equals(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo())) {
-                                                %>
-                                                <input type="button" tabindex="<%=tabindex++%>" value="Delete"
-                                                       onClick="javascript: checkDelete('<carlos:encode value='<%= curdoc.getDocId() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= curdoc.getDescription() %>' context="javaScriptAttribute"/>')"/>
-
-                                                <%
-                                                } else {
+                                                    LoggedInInfo deleteActor = LoggedInInfo.getLoggedInInfoFromSession(request);
+                                                    boolean showDelete = deleteActor != null
+                                                            && Objects.equals(curdoc.getCreatorId(), deleteActor.getLoggedInProviderNo());
                                                 %>
                                                 <security:oscarSec roleName="<%=roleName$%>"
                                                                    objectName="_admin,_admin.edocdelete" rights="r">
-                                                    <input type="button" tabindex="<%=tabindex++%>" value="Delete"
-                                                           onClick="javascript: checkDelete('<carlos:encode value='<%= curdoc.getDocId() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= curdoc.getDescription() %>' context="javaScriptAttribute"/>')"/>
+                                                    <% showDelete = true; %>
                                                 </security:oscarSec>
+                                                <%
+                                                    if (showDelete) {
+                                                        try {
+                                                            IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(
+                                                                    SpringUtils.getBean(SecurityInfoManager.class), deleteActor, docId);
+                                                        } catch (SecurityException denied) {
+                                                            showDelete = false;
+                                                        }
+                                                    }
+                                                    if (showDelete) {
+                                                %>
+                                                <input type="button" tabindex="<%=tabindex++%>" value="Delete"
+                                                       onClick="javascript: checkDelete('<carlos:encode value='<%= curdoc.getDocId() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= curdoc.getDescription() %>' context="javaScriptAttribute"/>')"/>
                                                 <% } %>
                                                 <%}
                                                 %>

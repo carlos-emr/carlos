@@ -3,6 +3,8 @@ package io.github.carlos_emr.carlos.lab.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import java.util.List;
@@ -82,6 +84,47 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldSaveRecipientAndArchiveDirectFiling_forTheSessionProvider() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providerNo", PROVIDER);
+        request.addParameter("operation", "update");
+        request.addParameter("status", "N");
+        request.addParameter("providerNums", "100");
+
+        IncomingLabRules directFiling = new IncomingLabRules();
+        when(dao.findCurrentByProviderNoAndFrwdProvider(PROVIDER, "0")).thenReturn(List.of(directFiling));
+        IncomingLabRules activeRule = new IncomingLabRules();
+        Provider recipient = new Provider();
+        recipient.setProviderNo("100");
+        when(dao.findRules(PROVIDER)).thenReturn(List.<Object[]>of(new Object[]{activeRule, recipient}));
+        when(dao.findCurrentByProviderNo(PROVIDER)).thenReturn(List.of(activeRule));
+
+        assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(directFiling.getArchive()).isEqualTo("1");
+        assertThat(activeRule.getStatus()).isEqualTo("N");
+        verify(dao).merge(directFiling);
+        verify(dao).merge(activeRule);
+        ArgumentCaptor<IncomingLabRules> saved = ArgumentCaptor.forClass(IncomingLabRules.class);
+        verify(dao).persist(saved.capture());
+        assertThat(saved.getValue().getProviderNo()).isEqualTo(PROVIDER);
+        assertThat(saved.getValue().getFrwdProviderNo()).isEqualTo("100");
+    }
+
+    @Test
+    void shouldArchiveRecipient_forTheSessionProvider() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providerNo", PROVIDER);
+        request.addParameter("operation", "remove");
+        request.addParameter("remProviderNum", "100");
+        IncomingLabRules rule = new IncomingLabRules();
+        when(dao.findByProviderNoAndFrwdProvider(PROVIDER, "100")).thenReturn(List.of(rule));
+
+        assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(rule.getArchive()).isEqualTo("1");
+        verify(dao).merge(rule);
     }
 
     @Test

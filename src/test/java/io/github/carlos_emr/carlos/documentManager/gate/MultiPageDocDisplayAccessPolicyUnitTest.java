@@ -27,6 +27,8 @@ class MultiPageDocDisplayAccessPolicyUnitTest {
                 .doesNotContain("EDocUtil.deleteDocument", "getParameter(\"delDocumentNo\")")
                 .containsSubsequence("function checkDelete(", "form.method = 'post'",
                         "/documentManager/DocumentDelete", "source.value = 'popup'", "appendCsrfToken(form)", "form.submit()")
-                .containsSubsequence("getAttribute(\"segmentID\")", "getParameter(\"segmentID\")");
+                .containsSubsequence("getAttribute(\"segmentID\")", "getParameter(\"segmentID\")")
+                .containsSubsequence("IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(",
+                        "showDelete = false", "if (showDelete)", "value=\"Delete\"");
     }
 }

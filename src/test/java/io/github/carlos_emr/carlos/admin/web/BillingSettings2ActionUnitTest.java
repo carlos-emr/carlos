@@ -61,7 +61,7 @@ class BillingSettings2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(new BillingSettings2Action()::execute)
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test
@@ -79,5 +79,6 @@ class BillingSettings2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(jsp).containsPattern("(?s)objectName=\"_admin\" rights=\"w\">\\s*<% canSaveBillingSettings = true;");
         assertThat(jsp).contains("if (canSaveBillingSettings && \"Save\".equals(request.getParameter(\"dboperation\"))");
         assertThat(jsp).containsPattern("(?s)objectName=\"_admin\" rights=\"w\">\\s*<input[^>]+name=\"saveBillingSettings\"");
+        assertThat(jsp).contains("<fieldset <%= canSaveBillingSettings ? \"\" : \"disabled\" %>>");
     }
 }

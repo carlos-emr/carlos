@@ -184,6 +184,7 @@
     <form name="billingSettingsForm" method="post" action="${pageContext.request.contextPath}/admin/BillingSettings">
 
         <input type="hidden" name="dboperation" value="">
+        <fieldset <%= canSaveBillingSettings ? "" : "disabled" %>>
         <table id="displaySettingsTable" class="table table-bordered table-striped table-hover table-sm">
             <tbody>
             <oscar:oscarPropertiesCheck property="billregion" value="BC">
@@ -275,6 +276,7 @@
             </oscar:oscarPropertiesCheck>
             </tbody>
         </table>
+        </fieldset>
         <oscar:oscarPropertiesCheck property="billregion" value="BC">
             <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
                 <input type="button"
