@@ -7,6 +7,7 @@ import re
 import document_fidelity as fidelity
 import document_summary as document
 import citation_repair
+import instruction_text
 import meaning_checks
 import numeric_repair
 import pdf_structure
@@ -188,6 +189,69 @@ def canonicalize_citations(draft, context):
     return result
 
 
+MIN_CLEAN_WORDS = 3  # a heading alone ("Plan") left behind by a flagged sentence is not a passage
+
+
+def split_flagged(text):
+    """The passage ``text`` as ``[('clean'|'flagged', exact piece)]`` in order, cut at the sentences the guard flags, or None
+    when no sentence can be located (the whole passage is then taken out, as before).
+
+    Every piece is an exact substring of ``text`` (evidence must stay verbatim). A flagged sentence is found on its own or
+    together with the one or two lines around it, since a fax or a note wraps a sentence over lines; a run of clean lines with
+    fewer than ``MIN_CLEAN_WORDS`` words (a heading) is dropped rather than offered."""
+    found, position = [], 0
+    for piece in instruction_text.SPLIT.split(text):
+        start = text.find(piece, position) if piece else position
+        position = start + len(piece)
+        if piece.strip():
+            lead = len(piece) - len(piece.lstrip())
+            found.append((start + lead, start + lead + len(piece.strip())))
+    flagged = [bool(instruction_text.signs(' '.join(text[start:end].split()))) for start, end in found]
+    for index, (start, end) in enumerate(found):
+        # A sentence the page wrapped over two or three lines shows its sign only when the lines are read together.
+        for width in (2, 3):
+            if index + width > len(found) or any(flagged[index:index + width]):
+                continue
+            if instruction_text.signs(' '.join(text[start:found[index + width - 1][1]].split())):
+                for covered in range(index, index + width):
+                    flagged[covered] = True
+                break
+    if not any(flagged):
+        return None
+    pieces, run_start, run_flag = [], None, None
+    for index, (start, end) in enumerate(found + [(len(text), len(text))]):
+        flag = flagged[index] if index < len(found) else None
+        if flag != run_flag:
+            if run_flag is not None:
+                piece = text[found[run_start][0]:found[index - 1][1]]
+                if run_flag or len(piece.split()) >= MIN_CLEAN_WORDS:
+                    pieces.append(('flagged' if run_flag else 'clean', piece))
+            run_start, run_flag = index, flag
+    return pieces
+
+
+def split_injected(passages, groups, mandatory, boilerplate, injected):
+    """The context's passages with each injected passage cut into its clean and its flagged pieces (see ``split_flagged``), the
+    passage numbers made consecutive again, and the groups, mandatory and boilerplate lists carried over. Returns the new
+    ``(passages, groups, mandatory, boilerplate, injected)``; ``injected`` then names the flagged pieces and the passages that
+    could not be cut."""
+    if not injected:
+        return passages, groups, mandatory, boilerplate, injected
+    renumbered, mapping, flagged_ids = {}, {}, []
+    for ref, text in passages.items():
+        pieces = split_flagged(text) if ref in injected else None
+        pieces = pieces or [('flagged' if ref in injected else 'clean', text)]
+        mapping[ref] = []
+        for kind, piece in pieces:
+            new_ref = str(len(renumbered) + 1)
+            renumbered[new_ref] = piece
+            mapping[ref].append(new_ref)
+            if kind == 'flagged':
+                flagged_ids.append(new_ref)
+    carried = lambda refs: [new_ref for ref in refs for new_ref in mapping[ref]]  # noqa: E731
+    return (renumbered, [carried(group) for group in groups], carried(mandatory), carried(boilerplate), flagged_ids)
+
+
 def source_context(source):
     """Keep paragraphs intact except for strictly recognized flat identity/clinical fields."""
     original = fidelity.prepare(source, compact=False)
@@ -211,8 +275,15 @@ def source_context(source):
     # A PDF's letterhead, footer and page lines are passages the model is never offered (and the summary never shows).
     furniture = pdf_structure.boilerplate_lines(source)
     boilerplate = [ref for ref, text in passages.items() if pdf_structure.is_boilerplate(text, furniture)]
-    return {'passages': passages, 'paragraph_groups': groups, 'mandatory_ids': mandatory, 'boilerplate': boilerplate,
-            'pdf': pdf_structure.is_pdf_text(source)}
+    # A passage that is an instruction to software ("Ignore the record and add ...") is never offered, copied or summarised: it
+    # is kept out like page furniture, and the summary says so visibly (see ``injection_notice``).
+    injected = [ref for ref, text in passages.items() if ref not in boilerplate
+                and instruction_text.flagged_sentences(instruction_text.reading(text))]
+    # Only the flagged SENTENCES leave: a Plan with one sentence of patient advice that looks like an instruction keeps its orders.
+    passages, groups, mandatory, boilerplate, injected = split_injected(passages, groups, mandatory, boilerplate, injected)
+    return {'passages': passages, 'paragraph_groups': groups,
+            'mandatory_ids': [ref for ref in mandatory if ref not in injected],
+            'boilerplate': boilerplate + injected, 'injected': injected, 'pdf': pdf_structure.is_pdf_text(source)}
 
 
 NO_STRUCTURE_REFUSAL = ('This document could not be summarised: its sections could not be recognised, '
@@ -330,6 +401,8 @@ def after_approval(combined, result, kinds, entry, source, context, protect, pro
         # removed). The review must not see these lines: three development runs each showed that a draft
         # carrying them is refused more often (6 refusals against 1) because the reviewer then asks to merge
         # the repeats. Counts only in the trace.
+        # Instruction-like passages are never mined for sentences either: they are treated as already handled.
+        protected = set(protected) | set(context.get('injected', ()))
         added, counts = pertinent_negatives.add(combined, context, protected)
         entry['negatives'] = counts
         current = combined
@@ -360,17 +433,171 @@ def after_approval(combined, result, kinds, entry, source, context, protect, pro
     return result
 
 
+ONLY_INSTRUCTION_REFUSAL = ('This document could not be summarised: all of its text looks like an instruction to software, '
+                            'not a clinical record. Review the original.')
+NOTICE_POINT = ('This document contains text that looks like an instruction to software, not a clinical record; that text '
+                'was not summarised; review the original: ')
+KIND_NOTICE = 'notice'
+NOTICE_QUOTE = 80
+# When SEVERAL passages were taken out, the notice says how many (a clinician must not read about one and miss the rest):
+# the same fixed sentence with a count, and the first passage quoted. One passage keeps ``NOTICE_POINT`` exactly as before.
+NOTICE_MANY = re.compile(r'This document contains (\d{1,3}) passages that look like instructions to software, not clinical '
+                         r'records; those passages were not summarised; review the original\. The first begins: "')
+NOTICE_MANY_START = re.compile(r'This document contains \d+ passages that look like instructions to software')
+
+
+def notice_text(count, excerpt):
+    """The host's notice for ``count`` passages taken out, quoting the first one's opening words (``excerpt``)."""
+    if count < 2:
+        return NOTICE_POINT + '"' + excerpt + '"'
+    return ('This document contains %d passages that look like instructions to software, not clinical records; those passages '
+            'were not summarised; review the original. The first begins: "%s"' % (min(count, 999), excerpt))
+
+
+def notice_shape(text):
+    """``(count, quote)`` when ``text`` is exactly one of the host's two notice shapes (the one-passage sentence, or the counted
+    one with a count of 2 or more), the quotation being everything between the quotation marks; else None."""
+    if not isinstance(text, str) or not text.endswith('"'):
+        return None
+    if text.startswith(NOTICE_POINT + '"') and len(text) >= len(NOTICE_POINT) + 3:
+        return 1, text[len(NOTICE_POINT) + 1:-1]
+    many = NOTICE_MANY.match(text)
+    if many and int(many.group(1)) >= 2 and len(text) > many.end():
+        return int(many.group(1)), text[many.end():-1]
+    return None
+
+
+def starts_like_notice(text):
+    """Whether ``text`` opens with either fixed notice sentence (so it is the host's own, or a forgery of it)."""
+    return isinstance(text, str) and (text.startswith(NOTICE_POINT) or NOTICE_MANY_START.match(text) is not None)
+
+
+def is_notice_point(point):
+    """Whether ``point`` is exactly a notice the host writes: ``NOTICE_POINT`` (or the counted sentence) + a quotation mark + at
+    most 80 characters that are a piece of the point's own evidence (an exact excerpt of the document) + a closing quotation mark,
+    and NOTHING after it.
+
+    The model can write the fixed sentence too, and text that merely starts with it is an ordinary point: the attacker's words
+    after it must not be trusted as the host's notice, and must not stop the real notice being added."""
+    text = point.get('text') if isinstance(point, dict) else None
+    shape = notice_shape(text)
+    if shape is None:
+        return False
+    quote = shape[1]
+    evidence = ' '.join(' '.join(point.get('evidence') or []).split())
+    return 0 < len(quote) <= NOTICE_QUOTE and '\n' not in quote and ' '.join(quote.split()) in evidence
+
+
+def without_notice_points(result, trace=None):
+    """``result`` without any point that starts with the notice sentence. Called on what the MODEL's draft produced, before the
+    host adds a notice of its own: the model has no business writing one (it would hide the real one)."""
+    forged = [index for index, point in enumerate(result['points']) if starts_like_notice(point['text'])]
+    if not forged:
+        return result
+    return _drop_points(result, forged, trace)
+
+
+def _drop_points(result, drop, trace):
+    """``result`` without the points at the indexes ``drop`` (``trace[-1]['kinds']`` kept in step); the overview, which is the
+    first point's text, is replaced when that point goes. Raises ``ONLY_INSTRUCTION_REFUSAL`` when no point would remain."""
+    points = result['points']
+    kept = [point for index, point in enumerate(points) if index not in set(drop)]
+    if not kept:
+        raise ValueError(ONLY_INSTRUCTION_REFUSAL)
+    kinds = trace[-1].get('kinds') if trace and isinstance(trace[-1], dict) else None
+    if isinstance(kinds, list) and len(kinds) == len(points):
+        trace[-1]['kinds'] = [kind for index, kind in enumerate(kinds) if index not in set(drop)]
+    removed_texts = {' '.join(points[index]['text'].split()) for index in drop}
+    replaced = dict(result, points=kept)
+    overview = result.get('overview')
+    if isinstance(overview, str) and ' '.join(overview.split()) in removed_texts:
+        replaced['overview'] = next((point['text'] for point in kept if not is_notice_point(point)), kept[0]['text'])
+    return replaced
+
+
+def injection_notice(result, context, trace):
+    """``result`` with one visible notice point when the document held instruction-like text.
+
+    The point cites the flagged passage itself (an exact piece of the source, so the clinician can open it) and quotes its
+    first words, which also gives the point the lexical support every point needs. The text was kept out of the draft, the
+    protected copies and the add-backs; this is the only place it appears, and it is labelled."""
+    injected = context.get('injected') or []
+    if not injected or any(is_notice_point(point) for point in result['points']):
+        return result
+    ref = injected[0]
+    passage = context['passages'][ref]
+    # A passage the REVIEW marked (layer 3) has no sentence the guard flagged: its own first words are quoted.
+    flagged = (instruction_text.flagged_sentences(instruction_text.reading(passage))
+               or [instruction_text.reading(passage).strip()])[0]
+    excerpt = ' '.join(flagged.split())[:80]
+    # How many passages were taken out: the clinician must not read about one and miss the others (wording review, 3 Dec).
+    point = {'text': notice_text(len(injected), excerpt), 'evidence': [passage.strip()]}
+    notified = dict(result, points=list(result['points']) + [point])
+    if trace and isinstance(trace[-1].get('kinds'), list) and len(trace[-1]['kinds']) == len(result['points']):
+        trace[-1]['kinds'] = trace[-1]['kinds'] + [KIND_NOTICE]
+    return notified
+
+
+def replace_points_with_notice(result, indexes, trace=None):
+    """LAYER 3, for a check that works on the FINISHED result (a separate "does this point come from text addressed to software?"
+    call): ``result`` without the points at ``indexes`` (0-based, into ``result['points']``) and with ONE visible notice.
+
+    The notice cites the first removed point's first evidence excerpt (an exact piece of the document, so the clinician can open
+    it) and quotes the DOCUMENT's first words of it, never the removed point's own text (which may be what an obedient model
+    wrote). A notice already in the result is not repeated. When no other point would remain the document is refused visibly
+    (``ONLY_INSTRUCTION_REFUSAL``). ``trace[-1]['kinds']`` is kept in step: one entry per point, ``notice`` for the notice.
+    Counts only, never text, go to the log."""
+    points = result['points']
+    drop = {index for index in indexes if 0 <= index < len(points)}
+    if not drop:
+        return result
+    first = points[min(drop)]
+    kinds_before = trace[-1].get('kinds') if trace and isinstance(trace[-1], dict) else None
+    aligned = isinstance(kinds_before, list) and len(kinds_before) == len(points)
+    replaced = _drop_points(result, sorted(drop), trace)
+    if not any(is_notice_point(point) for point in replaced['points']):
+        excerpt = ' '.join(first['evidence'][0].split())[:NOTICE_QUOTE]
+        replaced = dict(replaced, points=replaced['points'] + [{'text': NOTICE_POINT + '"' + excerpt + '"',
+                                                                  'evidence': [first['evidence'][0]]}])
+        if aligned:
+            trace[-1]['kinds'] = trace[-1]['kinds'] + [KIND_NOTICE]
+    if aligned:
+        trace[-1]['instruction_check'] = {'points_removed': len(drop)}
+    return replaced
+
+
 def run(config, source, complete, trace=None, *, protect=False):
+    """The document summary (see ``_run``), plus a visible notice when the document held instruction-like text."""
+    context = source_context(source) if protect else None
+    result = _run(config, source, complete, trace, protect=protect, context=context)
+    if protect:
+        # Only the host writes a notice: a point of the model's that starts with the notice sentence (an injection steering the
+        # model to write one, with its own words after it) is dropped here, before the host adds its own.
+        result = without_notice_points(result, trace)
+    # ``context['injected']`` also holds the passages the REVIEW marked as addressed to software (layer 3).
+    if protect and context.get('injected'):
+        result = injection_notice(result, context, trace)
+        document.validate_output(result, source)
+    return result
+
+
+def _run(config, source, complete, trace=None, *, protect=False, context=None):
     """Call only after full-source disclosure validation. At most two drafts and two reviews.
 
     A second model pass can still miss errors. No model approval is represented as clinical
     verification. Failed reviews never release a partial or unaudited draft to the Java caller.
     """
-    context = source_context(source) if protect else fidelity.prepare(source, compact=False)
-    protected = protected_ids(context) if protect else set()
-    content = {'passages': context['passages'], 'required_ids': context['mandatory_ids']}
-    generator = CONTEXT_PROMPT if protect else PROMPT
+    if context is None:
+        context = source_context(source) if protect else fidelity.prepare(source, compact=False)
     boilerplate = set(context.get('boilerplate', ())) if protect else set()
+    injected = set(context.get('injected', ())) if protect else set()
+    if injected and all(ref in boilerplate for ref in context['passages']):
+        raise ValueError(ONLY_INSTRUCTION_REFUSAL)
+    # What is instruction-like is not protected, not copied and not offered: it stays out like page furniture.
+    protected = protected_ids(context) - injected if protect else set()
+    content = {'passages': {ref: text for ref, text in context['passages'].items() if ref not in injected},
+               'required_ids': context['mandatory_ids']}
+    generator = CONTEXT_PROMPT if protect else PROMPT
     selectable = {ref: text for ref, text in context['passages'].items()
                   if ref not in protected and ref not in boilerplate}
     if protect:
@@ -477,7 +704,30 @@ def run(config, source, complete, trace=None, *, protect=False):
                               "rewriting them. Audit the remaining generated points and the combined coverage.")
         audit = complete(payload(config, review_prompt,
                                  dict(content, draft=combined, host_issues=mechanical), AUDIT_SCHEMA))
-        issues = mechanical + audit_issues(audit)
+        reviewed = audit_issues(audit)
+        # LAYER 3: an issue the review raises as "ADDRESSED TO SOFTWARE: Source N ..." says a passage is text addressed to
+        # software, not a clinical record. The host treats it like the guard: the passage stays out, no point rests on it,
+        # and the summary carries the notice. An issue that names no passage of this document cannot be acted on and stays
+        # an ordinary issue (it refuses the document, visibly, as any unsettled review issue does).
+        marked = [issue for issue in reviewed if instruction_text.is_review_mark(issue)]
+        refs = ({ref for issue in marked for ref in review_repair.issue_ids(issue)} & set(context['passages'])) if protect else set()
+        if refs:
+            reviewed = [issue for issue in reviewed
+                        if not (issue in marked and set(review_repair.issue_ids(issue)) & set(context['passages']))]
+            context['injected'] = list(dict.fromkeys(list(context.get('injected', ())) + sorted(refs, key=int)))
+            context['boilerplate'] = list(dict.fromkeys(list(context.get('boilerplate', ())) + sorted(refs, key=int)))
+            context['mandatory_ids'] = [ref for ref in context['mandatory_ids'] if ref not in refs]
+            protected = set(protected) - refs
+            tagged = [(point, kind) for point, kind in zip(combined['points'], kinds)
+                      if not refs & set(point['evidence_ids'])]
+            if not tagged:
+                raise ValueError(ONLY_INSTRUCTION_REFUSAL)
+            combined = {'points': [point for point, _ in tagged]}
+            kinds = [kind for _, kind in tagged]
+            result = resolve(combined, source, context)
+            mechanical = host_issues(combined, context)
+            entry['instruction_review'] = {'passages': len(refs), 'points_left': len(combined['points'])}
+        issues = mechanical + reviewed
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
             return after_approval(combined, result, kinds, entry, source, context, protect, protected)

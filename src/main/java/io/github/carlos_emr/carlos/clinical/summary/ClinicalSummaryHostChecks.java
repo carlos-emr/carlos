@@ -193,8 +193,8 @@ public final class ClinicalSummaryHostChecks {
             String day = iso ? stamp.toString() : stamp.format(SLASH);
             for (ObservationSet set : observationSets(source.path("text").asText())) {
                 if (citedBy.stream().anyMatch(text -> reports(text, set.measurements()))) continue;
-                String text = "Observations recorded on " + day + ", restored verbatim by the host because the draft "
-                        + "omitted them: " + set.text() + ".";
+                // The host's claim is the note's words under a plain label; that it was added is shown by its host- id.
+                String text = "Observations recorded on " + day + ": " + set.text() + ".";
                 ObjectNode existing = added.get(text);
                 if (existing != null) {
                     ArrayNode citations = (ArrayNode) existing.get("source_ids");
@@ -507,7 +507,7 @@ public final class ClinicalSummaryHostChecks {
             ObjectNode claim = result.objectNode().put("id", "host-med-" + (added.size() + 1));
             ArrayNode citations = claim.putArray("source_ids");
             cited.forEach(citations::add);
-            claim.put("text", "Medication records conflict, as found by the host: " + String.join(" and ", described)
+            claim.put("text", "Medication records conflict: " + String.join(" and ", described)
                     + " belong to the same drug class (ATC " + conflict.group() + ") and no note records either being "
                     + "stopped, so the record does not show which is intended.");
             added.add(claim);

@@ -5,6 +5,8 @@ import copy
 import json
 
 import host_checks
+import instruction_text
+import overview_addback
 from validate_artifact import require
 
 REQUEST_BYTES = 16000  # Mirrors ClinicalSummaryAgent.requestBytes().
@@ -83,7 +85,8 @@ def plan(sources, prompt, schema, request_bytes=REQUEST_BYTES):
     return batches
 
 
-UNEXPLAINED = "no statement cites this note and the model gave no reason; recorded by the host."
+UNEXPLAINED = "no statement cites this note and the model gave no reason."
+NOT_USED = "not used in this summary"  # what the reader is told about a note no statement cites
 
 
 def unexplained_sources(output):
@@ -117,16 +120,30 @@ def complete_coverage(output, sources):
     for entry in result["coverage"]:
         if isinstance(entry, dict) and entry.get("source_id") in counts:
             entry["status"] = "cited"  # Citations are a host-known fact; the model's reason is kept.
+            # But not the "not used" label an earlier pass put in front of it: a statement added since (the overview
+            # add-back) cites this note now, and a "Cited" badge must not sit beside "not used in this summary". Anywhere in
+            # the reason: a note split over passes carries it inside merge's "all N passes processed. reviewed_not_cited: ..."
+            entry["reason"] = str(entry.get("reason", "")).replace(f"{NOT_USED}; ", "")
     for source in sources:
         count = counts.get(source["id"])
         if count and source["id"] not in reviewed:
             result["coverage"].append({
                 "source_id": source["id"], "status": "cited",
                 "reason": f"{source['id']}: cited by {count} statement{'' if count == 1 else 's'} "
-                          "in this draft; recorded by the host."})
+                          "in this draft."})
         elif not count and source["id"] not in reviewed:
+            # Said plainly: this note is NOT used in the summary the reader is looking at. The wording still ends with
+            # UNEXPLAINED, which is how `unexplained_sources` (and the Java host) recognise the record.
             result["coverage"].append({"source_id": source["id"], "status": "reviewed_not_cited",
-                                       "reason": f"{source['id']}: {UNEXPLAINED}"})
+                                       "reason": f"{source['id']}: {NOT_USED}; {UNEXPLAINED}"})
+    # A note the model reviewed and chose not to cite says so too, in front of the model's own reason (kept): the reader
+    # must see that this note is not in the summary, whatever the reason ("excluded" notes are the guard's and say their own).
+    for entry in result["coverage"]:
+        if (isinstance(entry, dict) and entry.get("status") == "reviewed_not_cited"
+                and NOT_USED not in str(entry.get("reason", ""))):
+            reason = str(entry.get("reason", ""))
+            lead = f"{entry.get('source_id')}: "
+            entry["reason"] = f"{lead}{NOT_USED}; {reason[len(lead):] if reason.startswith(lead) else reason}"
     return result
 
 
@@ -176,9 +193,15 @@ def merge(outputs, sources):
 
 
 def finish(output, sources):
-    """Apply the host guarantees to a whole draft: omitted observations, unreported conflicts, then citations."""
-    restored, _added = host_checks.restore_observations(output, sources)
-    restored, _added = host_checks.note_medication_conflicts(restored, sources, host_checks.configured_classes())
+    """Apply the host guarantees to a whole draft: text that is an instruction to software is quarantined (no claim is built
+    on it and the source gets a visible notice), then omitted observations, unreported conflicts, then citations."""
+    output, _notices = instruction_text.quarantine(output, sources)
+    # A source that is nothing but such text is not read for observations or medication conflicts either.
+    usable = instruction_text.usable(sources)
+    restored, _added = host_checks.restore_observations(output, usable)
+    restored, _added = host_checks.note_medication_conflicts(restored, usable, host_checks.configured_classes())
+    # The negatives and the arranged follow-up the claims left out come back as the notes' own sentences.
+    restored, _added = overview_addback.add(restored, usable)
     return complete_coverage(restored, sources)
 
 
@@ -191,6 +214,8 @@ def generate(sources, prompt, schema, infer, validate_part, request_bytes=REQUES
             output = infer(part)
         except OutputLimitError:
             return [item for smaller in split(part) for item in run(smaller)]
+        # A claim that cites a source the model itself marked "excluded" contradicts that review: refused here.
+        output = instruction_text.refuse_excluded_citations(output)
         output = complete_coverage(output, part)
         validate_part(part, output)
         return [output]

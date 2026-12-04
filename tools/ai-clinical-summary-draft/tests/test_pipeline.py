@@ -72,11 +72,82 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(original, output)
         self.assertEqual([skipped,
                           {"source_id": "note-1", "status": "cited",
-                           "reason": "note-1: cited by 2 statements in this draft; recorded by the host."},
+                           "reason": "note-1: cited by 2 statements in this draft."},
                           {"source_id": "note-2", "status": "cited",
-                           "reason": "note-2: cited by 1 statement in this draft; recorded by the host."}],
+                           "reason": "note-2: cited by 1 statement in this draft."}],
                          completed["coverage"])
         self.assertEqual(completed, pipeline.complete_coverage(completed, sources))
+
+    def test_a_note_the_model_reviewed_and_did_not_cite_is_also_labelled_not_used_and_its_reason_is_kept(self):
+        sources = [{"id": "note-1"}, {"id": "note-2"}]
+        reviewed = {"source_id": "note-2", "status": "reviewed_not_cited", "reason": "note-2: Admission and discharge dates."}
+        output = {"claims": [{"id": "c1", "text": "A.", "source_ids": ["note-1"]}], "sections": [],
+                  "coverage": [{"source_id": "note-1", "status": "cited", "reason": "History."}, reviewed]}
+        entry = next(e for e in pipeline.complete_coverage(output, sources)["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("note-2: not used in this summary; Admission and discharge dates.", entry["reason"])
+        again = pipeline.complete_coverage(pipeline.complete_coverage(output, sources), sources)
+        self.assertEqual(entry, next(e for e in again["coverage"] if e["source_id"] == "note-2"))  # not repeated
+        # an excluded note (the injection guard's) and a cited one are left alone
+        output["coverage"] = [{"source_id": "note-1", "status": "cited", "reason": "History."},
+                              {"source_id": "note-2", "status": "excluded", "reason": "note-2: excluded."}]
+        kept = pipeline.complete_coverage(output, sources)["coverage"]
+        self.assertEqual("note-2: excluded.", next(e for e in kept if e["source_id"] == "note-2")["reason"])
+
+    def test_a_note_labelled_not_used_loses_the_label_when_a_later_statement_cites_it(self):
+        sources = [{"id": "note-1"}, {"id": "note-2"}]
+        output = {"claims": [{"id": "c1", "text": "A.", "source_ids": ["note-1"]}], "sections": [],
+                  "coverage": [{"source_id": "note-1", "status": "cited", "reason": "History."},
+                               {"source_id": "note-2", "status": "reviewed_not_cited",
+                                "reason": "note-2: Cardiology f/u in 6 wks."}]}
+        first = pipeline.complete_coverage(output, sources)
+        # the overview add-back later restores a statement that cites note-2
+        first["claims"].append({"id": "host-plan-1", "text": "Cardiology follow-up in 6 weeks.", "source_ids": ["note-2"]})
+        entry = next(e for e in pipeline.complete_coverage(first, sources)["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("cited", entry["status"])
+        self.assertEqual("note-2: Cardiology f/u in 6 wks.", entry["reason"])
+        self.assertNotIn("not used", entry["reason"])
+
+    def test_a_note_the_add_back_restores_is_shown_cited_without_the_not_used_label_through_generate(self):
+        # Agent 3's reproduction (F1 on #6459): the model reviews note-2 and does not cite it, so the part's coverage pass
+        # labels it "not used"; the overview add-back then restores note-2's own follow-up sentence, which cites it.
+        sources = [{"id": "note-1", "date": "2026-09-01", "text": "HF review. Symptoms stable. Continue bisoprolol 5 mg OD."},
+                   {"id": "note-2", "date": "2026-09-10", "text": "Seen in clinic. Cardiology f/u in 6 wks."}]
+
+        def infer(part):
+            return {"claims": [{"id": "c1", "text": "Heart failure review with stable symptoms.", "source_ids": ["note-1"]}],
+                    "sections": [{"id": "plan_follow_up", "title": "Plan and follow-up", "claim_ids": []}],
+                    "coverage": [{"source_id": "note-1", "status": "cited", "reason": "HF review."},
+                                 {"source_id": "note-2", "status": "reviewed_not_cited",
+                                  "reason": "note-2: Clinic visit only."}]}
+
+        result = pipeline.generate(sources, "FAKE prompt", {}, infer, lambda part, output: None)
+        self.assertTrue(any("note-2" in claim["source_ids"] for claim in result["claims"]))  # restored by the add-back
+        entry = next(e for e in result["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("cited", entry["status"])
+        self.assertEqual("note-2: Clinic visit only.", entry["reason"])
+
+    def test_a_note_split_over_passes_and_cited_by_the_add_back_loses_the_not_used_label_too(self):
+        # Agent 3's follow-up: merge's reason for a split note carries the label in the middle, not in front.
+        filler = " ".join(f"Day {n} on the ward was uneventful and observations were stable." for n in range(1, 800))
+        sources = [{"id": "note-1", "date": "2026-09-01", "text": "HF review. Symptoms stable. Continue bisoprolol 5 mg OD."},
+                   {"id": "note-2", "date": "2026-09-10", "text": filler + " Cardiology f/u in 6 wks."}]
+
+        def infer(part):
+            ids = [source["id"] for source in part]
+            claims = ([{"id": "c1", "text": "Heart failure review with stable symptoms.", "source_ids": ["note-1"]}]
+                      if "note-1" in ids else [])
+            return {"claims": claims, "sections": [{"id": "plan_follow_up", "title": "Plan and follow-up",
+                                                     "claim_ids": [claim["id"] for claim in claims]}],
+                    "coverage": [{"source_id": i, "status": "cited" if i == "note-1" else "reviewed_not_cited",
+                                  "reason": f"{i}: Ward stay only." if i != "note-1" else "HF review."} for i in ids]}
+
+        self.assertGreater(len(pipeline.plan(sources, "FAKE prompt", {})), 2)  # note-2 is read in several passes
+        result = pipeline.generate(sources, "FAKE prompt", {}, infer, lambda part, output: None, workers=1)
+        self.assertTrue(any("note-2" in claim["source_ids"] for claim in result["claims"]))
+        entry = next(e for e in result["coverage"] if e["source_id"] == "note-2")
+        self.assertEqual("cited", entry["status"])
+        self.assertIn("passes processed", entry["reason"])
+        self.assertNotIn("not used", entry["reason"])
 
     def test_a_models_own_review_is_kept_and_an_unexplained_uncited_source_is_recorded_as_such(self):
         sources = [{"id": "note-1"}, {"id": "note-2"}]
@@ -85,8 +156,9 @@ class PipelineTest(unittest.TestCase):
         # note-2 is uncited and unexplained. The host says exactly that rather than failing the draft
         # or pretending the model reviewed it.
         unexplained = {"source_id": "note-2", "status": "reviewed_not_cited",
-                       "reason": "note-2: no statement cites this note and the model gave no reason; "
-                                 "recorded by the host."}
+                       "reason": "note-2: not used in this summary; no statement cites this note and the model "
+                                 "gave no reason."}
+        self.assertIn("not used in this summary", unexplained["reason"])  # said plainly to the reader
         self.assertEqual([own, unexplained], pipeline.complete_coverage(output, sources)["coverage"])
         self.assertEqual(["note-2"], pipeline.unexplained_sources(pipeline.complete_coverage(output, sources)))
         # The schema no longer offers "cited", so a model reviewing a cited source can only mislabel it.
@@ -102,7 +174,7 @@ class PipelineTest(unittest.TestCase):
         second = pipeline.complete_coverage(first, sources)
         self.assertEqual([], pipeline.unexplained_sources(second))
         self.assertEqual({"source_id": "note-2", "status": "cited",
-                          "reason": "note-2: cited by 1 statement in this draft; recorded by the host."},
+                          "reason": "note-2: cited by 1 statement in this draft."},
                          second["coverage"][-1])
 
     def test_full_record_fixture_exceeds_old_limit_and_requires_every_fact(self):

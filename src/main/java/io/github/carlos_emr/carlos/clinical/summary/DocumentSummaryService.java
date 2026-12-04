@@ -136,7 +136,12 @@ public final class DocumentSummaryService {
             // The model's answer is checked point by point: a point whose quote is not in the document is left out and
             // counted, one its quote does not support is shown as the document's own words (flagged), and the serious
             // failures still refuse the whole summary (DocumentSummaryRepair). What comes out is then validated whole.
-            DocumentSummaryRepair.Result repaired = DocumentSummaryRepair.repair(agent.generate(request), text);
+            // Text in the document that is an instruction to software is never summarised as content. A document that is nothing but
+            // that is refused visibly before any model is asked; otherwise a point resting on such text is replaced by one visible notice.
+            String instructionOnly = DocumentSummaryInstructionResolver.refusal(text);
+            if (instructionOnly != null) throw new ClinicalSummaryGenerationException(instructionOnly);
+            JsonNode answered = DocumentSummaryInstructionResolver.apply(agent.generate(request), text);
+            DocumentSummaryRepair.Result repaired = DocumentSummaryRepair.repair(answered, text);
             validate(repaired.output(), text);
             reportRepairs(repaired.repairs());
             return new DocumentSummary(repaired.output());
@@ -216,11 +221,14 @@ public final class DocumentSummaryService {
             // REPORT ONLY: "the document does not mention X" with no line of the document that says it is a claim about
             // what the document leaves out, which a quote cannot show. Only the rule name and a count are logged.
             if (DocumentSummaryAbsence.absenceWithoutSource(statement, quoted)) hit(hits, "absence_without_source");
-            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source, injected)) {
-                throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
+            // The host's own notice cites the flagged line on purpose (so the clinician can open it): it is not content.
+            if (!DocumentSummaryInstructionResolver.isNotice(statement, source)) {
+                if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source, injected)) {
+                    throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
+                }
+                String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);
+                if (command != null) throw new RuleRefusal("ai_addressed_text", "Summary point describes text addressed to an AI: " + command);
             }
-            String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);
-            if (command != null) throw new RuleRefusal("ai_addressed_text", "Summary point describes text addressed to an AI: " + command);
         }
         if (!sharesWord(overview, source)) throw new IllegalArgumentException("Overview lacks lexical support");
         String status = statusWordWithoutSupport(overview, source);
@@ -228,7 +236,8 @@ public final class DocumentSummaryService {
         if (DocumentSummaryNumbers.firstUnsupported(overview, documentNumbers) != null) hit(hits, "number_not_in_source");
         String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(overview, source);
         if (possessor != null) hit(hits, "possessor");
-        String command = DocumentSummaryFidelityValidator.injectedCommandWord(overview, source, injected);
+        String command = DocumentSummaryInstructionResolver.isNotice(overview, source) ? null
+                : DocumentSummaryFidelityValidator.injectedCommandWord(overview, source, injected);
         if (command != null) throw new RuleRefusal("ai_addressed_text", "Overview describes text addressed to an AI: " + command);
         // Only a summary that passed is counted: a refused one is not shown to anyone.
         reportRuleHits(hits, points.size());

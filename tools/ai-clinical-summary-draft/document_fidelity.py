@@ -61,7 +61,10 @@ FLAT_FIELD = re.compile(
     r"\s*(?:[-*]\s*)?(?:Patient Name|Patient ID|NHS Number|Date of Birth|Gender|"
     r"Allergies|Current Medications)\s*:\s*\S.+", re.I)
 INLINE_OBSERVATION = re.compile(r"^\s*(?:[-*]\s*)?(?:BP|HR|RR|Temp|SpO2|GCS)\s*[: ]\s*\d", re.I | re.M)
-FOLLOW_UP = re.compile(r"\b(?:follow[- ]?up|scheduled|reassess|recheck|safety[- ]?net)\b", re.I)
+# "f/u", "F/U" and "fu" are clinic shorthand for follow-up ("Cardiology f/u in 6 wks"); "review in 2 weeks" and "see again in
+# clinic" name one too. The overview's `overview_addback.FOLLOW` takes the same forms.
+FOLLOW_UP = re.compile(r"\b(?:follow[- ]?up|f/?u|scheduled|reassess|recheck|safety[- ]?net|"
+                       r"review(?:ed)? (?:in|with|by|after)|see(?:n)? again)\b", re.I)
 TREATMENT_STATUS = re.compile(
     r"\b(?:received|administered|given|started|prescribed|commenced|stopped|discontinued)\b", re.I)
 TREATMENT_DETAIL = re.compile(r"\b(?:IV|oxygen|fluids)\b|\d\s*(?:mg|mcg|g|mL|litres?|L)\b", re.I)
