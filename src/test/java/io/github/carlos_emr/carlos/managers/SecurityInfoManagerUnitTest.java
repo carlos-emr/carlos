@@ -849,6 +849,17 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldDelegateStrictPrivilegeForAnAlternateManagerImplementation() {
+            SecurityInfoManager alternate = mock(SecurityInfoManager.class, CALLS_REAL_METHODS);
+            String patient = TEST_DEMOGRAPHIC_NO.toString();
+            when(alternate.hasPrivilege(mockLoggedInInfo, TEST_OBJECT_NAME, SecurityInfoManager.READ, patient))
+                    .thenReturn(true);
+
+            assertThat(alternate.hasPrivilegeOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, patient)).isTrue();
+        }
+
+        @Test
         void shouldPropagateFailedPrivilegeStorageInStrictMode() {
             var unavailable = new IllegalStateException("policy unavailable");
             when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(unavailable);

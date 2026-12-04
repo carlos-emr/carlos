@@ -51,6 +51,29 @@ class SoapPatientAccessUnitTest {
     }
 
     @Test
+    void shouldDeclineRecordScopeWithoutCallingPolicy_whenIdentityOrPatientIsMissing() {
+        SecurityInfoManager policy = mock(SecurityInfoManager.class);
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+
+        assertThat(SoapPatientAccess.allowsRecordRead(policy, caller, "_rx", "r", null)).isFalse();
+        assertThat(SoapPatientAccess.allowsRecordRead(policy, caller, "_rx", "r", 0)).isFalse();
+        assertThat(SoapPatientAccess.allowsRecordRead(policy, null, "_rx", "r", 12)).isFalse();
+        verifyNoInteractions(policy);
+    }
+
+    @Test
+    void shouldRequireChartAccessForARecord_whenTheCallerHasTheModuleRight() {
+        SecurityInfoManager policy = mock(SecurityInfoManager.class);
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        when(policy.hasPrivilegeOrThrow(caller, "_rx", "r", "12")).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(caller, 12)).thenReturn(false);
+
+        assertThat(SoapPatientAccess.allowsRecordRead(policy, caller, "_rx", "r", 12)).isFalse();
+
+        verify(policy).isAllowedAccessToPatientRecord(caller, 12);
+    }
+
+    @Test
     void shouldUseReadOnlyPolicyAndChartAccess_oncePerPatientInAFeed() {
         SecurityInfoManager policy = mock(SecurityInfoManager.class);
         LoggedInInfo caller = mock(LoggedInInfo.class);
