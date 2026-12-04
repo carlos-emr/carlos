@@ -263,17 +263,22 @@ class AiReviewedDocumentSummaryActionUnitTest {
             public void setWriteListener(WriteListener listener) { }
         });
         assertThat(action.original()).isEqualTo(ActionSupport.NONE);
-        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewOriginal", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronousOrThrow(actor, "DocumentSummary.reviewOriginal", AUDIT, "11", 7, "documentId=11"));
+        // Never through addLogSynchronous: it swallows a failed write (LogAction's addLogSynchronous(OscarLog)), so
+        // the original would go out without its row. That OrThrow propagates a failed DAO persist is pinned by
+        // LogActionUnitTest.shouldPropagateAuditFailure_whenCallerRequiresAudit.
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewOriginal"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
     }
-    @Test void shouldSendNothing_whenTheOriginalDownloadsAuditRowCannotBeWritten() throws Exception {
+    @Test void shouldSendNothingAndKeepTheReview_whenTheOriginalDownloadsAuditRowCannotBeWritten() throws Exception {
         var review = generate(); token(review); when(request.getMethod()).thenReturn("GET");
-        audit.when(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewOriginal"), anyString(), anyString(), nullable(Integer.class), anyString()))
+        audit.when(() -> LogAction.addLogSynchronousOrThrow(any(), eq("DocumentSummary.reviewOriginal"), anyString(), anyString(), nullable(Integer.class), anyString()))
                 .thenThrow(new RuntimeException("FAKE audit table unavailable"));
         clearInvocations(response);
         assertThatThrownBy(() -> action.original()).hasMessage("FAKE audit table unavailable");
         verify(response, never()).setContentType(anyString());
         verify(response, never()).setHeader(eq("Content-Disposition"), anyString());
         verify(response, never()).getOutputStream();
+        assertThat(current()).isSameAs(review);
     }
     @Test void shouldKeepTheReviewAndItsApproval_whenTheOriginalDownloadIsCancelled() throws Exception {
         var review = generate(); approve(review); token(review); when(request.getMethod()).thenReturn("GET");

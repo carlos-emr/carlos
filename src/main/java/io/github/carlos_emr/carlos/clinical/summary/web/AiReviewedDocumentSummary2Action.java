@@ -259,10 +259,12 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                 if ("original".equals(operation)) {
                     byte[] bytes = review.copyOriginalForReview(currentActor, fresh.scope(), draftId, source);
                     try {
-                        // The original leaves CARLOS here, so it is audited like every other step, for GET and
-                        // HEAD alike, before any header: if the row cannot be written, nothing is sent (a
-                        // precondition before real patients, local-route design v2 §3).
-                        audit(currentActor, "DocumentSummary.reviewOriginal", fresh.scope());
+                        // The original leaves CARLOS here, so it is audited for GET and HEAD alike, before any
+                        // header (a precondition before real patients, local-route design v2 §3). Unlike the other
+                        // rows, whose addLogSynchronous swallows a failed write, this one must be persisted before
+                        // anything is sent: addLogSynchronousOrThrow propagates. No header is written yet, the
+                        // review is kept (no clearOwned for a download) and the clinician gets the error page.
+                        auditOrThrow(currentActor, "DocumentSummary.reviewOriginal", fresh.scope());
                         String type = fresh.metadata().contentType().split(";", 2)[0];
                         response.setContentType(type);
                         response.setHeader("Content-Disposition", "attachment; filename=\"reviewed-original"
@@ -312,6 +314,11 @@ public final class AiReviewedDocumentSummary2Action extends ActionSupport {
                               String sentTo) {
         LogAction.addLogSynchronous(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
                 scope.patientId(), "documentId=" + scope.documentId() + (sentTo == null ? "" : "," + sentTo));
+    }
+    /** The same row as {@link #audit}, but a failed write is thrown, never only logged. */
+    private static void auditOrThrow(LoggedInInfo actor, String action, io.github.carlos_emr.carlos.clinical.summary.DocumentSummaryReviewBinding.Scope scope) {
+        LogAction.addLogSynchronousOrThrow(actor, action, AUDIT_CONTENT, Integer.toString(scope.documentId()),
+                scope.patientId(), "documentId=" + scope.documentId());
     }
     private static void clearOwned(HttpSession session, UUID generation, DocumentSummaryReviewSession observed) {
         try {
