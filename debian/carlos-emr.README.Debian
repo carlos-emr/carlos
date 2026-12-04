@@ -448,15 +448,20 @@ Do not leave a system holding patient data in detect-only mode.
 What the front door refuses before the rule set sees it
 
   * Plain HTTP (port 80) answers only the configured name. A request for
-    CARLOS_SERVER_NAME is redirected to https://CARLOS_SERVER_NAME/, built
-    from the configured name, never from the client's Host header. A request
-    naming this server's own IPv4 address is redirected to HTTPS on that
-    address, so typing the LAN address still works. Any other Host, or none,
-    has its connection closed without a response (nginx's 444). That
-    catch-all carries no default_server flag, so it cannot collide with
+    CARLOS_SERVER_NAME is redirected to https://CARLOS_SERVER_NAME with the
+    same path and query string; the target host is the configured name,
+    never the client's Host header. Any other Host, or none, goes to the
+    port-80 default server. When that is this package's catch-all (the usual
+    case), a request naming this server's own IPv4 address is redirected to
+    HTTPS on that address, so typing the LAN address still works, and any
+    other Host has its connection closed without a response (nginx's 444).
+    That catch-all carries no default_server flag, so it cannot collide with
     another site: if you kept your own default site on port 80 (the postinst
-    leaves a customised /etc/nginx/sites-enabled/default in place), that site
-    answers unknown names instead. HTTPS is unchanged.
+    leaves a customised /etc/nginx/sites-enabled/default in place), or another
+    site loads before it on port 80, that site answers unknown names AND
+    requests by IP address instead, so http://<LAN address>/ reaches that site,
+    not CARLOS; use https://<LAN address>/ or have that site redirect. HTTPS
+    is unchanged.
 
   * /carlos/monitoring and everything below it (the JavaMelody monitoring
     pages) answers 404. To open it to an administration network, create

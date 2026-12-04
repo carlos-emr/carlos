@@ -12,8 +12,11 @@ endpoint that the nginx location does not name fails here.
 /ws/rs (session REST), /ws/services (OAuth data API) and the OAuth consent page
 are not SOAP credential routes and must stay out of this zone.
 
-Run (from debian/assets/tests):
-    python3 -m pytest test_nginx_soap_auth_rate_limits.py
+Run (from the repository root; CI runs the same unittest discovery through
+scripts/ci/run-python-release-tests.py):
+    python3 -m unittest discover -s debian/assets/tests
+or this module alone:
+    python3 -m unittest discover -s debian/assets/tests -p test_nginx_soap_auth_rate_limits.py
 """
 
 import re

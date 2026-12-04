@@ -10,7 +10,11 @@
  *   • Verify an incoming request’s signature against the consumer key/secret
  *     and (if present) token secret.
  *   • Enforce anti-replay protections via timestamp/nonce validation.
- *   • Throw OAuth1Exception with HTTP-like codes on invalid or expired requests.
+ *   • Refuse a request whose signature, method, timestamp, nonce or token is
+ *     missing, unsupported, stale or does not verify with
+ *     IllegalArgumentException (its message is for server-side logs only), and
+ *     a replayed nonce or unusable protocol value with OAuth1Exception, as the
+ *     verifySignature contract below states.
  *   • Provide a lookup from access token → providerNo for downstream use.
  *
  * Context / Why Added:

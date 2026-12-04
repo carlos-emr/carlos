@@ -59,7 +59,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * <ul>
  *   <li>its provider record is missing or inactive ({@code provider.status = '0'});</li>
  *   <li>it has expired;</li>
- *   <li>a forced password reset is pending (a SOAP client cannot change the password);</li>
+ *   <li>a forced password reset is pending while {@code mandatory_password_reset} is on (the
+ *       default), since a SOAP client cannot change the password;</li>
  *   <li>its web login would demand a second factor: an MFA code, or the legacy PIN for the
  *       caller's network ({@code b_RemoteLockSet} from a WAN address, {@code b_LocalLockSet}
  *       from a {@code login_local_ip} address), unless the operator sets
@@ -68,11 +69,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *       same lock list as the web login). A failed SOAP attempt counts toward that lockout.</li>
  * </ul>
  *
- * <p>Every refusal costs one BCrypt verification (the account's own hash, or the login bean's
- * decoy hash), so the answer time does not reveal whether an account exists or which rule
- * refused it. The only fast refusals are a missing credential and an active lockout, neither of
- * which depends on the account. Throttling belongs to the front-door rate limit, not to a sleep
- * that holds a request thread.</p>
+ * <p>The only fast refusals are a missing credential and an active lockout, neither of which
+ * depends on the account. Every other refusal costs one BCrypt verification (the account's own
+ * hash, or the login bean's decoy hash), so the answer time does not reveal whether an account
+ * exists or which account rule refused it. Throttling belongs to the front-door rate limit, not
+ * to a sleep that holds a request thread.</p>
  */
 public final class WsUtils {
     private static final Logger logger = MiscUtils.getLogger();

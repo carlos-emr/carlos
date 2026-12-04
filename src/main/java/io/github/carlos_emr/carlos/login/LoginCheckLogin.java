@@ -534,7 +534,8 @@ public final class LoginCheckLogin {
      *
      * <p>Administrators can use this to view currently locked accounts and
      * selectively unlock them using {@link #unlock}. A user name tracked at several addresses,
-     * or in several letter cases, is listed once, in the spelling first recorded.
+     * or in several letter cases, is listed once. Each address keeps the spelling first recorded
+     * there; when those differ, which address's spelling is listed is not defined.
      *
      * @return Vector list of blocked usernames or IP addresses (String objects)
      * @deprecated Use List instead of Vector for thread-safe collections

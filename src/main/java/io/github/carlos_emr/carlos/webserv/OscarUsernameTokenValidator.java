@@ -52,9 +52,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * you with the ID from the userName. The loginWs may also provide you with a sec token which can then be used in place of the password.
  *
  * <p>The account policy is the one {@link WsUtils#checkAuthenticationAndSetLoggedInInfo} applies to
- * every SOAP sign-in: an inactive provider, an expired account, a pending forced password reset or
- * an account whose web login demands a second factor is refused, and a failed password counts toward
- * the same lockout as the web login. An unknown id is counted under {@code securityId:<id>}.</p>
+ * every SOAP sign-in: an inactive provider and an expired account are refused; so are a pending
+ * forced password reset while {@code mandatory_password_reset} is on (the default), and an account
+ * whose web login demands a second factor unless {@code soap.auth.allow.second.factor.accounts=true}.
+ * A failed password counts toward the same lockout as the web login. An unknown id is counted under
+ * {@code securityId:<id>}.</p>
  */
 public class OscarUsernameTokenValidator extends UsernameTokenValidator {
     private static final Logger logger = MiscUtils.getLogger();

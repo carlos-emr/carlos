@@ -65,21 +65,27 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * </ul>
  *
  * <p><strong>Configuration</strong> (via {@code carlos.properties}). The shipped file enforces
- * rate limiting with the values below; the value in parentheses is what this filter falls back to
- * only when a key is missing altogether:</p>
+ * rate limiting with the values below. In parentheses is what this filter uses instead when a key
+ * is missing or its value is unusable:</p>
  * <ul>
- *   <li>{@code WAF_RATE_LIMIT_ENABLED} — master toggle (shipped: true; missing key: false)</li>
+ *   <li>{@code WAF_RATE_LIMIT_ENABLED} — master toggle; only {@code true}, {@code yes} or
+ *       {@code on}, in any letter case, turn it on (shipped: true; missing or any other value:
+ *       off)</li>
  *   <li>{@code WAF_RATE_LIMIT_MODE} — {@code enforce} (block with 429) or {@code detect}
- *       (log only) (shipped: enforce; missing key: detect)</li>
+ *       (log only), in any letter case (shipped: enforce; missing, blank or any other value:
+ *       detect, with a warning for an unrecognised value)</li>
  *   <li>{@code WAF_RATE_LIMIT_DEFAULT_REQUESTS} — global requests per window (shipped: 3000;
- *       missing key: 100)</li>
- *   <li>{@code WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS} — global window duration (default: 60)</li>
+ *       missing, blank, not an integer or not positive: 100)</li>
+ *   <li>{@code WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS} — global window duration (shipped: 60;
+ *       same rule, falls back to 60)</li>
  *   <li>{@code WAF_RATE_LIMIT_PATHS} — comma-separated path-specific tiers, format:
- *       {@code /login=30/60,/ws/=1200/60} (a path ending in "/" matches as a prefix)</li>
+ *       {@code /login=30/60,/ws/=1200/60} (a path ending in "/" matches as a prefix). An entry
+ *       that does not parse or holds a number that is not positive is skipped with a warning; a
+ *       missing key means no path tiers.</li>
  *   <li>{@code WAF_RATE_LIMIT_EXEMPT_IPS} — comma-separated IPs exempt from limiting
- *       (default: loopback addresses)</li>
+ *       (missing: loopback addresses; present but empty: no exemptions)</li>
  *   <li>{@code WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS} — stale counter eviction interval
- *       (default: 300)</li>
+ *       (shipped: 300; same rule as the other numbers, falls back to 300)</li>
  * </ul>
  *
  * <p><strong>Thread Safety:</strong> Counter storage uses {@link ConcurrentHashMap} for

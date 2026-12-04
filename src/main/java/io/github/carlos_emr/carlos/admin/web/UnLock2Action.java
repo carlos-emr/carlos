@@ -80,8 +80,9 @@ public class UnLock2Action extends ActionSupport {
         boolean isSiteAccessPrivacy = "true".equals(CarlosProperties.getInstance().getProperty("login_lock", "").trim())
                 && SiteChoice.isSiteAccessRestricted(securityInfoManager, loggedInInfo);
         // Compared without letter case (LoginCheckLogin.foldUserName): the security table matches
-        // user names case-insensitively, and the lock list shows the spelling first typed at the
-        // login form, so "JSMITH" is the same account as "jsmith".
+        // user names case-insensitively, and the lock list shows whatever spelling was typed at
+        // the login form (the first one recorded at one of the addresses the name is tracked at),
+        // so "JSMITH" is the same account as "jsmith".
         Set<String> permittedUsers = new HashSet<>();
         if (isSiteAccessPrivacy) {
             for (Security account : securityDao.findByProviderSite(loggedInInfo.getLoggedInProviderNo())) {

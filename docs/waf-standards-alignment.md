@@ -4,7 +4,7 @@ This document maps each WAF component in CARLOS EMR to the security standards an
 
 ## WAF Architecture Overview
 
-The WAF layer consists of servlet filters that run before all application logic. Rate limiting is **enforced by default**; the other components are **disabled by default** and enabled individually via `carlos.properties`.
+The WAF layer consists of servlet filters that run before all application logic. Today it has one filter, `RateLimitFilter`, and rate limiting is **enforced by default**. `GeoIpFilter` and `WafFilter` below are planned and **not yet implemented**: no setting turns them on, and the `WAF_GEOIP_ENABLED` and `WAF_ENABLED` keys named in the tables below have no effect yet.
 
 ```
 Filter Chain Order (first to last):

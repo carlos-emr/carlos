@@ -122,7 +122,10 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         when(request.getParameterMap()).thenReturn(params);
     }
 
-    /** A provider account in the active state ({@code status = "1"}), the only state OAuth acts as. */
+    /**
+     * A provider account in the active state ({@code status = "1"}). The interceptor refuses only a
+     * missing provider or {@code status = "0"}, as Login2Action does.
+     */
     private static Provider activeProvider() {
         Provider provider = new Provider();
         provider.setStatus("1");
