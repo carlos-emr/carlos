@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,17 +64,32 @@ public class PortalBookingOfferService {
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
+    /** Whether a pick of an offered time would be processed: booking sync on, with a job key that works. */
+    private final Predicate<PortalBookingSettings> picksProcessed;
+
     @Autowired
     public PortalBookingOfferService(PortalBookingOfferDao offers, PortalOfferedSlotLoader loader, ProviderDao providers) {
-        this(offers, loader, providers, Clock.systemDefaultZone());
+        this(offers, loader, providers, Clock.systemDefaultZone(), PortalBookingSyncService::canProcessPicks);
+    }
+
+    /** For tests: booking sync on is enough (the job key is the sync service's own test). */
+    PortalBookingOfferService(PortalBookingOfferDao offers, PortalOfferedSlotLoader loader, ProviderDao providers,
+            Clock clock) {
+        this(offers, loader, providers, clock, PortalBookingSettings::syncEnabled);
     }
 
     PortalBookingOfferService(PortalBookingOfferDao offers, PortalOfferedSlotLoader loader, ProviderDao providers,
-            Clock clock) {
+            Clock clock, Predicate<PortalBookingSettings> picksProcessed) {
         this.offers = offers;
         this.loader = loader;
         this.providers = providers;
         this.clock = clock;
+        this.picksProcessed = picksProcessed;
+    }
+
+    /** True when new times may be offered: a patient's pick would be booked by the sync job. */
+    public boolean canOfferTimes(PortalBookingSettings settings) {
+        return picksProcessed.test(settings);
     }
 
     /**
@@ -86,24 +102,101 @@ public class PortalBookingOfferService {
     @Transactional
     public List<PatientPortalOfferedSlot> offer(String operationId, int demographicNo, String providerNo,
             LocalDate from, LocalDate to, int count, String offeredBy, PortalBookingSettings settings) {
+        return offer(operationId, demographicNo, providerNo, from, to, count, offeredBy, settings, null);
+    }
+
+    /**
+     * As above, with the visit mode these times are offered with ({@code null}: the clinic's
+     * default as it is now). A mode must be one the clinic enables
+     * ({@link PortalBookingSettings#visitModes()}). The mode in force is stored with each offer, a
+     * default included, so a later change of the clinic default does not change what a retry
+     * reports, and a replacement for a refused pick keeps it. A retried operation gets exactly the
+     * times it first offered, in the mode it first offered them in (it ignores this argument, like
+     * its times), because the portal compares the original offer's digest: the replacements the sync
+     * job added since are not part of it.
+     *
+     * @throws IllegalArgumentException as above
+     * @throws PortalOfferRefusedException for new times only: booking sync is off (a time a patient
+     *     picked would never become an appointment), or the mode is not one the clinic enables now
+     */
+    @Transactional
+    public List<PatientPortalOfferedSlot> offer(String operationId, int demographicNo, String providerNo,
+            LocalDate from, LocalDate to, int count, String offeredBy, PortalBookingSettings settings,
+            String visitMode) {
         List<PortalBookingOffer> existing = offers.findByOperation(operationId);
         if (!existing.isEmpty()) {
             if (existing.stream().anyMatch(offer -> offer.getDemographicNo() != demographicNo)) {
                 throw new IllegalArgumentException("booking operation belongs to another patient");
             }
-            return existing.stream().map(offer -> toSlot(offer, settings)).toList();
+            return existing.stream().filter(offer -> !isReplacement(offer)).map(offer -> toSlot(offer, settings))
+                    .toList();
         }
         Provider provider = providers.getProvider(providerNo);
         if (provider == null || !ACTIVE.equals(provider.getStatus())) {
             throw new IllegalArgumentException("offered times provider is not an active provider");
         }
+        if (!picksProcessed.test(settings)) {
+            throw new PortalOfferRefusedException(PortalOfferRefusedException.SYNC_OFF);
+        }
+        if (visitMode != null && !settings.visitModes().contains(visitMode)) {
+            throw new PortalOfferRefusedException(PortalOfferRefusedException.VISIT_MODE_UNAVAILABLE);
+        }
+        String mode = visitMode != null ? visitMode : settings.visitMode();
         ZonedDateTime now = ZonedDateTime.now(clock);
         int wanted = Math.min(count, PatientPortalOfferedSlot.MAX_PER_PROMPT);
         List<PatientPortalOfferedSlot> slots = new ArrayList<>();
         for (var time : loader.load(providerNo, from, to, wanted, Set.of(), settings, now)) {
-            slots.add(toSlot(record(time, operationId, null, demographicNo, offeredBy, null, now), settings));
+            slots.add(toSlot(record(time, operationId, null, demographicNo, offeredBy, null, mode, now),
+                    settings));
         }
         return slots;
+    }
+
+    /** The sync job offers replacements, not a person, so only they are offered by the system provider. */
+    private static boolean isReplacement(PortalBookingOffer offer) {
+        return Provider.SYSTEM_PROVIDER_NO.equals(offer.getOfferedBy());
+    }
+
+    /** A provider the staff dialog may offer times from: the number the action accepts, and a name to show. */
+    public record OfferableProvider(String providerNo, String name) {}
+
+    /**
+     * The active providers who have at least one time that {@link #offer} could offer between
+     * {@code from} and {@code to}, for the staff dialog's provider list. Built here, on the server,
+     * so the browser only ever sends back a provider number from this list (and the action still
+     * checks it again). Empty when the clinic has chosen no bookable template codes.
+     */
+    public List<OfferableProvider> offerableProviders(LocalDate from, LocalDate to, PortalBookingSettings settings) {
+        if (settings.offerableCodes().isEmpty()) {
+            return List.of();
+        }
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        // Candidates first, then ONE bulk look at which of them have a schedule in the window.
+        List<Provider> candidates = new ArrayList<>();
+        for (Provider provider : providers.getActiveProviders(true)) {
+            String number = provider.getProviderNo();
+            // Only a number the action accepts can be offered from; an odd one is left out of the list.
+            if (number != null && number.matches("[A-Za-z0-9-]{1,6}") && ACTIVE.equals(provider.getStatus())) {
+                candidates.add(provider);
+            }
+        }
+        Set<String> withOpenTime = loader.providersWithOpenTime(
+                candidates.stream().map(Provider::getProviderNo).toList(), from, to, settings, now);
+        List<OfferableProvider> found = new ArrayList<>();
+        for (Provider provider : candidates) {
+            if (withOpenTime.contains(provider.getProviderNo())) {
+                found.add(new OfferableProvider(provider.getProviderNo(), displayName(provider)));
+            }
+        }
+        found.sort((left, right) -> left.name().compareToIgnoreCase(right.name()));
+        return List.copyOf(found);
+    }
+
+    private static String displayName(Provider provider) {
+        String last = provider.getLastName() == null ? "" : provider.getLastName().strip();
+        String first = provider.getFirstName() == null ? "" : provider.getFirstName().strip();
+        String name = last.isEmpty() ? first : first.isEmpty() ? last : last + ", " + first;
+        return name.isEmpty() ? provider.getProviderNo() : name;
     }
 
     /** The portal confirmed the prompt; its id lets a later pick be matched to its prompt. */
@@ -156,14 +249,16 @@ public class PortalBookingOfferService {
         }
         List<PatientPortalOfferedSlot> slots = new ArrayList<>();
         for (var time : loader.load(refused.getProviderNo(), from, to, room, exclude, settings, now)) {
+            // The mode of the time it replaces (null: the clinic's default, as for the refused one).
             slots.add(toSlot(record(time, refused.getOperationId(), promptId,
-                    refused.getDemographicNo(), Provider.SYSTEM_PROVIDER_NO, choiceId, now), settings));
+                    refused.getDemographicNo(), Provider.SYSTEM_PROVIDER_NO, choiceId, refused.getVisitMode(), now),
+                    settings));
         }
         return slots;
     }
 
     private PortalBookingOffer record(PortalOfferedSlotLoader.OpenTime time, String operationId, Long promptId,
-            int demographicNo, String offeredBy, Long refusedChoiceId, ZonedDateTime now) {
+            int demographicNo, String offeredBy, Long refusedChoiceId, String visitMode, ZonedDateTime now) {
         PortalBookingOffer offer = new PortalBookingOffer();
         offer.setSlotId(newSlotId());
         offer.setOperationId(operationId);
@@ -174,6 +269,7 @@ public class PortalBookingOfferService {
         offer.setDurationMinutes(time.durationMinutes());
         offer.setTemplateCode(String.valueOf(time.templateCode()));
         offer.setOfferedBy(offeredBy);
+        offer.setVisitMode(visitMode);
         offer.setStatus(PortalBookingOffer.OFFERED);
         // A replacement remembers the refused pick it answers, so a retried report reuses it.
         offer.setChoiceId(refusedChoiceId);
@@ -192,7 +288,11 @@ public class PortalBookingOfferService {
     private PatientPortalOfferedSlot toSlot(PortalBookingOffer offer, PortalBookingSettings settings) {
         return new PatientPortalOfferedSlot(offer.getSlotId(),
                 OffsetDateTime.ofInstant(offer.getStartTime().toInstant(), clock.getZone()),
-                offer.getDurationMinutes(), settings.visitMode(), settings.locationCode());
+                offer.getDurationMinutes(),
+                // The offer's own mode; an offer made without one (or before the column) has the
+                // clinic's default.
+                offer.getVisitMode() != null ? offer.getVisitMode() : settings.visitMode(),
+                settings.locationCode());
     }
 
     private ZonedDateTime zoned(Date date, ZonedDateTime now) {

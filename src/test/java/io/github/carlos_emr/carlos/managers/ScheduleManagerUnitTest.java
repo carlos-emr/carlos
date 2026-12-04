@@ -174,6 +174,57 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
      * Tests for {@link ScheduleManagerImpl#getDayAppointments} covering
      * the Date and Calendar overloads, empty results, and audit logging.
      */
+    /**
+     * Tests for {@link ScheduleManagerImpl#getScheduledDays}: the days on which providers have an active
+     * schedule row, for all of them in one query (booking dialog's provider list, #6427).
+     */
+    @Nested
+    @DisplayName("getScheduledDays")
+    @Tag("read")
+    @Tag("query")
+    class GetScheduledDays {
+
+        private ScheduleDate row(String provider, java.sql.Date day) {
+            ScheduleDate scheduleDate = new ScheduleDate();
+            scheduleDate.setProviderNo(provider);
+            scheduleDate.setDate(day);
+            scheduleDate.setStatus('A');
+            return scheduleDate;
+        }
+
+        @Test
+        @DisplayName("should group the days by provider with one query for every provider asked about")
+        void shouldGroupDaysByProvider_withOneQueryForAllProviders() {
+            when(mockScheduleDateDao.search_scheduledate_teamp(any(Date.class), any(Date.class), eq('A'), anyList()))
+                .thenReturn(Arrays.asList(
+                    row("101", java.sql.Date.valueOf("2026-10-19")),
+                    row("101", java.sql.Date.valueOf("2026-10-21")),
+                    row("102", java.sql.Date.valueOf("2026-10-19"))));
+
+            var days = scheduleManager.getScheduledDays(Arrays.asList("101", "102", "103"),
+                java.time.LocalDate.of(2026, 10, 19), java.time.LocalDate.of(2026, 12, 19));
+
+            assertThat(days).isPresent();
+            assertThat(days.get().get("101")).containsExactlyInAnyOrder(
+                java.time.LocalDate.of(2026, 10, 19), java.time.LocalDate.of(2026, 10, 21));
+            assertThat(days.get().get("102")).containsExactly(java.time.LocalDate.of(2026, 10, 19));
+            // A provider with no schedule has no entry at all.
+            assertThat(days.get()).doesNotContainKey("103");
+            verify(mockScheduleDateDao, times(1)).search_scheduledate_teamp(any(Date.class), any(Date.class),
+                eq('A'), eq(Arrays.asList("101", "102", "103")));
+        }
+
+        @Test
+        @DisplayName("should ask nothing when there is no provider or the window is backwards")
+        void shouldAskNothing_whenNoProviderOrABackwardsWindow() {
+            assertThat(scheduleManager.getScheduledDays(Collections.emptyList(),
+                java.time.LocalDate.of(2026, 10, 19), java.time.LocalDate.of(2026, 10, 20))).contains(java.util.Map.of());
+            assertThat(scheduleManager.getScheduledDays(Arrays.asList("101"),
+                java.time.LocalDate.of(2026, 10, 20), java.time.LocalDate.of(2026, 10, 19))).contains(java.util.Map.of());
+            verifyNoInteractions(mockScheduleDateDao);
+        }
+    }
+
     @Nested
     @DisplayName("getDayAppointments")
     @Tag("read")
