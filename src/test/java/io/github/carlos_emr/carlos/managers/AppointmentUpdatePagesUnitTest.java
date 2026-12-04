@@ -70,6 +70,25 @@ class AppointmentUpdatePagesUnitTest {
             assertThat(queries.get()).isGreaterThan(20);
         }
     }
+    @Test
+    void shouldValidateTheRequestedFeedSizeBeforeAnEmptyDateShortcut() {
+        java.util.function.BiFunction<AppointmentUpdatePages.Position, Integer, List<Appointment>> fetch =
+                (position, batch) -> { throw new AssertionError("No query expected"); };
+        for (Date after : java.util.Arrays.asList(null, new Date(0))) {
+            assertThatThrownBy(() -> AppointmentUpdatePages.soapFeed(after, false, -1,
+                    fetch, Function.identity(), Appointment::getUpdateDateTime, Appointment::getId))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Max results cannot be negative");
+            assertThatThrownBy(() -> AppointmentUpdatePages.soapFeed(after, false, 5001,
+                    fetch, Function.identity(), Appointment::getUpdateDateTime, Appointment::getId))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Requested too large of a result list size : 5001");
+            assertThat(AppointmentUpdatePages.soapFeed(after, false, 0,
+                    fetch, Function.identity(), Appointment::getUpdateDateTime, Appointment::getId)).isEmpty();
+        }
+        assertThat(AppointmentUpdatePages.soapFeed(null, false, 1,
+                fetch, Function.identity(), Appointment::getUpdateDateTime, Appointment::getId)).isEmpty();
+    }
+
     @Test void shouldReturnATruthfulEmptyEnd_onlyAfterScanningAllBlockedRecords() {
         var queries = new AtomicInteger();
         var page = read(rows(1200),new Date(0),Integer.MAX_VALUE,1,batch -> List.of(),queries);
