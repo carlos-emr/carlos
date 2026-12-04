@@ -83,7 +83,7 @@ routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 |----------|---------|-------------|
 | `WAF_RATE_LIMIT_ENABLED` | `true` | Master toggle. `true`, `yes`, or `on` enables it. |
 | `WAF_RATE_LIMIT_MODE` | `enforce` | `enforce` = block with HTTP 429; `detect` = log only. |
-| `WAF_RATE_LIMIT_DEFAULT_REQUESTS` | `3000` | Global max requests per window for unmatched paths, static assets included. A flood backstop sized for a clinic sharing one NAT address, not a per-user limit. |
+| `WAF_RATE_LIMIT_DEFAULT_REQUESTS` | `3000` | Global max requests per window for every path, static assets included. A request that also matches a path tier must pass both counters. A flood backstop sized for a clinic sharing one NAT address, not a per-user limit. |
 | `WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS` | `60` | Global window duration in seconds. |
 | `WAF_RATE_LIMIT_PATHS` | *(see below)* | Comma-separated path tiers: `path=requests/windowSeconds`. |
 | `WAF_RATE_LIMIT_EXEMPT_IPS` | `127.0.0.1,::1,0:0:0:0:0:0:0:1` | IPs exempt from rate limiting. |
