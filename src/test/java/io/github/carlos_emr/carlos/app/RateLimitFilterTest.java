@@ -37,7 +37,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -640,6 +644,42 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
             filter.doFilter(request, response, chain); // 3rd — blocked by global, not /ws/
 
             verify(response).sendError(eq(429), anyString());
+        }
+
+        /**
+         * A stolen SOAP token flooding {@code /ws/} from one address uses up that address's whole
+         * {@code /ws/} allowance at the start of every window. An administrator behind the same address
+         * (one clinic NAT) must still be able to revoke the token, so the shipped tiers give the
+         * revocation route its own counter. Uses the shipped {@code carlos.properties} values.
+         */
+        @Test
+        @DisplayName("should let SOAP token revocation through when the address's shared /ws tier is used up")
+        void shouldAllowTokenRevocation_whenSharedWsTierIsExhausted() throws Exception {
+            Properties shipped = new Properties();
+            try (Reader reader = Files.newBufferedReader(Path.of("src/main/resources/carlos.properties"))) {
+                shipped.load(reader);
+            }
+            initFilterWithPaths(true, Integer.parseInt(shipped.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")),
+                    Integer.parseInt(shipped.getProperty("WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS")),
+                    shipped.getProperty("WAF_RATE_LIMIT_PATHS"));
+            int wsLimit = filter.getPathRates().get("/ws/").requests;
+
+            when(request.getRequestURI()).thenReturn("/carlos/ws/services/ScheduleService");
+            for (int i = 0; i <= wsLimit; i++) {
+                filter.doFilter(request, response, chain);
+            }
+            verify(response).sendError(eq(429), anyString());
+
+            HttpServletRequest revocation = mock(HttpServletRequest.class);
+            when(revocation.getContextPath()).thenReturn("/carlos");
+            when(revocation.getRemoteAddr()).thenReturn("10.0.0.1");
+            when(revocation.getRequestURI()).thenReturn("/carlos/ws/rs/soapTokens");
+            HttpServletResponse revocationResponse = mock(HttpServletResponse.class);
+
+            filter.doFilter(revocation, revocationResponse, chain);
+
+            verify(revocationResponse, never()).sendError(anyInt(), anyString());
+            verify(chain).doFilter(revocation, revocationResponse);
         }
     }
 

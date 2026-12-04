@@ -100,8 +100,13 @@ routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 /ws/oauth/=60/60                 — OAuth 1.0a token endpoints
 /lab/CMLlabUpload=30/60          — external lab integration
 /lab/newLabUpload=30/60          — external lab integration
+/ws/rs/soapTokens=30/60          — SOAP token revocation
 /ws/=1200/60                     — REST and SOAP API traffic
 ```
+
+`/ws/rs/soapTokens` has its own counter so that an administrator can still revoke a SOAP token
+while API traffic from the same address, such as a stolen token flooding `/ws/` from inside a
+clinic network, has used up that address's `/ws/` allowance.
 
 Tiers are matched on the container-decoded path, so an encoded alias such as `/%6cogin` counts
 against `/login`.
