@@ -117,8 +117,11 @@
 		</jaxws:inInterceptors>
 	</jaxws:endpoint>
 	<!-- LoginService MUST stay unauthenticated: it is how SOAP clients obtain a
-	     security token. Its brute-force exposure is bounded by the front-door
-	     rate limit on /carlos/ws/LoginService (see debian nginx config). -->
+	     security token. It and every UsernameToken service below accept a password,
+	     so they share one per-address front-door rate limit (zone carlos_wsauth in the
+	     debian nginx config; debian/assets/tests/test_nginx_soap_auth_rate_limits.py
+	     fails when an endpoint added here is missing there), and each failed SOAP
+	     password counts toward the web login's lockout (WsUtils). -->
 	<jaxws:endpoint implementor="#loginWs" address="/LoginService" wsdlLocation="classpath:wsdl/published/LoginService.wsdl" />
 	
 	<jaxws:endpoint implementor="#scheduleWs" address="/ScheduleService" wsdlLocation="classpath:wsdl/published/ScheduleService.wsdl">

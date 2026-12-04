@@ -28,6 +28,52 @@ requests are not undone; subsequent validation sees committed revocation. No
 per-JVM token cache or JVM-start seed is used. Restarting a node retains valid
 persisted credentials, and another upgraded node can validate them.
 
+## Account policy
+
+`LoginService` and every SOAP service that checks a WS-Security UsernameToken
+share one check (`WsUtils.checkAuthenticationAndSetLoggedInInfo`). A SOAP caller
+can send only a password or a token, so SOAP refuses an account whenever the web
+login would refuse it or would ask it for something SOAP cannot carry:
+
+- its provider record is missing or inactive (`provider.status = '0'`);
+- it has expired: a past `date_ExpireDate`, or `b_ExpireSet = 1` with no date;
+- a forced password reset is pending (`forcePasswordReset`), since a SOAP client
+  cannot change the password;
+- its web login from the caller's address would demand a second factor: an MFA
+  code (`mfa.enabled=true` and the account uses MFA), or the legacy PIN
+  (`b_RemoteLockSet = 1` from a WAN address, `b_LocalLockSet = 1` from an address
+  matching `login_local_ip`, while `mfa.legacy.pin.enable` is on). The legacy PIN
+  defaults to on when MFA is off, and new accounts usually carry
+  `b_RemoteLockSet = 1`, so this refuses most ordinary accounts from WAN
+  addresses;
+- the account's password lockout is active for the caller's address.
+
+Every refusal returns the same authorization fault; the reason is logged
+server-side only (`SOAP authentication refused: reason=..., securityId=...,
+remote=...`), with no user name or credential. Every refusal costs one BCrypt
+verification, against the account's hash or a decoy, so the answer time does
+not reveal whether the account exists or which rule refused it.
+
+**Integration accounts.** Give each integration its own account with an active
+provider, no MFA and its PIN flags cleared (`b_RemoteLockSet = 0`, and
+`b_LocalLockSet = 0` if it calls from a local address). An operator who must let
+second-factor accounts use SOAP with the password alone can set
+`soap.auth.allow.second.factor.accounts=true`; that skips only the second-factor
+rule, never the others, and makes the password the only factor for those
+accounts over SOAP.
+
+**Lockout.** A failed SOAP password counts toward the same lockout as a failed
+web login (`login_max_failed_times` within `login_max_duration`), recorded under
+the account's user name at the caller's address (`request.getRemoteAddr()`, as
+resolved by `XforwardHeaderFilter`). So SOAP failures can lock that account's
+web login from the same address, and web failures can lock its SOAP password
+use. With the default IP-based lockout (`login_lock` unset) the whole address
+is locked, as for the web login. A failed refusal of any kind (unknown account,
+refused account, wrong password) counts. A live token is not subject to the
+lockout, as an existing web session is not. nginx also limits every SOAP
+service, `LoginService` included, to one shared per-address budget in the
+`carlos_wsauth` zone.
+
 ## Revocation
 
 An authenticated browser session can send:
