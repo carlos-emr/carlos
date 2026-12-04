@@ -4,9 +4,11 @@
 
 Not part of the freeze v1 (a different model is a new candidate, never a re-run): it reads the documents from
 FIXTURE-FREEZE.json, sends nothing but those committed FAKE notes, records every raw answer, stops after three
-failures in a row, and appends one cost line to /root/supervisor/carlos-ai-runs.log. The credential is read by
-openrouter_agent from its private config and is never printed or written here.
+failures in a row, and appends one cost line to the required `--runs-log` (real runs: /root/supervisor/carlos-ai-runs.log;
+checked before anything is read or sent). The credential is read by openrouter_agent from its private config and is never
+printed or written here.
 Usage: run_candidate.py --split development --model qwen/qwen3.5-9b --provider parasail --name M4-9b --out FILE.jsonl
+       --runs-log /root/supervisor/carlos-ai-runs.log
 """
 import argparse
 import hashlib
@@ -34,12 +36,27 @@ except ImportError:  # a baseline checkout has no such step
 import document_summary as document  # noqa: E402
 import openrouter_agent as agent  # noqa: E402
 
+# For the help text only: the log is always named by --runs-log (supervisor, 4 Dec: no tool reaches the real log by default).
 RUNS_LOG = Path("/root/supervisor/carlos-ai-runs.log")
 STOP_AFTER_FAILURES = 3
 
 
 def sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def runs_log_ready(path):
+    """The run log, checked at the START: its folder exists and it opens for append, or the run is refused before anything
+    is read or sent (the line is appended only after the run). The same check as m8's common.runs_log_ready."""
+    path = Path(path)
+    if not path.parent.is_dir():
+        sys.exit(f"--runs-log: the folder {path.parent} does not exist; nothing was read or sent")
+    try:
+        with path.open("a", encoding="utf-8"):
+            pass
+    except OSError as error:
+        sys.exit(f"--runs-log: {path} cannot be opened for append ({type(error).__name__}); nothing was read or sent")
+    return path
 
 
 def main():
@@ -50,7 +67,10 @@ def main():
     parser.add_argument("--name", required=True, help="short run name for the cost log")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--runs-log", type=Path, required=True, metavar="FILE",
+                        help=f"the run log the cost line is appended to (real runs: {RUNS_LOG})")
     args = parser.parse_args()
+    args.runs_log = runs_log_ready(args.runs_log)
     if args.split == "holdout":
         sys.exit("the holdout runs only for a frozen candidate (M8); not from this script without that decision")
     freeze = json.loads((HERE / "FIXTURE-FREEZE.json").read_text(encoding="utf-8"))
@@ -122,7 +142,7 @@ def main():
     line = (f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} agent2 {args.name} {identity} "
             f"split={args.split} documents={fresh} answered={answered} calls={calls_total} "
             f"cost_usd={cost:.5f} seconds={time.monotonic() - started_all:.0f}\n")
-    with RUNS_LOG.open("a", encoding="utf-8") as handle:
+    with args.runs_log.open("a", encoding="utf-8") as handle:
         handle.write(line)
     print(line.strip(), flush=True)
 

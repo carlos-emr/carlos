@@ -392,6 +392,7 @@ def main(argv=None):
     parser.add_argument("--runs-log", type=Path, required=True, metavar="FILE",
                         help=f"the run log the cost line is appended to (real runs: {common.RUNS_LOG})")
     args = parser.parse_args(argv)
+    args.runs_log = common.runs_log_ready(args.runs_log)  # before anything is read or sent
     freeze = preflight(args, args.freeze.read_text(encoding="utf-8"))
     tools = args.baseline_tools if args.code == "baseline" else args.candidate_tools
     log_extra = ""

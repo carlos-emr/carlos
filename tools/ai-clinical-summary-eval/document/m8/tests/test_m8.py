@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -1427,6 +1428,84 @@ class Determinism(unittest.TestCase):
         source = (M8 / "determinism_check.py").read_text(encoding="utf-8")
         for word in ("/api/pull", "/api/create", "/api/delete", "/api/push"):
             self.assertNotIn(word, source.replace("`", "").split('"""')[2])
+
+
+class RunsLogIsAlwaysNamed(unittest.TestCase):
+    """No tool appends to the supervisor's run log unless it is named by --runs-log, checked before anything is read or sent
+    (supervisor, 4 Dec, after a mutation run of these tests wrote three FAKE lines into it; agent 1's SHOULD for the rest)."""
+    EVAL = common.DOCUMENT.parent
+    TOOLS = (common.DOCUMENT / "run_candidate.py", common.DOCUMENT / "m7" / "draft_facts.py")
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+
+    def test_no_tool_opens_the_default_log(self):
+        # Whitespace-insensitive, so a call split over lines is found too.
+        for path in sorted(self.EVAL.rglob("*.py")):
+            if "tests" in path.parts:
+                continue
+            squeezed = "".join(path.read_text(encoding="utf-8").split())
+            with self.subTest(tool=path.name):
+                self.assertNotIn("RUNS_LOG.open(", squeezed)
+                self.assertNotIn("open(RUNS_LOG", squeezed)
+
+    def test_the_determinism_run_logs_only_to_the_named_file_and_refuses_an_unwritable_one_first(self):
+        import openrouter_determinism as od  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        body = "FAKE development note"
+        frozen = self.dir / "v1.json"
+        frozen.write_text(json.dumps({
+            "sha256": {"development_documents": [{"fixture": "fx", "note_index": 0, "document_sha256": common.sha(body)}]},
+            "model": {"id": "fake/model", "provider": "fakeprovider",
+                      "settings": {"timeout_seconds": 90, "temperature": 0, "max_tokens": 4096}}}), encoding="utf-8")
+        agent = SimpleNamespace(runtime_directory=lambda: self.dir, read_config=lambda path: {"request_bytes": 50000},
+                                committed_notes=lambda: ([("fx", "FAKE title", body)], None))
+        run = {"accepted": True, "answer_sha256": "a" * 64, "calls": [{"reply_sha256": "r", "provider": "p", "model": "m",
+                                                                          "cost": 0.0}]}
+        log, out = self.dir / "runs.log", self.dir / "report.json"
+        command = ["--positions", "1", "--variants", "a,b", "--out", str(out)]
+        saved_path = list(sys.path)
+        self.addCleanup(sys.path.__setitem__, slice(None), saved_path)
+        with mock.patch.dict(sys.modules, {"openrouter_agent": agent}), mock.patch.object(od, "V1", frozen), \
+                mock.patch.object(od, "one_run", lambda *a: run), redirect_stdout(io.StringIO()):
+            with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as missing:
+                od.main(command)
+            self.assertEqual(2, missing.exception.code)
+            with mock.patch.object(od, "V1", self.dir / "never-read.json"):  # a read would raise FileNotFoundError instead
+                for target, refusal in ((self.dir / "no-folder" / "runs.log", "does not exist"),
+                                        (self.dir, "cannot be opened for append")):
+                    with self.subTest(target=target.name), \
+                            self.assertRaisesRegex(SystemExit, f"{refusal}.*; nothing was read or sent"):
+                        od.main(command + ["--runs-log", str(target)])
+            self.assertEqual(0, od.main(command + ["--runs-log", str(log)]))
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(["openrouter-determinism-a", "openrouter-determinism-b"], [line.split()[2] for line in lines])
+        self.assertFalse(common.RUNS_LOG.exists())  # nor the module guard's stand-in for the default
+        self.assertTrue(out.exists())
+
+    def test_the_other_paid_tools_refuse_to_start_without_a_writable_log(self):
+        # Run as the operator runs them; the refusal comes before the freeze, the private config or any note is read.
+        # These are PAID tools, so the test is built to send nothing even if the check were gone: the private config is found
+        # through `git rev-parse --git-common-dir`, which GIT_DIR=/nonexistent makes fail, every HTTP(S) request goes to a
+        # closed loopback proxy, and run_candidate gets the held-back split, which it refuses right after the arguments.
+        environment = {"PATH": "/usr/bin:/bin", "GIT_DIR": "/nonexistent", "HTTPS_PROXY": "http://127.0.0.1:9",
+                       "HTTP_PROXY": "http://127.0.0.1:9", "NO_PROXY": ""}
+        for tool in self.TOOLS:
+            split = "holdout" if tool.name == "run_candidate.py" else "development"
+            base = ["--split", split, "--model", "fake/model", "--provider", "fakeprovider", "--name", "FAKE",
+                    "--out", str(self.dir / "out")]
+            for extra, code, said in (([], 2, "--runs-log"),
+                                      (["--runs-log", str(self.dir / "no-folder" / "runs.log")], 1,
+                                       "does not exist; nothing was read or sent"),
+                                      (["--runs-log", str(self.dir)], 1, "cannot be opened for append")):
+                with self.subTest(tool=tool.name, extra=extra):
+                    result = subprocess.run([sys.executable, "-I", "-B", str(tool), *base, *extra], capture_output=True,
+                                            text=True, timeout=120, cwd=self.dir, env=environment)
+                    self.assertEqual(code, result.returncode, result.stderr[-300:])
+                    self.assertIn(said, result.stderr)
+        self.assertEqual([], [p.name for p in self.dir.iterdir()])  # no output folder, no log file was created
 
 
 if __name__ == "__main__":
