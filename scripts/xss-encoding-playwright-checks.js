@@ -4,10 +4,11 @@
 
 const assert = require('node:assert/strict');
 const h = require('./lib/playwright-harness');
+const { csrfToken } = require('./lib/front-door-checks');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const punctuation = "Notes: O'Brien & \"Sons\" <North>";
-const scriptText = "O'Brien \\ files\n2026";
+const scriptText = "O'Brien \\ files\r\n2026";
 
 function withQuery(route, query) {
     const search = new URLSearchParams(query).toString();
@@ -33,9 +34,32 @@ async function workflow(session) {
     await session.step('the close window script preserves quotes, backslashes and newlines', async () => {
         const page = await context.newPage();
         try {
-            const response = await h.gotoApp(page, config.baseUrl,
-                withQuery('/closenreload', { parentAjaxId: scriptText }));
+            await page.addInitScript(() => { window.close = () => {}; });
+            await h.gotoApp(page, config.baseUrl, '/tickler/ViewTicklerSuggestedText');
+            const action = h.appUrl(config.baseUrl, '/tickler/EditTicklerTextSuggest');
+            const fields = {
+                'CSRF-TOKEN': await csrfToken(schedule, config.baseUrl),
+                activeText: '0', inactiveText: '0', parentAjaxId: scriptText,
+            };
+            const [response] = await Promise.all([
+                page.waitForResponse(result => result.url() === action && result.request().method() === 'POST'),
+                page.evaluate(({ action, fields }) => {
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    form.action = action;
+                    for (const [name, value] of Object.entries(fields)) {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = name;
+                        input.value = value;
+                        form.append(input);
+                    }
+                    document.body.append(form);
+                    form.submit();
+                }, { action, fields }),
+            ]);
             assert.equal(response.status(), 200);
+            await page.waitForURL(action, { waitUntil: 'domcontentloaded' });
             assert.equal(await page.evaluate(() => parentAjaxId), scriptText);
         } finally {
             await page.close();
