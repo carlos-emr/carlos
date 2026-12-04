@@ -402,40 +402,99 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.assertEqual(MODULE.REQUIRED_CASES.get(family, set()), LEGACY_NOTE_FLAG_REQUIRED_CASES)
         self.assertNotIn(family, MODULE.REQUIRED['generated'])
 
-    def test_ontario_flyway_requires_every_lab_chain_lock_case(self):
+    def test_both_flyway_lanes_require_every_lab_chain_lock_case(self):
         family = 'Hl7TextInfoChainLockMariaDbIntegrationTest'
         workflow = (Path(__file__).resolve().parents[2]
                     / '.github/workflows/maven-project.yml').read_text()
         blocks = re.split(r'(?m)^      - name: ', workflow)
-        block = next(block for block in blocks
-                     if block.startswith('Verify critical DAO paths against the Flyway schema\n'))
-        selection = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
-        self.assertIn(family, selection)
         self.assertEqual(len(HL7_CHAIN_LOCK_REQUIRED_CASES), 12)
-        self.assertEqual(MODULE.REQUIRED['flyway'].get(family, 0), 12)
         self.assertEqual(MODULE.REQUIRED_CASES.get(family, set()), HL7_CHAIN_LOCK_REQUIRED_CASES)
-        # Only the Ontario Flyway lane runs it (the generated-schema lane allows no skips, and the
-        # BC lane does not select it).
+        # Generated-schema lane allows no skips, so it stays out of generated, while both
+        # Ontario and BC Flyway lanes execute and require all 12 physical lock/index cases.
         self.assertNotIn(family, MODULE.REQUIRED['generated'])
-        self.assertNotIn(family, MODULE.REQUIRED['bc-flyway'])
         self.seed()
         self.assertEqual(self.invoke().returncode, 0)
-        report = self.reports / ("TEST-" + self.suite(family) + "-flyway.xml")
-        original = report.read_text()
-        for name in sorted(HL7_CHAIN_LOCK_REQUIRED_CASES):
-            with self.subTest(case=name):
-                report.write_text(original.replace('name="' + name + '"', 'name="unrelatedCase"'))
-                try:
-                    self.assert_refused(self.invoke(),
-                                        'Required MariaDB flyway cases missing: ' + family + ': ' + name)
-                finally:
-                    report.write_text(original)
-        # The whole family silently not running fails the lane too.
-        report.unlink()
-        try:
-            self.assert_refused(self.invoke(), 'Required MariaDB flyway coverage missing: ' + family)
-        finally:
-            report.write_text(original)
+        for mode, title in (
+                ('flyway', 'Verify critical DAO paths against the Flyway schema'),
+                ('bc-flyway', 'Verify BC billing, encounter and day-sheet transactions against the Flyway schema')):
+            block = next(block for block in blocks if block.startswith(title + '\n'))
+            selection = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
+            self.assertIn(family, selection)
+            self.assertEqual(MODULE.REQUIRED[mode].get(family, 0), 12)
+            report = self.reports / ("TEST-" + self.suite(family) + "-" + mode + ".xml")
+            original = report.read_text()
+            for name in sorted(HL7_CHAIN_LOCK_REQUIRED_CASES):
+                with self.subTest(mode=mode, case=name):
+                    report.write_text(original.replace('name="' + name + '"', 'name="unrelatedCase"'))
+                    try:
+                        self.assert_refused(self.invoke(),
+                                            f'Required MariaDB {mode} cases missing: {family}: {name}')
+                    finally:
+                        report.write_text(original)
+            report.unlink()
+            try:
+                self.assert_refused(self.invoke(), f'Required MariaDB {mode} coverage missing: {family}')
+            finally:
+                report.write_text(original)
+
+    def test_beta10_flyway_families_are_required_across_all_native_lanes(self):
+        workflow = (Path(__file__).resolve().parents[2]
+                    / '.github/workflows/maven-project.yml').read_text()
+        blocks = re.split(r'(?m)^      - name: ', workflow)
+        expected_cases = {
+            'LabMeasurementFilingQueueDaoIntegrationTest': (
+                'shouldUpsertPatientAndResetDeferral_whenReenqueueingExistingLab',
+                'shouldStoreZeroSentinelForNullPatient_andCompleteOnlyMatchingPatient',
+                'shouldRestoreCompletedEntry_whenFilingTransactionRollsBack',
+                'shouldPageDueEntriesInOrder_andReportHighestQueuedLabNo',
+                'shouldDiscardPendingRow_onlyWhenReportInfoIsMissing',
+                'shouldRejectQueueMutations_whenNoTransactionIsActive',
+            ),
+            'FormBPMHDaoPersistenceIntegrationTest': (
+                'shouldPersistAndReloadWideMedicationHistoryAndNote_beyondLegacyBlobLimit',
+                'shouldPreserveBlankAndNullableFields_whenSavingMinimalBpmhRecord',
+            ),
+            'SpecialistContactEditPersisterIntegrationTest': (
+                'shouldPersistAddressUpdateAndRefreshTimestamp_whenVersionMatches',
+                'shouldRejectStaleVersion_withoutMutatingCommittedSpecialist',
+                'shouldRollBackInvalidCommaAddress_withoutMutatingCommittedSpecialist',
+                'shouldRefuseUpdate_whenCallerLacksDemographicWritePrivilege',
+            ),
+            'RptFormQueryIntegrationTest': (
+                'shouldBindStoredPredicatesFromDatabase_andIgnoreForgedRequestSql',
+                'shouldRefuseInactiveOrDeletedFilter_whenSubmittedByStaleBrowserForm',
+            ),
+        }
+        self.seed()
+        self.assertEqual(self.invoke().returncode, 0)
+        for family, cases in expected_cases.items():
+            self.assertEqual(set(MODULE.REQUIRED_CASES[family]), set(cases))
+        for mode, title in (
+                ('flyway', 'Verify critical DAO paths against the Flyway schema'),
+                ('bc-flyway', 'Verify BC billing, encounter and day-sheet transactions against the Flyway schema')):
+            block = next(block for block in blocks if block.startswith(title + '\n'))
+            selection = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
+            for family, cases in expected_cases.items():
+                count = len(cases)
+                with self.subTest(mode=mode, family=family):
+                    self.assertIn(family, selection)
+                    self.assertEqual(MODULE.REQUIRED[mode].get(family), count)
+                    self.assertEqual(MODULE.REQUIRED['generated'].get(family), count)
+                    report = self.reports / f'TEST-{self.suite(family)}-{mode}.xml'
+                    original = report.read_text()
+                    for name in cases:
+                        with self.subTest(mode=mode, family=family, case=name):
+                            report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                            try:
+                                self.assert_refused(self.invoke(),
+                                                    f'Required MariaDB {mode} cases missing: {family}: {name}')
+                            finally:
+                                report.write_text(original)
+                    report.unlink()
+                    try:
+                        self.assert_refused(self.invoke(), f'Required MariaDB {mode} coverage missing: {family}')
+                    finally:
+                        report.write_text(original)
 
     def test_rehab_study_evidence_is_required_in_both_flyway_lanes(self):
         family = 'RehabStudyFormDaoIntegrationTest'
