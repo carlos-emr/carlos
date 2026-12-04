@@ -39,7 +39,15 @@ import static io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgentP
 /** Reusable host boundary for a draft summary of one caller-authorized text extract. */
 public final class DocumentSummaryService {
     public static final String ENABLED_PROPERTY = "clinical.ai_document_summary.enabled";
-    private static final Semaphore CAPACITY = new Semaphore(1);
+    /**
+     * Document summaries in progress, per lane. The model itself is shared through {@link SummaryLaneGate}, one call at a
+     * time with clinicians first, so a second clinician's request waits its turn there instead of being refused here. This
+     * limit only bounds the request threads and document text held at once. Prepared (background) work has its own single
+     * slot, so it can never take a clinician's.
+     */
+    static final int INTERACTIVE_GENERATIONS = 4;
+    private static final Semaphore INTERACTIVE_CAPACITY = new Semaphore(INTERACTIVE_GENERATIONS);
+    private static final Semaphore BACKGROUND_CAPACITY = new Semaphore(1);
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
     /**
      * Words that assert an action status. A point may use one only when one of its own excerpts uses a
@@ -170,8 +178,11 @@ public final class DocumentSummaryService {
                     + "to use the gateway, or require_prescreen=false to run without the proof.");
             throw new ClinicalSummaryGenerationException(NO_PRESCREEN);
         }
-        if (!CAPACITY.tryAcquire()) {
-            throw new ClinicalSummaryGenerationException("A document summary is already being generated. Try again when it finishes.");
+        Semaphore capacity = SummaryLaneGate.currentLane() == SummaryLaneGate.Lane.BACKGROUND
+                ? BACKGROUND_CAPACITY : INTERACTIVE_CAPACITY;
+        if (!capacity.tryAcquire()) {
+            // A second background job finding the background slot taken is "later", not a failure, as at the gate.
+            throw BackgroundServerBusyException.forCurrentLane("Several document summaries are already being generated. Try again when one finishes.");
         }
         try {
             ObjectNode source = JSON.createObjectNode().put("id", "document")
@@ -208,6 +219,12 @@ public final class DocumentSummaryService {
             throw new ClinicalSummaryGenerationException(refusalText(refused));
         } catch (ClinicalSummaryOutputLimitException truncated) {
             throw new ClinicalSummaryGenerationException("The model could not finish this document within its output limit. No partial summary was generated.");
+        } catch (SummaryLaneGate.ModelServerBusyException busy) {
+            // Before the generic IOException: other clinicians' requests held the model for the whole wait.
+            throw BackgroundServerBusyException.forCurrentLane(busy.getMessage());
+        } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
+            // Before the generic IOException: a background call gave way to a clinician; the worker retries it later.
+            throw new BackgroundCallCancelledException();
         } catch (SocketTimeoutException timeout) {
             throw new ClinicalSummaryGenerationException("Document summarization timed out. The original document is unchanged.");
         } catch (IOException unavailable) {
@@ -218,7 +235,7 @@ public final class DocumentSummaryService {
         } catch (RuntimeException invalid) {
             throw new ClinicalSummaryGenerationException("The agent response failed validation. The original document is unchanged.");
         } finally {
-            CAPACITY.release();
+            capacity.release();
         }
     }
 
