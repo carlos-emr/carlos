@@ -628,11 +628,17 @@ have no CARLOS counterpart at all.
    `TOMCAT_KEYSTORE_*`/`TOMCAT_TRUSTSTORE_*`, `BASE_DOCUMENT_DIR`/`DOCUMENT_DIR`
    (set by the CARLOS deployment), `backup_path`, `buildtag`/`version*`.
    These belong to carlos-podman provisioning, and copying an O19 value would
-   break or weaken the new install. (`login_local_ip` — the local-network
-   ranges exempt from the failed-login lockout — is carried, as is
-   `resource_base_url`, the clinic's provider-menu link target; the URL is
-   validated as a plain http(s) URL because the provider JSPs render it into
-   script.)
+   break or weaken the new install. (`login_local_ip` — the address prefix
+   treated as the clinic's own network, which follows the local PIN setting
+   and is exempt from the failed-login lockout — carries when the clinic set
+   its own value. O19's stock `192.168` is not carried: CARLOS ships no
+   prefix, so that whole private range loses the exemption at cutover, and
+   report.txt names the change in a `carlos-default` row once the pinned
+   carlos-ctl lists the key (`DIVERGENCE_REPORT_EXEMPT` in
+   `scripts/migration/o19/overrides_props.py` holds it back until then).
+   `resource_base_url`, the clinic's provider-menu link target, carries the
+   same way; the URL is validated as a plain http(s) URL because the provider
+   JSPs render it into script.)
 6. **`dropped-flag`** — O19 keys for modules CARLOS removed are *not* carried but
    are itemized in the report so nobody assumes the feature still works:
    BORN (`born*`), Integrator (`INTEGRATOR_*`), MyOSCAR/PHR (`MY_OSCAR`,
