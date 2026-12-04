@@ -40,18 +40,23 @@ class ClinicAiExchangeUnitTest {
         ObjectNode report = ClinicalSummaryAgentProtocol.JSON.createObjectNode();
         report.put("service", "carlos-clinic-ai-gateway").put("mode", "local").put("upstream", "ollama-local")
                 .put("model", MODEL).put("digest", DIGEST).put("ollama_version", "0.12.0").put("num_ctx", 32768)
-                .put("prescreen", true).put("real_text_permitted", true).put("code_sha256", CODE);
+                .put("prescreen", true).put("prescreen_fence", false).put("real_text_permitted", true)
+                .put("code_sha256", CODE);
         return report;
     }
 
     private ClinicAiExchange exchange(JsonNode report) {
+        return exchange(report, "false");
+    }
+
+    private ClinicAiExchange exchange(JsonNode report, String prescreenFence) {
         return new ClinicAiExchange(timeout -> {
             healthReads.incrementAndGet();
             return report;
         }, (path, body, timeout, permit) -> {
             sent.add(path);
             return ClinicalSummaryAgentProtocol.JSON.createObjectNode();
-        }, MODEL, DIGEST, CODE, clock::get, new SummaryLaneGate(1, 0));
+        }, MODEL, DIGEST, CODE, prescreenFence, clock::get, new SummaryLaneGate(1, 0));
     }
 
     private void send(ClinicAiExchange exchange) throws IOException {
@@ -65,6 +70,7 @@ class ClinicAiExchangeUnitTest {
         assertThat(sent).containsExactly("/v1/document-summary");
         assertThat(exchange.modelIdentity()).isEqualTo(MODEL + "@" + DIGEST.substring(0, 12));
         assertThat(exchange.gatewayCodeShort()).isEqualTo(CODE.substring(0, 12));
+        assertThat(exchange.prescreenFenceLabel()).isEqualTo("off");
     }
 
     /**
@@ -92,6 +98,38 @@ class ClinicAiExchangeUnitTest {
         }
         assertThat(sent).isEmpty();
         send(exchange(passing()));
+        assertThat(sent).containsExactly("/v1/document-summary");
+    }
+
+    /**
+     * Agent 1's SHOULD, required by the supervisor (4 Dec 2026): the gateway's pre-screen fence changes the answers and sits
+     * in its private config, outside code_sha256. A gateway restarted with the other fence value, or one that does not report
+     * the fence as a JSON boolean, is refused at every send, and the refusal is not cached.
+     */
+    @Test
+    void shouldSendNothing_whenTheGatewayFenceIsNotTheConfiguredOne() throws IOException {
+        List<Consumer<ObjectNode>> breaks = List.of(
+                report -> report.put("prescreen_fence", true),
+                report -> report.remove("prescreen_fence"),
+                report -> report.put("prescreen_fence", "false"),
+                report -> report.put("prescreen_fence", 0),
+                report -> report.putNull("prescreen_fence"));
+        for (Consumer<ObjectNode> broken : breaks) {
+            ObjectNode report = passing();
+            broken.accept(report);
+            ClinicAiExchange exchange = exchange(report);
+            int before = healthReads.get();
+            assertThatThrownBy(() -> send(exchange)).as(report.toString())
+                    .isInstanceOf(IOException.class).hasMessage(ClinicAiExchange.UNAVAILABLE);
+            assertThatThrownBy(() -> send(exchange)).isInstanceOf(IOException.class);
+            assertThat(healthReads.get() - before).as("a failure is read again, never cached").isEqualTo(2);
+        }
+        // Configured on: a machine running with the fence off is refused, one running with it on is used.
+        assertThatThrownBy(() -> send(exchange(passing(), "true"))).isInstanceOf(IOException.class);
+        assertThat(sent).isEmpty();
+        ClinicAiExchange fenced = exchange(passing().put("prescreen_fence", true), "true");
+        send(fenced);
+        assertThat(fenced.prescreenFenceLabel()).isEqualTo("on");
         assertThat(sent).containsExactly("/v1/document-summary");
     }
 
@@ -130,7 +168,7 @@ class ClinicAiExchangeUnitTest {
         }, (path, body, timeout, permit) -> {
             sent.add(path);
             return null;
-        }, MODEL, DIGEST, CODE, clock::get);
+        }, MODEL, DIGEST, CODE, "false", clock::get);
         // The fixed message only: no address, no cause text.
         assertThatThrownBy(() -> send(unreachable)).isInstanceOf(IOException.class).hasMessage(ClinicAiExchange.UNAVAILABLE);
         assertThat(sent).isEmpty();
@@ -165,26 +203,31 @@ class ClinicAiExchangeUnitTest {
     }
 
     @Test
-    void shouldRefuseAnInvalidModelDigestOrGatewayCode_forTheConfiguration() {
+    void shouldRefuseAnInvalidModelDigestCodeOrFence_forTheConfiguration() {
         for (String digest : List.of("", "AB".repeat(32), "ab".repeat(31), "zz".repeat(32))) {
-            assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t, g) -> null, MODEL, digest, CODE, clock::get))
+            assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t, g) -> null, MODEL, digest, CODE, "false", clock::get))
                     .isInstanceOf(IllegalArgumentException.class);
         }
         for (String model : List.of("", " ", "qwen\n", "x".repeat(201))) {
-            assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t, g) -> null, model, DIGEST, CODE, clock::get))
+            assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t, g) -> null, model, DIGEST, CODE, "false", clock::get))
                     .isInstanceOf(IllegalArgumentException.class);
         }
         java.util.Arrays.asList(null, "", "CD".repeat(32), "cd".repeat(31), "zz".repeat(32)).forEach(code ->
-                assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t, g) -> null, MODEL, DIGEST, code, clock::get))
+                assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t, g) -> null, MODEL, DIGEST, code, "false", clock::get))
                         .as(String.valueOf(code)).isInstanceOf(IllegalArgumentException.class)
                         .hasMessage("The clinic AI gateway code hash must be 64 lower-case hex characters"));
+        // No default: the freeze measured one fence setting, so the operator must name it exactly.
+        java.util.Arrays.asList(null, "", "TRUE", "False", "yes", "1", " false").forEach(fence ->
+                assertThatThrownBy(() -> new ClinicAiExchange(t -> null, (p, b, t, g) -> null, MODEL, DIGEST, CODE, fence, clock::get))
+                        .as(String.valueOf(fence)).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("The clinic AI pre-screen fence setting must be true or false"));
     }
 
     // Agent 1's L2 review, S2 (4 Dec 2026): the clinic machine runs the one model the loopback agents share, so its sends
     // go through the same gate (#6503): clinicians first, and a background summary cancelled for one.
 
     private ClinicAiExchange gated(SummaryLaneGate gate, ClinicAiExchange.Health health, ClinicAiExchange.Send send) {
-        return new ClinicAiExchange(health, send, MODEL, DIGEST, CODE, clock::get, gate);
+        return new ClinicAiExchange(health, send, MODEL, DIGEST, CODE, "false", clock::get, gate);
     }
 
     private static void awaitTrue(java.util.function.BooleanSupplier condition) throws InterruptedException {

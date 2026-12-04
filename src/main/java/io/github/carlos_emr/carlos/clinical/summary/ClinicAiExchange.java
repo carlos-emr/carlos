@@ -52,21 +52,23 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
     private final String model;
     private final String digest;
     private final String gatewayCode;
+    private final boolean prescreenFence;
     private final LongSupplier clockMillis;
     private final Object lock = new Object();
     private long healthyUntil = Long.MIN_VALUE;
 
-    ClinicAiExchange(ClinicAiTransport transport, String model, String digest, String gatewayCode) {
-        this(timeout -> transport.get("/health", timeout), transport::post, model, digest, gatewayCode,
+    ClinicAiExchange(ClinicAiTransport transport, String model, String digest, String gatewayCode, String prescreenFence) {
+        this(timeout -> transport.get("/health", timeout), transport::post, model, digest, gatewayCode, prescreenFence,
                 System::currentTimeMillis);
     }
 
-    ClinicAiExchange(Health health, Send send, String model, String digest, String gatewayCode, LongSupplier clockMillis) {
-        this(health, send, model, digest, gatewayCode, clockMillis, SummaryLaneGate.shared());
+    ClinicAiExchange(Health health, Send send, String model, String digest, String gatewayCode, String prescreenFence,
+            LongSupplier clockMillis) {
+        this(health, send, model, digest, gatewayCode, prescreenFence, clockMillis, SummaryLaneGate.shared());
     }
 
-    ClinicAiExchange(Health health, Send send, String model, String digest, String gatewayCode, LongSupplier clockMillis,
-            SummaryLaneGate gate) {
+    ClinicAiExchange(Health health, Send send, String model, String digest, String gatewayCode, String prescreenFence,
+            LongSupplier clockMillis, SummaryLaneGate gate) {
         if (model == null || model.isBlank() || model.length() > 200 || model.chars().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Invalid clinic AI model name");
         }
@@ -76,6 +78,11 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
         if (gatewayCode == null || !DIGEST.matcher(gatewayCode).matches()) {
             throw new IllegalArgumentException("The clinic AI gateway code hash must be 64 lower-case hex characters");
         }
+        // Exactly "true" or "false": the fence is part of what the freeze measured, so there is no default to fall back on.
+        if (!"true".equals(prescreenFence) && !"false".equals(prescreenFence)) {
+            throw new IllegalArgumentException("The clinic AI pre-screen fence setting must be true or false");
+        }
+        this.prescreenFence = Boolean.parseBoolean(prescreenFence);
         this.health = Objects.requireNonNull(health);
         this.send = Objects.requireNonNull(send);
         this.gate = Objects.requireNonNull(gate);
@@ -93,6 +100,11 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
     /** The first 12 hex of the configured gateway code hash: for the audit row. */
     String gatewayCodeShort() {
         return gatewayCode.substring(0, 12);
+    }
+
+    /** The configured pre-screen fence setting, {@code on} or {@code off}: for the audit row. */
+    String prescreenFenceLabel() {
+        return prescreenFence ? "on" : "off";
     }
 
     /**
@@ -138,6 +150,9 @@ final class ClinicAiExchange implements HttpClinicalSummaryAgent.Exchange {
                 && digest.equals(text(report, "digest"))
                 && gatewayCode.equals(text(report, "code_sha256"))
                 && report.path("prescreen").isBoolean() && report.get("prescreen").booleanValue()
+                // The fence changes the answers and sits in the gateway's private config, outside code_sha256: a gateway
+                // restarted with the other value is refused here, not only at the next manual check.
+                && report.path("prescreen_fence").isBoolean() && report.get("prescreen_fence").booleanValue() == prescreenFence
                 && report.path("real_text_permitted").isBoolean() && report.get("real_text_permitted").booleanValue();
     }
 

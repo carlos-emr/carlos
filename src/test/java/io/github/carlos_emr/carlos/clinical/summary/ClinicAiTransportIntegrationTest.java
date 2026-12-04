@@ -305,7 +305,7 @@ class ClinicAiTransportIntegrationTest {
         ExecutorService callers = Executors.newCachedThreadPool();
         try (ClinicAiTransport transport = transport(port, pin(serverKeys))) {
             ClinicAiExchange exchange = new ClinicAiExchange(timeout -> ClinicAiExchangeUnitTest.passing(), transport::post,
-                    ClinicAiExchangeUnitTest.MODEL, ClinicAiExchangeUnitTest.DIGEST, ClinicAiExchangeUnitTest.CODE,
+                    ClinicAiExchangeUnitTest.MODEL, ClinicAiExchangeUnitTest.DIGEST, ClinicAiExchangeUnitTest.CODE, "false",
                     System::currentTimeMillis, gate);
             Future<Object> background = callers.submit(() -> {
                 try (SummaryLaneGate.LaneScope lane = SummaryLaneGate.enter(SummaryLaneGate.Lane.BACKGROUND)) {

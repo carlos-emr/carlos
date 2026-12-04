@@ -128,7 +128,9 @@ public final class ClinicalSummaryAgents {
      * loopback IP literal), {@code port}, {@code server_key_sha256} (the pin), {@code client_keystore} and
      * {@code client_keystore_password} (CARLOS's PKCS12 key), {@code model} and {@code model_digest} (what the machine must
      * report), {@code gateway_code_sha256} (the {@code code_sha256} the gateway's {@code /health} reports, as the M8 freeze
-     * records it; when the freeze changes, it is read again from {@code /health} and set again), and optionally
+     * records it; when the freeze changes, it is read again from {@code /health} and set again), {@code prescreen_fence}
+     * ({@code true} or {@code false}: the gateway's fence setting as the freeze measured it, compared with {@code /health}
+     * before every send, since the gateway's private config is outside the code hash), and optionally
      * {@code timeoutSeconds}, {@code requestBytes} and {@code name}. Every refusal has a fixed message.
      */
     static ClinicalSummaryAgent clinic(Properties properties, String path, boolean chartCoverageAudit) {
@@ -145,12 +147,13 @@ public final class ClinicalSummaryAgents {
         String model = properties.getProperty(CLINIC_PREFIX + "model", "qwen3.5:35b").trim();
         String digest = properties.getProperty(CLINIC_PREFIX + "model_digest", "").trim();
         String gatewayCode = properties.getProperty(CLINIC_PREFIX + "gateway_code_sha256", "").trim();
+        String prescreenFence = properties.getProperty(CLINIC_PREFIX + "prescreen_fence", "").trim();
         // The configuration fingerprint keeps the password out of the string it is compared as.
         String configuration = String.join("\n", address.trim(), Integer.toString(port), pin, keystore, model, digest,
-                gatewayCode, Integer.toHexString(password.hashCode()));
+                gatewayCode, prescreenFence, Integer.toHexString(password.hashCode()));
         ClinicLink link = CLINIC_LINK.get();
         if (link == null || !link.configuration().equals(configuration)) link = openClinicLink(configuration, address, port,
-                pin, keystore, password, model, digest, gatewayCode);
+                pin, keystore, password, model, digest, gatewayCode, prescreenFence);
         int requestBytes;
         try {
             requestBytes = Integer.parseInt(properties.getProperty(CLINIC_PREFIX + "requestBytes",
@@ -166,7 +169,7 @@ public final class ClinicalSummaryAgents {
 
     /** Builds and publishes the link for a new configuration; one at a time, so a pool is never closed under another build. */
     private static synchronized ClinicLink openClinicLink(String configuration, String address, int port, String pin,
-            String keystore, String password, String model, String digest, String gatewayCode) {
+            String keystore, String password, String model, String digest, String gatewayCode, String prescreenFence) {
         ClinicLink current = CLINIC_LINK.get();
         if (current != null && current.configuration().equals(configuration)) return current;
         var inet = ClinicAiEndpoint.privateAddress(address);
@@ -175,7 +178,7 @@ public final class ClinicalSummaryAgents {
             var transport = new ClinicAiTransport(inet, port, pin, ClinicAiTransport.loadKeystore(keystore, secret), secret);
             ClinicAiExchange exchange;
             try {
-                exchange = new ClinicAiExchange(transport, model, digest, gatewayCode);
+                exchange = new ClinicAiExchange(transport, model, digest, gatewayCode, prescreenFence);
             } catch (IllegalArgumentException invalid) {
                 try { transport.close(); } catch (java.io.IOException ignored) { /* never used */ }
                 throw invalid;
@@ -194,12 +197,13 @@ public final class ClinicalSummaryAgents {
     }
 
     /**
-     * For the audit row: {@code upstream=clinic-ai,model=<name>@<12>,server_key=<12>,code=<12>}, or null when no clinic link
-     * is open.
+     * For the audit row: {@code upstream=clinic-ai,model=<name>@<12>,server_key=<12>,code=<12>,fence=<on|off>}, or null when
+     * no clinic link is open.
      */
     public static String clinicAuditIdentity() {
         ClinicLink link = CLINIC_LINK.get();
         return link == null ? null : "upstream=clinic-ai,model=" + link.exchange().modelIdentity()
-                + ",server_key=" + link.transport().serverKeyShort() + ",code=" + link.exchange().gatewayCodeShort();
+                + ",server_key=" + link.transport().serverKeyShort() + ",code=" + link.exchange().gatewayCodeShort()
+                + ",fence=" + link.exchange().prescreenFenceLabel();
     }
 }
