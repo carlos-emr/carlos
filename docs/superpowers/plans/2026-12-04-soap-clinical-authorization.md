@@ -8,6 +8,8 @@
 
 **Tech Stack:** Java 25, Spring 7, Apache CXF 4.1.8 (JAX-WS, WSS4J UsernameToken), JUnit 5, AssertJ, Mockito. Tests extend `CarlosUnitTestBase` or `CarlosSoapTestBase`.
 
+**Tracking issue:** #6521
+
 **Spec:** `docs/superpowers/specs/2026-12-04-soap-clinical-authorization-design.md`. Section 4 of it is the access-rule table every service task implements; sections D1–D11 are the decisions this plan argues from.
 
 ## Global Constraints
@@ -818,5 +820,5 @@ git commit -m "docs: document SOAP authorization rules and the operator upgrade 
 ## After the last task
 
 - Full check before the pull request: `mvn -q test -Dgroups=unit`, then the SOAP integration tier (`mvn -q test -Dtest='ScheduleLegacySyncIntegrationTest,ScheduleSyncMariaDbIntegrationTest'` where a MariaDB is available; say so in the pull request if it was not run).
-- Pull request to `release/2026.08`, title `fix(webserv): enforce authorization on SOAP clinical services (AUTH-HIGH-05)`, body referencing #4223 and #3047, listing the operator impact from the upgrade checklist, and noting for the forward merge that `develop` carries PR #2981 in the same files and the release-line text supersedes it.
+- Pull request to `release/2026.08`, title `fix(webserv): enforce authorization on SOAP clinical services (AUTH-HIGH-05)`, body with `fixes #6521` and references to #4223 and #3047, listing the operator impact from the upgrade checklist, and noting for the forward merge that `develop` carries PR #2981 in the same files and the release-line text supersedes it.
 - Not in this plan: `ProviderWs.getProviders*` (AUTH-HIGH-14), a dedicated directory security object, enforcing the PIN lockset on SOAP.
