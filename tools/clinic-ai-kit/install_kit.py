@@ -672,10 +672,17 @@ class Installer:
             if answer.get("status") != "success":
                 raise Refused("the model pull did not succeed: %s" % str(answer.get("error") or answer)[:200])
         finally:
-            self.host.remove(PULL_DROP_IN)
-            self.host.run(["systemctl", "daemon-reload"])
-            self.host.run(["systemctl", "restart", OLLAMA_UNIT])
-            self.wait_for_ollama()
+            # A first SIGHUP/SIGTERM arriving here would raise between removing the drop-in and restarting Ollama,
+            # leaving the running Ollama with the window open and no drop-in for the next run to find. Held until the
+            # window is closed, then delivered (and refused) as usual.
+            held = signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
+            try:
+                self.host.remove(PULL_DROP_IN)
+                self.host.run(["systemctl", "daemon-reload"])
+                self.host.run(["systemctl", "restart", OLLAMA_UNIT])
+                self.wait_for_ollama()
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, held)
         self.say("   pull finished; outbound internet closed again for the local Ollama")
 
     def load_from_copy(self, folder):

@@ -716,6 +716,32 @@ class PullWindowNeverStaysOpen(Box):
         self.assertEqual(self.host.commands[-2:], [["systemctl", "daemon-reload"], ["systemctl", "restart", ik.OLLAMA_UNIT]])
         self.assertIs(signal.getsignal(signal.SIGTERM), signal.SIG_IGN)
 
+    def test_a_signal_during_the_closing_waits_until_ollama_has_restarted_without_the_window(self):
+        replaced = ik.stop_on_signals()
+        self.addCleanup(lambda: [signal.signal(number, handler) for number, handler in replaced.items()])
+        original = self.host.run
+        state = {"pulled": False, "sent": False}
+
+        def run(argv, check=True, env=None, timeout=600):
+            if state["pulled"] and not state["sent"] and argv == ["systemctl", "daemon-reload"]:
+                state["sent"] = True
+                signal.raise_signal(signal.SIGTERM)   # lands just after the drop-in was removed
+            return original(argv, check, env, timeout)
+        http = self.host.http
+
+        def pull_then_note(method, path, body=None, timeout=30):
+            answer = http(method, path, body, timeout)
+            if path == "/api/pull":
+                state["pulled"] = True
+            return answer
+        self.host.run, self.host.http = run, pull_then_note
+        self.refused(self.install, "stopped by SIGTERM")
+        self.assertTrue(state["sent"])
+        self.assertFalse(drop_in(self).exists())
+        self.assertEqual(self.host.commands[-2:], [["systemctl", "daemon-reload"], ["systemctl", "restart", ik.OLLAMA_UNIT]],
+                         "the restart without the window ran before the signal was acted on")
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, []), set(), "nothing left blocked")
+
     def test_main_puts_the_previous_handlers_back(self):
         before = {number: signal.getsignal(number) for number in ik.STOP_SIGNALS}
         ik.main(["--carlos-ip", CARLOS_IP], host=self.host, out=io.StringIO())
