@@ -72,6 +72,37 @@ class PdfFontsUnitTest {
     }
 
     @Test
+    void shouldKeepTheSharedClinicalFontSubset_whenAFormFieldUsesItsOwnCopy() throws Exception {
+        // OpenPDF's AcroFields.setFieldProperty("textfont") turns subsetting off on the font it is
+        // given; the form-field copy must absorb that, or every later PDF in the JVM embeds the
+        // whole face.
+        ByteArrayOutputStream form = new ByteArrayOutputStream();
+        Document document = new Document();
+        PdfWriter writer = PdfWriter.getInstance(document, form);
+        document.open();
+        writer.addAnnotation(new org.openpdf.text.pdf.TextField(
+                writer, new org.openpdf.text.Rectangle(36, 700, 236, 720), "field").getTextField());
+        document.add(new Paragraph("FAKE form"));
+        document.close();
+
+        BaseFont field = PdfFonts.formFieldFont(BaseFont.HELVETICA);
+        BaseFont shared = PdfFonts.getFont(BaseFont.HELVETICA, 10).getBaseFont();
+        assertThat(field).isNotSameAs(shared);
+        var stamper = new org.openpdf.text.pdf.PdfStamper(
+                new org.openpdf.text.pdf.PdfReader(form.toByteArray()), new ByteArrayOutputStream());
+        assertThat(stamper.getAcroFields().setFieldProperty("field", "textfont", field, null)).isTrue();
+        stamper.close();
+
+        assertThat(field.isSubset()).isFalse();
+        assertThat(PdfFonts.getFont(BaseFont.HELVETICA, 10).getBaseFont().isSubset()).isTrue();
+        // Form fields share one face read once; it is never the clinical text's cached face.
+        assertThat(PdfFonts.formFieldFont(BaseFont.HELVETICA)).isSameAs(field);
+        assertThat(PdfFonts.formFieldFont(BaseFont.HELVETICA_BOLD)).isNotSameAs(field);
+        assertThatThrownBy(() -> PdfFonts.formFieldFont("fonts/symbola/Symbola_hint.ttf"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldAddNothing_whenTextIsNullOrEmpty() {
         var phrase = new Phrase();
         var font = PdfFonts.getFont(BaseFont.HELVETICA, 10);
@@ -105,5 +136,58 @@ class PdfFontsUnitTest {
     void shouldRejectMissingFont_whenCustomResourceIsUnavailable() {
         assertThatThrownBy(() -> PdfFonts.createFont("missing-clinical-font.ttf", BaseFont.IDENTITY_H, true))
                 .isInstanceOf(java.io.IOException.class);
+    }
+
+    @Test
+    void shouldKeepPhraseFontAndFallback_whenBuildingPhrasesAndParagraphs() throws Exception {
+        Font font = PdfFonts.getFont(BaseFont.HELVETICA, 10);
+        Phrase phrase = PdfFonts.phrase(12f, "FAKE-陈 ", font);
+        phrase.add("added later");
+        Paragraph paragraph = PdfFonts.paragraph("さくら 김민준", font);
+        assertThat(phrase.getFont()).isSameAs(font);
+        assertThat(phrase.getLeading()).isEqualTo(12f);
+        assertThat(paragraph.getFont()).isSameAs(font);
+        assertThat(PdfFonts.phrase(null, font).getChunks()).isEmpty();
+
+        var output = new ByteArrayOutputStream();
+        var document = new Document();
+        PdfWriter.getInstance(document, output);
+        document.open();
+        document.add(phrase);
+        document.add(paragraph);
+        document.close();
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            assertThat(new PDFTextStripper().getText(pdf)).contains("FAKE-陈 added later", "さくら 김민준");
+        }
+    }
+
+    @Test
+    void shouldDrawFallbackText_atTheRequestedBaseline() throws Exception {
+        var output = new ByteArrayOutputStream();
+        var document = new Document(org.openpdf.text.PageSize.LETTER);
+        var writer = PdfWriter.getInstance(document, output);
+        document.open();
+        writer.setPageEmpty(false);
+        var canvas = writer.getDirectContent();
+        Font font = PdfFonts.getFont(BaseFont.HELVETICA, 10);
+        PdfFonts.showTextAligned(canvas, org.openpdf.text.Element.ALIGN_RIGHT, "FAKE-陈 小明", font, 500, 700, 0);
+        PdfFonts.showTextAligned(canvas, org.openpdf.text.Element.ALIGN_LEFT, null, font, 50, 650, 0);
+        PdfFonts.showTextAligned(canvas, org.openpdf.text.Element.ALIGN_LEFT, "", font, 50, 600, 0);
+        document.close();
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            var positions = new java.util.ArrayList<org.apache.pdfbox.text.TextPosition>();
+            String text = new PDFTextStripper() {
+                @Override
+                protected void processTextPosition(org.apache.pdfbox.text.TextPosition position) {
+                    positions.add(position);
+                    super.processTextPosition(position);
+                }
+            }.getText(pdf);
+            assertThat(text.strip()).isEqualTo("FAKE-陈 小明");
+            var last = positions.get(positions.size() - 1);
+            // Right-aligned at x=500 on the baseline 700pt above the bottom of a Letter page.
+            assertThat(last.getXDirAdj() + last.getWidthDirAdj()).isCloseTo(500f, org.assertj.core.data.Offset.offset(0.5f));
+            assertThat(last.getYDirAdj()).isCloseTo(792f - 700f, org.assertj.core.data.Offset.offset(0.5f));
+        }
     }
 }

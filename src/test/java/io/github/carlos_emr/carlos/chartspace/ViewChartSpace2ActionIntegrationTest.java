@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -89,10 +91,18 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         when(caseManagementManager.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         // The no-arg constructor resolves the validator through SpringUtils.
         replaceSpringUtilsBean(ChartSpaceRequestValidator.class, new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager));
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, mockSecurityInfoManager);
         demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographic(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(new Demographic(2, "FAKE-Given", "FAKE-Family"));
         replaceSpringUtilsBean(DemographicManager.class, demographicManager);
+        ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
+        when(layouts.resolve(anyString())).thenReturn(new ChartSpaceLayoutService.Resolved(
+                ChartSpacePreset.DEFAULT.layout(), ChartSpaceLayoutService.Source.BUILT_IN, false));
+        replaceSpringUtilsBean(ChartSpaceLayoutService.class, layouts);
+        EchartDisplayPreferenceResolver displayPreferences = mock(EchartDisplayPreferenceResolver.class);
+        when(displayPreferences.resolve(anyString())).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
+        replaceSpringUtilsBean(EchartDisplayPreferenceResolver.class, displayPreferences);
     }
 
     @Test

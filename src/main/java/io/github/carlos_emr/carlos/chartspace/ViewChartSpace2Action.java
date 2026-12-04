@@ -23,6 +23,12 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
+import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -65,6 +71,9 @@ public class ViewChartSpace2Action extends ActionSupport {
 
     private final transient ChartSpaceRequestValidator validator;
     private final transient DemographicManager demographicManager;
+    private final transient ChartSpaceLayoutService layoutService;
+    private final transient EchartDisplayPreferenceResolver displayPreferences;
+    private final transient SecurityInfoManager securityInfoManager;
 
     /**
      * Creates the action for Struts-managed instantiation paths, resolving
@@ -73,7 +82,9 @@ public class ViewChartSpace2Action extends ActionSupport {
      * @throws org.springframework.beans.BeansException if a required bean is unavailable
      */
     public ViewChartSpace2Action() {
-        this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(DemographicManager.class));
+        this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(DemographicManager.class),
+                SpringUtils.getBean(ChartSpaceLayoutService.class),
+                SpringUtils.getBean(EchartDisplayPreferenceResolver.class), SpringUtils.getBean(SecurityInfoManager.class));
     }
 
     /**
@@ -81,11 +92,20 @@ public class ViewChartSpace2Action extends ActionSupport {
      *
      * @param validator shared ChartSpace request checks
      * @param demographicManager privilege-aware patient lookup for the page header
+     * @param layoutService the layout the provider sees: theirs, the clinic default or the built-in one
+     * @param displayPreferences the provider's eChart display settings (ChartSpace hover behaviour)
+     * @param securityInfoManager whether the provider may change their own layout or the clinic's
      */
     @Autowired
-    public ViewChartSpace2Action(ChartSpaceRequestValidator validator, DemographicManager demographicManager) {
+    public ViewChartSpace2Action(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
+                                 ChartSpaceLayoutService layoutService,
+                                 EchartDisplayPreferenceResolver displayPreferences,
+                                 SecurityInfoManager securityInfoManager) {
         this.validator = validator;
         this.demographicManager = demographicManager;
+        this.layoutService = layoutService;
+        this.displayPreferences = displayPreferences;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @Override
@@ -108,6 +128,48 @@ public class ViewChartSpace2Action extends ActionSupport {
         }
 
         request.setAttribute("demographicNo", validated.get().demographicNo());
+        // The layout this provider sees (#4349): their choice, else the clinic default, else the
+        // built-in default. The page receives it as JSON and re-validates it.
+        ChartSpaceLayoutService.Resolved layout = layoutService.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
+        request.setAttribute("csLayoutJson", ChartSpaceLayoutValidator.toJson(layout.layout()));
+        request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
+        // The presets the layout editor offers, and the one this layout started from.
+        request.setAttribute("csLayoutPresets", ChartSpacePreset.values());
+        request.setAttribute("csLayoutPresetId", layout.preset().id());
+        request.setAttribute("csLayoutSource", layout.source().name());
+        request.setAttribute("csLayoutCustomised", layout.customised());
+        // Which layout controls the page offers; the save endpoint checks the same privileges again.
+        LoggedInInfo loggedIn = validated.get().loggedInInfo();
+        request.setAttribute("csCanEditLayout", securityInfoManager.hasPrivilege(loggedIn, "_pref", "w", null));
+        request.setAttribute("csCanSaveClinicLayout", securityInfoManager.hasPrivilege(loggedIn, "_admin", "w", null));
+        EchartDisplayPreferences preferences = displayPreferences.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
+        request.setAttribute("csExpandOnHover", preferences.chartSpaceExpandOnHover());
+        // Ocean (#4349), with the legacy eChart's switches: cme_js=ocean loads the toolbar's loader
+        // script; the clinic's Show Ocean setting and the provider's Display OCEAN UI preference decide
+        // whether a page offers it the #ocean_placeholder. The loader is only included when the
+        // layout has an Ocean widget to host it and the toolbar may show, so otherwise nothing is
+        // loaded from Ocean.
+        boolean oceanWidget = layout.layout().widgets().values().stream()
+                .anyMatch(widget -> OceanWidgetType.TYPE_ID.equals(widget.type()));
+        // OceanWidgetType.AVAILABLE: the widget is on hold, so it is neither offered nor loaded.
+        boolean oceanConfigured = OceanWidgetType.AVAILABLE
+                && "ocean".equals(CarlosProperties.getInstance().getProperty("cme_js"));
+        boolean oceanShown = oceanConfigured && displayPreferences.isOceanShown(preferences);
+        request.setAttribute("csOceanConfigured", oceanConfigured);
+        request.setAttribute("csOceanShown", oceanShown);
+        request.setAttribute("csOceanScript", oceanWidget && oceanShown);
+        request.setAttribute("csOceanHost", CarlosProperties.getInstance().getProperty("ocean_host", ""));
+        // The way back to the legacy eChart for the same encounter (#4349); the JSP encodes it.
+        request.setAttribute("csLegacyChartUrl", ChartViewRoute.legacyUrl(request.getContextPath(),
+                validated.get().demographicNo(), request));
+        // The notes frame: the same legacy eChart, asked for its notes and note editor only.
+        request.setAttribute("csNotesUrl", ChartViewRoute.notesUrl(request.getContextPath(),
+                validated.get().demographicNo(), request));
+        // Appended to ChartSpace's own scripts and stylesheet so a deploy is never run with stale code.
+        request.setAttribute("csAssetVersion", ChartSpaceAssetVersion.of(ServletActionContext.getServletContext(),
+                BuildInfo.getInstance()));
+        // Legacy popups name the box they changed by its legacy command; the page maps it to a block.
+        request.setAttribute("csLegacyBoxesJson", LegacyNavbarCommands.blockIdsByCommandJson());
         request.setAttribute("csPatientName", patient.getFullName());
         // getAgeAsOf substitutes "1900" for an empty year of birth, which would show a fabricated
         // age of ~126 years, so only ask for an age when a year of birth is actually recorded.

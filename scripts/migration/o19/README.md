@@ -7,7 +7,9 @@ The importer itself is part of the `carlos-ctl` package, its own repository
 since the split ([carlos-emr/carlos-ctl](https://github.com/carlos-emr/carlos-ctl),
 `carlos_ctl/o19*.py`); this directory holds what stays beside the schema —
 the manifest generator, its curation overlays, the shipped manifests' tests
-(`tests/`) and rehearsal fixtures. The generated manifests themselves are
+(`tests/`) and rehearsal fixtures. For a verified extracted source archive, supply `--oscar-commit` with its
+full pinned SHA instead of relying on git metadata; keep the archive provenance.
+The generated manifests themselves are
 `debian/assets/o19-manifest/*.json`, installed by `carlos-emr` under
 `/usr/share/carlos-emr/o19-manifest/` and loaded by the CLI at run time.
 
@@ -82,7 +84,8 @@ the shipped manifests. For verification, add `--check` to generation.
 
 Outputs (generated — never hand-edit): `debian/assets/o19-manifest/
 o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (each with
-`"format": 1`, which the CLI's loader checks) and, with `--ctl-src`, the
+schema `"format": 2` and properties/preflight `"format": 1`, which the
+CLI's loader checks) and, with `--ctl-src`, the
 marker-delimited data block in the CLI's `o19_preflight.py`. Any O19 table
 the overlays don't classify is emitted as
 class `unknown`, which `test_manifest_integrity.py` refuses — classify it in
@@ -104,6 +107,36 @@ those so a baseline-skipped key cannot flip behaviour silently), and
 `BUNDLE_KEY_RENAMES` targets `overrides_props.BUNDLE_PREFIX_RENAMES` asks for.
 A declared bundle prefix that matches no O19 key, or that still resolves in the
 CARLOS bundle, fails generation.
+
+### The Consent ruling (one live record per patient and consent type)
+
+`VALUE_EXPRS["Consent"]` in `overrides_schema.py` makes the import keep
+one live `Consent` row per patient and consent type: an opt-out first,
+then a consent the patient confirmed directly, then the most recent,
+then the higher id. Consents deleted in OSCAR 19 stay deleted, a consent
+with no recorded decision is retired and stored as an opt-out, and no
+row is dropped. `deleted` is read from a helper table the ETL builds
+before the copy, `o19_archive.Consent__live`, which also records what
+each row held before and why it was changed. `{archive}` in an
+expression stands for the archive schema; the ETL fills it in.
+
+The shipped manifest carries these expressions, and
+`test_manifest_integrity.TestTheShippedManifestRanksConsent` fails if a
+regeneration or a merge drops them. Keep them in the overlay: the ETL
+refuses, before its first write, a manifest whose `Consent` entry does
+not carry them, because copied without the rule deleted consents would
+arrive live and undecided ones as opt-ins.
+What the operator sees (report lines, failure messages) is in
+`docs/o19-import-deb.md`.
+The exact `drugs.special` regression in `verify_sql_semantics.py` uses the
+isolated synthetic `fixtures/drug-special.sql` oracle. It requires the fixed
+CLI from [carlos-ctl #18](https://github.com/carlos-emr/carlos-ctl/pull/18);
+until that package is published, select the reviewed checkout through
+`CARLOS_CTL_SRC`. Capable CLIs run this check automatically; the pinned 1.2.1
+CLI prints an explicit skip while the existing checks still run. Add
+`--require-exact-special-repair` to make a missing capability fail, including
+when validating the fixed CLI for release. The fixture is
+loaded only into the verifier's disposable schemas, never a clinic database.
 
 ## Verifying the DDL parse
 

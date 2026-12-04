@@ -2,58 +2,112 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { PRESET, TOP_MAX, normalizeLayout, partition } =
+const { TOP_MAX, normalizeLayout, partition } =
   require('../src/main/webapp/js/chartspace/chartspace-layout.js');
 
+// The regions only, for comparing placements without the modes map.
+function regions(out) {
+  return { top: out.top, left: out.left, right: out.right, hidden: out.hidden, off: out.off };
+}
+const NONE = { top: [], left: [], right: [], hidden: [], off: [] };
+
 test('normalizeLayout drops unknown ids and duplicates, first region wins', () => {
-  const out = normalizeLayout({ top: ['a', 'x'], right: ['a', 'b'], hidden: ['b'] }, ['a', 'b']);
-  assert.deepEqual(out, { top: ['a'], right: ['b'], hidden: [] });
+  const out = normalizeLayout({ top: ['a', 'x'], right: ['a', 'b'] }, ['a', 'b']);
+  assert.deepEqual(regions(out), { ...NONE, top: ['a'], right: ['b'] });
+  assert.deepEqual(out.modes, { a: 'auto', b: 'auto' });
 });
 
 test('normalizeLayout caps top at 4 and moves the overflow to the start of right', () => {
   const out = normalizeLayout(
-    { top: ['a', 'b', 'c', 'd', 'e'], right: ['f'], hidden: [] },
+    { top: ['a', 'b', 'c', 'd', 'e'], right: ['f'] },
     ['a', 'b', 'c', 'd', 'e', 'f']);
   assert.equal(TOP_MAX, 4);
   assert.deepEqual(out.top, ['a', 'b', 'c', 'd']);
   assert.deepEqual(out.right, ['e', 'f']);
 });
 
-test('normalizeLayout tolerates missing or non-array regions', () => {
-  assert.deepEqual(normalizeLayout(null, ['a']), { top: [], right: [], hidden: [] });
-  assert.deepEqual(normalizeLayout({ top: 'a', right: 7 }, ['a']), { top: [], right: [], hidden: [] });
+test('normalizeLayout tolerates missing or non-array regions and boxes', () => {
+  assert.deepEqual(regions(normalizeLayout(null, ['a'])), NONE);
+  assert.deepEqual(regions(normalizeLayout({ top: 'a', left: {}, right: 7, boxes: 'x' }, ['a'])), NONE);
+  assert.deepEqual(normalizeLayout({ right: ['a'], boxes: { a: 'tuck' } }, ['a']).modes, { a: 'auto' });
 });
 
-test('normalizeLayout returns a fresh object and never mutates PRESET', () => {
-  const out = normalizeLayout(PRESET, ['allergies']);
-  assert.notEqual(out, PRESET);
-  assert.notEqual(out.right, PRESET.right);
-  assert.ok(Object.isFrozen(PRESET));
-  assert.deepEqual(out, { top: [], right: ['allergies'], hidden: [] });
+test('normalizeLayout returns a fresh object and never mutates the server layout', () => {
+  const server = Object.freeze({ version: 2, top: [], left: [], right: Object.freeze(['allergies', 'medications']) });
+  const out = normalizeLayout(server, ['allergies']);
+  assert.notEqual(out.right, server.right);
+  assert.deepEqual(regions(out), { ...NONE, right: ['allergies'] }, 'the version field is not a region');
   out.right.push('zzz');
-  assert.deepEqual(PRESET.right, ['allergies']);
+  assert.deepEqual(server.right, ['allergies', 'medications']);
+});
+
+test('normalizeLayout sends tucked blocks to hidden and off blocks to off, keeping each mode', () => {
+  const out = normalizeLayout({
+    left: ['a', 'b'], right: ['c', 'd', 'e'],
+    boxes: { a: { mode: 'tuck' }, c: { mode: 'off' }, d: { mode: 'always' }, e: { mode: 'bogus' } }
+  }, ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual(regions(out), { ...NONE, left: ['b'], right: ['d', 'e'], hidden: ['a'], off: ['c'] });
+  assert.deepEqual(out.modes, { a: 'tuck', b: 'auto', c: 'off', d: 'always', e: 'auto' });
+});
+
+test('normalizeLayout reads an older layout\'s hidden list as tucked', () => {
+  const out = normalizeLayout({ right: ['a'], hidden: ['b', 'a', 'x'] }, ['a', 'b']);
+  assert.deepEqual(regions(out), { ...NONE, right: ['a'], hidden: ['b'] });
+  assert.equal(out.modes.b, 'tuck');
 });
 
 test('partition auto-hides EMPTY blocks but never NO_ACCESS, ERROR or LOADING', () => {
   const out = partition(
-    { top: [], right: ['a', 'b', 'c', 'd'], hidden: [] },
+    normalizeLayout({ right: ['a', 'b', 'c', 'd'] }, ['a', 'b', 'c', 'd']),
     { a: 'EMPTY', b: 'NO_ACCESS', c: 'ERROR', d: 'LOADING' });
   assert.deepEqual(out.right, ['b', 'c', 'd']);
   assert.deepEqual(out.hidden, ['a']);
   assert.equal(out.hiddenHasData, false);
 });
 
+test('partition keeps an "always" block in its column even when EMPTY', () => {
+  const out = partition(normalizeLayout({ left: ['a'], boxes: { a: { mode: 'always' } } }, ['a']), { a: 'EMPTY' });
+  assert.deepEqual(out.left, ['a']);
+  assert.deepEqual(out.hidden, []);
+});
+
+test('partition never hides data silently: an off block with data goes to hidden, an empty one nowhere', () => {
+  const layout = normalizeLayout({ right: ['a', 'b', 'c'], boxes: { a: { mode: 'off' }, b: { mode: 'off' }, c: { mode: 'off' } } },
+    ['a', 'b', 'c']);
+  const out = partition(layout, { a: 'OK', b: 'EMPTY', c: 'LOADING' });
+  assert.deepEqual(out.hidden, ['a']);
+  assert.deepEqual(out.right, []);
+  assert.equal(out.hiddenHasData, true);
+});
+
 test('partition flags hiddenHasData only when a hidden block has data', () => {
-  const layout = { top: [], right: [], hidden: ['a'] };
+  const layout = normalizeLayout({ right: ['a'], boxes: { a: { mode: 'tuck' } } }, ['a']);
   assert.equal(partition(layout, { a: 'OK' }).hiddenHasData, true);
   assert.equal(partition(layout, { a: 'EMPTY' }).hiddenHasData, false);
 });
 
 test('normalizeLayout keeps ids that collide with Object.prototype members', () => {
   const out = normalizeLayout(
-    { top: ['constructor', 'toString'], right: ['a'], hidden: [] },
+    { top: ['constructor', 'toString'], right: ['a'], boxes: {} },
     ['constructor', 'toString', 'a']);
-  assert.deepEqual(out, { top: ['constructor', 'toString'], right: ['a'], hidden: [] });
+  assert.deepEqual(regions(out), { ...NONE, top: ['constructor', 'toString'], right: ['a'] });
+  assert.deepEqual(out.modes, { constructor: 'auto', toString: 'auto', a: 'auto' }, 'no inherited mode is read');
+});
+
+test('normalizeLayout keeps the left column, in order, between top and right', () => {
+  const out = normalizeLayout({ top: ['t'], left: ['b', 'a', 't'], right: ['a', 'r'] }, ['t', 'a', 'b', 'r']);
+  assert.deepEqual(regions(out), { ...NONE, top: ['t'], left: ['b', 'a'], right: ['r'] });
+});
+
+test('partition auto-hides an EMPTY block of the left column too', () => {
+  const out = partition(normalizeLayout({ left: ['a', 'b'] }, ['a', 'b']), { a: 'EMPTY', b: 'OK' });
+  assert.deepEqual(out.left, ['b']);
+  assert.deepEqual(out.hidden, ['a']);
+});
+
+test('the layout module keeps no preset of its own: the server sends the layout', () => {
+  assert.equal(require('../src/main/webapp/js/chartspace/chartspace-layout.js').PRESET, undefined);
+  assert.deepEqual(regions(normalizeLayout(undefined, ['allergies'])), NONE);
 });
 
 test('chartSpace.jsp keeps the presentation contract', () => {
@@ -84,14 +138,34 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // Every external script of the page, in order: each is loaded through the encoded context path,
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
-  assert.deepEqual(scriptSrcs, ['chartspace-layout.js', 'chartspace-allergies.js', 'chartspace.js']
-    .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f));
-  const order = ['chartspace-layout.js', 'chartspace-allergies.js', 'chartspace.js']
-    .map((f) => jsp.indexOf('/js/chartspace/' + f));
-  assert.ok(order[0] > -1 && order[0] < order[1] && order[1] < order[2], String(order));
-  ['cs-top', 'cs-right', 'cs-hidden-toggle', 'cs-hidden-panel', 'cs-announcer']
+  const SCRIPTS = ['chartspace-layout.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
+    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-notes.js',
+    'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace.js'];
+  // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
+  assert.ok(jsp.includes('<iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"'));
+  assert.ok(jsp.includes('src="<carlos:encode value="${csNotesUrl}" context="htmlAttribute"/>"></iframe>'));
+  assert.ok(!jsp.includes('notesPlaceholder'), 'the read-only placeholder is gone');
+  // The Ocean toolbar's loader and its jQuery, only behind csOceanScript, with the host URI-encoded.
+  const ocean = /<c:if test="\$\{csOceanScript\}">([\s\S]*?)<\/c:if>/.exec(jsp)[1];
+  assert.deepEqual(Array.from(ocean.matchAll(/<script\s+(?:id="mainScript"\s+)?src="([^"]*)"/g), (m) => m[1]), [
+    '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js',
+    '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js']);
+  assert.ok(ocean.includes('ocean-host="${carlos:forUriComponent(csOceanHost)}"'));
+  assert.ok(ocean.indexOf("window.section = 'chartspace'") < ocean.indexOf('cme.js'), 'section named before the loader');
+  assert.deepEqual(scriptSrcs.filter((src) => !ocean.includes(src)), SCRIPTS
+    .map((f) => '${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/' + f
+      + '?v=${carlos:forUriComponent(csAssetVersion)}'), 'each script carries the deploy version');
+  assert.ok(jsp.includes('/css/chartspace.css?v=${carlos:forUriComponent(csAssetVersion)}"'));
+  // The shared block request loads before the blocks that use it, and the shell last.
+  const order = SCRIPTS.map((f) => jsp.indexOf('/js/chartspace/' + f));
+  assert.ok(order.every((at, i) => at > -1 && (i === 0 || order[i - 1] < at)), String(order));
+  ['cs-top', 'cs-left', 'cs-right', 'cs-hidden-toggle', 'cs-hidden-panel', 'cs-announcer']
     .forEach((id) => assert.ok(jsp.includes('id="' + id + '"'), id));
   assert.ok(jsp.includes('<html lang="${pageContext.request.locale.language}">'));
+  // The provider's layout reaches the page as a JavaScript-encoded JSON string, never as raw script.
+  assert.ok(jsp.includes("layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),"), 'layout passed encoded');
+  assert.ok(jsp.includes('id="cs-layout"'), 'the layout element can collapse an empty side column');
+  assert.ok(jsp.includes('<fmt:message key="${csLayoutLabelKey}" var="csLayoutName"/>'), 'layout name from the bundle');
 });
 
 function readJsp() {
@@ -100,6 +174,16 @@ function readJsp() {
   return fs.readFileSync(path.join(__dirname,
     '../src/main/webapp/WEB-INF/jsp/chartspace/chartSpace.jsp'), 'utf8');
 }
+
+test('JSP offers the presets in the layout editor only, the current one selected', () => {
+  const jsp = readJsp();
+  const at = jsp.indexOf('id="cs-layout-preset"');
+  assert.ok(at > -1, 'preset select present');
+  const wrapper = jsp.lastIndexOf('<span class="cs-edit-only">', at);
+  assert.ok(wrapper > -1 && at - wrapper < 400, 'inside an edit-only wrapper');
+  assert.ok(jsp.includes("${csPreset.id() == csLayoutPresetId ? ' selected' : ''}"), 'current preset selected');
+  assert.ok(jsp.indexOf('<c:if test="${csCanEditLayout}">') < wrapper, 'only for providers who can edit');
+});
 
 test('JSP renders the hidden toggle disabled in static HTML', () => {
   const m = readJsp().match(/<button[^>]*id="cs-hidden-toggle"[^>]*>/);
@@ -116,10 +200,26 @@ test('CSS styles the patient age as normal-weight, name-coloured text', () => {
   ['font-weight: 400', 'color: inherit', 'margin-left: .25rem'].forEach((d) => assert.ok(m[1].includes(d), d));
 });
 
-test('JSP drops the unused core taglib and the redundant setLocale', () => {
+test('JSP declares the core taglib only for the layout controls, and no redundant setLocale', () => {
   const jsp = readJsp();
-  assert.ok(!jsp.includes('prefix="c"'), 'no core taglib');
+  assert.equal(jsp.split('prefix="c"').length - 1, 1, 'core taglib declared once');
+  // Every core tag guards a layout control behind csCanEditLayout/csCanSaveClinicLayout, or the
+  // Ocean toolbar's loader behind csOceanScript.
+  const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
+  assert.deepEqual(tests, ['csCanEditLayout', 'csCanSaveClinicLayout', 'csOceanScript']);
+  // ...and the one c:forEach lists the presets inside the layout editor.
+  assert.equal(jsp.split('<c:forEach').length - 1, 1, 'one c:forEach');
+  assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csLayoutPresets}">'), 'the preset choices');
+  assert.ok(!/<c:(?!if\b|forEach\b)/.test(jsp.replace(/<\/c:(if|forEach)>/g, '')), 'only c:if and c:forEach are used');
   assert.ok(!jsp.includes('fmt:setLocale'), 'no fmt:setLocale');
+});
+
+test('JSP always includes the CSRF bootstrap: every provider may search the notes (a POST)', () => {
+  const jsp = readJsp();
+  const at = jsp.indexOf('<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>');
+  assert.ok(at > -1);
+  assert.ok(jsp.lastIndexOf('<c:if', at) < jsp.lastIndexOf('</c:if>', at) || jsp.lastIndexOf('<c:if', at) === -1,
+    'not inside any guard');
 });
 
 test('JSP has one page-level polite status announcer outside the hidden panel', () => {
@@ -146,4 +246,29 @@ test('JSP passes the announce messages to the shell, JavaScript-encoded', () => 
     assert.ok(jsp.includes('<fmt:message key="chartspace.chartSpace.' + k + '" var="' + cap + '"/>'), k);
     assert.ok(jsp.includes(k + ": '${carlos:forJavaScript(" + cap + ")}'"), k);
   });
+});
+
+test('partition brings tucked and off blocks with matches back to their column, in layout order', () => {
+  const layout = normalizeLayout({
+    left: ['a', 'b', 'c', 'd'],
+    boxes: { a: { mode: 'tuck' }, c: { mode: 'off' }, d: { mode: 'tuck' } }
+  }, ['a', 'b', 'c', 'd']);
+  const statuses = { a: 'OK', b: 'OK', c: 'OK', d: 'OK' };
+  const out = partition(layout, statuses, { a: 2, b: 0, c: 1, d: 0 });
+  assert.deepEqual(out.left, ['a', 'b', 'c']);
+  assert.deepEqual(out.hidden, ['d'], 'a tucked block without a match stays in More boxes');
+  assert.equal(out.hiddenHasData, true);
+});
+
+test('partition without matches places blocks as before the search', () => {
+  const layout = normalizeLayout({ left: ['a', 'b'], boxes: { a: { mode: 'tuck' } } }, ['a', 'b']);
+  assert.deepEqual(partition(layout, { a: 'OK', b: 'OK' }, null).left, ['b']);
+  assert.deepEqual(partition(layout, { a: 'OK', b: 'OK' }, {}).hidden, ['a'], 'no matches: nothing moves');
+});
+
+test('partition keeps an empty block hidden during a search and reads no inherited match count', () => {
+  const layout = normalizeLayout({ right: ['toString', 'b'] }, ['toString', 'b']);
+  const out = partition(layout, { toString: 'EMPTY', b: 'OK' }, { b: 1 });
+  assert.deepEqual(out.right, ['b']);
+  assert.deepEqual(out.hidden, ['toString']);
 });

@@ -36,6 +36,11 @@
     restarting Tomcat. ocean_host ships preconfigured in carlos.properties, matching
     OSCAR19's own default oscar_mcmaster.properties.
 
+    Also the ChartSpace default layout (#4349, SystemPreferences key chartspace_default_layout):
+    the layout of providers who have not chosen their own in Preferences > eChart. The action
+    validates it against ChartSpacePreset and saves both settings in one transaction; an unknown
+    value saves nothing and shows csLayoutInvalid.
+
     Gated on the general "_admin" privilege (see EchartDisplaySettings2Action for why
     "_admin.encounter" is not used).
 
@@ -60,6 +65,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+
 <%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -94,6 +100,31 @@
                 <div class="form-text text-muted">
                     <fmt:message key="admin.echartDisplaySettings.displayOceanUIHelp"/>
                 </div>
+            </div>
+        </div>
+
+        <div class="card mt-2" style="max-width: 640px;">
+            <div class="card-body">
+                <label class="form-label" for="chartspace_default_layout">
+                    <fmt:message key="admin.echartDisplaySettings.chartSpaceLayout"/>
+                </label>
+                <select class="form-select form-select-sm" id="chartspace_default_layout"
+                        name="<%=SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout.name()%>"
+                        aria-describedby="chartspace_default_layout_help"${csLayoutInvalid ? ' aria-invalid="true"' : ''}>
+                    <c:forEach var="preset" items="${csLayoutPresets}">
+                        <fmt:message key="${preset.labelKey()}" var="presetLabel"/>
+                        <option value="<carlos:encode value="${preset.id()}" context="htmlAttribute"/>"${preset.id() == csDefaultLayout ? ' selected' : ''}><carlos:encode value="${presetLabel}"/></option>
+                    </c:forEach>
+                </select>
+                <div class="form-text text-muted" id="chartspace_default_layout_help">
+                    <fmt:message key="admin.echartDisplaySettings.chartSpaceLayoutHelp"/>
+                </div>
+                <c:if test="${csLayoutInvalid}">
+                    <div class="text-danger" role="alert"><fmt:message key="admin.echartDisplaySettings.chartSpaceLayoutInvalid"/></div>
+                </c:if>
+                <c:if test="${csDefaultLayoutStoredInvalid}">
+                    <div class="text-warning-emphasis"><fmt:message key="admin.echartDisplaySettings.chartSpaceLayoutStoredInvalid"/></div>
+                </c:if>
             </div>
         </div>
 

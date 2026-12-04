@@ -102,6 +102,8 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         session = mockStatic(LoggedInInfo.class);
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
+        session.when(() -> LoggedInInfo.requireLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenCallRealMethod();
         pdf = mockStatic(DemographicLabelPdf.class);
     }
 
@@ -110,6 +112,15 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         if (pdf != null) pdf.close();
         if (session != null) session.close();
         if (servlet != null) servlet.close();
+    }
+
+    @ParameterizedTest @EnumSource(Route.class)
+    void shouldRejectMissingSession_beforeLoadingLabel(Route route) {
+        session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
+        ActionSupport action = route.action.get();
+        assertThrows(SecurityException.class, action::execute);
+        verifyNoInteractions(security);
+        assertNoLabelAccess();
     }
 
     @ParameterizedTest @EnumSource(Route.class)
@@ -144,7 +155,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
 
     static Stream<Arguments> invalidIds() {
         return Arrays.stream(Route.values()).flatMap(route ->
-                Stream.of(null, "", "abc", "0", "-1", "2147483648", "1 OR 1=1")
+                Stream.of(null, "", "abc", "0", "-1", "2147483648", "1000000000x", "9999999999x", "1 OR 1=1")
                         .map(id -> Arguments.of(route, id)));
     }
 
@@ -240,7 +251,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                     String javascript = invocation.getArgument(3);
                     if (silent == null) assertThat(javascript).isNull();
                     else {
-                        assertThat(javascript).contains("this.print(params)", "Test printer");
+                        assertThat(javascript).contains("this.print(params)", "params.printerName='Test\\x20printe\\x72';");
                         if (silent) assertThat(javascript).contains("interactionLevel.silent");
                         else assertThat(javascript).doesNotContain("interactionLevel.silent");
                     }

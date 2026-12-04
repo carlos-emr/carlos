@@ -1,11 +1,14 @@
 # Remaining encounter-bean readers — issue 4673
 
 Follow-up to [issue-4556-patient-isolation.md](issue-4556-patient-isolation.md) (#4556, #4667).
-The login-wide `EctSessionBean` is still written by `IncomingEncounter`, for whichever chart was
-entered last in any window of a login. The readers below took patient data from it, so with two
-charts open they printed, or wrote to, the other patient. Each now resolves its patient from its
-own request (`EncounterPatientContext.requireDemographicNo`) and reads patient attributes from that
+At the original issue baseline, `IncomingEncounter` wrote one login-wide `EctSessionBean` for
+whichever chart was entered last in any window of a login. The readers below took patient data
+from it, so with two charts open they printed, or wrote to, the other patient. Each now resolves its
+patient from its own request (`EncounterPatientContext.requireDemographicNo`) and reads patient attributes from that
 patient's record or from that patient's own remembered entry (`findEncounter`/`entryOrLoggedIn`).
+The later #4811/#5250 follow-up removes the login-wide write itself; current chart entry publishes
+a request-owned bean and remembers immutable patient-specific entry metadata. The verification
+counts and controls below remain the historical results of this issue's original snapshots.
 
 | Reader | Was | Now |
 |---|---|---|
@@ -18,6 +21,34 @@ patient's record or from that patient's own remembered entry (`findEncounter`/`e
 | `ChartNotes.jsp`, `ChartNotesAjax.jsp` | the entry provider (unsigned notes' edit warnings, the page's `providerNo`), the pending message and its clearing from the bean | the entry provider from this patient's own remembered entry, or the logged-in provider when this login has not entered the chart; the pending message only when the bean is this chart's |
 | Legacy navigation (`casemgmt/navigation.jsp`) | links from a session-wide copy of the bean; its messenger list named the session-wide `casemgmt_msgBeans` as a literal string, so every rendering stopped there with a 500 | links from the request's patient and entry; the messenger list shows that patient's own messages (with `_msg` read), encoded |
 | `messenger/generatePreviewPDF.jsp` (writer) | replaced the bean with a bare one | no longer touches it |
+
+The legacy print refusal contract retains the shared clinical gate's policy (#5448):
+an omitted patient reaches the print page's required-patient check and returns **400**;
+a supplied malformed, zero, overflowing or more-than-ten-digit patient ID is refused by
+`ViewClinical2Action` with **400**, before the print page runs. Conflicting patient
+aliases (or repeated parameters naming different patients) return **403**. The
+`echart-two-patient-isolation` workflow checks both print routes in both patient
+directions for each case, requires that neither patient's name appears in a refused
+response, and identifies the route and scope case if an assertion fails. The later
+immunization view checks follow the same shared-gate contract: missing patients
+return 400, invalid IDs return 400, and conflicting aliases return 403. Schedule mutation refusals retain
+their separate 400 contract.
+
+## Historical chart retrieval after the modern-only cutover
+
+The modern chart header no longer links **Historical legacy chart (read only)**; the link was
+removed from the chart on request. The history route itself is unchanged and is reached by its
+address, `/report/ViewReportecharthistory?demographic_no=<id>`, by users with the existing
+report-read permission. It retains its report, patient demographic-read
+and record-restriction checks. Each listed revision opens the existing patient-scoped historical
+print route; both retained print routes load only the explicitly requested revision belonging to
+that patient. They label the content as a retained historical snapshot that excludes subsequent
+modern-chart updates. No legacy editor write is re-enabled.
+
+`EncounterPrintPatientIsolationUnitTest` checks that all six retained clinical fields can still
+be retrieved while the modern policy is active, and that foreign, missing and invalid revisions
+cannot disclose historical text. The installed two-patient check verifies each patient's own
+historical text after the other chart was entered, foreign-revision refusal and unchanged data.
 
 ## The legacy encounter editor
 

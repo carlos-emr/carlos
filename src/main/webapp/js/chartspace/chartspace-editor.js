@@ -1,0 +1,900 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+
+/*
+ * Editing the layout on the ChartSpace page (#4349). Attached by chartspace.js
+ * only when the provider may change their own layout (_pref w).
+ *
+ *  - Editing is a mode: "Edit layout" in the patient bar turns it on and "Done"
+ *    off, and every page opens with it off. Only while it is on can a box be
+ *    dragged, its gear be seen, and a widget be added, the layout reset or saved
+ *    as the clinic default; the rest of the time the chart is only read.
+ *
+ *  - Drag a box by its title bar, or a "More boxes" chip, to a place in the left
+ *    or right column or above the notes, or onto "More boxes" to tuck it away.
+ *  - The gear in a box's title bar opens its settings: column, position, mode,
+ *    rows, heading colour, bold heading and text size. It does everything
+ *    dragging does, from the keyboard.
+ *  - Every change shows at once and is saved to the provider's own layout
+ *    (encounter/chartspace/layout, POST with the CSRF token); "Reset my layout"
+ *    removes it, and an administrator can save it as the clinic default or reset
+ *    the clinic default to the built-in layout (both ask first).
+ *
+ * Layout changes go through chartspace-edit.js, which never mutates its input;
+ * handlers always read the current layout when they run, never a copy captured
+ * earlier. DOM is built with createElement/textContent only.
+ */
+(function (root) {
+  'use strict';
+
+  var SAVE_DELAY_MS = 500;
+  // Set just before the page reloads after adding a widget, so the editor comes back on.
+  var REOPEN_KEY = 'chartspace.editing.reopen';
+
+  function attach(page) {
+    var doc = page.doc;
+    var options = page.options;
+    var i18n = options.i18n || {};
+    var t = i18n.edit || {};
+    var titles = i18n.titles || {};
+    var edit = root.ChartSpace.edit;
+    var url = options.contextPath + '/encounter/chartspace/layout';
+
+    function el(tag, className, content) {
+      var node = doc.createElement(tag);
+      if (className) {
+        node.className = className;
+      }
+      if (content !== undefined) {
+        node.textContent = content;
+      }
+      return node;
+    }
+
+    function fmt(pattern, args) {
+      return String(pattern || '').replace(/\{(\d)\}/g, function (match, index) {
+        return args[index] !== undefined ? String(args[index]) : match;
+      });
+    }
+
+    // ---- Saving ---------------------------------------------------------------------------
+
+    var status = doc.getElementById('cs-layout-status');
+    var resetButton = doc.getElementById('cs-layout-reset');
+    var clinicButton = doc.getElementById('cs-layout-save-clinic');
+    var editedMark = doc.getElementById('cs-layout-edited');
+    var saveTimer = null;
+    var saving = false;
+    var pending = false;
+
+    function say(text) {
+      if (status) {
+        status.textContent = text || '';
+      }
+    }
+
+    /** Shows whose layout this is now: "(edited)" and Reset only for the provider's own. */
+    function showSource(source, customised) {
+      var own = source === 'PROVIDER' && customised === true;
+      if (editedMark) {
+        editedMark.hidden = !customised;
+      }
+      if (resetButton) {
+        resetButton.hidden = !own;
+      }
+    }
+
+    function token() {
+      var input = doc.querySelector('input[name="CSRF-TOKEN"]');
+      return input ? input.value : '';
+    }
+
+    /** POSTs to the layout endpoint; resolves with its JSON answer, rejects on any other answer. */
+    function post(params) {
+      var body = new root.URLSearchParams(params);
+      // csrf-token.jspf fetches the token on load; wait for it, but a failed fetch still lets the
+      // request go (and be refused) rather than leaving the save hanging.
+      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
+      return ready.then(function () {
+        return send(body);
+      });
+    }
+
+    function send(body) {
+      return root.fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
+        headers: { 'CSRF-TOKEN': token(), 'X-Requested-With': 'XMLHttpRequest' },
+        body: body
+      }).then(function (response) {
+        var type = response.headers.get('Content-Type') || '';
+        if (!response.ok || type.indexOf('application/json') !== 0) {
+          throw new Error('layout request failed');
+        }
+        return response.json();
+      });
+    }
+
+    function save() {
+      if (saving) {
+        pending = true;
+        return;
+      }
+      saving = true;
+      pending = false;
+      say(t.saving);
+      post({ method: 'save', scope: 'provider', layout: JSON.stringify(page.layout()) }).then(function (answer) {
+        saving = false;
+        showSource(answer.source, answer.customised);
+        if (pending) {
+          save();
+          return;
+        }
+        // The server's copy wins: it may have dropped something this page could not check.
+        page.relayout(answer.layout);
+        say(t.saved);
+      }).catch(function () {
+        saving = false;
+        say(t.saveFailed);
+        if (pending) {
+          save();
+        }
+      });
+    }
+
+    /** Shows a changed layout at once and saves it shortly after (a burst of changes saves once). */
+    function change(next) {
+      if (!next) {
+        return;
+      }
+      page.relayout(next);
+      root.clearTimeout(saveTimer);
+      saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
+    }
+
+    if (resetButton) {
+      resetButton.addEventListener('click', function () {
+        root.clearTimeout(saveTimer);
+        say(t.saving);
+        post({ method: 'reset', scope: 'provider' }).then(function (answer) {
+          page.relayout(answer.layout);
+          showSource(answer.source, answer.customised);
+          say(t.resetDone);
+        }).catch(function () {
+          say(t.saveFailed);
+        });
+      });
+    }
+
+    var resetClinicButton = doc.getElementById('cs-layout-reset-clinic');
+    if (resetClinicButton) {
+      // The endpoint checks _admin w again; the button is only rendered for administrators.
+      resetClinicButton.hidden = !options.canSaveClinic;
+      resetClinicButton.addEventListener('click', function () {
+        if (!root.confirm(t.confirmResetClinic || '')) {
+          return;
+        }
+        root.clearTimeout(saveTimer);
+        say(t.saving);
+        post({ method: 'reset', scope: 'clinic' }).then(function (answer) {
+          // What this administrator now sees: unchanged when they have their own layout.
+          page.relayout(answer.layout);
+          showSource(answer.source, answer.customised);
+          say(t.clinicResetDone);
+        }).catch(function () {
+          say(t.saveFailed);
+        });
+      });
+    }
+
+    // Switching preset: the server stores the choice and drops the provider's own layout; the page
+    // reloads (a preset can bring widgets this page has no card for) with the editor still on.
+    var presetSelect = doc.getElementById('cs-layout-preset');
+    if (presetSelect) {
+      var chosenPreset = presetSelect.value;
+      presetSelect.addEventListener('change', function () {
+        var next = presetSelect.value;
+        var name = presetSelect.options[presetSelect.selectedIndex].textContent;
+        // Only a customised layout has anything to lose.
+        if (editedMark && !editedMark.hidden && !root.confirm(fmt(t.confirmPreset, [name]))) {
+          presetSelect.value = chosenPreset;
+          return;
+        }
+        root.clearTimeout(saveTimer);
+        presetSelect.disabled = true;
+        say(t.saving);
+        post({ method: 'preset', scope: 'provider', preset: next }).then(function () {
+          say(fmt(t.presetDone, [name]));
+          try {
+            root.sessionStorage.setItem(REOPEN_KEY, '1');
+          } catch (e) {
+            // Without storage the page simply opens with the editor off.
+          }
+          root.location.reload();
+        }).catch(function () {
+          presetSelect.value = chosenPreset;
+          presetSelect.disabled = false;
+          say(t.saveFailed);
+        });
+      });
+    }
+
+    if (clinicButton) {
+      clinicButton.hidden = !options.canSaveClinic;
+      clinicButton.addEventListener('click', function () {
+        if (!root.confirm(t.confirmClinic || '')) {
+          return;
+        }
+        say(t.saving);
+        post({ method: 'save', scope: 'clinic', layout: JSON.stringify(page.layout()) }).then(function () {
+          say(t.clinicSaved);
+        }).catch(function () {
+          say(t.saveFailed);
+        });
+      });
+    }
+
+    showSource(options.layoutSource, options.layoutCustomised);
+
+    // ---- Title bar controls ---------------------------------------------------------------
+
+    Object.keys(page.cards).forEach(function (id) {
+      var head = page.cards[id].querySelector('.cs-block-head');
+      var gear = el('button', 'cs-gear', '⚙');
+      gear.setAttribute('type', 'button');
+      gear.setAttribute('aria-label', fmt(t.settings, [titles[id] || '']));
+      gear.setAttribute('title', fmt(t.settings, [titles[id] || '']));
+      gear.addEventListener('click', function () {
+        openSettings(id, gear);
+      });
+      head.insertBefore(gear, head.querySelector('.cs-block-count'));
+    });
+
+    // ---- Drag and drop --------------------------------------------------------------------
+
+    var dragId = null;
+    var body = doc.body;
+
+    function sourceOf(target) {
+      var node = target.closest && target.closest('.cs-block-head, .cs-chip');
+      if (!node) {
+        return null;
+      }
+      var holder = node.closest('[data-block]');
+      return holder ? holder.getAttribute('data-block') : null;
+    }
+
+    function clearMarks() {
+      Array.prototype.forEach.call(doc.querySelectorAll('.cs-drop-before, .cs-drop-after, .cs-drop-zone'), function (n) {
+        n.classList.remove('cs-drop-before', 'cs-drop-after', 'cs-drop-zone');
+      });
+    }
+
+    /** Where a drop lands: "More boxes", or before or after a card in a region, or a region's end. */
+    function targetOf(event) {
+      var target = event.target;
+      if (!target.closest) {
+        return null;
+      }
+      if (target.closest('#cs-drawer')) {
+        return { drawer: page.drawer };
+      }
+      var host = target.closest('#cs-top, #cs-left, #cs-right');
+      if (!host) {
+        // The empty space under a side column's last box belongs to that column.
+        var side = target.closest('.cs-side-left, .cs-side-right');
+        host = side ? side.querySelector('#cs-left, #cs-right') : null;
+      }
+      if (!host) {
+        return null;
+      }
+      var region = host.id.replace('cs-', '');
+      var card = target.closest('.cs-block');
+      if (card && host.contains(card) && card.getAttribute('data-block') !== dragId) {
+        var rect = card.getBoundingClientRect();
+        return { region: region, host: host, card: card, after: event.clientY > rect.top + rect.height / 2 };
+      }
+      return { region: region, host: host };
+    }
+
+    /** The box a drop should go in front of: the card itself, the one after it, or the end. */
+    function beforeId(layout, drop) {
+      if (!drop.card) {
+        return null;
+      }
+      var id = drop.card.getAttribute('data-block');
+      if (!drop.after) {
+        return id;
+      }
+      var list = (layout[drop.region] || []).filter(function (x) {
+        return x !== dragId;
+      });
+      var next = list[list.indexOf(id) + 1];
+      return next === undefined ? null : next;
+    }
+
+    // A box dragged out of the open "More boxes" panel: the first quick move can leave the panel
+    // before the browser starts the drag; the panel would close and cancel it. So it stays open
+    // while the button is held down in it.
+    doc.addEventListener('mousedown', function (event) {
+      if (event.button === 0 && page.drawer && event.target.closest && event.target.closest('#cs-drawer')) {
+        page.drawer.classList.add('is-held');
+      }
+    });
+    doc.addEventListener('mouseup', function () {
+      if (page.drawer) {
+        page.drawer.classList.remove('is-held');
+      }
+    });
+
+    doc.addEventListener('dragstart', function (event) {
+      dragId = editing ? sourceOf(event.target) : null;
+      if (!dragId) {
+        return;
+      }
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', titles[dragId] || dragId);
+      // Only after the drag has started: hiding the dragged element (a box in the open "More
+      // boxes" panel) during dragstart makes the browser cancel the drag. Then no box opens on
+      // hover while dragging, since an opening box would cover the places to drop.
+      root.setTimeout(function () {
+        body.classList.remove('cs-hover-expand');
+        body.classList.add('cs-dragging');
+        if (page.drawer) {
+          page.drawer.classList.remove('is-held');
+        }
+      }, 0);
+    });
+
+    doc.addEventListener('dragover', function (event) {
+      if (!dragId) {
+        return;
+      }
+      var drop = targetOf(event);
+      if (!drop) {
+        return;
+      }
+      event.preventDefault();
+      clearMarks();
+      if (drop.drawer) {
+        drop.drawer.classList.add('cs-drop-zone');
+      } else if (drop.card) {
+        drop.card.classList.add(drop.after ? 'cs-drop-after' : 'cs-drop-before');
+      } else {
+        drop.host.classList.add('cs-drop-zone');
+      }
+    });
+
+    doc.addEventListener('drop', function (event) {
+      if (!dragId) {
+        return;
+      }
+      var drop = targetOf(event);
+      if (!drop) {
+        return;
+      }
+      event.preventDefault();
+      var id = dragId;
+      var layout = page.layout();
+      if (drop.drawer) {
+        change(edit.setSetting(layout, id, 'mode', 'tuck'));
+      } else {
+        var next = edit.moveTo(layout, id, drop.region, beforeId(layout, drop), page.hasData(id));
+        if (next) {
+          change(next);
+        } else {
+          say(fmt(t.topFull, [edit.TOP_MAX]));
+        }
+      }
+      endDrag();
+    });
+
+    function endDrag() {
+      dragId = null;
+      clearMarks();
+      body.classList.remove('cs-dragging');
+      if (options.expandOnHover !== false) {
+        body.classList.add('cs-hover-expand');
+      }
+    }
+
+    doc.addEventListener('dragend', endDrag);
+
+    // ---- Box settings dialog --------------------------------------------------------------
+
+    var dialog = el('dialog', 'cs-dialog');
+    dialog.setAttribute('aria-labelledby', 'cs-dialog-title');
+    body.appendChild(dialog);
+    var editing = null;
+    var returnFocus = null;
+
+    function field(labelText, control, help) {
+      var row = el('div', 'cs-field');
+      var label = el('label', '', labelText);
+      label.setAttribute('for', control.id);
+      row.appendChild(label);
+      var holder = el('div', 'cs-field-control');
+      holder.appendChild(control);
+      if (help) {
+        holder.appendChild(el('div', 'cs-field-help', help));
+      }
+      row.appendChild(holder);
+      return row;
+    }
+
+    function select(id, choices, value) {
+      var node = el('select', 'form-select form-select-sm');
+      node.id = id;
+      choices.forEach(function (choice) {
+        var option = el('option', '', choice[1]);
+        option.value = choice[0];
+        node.appendChild(option);
+      });
+      node.value = value;
+      return node;
+    }
+
+    function build() {
+      var id = editing;
+      var layout = page.layout();
+      var settings = edit.settingsOf(layout, id);
+      var region = edit.regionOf(layout, id);
+      while (dialog.firstChild) {
+        dialog.removeChild(dialog.firstChild);
+      }
+      dialog.appendChild(el('h2', 'cs-dialog-title', fmt(t.dialogTitle, [titles[id] || ''])));
+      dialog.lastChild.id = 'cs-dialog-title';
+
+      var column = select('cs-d-column', [['top', t.columnTop], ['left', t.columnLeft], ['right', t.columnRight]], region);
+      column.addEventListener('change', function () {
+        var next = edit.moveTo(page.layout(), id, column.value, null, page.hasData(id));
+        if (next) {
+          change(next);
+        } else {
+          say(fmt(t.topFull, [edit.TOP_MAX]));
+        }
+        build();
+      });
+      dialog.appendChild(field(t.column, column));
+
+      var list = layout[region] || [];
+      var position = el('div', 'cs-position');
+      position.id = 'cs-d-position';
+      [['moveUp', -1, '↑'], ['moveDown', 1, '↓']].forEach(function (m) {
+        var button = el('button', 'btn btn-sm btn-outline-secondary', m[2] + ' ' + (t[m[0]] || ''));
+        button.setAttribute('type', 'button');
+        var to = list.indexOf(id) + m[1];
+        button.disabled = to < 0 || to >= list.length;
+        button.addEventListener('click', function () {
+          change(edit.moveBy(page.layout(), id, m[1]));
+          build();
+          // Keep the keyboard on the same button after the dialog is rebuilt.
+          var again = dialog.querySelector('[data-move="' + m[0] + '"]');
+          if (again && !again.disabled) {
+            again.focus();
+          }
+        });
+        button.setAttribute('data-move', m[0]);
+        position.appendChild(button);
+      });
+      position.appendChild(el('span', 'cs-field-help', fmt(t.positionOf, [list.indexOf(id) + 1, list.length])));
+      var positionRow = field(t.position, position);
+      positionRow.querySelector('label').removeAttribute('for');
+      dialog.appendChild(positionRow);
+
+      var mode = select('cs-d-mode', [['auto', t.modeAuto], ['always', t.modeAlways], ['tuck', t.modeTuck], ['off', t.modeOff]],
+        settings.mode);
+      mode.addEventListener('change', function () {
+        change(edit.setSetting(page.layout(), id, 'mode', mode.value));
+      });
+      dialog.appendChild(field(t.shows, mode));
+
+      var rows = el('input', 'form-control form-control-sm');
+      rows.id = 'cs-d-rows';
+      rows.type = 'number';
+      rows.min = String(edit.MIN_ROWS);
+      rows.max = String(edit.MAX_ROWS);
+      rows.value = settings.rows ? String(settings.rows) : '';
+      rows.addEventListener('change', function () {
+        change(edit.setSetting(page.layout(), id, 'rows', rows.value === '' ? null : Number(rows.value)));
+      });
+      dialog.appendChild(field(t.rows, rows, t.rowsHelp));
+
+      var colour = el('input', 'form-control form-control-color');
+      colour.id = 'cs-d-colour';
+      colour.type = 'color';
+      var current = page.cards[id].querySelector('.cs-block-head');
+      colour.value = settings.color || rgbToHex(root.getComputedStyle(current).backgroundColor) || '#5a5a5a';
+      colour.addEventListener('input', function () {
+        change(edit.setSetting(page.layout(), id, 'color', colour.value));
+      });
+      var colourBox = el('div', 'cs-colour');
+      colourBox.appendChild(colour);
+      var colourReset = el('button', 'btn btn-sm btn-outline-secondary', t.colourDefault || '');
+      colourReset.setAttribute('type', 'button');
+      colourReset.addEventListener('click', function () {
+        change(edit.setSetting(page.layout(), id, 'color', null));
+        build();
+      });
+      colourBox.appendChild(colourReset);
+      dialog.appendChild(field(t.colour, colourBox));
+
+      var bold = el('input', 'form-check-input');
+      bold.id = 'cs-d-bold';
+      bold.type = 'checkbox';
+      bold.checked = settings.bold;
+      bold.addEventListener('change', function () {
+        change(edit.setSetting(page.layout(), id, 'bold', bold.checked));
+      });
+      dialog.appendChild(field(t.bold, bold));
+
+      var text = select('cs-d-text', [['sm', t.textSm], ['md', t.textMd], ['lg', t.textLg], ['xl', t.textXl]],
+        settings.text || 'md');
+      text.addEventListener('change', function () {
+        change(edit.setSetting(page.layout(), id, 'text', text.value === 'md' ? null : text.value));
+      });
+      dialog.appendChild(field(t.textSize, text));
+
+      var actions = el('div', 'cs-dialog-actions');
+      var reset = el('button', 'btn btn-sm btn-outline-secondary', t.resetBox || '');
+      reset.setAttribute('type', 'button');
+      reset.addEventListener('click', function () {
+        change(edit.resetBox(page.layout(), id));
+        build();
+      });
+      actions.appendChild(reset);
+      if (edit.isWidget(layout, id)) {
+        var remove = el('button', 'btn btn-sm btn-outline-danger', t.removeWidget || '');
+        remove.setAttribute('type', 'button');
+        remove.addEventListener('click', function () {
+          returnFocus = null;
+          change(edit.removeWidget(page.layout(), id));
+          dialog.close();
+          say(t.widgetRemoved);
+        });
+        actions.appendChild(remove);
+      }
+      var close = el('button', 'btn btn-sm btn-primary', t.close || '');
+      close.setAttribute('type', 'button');
+      close.addEventListener('click', function () {
+        dialog.close();
+      });
+      actions.appendChild(close);
+      dialog.appendChild(actions);
+    }
+
+    function rgbToHex(rgb) {
+      var m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb || '');
+      if (!m) {
+        return '';
+      }
+      return '#' + [m[1], m[2], m[3]].map(function (n) {
+        return ('0' + Number(n).toString(16)).slice(-2);
+      }).join('');
+    }
+
+    function openSettings(id, opener) {
+      editing = id;
+      returnFocus = opener;
+      build();
+      dialog.showModal();
+    }
+
+    dialog.addEventListener('close', function () {
+      editing = null;
+      if (returnFocus && returnFocus.isConnected) {
+        returnFocus.focus();
+      }
+    });
+
+    // ---- Add a widget -------------------------------------------------------------------
+
+    // What each widget is built from: a measurement type, several, or eForms. Ocean has nothing to
+    // choose: the toolbar draws itself.
+    var WIDGETS = {
+      latestResult: { list: 'measurements', many: false },
+      findings: { list: 'measurements', many: true },
+      links: { list: 'eforms', many: true },
+      ocean: { list: null, many: false }
+    };
+
+    /** Ocean is offered once the clinic has it configured, and only while the layout has none. */
+    function offersOcean() {
+      var widgets = page.layout().widgets || {};
+      return !!(options.ocean && options.ocean.configured) && !Object.keys(widgets).some(function (id) {
+        return widgets[id] && widgets[id].type === 'ocean';
+      });
+    }
+    var addButton = doc.getElementById('cs-layout-add-widget');
+    var adder = el('dialog', 'cs-dialog cs-adder');
+    adder.setAttribute('aria-labelledby', 'cs-adder-title');
+    body.appendChild(adder);
+    var optionCache = {};
+
+    /** The choices for one list, fetched once per page from encounter/chartspace/widgetOptions. */
+    function choicesFor(list) {
+      if (!optionCache[list]) {
+        optionCache[list] = root.fetch(options.contextPath + '/encounter/chartspace/widgetOptions?list=' + list, {
+          credentials: 'same-origin'
+        }).then(function (response) {
+          var type = response.headers.get('Content-Type') || '';
+          if (!response.ok || type.indexOf('application/json') !== 0) {
+            throw new Error('widget options failed');
+          }
+          return response.json();
+        }).then(function (items) {
+          // Only plain values and labels are kept; labels are written with textContent.
+          return (Array.isArray(items) ? items : []).filter(function (item) {
+            return item && (typeof item.value === 'string' || typeof item.value === 'number') && typeof item.label === 'string';
+          });
+        }).catch(function (error) {
+          delete optionCache[list];
+          throw error;
+        });
+      }
+      return optionCache[list];
+    }
+
+    function openAdder() {
+      while (adder.firstChild) {
+        adder.removeChild(adder.firstChild);
+      }
+      var form = el('form', 'cs-adder-form');
+      form.setAttribute('method', 'dialog');
+      var heading = el('h2', 'cs-dialog-title', t.addWidget || '');
+      heading.id = 'cs-adder-title';
+      form.appendChild(heading);
+
+      var typeChoices = [['latestResult', t.widgetLatest], ['findings', t.widgetFindings], ['links', t.widgetLinks]];
+      if (offersOcean()) {
+        typeChoices.push(['ocean', t.widgetOcean]);
+      }
+      var type = select('cs-w-type', typeChoices, 'latestResult');
+      form.appendChild(field(t.widgetType, type));
+      var column = select('cs-w-column', [['top', t.columnTop], ['left', t.columnLeft], ['right', t.columnRight]], 'right');
+      form.appendChild(field(t.column, column));
+      var title = el('input', 'form-control form-control-sm');
+      title.id = 'cs-w-title';
+      title.type = 'text';
+      title.maxLength = 40;
+      var titleTouched = false;
+      title.addEventListener('input', function () {
+        titleTouched = true;
+      });
+      form.appendChild(field(t.widgetTitle, title));
+
+      var search = el('input', 'form-control form-control-sm');
+      search.id = 'cs-w-search';
+      search.type = 'search';
+      search.setAttribute('autocomplete', 'off');
+      var searchField = field(t.widgetSearch, search);
+      form.appendChild(searchField);
+      var choices = el('fieldset', 'cs-choices');
+      choices.id = 'cs-w-choices';
+      var legend = el('legend', 'visually-hidden', t.widgetChoices || '');
+      choices.appendChild(legend);
+      var list = el('div', 'cs-choice-list');
+      choices.appendChild(list);
+      form.appendChild(choices);
+      var message = el('p', 'cs-field-help', '');
+      message.setAttribute('role', 'status');
+      form.appendChild(message);
+
+      var actions = el('div', 'cs-dialog-actions');
+      var cancel = el('button', 'btn btn-sm btn-outline-secondary', t.cancel || '');
+      cancel.setAttribute('type', 'button');
+      cancel.addEventListener('click', function () {
+        adder.close();
+      });
+      actions.appendChild(cancel);
+      var submit = el('button', 'btn btn-sm btn-primary', t.widgetAdd || '');
+      submit.setAttribute('type', 'submit');
+      actions.appendChild(submit);
+      form.appendChild(actions);
+      adder.appendChild(form);
+
+      function chosen() {
+        return Array.prototype.filter.call(list.querySelectorAll('input'), function (input) {
+          return input.checked;
+        });
+      }
+
+      /** Fills the title from what is chosen, until the provider types one of their own. */
+      function suggestTitle() {
+        if (titleTouched) {
+          return;
+        }
+        var picked = chosen();
+        if (type.value === 'latestResult' && picked.length) {
+          title.value = picked[0].getAttribute('data-label');
+        } else {
+          title.value = type.value === 'findings' ? (t.widgetFindings || '') : type.value === 'links' ? (t.widgetLinks || '')
+            : type.value === 'ocean' ? (t.widgetOcean || '') : '';
+        }
+      }
+
+      function filter() {
+        var query = search.value.trim().toLowerCase();
+        var shown = 0;
+        Array.prototype.forEach.call(list.children, function (row) {
+          var match = !query || row.getAttribute('data-search').indexOf(query) !== -1;
+          row.hidden = !match;
+          shown += match ? 1 : 0;
+        });
+        message.textContent = shown || !list.children.length ? '' : (t.widgetNone || '');
+      }
+
+      function fill() {
+        var spec = WIDGETS[type.value];
+        while (list.firstChild) {
+          list.removeChild(list.firstChild);
+        }
+        searchField.hidden = !spec.list;
+        choices.hidden = !spec.list;
+        if (!spec.list) {
+          message.textContent = '';
+          suggestTitle();
+          return;
+        }
+        message.textContent = t.widgetLoading || '';
+        choicesFor(spec.list).then(function (items) {
+          message.textContent = '';
+          items.forEach(function (item, index) {
+            var row = el('div', 'form-check');
+            var input = el('input', 'form-check-input');
+            input.type = spec.many ? 'checkbox' : 'radio';
+            input.name = 'cs-w-choice';
+            input.id = 'cs-w-choice-' + index;
+            input.value = String(item.value);
+            input.setAttribute('data-label', item.label);
+            input.addEventListener('change', suggestTitle);
+            var label = el('label', 'form-check-label', item.label + (spec.list === 'measurements' ? ' (' + item.value + ')' : ''));
+            label.setAttribute('for', input.id);
+            row.setAttribute('data-search', (item.label + ' ' + item.value).toLowerCase());
+            row.appendChild(input);
+            row.appendChild(label);
+            list.appendChild(row);
+          });
+          filter();
+          suggestTitle();
+        }).catch(function () {
+          message.textContent = t.widgetOptionsFailed || '';
+        });
+      }
+
+      type.addEventListener('change', function () {
+        fill();
+      });
+      search.addEventListener('input', filter);
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var picked = chosen();
+        var ocean = type.value === 'ocean';
+        if (!ocean && !picked.length) {
+          message.textContent = t.widgetPickOne || '';
+          return;
+        }
+        var settings = ocean ? {}
+          : type.value === 'latestResult' ? { mtype: picked[0].value }
+            : type.value === 'findings' ? { mtypes: picked.map(function (input) { return input.value; }) }
+              : { eforms: picked.map(function (input) { return parseInt(input.value, 10); }) };
+        var added = edit.addWidget(page.layout(), {
+          type: type.value,
+          title: title.value.trim() || (ocean ? (t.widgetOcean || '') : picked[0].getAttribute('data-label')),
+          settings: settings
+        }, column.value);
+        if (!added) {
+          message.textContent = fmt(t.topFull, [edit.TOP_MAX]);
+          return;
+        }
+        submit.disabled = true;
+        root.clearTimeout(saveTimer);
+        message.textContent = t.saving || '';
+        // A new widget needs its own card and data, so the page reloads once it is saved.
+        post({ method: 'save', scope: 'provider', layout: JSON.stringify(added.layout) }).then(function () {
+          try {
+            root.sessionStorage.setItem(REOPEN_KEY, '1');
+          } catch (e) {
+            // Without storage the page simply opens with the editor off.
+          }
+          root.location.reload();
+        }).catch(function () {
+          submit.disabled = false;
+          message.textContent = t.saveFailed || '';
+        });
+      });
+
+      fill();
+      adder.showModal();
+      search.focus();
+    }
+
+    if (addButton) {
+      addButton.addEventListener('click', openAdder);
+      adder.addEventListener('close', function () {
+        addButton.focus();
+      });
+    }
+
+    // ---- Edit mode ------------------------------------------------------------------------
+
+    var editButton = doc.getElementById('cs-layout-edit');
+    var editing = false;
+
+    /**
+     * Turns the layout editor on or off: the title bars and "More boxes" chips become draggable
+     * (or stop being), and the page's cs-editing class shows the gears and the layout buttons
+     * (chartspace.css). Turning it off closes any open dialog.
+     */
+    function setEditing(on) {
+      editing = on;
+      body.classList.toggle('cs-editing', on);
+      Object.keys(page.cards).forEach(function (id) {
+        var head = page.cards[id].querySelector('.cs-block-head');
+        if (on) {
+          head.setAttribute('draggable', 'true');
+          head.setAttribute('title', t.dragHint || '');
+        } else {
+          head.removeAttribute('draggable');
+          head.removeAttribute('title');
+        }
+      });
+      Array.prototype.forEach.call(doc.querySelectorAll('#cs-drawer-chips .cs-chip'), function (chip) {
+        if (on) {
+          chip.setAttribute('draggable', 'true');
+        } else {
+          chip.removeAttribute('draggable');
+        }
+      });
+      if (!on) {
+        [dialog, adder].forEach(function (open) {
+          if (open.open) {
+            open.close();
+          }
+        });
+      }
+      if (editButton) {
+        editButton.setAttribute('aria-pressed', on ? 'true' : 'false');
+        editButton.textContent = on ? (t.doneEditing || '') : (t.editLayout || '');
+      }
+      say(on ? t.editingOn : '');
+    }
+
+    if (editButton) {
+      editButton.addEventListener('click', function () {
+        setEditing(!editing);
+      });
+    }
+    var reopen = false;
+    try {
+      reopen = root.sessionStorage.getItem(REOPEN_KEY) === '1';
+      root.sessionStorage.removeItem(REOPEN_KEY);
+    } catch (e) {
+      reopen = false;
+    }
+    setEditing(reopen);
+  }
+
+  root.ChartSpace = root.ChartSpace || {};
+  root.ChartSpace.editor = { attach: attach };
+})(typeof window !== 'undefined' ? window : this);

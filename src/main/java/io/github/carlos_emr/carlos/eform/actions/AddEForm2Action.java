@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.EFormOpenerLinks;
+import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -224,10 +225,14 @@ public class AddEForm2Action extends ActionSupport {
                 new String[] {getText(followOnStep.labelKey)}));
     }
 
+    private String answerConflict(String message) {
+        return answerPlainText(HttpServletResponse.SC_CONFLICT, message);
+    }
+
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Only constant-key localized messages; UTF-8 text/plain and nosniff; no request values are written")
-    private String answerConflict(String message) {
-        response.setStatus(HttpServletResponse.SC_CONFLICT);
+    private String answerPlainText(int status, String message) {
+        response.setStatus(status);
         response.setContentType("text/plain;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -283,6 +288,7 @@ public class AddEForm2Action extends ActionSupport {
         //for each name="fieldname" value="myval"
         ArrayList<String> paramNames = new ArrayList<String>();  //holds "fieldname, ...."
         ArrayList<String> paramValues = new ArrayList<String>(); //holds "myval, ...."
+        Map<String, List<String>> submittedValues = new HashMap<>(); //every value of a field submitted more than once
         String fid = request.getParameter("efmfid");
         String demographic_no = request.getParameter("efmdemographic_no");
         String eform_link = validateEformLink(request.getParameter("eform_link"));
@@ -293,7 +299,14 @@ public class AddEForm2Action extends ActionSupport {
          * Part 2 of "counter hack for a hack" initialized in Javascript file
          * eform_floating_toolbar.js
          */
-        String[] imagePathPlaceHolders = request.getParameterValues("openosp-image-link");
+        String[] imagePathPlaceHolders = request.getParameterValues("carlos-image-link");
+
+        /*
+         * Signature and drawing data URIs the page moved out of the form's own fields so the WAF can
+         * exclude one known argument instead of the whole save (#3552); restored below.
+         */
+        String[] carriedDataUris = request.getParameterValues(EFormDataUriCarrier.PARAMETER);
+        String carriedDataUriNonce = request.getParameter(EFormDataUriCarrier.NONCE_PARAMETER);
 
         /*
          * An eform developer may add these to the eForm in order to auto
@@ -316,15 +329,37 @@ public class AddEForm2Action extends ActionSupport {
              * Remove these parameters from the request after the imagePathPlaceHolders variable is set.
              * These values do not need to be saved into the eform_values table.
              */
-            if (curField.equalsIgnoreCase("openosp-image-link")) {
+            if (curField.equalsIgnoreCase("carlos-image-link")
+                    || curField.equals(EFormDataUriCarrier.PARAMETER)
+                    || curField.equals(EFormDataUriCarrier.NONCE_PARAMETER)) {
                 continue;
             }
 
-            if (request.getParameter(curField) != null && (!request.getParameter(curField).trim().equals(""))) {
+            // Explicitly submitted empty values clear template defaults; absence remains distinct.
+            if (request.getParameter(curField) != null) {
                 paramNames.add(curField);
                 paramValues.add(request.getParameter(curField));
+                // paramValues holds one value per field, which is what the value rows and the
+                // chart templates use. A <select multiple> submits one value per chosen option
+                // under the same name; keep them all for the rendered form only.
+                String[] submitted = request.getParameterValues(curField);
+                if (submitted != null && submitted.length > 1) {
+                    submittedValues.put(curField, List.of(submitted));
+                }
             }
 
+        }
+
+        // Before anything reads paramValues: the stored values, the rendered form and the template's
+        // chart writes must all see the signature itself, never the reference the page left behind.
+        try {
+            EFormDataUriCarrier.restore(paramValues, carriedDataUris, carriedDataUriNonce);
+        } catch (EFormDataUriCarrier.InvalidCarriedValueException e) {
+            // Nothing is stored yet, so the claim stays retryable. The reason names the failed rule
+            // only; the value is a signature and is never logged. Answered directly, not through the
+            // error result: efmshowform_data.jsp renders a SAVED eForm and fails without an fdid.
+            logger.warn("Rejected eForm submission: {}", e.getMessage());
+            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
         }
 
         EForm curForm = new EForm(fid, demographic_no, providerNo);
@@ -363,7 +398,15 @@ public class AddEForm2Action extends ActionSupport {
         //----names parsed
         //ActionMessages errors = curForm.setMeasurements(paramNames, paramValues);
         curForm.setFormSubject(subject);
-        curForm.setValues(paramNames, paramValues);
+        curForm.setValues(paramNames, paramValues, submittedValues);
+        // Rendering must see explicit clears, while value rows and chart-template substitutions
+        // retain the historical nonblank-only contract used by existing eForm consumers.
+        for (int i = paramValues.size() - 1; i >= 0; i--) {
+            if (paramValues.get(i).trim().isEmpty()) {
+                paramNames.remove(i);
+                paramValues.remove(i);
+            }
+        }
         if (!openerNames.isEmpty()) curForm.setOpenerValues(openerNames, openerValues);
         if (eform_link != null) curForm.setEformLink(eform_link);
         curForm.setAction();
@@ -825,13 +868,12 @@ public class AddEForm2Action extends ActionSupport {
         request.setAttribute("attachedLabs", settings.attachedLabs());
         request.setAttribute("attachedHRMDocuments", settings.attachedHRMDocuments());
         request.setAttribute("attachedForms", settings.attachedForms());
-        request.setAttribute("emailPDFPassword", settings.emailPDFPassword());
-        request.setAttribute("emailPDFPasswordClue", settings.emailPDFPasswordClue());
         request.setAttribute("senderEmail", settings.senderEmail());
         request.setAttribute("subjectEmail", settings.subjectEmail());
         request.setAttribute("bodyEmail", settings.bodyEmail());
         request.setAttribute("encryptedMessageEmail", settings.encryptedMessageEmail());
         request.setAttribute("emailPatientChartOption", settings.emailPatientChartOption());
+        request.setAttribute("footerEmail", settings.footerEmail());
     }
 
     private void attachToEForm(LoggedInInfo loggedInInfo, String[] attachedEForms, String[] attachedDocuments, String[] attachedLabs, String[] attachedHRMDocuments, String[] attachedForms, String fdid, String demographic_no, String providerNo) {

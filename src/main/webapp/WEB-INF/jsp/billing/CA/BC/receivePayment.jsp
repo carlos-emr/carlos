@@ -1,7 +1,7 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2Action" %>
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <%@taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -40,8 +40,8 @@
             <%
                 ReceivePayment2Action frm = (ReceivePayment2Action) request.getAttribute("receivePaymentActionForm");
             %> <%=java.text.NumberFormat.getCurrencyInstance().format(new Double(frm.getAmountReceived()))%>
-            <fmt:message key="oscar.billing.CA.BC.credit"/> &nbsp; <fmt:message key="oscar.billing.CA.BC.invoice"/> 
-            ${carlos:forHtmlContent(receivePaymentActionForm.billNo)} &nbsp; <fmt:message key="oscar.billing.CA.BC.lineNo"/> 
+            <fmt:message key="oscar.billing.CA.BC.credit"/> &nbsp; <fmt:message key="oscar.billing.CA.BC.invoice"/>
+            ${carlos:forHtmlContent(receivePaymentActionForm.billNo)} &nbsp; <fmt:message key="oscar.billing.CA.BC.lineNo"/>
             ${carlos:forHtmlContent(receivePaymentActionForm.billingmasterNo)}</div>
         <div align="center">
             <button
@@ -63,9 +63,9 @@
                 <p class="msgDisplay" id="receivePaymentError"><carlos:encode value="${err}"/></p>
             </c:forEach>
             <div class="msgDisplay">
-                <p><fmt:message key="oscar.billing.CA.BC.invoice"/> 
+                <p><fmt:message key="oscar.billing.CA.BC.invoice"/>
                     ${carlos:forHtmlContent(receivePaymentActionForm.billNo)}</p>
-                <p><fmt:message key="oscar.billing.CA.BC.lineNo"/> 
+                <p><fmt:message key="oscar.billing.CA.BC.lineNo"/>
                     ${carlos:forHtmlContent(receivePaymentActionForm.billingmasterNo)}</p>
             </div>
             <p><label> <fmt:message key="oscar.billing.CA.BC.amount"/>

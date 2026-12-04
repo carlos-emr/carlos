@@ -24,6 +24,8 @@
 
 package io.github.carlos_emr.carlos.demographic;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -75,15 +77,13 @@ public class PrintDemoAddressLabel2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    public PrintDemoAddressLabel2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
-    /**
-     * Constructs a new PrintDemoAddressLabel2Action instance.
-     *
-     * <p>This constructor initializes the action with default settings. Request and response
-     * objects are automatically injected by Struts2 via ServletActionContext.</p>
-     */
     public PrintDemoAddressLabel2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
     }
 
     /**
@@ -125,7 +125,7 @@ public class PrintDemoAddressLabel2Action extends ActionSupport {
     @Override
     public String execute() throws IOException {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String demographicNo = DemographicLabelAccess.authorizeRead(loggedInInfo,
                 request.getParameter("demographic_no"), response, securityInfoManager);
         if (demographicNo == null) {
@@ -164,7 +164,7 @@ public class PrintDemoAddressLabel2Action extends ActionSupport {
         try {
             ins = new FileInputStream(PathValidationUtils.resolveTrustedPath(new File(System.getProperty("user.home") + "/Addresslabel.xml")));
         } catch (FileNotFoundException | SecurityException ex1) {
-            logger.debug("Addresslabel.xml not found in user's home directory. Using default instead", ex1);
+            logger.debug("Addresslabel.xml not found in user's home directory. Using default instead: {}", LogSafe.exceptionTrace(ex1));
         }
 
         if (ins == null) {

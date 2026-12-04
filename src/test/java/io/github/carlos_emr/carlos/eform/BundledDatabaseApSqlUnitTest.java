@@ -28,7 +28,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import java.sql.ResultSet;
 import java.sql.DriverManager;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,7 +46,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.commn.dao.ClinicalDataRow;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.eform.data.DatabaseAP;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.data.EFormApConfig;
@@ -61,10 +61,12 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 @Tag("unit")
 class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
     private static final Pattern SQL_LITERAL = Pattern.compile("'((?:[^']|'')*)'|\"((?:[^\"]|\"\")*)\"");
+    private final EFormValueDao values = mock(EFormValueDao.class);
 
     @BeforeEach
     void registerDependencies() {
         registerMock(NioFileManager.class, mock(NioFileManager.class));
+        registerMock(EFormValueDao.class, values);
     }
 
     @Test
@@ -108,11 +110,19 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         assertThatCode(() -> EFormSqlSafety.validateLegacySqlSafety(sql)).doesNotThrowAnyException();
         // Execute the exact projection shipped in the AP, rather than a duplicate
         // expression in the test. Bind clinical strings, including hostile content.
-        var matcher = Pattern.compile("(?m)^\\s*(.*?)\\s*AS\\s+datafield\\s*,\\s*$", Pattern.CASE_INSENSITIVE).matcher(sql);
-        assertThat(matcher.find()).isTrue();
+        // A line scan rather than a regex: the projection is the one line ending "AS datafield,".
+        String projectionSuffix = " AS datafield,";
+        String projection = sql.lines()
+                .map(String::strip)
+                .filter(line -> line.length() > projectionSuffix.length() && line.regionMatches(true,
+                        line.length() - projectionSuffix.length(), projectionSuffix, 0, projectionSuffix.length()))
+                .map(line -> line.substring(0, line.length() - projectionSuffix.length()).strip())
+                .findFirst()
+                .orElse(null);
+        assertThat(projection).isNotBlank();
         String json;
         try (var connection = DriverManager.getConnection("jdbc:h2:mem:bundled_latest_lab;MODE=MySQL");
-             var statement = connection.prepareStatement("SELECT JSON_OBJECT('measurementValue': " + matcher.group(1)
+             var statement = connection.prepareStatement("SELECT JSON_OBJECT('measurementValue': " + projection
                      + ") FROM (SELECT CAST(? AS VARCHAR) AS dataField) m")) {
             statement.setString(1, input);
             try (var rows = statement.executeQuery()) {
@@ -129,16 +139,14 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         // The AP's JSON is data in either supported eForm container. Its quotes,
         // comparison operators and markup must survive as literal field content.
         for (String fieldType : List.of("hidden", "textarea")) {
-            ResultSet rows = mock(ResultSet.class);
-            when(rows.next()).thenReturn(true, false);
-            when(rows.getString("labvalues")).thenReturn(json);
             List<ParameterizedSql> executed = new ArrayList<>();
-            try (var loader = mockStatic(EFormLoader.class);
-                 var jdbc = mockStatic(LegacyJdbcQuery.class, CALLS_REAL_METHODS)) {
+            try (var loader = mockStatic(EFormLoader.class)) {
                 loader.when(EFormLoader::getMarker).thenReturn("oscarDB");
                 loader.when(() -> EFormLoader.getAP("latest_lab_values")).thenReturn(ap);
-                jdbc.when(() -> LegacyJdbcQuery.getPreparedResultSet(any(ParameterizedSql.class)))
-                        .thenAnswer(invocation -> { executed.add(invocation.getArgument(0)); return rows; });
+                when(values.findDatabaseApValues(any(ParameterizedSql.class), anyList())).thenAnswer(invocation -> {
+                    executed.add(invocation.getArgument(0));
+                    return List.of(new ClinicalDataRow(Map.of("labvalues", json)));
+                });
                 EForm form = new EForm();
                 form.setDemographicNo("7");
                 form.setFormHtml(fieldType.equals("textarea")
@@ -195,6 +203,8 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
             loader.when(EFormLoader::getMarker).thenReturn("oscarDB");
             loader.when(() -> EFormLoader.getAP("literal_output")).thenReturn(ap);
             util.when(() -> EFormUtil.getValuesOrNull(anyList(), any(ParameterizedSql.class))).thenReturn(values);
+            util.when(() -> EFormUtil.getValuesOrNull(anyList(), any(ParameterizedSql.class),
+                    org.mockito.ArgumentMatchers.eq(7))).thenReturn(values);
             util.when(() -> EFormUtil.getValues(anyList(), any(ParameterizedSql.class))).thenReturn(values);
             assertThat(new APExecute().execute("literal_output", "7")).isEqualTo(expected);
             assertThat(new APExecute().execute("literal_output", "7", 19)).isEqualTo(expected);
@@ -217,19 +227,15 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
     void shouldRenderMedicalHistory_insteadOfSilentlyClearingTheClinicalField() throws Exception {
         DatabaseAP ap = definition("medical_history");
         String history = "Synthetic first history\n Synthetic second & follow-up\n";
-        ResultSet rows = mock(ResultSet.class);
-        when(rows.next()).thenReturn(true, false);
-        when(rows.getString("medicalHistory")).thenReturn(history);
         List<ParameterizedSql> executed = new ArrayList<>();
-        try (var loader = mockStatic(EFormLoader.class);
-             var jdbc = mockStatic(LegacyJdbcQuery.class, CALLS_REAL_METHODS)) {
+        try (var loader = mockStatic(EFormLoader.class)) {
             loader.when(EFormLoader::getMarker).thenReturn("oscarDB");
             loader.when(() -> EFormLoader.getAP("medical_history")).thenReturn(ap);
-            jdbc.when(() -> LegacyJdbcQuery.getPreparedResultSet(any(ParameterizedSql.class)))
+            when(values.findDatabaseApValues(any(ParameterizedSql.class), anyList()))
                     .thenAnswer(invocation -> {
                         ParameterizedSql query = invocation.getArgument(0);
                         executed.add(query);
-                        return rows;
+                        return List.of(new ClinicalDataRow(Map.of("medicalHistory", history)));
                     });
             EForm form = new EForm();
             form.setDemographicNo("7");

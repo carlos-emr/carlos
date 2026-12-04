@@ -30,10 +30,13 @@
 
 
 <script type="text/javascript">
+// In ChartSpace's notes frame (#4349) the encounter window is the page holding the frame, so it is
+// the one whose opener is refreshed and which closes; otherwise it is this window, as before.
+var encounterWindow = window.top !== window ? window.top : window;
 // Check if the parent window (window.opener) is available
-if (window.opener) {
+if (encounterWindow.opener) {
     // Reload the parent window to ensure it reflects the latest changes
-    window.opener.location.reload(true);
+    encounterWindow.opener.location.reload(true);
 }
-    window.close();
+encounterWindow.close();
 </script>

@@ -42,6 +42,7 @@
         <action name="Pregnancy" class="io.github.carlos_emr.carlos.commn.web.Pregnancy2Action" method="execute">
             <result name="list">/WEB-INF/jsp/pregnancy/list.jsp</result>
             <result name="form">/WEB-INF/jsp/pregnancy/form.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
             <result name="saved" type="redirectAction">
                 <param name="actionName">Pregnancy</param>
                 <param name="demographicNo">${demographicNo}</param>
@@ -199,6 +200,9 @@
         </action>
         <action name="OscarChartPrint" class="io.github.carlos_emr.carlos.casemgmt.web.EChartPrint2Action"/>
         <action name="ClientImage" class="io.github.carlos_emr.carlos.casemgmt.web.ClientImage2Action" method="execute">
+            <!-- Controlled photo failures keep their status and message; unexpected
+                 exceptions still use the package's standard incident/error result. -->
+            <result name="photoError">/WEB-INF/jsp/casemgmt/uploadimage.jsp</result>
             <!-- "input": where the workflow interceptor lands when the multipart layer
                  rejects the upload (e.g. an empty file) before the action runs; without
                  it the request falls through to errorpage.jsp as a raw 500. -->
@@ -231,6 +235,15 @@
         <action name="prevention/ViewPreventionListManager" class="io.github.carlos_emr.carlos.prevention.gate.ViewPreventionListManager2Action">
             <result name="success">/WEB-INF/jsp/prevention/PreventionListManager.jsp</result>
         </action>
+        <!-- National Vaccine Catalogue (NVC) administration: view is _admin r, update is POST-only _admin w. -->
+        <action name="prevention/ViewVaccineCatalogue" class="io.github.carlos_emr.carlos.prevention.web.ViewVaccineCatalogue2Action">
+            <result name="success">/WEB-INF/jsp/prevention/vaccineCatalogue.jsp</result>
+        </action>
+        <action name="prevention/UpdateVaccineCatalogue" class="io.github.carlos_emr.carlos.prevention.web.UpdateVaccineCatalogue2Action">
+            <result name="updated" type="redirect">/prevention/ViewVaccineCatalogue?result=updated</result>
+            <result name="failed" type="redirect">/prevention/ViewVaccineCatalogue?result=failed</result>
+            <result name="unavailable" type="redirect">/prevention/ViewVaccineCatalogue?result=unavailable</result>
+        </action>
 
         <!--
             encounter/ + casemgmt/ JSPs have been relocated behind
@@ -246,9 +259,6 @@
         </action>
         <action name="encounter/ViewHelp" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/encounter/Help.jsp</result>
-        </action>
-        <action name="encounter/ViewIndex2" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
-            <result name="success">/WEB-INF/jsp/encounter/Index2.jsp</result>
         </action>
         <action name="encounter/ViewInsertTemplate" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/encounter/InsertTemplate.jsp</result>
@@ -553,8 +563,19 @@
         <action name="casemgmt/ViewForward" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/forward.jsp</result>
         </action>
-        <action name="casemgmt/ViewGroupNoteSelect" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
+        <action name="casemgmt/ViewGroupNoteSelect" class="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelect2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp</result>
+        </action>
+        <action name="casemgmt/SaveGroupNoteSelection" class="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelect2Action" method="save">
+            <result name="success" type="redirectAction">
+                <param name="actionName">casemgmt/ViewGroupNoteSelectAction</param>
+                <param name="statusCode">303</param>
+                <param name="demographicNo">${demographicNo}</param>
+                <param name="programId">${programId}</param>
+                <param name="chartContext">${chartContext}</param>
+                <param name="suppressEmptyParameters">true</param>
+            </result>
+            <allowed-methods>save</allowed-methods>
         </action>
         <action name="casemgmt/ViewGroupNoteSelectAction" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp</result>
@@ -567,9 +588,6 @@
         </action>
         <action name="casemgmt/ViewMessages" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/messages.jsp</result>
-        </action>
-        <action name="casemgmt/ViewNavigation" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
-            <result name="success">/WEB-INF/jsp/casemgmt/navigation.jsp</result>
         </action>
         <action name="casemgmt/ViewNewCaseManagementView" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp</result>
@@ -596,6 +614,7 @@
             <result name="success" type="redirectAction">
                 <param name="actionName">casemgmt/ViewNoteBrowser</param>
                 <param name="demographic_no">${demographicNo}</param>
+                <param name="chartContext">${chartContext}</param>
                 <param name="view">${view}</param>
                 <param name="viewstatus">${viewstatus}</param>
                 <param name="sortorder">${sortorder}</param>
@@ -610,6 +629,7 @@
             <result name="success" type="redirectAction">
                 <param name="actionName">casemgmt/ViewNoteBrowser</param>
                 <param name="demographic_no">${demographicNo}</param>
+                <param name="chartContext">${chartContext}</param>
                 <param name="view">${view}</param>
                 <param name="viewstatus">${viewstatus}</param>
                 <param name="sortorder">${sortorder}</param>
@@ -624,6 +644,7 @@
             <result name="success" type="redirectAction">
                 <param name="actionName">casemgmt/ViewNoteBrowser</param>
                 <param name="demographic_no">${demographicNo}</param>
+                <param name="chartContext">${chartContext}</param>
                 <param name="view">${view}</param>
                 <param name="viewstatus">${viewstatus}</param>
                 <param name="sortorder">${sortorder}</param>
@@ -645,9 +666,6 @@
         </action>
         <action name="casemgmt/ViewRightColumn" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/rightColumn.jsp</result>
-        </action>
-        <action name="casemgmt/ViewSearch" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
-            <result name="success">/WEB-INF/jsp/casemgmt/search.jsp</result>
         </action>
         <action name="casemgmt/ViewShowHistory" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/showHistory.jsp</result>

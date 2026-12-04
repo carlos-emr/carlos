@@ -28,14 +28,15 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ page import="io.github.carlos_emr.carlos.rx.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
+
+<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseCode" %>
@@ -45,7 +46,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseLookup" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptForm" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink" %>
+
 <%@ page import="java.util.*" %>
 <%long start = System.currentTimeMillis();%>
 
@@ -93,7 +94,7 @@
             </c:if>
 
             <c:if test="${bean.stashIndex == -1}">
-                <c:redirect url="/rx/searchDrug"><c:param name="demographicNo" value="${bean.demographicNo}"/></c:redirect>
+                <c:redirect url="/rx/searchDrug"><c:param name="demographicNo" value="${bean.demographicNo}"/><c:if test="${not empty param.chartContext}"><c:param name="chartContext" value="${param.chartContext}"/></c:if></c:redirect>
             </c:if>
         </c:if>
 
@@ -887,6 +888,9 @@
         <input type="hidden" name="draftRevision"/>
     </form>
 
+    <% for (RxPrescriptionData.Prescription pendingCard : bean.getStash()) { if (pendingCard.getPendingSubmission() != null) { %>
+    <p role="alert"><fmt:message key="oscarRx.pendingSubmission"/></p>
+    <% break; } } %>
     <form action="${pageContext.request.contextPath}/rx/writeScript" method="post" id="frm" name="frm">
 
     <input type="hidden" name="action" id="action"/>
@@ -977,7 +981,46 @@
             String drugId = thisForm.getGCN_SEQNO();
         }
     %>
-    <% regionalIdentifier = thisForm.getRegionalIdentifier(); %>
+    <%
+        /*
+         * The field dump below used to be an HTML comment, which meant the scriptlet
+         * expressions still executed and wrote raw prescription values into the response body.
+         * It is now a JSP comment, so nothing inside it is evaluated -- which is why this
+         * assignment, previously buried at the end of that block, has to live out here.
+         * regionalIdentifier (the DIN) is read further down by the ODB formulary links and the
+         * Limited Use lookup.
+         */
+        regionalIdentifier = thisForm.getRegionalIdentifier();
+    %>
+    <%--
+DemographicNo:   <%= thisForm.getDemographicNo() %><br>
+RxDate:          <%= thisForm.getRxDate() %><br>
+EndDate:         <%= thisForm.getEndDate() %><br>
+WrittenDate:     <%= thisForm.getWrittenDate() %><br>
+GenericName:     <%= thisForm.getGenericName() %><br>
+BrandName:       <%= thisForm.getBrandName() %><br>
+GCN_SEQNO:       <%= thisForm.getGCN_SEQNO() %><br>
+CustomName:      <%= thisForm.getCustomName() %><br>
+TakeMin:         <%= thisForm.getTakeMin() %><br>
+TakeMax:         <%= thisForm.getTakeMax() %><br>
+FrequencyCode:   <%= thisForm.getFrequencyCode() %><br>
+Duration:        <%= thisForm.getDuration() %><br>
+DurationUnit:    <%= thisForm.getDurationUnit() %><br>
+Quantity:        <%= thisForm.getQuantity() %><br>
+Repeat:          <%= thisForm.getRepeat() %><br>
+Nosubs:          <%= String.valueOf(thisForm.getNosubs()) %><br>
+Prn:             <%= String.valueOf(thisForm.getPrn()) %><br>
+Long Term Med:   <%= String.valueOf(thisForm.getLongTerm()) %><br>
+Past Med:	 <%= String.valueOf(thisForm.getPastMed()) %><br>
+Patient Complia: <%= String.valueOf(thisForm.getPatientCompliance()) %><br>
+Dosage:          <%= thisForm.getDosage() %><br>
+Special:         <%= thisForm.getSpecial() %><br>
+ATC:             <%= thisForm.getAtcCode() %><br>
+regional ident:  <%= thisForm.getRegionalIdentifier() %><br>
+Custom Instruct: <%= thisForm.getCustomInstr() %><br>
+Outside ProName: <%= thisForm.getOutsideProviderName() %><br>
+Outside ProOhip: <%= thisForm.getOutsideProviderOhip() %><br>
+--%>
     <%
 
         // set patient info
@@ -1066,7 +1109,7 @@
                     <tr>
                         <td>
                             <div class="DivContentSectionHead"><fmt:message key="WriteScript.section2Title"/>
-                                for <%= patient.getFirstName() %> <%= patient.getSurname() %>
+                                for <carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/>
                             </div>
                         </td>
                     </tr>
@@ -1083,18 +1126,18 @@
                                     </td>
                                     <td colspan=2>
                                         <input type="hidden" name="genericName" id="genericName" value="<carlos:encode value='<%= thisForm.getGenericName() %>' context="htmlAttribute"/>"/>
-                                        <b><carlos:encode value="<%= thisForm.getGenericName() %>" context="html"/>
+                                        <b><carlos:encode value='<%= thisForm.getGenericName() %>' context="html"/>
                                         </b>
                                         <%if (compString != null) {%>
                                         <a href="javascript: function myFunction() {return false; }"
-                                           title="<%=compString%>"><fmt:message key="WriteScript.msgComponents"/></a>
+                                           title="<carlos:encode value='<%= compString %>' context="htmlAttribute"/>"><fmt:message key="WriteScript.msgComponents"/></a>
                                         <%}%>
                                     </td>
                                     <td valign=top rowspan=9>
                                         <select size=20 name="selSpecial" ondblclick="javascript:cmdSpecial_click();">
                                             <%for (i = 0; i < spec.length; i++) {%>
-                                            <option value="<%= spec[i] %>">
-                                                <%= spec[i] %>
+                                            <option value="<carlos:encode value='<%= spec[i] %>' context="htmlAttribute"/>">
+                                                <carlos:encode value='<%= spec[i] %>' context="html"/>
                                             </option>
                                             <%}%>
                                         </select>
@@ -1107,12 +1150,12 @@
                                     </td>
                                     <td colspan=2>
                                         <input type="hidden" name="brandName" id="brandName" value="<carlos:encode value='<%= thisForm.getBrandName() %>' context="htmlAttribute"/>"/>
-                                        <b title="<carlos:encode value='<%= thisForm.getRegionalIdentifier() %>' context="htmlAttribute"/>"><carlos:encode value="<%= thisForm.getBrandName() %>" context="html"/>
+                                        <b title="<carlos:encode value='<%= thisForm.getRegionalIdentifier() %>' context="htmlAttribute"/>"><carlos:encode value='<%= thisForm.getBrandName() %>' context="html"/>
                                         </b>
                                         <oscar:oscarPropertiesCheck property="SHOW_ODB_LINK" value="yes">
-                                            <!--a href="javascript: function myFunction() {return false; }" onclick="javascript:popup(700,630,'http://216.176.50.202/formulary/SearchServlet?searchType=singleQuery&phrase=exact&keywords=<%=regionalIdentifier%>','ODBInfo')">ODB info</a-->
+                                            <!--a href="javascript: function myFunction() {return false; }" onclick="javascript:popup(700,630,'http://216.176.50.202/formulary/SearchServlet?searchType=singleQuery&phrase=exact&keywords=<carlos:encode value='<%= regionalIdentifier %>' context="uriComponent"/>','ODBInfo')">ODB info</a-->
                                             <a href="javascript: function myFunction() {return false; }"
-                                               onclick="javascript:popup(725,690,'http://216.176.50.202/formulary/SearchServlet?sort=genericName&section=1&pcg=%25&manufacturerID=%25&keywords=<%=regionalIdentifier%>&searchType=drugID&Search=Search&phrase=exact','ODBInfo')">ODB
+                                               onclick="javascript:popup(725,690,'http://216.176.50.202/formulary/SearchServlet?sort=genericName&section=1&pcg=%25&manufacturerID=%25&keywords=<carlos:encode value='<%= regionalIdentifier %>' context="uriComponent"/>&searchType=drugID&Search=Search&phrase=exact','ODBInfo')">ODB
                                                 info</a>
                                         </oscar:oscarPropertiesCheck>
                                     </td>
@@ -1133,7 +1176,7 @@
                                         <div style="z-index: 0;"><select size=20 name="selSpecial"
                                                                          ondblclick="javascript:cmdSpecial_click();">
                                             <%for (i = 0; i < spec.length; i++) {%>
-                                            <option value="<%= spec[i] %>"><%= spec[i] %>
+                                            <option value="<carlos:encode value='<%= spec[i] %>' context="htmlAttribute"/>"><carlos:encode value='<%= spec[i] %>' context="html"/>
                                             </option>
                                             <%}%>
                                         </select></div>
@@ -1209,8 +1252,8 @@
                                     </select> <select name="frequencyCode" style="width:80px"
                                                                 onchange="javascript:changeDuration();calcQty();">
                                         <%for (i = 0; i < freq.length; i++) {%>
-                                        <option value="<%= freq[i].getFreqCode() %>">
-                                            <%= freq[i].getFreqCode() %>
+                                        <option value="<carlos:encode value='<%= freq[i].getFreqCode() %>' context="htmlAttribute"/>">
+                                            <carlos:encode value='<%= freq[i].getFreqCode() %>' context="html"/>
                                         </option>
                                         <%}%>
                                     </select> <input type="hidden" name="takeMin" id="takeMin" value="<carlos:encode value='<%= thisForm.getTakeMin() %>' context="htmlAttribute"/>"/>
@@ -1396,7 +1439,7 @@
                                                     </div>
                                                     <oscar:oscarPropertiesCheck property="billregion" value="ON">
                                                         <a target="_new"
-                                                           href="https://www.healthinfo.moh.gov.on.ca/formulary/SearchServlet?searchType=drugID&keywords=<%=regionalIdentifier%>">ODB
+                                                           href="https://www.healthinfo.moh.gov.on.ca/formulary/SearchServlet?searchType=drugID&keywords=<carlos:encode value='<%= regionalIdentifier %>' context="uriComponent"/>">ODB
                                                             lookup</a>
                                                         <%
                                                             ArrayList<LimitedUseCode> luList = LimitedUseLookup.getLUInfoForDin(regionalIdentifier);
@@ -1412,8 +1455,8 @@
                                                             <%for (LimitedUseCode limitedUseCode : luList) {%>
                                                             <tr>
                                                                 <td valign="top"><a
-                                                                        onclick="addLuCode('<%=limitedUseCode.getUseId()%>')"
-                                                                        href="javascript: return void(0);"><%=limitedUseCode.getUseId()%>
+                                                                        onclick="event.preventDefault();addLuCode('<carlos:encode value='<%=limitedUseCode.getUseId()%>' context="javaScriptAttribute"/>')"
+                                                                        href="#"><carlos:encode value='<%=limitedUseCode.getUseId()%>' context="html"/>
                                                                 </a>&nbsp;
                                                                 </td>
                                                                 <td><%=limitedUseCode.getTxt()%>
@@ -1564,19 +1607,19 @@
                                                     </c:otherwise>
                                                 </c:choose>
                                                 <td>
-                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'edit');">
+                                                    <button type="button" class="link-button" onclick="submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'edit');">
                                                         <fmt:message key="WriteScript.msgEdit"/>
-                                                    </a>
+                                                    </button>
                                                 </td>
                                                 <td>
-                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'delete');">
+                                                    <button type="button" class="link-button" onclick="submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'delete');">
                                                         <fmt:message key="WriteScript.msgDelete"/>
-                                                    </a>
+                                                    </button>
                                                 </td>
                                                 <td>
-                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'edit');">
+                                                    <button type="button" class="link-button" onclick="submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'edit');">
                                                         ${carlos:forHtml(rx.rxDisplay)}
-                                                    </a>
+                                                    </button>
                                                 </td>
                                                 <td>
                                                     <a href="${pageContext.request.contextPath}/rx/drugInfo?GN=${carlos:forUriComponent(rx2.genericName)}<c:if test="${not empty rx2.regionalIdentifier and rx2.regionalIdentifier ne 'null' and rx2.regionalIdentifier ne '0'}">&amp;DIN=${carlos:forUriComponent(rx2.regionalIdentifier)}</c:if>" onclick="ShowDrugInfo('${carlos:forJavaScriptAttribute(rx2.genericName)}', '${carlos:forJavaScriptAttribute(rx2.regionalIdentifier)}'); return false;">
@@ -1656,7 +1699,24 @@
                     var ran_number = Math.round(Math.random() * 1000000);
                     var params = "demographicNo=<%=bean.getDemographicNo()%>&atcCode=<%=atcCode%>&rand=" + ran_number;  //hack to get around ie caching the page
                     //alert(params);
-                    CarlosAjax.updater('renalDosing', url, {method: 'GET', parameters: params});
+                    var panel = document.getElementById('renalDosing');
+                    var sequence = (panel.renalDosingRequest || 0) + 1;
+                    panel.renalDosingRequest = sequence;
+                    CarlosAjax.request(url, {method: 'GET', parameters: params, onComplete: function (transport) {
+                        if (panel.renalDosingRequest !== sequence) return;
+                        if (transport.status === 200 && transport.responseJSON && transport.responseJSON.renalState === 'no-guidance') {
+                            panel.innerHTML = '';
+                            return;
+                        }
+                        var fragment = document.createElement('template');
+                        fragment.innerHTML = transport.responseText || '';
+                        if (transport.status >= 200 && transport.status < 300 && fragment.content.querySelector('[data-renal-dosing-panel]')) {
+                            panel.innerHTML = transport.responseText;
+                        } else {
+                            panel.innerHTML = '<p role="status"><fmt:message key="oscarRx.renal.unavailable"/> <button type="button"><fmt:message key="eform.download.msgRefresh"/></button></p>';
+                            panel.querySelector('button').onclick = getRenalDosingInformation;
+                        }
+                    }});
                     //alert(origRequest.responseText);
                 }
 

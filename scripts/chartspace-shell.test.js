@@ -13,7 +13,7 @@ const ALLERGIES_PATH = path.join(JS_DIR, 'chartspace-allergies.js');
 
 const I18N = {
   btnHidden: 'Hidden',
-  msgHiddenHasData: 'contains data',
+  msgHiddenHasData: '{0} with data',
   msgLoading: 'Loading…',
   msgEmpty: 'No records',
   msgNoAccess: 'You do not have access to this section',
@@ -22,6 +22,15 @@ const I18N = {
   announceEmpty: '{0}: no records, moved to hidden sections',
   announceNoAccess: '{0}: no access',
   announceError: '{0}: could not be loaded',
+  countOf: '{0} of {1}',
+  countTitle: 'Showing {0} of {1}',
+  moreHover: '{0} more, hover or click to see all',
+  moreClick: '{0} more, click to see all',
+  showLess: 'Show less',
+  searchNoMatch: 'no match',
+  searchFound: 'Found {0}',
+  searchNone: 'No matches',
+  searchKeepTyping: 'Keep typing',
   titles: { allergies: 'Allergies' },
   severity: { severe: 'Severe', moderate: 'Moderate', mild: 'Mild', none: 'No reaction', unknown: 'Unknown severity' }
 };
@@ -30,10 +39,16 @@ const I18N = {
 function buildPage() {
   const doc = new FakeDocument();
   const b = doc.body;
-  make(doc, b, 'button', { id: 'cs-hidden-toggle', 'aria-expanded': 'false', 'data-has-data': 'false', disabled: true });
+  make(doc, b, 'input', { id: 'cs-search', type: 'search' });
+  make(doc, b, 'span', { id: 'cs-search-sum' });
   make(doc, b, 'section', { id: 'cs-top' });
+  make(doc, b, 'section', { id: 'cs-left' });
   make(doc, b, 'section', { id: 'cs-right' });
-  const panel = make(doc, b, 'section', { id: 'cs-hidden-panel', hidden: true });
+  // "More boxes": the toggle is the drawer's title bar, then the chips, then the panel.
+  const drawer = make(doc, b, 'div', { id: 'cs-drawer', hidden: true });
+  make(doc, drawer, 'button', { id: 'cs-hidden-toggle', 'aria-expanded': 'false', 'data-has-data': 'false', disabled: true });
+  make(doc, drawer, 'div', { id: 'cs-drawer-chips' });
+  const panel = make(doc, drawer, 'section', { id: 'cs-hidden-panel', hidden: true });
   make(doc, panel, 'h2', { id: 'cs-hidden-title', tabindex: '-1' });
   make(doc, panel, 'button', { id: 'cs-hidden-close' });
   make(doc, panel, 'div', { id: 'cs-hidden-body' });
@@ -47,9 +62,12 @@ function buildPage() {
  * and waits for the load to settle. The allergies module is also required
  * fresh so its renderer captures the fake window as its root.
  */
-async function startShell(json, overrides) {
+async function startShell(json, overrides, initOptions, windowProps, pageSetup) {
   const doc = buildPage();
-  global.window = { document: doc };
+  if (pageSetup) {
+    pageSetup(doc);
+  }
+  const fakeWindow = global.window = Object.assign({ document: doc }, windowProps);
   [SHELL_PATH, ALLERGIES_PATH].forEach((p) => delete require.cache[require.resolve(p)]);
   try {
     const real = require(ALLERGIES_PATH);
@@ -59,9 +77,10 @@ async function startShell(json, overrides) {
       toViewModel: real.toViewModel,
       render: real.render
     }, overrides);
-    global.window.ChartSpace = { layout, allergies: block };
+    global.window.ChartSpace = { layout, blocks: { allergies: block } };
     require(SHELL_PATH);
-    global.window.ChartSpace.init({ contextPath: '/carlos', demographicNo: '2', i18n: I18N });
+    global.window.ChartSpace.init(Object.assign({ contextPath: '/carlos', demographicNo: '2', i18n: I18N,
+      layout: { version: 1, top: [], left: [], right: ['allergies'], hidden: [] } }, initOptions));
     for (let i = 0; i < 5; i++) {
       await new Promise((resolve) => setImmediate(resolve));
     }
@@ -70,7 +89,7 @@ async function startShell(json, overrides) {
     [SHELL_PATH, ALLERGIES_PATH].forEach((p) => delete require.cache[require.resolve(p)]);
   }
   const $ = (id) => doc.getElementById(id);
-  return { doc, $, card: byClass(doc.body, 'cs-block')[0] };
+  return { doc, $, card: byClass(doc.body, 'cs-block')[0], window: fakeWindow };
 }
 
 const OK_JSON = {
@@ -100,6 +119,38 @@ test('an EMPTY block moves to the hidden panel, enables the toggle and is announ
   assert.match(toggle.textContent, /\(1\)/);
   assert.equal(toggle.getAttribute('data-has-data'), 'false');
   assert.equal($('cs-announcer').textContent, 'Allergies: no records, moved to hidden sections');
+});
+
+test('More boxes shows a chip per box inside it: faded when empty, never draggable without editing', async () => {
+  const { $ } = await startShell({ status: 'EMPTY', items: [] });
+  assert.equal($('cs-drawer').hidden, false, 'the drawer appears once it holds a box');
+  const chips = byClass($('cs-drawer-chips'), 'cs-chip');
+  assert.equal(chips.length, 1);
+  assert.equal(chips[0].textContent, 'Allergies');
+  assert.equal(chips[0].getAttribute('data-block'), 'allergies');
+  assert.doesNotMatch(chips[0].className, /has-data/);
+  assert.equal(chips[0].getAttribute('draggable'), null);
+});
+
+test('a tucked box with data gets a counted chip and the toggle says how many have data', async () => {
+  const { $ } = await startShell(OK_JSON, undefined,
+    { layout: { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'tuck' } } }, canEdit: true });
+  const chip = byClass($('cs-drawer-chips'), 'cs-chip')[0];
+  assert.match(chip.className, /\bhas-data\b/);
+  assert.deepEqual(byText(chip, 'cs-chip-n'), ['2']);
+  assert.equal(chip.getAttribute('draggable'), null, 'not draggable while the layout editor is off');
+  const toggle = $('cs-hidden-toggle');
+  assert.equal(toggle.getAttribute('data-has-data'), 'true');
+  assert.match(toggle.textContent, /Hidden \(1\).*1 with data/);
+});
+
+test('an off box with no data stays out of the page; with data it waits in More boxes', async () => {
+  const off = { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'off' } } };
+  const empty = await startShell({ status: 'EMPTY', items: [] }, undefined, { layout: off });
+  assert.equal(empty.card, undefined, 'no card anywhere in the page');
+  assert.equal(empty.$('cs-drawer').hidden, true);
+  const withData = await startShell(OK_JSON, undefined, { layout: off });
+  assert.equal(withData.card.parentNode, withData.$('cs-hidden-body'));
 });
 
 test('a NO_ACCESS block stays visible and is announced', async () => {
@@ -185,4 +236,302 @@ test('chartspace.css opens with the CARLOS /** header and uses a 3px focus ring'
   assert.ok(css.startsWith('/**\n * Copyright (c) 2026 CARLOS Contributors.'), 'license header opens with /**');
   assert.match(css, /outline: 3px solid #0b5ed7; outline-offset: 2px;/);
   assert.ok(!/outline: 2px solid/.test(css));
+});
+
+/** n allergy rows: enough to test a box that shows everything and one that has more. */
+function allergies(n) {
+  return { status: 'OK', items: Array.from({ length: n }, (_, i) => ({ description: 'FAKE-allergen ' + i, severityCode: '1' })) };
+}
+const byText = (node, cls) => byClass(node, cls).map((n) => n.textContent);
+
+test('a box with more rows than it shows says "6 of 8" in a header button and reserves its closed height', async () => {
+  const { doc, card } = await startShell(allergies(8));
+  assert.match(card.className, /\bis-sized\b/);
+  assert.match(card.className, /\bhas-more\b/);
+  assert.equal(card.getAttribute('style'), '--rows: 6');
+  assert.equal(byClass(card, 'cs-block-count')[0].hidden, true);
+  const more = byClass(card, 'cs-more')[0];
+  assert.equal(more.hidden, false);
+  assert.ok(byClass(card, 'cs-block-head')[0].contains(more), 'the control sits in the header, not in an extra row');
+  assert.deepEqual(byText(more, 'cs-when-closed'), ['6 of 8']);
+  assert.deepEqual(byText(more, 'cs-when-open'), ['8']);
+  assert.equal(more.getAttribute('aria-label'), 'Showing 6 of 8. 2 more, hover or click to see all');
+  assert.match(doc.body.className, /\bcs-hover-expand\b/);
+});
+
+test('a box that shows everything has a plain count and no "more" button', async () => {
+  const { card } = await startShell(allergies(2));
+  assert.match(card.className, /\bis-sized\b/);
+  assert.doesNotMatch(card.className, /has-more/);
+  assert.equal(card.getAttribute('style'), '--rows: 2');
+  const count = byClass(card, 'cs-block-count')[0];
+  assert.equal(count.hidden, false);
+  assert.equal(count.textContent, '2');
+  assert.equal(byClass(card, 'cs-more')[0].hidden, true);
+});
+
+test('the "more" button pins the box open and closes it again', async () => {
+  const { card } = await startShell(allergies(8));
+  const more = byClass(card, 'cs-more')[0];
+  more.click();
+  assert.match(card.className, /\bis-open\b/);
+  assert.equal(more.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(byText(more, 'cs-when-open'), ['Show less']);
+  more.click();
+  assert.doesNotMatch(card.className, /is-open/);
+  assert.equal(more.getAttribute('aria-expanded'), 'false');
+});
+
+test('with hover turned off the page has no hover class and the button says to click', async () => {
+  const { doc, card } = await startShell(allergies(8), undefined, { expandOnHover: false });
+  assert.doesNotMatch(doc.body.className, /cs-hover-expand/);
+  assert.equal(byClass(card, 'cs-more')[0].getAttribute('title'), '2 more, click to see all');
+});
+
+test('an EMPTY box keeps its natural height: no reserved size, count or "more" button', async () => {
+  const { card } = await startShell({ status: 'EMPTY', items: [] });
+  assert.doesNotMatch(card.className, /is-sized/);
+  assert.equal(card.getAttribute('style'), null);
+  assert.equal(byClass(card, 'cs-block-count')[0].hidden, true);
+  assert.equal(byClass(card, 'cs-more')[0].hidden, true);
+});
+
+test('allocateRows gives every box a row, then shares the rest in turn, never past a box\'s own rows', () => {
+  global.window = { document: new FakeDocument() };
+  delete require.cache[require.resolve(SHELL_PATH)];
+  try {
+    require(SHELL_PATH);
+    const allocate = global.window.ChartSpace.allocateRows;
+    // A short box shows everything; the long ones split the rest evenly.
+    assert.deepEqual(allocate([3, 81, 256, 0], 20), [3, 9, 8, 0]);
+    // Room for everything: every box shows all its rows.
+    assert.deepEqual(allocate([2, 5], 100), [2, 5]);
+    // Less room than boxes: still one row each, the column then scrolls.
+    assert.deepEqual(allocate([10, 10, 10], 2), [1, 1, 1]);
+  } finally {
+    delete global.window;
+    delete require.cache[require.resolve(SHELL_PATH)];
+  }
+});
+
+test('openPlacement opens down when it fits, moves up just enough near the bottom, and caps rows at the window', () => {
+  global.window = { document: new FakeDocument() };
+  delete require.cache[require.resolve(SHELL_PATH)];
+  try {
+    require(SHELL_PATH);
+    const place = global.window.ChartSpace.openPlacement;
+    // Room below: no shift (box 100..100+18+20*18=478, window 30..946).
+    assert.deepEqual(place(100, 18, 18, 81, 20, 30, 946), { rows: 20, shift: 0 });
+    // Near the bottom: moves up by exactly the overflow (800+18+360=1178, 1178-946=232).
+    assert.deepEqual(place(800, 18, 18, 81, 20, 30, 946), { rows: 20, shift: 232 });
+    // A short window: rows capped at what fits (floor((546-30-18)/18)=27 > 20 so 20; then 10-row window).
+    assert.deepEqual(place(400, 18, 18, 256, 40, 30, 246), { rows: 11, shift: 370 });
+    // Never above the patient bar: the shift stops at the top of the room.
+    assert.deepEqual(place(40, 18, 18, 256, 40, 30, 246).shift, 10);
+  } finally {
+    delete global.window;
+    delete require.cache[require.resolve(SHELL_PATH)];
+  }
+});
+
+/** A window whose timers run at once, so a search runs on the input event itself. */
+const NOW = { setTimeout: (fn) => fn(), clearTimeout: () => {} };
+const SEARCH_PATH = path.join(JS_DIR, 'chartspace-search.js');
+
+/** startShell with the search module loaded, as chartSpace.jsp loads it. */
+async function startSearchShell(initOptions) {
+  const search = require(SEARCH_PATH);
+  // The shell reads window.ChartSpace.search; startShell builds window.ChartSpace, so add it there.
+  return startShell(OK_JSON, {
+    load() {
+      global.window.ChartSpace.search = search;
+      return Promise.resolve(OK_JSON);
+    }
+  }, initOptions, NOW);
+}
+
+function type(field, value) {
+  field.value = value;
+  field.dispatch('input');
+}
+
+function rowsOf(card) {
+  return descendants(card).filter((n) => n.tagName === 'LI');
+}
+
+test('search hides the rows that miss, marks the match and sums it up next to the field', async () => {
+  const { $, card } = await startSearchShell();
+  type($('cs-search'), 'hives');
+  assert.deepEqual(rowsOf(card).map((r) => r.hidden), [false, true]);
+  assert.equal(byClass(card, 'cs-hit')[0].textContent, 'Hives');
+  assert.equal($('cs-search-sum').textContent, 'Found 1');
+  assert.doesNotMatch(card.className, /is-nomatch/);
+});
+
+test('search shrinks a box with nothing matching to its title bar and keeps it in its column', async () => {
+  const { $, card } = await startSearchShell();
+  type($('cs-search'), 'zzz');
+  assert.match(card.className, /is-nomatch/);
+  assert.equal(card.parentNode, $('cs-right'));
+  assert.equal($('cs-search-sum').textContent, 'No matches');
+  type($('cs-search'), 'z');
+  assert.doesNotMatch(card.className, /is-nomatch/, 'one character is not a search');
+  assert.equal($('cs-search-sum').textContent, 'Keep typing');
+});
+
+test('search brings a tucked box with matches back into its column, and only while searching', async () => {
+  const { $, card } = await startSearchShell({
+    layout: { version: 2, top: [], left: [], right: ['allergies'], boxes: { allergies: { mode: 'tuck' } } }
+  });
+  assert.equal(card.parentNode, $('cs-hidden-body'));
+  type($('cs-search'), 'latex');
+  assert.equal(card.parentNode, $('cs-right'));
+  type($('cs-search'), '');
+  assert.equal(card.parentNode, $('cs-hidden-body'));
+});
+
+test('Escape in the field empties it and shows every row again; on an empty field it does nothing more', async () => {
+  const { $, card } = await startSearchShell();
+  const field = $('cs-search');
+  type(field, 'zzz');
+  const event = field.dispatch('keydown', { key: 'Escape' });
+  assert.equal(event.defaultPrevented, true, 'the More boxes panel leaves this Escape alone');
+  assert.equal(field.value, '');
+  assert.deepEqual(rowsOf(card).map((r) => r.hidden), [false, false]);
+  assert.equal(byClass(card, 'cs-hit').length, 0);
+  assert.equal($('cs-search-sum').textContent, '');
+});
+
+test('"/" jumps to the search field, but not while typing in another field', async () => {
+  const { doc, $ } = await startSearchShell();
+  doc.dispatch('keydown', { key: '/', target: doc.body });
+  assert.equal(doc.activeElement, $('cs-search'));
+  const other = make(doc, doc.body, 'textarea');
+  other.focus();
+  const typed = doc.dispatch('keydown', { key: '/', target: other });
+  assert.equal(typed.defaultPrevented, false);
+  assert.equal(doc.activeElement, other);
+});
+
+/** A fake BroadcastChannel registry and timers the test runs by hand. */
+function refreshWindow() {
+  const channels = {};
+  const timers = [];
+  class FakeChannel {
+    constructor(name) {
+      this.name = name;
+      channels[name] = this;
+    }
+  }
+  return {
+    channels,
+    flush() {
+      while (timers.some(Boolean)) {
+        timers.splice(0).filter(Boolean).forEach((fn) => fn());
+      }
+    },
+    props: {
+      BroadcastChannel: FakeChannel,
+      setTimeout: (fn) => timers.push(fn),
+      clearTimeout: (n) => { if (n) { timers[n - 1] = null; } }
+    }
+  };
+}
+
+const settleAll = async () => {
+  for (let i = 0; i < 6; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+
+/** Starts the shell with a load that answers from a queue the test controls. */
+async function startRefreshShell(legacyBoxes) {
+  const win = refreshWindow();
+  const answers = [];
+  let calls = 0;
+  const shell = await startShell(null, {
+    load() {
+      calls++;
+      if (calls === 1) {
+        return Promise.resolve(OK_JSON);
+      }
+      return new Promise((resolve) => answers.push(resolve));
+    }
+  }, { legacyBoxes: legacyBoxes || { allergies: 'allergies', tickler: 'allergies' } }, win.props);
+  return Object.assign(shell, { win, answers, calls: () => calls });
+}
+
+const fakeAllergies = (n) => ({ status: 'OK', items: Array.from({ length: n }, (_, i) => ({ description: 'FAKE-' + i, severityCode: '1' })) });
+
+test('a box another window changed reloads alone, keeps its rows meanwhile and is outlined after', async () => {
+  const shell = await startRefreshShell();
+  const channel = shell.win.channels.carlos_chart_refresh_2;
+  channel.onmessage({ data: { nav: 'allergies' } });
+  shell.win.flush();
+  await settleAll();
+  assert.equal(shell.calls(), 2);
+  assert.equal(shell.card.getAttribute('data-refresh'), 'loading');
+  assert.equal(descendants(shell.card).filter((n) => n.tagName === 'LI').length, 2, 'old rows stay while loading');
+  shell.answers[0](fakeAllergies(3));
+  await settleAll();
+  assert.equal(descendants(shell.card).filter((n) => n.tagName === 'LI').length, 3);
+  assert.equal(shell.card.getAttribute('data-refresh'), 'done');
+  shell.win.flush();
+  assert.equal(shell.card.hasAttribute('data-refresh'), false, 'the outline goes after a moment');
+});
+
+test('an answer to an older refresh never replaces a newer one', async () => {
+  const shell = await startRefreshShell();
+  const channel = shell.win.channels.carlos_chart_refresh_2;
+  channel.onmessage({ data: { block: 'allergies' } });
+  shell.win.flush();
+  await settleAll();
+  channel.onmessage({ data: { block: 'allergies' } });
+  shell.win.flush();
+  await settleAll();
+  assert.equal(shell.calls(), 3);
+  shell.answers[1](fakeAllergies(1));
+  await settleAll();
+  shell.answers[0](fakeAllergies(5));
+  await settleAll();
+  assert.equal(descendants(shell.card).filter((n) => n.tagName === 'LI').length, 1);
+});
+
+test('two messages for one change reload the box once, and the Tickler channel counts', async () => {
+  const shell = await startRefreshShell();
+  shell.win.channels.carlos_tickler_refresh_2.onmessage({ data: 'refresh' });
+  shell.win.channels.carlos_chart_refresh_2.onmessage({ data: { nav: 'tickler' } });
+  shell.win.flush();
+  await settleAll();
+  assert.equal(shell.calls(), 2);
+});
+
+test('a refresh for an unknown or inherited name, or a malformed message, loads nothing', async () => {
+  const shell = await startRefreshShell();
+  const channel = shell.win.channels.carlos_chart_refresh_2;
+  [{ nav: 'constructor' }, { nav: 'Rx' }, { block: 'toString' }, { block: 'labs' }, 'refresh', null, { nav: 7 }]
+    .forEach((data) => channel.onmessage({ data }));
+  shell.win.channels.carlos_tickler_refresh_2.onmessage({ data: { action: 'other' } });
+  shell.win.flush();
+  await settleAll();
+  assert.equal(shell.calls(), 1);
+});
+
+test('a legacy popup opened from ChartSpace reloads a box through opener.reloadNav', async () => {
+  const shell = await startRefreshShell();
+  shell.window.reloadNav('allergies');
+  shell.win.flush();
+  await settleAll();
+  assert.equal(shell.calls(), 2);
+});
+
+test('a More boxes chip is draggable only while the layout editor is on', async () => {
+  const layout = { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'tuck' } } };
+  const editing = await startShell(OK_JSON, undefined, { layout, canEdit: true }, undefined,
+    (doc) => { doc.body.className = 'cs-page cs-editing'; });
+  assert.equal(byClass(editing.$('cs-drawer-chips'), 'cs-chip')[0].getAttribute('draggable'), 'true');
+  const reader = await startShell(OK_JSON, undefined, { layout, canEdit: false }, undefined,
+    (doc) => { doc.body.className = 'cs-page cs-editing'; });
+  assert.equal(byClass(reader.$('cs-drawer-chips'), 'cs-chip')[0].getAttribute('draggable'), null,
+    'never without the right to edit');
 });

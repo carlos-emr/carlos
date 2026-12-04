@@ -14,6 +14,7 @@ function validateDatabaseEnvironment(env) {
   assert(start >= 0 && end > start && end < source.indexOf('(async () =>'));
   return vm.runInNewContext(source.slice(start, end), {
     process: { env }, assert: (condition, message) => assert.ok(condition, message),
+    require: name => require(name),
   });
 }
 
@@ -42,11 +43,11 @@ test('nullable consultation rejects non-numeric fixture IDs before any SQL or br
   const end = source.indexOf('const mysqlHost =', start);
   assert.ok(start >= 0 && end > start && end < source.indexOf('(async () =>'));
   const validation = source.slice(start, end);
-  for (const value of ['2 OR 1=1', '2; DELETE FROM consultationRequests', '-2', '2.5', '2\nOR 1=1']) {
+  for (const value of ['0', '0000', '2 OR 1=1', '2; DELETE FROM consultationRequests', '-2', '2.5', '2\nOR 1=1']) {
     assert.throws(() => vm.runInNewContext(validation, {
       process: { env: { CONSULT_NULLABLE_REQUEST_ID: value } },
       assert: (condition, message) => assert.ok(condition, message),
-    }), /CONSULT_NULLABLE_REQUEST_ID must be numeric/);
+    }), /CONSULT_NULLABLE_REQUEST_ID must be a positive decimal ID/);
   }
   for (const value of ['2', '0002', '2147483647']) {
     assert.doesNotThrow(() => vm.runInNewContext(validation, {
@@ -69,6 +70,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     await vm.runInNewContext(source, {
       URL, Buffer, process: signalProcess, console: { log() {}, error() {} },
       require(name) {
+        if (name === './lib/legacy-check') return {runLegacyCheck:(id,operation,options)=>require('./lib/legacy-check').runLegacyCheck(id,operation,{...options,processRef:signalProcess})};
+    if (name === './lib/authenticated-probe') return require('./lib/authenticated-probe');
         if (name === 'playwright') return { chromium: { async launch(options) {
           launchOptions = options;
           return { async newContext() { return context; }, async close() { events.push('close'); } };
@@ -79,10 +82,14 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
         };
         if (name === 'child_process') return { execFileSync(command, args) {
           const sql = args.at(-1);
-          if (sql.startsWith('SELECT')) return '999998\t1';
+          if (sql.startsWith('SELECT COUNT')) return '0';
+          if (sql.startsWith('SELECT')) return '999998\t1\t7\t8';
+          if (sql.startsWith('INSERT')) return '9001';
+          if (sql.startsWith('DELETE dc')) { events.push('contact-cleanup'); return ''; }
+          if (sql.startsWith('DELETE')) { events.push('specialist-cleanup'); return ''; }
           if (sql.includes('providerNo=NULL')) events.push('stage');
           else {
-            assert.match(sql, /providerNo='999998', urgency='1'/);
+            assert.match(sql, /providerNo='999998', urgency='1', specId='7', demographicContactId='8'/);
             events.push('restore');
           }
           return '';
@@ -101,13 +108,16 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
             return { locator() { return { first() { return { async click() {} }; } }; } };
           },
         };
-        if (name === './lib/playwright-harness') return { shouldIgnoreHttpsErrors: () => true };
+        if (name === './lib/playwright-harness') return {
+          shouldIgnoreHttpsErrors: () => true,
+          validateMysqlHost: require('./lib/playwright-harness').validateMysqlHost,
+        };
         throw new Error(`Unexpected dependency: ${name}`);
       },
     });
     assert.equal(launchOptions.handleSIGINT, false);
     assert.equal(launchOptions.handleSIGTERM, false);
-    assert.deepEqual(events, ['stage', 'operation-settled', 'close', 'restore', 'credentials-cleanup']);
+    assert.deepEqual(events, ['stage', 'operation-settled', 'close', 'restore', 'contact-cleanup', 'specialist-cleanup', 'credentials-cleanup']);
     assert.equal(signalProcess.exitCode, signal === 'SIGINT' ? 130 : 143);
     assert.equal(signalProcess.listenerCount('SIGINT'), 0);
     assert.equal(signalProcess.listenerCount('SIGTERM'), 0);

@@ -1,0 +1,74 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import java.util.List;
+
+/**
+ * JSON of a ChartSpace list block (Documents, Labs, Ticklers, Measurements, Consultations, Forms,
+ * eForms): {@code {"status":"OK"|"EMPTY"|"NO_ACCESS"|"ERROR","items":[...]}}, one row per item in the
+ * legacy eChart box's order. One shape for every list block lets the page render them with one
+ * renderer.
+ *
+ * @param status the block's load status
+ * @param items  the rows, empty unless {@code status} is OK
+ * @since 2026-11-30
+ */
+public record RowBlockDto(BlockStatus status, List<Row> items) implements ChartSpaceBlockData {
+
+    public RowBlockDto {
+        items = status == BlockStatus.OK && items != null ? List.copyOf(items) : List.of();
+    }
+
+    /** @return {@code date} as yyyy-MM-dd, or an empty string for {@code null} */
+    public static String isoDay(java.util.Date date) {
+        return date == null ? "" : new java.text.SimpleDateFormat("yyyy-MM-dd").format(date);
+    }
+
+    /** @return the block's EMPTY or OK answer for {@code rows} */
+    public static RowBlockDto of(List<Row> rows) {
+        return rows == null || rows.isEmpty() ? new RowBlockDto(BlockStatus.EMPTY, List.of())
+                : new RowBlockDto(BlockStatus.OK, rows);
+    }
+
+    /**
+     * One row. Text is stored text, never markup; the page writes it as text.
+     *
+     * @param title the row's text (a document description, a lab name, a tickler message...)
+     * @param value a short value shown after the title (a measurement's reading), else empty
+     * @param date  the row's date (yyyy-MM-dd), else empty
+     * @param hint  tooltip text (a document's type, a consultation's status...), else empty
+     * @param path  the legacy page that opens the item, relative to the application, else empty
+     * @param flags the row's markers
+     */
+    public record Row(String title, String value, String date, String hint, String path, List<RowFlag> flags) {
+
+        public Row {
+            title = title == null ? "" : title;
+            value = value == null ? "" : value;
+            date = date == null ? "" : date;
+            hint = hint == null ? "" : hint;
+            path = path == null ? "" : path;
+            flags = flags == null ? List.of() : List.copyOf(flags);
+        }
+    }
+}

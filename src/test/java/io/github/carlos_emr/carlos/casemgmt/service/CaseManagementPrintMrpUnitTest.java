@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
@@ -123,6 +125,16 @@ class CaseManagementPrintMrpUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("Dr. Alma Printed");
     }
 
+    /** #6173: a provider record missing a name part printed "Dr. Alma null". */
+    @Test
+    @DisplayName("should leave out a missing part of the MRP's name rather than print null")
+    void shouldLeaveOutMissingNamePart_whenMrpRecordLacksIt() throws Exception {
+        when(manager.getDemoProviderNo(String.valueOf(PRINTED))).thenReturn(PRINTED_MRP);
+
+        assertThat(printedMrp(Map.of(PRINTED_MRP, provider(PRINTED_MRP, "Dr. Alma", null)))).isEqualTo("Dr. Alma");
+        assertThat(printedMrp(Map.of(PRINTED_MRP, provider(PRINTED_MRP, null, "Printed")))).isEqualTo("Printed");
+    }
+
     /** Runs the chart-print entry point and returns the MRP it hands the PDF header. */
     private String printedMrp(Map<String, EctProviderData.Provider> providers) throws Exception {
         CarlosProperties properties = mock(CarlosProperties.class);
@@ -130,6 +142,8 @@ class CaseManagementPrintMrpUnitTest extends CarlosUnitTestBase {
         when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDirectory.toString());
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        request.setParameter("demographicNo", Integer.toString(PRINTED));
+        ChartProgramContext.remember(request, null);
         try (var configuration = mockStatic(CarlosProperties.class);
              var _ = mockConstruction(EctProviderData.class, (data, context) ->
                      when(data.getProvider(anyString())).thenAnswer(call -> providers.get(call.getArgument(0, String.class))));

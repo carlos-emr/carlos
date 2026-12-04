@@ -325,12 +325,21 @@ File target = PathValidationUtils.validateExistingPath(
 
 Tests are located at:
 - `src/test/java/io/github/carlos_emr/carlos/utility/PathValidationUtilsUnitTest.java`
-- `src/test/java/io/github/carlos_emr/carlos/documentManager/IncomingDocUtilPathValidationTest.java`
+- `src/test/java/io/github/carlos_emr/carlos/documentManager/IncomingDocUtilPathValidationUnitTest.java`
 
 Run tests with:
 ```bash
-mvn -q -Dtest=PathValidationUtilsUnitTest,IncomingDocUtilPathValidationTest test
+mvn -q -Dtest=PathValidationUtilsUnitTest,IncomingDocUtilPathValidationUnitTest test
 ```
+
+## SonarCloud
+
+SonarCloud cannot be configured to treat these helpers as sanitizers, so a file whose untrusted
+path is already validated here may still get a `javasecurity:S2083` report. Fix the flow first; if
+the report is a false positive, exclude that one file as described in
+[`static-analysis-workflows.md`](static-analysis-workflows.md#sonarcloud-path-traversal-exclusions).
+Never exclude a package: until issue #5316 the POM did, and it hid a real traversal in
+`EFormPDFServlet`.
 
 ## CodeQL Model Pack (Static Analysis Integration)
 

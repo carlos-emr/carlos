@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+// Modifications by CARLOS Contributors, 2026.
 /*
  * Two patients' charts open in one login must stay isolated from each other.
  *
@@ -38,8 +39,8 @@
  *
  * Issue #4673 adds the bean's other readers, each driven in both directions right after the other
  * chart was entered: the chart print's MRP line (B's MRP is a second named doctor); the legacy
- * encounter save, its Sign, Save and Exit of the chart's own appointment and its refusals; the
- * legacy editor and history prints; the legacy immunization schedule (template add, Save, set
+ * retired encounter writes (410 with no clinical changes), Exit and identity refusals; the
+ * historical revision prints retain patient scope and read-only access; the legacy immunization schedule (template add, Save, set
  * delete, the dose window, and a Save, template add or set restore without one valid patient,
  * refused); the author of a template made after a chart was entered from another provider's day
  * sheet; the legacy case-management navigation and its list of the patient's own messages; and the
@@ -48,12 +49,15 @@
  * immunization schedules are in the snapshot and the cleanup, as are the owned template and one
  * message linked to each patient; the provider's encounterWindow row is restored.
  */
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
 const { clickAndAwaitReload, csrfTokenPresent } = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { releaseChartLocks } = require('./lib/chart-lock-cleanup');
+const { vascularTrackerCatalogFixture } = require('./lib/vascular-tracker-catalog-fixture');
+const { storedQuickListNames, trackQuickListPreferences } = require('./lib/quicklist-preference-fixture');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const print = require('./lib/gap-clinical-print');
@@ -255,10 +259,16 @@ async function assertVascularTrackerAccessibility(page, form) {
       'The native weight label did not focus its textbox');
     await form.locator('#vt-MedR-comments').focus();
     await page.keyboard.press('Tab');
+    h.assert(await page.evaluate(() => document.activeElement?.id) === 'vt-MedA-yes',
+      'Native Tab from MedR comments did not enter the MedA radio group');
+    await page.keyboard.press('Tab');
+    h.assert(await page.evaluate(() => document.activeElement?.getAttribute('href')) === 'javascript:clearAll(MedAId, MedAId-1)',
+      'Native Tab from the MedA radio group did not focus its clear link');
+    await page.keyboard.press('Tab');
     h.assert(await page.evaluate(() => document.activeElement?.id) === 'vt-MedA-comments',
-      'Native Tab from MedR comments did not focus MedA comments');
-    h.assert(await form.locator('#vt-MedA-comments').evaluate(node => node.tabIndex === 9999 && !node.hasAttribute('abindex')),
-      'MedA comments lost its tabindex or retained the legacy abindex typo');
+      'Native Tab from the MedA clear link did not focus its comments');
+    h.assert(await form.locator('#vt-MedA-comments').evaluate(node => node.tabIndex === 0 && !node.hasAttribute('abindex')),
+      'MedA comments no longer follows native tab order or retained the legacy abindex typo');
   } finally {
     if (examinationToggled) {
       await page.locator('#examLabel a').click();
@@ -372,11 +382,22 @@ function prepareVascularTrackerFixture(s) {
   h.assert(same(sql.rows(rowQuery), [active]), 'The VT registration fixture is not available');
 }
 
+/**
+ * Exercise reciprocal patient isolation, including retired legacy writes and read-only revisions.
+ * The workflow owns both synthetic patients and registers exact layout/clinical cleanup with s.
+ * @param {object} s Initialized clinical workflow session and fixture/cleanup services.
+ * @returns {Promise<void>} Resolves only when every isolation assertion succeeds.
+ */
 async function run(s) {
   const { sql, patient: A, provider, marker, context, recorder } = s;
   const q = h.sqlString;
 
   // ---- Fixtures --------------------------------------------------------------------------------
+  const vtCatalog = vascularTrackerCatalogFixture(sql);
+  // Register before patient children, so definitions are released after their readings.
+  s.cleanup(() => vtCatalog.cleanup());
+  // The first generic Add Form item can itself be VT, before the named VT scenarios.
+  vtCatalog.begin();
   prepareVascularTrackerFixture(s);
   // Two first names no page text or script contains, so a page that prints one names its patient.
   sql.execute(`UPDATE demographic SET first_name=${q(A_FIRST_NAME)}, provider_no=${q(provider)}
@@ -499,8 +520,26 @@ async function run(s) {
     h.assert(response.status() === 200 && (response.headers()['content-type'] || '').startsWith('image/png'),
       'The Plot control did not answer with a PNG');
     const bytes = await response.body();
-    h.assert(bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
-      'The Plot control returned something other than PNG bytes');
+    const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    if (!bytes.subarray(0, 8).equals(pngSignature)) {
+      // Record format metadata only; image payloads can contain clinical details.
+      const kind = bytes.length === 0 ? 'empty'
+        : /^\s*<(?:!doctype|html)/i.test(bytes.subarray(0, 128).toString('utf8')) ? 'HTML' : 'other';
+      h.assert(new URL(response.url()).origin === new URL(s.config.baseUrl).origin,
+        'The Plot control pointed outside the application');
+      let verification;
+      let diagnostic = `The Plot control returned something other than PNG bytes (browser=${kind}, bytes=${bytes.length}, verification=unavailable)`;
+      try {
+        verification = await context.request.get(response.url(), {timeout: TIMEOUT});
+        const verified = await verification.body();
+        diagnostic = `The Plot control returned something other than PNG bytes (browser=${kind}, bytes=${bytes.length}, verificationStatus=${verification.status()}, verificationPng=${verified.subarray(0, 8).equals(pngSignature)})`;
+      } catch {
+        // Playwright errors include URLs; retain only the fixed metadata above.
+      } finally {
+        if (verification) await verification.dispose().catch(() => {});
+      }
+      throw new Error(diagnostic);
+    }
     return sha(bytes);
   }
 
@@ -768,6 +807,8 @@ async function run(s) {
     });
   }
 
+  // The native empty selector can resolve any catalog list; snapshot before either popup opens.
+  const dxPreferences = trackQuickListPreferences(s, storedQuickListNames(sql));
   for (const d of directions) {
     const bpValue = d.label === 'A' ? '128/82' : '142/86';
     const otherBpValue = d.label === 'A' ? '142/86' : '128/82';
@@ -831,20 +872,24 @@ async function run(s) {
     });
 
     await isolatedWrite(d, 'Dx Add', async () => {
-      const code = d.label === 'A' ? '250' : '401';
-      const plus = d.chart.locator('#Dx a[onclick*="setupDxResearch"]').filter({hasText: '+'}).first();
-      const registry = await s.popup(d.chart, plus, `${d.label}-dx`);
-      const form = registry.locator('form[action*="/oscarResearch/oscarDxResearch/dxResearch"]');
-      await form.locator('input[name="demographicNo"]').waitFor({state: 'attached'});
-      h.assert(await form.locator('input[name="demographicNo"]').inputValue() === d.patient, 'Dx opened for another patient');
-      await form.locator('select[name="selectedCodingSystem"]').selectOption('icd9');
-      await form.locator('input[name="xml_research1"]').fill(code);
-      await activateOther(d.otherChart);
-      await clickAndAwaitReload(registry, form.locator('input[name="codeAdd"]'), {label: 'Dx Add'});
-      const owned = `dxresearch_code=${q(code)} AND coding_system='icd9' AND demographic_no IN (${patients})`;
-      await expectValue(sql, `SELECT COUNT(*) FROM dxresearch WHERE ${owned}`, '1', 'The Dx code was not saved exactly once');
-      h.assert(sql.value(`SELECT demographic_no FROM dxresearch WHERE ${owned}`) === d.patient, 'Dx crossed patients');
-      await registry.close();
+      try {
+        const code = d.label === 'A' ? '250' : '401';
+        const plus = d.chart.locator('#Dx a[onclick*="setupDxResearch"]').filter({hasText: '+'}).first();
+        const popupProvider = ((await plus.getAttribute('onclick')) || '').match(/providerNo=([0-9]+)/)?.[1];
+        h.assert(popupProvider === provider, 'The native Dx link does not match its preference fixture provider');
+        const registry = await s.popup(d.chart, plus, `${d.label}-dx`);
+        const form = registry.locator('form[action*="/oscarResearch/oscarDxResearch/dxResearch"]');
+        await form.locator('input[name="demographicNo"]').waitFor({state: 'attached'});
+        h.assert(await form.locator('input[name="demographicNo"]').inputValue() === d.patient, 'Dx opened for another patient');
+        await form.locator('select[name="selectedCodingSystem"]').selectOption('icd9');
+        await form.locator('input[name="xml_research1"]').fill(code);
+        await activateOther(d.otherChart);
+        await clickAndAwaitReload(registry, form.locator('input[name="codeAdd"]'), {label: 'Dx Add'});
+        const owned = `dxresearch_code=${q(code)} AND coding_system='icd9' AND demographic_no IN (${patients})`;
+        await expectValue(sql, `SELECT COUNT(*) FROM dxresearch WHERE ${owned}`, '1', 'The Dx code was not saved exactly once');
+        h.assert(sql.value(`SELECT demographic_no FROM dxresearch WHERE ${owned}`) === d.patient, 'Dx crossed patients');
+        await registry.close();
+      } finally { dxPreferences.observe(); }
     });
 
     await isolatedWrite(d, 'CPP Sign & Save', async () => {
@@ -912,6 +957,7 @@ async function run(s) {
       const form = formPage.locator('form[action$="/form/SubmitForm"]');
       const patientField = form.locator('input[name="demographic_no"]');
       await patientField.waitFor({state: 'attached'});
+      vtCatalog.capture();
       h.assert(await patientField.inputValue() === d.patient, 'Vascular Tracker setup chose another patient');
       for (const field of RETAINED_VT_FIELDS) {
         const carrier = form.locator(`input[name="value(${field})"]`);
@@ -1105,6 +1151,7 @@ async function run(s) {
   const revisionsOf = patient => sql.rows(`SELECT eChartId FROM eChart WHERE demographicNo=${patientKey(patient)}
     ORDER BY eChartId`).map(row => row[0]);
   const legacy = {A: {}, B: {}};
+  /** Build one patient's legacy POST; undefined overrides deliberately omit identity fields. */
   const legacyForm = (d, text, overrides = []) => {
     const form = new URLSearchParams([['demographicNo', d.patient], ['btnPressed', 'Save'], ['enTextarea', text],
       ['shTextarea', `${marker}-${d.label}-history`], ['fhTextarea', ''], ['mhTextarea', ''], ['ocTextarea', ''],
@@ -1114,6 +1161,7 @@ async function run(s) {
     }
     return form;
   };
+  /** Submit without following redirects so retirement refusals cannot masquerade as a saved chart. */
   async function postLegacySave(token, form) {
     form.set('CSRF-TOKEN', token);
     return context.request.post(h.appUrl(s.config.baseUrl, '/encounter/SaveEncounter2'), {
@@ -1122,49 +1170,57 @@ async function run(s) {
     });
   }
 
+  const retiredButtons = ['Save', 'AutoSave', 'Sign,Save and Exit', 'Sign,Save and Bill', 'Verify and Sign', 'Split Chart'];
   for (const d of directions) {
-    await isolatedWrite(d, 'legacy encounter save', async () => {
+    await s.step(`retired legacy writes for ${d.label} refuse an empty chart without creating clinical data`, async () => {
       const token = await csrfTokenPresent(d.chart);
-      const base = revisionsOf(d.patient).at(-1) || '';
-      const text = `${marker}-${d.label}-legacy-encounter`;
-      const response = await postLegacySave(token, legacyForm(d, text, [['eChartId', base]]));
-      try {
-        h.assert(response.status() === 302, `The legacy save answered HTTP ${response.status()}`);
-        const location = new URL(response.headers().location, h.appUrl(s.config.baseUrl, '/'));
-        h.assert(location.pathname.endsWith('/casemgmt/ViewForward') && location.searchParams.get('demographicNo') === d.patient,
-          'The saved legacy editor reopened another patient\'s chart');
-      } finally { await response.dispose(); }
-      const saved = revisionsOf(d.patient).at(-1);
-      h.assert(saved && saved !== base && sql.value(`SELECT encounter FROM eChart WHERE eChartId=${saved}`) === text
-        && sql.value(`SELECT providerNo FROM eChart WHERE eChartId=${saved}`) === provider,
-      'The legacy save did not write a revision of its own patient');
-      legacy[d.label] = {base, revision: saved};
+      await activateOther(d.otherChart);
+      h.assert(revisionsOf(d.patient).length === 0, 'The new-chart retirement fixture already has legacy rows');
+      const before = {own: snapshot(d.patient), other: snapshot(d.other)};
+      for (const button of retiredButtons) {
+        const response = await postLegacySave(token, legacyForm(d, `${marker}-${d.label}-retired`,
+          [['eChartId', ''], ['appointment_no', appointmentOf[d.label]], ['btnPressed', button]]));
+        try {
+          h.assert(response.status() === 410, `Retired ${button} answered HTTP ${response.status()}`);
+          h.assert(!response.headers().location, 'A retired legacy write returned a success redirect');
+        } finally { await response.dispose(); }
+        assertPatientStateUnchanged(before.own, snapshot(d.patient), `${d.label}'s retired ${button}`);
+        assertPatientStateUnchanged(before.other, snapshot(d.other), `${d.label}'s retired ${button} (other rows)`);
+      }
     });
   }
 
+  // Seed historical-only rows directly: modern writes must neither create nor modify them.
   for (const d of directions) {
-    await isolatedWrite(d, 'legacy Sign, Save and Exit of its own appointment', async () => {
+    /** Retain an owned historical revision without invoking any modern chart write path. */
+    const seed = kind => h.insertId(sql, `INSERT INTO eChart (demographicNo, providerNo, timeStamp, subject,
+      socialHistory, familyHistory, medicalHistory, ongoingConcerns, reminders, encounter)
+      VALUES (?,?,NOW(),?,?,'','','','',?)`, 'eChart',
+      [patientKey(d.patient), provider, `${marker}-${d.label}-${kind}`,
+        `${marker}-${d.label}-history`, `${marker}-${d.label}-${kind}-encounter`]);
+    legacy[d.label] = {base: seed('older'), revision: seed('current')};
+  }
+
+  for (const d of directions) {
+    await s.step(`retired legacy writes for ${d.label} preserve historical charts and appointment statuses`, async () => {
       const token = await csrfTokenPresent(d.chart);
-      const appointment = appointmentOf[d.label];
-      const text = `${marker}-${d.label}-signed-encounter`;
-      const response = await postLegacySave(token, legacyForm(d, text, [['eChartId', legacy[d.label].revision],
-        ['appointment_no', appointment], ['btnPressed', 'Sign,Save and Exit']]));
-      try {
-        h.assert(response.status() === 200, `The legacy sign answered HTTP ${response.status()}`);
-        h.assert((await response.text()).includes('opener.refresh()'),
-          'The legacy sign did not refresh the schedule that opened the chart');
-      } finally { await response.dispose(); }
-      h.assert(JSON.stringify(sql.rows(`SELECT demographic_no,status,lastupdateuser FROM appointment
-        WHERE appointment_no=${appointment}`)) === JSON.stringify([[d.patient, 'tS', provider]]),
-      'The legacy sign did not sign the chart\'s own appointment');
-      h.assert(JSON.stringify(sql.rows(`SELECT demographic_no,status FROM appointmentArchive
-        WHERE appointment_no=${appointment}`)) === JSON.stringify([[d.patient, 't']]),
-      'The legacy sign did not archive the appointment\'s previous status');
-      const saved = revisionsOf(d.patient).at(-1);
-      h.assert(saved !== legacy[d.label].revision
-        && sql.value(`SELECT encounter FROM eChart WHERE eChartId=${saved}`).startsWith(`${text}\n[`),
-      'The legacy sign did not write its own patient\'s signed revision');
-      legacy[d.label].revision = saved;
+      await activateOther(d.otherChart);
+      const before = {own: snapshot(d.patient), other: snapshot(d.other)};
+      for (const button of retiredButtons) {
+        const response = await postLegacySave(token, legacyForm(d, `${marker}-${d.label}-retired`,
+          [['eChartId', legacy[d.label].revision], ['appointment_no', appointmentOf[d.label]], ['btnPressed', button]]));
+        try {
+          h.assert(response.status() === 410, `Retired historical ${button} answered HTTP ${response.status()}`);
+        } finally { await response.dispose(); }
+        assertPatientStateUnchanged(before.own, snapshot(d.patient), `${d.label}'s historical ${button}`);
+        assertPatientStateUnchanged(before.other, snapshot(d.other), `${d.label}'s historical ${button} (other rows)`);
+      }
+      const exit = await postLegacySave(token, legacyForm(d, `${marker}-${d.label}-unsaved-exit`,
+        [['eChartId', undefined], ['btnPressed', 'Exit']]));
+      try { h.assert(exit.status() === 200, `Legacy Exit answered HTTP ${exit.status()}`); }
+      finally { await exit.dispose(); }
+      assertPatientStateUnchanged(before.own, snapshot(d.patient), `${d.label}'s Exit`);
+      assertPatientStateUnchanged(before.other, snapshot(d.other), `${d.label}'s Exit (other rows)`);
     });
   }
 
@@ -1175,23 +1231,22 @@ async function run(s) {
       await activateOther(d.otherChart);
       const before = {own: snapshot(d.patient), other: snapshot(d.other)};
       const text = `${marker}-${d.label}-refused-encounter`;
-      const conflicts = [
+      const retired = [
+        ['another patient\'s revision', [['eChartId', legacy[other].revision]]],
         ['a stale revision', [['eChartId', legacy[d.label].base]]],
         ['no revision field', [['eChartId', undefined]]],
         ['another patient\'s appointment', [['eChartId', legacy[d.label].revision], ['appointment_no', appointmentOf[other]],
           ['btnPressed', 'Sign,Save and Exit']]],
       ];
-      for (const [label, overrides] of conflicts) {
+      for (const [label, overrides] of retired) {
         const response = await postLegacySave(token, legacyForm(d, text, overrides));
         try {
-          h.assert(response.status() === 409, `A legacy save with ${label} answered HTTP ${response.status()}`);
-          const body = norm(await response.text());
-          h.assert(body.includes(text) && !body.includes(`${marker}-${other}-`) && !namesA(body) && !namesB(body),
-            `The refused legacy save with ${label} did not return only its own unsaved text`);
+          h.assert(response.status() === 410, `A retired legacy save with ${label} answered HTTP ${response.status()}`);
+          const body = await response.text();
+          h.assert(!namesA(body) && !namesB(body), `The retired legacy save with ${label} exposed a patient name`);
         } finally { await response.dispose(); }
       }
       const rejected = [
-        ['another patient\'s revision', [['eChartId', legacy[other].revision]]],
         ['a malformed revision', [['eChartId', 'latest']]],
         ['a malformed appointment', [['eChartId', legacy[d.label].revision], ['appointment_no', '7e2']]],
       ];
@@ -1210,8 +1265,7 @@ async function run(s) {
         } finally { await response.dispose(); }
       }
       const query = new URLSearchParams(legacyForm(d, text, [['eChartId', legacy[d.label].revision]]));
-      const get = await context.request.get(h.appUrl(s.config.baseUrl, `/encounter/SaveEncounter2?${query}`),
-        {maxRedirects: 0, failOnStatusCode: false});
+      const get = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, `/encounter/SaveEncounter2?${query}`), {maxRedirects: 0, failOnStatusCode: false});
       try {
         h.assert(get.status() === 405, `A legacy save by GET answered HTTP ${get.status()}`);
       } finally { await get.dispose(); }
@@ -1221,24 +1275,37 @@ async function run(s) {
   }
 
   for (const d of directions) {
-    await s.step(`the legacy encounter prints for ${d.label} print only ${d.label}'s revisions`, async () => {
+    await s.step(`the historical revision prints for ${d.label} retain their own clinical text and patient scope`, async () => {
       const other = otherLabelOf(d);
       await activateOther(d.otherChart);
       const before = snapshot(d.other);
-      const own = text => d.ownName(text) && !d.otherName(text) && text.includes(`${marker}-${d.label}-signed-encounter`)
+      // Explicit historical revisions remain readable after the modern-only cutover.
+      // They must not be substituted for current chart data or another patient's revision.
+      const own = text => d.ownName(text) && !d.otherName(text)
+        && text.includes(`${marker}-${d.label}-history`)
+        && text.includes(`${marker}-${d.label}-current-encounter`)
         && !text.includes(`${marker}-${other}-`);
       const editor = await read(`/encounter/ViewEncounterPrint?demographicNo=${d.patient}&echartid=${legacy[d.label].revision}`);
-      h.assert(editor.status === 200 && own(editor.body), `${d.label}'s legacy editor print is not ${d.label}'s chart alone`);
+      h.assert(editor.status === 200 && own(editor.body), `${d.label}'s historical editor print lost its clinical text or patient scope`);
       const history = await read(`/encounter/ViewEcharthistoryprint?echartid=${legacy[d.label].revision}&demographic_no=${d.patient}`);
-      h.assert(history.status === 200 && own(history.body), `${d.label}'s chart history print is not ${d.label}'s revision alone`);
+      h.assert(history.status === 200 && own(history.body), `${d.label}'s historical revision print lost its clinical text or patient scope`);
       const foreign = await read(`/encounter/ViewEcharthistoryprint?echartid=${legacy[other].revision}&demographic_no=${d.patient}`);
       h.assert(foreign.status === 200 && d.ownName(foreign.body) && !d.otherName(foreign.body)
         && !foreign.body.includes(`${marker}-${other}-`), `${d.label}'s history print showed the other patient's revision`);
-      for (const route of [`/encounter/ViewEncounterPrint?echartid=${legacy[d.label].revision}`,
-        `/encounter/ViewEcharthistoryprint?echartid=${legacy[d.label].revision}&demographic_no=0`]) {
-        const refused = await read(route);
-        h.assert(refused.status === 400 && !namesA(refused.body) && !namesB(refused.body),
-          `A legacy print without a valid patient answered HTTP ${refused.status}`);
+      for (const action of ['ViewEncounterPrint', 'ViewEcharthistoryprint']) {
+        for (const [label, parameters] of invalidPatientParameters(d.patient, d.other)) {
+          const query = new URLSearchParams([['echartid', legacy[d.label].revision], ...parameters]);
+          const route = `/encounter/${action}?${query}`;
+          const refused = await read(route);
+          // Missing/malformed IDs are bad requests (400); conflicting valid IDs remain
+          // a scope refusal (403). Neither response may disclose either patient's chart (#5354).
+          const expectedStatus = label.startsWith('conflicting') ? 403 : 400;
+          const description = `${d.label}'s ${action} with ${label} patient scope`;
+          h.assert(refused.status === expectedStatus,
+            `${description} answered HTTP ${refused.status}; expected ${expectedStatus}`);
+          h.assert(!namesA(refused.body) && !namesB(refused.body),
+            `${description} exposed a patient name`);
+        }
       }
       assertPatientStateUnchanged(before, snapshot(d.other), `${d.label}'s legacy prints`);
     });
@@ -1332,11 +1399,16 @@ async function run(s) {
         }
       }
       h.assert(JSON.stringify(sql.rows(schedules)) === schedulesBefore, 'A refused immunization schedule request wrote a schedule');
-      for (const route of ['/encounter/immunization/ViewSchedule', '/encounter/immunization/ViewScheduleConfig',
-        `/encounter/immunization/ViewScheduleConfig?demographic_no=${d.patient}&demographicNo=${d.other}`]) {
+      for (const [route, expectedStatus] of [
+        ['/encounter/immunization/ViewSchedule', 400],
+        ['/encounter/immunization/ViewScheduleConfig', 400],
+        [`/encounter/immunization/ViewScheduleConfig?demographic_no=${d.patient}&demographicNo=${d.other}`, 403],
+      ]) {
         const refused = await read(route);
-        h.assert(refused.status === 400 && !namesA(refused.body) && !namesB(refused.body),
-          `An immunization schedule page without one valid patient answered HTTP ${refused.status}`);
+        h.assert(refused.status === expectedStatus,
+          `${route} answered HTTP ${refused.status}; expected ${expectedStatus}`);
+        h.assert(!namesA(refused.body) && !namesB(refused.body),
+          `${route} exposed a patient name`);
       }
     });
   }
@@ -1371,53 +1443,16 @@ async function run(s) {
     await activateOther(chartB);
   });
 
-  // One message linked to each patient, for each navigation's message list.
-  const navigationSubject = label => `${marker} ${label} navigation message`;
-  const ownedMessages = `SELECT messageid FROM messagetbl WHERE thesubject LIKE ${q(`${marker} % navigation message`)}`;
-  s.cleanup(() => {
-    const ids = sql.rows(ownedMessages).map(row => patientKey(row[0]));
-    if (ids.length) {
-      sql.execute(`DELETE FROM msgDemoMap WHERE messageID IN (${ids.join(',')}) AND demographic_no IN (${patients});
-        DELETE FROM messagetbl WHERE messageid IN (${ids.join(',')})`);
-      h.assert(sql.value(`SELECT COUNT(*) FROM msgDemoMap WHERE messageID IN (${ids.join(',')})
-        AND demographic_no IN (${patients})`) === '0', 'The owned navigation messages\' patient links were not removed');
+  await s.step('retired direct-render chart routes reject requests without changing either chart', async () => {
+    const beforeA = snapshot(A);
+    const beforeB = snapshot(B);
+    for (const route of ['/casemgmt/ViewNavigation', '/casemgmt/ViewSearch', '/encounter/ViewIndex2']) {
+      const response = await read(`${route}?demographicNo=${A}`);
+      h.assert(response.status === 404, `${route} bypasses its owning chart action (HTTP ${response.status})`);
     }
-    h.assert(sql.rows(ownedMessages).length === 0, 'The owned navigation messages were not removed');
+    assertPatientStateUnchanged(beforeA, snapshot(A), 'retired chart routes (A)');
+    assertPatientStateUnchanged(beforeB, snapshot(B), 'retired chart routes (B)');
   });
-  const messageLocation = sql.value('SELECT locationId FROM oscarcommlocations WHERE current1=1 LIMIT 1');
-  h.assert(/^\d+$/.test(messageLocation), 'No current messenger location is configured');
-  for (const d of directions) {
-    const id = h.insertId(sql, `INSERT INTO messagetbl(thedate, theime, themessage, thesubject, sentby, sentto,
-        sentbyNo, sentByLocation, type)
-      VALUES(CURDATE(), CURTIME(), 'FAKE-PW', ${q(navigationSubject(d.label))}, 'FAKE-PW sender', 'FAKE-PW recipient',
-        ${q(provider)}, ${messageLocation}, 0)`, 'navigation message');
-    sql.execute(`INSERT INTO msgDemoMap(messageID, demographic_no) VALUES(${id}, ${d.patient})`);
-  }
-
-  for (const d of directions) {
-    await s.step(`the legacy case-management navigation for ${d.label} links only to ${d.label}`, async () => {
-      await activateOther(d.otherChart);
-      const before = snapshot(d.other);
-      const navigation = await read(`/casemgmt/ViewNavigation?demographicNo=${d.patient}`);
-      // Its messenger list used to fail every rendering (a literal items string), cutting the page
-      // off after the first sections while the response still said 200.
-      h.assert(navigation.status === 200 && navigation.body.includes('Clinical Resources'),
-        `${d.label}'s legacy navigation did not render past its messenger list`);
-      h.assert(navigation.body.includes(navigationSubject(d.label)) && !navigation.body.includes(navigationSubject(otherLabelOf(d))),
-        `${d.label}'s legacy navigation does not list exactly the messages linked to ${d.label}`);
-      const owners = [...navigation.body.matchAll(/[?&;](?:demographic_no|demographicNo|de|functionid|demoview|demo)=(\d+)/g)]
-        .map(match => match[1]);
-      h.assert(owners.length > 0 && owners.every(owner => owner === d.patient),
-        `${d.label}'s legacy navigation links to ${[...new Set(owners)].map(ownerLabel).join(', ') || 'no patient'}`);
-      // Its form links read ${bean.demographicNo}, which used to name no scoped bean.
-      h.assert(!/[?&;](?:demographic_no|demographicNo)=(?!\d)/.test(navigation.body),
-        `${d.label}'s legacy navigation has links that name no patient`);
-      const anonymous = await read('/casemgmt/ViewNavigation');
-      h.assert(anonymous.status === 200 && !/[?&;](?:demographic_no|demographicNo|de|functionid|demoview|demo)=\d/.test(anonymous.body),
-        'The legacy navigation without a patient linked to one');
-      assertPatientStateUnchanged(before, snapshot(d.other), `${d.label}'s legacy navigation`);
-    });
-  }
 
   // The notes list (ChartNotesAjax.jsp) compares each unsigned note's author with its chart entry's
   // provider. It used to take that provider from the bean, so once the other chart was entered from
@@ -1617,13 +1652,14 @@ async function run(s) {
     };
     // Chromium omits an unintercepted Blob beacon's body from request events. A temporary
     // pass-through exposes its real bytes without rewriting the request or mocking its response.
-    const releaseEndpoint = h.appUrl(s.config.baseUrl, '/CaseManagementEntry');
+    const releaseEndpoint = new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'));
+    const releaseUrl = url => url.origin === releaseEndpoint.origin && url.pathname === releaseEndpoint.pathname;
     const passReleaseThrough = async route => {
       const request = route.request();
       if (isOwnedLockRelease(request, A, noteId, provider) && request.frame().page() === chartA) releases.push(request);
       await route.continue();
     };
-    await context.route(releaseEndpoint, passReleaseThrough);
+    await context.route(releaseUrl, passReleaseThrough);
     chartA.on('requestfailed', onFailure);
     try {
       // Real navigation preserves the popup's WindowProxy opener while replacing its patient/document.
@@ -1642,7 +1678,7 @@ async function run(s) {
       consumeDeliveredLockReleases(recorder, candidates);
     } finally {
       chartA.off('requestfailed', onFailure);
-      await context.unroute(releaseEndpoint, passReleaseThrough);
+      await context.unroute(releaseUrl, passReleaseThrough);
     }
     const editor = chartA.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
     // Settle B's own draft through its native Save before protecting every B row. Otherwise a

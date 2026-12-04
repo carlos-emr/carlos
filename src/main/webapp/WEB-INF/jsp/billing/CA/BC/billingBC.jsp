@@ -29,8 +29,6 @@
 
 --%>
 
-<%@page import="java.net.URLEncoder" %>
-<%@page import="java.nio.charset.StandardCharsets" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -53,9 +51,9 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.*, io.github.carlos_emr.carlos.billing.ca.bc.data.*,io.github.carlos_emr.carlos.billing.ca.bc.pageUtil.*,io.github.carlos_emr.*,io.github.carlos_emr.carlos.entities.*" %>
+<%@page import="java.util.*, io.github.carlos_emr.*, io.github.carlos_emr.carlos.entities.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.BillingreferralDao" %>
@@ -101,8 +99,9 @@
             String value = (String) assocCodeMap.get(key);
             String rowName = assocArrayName + "row";
             out.append("var " + rowName + index + " = new Array(2);\n");
-            out.append(rowName + index + "[0]='" + key + "'; ");
-            out.append(rowName + index + "[1]='" + value + "';\n");
+            // Codes come from the association tables, which an administrator edits: write them as JS strings.
+            out.append(rowName + index + "[0]='" + SafeEncode.forJavaScript(key) + "'; ");
+            out.append(rowName + index + "[1]='" + SafeEncode.forJavaScript(value) + "';\n");
             out.append(assocArrayName + "[" + index + "]=" + rowName + index + ";\n");
             index++;
         }
@@ -211,12 +210,8 @@
         }
     }
 
-    // 3.a. in some situations if the default billing form is set as Private it may be possible
-    // to set the Billing Type to private as well
-    // The commons code for a private billing form is PRI
-    if ("PRI".equals(defaultBillingForm)) {
-        bean.setBillType("Pri");
-    }
+    // The configured default, before step 4 can replace it with the bill's own form (read by 3.a below).
+    String configuredBillingForm = defaultBillingForm;
 
     // 4. logged in user is overriding billing form preference during billing process.
     /* horrible hack. Do not repeat.
@@ -232,6 +227,15 @@
     }
 
     bean.setBillForm(billform.resolveBillingForm(defaultBillingForm));
+
+    // 3.a. in some situations if the default billing form is set as Private it may be possible
+    // to set the Billing Type to private as well
+    // The commons code for a private billing form is PRI
+    // Only once the form is chosen, and only when the chosen form is that PRI form: a PRI default this install does
+    // not have is replaced by the fallback above, and must not leave a private billing type on the form that replaced it.
+    if ("PRI".equals(configuredBillingForm) && "PRI".equals(bean.getBillForm())) {
+        bean.setBillType("Pri");
+    }
 
     // 1. global default billing visit location: carlos properties
     String defaultServiceLocation = CarlosProperties.getInstance().getProperty("visittype");
@@ -1014,7 +1018,7 @@
             });
 
             jQuery(document).on('change', '#xml_provider', function () {
-                let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&demographic_name=' + '<%=URLEncoder.encode(bean.getPatientName(), StandardCharsets.UTF_8)%>' + '&billRegion=BC&xml_provider=' + this.value;
+                let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&billRegion=BC&xml_provider=' + encodeURIComponent(this.value);
 
                 jQuery("#billingPatientInfoWrapper").load(url + " #billingPatientInfo", function () {
                     // re-bind all the javascript
@@ -1039,7 +1043,7 @@
             /* New billing form selection method*/
             jQuery(document).on('change', "#selectBillingForm", function () {
                 let selectedValue = this.value;
-                let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&demographic_name=' + '<%=URLEncoder.encode(bean.getPatientName(), StandardCharsets.UTF_8)%>' + '&xml_provider=none&billRegion=BC&billForm=' + selectedValue;
+                let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&xml_provider=none&billRegion=BC&billForm=' + encodeURIComponent(selectedValue);
                 jQuery("#billingFormTableWrapper").load(url + " #billingFormTable", function () {
                     // if the selected billing type is private, then change the billing type to private
                     if (selectedValue === 'PRI') {
@@ -1307,11 +1311,9 @@
         </button>
     </security:oscarSec>
 
-    <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.defaultString(demo.getLastName()) %>' context="uriComponent"/></c:set>
-    <c:set var="__enc_2"><carlos:encode value='<%= StringUtils.defaultString(demo.getFirstName()) %>' context="uriComponent"/></c:set>
     <button type="button" class            
 ="btn btn-link" title="View previous invoices for this patient"
-            onclick="popup(800, 1000, '<%= request.getContextPath() %>/billing/CA/BC/reprocessBill?lastName=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&firstName=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>&filterPatient=true&demographicNo=<carlos:encode value='<%= String.valueOf(demo.getDemographicNo()) %>' context="javaScriptAttribute"/>','InvoiceList');return false;">
+            onclick="popup(800, 1000, '<%= request.getContextPath() %>/billing/CA/BC/reprocessBill?filterPatient=true&demographicNo=<carlos:encode value='<%= String.valueOf(demo.getDemographicNo()) %>' context="javaScriptAttribute"/>','InvoiceList');return false;">
         <fmt:message key="demographic.demographiceditdemographic.msgInvoiceList"/>
     </button>
 

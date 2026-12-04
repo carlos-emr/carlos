@@ -48,6 +48,12 @@ public class SystemPreferences extends AbstractModel<Integer> {
         // The enum name is the persisted OSCAR-compatible preference key.
         @SuppressWarnings("java:S115") echart_show_ocean}
 
+    /** ChartSpace (#4349) clinic settings; the enum name is the persisted key. */
+    public enum CHARTSPACE_PREFERENCE_KEYS {
+        /** The clinic's default layout preset id, used for providers who have not chosen one. */
+        @SuppressWarnings("java:S115") chartspace_default_layout
+    }
+
     public enum MASTER_FILE_PREFERENCE_KEYS {display_former_name, redirect_for_contact}
 
     public enum GENERAL_SETTINGS_KEYS {invoice_custom_clinic_info, invoice_use_custom_clinic_info}

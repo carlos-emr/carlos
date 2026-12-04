@@ -53,49 +53,52 @@
 <%@page buffer="1024kb" %>
 <% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.Misc" %>
-<%@page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
+<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+
+
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
 <%@taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.Enumeration" %>
-<%@page import="io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO" %>
-<%@page import="java.util.Arrays,java.util.Properties,java.util.List,java.util.Set,java.util.ArrayList,java.util.Enumeration,java.util.HashSet,java.util.Iterator,java.text.SimpleDateFormat,java.util.Calendar,java.util.Date,java.text.ParseException" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.model.*,io.github.carlos_emr.carlos.casemgmt.service.* " %>
+<%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
+
+
+<%@page import="java.util.List, java.util.Set, java.util.Iterator, java.text.SimpleDateFormat, java.util.Date" %>
+
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.EFormDao" %>
-<%@page import="io.github.carlos_emr.carlos.util.DateUtils" %>
-<%@page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
-<%@page import="org.springframework.web.context.WebApplicationContext" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour" %>
-<%@page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
-<%@page import="com.quatro.dao.security.*,io.github.carlos_emr.carlos.model.security.Secrole" %>
-<%@page import="io.github.carlos_emr.carlos.utility.EncounterUtil" %>
-<%@page import="org.apache.cxf.common.i18n.UncheckedException" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction" %>
+
+
+
+
+
+
+
+
+<%@page import="io.github.carlos_emr.carlos.model.security.Secrole" %>
+
+
+
+
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO" %>
+
+
 <%@page import="io.github.carlos_emr.CarlosProperties" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
+
+
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao" %>
+
+
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean" %>
 <%@page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
+<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
@@ -118,7 +121,15 @@
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-    String demoNo = request.getParameter("demographicNo");
+    String chartPatientNo;
+    try {
+        chartPatientNo = EncounterPatientContext.requireDemographicNo(request);
+    } catch (IllegalArgumentException invalidPatient) {
+        response.sendError(400);
+        return;
+    }
+    String demoNo = chartPatientNo;
+    String demographicNo = chartPatientNo;
     String privateConsentEnabledProperty = CarlosProperties.getInstance().getProperty("privateConsentEnabled");
     boolean privateConsentEnabled = privateConsentEnabledProperty != null && privateConsentEnabledProperty.equals("true");
     DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
@@ -146,27 +157,13 @@
     try {
         Facility facility = loggedInInfo.getCurrentFacility();
 
-        String pId = (String) session.getAttribute("case_program_id");
+        String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
         if (pId == null) {
             pId = "";
         }
 
-        String demographicNo = request.getParameter("demographicNo");
-        EctSessionBean bean = null;
-        if ((bean = (EctSessionBean) request.getSession().getAttribute("EctSessionBean")) == null) {
-            response.sendRedirect(request.getContextPath() + "/casemgmt/ViewError");
-            return;
-        }
-        // The session bean follows whichever chart was entered last in any window of this login
-        // (issue #4556). Only this chart's own patient may supply its entry metadata; links that
-        // name a patient use the patient this request carries.
-        String chartPatientNo;
-        try {
-            chartPatientNo = EncounterPatientContext.requireDemographicNo(request);
-        } catch (IllegalArgumentException invalidPatient) {
-            chartPatientNo = null;
-        }
-        boolean ownChartBean = chartPatientNo != null && chartPatientNo.equals(bean.demographicNo);
+        EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo);
+        // Encounter metadata belongs to the explicitly named chart.
         pageContext.setAttribute("chartPatientNo", chartPatientNo);
 
         // This chart's own entry provider: the patient's remembered entry, or the logged-in provider
@@ -178,7 +175,7 @@
         SimpleDateFormat jsfmt = new SimpleDateFormat("MMM dd, yyyy");
         Date dToday = new Date();
         String strToday = jsfmt.format(dToday);
-        String frmName = "caseManagementEntryForm" + demographicNo;
+        String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, demographicNo);
         CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
         if (request.getParameter("caseManagementEntryForm") == null) {
             request.setAttribute("caseManagementEntryForm", cform);
@@ -198,6 +195,13 @@
 <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" type="text/javascript"></script>
 <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
 <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js" type="text/javascript"></script>
+<script>
+    // A standalone response needs the same initial context as the full chart layout.
+    // Fragments inserted into an existing chart retain the containing window's context.
+    if (typeof window.carlosChartContext === 'undefined') {
+        window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
+    }
+</script>
 <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp?v=<%= System.currentTimeMillis() %>"></script>
 <script type="text/javascript">
     ctx = "${carlos:forJavaScript(ctx)}";
@@ -244,6 +248,9 @@
 </script>
 <div id="topContent">
     <form name="caseManagementViewForm" action="${pageContext.request.contextPath}/CaseManagementView" method="post">
+        <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
+        <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
+        <% } %>
         <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="providerNo" value="<%=provNo%>"/>
         <input type="hidden" name="tab" value="Current Issues"/>
@@ -321,8 +328,13 @@
                 </fieldset>
             </c:if>
         </div>        
+        <button type="button" id="quickChart" onclick="return viewFullChart(fullChart !== 'true');"><fmt:message key="encounter.fullChart.msg"/></button>
         <button type="button" id="notesFilterToggle" aria-controls="filter" aria-expanded="false"
                 onclick="return showFilter();"><fmt:message key="encounter.Filter.title"/></button>
+        <%-- CDS source links, for a patient with imported CDS clinical notes or additional categories
+             only; the tag emits no markup for anyone else. They share this row's free space, so the
+             notes below start at the same place for every patient. --%>
+        <source:cdsChartSourceLinks demographicNo="<%= demographicNo %>"/>
         <div id="filter" style="display:none;margin-top: 5px; margin-left: 5px;margin-right: 5px;">
             <input type="button" value="Hide" onclick="return filter(false);"/>
             <input type="button" value="<fmt:message key="encounter.resetFilter.title"/>"
@@ -506,6 +518,9 @@
 </div>
 <%-- Insert smart note templates here --%>
 <form name="caseManagementEntryForm" id="caseManagementEntryForm" action="<%=request.getContextPath()%>/CaseManagementEntry" method="post">
+        <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
+        <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
+        <% } %>
     <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="includeIssue" value="off"/>
     <%
@@ -543,8 +558,6 @@
     <input type="hidden" name="apptProvider" value="<carlos:encode value='<%= apptProv %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="providerview" value="<carlos:encode value='<%= provView %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="toBill" id="toBill" value="false">
-    <input type="hidden" name="deleteId" value="0">
-    <input type="hidden" name="lineId" value="0">
     <input type="hidden" name="from" value="casemgmt">
     <input type="hidden" name="method" value="save">
     <input type="hidden" name="change_diagnosis" value="${carlos:forHtmlAttribute(change_diagnosis)}">
@@ -595,7 +608,7 @@
         </table>
     </div>
     <div id="encMainDivWrapper">
-        <div id="encMainDiv">
+        <div id="encMainDiv" data-chart-patient="<carlos:encode value='<%= demographicNo %>' context='htmlAttribute'/>">
 
         </div>
     </div>
@@ -604,6 +617,10 @@
 
             <div id="form-control-panel">
                 <div id="save-sign-bill-buttons">
+                    <%-- "Display eChart Timer" in the provider's eChart preferences (on by default).
+                         setTime() in newEncounterLayout.js.jsp tolerates the button's absence. --%>
+                    <% if (SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+                            .resolve(loggedInInfo.getLoggedInProviderNo()).showTimer()) { %>
                     <button type="button" onclick="pasteTimer()" id="aTimer"
                             title="<fmt:message key="encounter.Index.pasteTimer"/>">00:00
                     </button>
@@ -614,6 +631,7 @@
                             <path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5m5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5"></path>
                         </svg>
                     </button>
+                    <% } %>
                     <%
                         try {
                         if (facility != null && facility.isEnableGroupNotes()) {
@@ -652,7 +670,7 @@
                            title='<fmt:message key="encounter.Index.btnSign"/>'>
                     <%
                         // A chart entered from the messenger hides Bill; another window's entry must not.
-                        if (!ownChartBean || bean.source == null) {
+                        if (bean.source == null) {
                     %>
                     <input type='image'
                            src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/dollar-sign-icon.png"
@@ -677,7 +695,7 @@
             <div id="note-control-panel">
                 <c:if test="${not empty chartPatientNo}">
                 <button type="button"
-                        onclick="popupPage(500,200,'noteBrowser${carlos:forJavaScriptAttribute(chartPatientNo)}','casemgmt/ViewNoteBrowser?demographic_no=${carlos:forJavaScriptAttribute(carlos:forUriComponent(chartPatientNo))}&FirstTime=1');">
+                        onclick="popupPage(500,200,'noteBrowser${carlos:forJavaScriptAttribute(chartPatientNo)}',chartActionUrl('/casemgmt/ViewNoteBrowser?demographic_no=${carlos:forJavaScriptAttribute(carlos:forUriComponent(chartPatientNo))}&FirstTime=1'));">
                     <fmt:message key="encounter.Index.BrowseNotes"/></button>
                 </c:if>
                 <button type="button" onclick="notesLoadAll();"><fmt:message key="encounter.Index.btnLoadAllNotes"/></button>

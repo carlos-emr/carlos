@@ -52,6 +52,7 @@
  * asserted absent), and one message linked to B, delivered to the test provider. Cleanup removes
  * every owned row by key and asserts it gone. No clinic-wide state is changed.
  */
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const { csrfTokenPresent } = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
@@ -169,6 +170,7 @@ async function settle(page, label) {
  * excused; every other failure stays a finding.
  */
 async function reloadChart(s, chart, label) {
+  await chart.waitForLoadState('networkidle',{timeout:TIMEOUT}).catch(()=>{});
   const mark = s.recorder.requestFailures.length;
   await chart.reload();
   await settle(chart, label);
@@ -296,8 +298,7 @@ async function patientlessRequests(s, A, B) {
       const named = method === 'addToDx' ? [...cases, ['A\'s', `demographicNo=${A}`]] : cases;
       for (const [label, patient] of named) {
         const query = [`method=${method}`, extra, patient].filter(Boolean).join('&');
-        const response = await context.request.get(h.appUrl(config.baseUrl, `/CaseManagementView?${query}`),
-          { maxRedirects: 0, failOnStatusCode: false });
+        const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, `/CaseManagementView?${query}`), { maxRedirects: 0, failOnStatusCode: false });
         try {
           const body = await response.text();
           h.assert(response.status() === refusal,
@@ -312,7 +313,7 @@ async function patientlessRequests(s, A, B) {
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no IN (${A},${B})`) === notesBefore,
       'A refused chart request wrote a note');
     // The positive control: a list that names A lists A's notes, after B's chart was used last.
-    const own = await context.request.get(h.appUrl(config.baseUrl,
+    const own = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl,
       `/CaseManagementView?method=viewNotesOpt&offset=0&numToReturn=20&demographicNo=${A}`), { failOnStatusCode: false });
     try {
       const body = await own.text();
@@ -405,7 +406,8 @@ async function writeToEncounter(s, charts, A, B) {
       }
       await route.continue();
     };
-    await context.route('**/CaseManagementView', hold);
+    const noteListUrl = url => url.pathname.endsWith('/CaseManagementView');
+    await context.route(noteListUrl, hold);
     try {
       await view.locator('input[name="writeToEncounter"]').click();
       const deadline = Date.now() + TIMEOUT;
@@ -426,7 +428,7 @@ async function writeToEncounter(s, charts, A, B) {
     }, text, { timeout: TIMEOUT });
     // B's own page carries the token as written, so A's list could not have hidden it by encoding.
     h.assert((await chartB.content()).includes(token), 'B\'s chart page does not carry the message token as written');
-    await context.unroute('**/CaseManagementView', hold);
+    await context.unroute(noteListUrl, hold);
     // Closing B's second chart window releases its note lock by a beacon, which the browser
     // reports as an aborted ping because the window is gone.
     const mark = s.recorder.requestFailures.length;
@@ -478,7 +480,8 @@ async function filterHandoff(s, charts, A, B, notes) {
     const isNoteList = request => request.method() === 'POST'
       && new URL(request.url()).pathname.endsWith('/CaseManagementView')
       && new URLSearchParams(request.postData() || '').get('method') === 'viewNotesOpt';
-    await chartA.route('**/CaseManagementView', async route => {
+    const noteListUrl = url => url.pathname.endsWith('/CaseManagementView');
+    await chartA.route(noteListUrl, async route => {
       if (!held && isNoteList(route.request())) {
         held = true;
         await released;
@@ -504,7 +507,7 @@ async function filterHandoff(s, charts, A, B, notes) {
       release();
     }
     await waitForListed(chartA, [noteA], 'A\'s note list does not show only the note its filter selects');
-    await chartA.unroute('**/CaseManagementView');
+    await chartA.unroute(noteListUrl);
   });
 }
 
@@ -556,4 +559,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('chart-session-state-two-window-isolation', workflow, { openPatient: true });
-module.exports = { workflow };
+module.exports = { workflow, reloadChart };

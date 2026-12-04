@@ -24,6 +24,35 @@
  * ChartSpace page shell: builds one card per block, loads each block, and
  * places the cards in their region (or the hidden panel) from the load state.
  * DOM is built with createElement/textContent only.
+ *
+ * Box sizing (#4349): a loaded box shows --cs-visible-rows rows. When it has more, the count in
+ * its header becomes a "6 of 18" button and the last row fades, so a box that is showing
+ * everything is visibly different from one that is not, without spending a row on it. The box
+ * opens in place (overlaying the boxes below) on hover when the provider's preference allows it,
+ * on keyboard focus, or pinned by the header button. The card reserves the closed height so
+ * opening never moves the column.
+ *
+ * Fit to screen: on anything wider than a phone, each side column gets the window height below
+ * its top, and its rows are shared among its boxes (allocateRows), so the last box is on screen
+ * without scrolling, as far as the window allows. --cs-visible-rows applies where nothing is
+ * fitted (phones, the main area, the hidden panel).
+ *
+ * Opening direction: when a box opens it stays inside the window (placeOpen). It opens downwards
+ * when it fits; otherwise it moves up just enough, never above the sticky patient bar; and if
+ * even the whole window cannot hold its rows it shows what fits and scrolls inside the box, so
+ * opening a box never makes the page scroll.
+ *
+ * Search (chartspace-search.js): the field in the patient bar filters every box as you type, and
+ * the encounter notes are searched on the server (chartspace-note-hits.js). A box
+ * then counts, sizes and opens on its matching rows only; one whose rows all miss shrinks to a
+ * dimmed title bar, and a tucked or off box with matches comes back into its column. "/" jumps to
+ * the field and Escape empties it.
+ *
+ * Refresh: a window that changes the chart says which box changed on the patient's
+ * BroadcastChannel, carlos_chart_refresh_<demographicNo>, as {block: <block id>} or, from the
+ * legacy eChart (its reloadNav), {nav: <legacy command>}; the Tickler popups' own
+ * carlos_tickler_refresh_<demographicNo> counts as the ticklers box. Only that box is fetched
+ * again; its rows stay until the new ones arrive, and it is outlined for a moment afterwards.
  */
 (function (root) {
   'use strict';
@@ -38,6 +67,9 @@
     }
     return node;
   }
+
+  // Widget types that answer the shared row JSON (RowBlockDto), so chartspace-rows.js renders them.
+  var ROW_WIDGETS = ['latestResult', 'findings', 'links'];
 
   // Settled state -> i18n key of the short message written to #cs-announcer.
   var ANNOUNCE = {
@@ -54,23 +86,180 @@
     });
   }
 
+  // Fallback for the --cs-visible-rows variable in chartspace.css.
+  var DEFAULT_VISIBLE_ROWS = 6;
+
+  /** A positive whole-number CSS variable from the page, or the fallback (no CSS, tests). */
+  function cssCount(name, fallback) {
+    try {
+      var value = parseInt(root.getComputedStyle(root.document.body).getPropertyValue(name), 10);
+      return value > 0 ? value : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  /**
+   * Shares a column's row budget among its boxes: every box with rows gets one, then one more at a
+   * time in turn while the budget lasts. A short box shows all its rows; the long ones split what
+   * is left evenly. Never gives a box more rows than it has, or a box with rows fewer than one.
+   *
+   * @param {number[]} totals rows each box has
+   * @param {number} budget rows the column has room for
+   * @return {number[]} rows to show for each box
+   */
+  function allocateRows(totals, budget) {
+    var rows = totals.map(function (total) {
+      return total > 0 ? 1 : 0;
+    });
+    var left = budget - rows.reduce(function (a, b) {
+      return a + b;
+    }, 0);
+    var grew = true;
+    while (left > 0 && grew) {
+      grew = false;
+      for (var i = 0; i < rows.length && left > 0; i++) {
+        if (rows[i] < totals[i]) {
+          rows[i]++;
+          left--;
+          grew = true;
+        }
+      }
+    }
+    return rows;
+  }
+
+  // Phones stack the columns (chartspace.css), so nothing is fitted there.
+  var PHONE_QUERY = '(max-width: 639.98px)';
+  // Fallback row height in px when no row has been drawn yet (18px is the CSS default).
+  var DEFAULT_ROW_PX = 18;
+  // Fallback for --cs-expand-rows, and the gap an open box keeps from the window's edges.
+  var DEFAULT_EXPAND_ROWS = 20;
+  var EDGE_PX = 4;
+
+  /**
+   * Where an open box goes so that it stays inside the window.
+   *
+   * @param {number} top the box's closed top, in window pixels
+   * @param {number} rowPx row height (the header is one more row's worth, headPx)
+   * @param {number} headPx header height
+   * @param {number} total rows the box has
+   * @param {number} expandRows most rows an open box shows (--cs-expand-rows)
+   * @param {number} roomTop highest pixel the box may use (below the sticky patient bar)
+   * @param {number} roomBottom lowest pixel the box may use
+   * @return {{rows: number, shift: number}} rows to show open and how far to move the box up
+   */
+  function openPlacement(top, rowPx, headPx, total, expandRows, roomTop, roomBottom) {
+    var fits = Math.max(1, Math.floor((roomBottom - roomTop - headPx) / rowPx));
+    var rows = Math.min(total, expandRows, fits);
+    var bottom = top + headPx + rows * rowPx;
+    var shift = Math.max(0, Math.min(bottom - roomBottom, top - roomTop));
+    return { rows: rows, shift: shift };
+  }
+
+  /**
+   * Puts nodes into parent in the given order, after any children it does not manage (a heading),
+   * moving a node only when it is out of place. Moving a node drops keyboard focus inside it and
+   * cancels a drag that started on it, so a re-placement that changes nothing must touch nothing.
+   */
+  function order(parent, nodes) {
+    var managed = nodes.slice();
+    var kids = parent.children || [];
+    var at = 0;
+    while (at < kids.length && managed.indexOf(kids[at]) === -1 && !kids[at].getAttribute('data-block')) {
+      at++;
+    }
+    managed.forEach(function (node, index) {
+      var current = parent.children[at + index] || null;
+      if (current !== node) {
+        parent.insertBefore(node, current);
+      }
+    });
+  }
+
+  /**
+   * Rows a block shows: every renderer draws its items as the one list in its body. Rows a search
+   * hid are not counted, so a box sizes and counts on its matches.
+   */
+  function itemCount(body) {
+    var kids = body.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i].tagName === 'UL') {
+        return kids[i].children.filter ? kids[i].children.filter(shown).length
+          : Array.prototype.filter.call(kids[i].children, shown).length;
+      }
+    }
+    return 0;
+  }
+
+  function shown(row) {
+    return !row.hidden;
+  }
+
+  // Waits this long after the last keystroke before searching, so typing stays smooth.
+  var SEARCH_DELAY_MS = 80;
+  // One change can arrive on two channels (a tickler save): requests this close are one reload.
+  var REFRESH_DELAY_MS = 250;
+  // How long a reloaded box stays outlined.
+  var REFRESHED_MS = 1800;
+  var CHART_CHANNEL = 'carlos_chart_refresh_';
+  var TICKLER_CHANNEL = 'carlos_tickler_refresh_';
+  // Widgets that show measurements: a measurement change reloads them with the measurements box.
+  var MEASUREMENT_WIDGETS = ['latestResult', 'findings'];
+
+  function own(object, key) {
+    return !!object && typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key);
+  }
+
   function init(options) {
     var doc = root.document;
     var cs = root.ChartSpace;
     var i18n = options.i18n || {};
     var titles = i18n.titles || {};
 
-    // Block registry: the second block is registered here.
-    var blocks = { allergies: cs.allergies };
-    var ids = Object.keys(blocks);
-    var layout = cs.layout.normalizeLayout(cs.layout.PRESET, ids);
+    // Block registry: each chartspace-<block>.js file registers itself in
+    // window.ChartSpace.blocks. Only the blocks the layout places are built and
+    // loaded, so a registered block the layout leaves out costs no request.
+    var blocks = cs.blocks || {};
+    // The provider's layout document as the server sent it (ChartSpaceLayout), kept so that edits
+    // on the page (chartspace-editor.js) change it and save it; layout is it checked against the
+    // blocks this page has and split by mode.
+    var serverLayout = options.layout || {};
+    // The layout's own widgets (w1, w2...): the data widgets answer the shared row JSON, so they load
+    // and render like a list block, under the title the provider gave them.
+    var widgetTypes = {};
+    var layoutWidgets = serverLayout.widgets && typeof serverLayout.widgets === 'object' ? serverLayout.widgets : {};
+    Object.keys(layoutWidgets).forEach(function (id) {
+      var widget = layoutWidgets[id];
+      if (widget && ROW_WIDGETS.indexOf(widget.type) !== -1 && typeof cs.rowBlock === 'function'
+          && !Object.prototype.hasOwnProperty.call(blocks, id)) {
+        blocks[id] = cs.rowBlock(id);
+        titles[id] = typeof widget.title === 'string' ? widget.title : '';
+        widgetTypes[id] = widget.type;
+      } else if (widget && widget.type === 'ocean' && typeof cs.oceanBlock === 'function'
+          && !Object.prototype.hasOwnProperty.call(blocks, id)) {
+        // The box the Ocean toolbar draws itself into (chartspace-ocean.js).
+        blocks[id] = cs.oceanBlock(id, !!(options.ocean && options.ocean.shown));
+        titles[id] = typeof widget.title === 'string' ? widget.title : '';
+        widgetTypes[id] = widget.type;
+      }
+    });
+    var layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+    var layoutEl = doc.getElementById('cs-layout');
+    // Off blocks load too: one that turns out to hold data is shown in the hidden
+    // panel, because patient data is never hidden silently.
+    var ids = layout.top.concat(layout.left, layout.right, layout.hidden, layout.off);
 
     var regions = {
       top: doc.getElementById('cs-top'),
+      left: doc.getElementById('cs-left'),
       right: doc.getElementById('cs-right'),
       hidden: doc.getElementById('cs-hidden-body')
     };
     var toggle = doc.getElementById('cs-hidden-toggle');
+    // "More boxes": the toggle is the drawer's title bar; chips name the boxes inside it.
+    var drawer = doc.getElementById('cs-drawer');
+    var chips = doc.getElementById('cs-drawer-chips');
     var panel = doc.getElementById('cs-hidden-panel');
     var closeBtn = doc.getElementById('cs-hidden-close');
     var panelTitle = doc.getElementById('cs-hidden-title');
@@ -79,27 +268,274 @@
     var announcer = doc.getElementById('cs-announcer');
     var statuses = {};
     var cards = {};
+    var boxes = {};
+    var chipEls = {};
     var bodies = {};
+    var counts = {};
+    var mores = {};
+    var expandOnHover = options.expandOnHover !== false;
+    if (expandOnHover) {
+      doc.body.className = (doc.body.className ? doc.body.className + ' ' : '') + 'cs-hover-expand';
+    }
+    var visibleRows = cssCount('--cs-visible-rows', DEFAULT_VISIBLE_ROWS);
+    var expandRows = cssCount('--cs-expand-rows', DEFAULT_EXPAND_ROWS);
+    // Rows per box from fitting its column to the screen; a box not listed uses visibleRows.
+    var fitRows = {};
+    // The chart search: the query ('' when not searching) and each searched box's matching rows.
+    var query = '';
+    var matched = {};
+    var searchEl = doc.getElementById('cs-search');
+    var searchSum = doc.getElementById('cs-search-sum');
+    // Matching encounter notes (chartspace-note-hits.js): null until the server has answered.
+    var notesFound = null;
+    var noteHits = null;
 
     ids.forEach(function (id) {
       var card = el('article', 'cs-block');
       card.setAttribute('data-block', id);
+      if (widgetTypes[id]) {
+        card.setAttribute('data-widget-type', widgetTypes[id]);
+      }
       card.setAttribute('data-state', 'LOADING');
       card.setAttribute('aria-busy', 'true');
-      card.appendChild(el('h3', 'cs-block-title', titles[id] || ''));
+      var box = el('div', 'cs-box');
+      var head = el('div', 'cs-block-head');
+      boxes[id] = box;
+      head.appendChild(el('h3', 'cs-block-title', titles[id] || ''));
+      var count = el('span', 'cs-block-count');
+      count.hidden = true;
+      head.appendChild(count);
+      // Replaces the count when the box has more rows than it shows.
+      var more = el('button', 'cs-more');
+      more.setAttribute('type', 'button');
+      more.setAttribute('aria-expanded', 'false');
+      more.hidden = true;
+      more.addEventListener('click', function () {
+        setPinned(id, card.className.indexOf('is-open') === -1);
+      });
+      // A box opens from its title bar (after the hover delay, in CSS) and stays open while the
+      // pointer is over it, so its rows are free for their own detail (chartspace-tip.js). It is
+      // placed before it opens.
+      head.addEventListener('mouseenter', function () {
+        placeOpen(id);
+        if (expandOnHover && card.className.indexOf(' is-hover') === -1) {
+          card.className += ' is-hover';
+        }
+      });
+      card.addEventListener('mouseleave', function () {
+        card.className = card.className.replace(/\s*is-hover\b/g, '');
+      });
+      card.addEventListener('focusin', function () {
+        placeOpen(id);
+      });
+      head.appendChild(more);
+      // Shown (CSS) while a search finds nothing in a box that has rows.
+      head.appendChild(el('span', 'cs-nomatch', i18n.searchNoMatch || ''));
+      box.appendChild(head);
       var body = el('div', 'cs-block-body');
       body.appendChild(el('p', 'cs-state cs-state-loading', i18n.msgLoading || ''));
-      card.appendChild(body);
+      box.appendChild(body);
+      card.appendChild(box);
       cards[id] = card;
       bodies[id] = body;
+      counts[id] = count;
+      mores[id] = more;
       statuses[id] = 'LOADING';
     });
+
+    /** Text for one state of the count or the "more" bar: shown closed, or shown open. */
+    function swap(node, closedText, openText) {
+      while (node.firstChild) {
+        node.removeChild(node.firstChild);
+      }
+      node.appendChild(el('span', 'cs-when-closed', closedText));
+      node.appendChild(el('span', 'cs-when-open', openText));
+    }
+
+    function boxSettings(id) {
+      var all = serverLayout.boxes && typeof serverLayout.boxes === 'object' ? serverLayout.boxes : {};
+      var box = Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null;
+      return box && typeof box === 'object' ? box : {};
+    }
+
+    /** The box's own "rows to show" setting, or 0 for the default. */
+    function ownRows(id) {
+      var rows = boxSettings(id).rows;
+      return typeof rows === 'number' && rows >= 1 ? rows : 0;
+    }
+
+    function gapOf(node) {
+      return root.getComputedStyle ? (parseFloat(root.getComputedStyle(node).marginBottom) || 0) : 0;
+    }
+
+    /**
+     * Applies a box's display settings (heading colour, text size, bold heading) to its inner box,
+     * not to the card, whose class and style the sizing code owns. Values were checked by the
+     * server and again here: only a #rrggbb colour and the listed sizes are used.
+     */
+    function styleBox(id) {
+      var box = boxes[id];
+      if (!box || !box.style || typeof box.style.setProperty !== 'function') {
+        return; // no styling outside a real browser (tests)
+      }
+      var settings = boxSettings(id);
+      var color = typeof settings.color === 'string' && /^#[0-9a-f]{6}$/i.test(settings.color) ? settings.color : '';
+      if (color) {
+        box.style.setProperty('--cs-box-color', color);
+        box.style.setProperty('--cs-box-fg', cs.edit ? cs.edit.textOn(color) : '#ffffff');
+      } else {
+        box.style.removeProperty('--cs-box-color');
+        box.style.removeProperty('--cs-box-fg');
+      }
+      var sizes = { sm: 'cs-text-sm', lg: 'cs-text-lg', xl: 'cs-text-xl' };
+      box.className = 'cs-box' + (sizes[settings.text] ? ' ' + sizes[settings.text] : '')
+        + (settings.bold === true ? ' cs-bold-head' : '');
+    }
+
+    function setPinned(id, pinned) {
+      var card = cards[id];
+      var base = card.className.replace(/\s*is-open\b/g, '');
+      card.className = pinned ? base + ' is-open' : base;
+      mores[id].setAttribute('aria-expanded', pinned ? 'true' : 'false');
+      size(id);
+      placeOpen(id);
+    }
+
+    /**
+     * Sizes a settled card: a loaded list gets the reserved closed height (CSS variable --rows)
+     * and its count, which is a button that opens the box when it has more rows than it shows.
+     * Any other state keeps its natural height so its message is never clipped.
+     */
+    function size(id) {
+      var card = cards[id];
+      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      var pinned = card.className.indexOf('is-open') !== -1;
+      var shown = fitRows[id] || ownRows(id) || visibleRows;
+      var hasMore = total > shown;
+      var hovered = card.className.indexOf('is-hover') !== -1;
+      var noMatch = !!query && matched[id] === 0;
+      card.className = 'cs-block' + (total ? ' is-sized' : '') + (hasMore ? ' has-more' : '') + (pinned && hasMore ? ' is-open' : '')
+        + (hovered ? ' is-hover' : '') + (noMatch ? ' is-nomatch' : '');
+      if (!total) {
+        card.removeAttribute('style');
+        counts[id].hidden = true;
+        mores[id].hidden = true;
+        return;
+      }
+      card.setAttribute('style', '--rows: ' + Math.min(total, shown));
+      counts[id].hidden = hasMore;
+      mores[id].hidden = !hasMore;
+      if (!hasMore) {
+        counts[id].textContent = String(total);
+        counts[id].setAttribute('title', fmt(i18n.countTitle, [total, total]));
+        return;
+      }
+      swap(mores[id], fmt(i18n.countOf, [shown, total]), pinned ? (i18n.showLess || '') : String(total));
+      var hint = fmt(expandOnHover ? i18n.moreHover : i18n.moreClick, [total - shown]);
+      mores[id].setAttribute('title', hint);
+      mores[id].setAttribute('aria-label', fmt(i18n.countTitle, [shown, total]) + '. ' + hint);
+    }
+
+    /** Sets where card id goes when open (openPlacement); a no-op outside a real browser window. */
+    function placeOpen(id) {
+      var card = cards[id];
+      if (!card.style || typeof root.innerHeight !== 'number' || !card.getBoundingClientRect) {
+        return;
+      }
+      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      if (!total) {
+        return;
+      }
+      var sample = bodies[id].querySelector('ul > li');
+      var rowPx = (sample && sample.getBoundingClientRect().height) || DEFAULT_ROW_PX;
+      var headPx = card.querySelector('.cs-block-head').getBoundingClientRect().height || rowPx;
+      var header = doc.querySelector('.cs-header');
+      var sticky = header && root.getComputedStyle(header).position === 'sticky';
+      var roomTop = (sticky ? header.getBoundingClientRect().bottom : 0) + EDGE_PX;
+      var place = openPlacement(card.getBoundingClientRect().top, rowPx, headPx, total, expandRows,
+        roomTop, root.innerHeight - EDGE_PX);
+      card.style.setProperty('--cs-open-rows', String(place.rows));
+      card.style.setProperty('--cs-shift', place.shift + 'px');
+    }
+
+    /**
+     * Fits the two side columns to the window (see the file comment) and re-sizes every card.
+     * Without a real browser window (tests) or on a phone, every box uses visibleRows.
+     */
+    function fit() {
+      fitRows = {};
+      var fits = typeof root.innerHeight === 'number' && typeof root.matchMedia === 'function'
+        && !root.matchMedia(PHONE_QUERY).matches;
+      if (fits) {
+        ['left', 'right'].forEach(function (region) {
+          fitRegion(regions[region]);
+        });
+      }
+      ids.forEach(size);
+    }
+
+    function fitRegion(host) {
+      if (!host || !host.offsetParent) {
+        return; // a column the layout hides
+      }
+      var sample = host.querySelector('.cs-block-body > ul > li');
+      var rowPx = sample ? sample.getBoundingClientRect().height : DEFAULT_ROW_PX;
+      if (!(rowPx > 0)) {
+        rowPx = DEFAULT_ROW_PX;
+      }
+      // Room from the column's top to the bottom of the window, less half a row of breathing room.
+      var room = root.innerHeight - (host.getBoundingClientRect().top + (root.scrollY || 0)) - rowPx / 2;
+      var fitted = [];
+      var totals = [];
+      Array.prototype.forEach.call(host.children, function (card) {
+        if (card.className.indexOf('cs-block') === -1) {
+          return; // the visually-hidden column heading takes no room
+        }
+        var id = card.getAttribute('data-block');
+        var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
+        var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+        if (total) {
+          fitted.push(id);
+          // A box's own row setting caps its share of the column.
+          totals.push(Math.min(total, ownRows(id) || total));
+          room -= card.querySelector('.cs-block-head').getBoundingClientRect().height + gap;
+        } else {
+          room -= card.getBoundingClientRect().height + gap; // loading, empty or no-access message
+        }
+      });
+      if (host === regions.right && drawer && drawer.offsetParent) {
+        room -= drawer.getBoundingClientRect().height + gapOf(drawer);
+      }
+      var rows = allocateRows(totals, Math.floor(room / rowPx));
+      fitted.forEach(function (id, index) {
+        fitRows[id] = rows[index];
+      });
+    }
 
     function isOpen() {
       return !panel.hidden;
     }
 
+    /**
+     * "More boxes" opens over the page, below its title bar when there is room, otherwise above it,
+     * and never taller than the window allows (it scrolls inside).
+     */
+    function placeDrawer() {
+      if (!drawer || !drawer.getBoundingClientRect || typeof root.innerHeight !== 'number' || !panel.style) {
+        return;
+      }
+      var r = drawer.getBoundingClientRect();
+      var below = root.innerHeight - r.bottom - EDGE_PX;
+      var above = r.top - EDGE_PX;
+      var up = below < 240 && above > below;
+      drawer.classList.toggle('opens-up', up);
+      panel.style.setProperty('--cs-drawer-max', Math.max(120, up ? above : below) + 'px');
+    }
+
     function setOpen(open) {
+      if (open) {
+        placeDrawer();
+      }
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
@@ -108,10 +544,16 @@
       var count = parts.hidden.length;
       var hasData = parts.hiddenHasData;
       toggle.setAttribute('data-has-data', hasData ? 'true' : 'false');
-      toggle.className = 'btn btn-sm ' + (hasData ? 'btn-danger' : 'btn-outline-secondary');
       toggle.textContent = (i18n.btnHidden || '') + ' (' + count + ')';
       if (hasData) {
-        toggle.appendChild(el('span', 'cs-hidden-flag', i18n.msgHiddenHasData || ''));
+        // Grey with a yellow mark, not red: red in the chart means an abnormal result.
+        var withData = parts.hidden.filter(function (id) {
+          return statuses[id] === 'OK';
+        }).length;
+        var flag = el('span', 'cs-hidden-flag');
+        flag.appendChild(el('span', 'cs-warn-mark', '\u25B2'));
+        flag.appendChild(el('span', '', ' ' + fmt(i18n.msgHiddenHasData, [withData])));
+        toggle.appendChild(flag);
       }
       if (count === 0) {
         toggle.disabled = true;
@@ -123,17 +565,80 @@
       }
     }
 
-    function place() {
-      var parts = cs.layout.partition(layout, statuses);
-      var focusWasInPanel = panel.contains(doc.activeElement);
-      ['top', 'right', 'hidden'].forEach(function (region) {
-        parts[region].forEach(function (id) {
-          if (cards[id].parentNode !== regions[region]) {
-            regions[region].appendChild(cards[id]);
+    /**
+     * One chip per box in "More boxes", boxes with data first: solid with a yellow side and the
+     * number of records, or dashed and faded when empty. The toggle opens the boxes themselves; when
+     * the provider may edit the layout, a chip can also be dragged back into a column.
+     */
+    function updateChips(parts) {
+      if (!chips) {
+        return;
+      }
+      var ordered = parts.hidden.slice().sort(function (a, b) {
+        return (statuses[b] === 'OK') - (statuses[a] === 'OK');
+      });
+      // Chips are kept and updated, not rebuilt, so one being dragged is never replaced.
+      ordered.forEach(function (id) {
+        var n = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+        var chip = chipEls[id];
+        if (!chip) {
+          chip = chipEls[id] = el('span', 'cs-chip');
+          chip.setAttribute('data-block', id);
+          if (options.canEdit && /(^|\s)cs-editing(\s|$)/.test(doc.body.className || '')) {
+            // While the layout editor is on, a chip can be dragged back into a column
+            // (chartspace-editor.js, which also turns this on and off with the editor).
+            chip.setAttribute('draggable', 'true');
           }
+        }
+        var label = (titles[id] || '') + (n ? ' ' + n : '');
+        if (chip.getAttribute('data-label') !== label) {
+          chip.setAttribute('data-label', label);
+          chip.className = 'cs-chip' + (n ? ' has-data' : '');
+          chip.textContent = titles[id] || '';
+          if (n) {
+            chip.appendChild(el('span', 'cs-chip-n', String(n)));
+          }
+        }
+      });
+      Object.keys(chipEls).forEach(function (id) {
+        if (ordered.indexOf(id) === -1 && chipEls[id].parentNode) {
+          chips.removeChild(chipEls[id]);
+        }
+      });
+      order(chips, ordered.map(function (id) {
+        return chipEls[id];
+      }));
+      if (drawer) {
+        drawer.hidden = parts.hidden.length === 0;
+      }
+    }
+
+    function place() {
+      var parts = cs.layout.partition(layout, statuses, query ? matched : null);
+      var focusWasInPanel = panel.contains(doc.activeElement);
+      var placed = {};
+      ['top', 'left', 'right', 'hidden'].forEach(function (region) {
+        parts[region].forEach(function (id) {
+          placed[id] = true;
         });
+        order(regions[region], parts[region].map(function (id) {
+          return cards[id];
+        }));
+      });
+      // An off block without data, or one an edit turned off, leaves the page.
+      ids.forEach(function (id) {
+        if (!placed[id] && cards[id].parentNode) {
+          cards[id].parentNode.removeChild(cards[id]);
+        }
       });
       updateToggle(parts);
+      updateChips(parts);
+      // A side column with nothing shown gives its width to the main area. The right column also
+      // holds "More boxes", so it stays while that has anything in it.
+      if (layoutEl) {
+        layoutEl.setAttribute('data-empty-left', parts.left.length ? 'false' : 'true');
+        layoutEl.setAttribute('data-empty-right', parts.right.length || parts.hidden.length ? 'false' : 'true');
+      }
       if (focusWasInPanel && !panel.contains(doc.activeElement)) {
         toggle.focus();
       }
@@ -145,29 +650,298 @@
       statuses[id] = state;
       cards[id].setAttribute('data-state', state);
       cards[id].removeAttribute('aria-busy');
+      searchBox(id);
+      size(id);
       place();
-      if (announcer) {
+      fit();
+      // An off block that stays out of the page (no data) is not announced.
+      if (announcer && cards[id].parentNode) {
         announcer.textContent = fmt(i18n[ANNOUNCE[state]], [titles[id] || '', count]);
       }
     }
 
+    /**
+     * Shows a changed layout document (an edit on the page, or the server's answer to a save or
+     * reset) without reloading any block: re-checks it, re-styles the boxes and re-places them.
+     */
+    function relayout(next) {
+      serverLayout = next || {};
+      layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
+      ids.forEach(styleBox);
+      place();
+      fit();
+    }
+
+    /**
+     * Applies the current query to one box's rows and records its matches; a box that has not
+     * loaded data, or has no rows (a message, Ocean), is not searched and keeps its place.
+     */
+    function searchBox(id) {
+      delete matched[id];
+      if (!cs.search || statuses[id] !== 'OK') {
+        return;
+      }
+      var result = cs.search.filter(bodies[id], query);
+      if (result && query) {
+        matched[id] = result.matched;
+      }
+    }
+
+    /** Writes the search's result next to the field: rows found, nothing, or keep typing. */
+    function summarize() {
+      if (!searchSum) {
+        return;
+      }
+      if (!query) {
+        var typed = searchEl && String(searchEl.value || '').trim();
+        searchSum.textContent = typed ? (i18n.searchKeepTyping || '') : '';
+        return;
+      }
+      var rows = 0;
+      Object.keys(matched).forEach(function (id) {
+        rows += matched[id];
+      });
+      if (notesFound === null) {
+        // The notes' answer is still on its way: say what the boxes found, or that it is searching.
+        searchSum.textContent = rows ? fmt(i18n.searchFound, [rows])
+          : (noteHits ? (i18n.searchSearching || '') : (i18n.searchNone || ''));
+        return;
+      }
+      searchSum.textContent = rows || notesFound ? fmt(i18n.searchFoundBoth, [rows, notesFound]) : (i18n.searchNone || '');
+    }
+
+    /** Runs a search for raw (the field's text) over every loaded box and re-places the boxes. */
+    function runSearch(raw) {
+      var next = cs.search ? cs.search.queryOf(raw) : '';
+      if (next !== query) {
+        query = next;
+        if (noteHits) {
+          noteHits.search(query);
+        }
+        ids.forEach(searchBox);
+        place();
+        fit();
+      }
+      summarize();
+    }
+
+    ids.forEach(styleBox);
     place();
 
-    ids.forEach(function (id) {
+    if (cs.noteHits) {
+      noteHits = cs.noteHits.attach({
+        doc: doc,
+        contextPath: options.contextPath,
+        demographicNo: options.demographicNo,
+        i18n: i18n,
+        onResult: function (total) {
+          notesFound = total;
+          summarize();
+        }
+      });
+    }
+
+    if (searchEl) {
+      var searchTimer = null;
+      searchEl.addEventListener('input', function () {
+        root.clearTimeout(searchTimer);
+        searchTimer = root.setTimeout(function () {
+          runSearch(searchEl.value);
+        }, SEARCH_DELAY_MS);
+      });
+      // Escape empties the field (the "More boxes" panel's own Escape then leaves it alone); on an
+      // empty field it hands the keyboard back to the page.
+      searchEl.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') {
+          return;
+        }
+        event.preventDefault();
+        if (searchEl.value) {
+          root.clearTimeout(searchTimer);
+          searchEl.value = '';
+          runSearch('');
+        } else if (typeof searchEl.blur === 'function') {
+          searchEl.blur();
+        }
+      });
+      // "/" jumps to the field from anywhere on the page except where it is typed as text.
+      doc.addEventListener('keydown', function (event) {
+        var target = event.target || {};
+        if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
+          return;
+        }
+        if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || '')) {
+          return;
+        }
+        if (doc.querySelector('.modal.show')) {
+          return;
+        }
+        event.preventDefault();
+        searchEl.focus();
+      });
+    }
+
+    // Row detail on hover and focus (chartspace-tip.js).
+    if (cs.tip) {
+      cs.tip.attach();
+    }
+    // The encounter notes frame (chartspace-notes.js).
+    if (cs.notes) {
+      cs.notes.attach({ contextPath: options.contextPath });
+    }
+
+    if (options.canEdit && cs.editor) {
+      cs.editor.attach({
+        doc: doc,
+        options: options,
+        cards: cards,
+        regions: regions,
+        drawer: drawer,
+        layout: function () {
+          return serverLayout;
+        },
+        relayout: relayout,
+        hasData: function (id) {
+          return statuses[id] === 'OK';
+        }
+      });
+    }
+
+    if (typeof root.addEventListener === 'function') {
+      var resizeTimer = null;
+      root.addEventListener('resize', function () {
+        root.clearTimeout(resizeTimer);
+        resizeTimer = root.setTimeout(fit, 120);
+      });
+    }
+
+    // The latest load of each block: an answer to an older one (a refresh overtook it) is dropped.
+    var loads = {};
+
+    /**
+     * Loads one block and draws it. The rows already drawn stay until the answer arrives, so a
+     * refresh never empties a box.
+     *
+     * @return {Promise} settles once the block is drawn, or once a newer load has replaced this one
+     */
+    function loadBlock(id) {
+      var seq = loads[id] = (loads[id] || 0) + 1;
       var block = blocks[id];
-      block.load(options.contextPath, options.demographicNo).then(function (json) {
+      return Promise.resolve().then(function () {
+        return block.load(options.contextPath, options.demographicNo);
+      }).then(function (json) {
+        if (loads[id] !== seq) {
+          return;
+        }
         var vm = block.toViewModel(json);
-        block.render(bodies[id], vm, i18n);
+        block.render(bodies[id], vm, i18n, { contextPath: options.contextPath });
         settle(id, vm.state, vm.items.length);
       }).catch(function () {
+        if (loads[id] !== seq) {
+          return;
+        }
         // A failed load, view-model or render must never leave the card in LOADING.
         while (bodies[id].firstChild) {
           bodies[id].removeChild(bodies[id].firstChild);
         }
         bodies[id].appendChild(el('p', 'cs-state cs-state-error', i18n.msgError || ''));
         settle(id, 'ERROR', 0);
+      }).then(function () {
+        return seq;
       });
-    });
+    }
+
+    ids.forEach(loadBlock);
+
+    var refreshTimers = {};
+
+    /**
+     * Reloads one box after a window said it changed: the box shows that it is reloading, then is
+     * outlined for a moment. Ocean is never reloaded (it holds the Ocean toolbar, not chart data).
+     */
+    function refresh(id) {
+      if (!own(cards, id) || widgetTypes[id] === 'ocean' || !root.setTimeout) {
+        return;
+      }
+      root.clearTimeout(refreshTimers[id]);
+      refreshTimers[id] = root.setTimeout(function () {
+        cards[id].setAttribute('data-refresh', 'loading');
+        loadBlock(id).then(function (seq) {
+          if (loads[id] !== seq) {
+            return;
+          }
+          cards[id].setAttribute('data-refresh', 'done');
+          root.setTimeout(function () {
+            if (loads[id] === seq) {
+              cards[id].removeAttribute('data-refresh');
+            }
+          }, REFRESHED_MS);
+        });
+      }, REFRESH_DELAY_MS);
+    }
+
+    /** Reloads the box a legacy command names (reloadNav('Rx')), and the measurement widgets. */
+    function refreshLegacy(command) {
+      var legacyBoxes = options.legacyBoxes || {};
+      if (!own(legacyBoxes, command)) {
+        return;
+      }
+      var id = legacyBoxes[command];
+      refresh(id);
+      if (id === 'measurements') {
+        Object.keys(widgetTypes).forEach(function (widget) {
+          if (MEASUREMENT_WIDGETS.indexOf(widgetTypes[widget]) !== -1) {
+            refresh(widget);
+          }
+        });
+      }
+    }
+
+    /** Listens on one BroadcastChannel; without BroadcastChannel the chart simply does not refresh. */
+    function listen(name, onMessage) {
+      try {
+        if (typeof root.BroadcastChannel !== 'function') {
+          return;
+        }
+        var channel = new root.BroadcastChannel(name);
+        channel.onmessage = function (event) {
+          onMessage(event.data);
+        };
+      } catch (e) {
+        // No refresh: the boxes still show what was loaded, and a page reload brings it up to date.
+      }
+    }
+
+    // A legacy popup opened from this page tells its opener which box changed the legacy way,
+    // opener.reloadNav(command), so this page answers to that name too.
+    if (typeof root.reloadNav !== 'function') {
+      root.reloadNav = refreshLegacy;
+    }
+
+    var patient = String(options.demographicNo || '');
+    if (patient) {
+      listen(CHART_CHANNEL + patient, function (data) {
+        if (!data || typeof data !== 'object') {
+          return;
+        }
+        if (typeof data.block === 'string') {
+          refresh(data.block);
+        }
+        if (typeof data.nav === 'string') {
+          refreshLegacy(data.nav);
+        }
+      });
+      // The Tickler popups' channel, which the legacy eChart already listens on.
+      listen(TICKLER_CHANNEL + patient, function (data) {
+        if (data === 'refresh' || (data && data.action === 'refresh')) {
+          refreshLegacy('tickler');
+        }
+      });
+    }
+
+    if (drawer) {
+      drawer.addEventListener('mouseenter', placeDrawer);
+    }
 
     toggle.addEventListener('click', function () {
       if (toggle.disabled) {
@@ -200,4 +974,6 @@
 
   root.ChartSpace = root.ChartSpace || {};
   root.ChartSpace.init = init;
+  root.ChartSpace.allocateRows = allocateRows;
+  root.ChartSpace.openPlacement = openPlacement;
 })(typeof window !== 'undefined' ? window : this);

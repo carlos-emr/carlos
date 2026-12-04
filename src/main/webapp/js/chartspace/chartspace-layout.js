@@ -25,73 +25,144 @@
  * regions a block lands in once its load status is known. No DOM access, so it
  * can be tested with node --test.
  *
- * The preset is fixed in PR1; persisting a per-user layout (UserProperty) is a
- * later PR.
+ * The layout comes from the server (ChartSpaceLayoutService: the provider's own,
+ * else the clinic default, else Family practice; ChartSpaceLayoutValidator has
+ * already checked it). This file checks it again against the blocks this page
+ * has, and places blocks by their mode and load status:
+ *   auto   - in its region; an EMPTY block moves to the hidden panel
+ *   always - in its region even when EMPTY
+ *   tuck   - in the hidden panel ("More boxes")
+ *   off    - not shown while it is empty; patient data is never hidden
+ *            silently, so an off block that loads with data (OK) goes to the
+ *            hidden panel. It is loaded for that reason.
+ *
+ * While the chart is searched (chartspace-search.js), a block with matching
+ * rows is shown in its own region whatever its mode, so a search never leaves
+ * a match tucked away where the provider does not look.
  */
 (function (root) {
   'use strict';
 
   var TOP_MAX = 4;
-  var REGIONS = ['top', 'right', 'hidden'];
-
-  var PRESET = Object.freeze({
-    top: Object.freeze([]),
-    right: Object.freeze(['allergies']),
-    hidden: Object.freeze([])
-  });
+  // The legacy eChart's regions: the row of boxes above the notes and the left
+  // and right columns. The hidden panel holds tucked and empty blocks.
+  var VISIBLE = ['top', 'left', 'right'];
+  var MODES = ['auto', 'always', 'tuck', 'off'];
 
   function asArray(value) {
     return Array.isArray(value) ? value : [];
   }
 
+  function modeOf(source, id) {
+    var boxes = source.boxes && typeof source.boxes === 'object' ? source.boxes : {};
+    var box = Object.prototype.hasOwnProperty.call(boxes, id) ? boxes[id] : null;
+    var mode = box && typeof box === 'object' ? box.mode : null;
+    return MODES.indexOf(mode) === -1 ? 'auto' : mode;
+  }
+
   /**
-   * Returns a fresh layout containing only known ids, each at most once (the
-   * first region in top, right, hidden order wins). Top is capped at TOP_MAX;
-   * overflow goes to the start of right. Never mutates its input.
+   * Returns a fresh layout { top, left, right, hidden, off, modes } with only
+   * known ids, each at most once (the first of top, left, right wins). Top is
+   * capped at TOP_MAX; overflow goes to the start of right. A tucked block is in
+   * hidden and an off block in off, not in its region; modes holds every placed
+   * block's mode, and order every region's blocks in layout order whatever their
+   * mode (where a search brings a tucked block back to). An older layout's
+   * "hidden" list counts as tucked. Never mutates its input.
    */
   function normalizeLayout(raw, knownIds) {
     var known = asArray(knownIds);
     var source = raw && typeof raw === 'object' ? raw : {};
     var seen = Object.create(null);
-    var out = { top: [], right: [], hidden: [] };
+    var placed = { top: [], left: [], right: [] };
+    var out = { top: [], left: [], right: [], hidden: [], off: [], modes: {}, order: null };
 
-    REGIONS.forEach(function (region) {
+    VISIBLE.forEach(function (region) {
       asArray(source[region]).forEach(function (id) {
         if (known.indexOf(id) === -1 || seen[id]) {
           return;
         }
         seen[id] = true;
-        out[region].push(id);
+        placed[region].push(id);
       });
     });
-
-    if (out.top.length > TOP_MAX) {
-      out.right = out.top.slice(TOP_MAX).concat(out.right);
-      out.top = out.top.slice(0, TOP_MAX);
+    if (placed.top.length > TOP_MAX) {
+      placed.right = placed.top.slice(TOP_MAX).concat(placed.right);
+      placed.top = placed.top.slice(0, TOP_MAX);
     }
+
+    VISIBLE.forEach(function (region) {
+      placed[region].forEach(function (id) {
+        var mode = modeOf(source, id);
+        out.modes[id] = mode;
+        if (mode === 'tuck') {
+          out.hidden.push(id);
+        } else if (mode === 'off') {
+          out.off.push(id);
+        } else {
+          out[region].push(id);
+        }
+      });
+    });
+    out.order = placed;
+    asArray(source.hidden).forEach(function (id) {
+      if (known.indexOf(id) === -1 || seen[id]) {
+        return;
+      }
+      seen[id] = true;
+      out.modes[id] = 'tuck';
+      out.hidden.push(id);
+    });
     return out;
   }
 
   /**
-   * Applies load statuses to a layout. Only EMPTY blocks are auto-hidden:
-   * NO_ACCESS, ERROR and LOADING stay visible so "no access" is never mistaken
-   * for "no data". hiddenHasData is true when a hidden block holds data (OK),
-   * so the UI can flag it.
+   * Applies load statuses to a normalized layout. Only EMPTY blocks are
+   * auto-hidden, and not an "always" one: NO_ACCESS, ERROR and LOADING stay
+   * visible so "no access" is never mistaken for "no data". An off block is in
+   * hidden once it has loaded with data (OK), otherwise in no region.
+   * hiddenHasData is true when a hidden block holds data (OK), so the UI can
+   * flag it.
+   *
+   * matches, while the chart is searched, holds each block's number of matching
+   * rows; a block with any is placed in its own region (in layout order) even
+   * when it is tucked or off. Without matches (null) nothing changes.
    */
-  function partition(layout, statuses) {
+  function partition(layout, statuses, matches) {
     var state = statuses || {};
     var src = layout || {};
-    var out = { top: [], right: [], hidden: asArray(src.hidden).slice() };
+    var modes = src.modes || {};
+    var out = { top: [], left: [], right: [], hidden: asArray(src.hidden).slice() };
 
-    ['top', 'right'].forEach(function (region) {
+    VISIBLE.forEach(function (region) {
       asArray(src[region]).forEach(function (id) {
-        if (state[id] === 'EMPTY') {
+        if (state[id] === 'EMPTY' && modes[id] !== 'always') {
           out.hidden.push(id);
         } else {
           out[region].push(id);
         }
       });
     });
+    asArray(src.off).forEach(function (id) {
+      if (state[id] === 'OK') {
+        out.hidden.push(id);
+      }
+    });
+
+    if (matches && src.order) {
+      var found = function (id) {
+        return Object.prototype.hasOwnProperty.call(matches, id) && matches[id] > 0;
+      };
+      VISIBLE.forEach(function (region) {
+        out[region] = asArray(src.order[region]).filter(function (id) {
+          return out[region].indexOf(id) !== -1 || found(id);
+        });
+      });
+      out.hidden = out.hidden.filter(function (id) {
+        return !VISIBLE.some(function (region) {
+          return out[region].indexOf(id) !== -1;
+        });
+      });
+    }
 
     out.hiddenHasData = out.hidden.some(function (id) {
       return state[id] === 'OK';
@@ -100,7 +171,6 @@
   }
 
   var api = {
-    PRESET: PRESET,
     TOP_MAX: TOP_MAX,
     normalizeLayout: normalizeLayout,
     partition: partition

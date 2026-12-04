@@ -7,7 +7,7 @@
     Each editable control has a row-specific id and an associated accessible label.
 --%>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxCodesData" %>
@@ -47,7 +47,7 @@
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <html>
@@ -219,6 +219,7 @@
 
     </head>
     <body>
+<p><a href="<%= request.getContextPath() %>/rx/favoriteGroups?demographicNo=<%= bean.getDemographicNo() %>"><fmt:message key="oscarRx.groups.title"/></a></p>
     <form action="${pageContext.request.contextPath}/rx/updateFavorite2" method="post">
         <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
         <input type="hidden" name="favoriteId" id="favoriteId"/>
@@ -291,8 +292,8 @@
                                             <td colspan=2><label for="fldFavoriteName<%= i%>"><b>Favorite Name:</b></label><input type=hidden
                                                                                       name="fldFavoriteId<%= i%>"
                                                                                       value="<%= f.getFavoriteId() %>"/>
-                                                <input type=text size="50" name="fldFavoriteName<%= i%>" id="fldFavoriteName<%= i%>"
-                                                       class=tblRow size=80 value="<%= SafeEncode.forHtmlAttribute(f.getFavoriteName()) %>"/>&nbsp;&nbsp;&nbsp;
+                                                <input type="text" size="50" name="fldFavoriteName<%= i%>" id="fldFavoriteName<%= i%>"
+                                                       class="tblRow" value="<%= SafeEncode.forHtmlAttribute(f.getFavoriteName()) %>"/>&nbsp;&nbsp;&nbsp;
                                             </td>
                                             <td>
                                                 <a id="saveSuccess_<%=i%>" style="display:none;color:red">Changes
@@ -314,10 +315,10 @@
                                         </tr>
                                         <% } else { %>
                                         <tr class=tblRow <%= style %> name="record<%= i%>Line2">
-                                            <td colspan=7><label for="fldCustomName<%= i%>"><b>Custom Drug Name:</b></label> <input type=text
+                                            <td colspan=7><label for="fldCustomName<%= i%>"><b>Custom Drug Name:</b></label> <input type="text"
                                                                                           size="50"
                                                                                           id="fldCustomName<%= i%>" name="fldCustomName<%= i%>"
-                                                                                          class=tblRow size=80
+                                                                                          class="tblRow"
                                                                                           value="<%= SafeEncode.forHtmlAttribute(f.getCustomName()) %>"/>
                                             </td>
                                         </tr>

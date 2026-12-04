@@ -7,8 +7,11 @@ import java.util.Objects;
 import org.openpdf.text.Chunk;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.Font;
+import org.openpdf.text.Paragraph;
 import org.openpdf.text.Phrase;
 import org.openpdf.text.pdf.BaseFont;
+import org.openpdf.text.pdf.ColumnText;
+import org.openpdf.text.pdf.PdfContentByte;
 
 /**
  * Embedded fonts for clinical PDF text. The standard PDF Latin font families are
@@ -42,6 +45,47 @@ public final class PdfFonts {
      */
     public static BaseFont createFont(String name, String encoding, boolean embedded)
             throws IOException, DocumentException {
+        String face = face(name);
+        return face == null ? BaseFont.createFont(name, encoding, embedded)
+                : BaseFont.createFont(face, BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
+    }
+
+    /**
+     * An embedded standard Latin face reserved for AcroForm field appearances
+     * ({@code AcroFields.setFieldProperty(key, "textfont", ...)}), outside OpenPDF's own cache.
+     *
+     * <p>OpenPDF caches every {@link BaseFont} it creates JVM-wide, and
+     * {@code PdfAppearance.setFontAndSize} turns subsetting off on the font it is given, because an
+     * editable field needs every glyph. A cached clinical font passed to a form field would make
+     * every later PDF in the JVM (prescriptions, consultation letters, CDS export summaries) embed
+     * the whole face instead of a subset. Never give a form field
+     * {@code getFont(...).getBaseFont()}; use this instead. The instance is shared only by form
+     * fields, which all want the whole face, so the face is read once rather than per print.
+     *
+     * @param name a standard Latin font name, such as {@link BaseFont#HELVETICA}
+     * @return an embedded Unicode face that only form fields share
+     * @throws IllegalArgumentException if the name is not a standard Latin font
+     * @throws IOException if the font resource cannot be read
+     * @throws DocumentException if the font cannot be loaded
+     * @since 2026-11-13
+     */
+    public static BaseFont formFieldFont(String name) throws IOException, DocumentException {
+        String face = face(name);
+        if (face == null) throw new IllegalArgumentException("Not a standard Latin font: " + name);
+        BaseFont cached = FORM_FIELD_FONTS.get(face);
+        if (cached != null) return cached;
+        BaseFont created =
+                BaseFont.createFont(face, BaseFont.IDENTITY_H, BaseFont.EMBEDDED, false, null, null);
+        BaseFont raced = FORM_FIELD_FONTS.putIfAbsent(face, created);
+        return raced == null ? created : raced;
+    }
+
+    /** Form-field faces by resource, kept apart from OpenPDF's JVM-wide font cache. */
+    private static final java.util.concurrent.ConcurrentMap<String, BaseFont> FORM_FIELD_FONTS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The bundled resource for a standard Latin font name, or {@code null} for any other name. */
+    private static String face(String name) {
         String face = switch (name) {
             case BaseFont.HELVETICA -> "DejaVuSans";
             case BaseFont.HELVETICA_BOLD -> "DejaVuSans-Bold";
@@ -58,9 +102,8 @@ public final class PdfFonts {
             case BaseFont.COURIER_BOLDOBLIQUE -> "LiberationMono-BoldItalic";
             default -> null;
         };
-        return face == null ? BaseFont.createFont(name, encoding, embedded)
-                : BaseFont.createFont((face.startsWith("Liberation") ? "fonts/liberation/" : DIRECTORY)
-                        + face + ".ttf", BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
+        return face == null ? null
+                : (face.startsWith("Liberation") ? "fonts/liberation/" : DIRECTORY) + face + ".ttf";
     }
 
     /**
@@ -105,6 +148,68 @@ public final class PdfFonts {
         Runs runs = new Runs(phrase, font);
         text.codePoints().forEach(runs::add);
         runs.flush();
+    }
+
+    /**
+     * Returns a phrase in the given font holding text added through {@link #addText}, as a
+     * drop-in for {@code new Phrase(text, font)}, which draws only the characters that font has.
+     *
+     * @param text String the text, or {@code null} for an empty phrase
+     * @param font Font the phrase font, which later {@code Phrase.add(String)} calls also use
+     * @return Phrase the new phrase
+     */
+    public static Phrase phrase(String text, Font font) {
+        return phrase(Float.NaN, text, font);
+    }
+
+    /**
+     * Returns a phrase with the given leading, as a drop-in for {@code new Phrase(leading, text, font)}.
+     *
+     * @param leading float the line leading, or {@code Float.NaN} for the font's default
+     * @param text String the text, or {@code null} for an empty phrase
+     * @param font Font the phrase font
+     * @return Phrase the new phrase
+     */
+    public static Phrase phrase(float leading, String text, Font font) {
+        Phrase phrase = new Phrase(leading, "", font);
+        addText(phrase, text, font);
+        return phrase;
+    }
+
+    /**
+     * Returns a paragraph holding text added through {@link #addText}, as a drop-in for
+     * {@code new Paragraph(text, font)}.
+     *
+     * @param text String the text, or {@code null} for an empty paragraph
+     * @param font Font the paragraph font
+     * @return Paragraph the new paragraph
+     */
+    public static Paragraph paragraph(String text, Font font) {
+        Paragraph paragraph = new Paragraph("", font);
+        addText(paragraph, text, font);
+        return paragraph;
+    }
+
+    /**
+     * Draws one line of text at a point, as {@code PdfContentByte.showTextAligned} does, but with
+     * the fallback faces of {@link #addText}. The baseline sits at {@code y}; call it outside
+     * {@code beginText()}/{@code endText()}.
+     *
+     * @param canvas PdfContentByte the content to draw on
+     * @param alignment int {@code Element.ALIGN_LEFT}, {@code ALIGN_CENTER} or {@code ALIGN_RIGHT}
+     *                  (the {@code PdfContentByte} constants share these values)
+     * @param text String the text, or {@code null}/empty to draw nothing
+     * @param font Font the font for the characters it can draw
+     * @param x float the reference point's horizontal position
+     * @param y float the baseline
+     * @param rotation float the rotation in degrees
+     */
+    public static void showTextAligned(PdfContentByte canvas, int alignment, String text, Font font,
+            float x, float y, float rotation) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        ColumnText.showTextAligned(canvas, alignment, phrase(text, font), x, y, rotation);
     }
 
     /** Groups consecutive characters drawn by the same face into one chunk. */

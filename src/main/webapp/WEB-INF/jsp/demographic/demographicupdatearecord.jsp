@@ -32,11 +32,13 @@
       wlListId        - list_id for WL form fields
       wlNote          - waiting_list_note for WL form fields
       wlReferralDate  - waiting_list_referral_date for WL form fields
+      consentNotSaved - comma-separated ids of the consent types whose consent change the save
+                        refused; posted on so the chart page can tell the user
 
     @since 2026-04-04
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -100,6 +102,7 @@
         <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= wlDemoNo %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="waitingListNote" value="<carlos:encode value='<%= wlNote %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="onListSince" value="<carlos:encode value='<%= wlReferralDate %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="consentNotSaved" value="${carlos:forHtmlAttribute(requestScope.consentNotSaved)}"/>
         <input type="hidden" name="displaymode" value="edit"/>
         <input type="hidden" name="dboperation" value="search_detail"/>
 

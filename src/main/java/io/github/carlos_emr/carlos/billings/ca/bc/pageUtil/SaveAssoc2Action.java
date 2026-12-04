@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
 public class SaveAssoc2Action
         extends ActionSupport {
@@ -54,6 +55,10 @@ public class SaveAssoc2Action
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
+        }
+        // The association editor posts; a GET or HEAD is refused before anything is checked or saved.
+        if (!BillingRequestGuards.requirePost(request, response)) {
+            return NONE;
         }
 
         ServiceCodeAssociation assoc = this.getSvcAssoc();
@@ -483,15 +488,15 @@ public class SaveAssoc2Action
     public ServiceCodeAssociation getSvcAssoc() {
         ServiceCodeAssociation svc = new ServiceCodeAssociation();
         svc.setServiceCode(this.xml_other1);
-        if (!this.getXml_diagnostic_detail1().trim().equals("")) {
-            svc.addDXCode(this.getXml_diagnostic_detail1().trim());
+        if (!org.apache.commons.lang3.StringUtils.trimToEmpty(this.getXml_diagnostic_detail1()).equals("")) {
+            svc.addDXCode(org.apache.commons.lang3.StringUtils.trimToEmpty(this.getXml_diagnostic_detail1()));
         }
-        if (!this.getXml_diagnostic_detail2().trim().equals("")) {
-            svc.addDXCode(this.getXml_diagnostic_detail2().trim());
+        if (!org.apache.commons.lang3.StringUtils.trimToEmpty(this.getXml_diagnostic_detail2()).equals("")) {
+            svc.addDXCode(org.apache.commons.lang3.StringUtils.trimToEmpty(this.getXml_diagnostic_detail2()));
         }
 
-        if (!this.getXml_diagnostic_detail3().trim().equals("")) {
-            svc.addDXCode(this.getXml_diagnostic_detail3().trim());
+        if (!org.apache.commons.lang3.StringUtils.trimToEmpty(this.getXml_diagnostic_detail3()).equals("")) {
+            svc.addDXCode(org.apache.commons.lang3.StringUtils.trimToEmpty(this.getXml_diagnostic_detail3()));
         }
 
         return svc;

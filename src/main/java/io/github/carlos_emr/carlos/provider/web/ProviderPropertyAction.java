@@ -29,6 +29,7 @@ import jakarta.persistence.PersistenceException;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -97,6 +98,9 @@ public class ProviderPropertyAction {
         UserPropertyDAO propertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
+        io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod.validate(
+                request.getParameter("consultation_time_period_warning"));
+
         // Schedule preferences
         saveBoolean(request, propertyDAO, providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
 
@@ -133,6 +137,13 @@ public class ProviderPropertyAction {
         saveCheckbox(request, propertyDAO, providerNo, "encounterWindowMaximize", "encounterWindowMaximize");
         saveScheduleNavigationMode(request, propertyDAO, providerNo);
         saveIfPresent(request, propertyDAO, providerNo, "quickChartSize", "quickChartSize");
+
+        // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one)
+        SpringUtils.getBean(EchartDisplayPreferencePersister.class).persist(providerNo, request::getParameter);
+        // ChartSpace layout (#4349): a preset id, or blank for the clinic default; an unknown id is ignored.
+        SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class)
+                .saveProviderChoice(providerNo, request.getParameter(
+                        io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.PROVIDER_PROPERTY));
 
         // Contact info (use saveAllowEmpty so users can clear previously set values)
         saveAllowEmpty(request, propertyDAO, providerNo, "rxAddress", "rxAddress");

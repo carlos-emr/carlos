@@ -13,7 +13,9 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import java.util.List;
+import java.util.Map;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
@@ -38,6 +40,7 @@ import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -64,6 +67,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -99,6 +103,8 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     }
 
     private MockHttpServletRequest request;
+    /** The Name Used the next {@link #submit} sends; none when null. */
+    private String nameUsed;
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
@@ -151,6 +157,10 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
 
     /** One POST of the Add Demographic form, as the browser sends it (or replays it on reload). */
     private String submit(String token, String lastName) {
+        return submit(token, lastName, Map.of());
+    }
+
+    private String submit(String token, String lastName, Map<String, String> parameters) {
         request = new MockHttpServletRequest();
         request.setSession(session);
         request.setMethod("POST");
@@ -161,15 +171,67 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         request.setParameter("month_of_birth", "01");
         request.setParameter("date_of_birth", "15");
         request.setParameter("postal", "M5W 1E6");
+        if (nameUsed != null) {
+            request.setParameter("nameUsed", nameUsed);
+        }
         if (token != null) {
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
         }
+        parameters.forEach(request::setParameter);
         response = new MockHttpServletResponse();
         return new DemographicAddRecord2Action().execute();
     }
 
     private String rendering() {
         return FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, null);
+    }
+
+    @Test
+    void shouldSanitizeWaitingListWarning_whenSubmittedIdContainsLineBreaks() {
+        WaitingListDao waitingListDao = mock(WaitingListDao.class);
+        registerMock(WaitingListDao.class, waitingListDao);
+        WaitingList available = mock(WaitingList.class);
+        when(available.getFound()).thenReturn(true);
+        waitingLists.when(WaitingList::getInstance).thenReturn(available);
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String previous = properties.getProperty("DEMOGRAPHIC_WAITING_LIST");
+        properties.setProperty("DEMOGRAPHIC_WAITING_LIST", "true");
+        try (LogCapture logs = LogCapture.forLogger(DemographicAddRecord2Action.class)) {
+            assertThat(submit(rendering(), "FAKE-PW-LOG", Map.of("list_id", "bad\r\nforged")))
+                    .isEqualTo(ActionSupport.SUCCESS);
+            assertThat(logs.events()).filteredOn(event -> event.getLevel() == Level.WARN)
+                    .singleElement().satisfies(event -> {
+                        assertThat(event.getMessage().getFormattedMessage())
+                                .contains("invalid list_id=", "skipping waiting list entry")
+                                .doesNotContain("\r", "\n");
+                        assertThat(event.getThrown()).isNull();
+                    });
+            verifyNoInteractions(waitingListDao);
+        } finally {
+            if (previous == null) {
+                properties.remove("DEMOGRAPHIC_WAITING_LIST");
+            } else {
+                properties.setProperty("DEMOGRAPHIC_WAITING_LIST", previous);
+            }
+        }
+    }
+
+    @Test
+    void shouldSanitizeAdmissionWarning_whenSubmittedProgramContainsLineBreaks() {
+        AdmissionDao admissions = mock(AdmissionDao.class);
+        registerMock(AdmissionDao.class, admissions);
+        try (LogCapture logs = LogCapture.forLogger(DemographicAddRecord2Action.class)) {
+            assertThat(submit(rendering(), "FAKE-PW-LOG", Map.of("rps", "bad\r\nforged")))
+                    .isEqualTo(ActionSupport.SUCCESS);
+            assertThat(logs.events()).filteredOn(event -> event.getLevel() == Level.WARN)
+                    .singleElement().satisfies(event -> {
+                        assertThat(event.getMessage().getFormattedMessage())
+                                .contains("invalid rps=", "skipping admission for demographic 321")
+                                .doesNotContain("\r", "\n");
+                        assertThat(event.getThrown()).isNull();
+                    });
+            verifyNoInteractions(admissions);
+        }
     }
 
     @Test
@@ -282,5 +344,52 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         submit(null, "FAKE-PW-1");
 
         verify(demographics, times(2)).save(any(Demographic.class));
+    }
+
+    /** Issue #5128: the saved patient keeps Name Used whole in the alias; pref_name holds what fits. */
+    private Demographic savedWithNameUsed(String value) {
+        nameUsed = value;
+        assertThat(submit(rendering(), "FAKE-NAMEUSED")).isEqualTo(ActionSupport.SUCCESS);
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        return saved.getValue();
+    }
+
+    // getPrefName() answers the alias first, so read the value pref_name is written from.
+    private static String storedPrefName(Demographic demographic) {
+        try {
+            java.lang.reflect.Field field = Demographic.class.getDeclaredField("prefName");
+            field.setAccessible(true);
+            return (String) field.get(demographic);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
+    void shouldKeepNameUsedWholeInAlias_whenItIsThirtyOneCharacters() {
+        String value = "A".repeat(30) + "B";
+
+        Demographic saved = savedWithNameUsed(value);
+
+        assertThat(saved.getAlias()).isEqualTo(value);
+        assertThat(storedPrefName(saved)).isEqualTo("A".repeat(30));
+    }
+
+    @Test
+    void shouldKeepNameUsedWholeInAlias_whenItIsSeventyCharacters() {
+        String value = "C".repeat(Demographic.ALIAS_MAX_LENGTH);
+
+        Demographic saved = savedWithNameUsed(value);
+
+        assertThat(saved.getAlias()).isEqualTo(value);
+        assertThat(storedPrefName(saved)).isEqualTo("C".repeat(Demographic.PREF_NAME_MAX_LENGTH));
+    }
+
+    @Test
+    void shouldStoreEmptyPrefName_whenNoNameUsedIsSent() {
+        Demographic saved = savedWithNameUsed(null);
+
+        assertThat(storedPrefName(saved)).isEmpty();
     }
 }

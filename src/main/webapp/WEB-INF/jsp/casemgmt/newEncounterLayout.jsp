@@ -34,8 +34,8 @@
     @since 2026-07-07
 --%>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
@@ -48,14 +48,14 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@page import="java.util.Enumeration" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*, io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, io.github.carlos_emr.CarlosProperties" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour" %>
-<%@page import="java.util.List, java.util.Random" %>
+<%@page import="java.util.Random" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
@@ -74,10 +74,14 @@
 
     CaseManagementNoteExt cme = new CaseManagementNoteExt();
 
-    String frmName = "caseManagementEntryForm" + request.getParameter("demographicNo");
+    String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, request.getParameter("demographicNo"));
     CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
 
     String encTimeMandatoryValue = CarlosProperties.getInstance().getProperty("ENCOUNTER_TIME_MANDATORY", "false");
+    // ChartSpace's notes frame (#4349): the notes and note editor only. ChartSpace shows the
+    // patient header and every box itself, so the header, navbars and CPP boxes are not loaded and
+    // are hidden (their elements stay, so the scripts that refresh them still find them).
+    boolean chartSpaceNotesOnly = io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request);
 
     CppPreferencesUIBean cppPreferences = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
     cppPreferences.loadValues();
@@ -90,11 +94,15 @@
 <html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title>
-            Encounter
-        </title>
+        <%-- OSCAR 19's eChart window title, "E - LAST, FIRST M 41 years": the patient's name, sex and
+             age in the popup's title bar and taskbar entry, so a provider with several charts open
+             can tell them apart. oscar:nameage encodes the text for HTML. --%>
+        <title><fmt:message key="encounter.Index.windowTitle"/> - <oscar:nameage demographicNo="${demographicNo}"/></title>
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=<%= System.currentTimeMillis() %>" type="text/css">
+        <%-- Font Awesome 6 (bundled locally): the header bar's phone, cell and work-phone glyphs, the
+             same icon family OSCAR 19's header used. --%>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/fontawesome-all.min.css" type="text/css">
 
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.css"/>
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/css/oscarRx.css">
@@ -105,11 +113,13 @@
 
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js"></script>
         <script type="text/javascript">jQuery.noConflict();</script>
         <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
         <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" type="text/javascript"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/email-compose-popup.js"></script>
         <!-- CSRFGuard must load AFTER prototype-compat.js so its XHR.send() interception
              takes final precedence for automatic CSRF token injection -->
         <script src="${carlos:forHtmlAttribute(ctx)}/csrfguard"></script>
@@ -164,6 +174,9 @@
 
 
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/validateTextInputs.js"></script>
+<script>
+window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
+</script>
 <!--js code for newCaseManagementView.jsp -->
 <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp"></script>
 
@@ -305,9 +318,31 @@
                 tmpEl.parentNode.removeChild(tmpEl);
             }
 
+            /*
+             * A popup changed one of the chart's boxes (it calls opener.reloadNav with the box's
+             * command). Every ChartSpace page open on this patient reloads the matching box (#4349):
+             * they listen on the patient's carlos_chart_refresh_ channel. In ChartSpace's notes frame
+             * the boxes are ChartSpace's own, so this page has no navbar box to reload itself.
+             */
             function reloadNav(name) {
+                announceChartChange(name);
+                <% if (!chartSpaceNotesOnly) { %>
                 var url = jQuery("#" + name + " input[name='reloadUrl']").val();
                 popColumn(url, name, name, null, null);
+                <% } %>
+            }
+
+            function announceChartChange(name) {
+                try {
+                    if (typeof BroadcastChannel !== 'function' || typeof name !== 'string') {
+                        return;
+                    }
+                    var chartChannel = new BroadcastChannel('carlos_chart_refresh_<carlos:encode value='<%= request.getParameter("demographicNo") != null ? request.getParameter("demographicNo") : "0" %>' context="javaScript"/>');<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                    chartChannel.postMessage({nav: name});
+                    chartChannel.close();
+                } catch (e) {
+                    // No BroadcastChannel: ChartSpace shows the change on its next load.
+                }
             }
 
             // Listen for tickler refresh broadcasts from ticklerAdd/ticklerEdit popup windows
@@ -398,7 +433,8 @@
         <%-- Matches OSCAR19's CustomInterfaceTag: cme_js alone gates the script tag. The
              echart_show_ocean admin toggle instead gates the #ocean_placeholder div the
              script looks for (see newCaseManagementView.jsp), same as OSCAR19. --%>
-        <% if ("ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
+        <%-- ChartSpace hosts Ocean in its own widget, so its notes frame does not load it again. --%>
+        <% if (!chartSpaceNotesOnly && "ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
             int randomNo = new Random().nextInt();%>
         <script id="mainScript"
                 src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true"
@@ -406,7 +442,6 @@
         <% } %>
 
         <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
-        <title><fmt:message key="encounter.Index.title"/></title>
         <script type="text/javascript">
             ctx = "${carlos:forJavaScript(ctx)}";
             demographicNo = "${carlos:forJavaScript(demographicNo)}";
@@ -443,7 +478,16 @@
             closeWithoutSaveMsg = "<fmt:message key="encounter.closeWithoutSave.msg"/>";
             pickIssueMsg = "<fmt:message key="encounter.pickIssue.msg"/>";
             assignIssueMsg = "<fmt:message key="encounter.assign.title"/>";
-            updateIssueError = "<fmt:message key="encounter.updateIssueError.msg"/>";
+            <fmt:message key="encounter.updateIssueError.msg" var="updateIssueErrorText"/>
+            updateIssueError = "${carlos:forJavaScriptBlock(updateIssueErrorText)}";
+            <fmt:message key="encounter.issueSaveError.msg" var="issueSaveErrorText"/>
+            issueSaveError = "${carlos:forJavaScriptBlock(issueSaveErrorText)}";
+            <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
+            cppSaveError = "${carlos:forJavaScriptBlock(cppSaveErrorText)}";
+            <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
+            chartLoadError = "${carlos:forJavaScriptBlock(chartLoadErrorText)}";
+            <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
+            issueSidebarRefreshError = "${carlos:forJavaScriptBlock(issueSidebarRefreshErrorText)}";
             unsavedNoteMsg = "<fmt:message key="encounter.unsavedNote.msg"/>";
             printDateMsg = "<fmt:message key="encounter.printDate.msg"/>";
             printDateOrderMsg = "<fmt:message key="encounter.printDateOrder.msg"/>";
@@ -470,10 +514,12 @@
 
                 viewFullChart(false);
 
+                <% if (!chartSpaceNotesOnly) { %>
                 var navBars = new navBarLoader();
                 navBars.load();
 
                 getPreferenceBasedEChart();
+                <% } %>
 
                 Calendar.setup({
                     inputField: "printStartDate",
@@ -610,8 +656,16 @@
 
 
         </script>
+        <% if (chartSpaceNotesOnly) { %>
+        <style>
+            .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
+            .chartspace-notes #cppBoxes { display: none !important; }
+            .chartspace-notes #navigation-layout { display: block !important; }
+            .chartspace-notes #content { margin: 0 !important; width: auto !important; left: 0 !important; right: 0 !important; }
+        </style>
+        <% } %>
     </head>
-    <body id="body" class="encounter-layout">
+    <body id="body" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <div id="header">
         <jsp:include page="/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp"/>

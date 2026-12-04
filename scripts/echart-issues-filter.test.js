@@ -5,7 +5,9 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
+const chartHelper = chartActionUrlSource(source);
 function block(from, to) {
   const start = source.indexOf(from);
   const end = source.indexOf(to, start);
@@ -69,7 +71,9 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
     submitIssues: false, issueUpdatesPending: 0, Event: { stop() {} }, alert: msg => alerts.push(msg),
     ajaxUpdateIssues: (method, div) => updates.push({ method, div }), $: id => fields[id],
     filter: (reset, clearIssues) => { requests.push({ reset, clearIssues }); return false; } };
+  context.chartContext = '';
   vm.createContext(context);
+  vm.runInContext(chartHelper, context);
   vm.runInContext(block('    var changeIssueMsg;', '    var closeWithoutSaveMsg;')
     + block('    var disposeNoteIssueSearch =', '    var ajaxRequest;')
     + block('    function showFilter(', '    function filterCheckBox(')
@@ -201,6 +205,9 @@ test('Assign rejects edited suggestions and ignores repeat clicks while an issue
 
 test('Change uses the same current fragment for both resolved and unresolved issues', () => {
   const h = harness();
+  vm.runInContext(block('    var NOTE_ISSUE_FIELDS =', '    function restoreRenderedIssueChoice('), h.context);
+  h.context.noteSwitchSavePending = false;
+  h.context.issueUpdatesPending = 0;
   h.input.focus = () => {};
   for (const name of ['changeDiagnosisResolved', 'changeDiagnosisUnresolved']) {
     h.context[name]('3');
@@ -317,7 +324,7 @@ test('cancelling Exit after an assignment-only edit keeps the chart open', () =>
 test('toolbar Save retains the dirty editor and selected issues on a stale-revision 409', () => {
   const h = harness(); const requests = []; let restored = 0; let timers = 0; let replaced = 0;
   vm.runInContext(block('    function saveNoteAjax(', '    function savePage('), h.context);
-  Object.assign(h.context, { caseNote: 'editor', caisiEnabled: false, deferNoteSaveUntilIssues: () => false,
+  Object.assign(h.context, { lostNoteLock: false, noteLockLostError: 'note lock lost', sessionExpiredError: 'session expired', DOMParser: class {}, chartActionUrl: path => '/carlos'+path, destroyNoteIssueAutocomplete() {}, caseNote: 'editor', caisiEnabled: false, deferNoteSaveUntilIssues: () => false,
     $F: () => 'dirty draft', clearAutoSaveTimer() {}, setTimer() { timers++; }, savingNoteError: 'Save failed',
     beginNoteSwitchSave: () => () => { restored++; }, Form: { serialize: () => 'note=dirty&issue=12' },
     CarlosAjax: { request: (url, options) => requests.push(options) } });
@@ -327,15 +334,16 @@ test('toolbar Save retains the dirty editor and selected issues on a stale-revis
   assert.equal(replaced, 0, 'Editor must survive while Save is pending');
   requests[0].onFailure({ status: 409, responseText: '<h1>Conflict</h1>' });
   requests[0].onComplete();
-  assert.equal(replaced, 0); assert.equal(restored, 1); assert.equal(timers, 1);
-  assert.deepEqual(h.alerts, ['Save failed 409']);
+  assert.equal(replaced, 0); assert.equal(restored, 1); assert.equal(timers, 0);
+  assert.deepEqual(h.alerts, ['note lock lost']);
 });
 
 test('CPP save conflict reopens the filled dialog without replacing the saved row', () => {
   const h = harness(); const requests = []; let rowReplaced = false;
   vm.runInContext(block('function updateCPPNote()', '    function clickLoadDiv('), h.context);
   Object.assign(h.context, { sanitizeElementByPattern() {}, CONTROL_CHAR_PATTERN_2: '', caseNote: 'caseNote_note31',
-    savingNoteError: 'Save failed', CarlosAjax: { request: (url, options) => requests.push(options) } });
+    noteSwitchSavePending: false, beginIssueUpdate: () => () => {},
+    savingNoteError: 'Save failed', cppSaveError: 'Retry the CPP Save button', updateIssueError: 'Issues could not be updated', CarlosAjax: { request: (url, options) => requests.push(options) } });
   h.cpp.elements.noteEditTxt = { value: 'dirty CPP draft' };
   Object.assign(h.cpp, { action: '/CaseManagementEntry?method=issueNoteSave', serialize: () => 'noteEditTxt=dirty&issue_id=12' });
   Object.assign(h.fields, { frmIssueNotes: h.cpp, reloadUrl: { value: '/reload' }, containerDiv: { value: 'cppList' },
@@ -344,7 +352,7 @@ test('CPP save conflict reopens the filled dialog without replacing the saved ro
   requests[0].onFailure({ status: 409 });
   assert.equal(h.fields.showEditNote.style.display, 'block');
   assert.equal(h.cpp.elements.noteEditTxt.value, 'dirty CPP draft');
-  assert.equal(rowReplaced, false); assert.deepEqual(h.alerts, ['Save failed 409']);
+  assert.equal(rowReplaced, false); assert.deepEqual(h.alerts, ['Retry the CPP Save button 409']);
 });
 
 test('assignment controls stay disabled through the sidebar refresh and reenable on completion', () => {
@@ -416,7 +424,7 @@ function headingFilterHarness() {
   h.fields.observationDate = {value: 'same date'};
   Object.assign(h.context, {caseNote: 'editor', origCaseNote: '', origObservationDate: 'same date', noteIssuesChanged: true,
     noteSwitchSavePending: false, issueUpdateFailed: false, queuedNoteSave: null,
-    updateIssueError: 'Issue update failed', noteSavingMessage: 'Saving', unsavedNoteWarning: 'Save draft?',
+    updateIssueError: 'Issue update failed', issueSaveError: 'Retry Save', noteSavingMessage: 'Saving', unsavedNoteWarning: 'Save draft?',
     $F: id => h.fields[id].value, confirm: () => true,
     ajaxSaveNote: (sig, id, text, done) => saves.push(done),
     finishChangeToView: () => { delete h.fields.editor; h.context.noteIssuesChanged = false; },

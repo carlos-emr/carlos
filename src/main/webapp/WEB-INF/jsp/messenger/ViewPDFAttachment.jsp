@@ -70,11 +70,11 @@
  */
 --%>
 
-<%@ page import="io.github.carlos_emr.carlos.messenger.docxfer.send.*" %>
-<%@ page import="io.github.carlos_emr.carlos.messenger.docxfer.util.*" %>
+
+
 <%@ page import="io.github.carlos_emr.carlos.util.*" %>
 <%@ page import="java.util.*" %>
-<%@ page import="org.w3c.dom.*" %>
+
 <%@ page import="io.github.carlos_emr.carlos.util.Doc2PDF" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -193,6 +193,7 @@
                             <% }  %>
                     </table>
                         <input type="hidden" name="file_id" id="file_id"/>
+                        <input type="hidden" name="chartPatientNo" value="<%= SafeEncode.forHtmlAttribute(request.getParameter("chartPatientNo")) %>"/>
                         <input type="hidden" name="attId" value="<%= SafeEncode.forHtmlAttribute((String) request.getAttribute("attId")) %>"/>
 
         </form>
