@@ -61,6 +61,14 @@ const AUTHZ_READ_ROUTES = path.join(ROOT, 'scripts', 'lib', 'authz-read-routes.j
 const BASELINE_SCHEMA = path.join(MIGRATION_DIR, 'common', 'V1__baseline_schema.sql');
 
 const PRIVILEGE_COLUMNS = ['roleUserGroup', 'objectName', 'privilege', 'priority', 'provider_no'];
+// The write verbs applyPrivilegeStatements applies (whitespace folded to one space, upper case).
+// Any other spelling it matches, such as UPDATE IGNORE, DELETE QUICK or INSERT without INTO, is refused.
+const UNDERSTOOD_PRIVILEGE_VERBS = new Set([
+  'INSERT INTO', 'INSERT IGNORE INTO', 'DELETE FROM', 'UPDATE', 'TRUNCATE', 'TRUNCATE TABLE',
+]);
+// An IN list the replay can evaluate: quoted literals or plain integers only, never a subquery or
+// an expression (MySQL would evaluate those; the replay would read them as one unquoted value).
+const LITERAL_IN_LIST = /^\(\s*(?:'(?:[^'\\]|''|\\[\s\S])*'|-?\d+)(?:\s*,\s*(?:'(?:[^'\\]|''|\\[\s\S])*'|-?\d+))*\s*\)$/;
 
 // ---------------------------------------------------------------------------------------------
 // SQL reading
@@ -179,7 +187,9 @@ function equalityConditions(text, label) {
  */
 function applyPrivilegeStatements(table, sql, label) {
   if (!/secObjPrivilege/i.test(sql)) return 0;
-  const start = /(?:^|[;\n])[ \t]*(INSERT(?:[ \t]+IGNORE)?[ \t]+INTO|REPLACE[ \t]+INTO|DELETE[ \t]+FROM|UPDATE|TRUNCATE(?:[ \t]+TABLE)?)[ \t]+`?secObjPrivilege`?(?![A-Za-z0-9_$])`?/gi;
+  // Every MySQL spelling of a write to the table is matched, modifiers and line breaks included, so
+  // that a spelling the replay does not apply is refused below rather than never seen.
+  const start = /(?:^|[;\n])[ \t]*((?:INSERT|REPLACE)(?:\s+(?:LOW_PRIORITY|DELAYED|HIGH_PRIORITY|IGNORE))*(?:\s+INTO)?|DELETE(?:\s+(?:LOW_PRIORITY|QUICK|IGNORE))*\s+FROM|UPDATE(?:\s+(?:LOW_PRIORITY|IGNORE))*|TRUNCATE(?:\s+TABLE)?)\s+`?secObjPrivilege`?(?![A-Za-z0-9_$])`?/gi;
   let applied = 0;
   let match;
   while ((match = start.exec(sql))) {
@@ -187,6 +197,8 @@ function applyPrivilegeStatements(table, sql, label) {
     const from = match.index + match[0].length;
     const body = sql.slice(from, statementEnd(sql, from));
     const where = `${label}: ${verb} secObjPrivilege`;
+    assert.ok(UNDERSTOOD_PRIVILEGE_VERBS.has(verb),
+      `${where} is not a statement shape the replay understands; extend applyPrivilegeStatements`);
     applied += 1;
     if (verb.startsWith('TRUNCATE')) { table.clear(); continue; }
     if (verb.startsWith('DELETE')) {
@@ -213,6 +225,8 @@ function applyPrivilegeStatements(table, sql, label) {
       let membership = null;
       const inList = /^([\s\S]+?)\s+AND\s+`?(\w+)`?\s+IN\s*(\([^()]*\))\s*$/i.exec(predicate);
       if (inList) {
+        assert.ok(LITERAL_IN_LIST.test(inList[3]),
+          `${where}: the IN list ${inList[3]} is not quoted literals or integers`);
         predicate = inList[1];
         membership = { column: inList[2], values: readTuples(inList[3], 0).rows[0] };
       }
@@ -549,6 +563,13 @@ test('shouldRefuseToReplay_whenAStatementShapeIsNotUnderstood', () => {
   assert.throws(() => replay("UPDATE secObjPrivilege SET privilege=CONCAT(privilege,'w') WHERE objectName='_x';"), /is not col = 'literal'/);
   assert.throws(() => replay("UPDATE secObjPrivilege SET privilege='r';"), /only UPDATE \.\.\. SET col = 'x' WHERE \.\.\. is understood/);
   assert.throws(() => replay("UPDATE secObjPrivilege SET privilege='r' WHERE objectName LIKE '_x%';"), /does not understand the predicate/);
+  assert.throws(() => replay("UPDATE secObjPrivilege SET privilege='w' WHERE objectName='_x' AND privilege IN (SELECT privilege FROM other);"), /is not quoted literals or integers/);
+  assert.throws(() => replay("UPDATE secObjPrivilege SET privilege='w' WHERE objectName='_x' AND privilege IN ('r', 0x75);"), /is not quoted literals or integers/);
+  assert.throws(() => replay("UPDATE secObjPrivilege SET privilege='w' WHERE objectName='_x' AND privilege IN ('r', LOWER('U'));"), /does not understand the predicate/);
+  // Modifiers and a line break before the table are matched, then refused, never skipped unseen.
+  for (const spelling of ['UPDATE IGNORE', 'UPDATE LOW_PRIORITY', 'DELETE QUICK FROM', 'INSERT LOW_PRIORITY INTO', 'INSERT']) {
+    assert.throws(() => replay(`${spelling}\nsecObjPrivilege SET privilege='r' WHERE objectName='_x';`), /not a statement shape the replay understands/, spelling);
+  }
   assert.throws(() => replay("REPLACE INTO secObjPrivilege VALUES ('a','_x','r',0,NULL);"), /not a statement shape the replay understands/);
   assert.throws(() => replay("INSERT INTO secObjPrivilege SELECT roleUserGroup, objectName, 'r', 0, NULL FROM secObjPrivilege;"), /not a statement shape the replay understands/);
   assert.throws(() => replay("DELETE FROM secObjPrivilege WHERE objectName IN ('_x','_y');"), /does not understand the predicate/);
@@ -573,6 +594,15 @@ test('shouldRaiseOnlyTheListedPrivileges_whenReplayingTheAppointmentReminderUpda
     assert.equal(table.get(privilegeKey(doctor)).privilege, 'r');
     assert.equal(table.size, 2);
   }
+});
+
+test('shouldApplyAnUpdate_whenALineBreakSeparatesTheVerbFromTheTable', () => {
+  const row = {roleUserGroup: '-1', objectName: '_edoc', privilege: 'r', priority: '0', provider_no: null};
+  const table = new Map([[privilegeKey(row), row]]);
+  const applied = applyPrivilegeStatements(table,
+    "UPDATE\n  `secObjPrivilege`\n   SET `privilege` = 'w'\n WHERE `roleUserGroup` = '-1' AND `objectName` = '_edoc' AND `privilege` IN ('r', 'u');", 'fixture');
+  assert.equal(applied, 1);
+  assert.equal(row.privilege, 'w');
 });
 
 test('shouldReplayTheActualIndependentImportSeed_withoutOverwritingExplicitDecisions', () => {
