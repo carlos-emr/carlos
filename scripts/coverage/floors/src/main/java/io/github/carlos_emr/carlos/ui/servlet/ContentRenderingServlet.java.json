@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ContentRenderingServlet.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.7741935483871,
+    "instructions": 95.57522123893806,
+    "branches": 85.0,
+    "sourceBlob": "8412c58c1e92e3cc454d1eec67b3830295864340"
+  },
+  "evidenceSha256": "215897b87cffe654df0f2d73d5eb7ed36fc0a309166f5e7b9eebcc048f8b8244"
+}

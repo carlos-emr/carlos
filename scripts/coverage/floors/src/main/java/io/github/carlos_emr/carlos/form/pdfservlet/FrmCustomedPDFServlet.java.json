@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.76923076923077,
+    "instructions": 88.18181818181819,
+    "branches": 95.45454545454545,
+    "sourceBlob": "f7a48cfcee6f590f7b40436ee6ba8cace0cb9a27"
+  },
+  "evidenceSha256": "215897b87cffe654df0f2d73d5eb7ed36fc0a309166f5e7b9eebcc048f8b8244"
+}
