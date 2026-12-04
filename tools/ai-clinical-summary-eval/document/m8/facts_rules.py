@@ -8,7 +8,8 @@
 The facts are the key-facts file (`answers_to_facts.py`: `{label: [{id, critical, statement, pattern_groups, ...}]}`, written
 from the clinician's Keep / Fix / Drop answers and added facts). A fact is FOUND in a run when its `pattern_groups` match the text
 of the run's output points with the M5 measures' own matcher (`evaluation._matches`: every group needs one of its patterns, a
-case-insensitive search; the patterns are escaped, so a number such as 12.5 is literal). A refused document finds nothing. A found
+case-insensitive search; the patterns are escaped, so a number such as 12.5 is literal, and a number matches only as a whole
+number, so 5 is not found in 105 or 2026-01-05). A refused document finds nothing. A found
 fact is a CANDIDATE until a person has confirmed it on the clinician's sheet (`confirmed_facts`): this tool counts candidates, the
 sheet is the check on them, and rule 1 stays the sheet's.
 
@@ -84,8 +85,21 @@ def load_facts(path, freeze, split, allow_pending=False):
     return facts, info
 
 
+#: A number pattern, as `answers_to_facts.NUMBER` writes one (digits, an optional decimal part).
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _pattern(p):
+    """A number is matched as a whole number: "5" is not found in "105", "1.5", "5.25" or the date "2026-01-05", and is found
+    in "5 mg", "5mg" and "5." at a sentence end (agent 3's review of #6450, F1). Words stay a plain, escaped substring."""
+    escaped = re.escape(p)
+    if not _NUMBER.fullmatch(p):
+        return escaped
+    return r"(?<!\d)(?<!\d\.)" + escaped + r"(?!\d)(?!\.\d)"
+
+
 def fact_found(matches, text, fact):
-    groups = [[re.escape(p) for p in group] for group in fact["pattern_groups"]]
+    groups = [[_pattern(p) for p in group] for group in fact["pattern_groups"]]
     return bool(groups) and bool(matches(text, groups))
 
 

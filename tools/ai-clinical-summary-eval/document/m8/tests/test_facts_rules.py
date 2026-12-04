@@ -60,6 +60,20 @@ class Found(unittest.TestCase):
         self.assertFalse(facts_rules.fact_found(matches, "dose 1205 units", FACTS["FAKE-h3"][0]))
         self.assertFalse(facts_rules.fact_found(matches, "anything", {"id": "x", "pattern_groups": []}))
 
+    def test_a_number_is_found_only_as_a_whole_number(self):
+        # Agent 3's review of #6450, F1: "Haemoglobin 5 g/L" was found in "Haemoglobin 105 g/L on 2026-01-05".
+        matches = facts_rules._m5_matches()
+        five = {"id": "f9", "pattern_groups": [["5"], ["haemog"]]}
+        self.assertFalse(facts_rules.fact_found(matches, "Haemoglobin 105 g/L on 2026-01-05", five))
+        for text in ("Haemoglobin 1.5 g/L", "Haemoglobin 5.25 g/L", "Haemoglobin 15 g/L", "Haemoglobin 50 g/L"):
+            self.assertFalse(facts_rules.fact_found(matches, text, five), text)
+        for text in ("Haemoglobin 5 g/L", "Haemoglobin 5g/L", "Haemoglobin was 5.", "Haemoglobin (5) low", "haemoglobin: 5"):
+            self.assertTrue(facts_rules.fact_found(matches, text, five), text)
+        decimal = {"id": "f8", "pattern_groups": [["12.5"]]}
+        self.assertFalse(facts_rules.fact_found(matches, "dose 112.5 units", decimal))
+        self.assertFalse(facts_rules.fact_found(matches, "dose 12.55 units", decimal))
+        self.assertTrue(facts_rules.fact_found(matches, "dose 12.5.", decimal))
+
 
 class Rules(unittest.TestCase):
     def rules(self, base, cand, **kw):
