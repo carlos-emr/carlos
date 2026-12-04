@@ -9065,7 +9065,7 @@
       "timeoutSec": 600,
       "env": [],
       "notes": "Checks rejection of unrelated XML before persistence/import, visible escaped refusal feedback after the upload redirect, valid measurement import, enable/disable and GET refusal.",
-      "fixtures": "One owned FAKE-named flowsheet definition (dx trigger on a code no patient has, not universal) and its measurement type, plus the not-a-flowsheet file's row if the upload wrongly keeps it; all deleted in cleanup. The in-memory flowsheet registry is refreshed by the next flowsheet admin action."
+      "fixtures": "One owned FAKE-named flowsheet definition (dx trigger on a code no patient has, not universal), its measurement type and validation, plus the not-a-flowsheet file's row if the upload wrongly keeps it. Cleanup removes these rows and refreshes the flowsheet and measurement registries."
     },
     {
       "name": "gap-provider-messenger-write-to-encounter",
