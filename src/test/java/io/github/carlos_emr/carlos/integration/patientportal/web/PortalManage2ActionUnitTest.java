@@ -35,7 +35,10 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.pageUtil.PatientNavModel;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalConfigurationException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosReadiness;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosStaffApprovalService;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -148,6 +151,28 @@ class PortalManage2ActionUnitTest {
 
     private void grant(String object, String right) {
         when(security.hasPrivilege(any(), eq(object), eq(right), eq("123"))).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("should still render the Portal page, with myCarlos paused, when a myCarlos setting is mistyped")
+    void shouldRenderThePageWithMyCarlosPaused_whenAMyCarlosSettingIsInvalid() {
+        grant("_portal.invite", SecurityInfoManager.READ);
+        grant("_portal.invite", SecurityInfoManager.WRITE);
+        grant("_portal.mycarlos.device_approval", SecurityInfoManager.READ);
+        grant("_portal.mycarlos.device_approval", SecurityInfoManager.WRITE);
+        // What a mistyped mode or switch (mode=Clinic, enabled=yes) does to the gate: a configuration error.
+        try (MockedStatic<PortalMyCarlosStaffApprovalService> gate = mockStatic(PortalMyCarlosStaffApprovalService.class)) {
+            gate.when(PortalMyCarlosStaffApprovalService::isEnabled)
+                    .thenThrow(new PatientPortalConfigurationException("patient_portal.mycarlos.mode must be off, demo or clinic"));
+
+            assertThat(new PortalManage2Action(security, compose).execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(request.getAttribute("portalMyCarlosState"))
+                .isEqualTo(new PortalMyCarlosReadiness.StaffState(PortalMyCarlosReadiness.Kind.PAUSED, "configuration"));
+        assertThat(request.getAttribute("portalCanReadDevices")).isEqualTo(false);
+        assertThat(request.getAttribute("portalCanApproveDevices")).isEqualTo(false);
+        // The rest of the page is unaffected: the invitation controls are still offered.
+        assertThat(request.getAttribute("portalCanRevoke")).isEqualTo(true);
     }
 
     @Test

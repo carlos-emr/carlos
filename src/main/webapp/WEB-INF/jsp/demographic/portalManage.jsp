@@ -111,6 +111,10 @@
 
             <div id="portal-status" class="portal-status" role="status" aria-live="polite" hidden></div>
 
+            <c:if test="${not empty portalMyCarlosState}">
+                <p id="mycarlos-state" class="portal-status" role="status"><fmt:message key="${portalMyCarlosState.stateKey}"/><c:if test="${not empty portalMyCarlosState.reasonKey}">: <fmt:message key="${portalMyCarlosState.reasonKey}"/></c:if></p>
+            </c:if>
+
             <c:if test="${portalCanReadDevices}">
                 <section id="mycarlos-devices" class="portal-card" aria-labelledby="mycarlos-devices-heading"
                          data-patient="${carlos:forHtmlAttribute(portalDemographicNo)}"
