@@ -197,7 +197,8 @@ class SavedDocumentSummaryMariaIntegrationTest {
         // The bean is proxied for @Transactional; the package-private constructor is the unit tests' and this one's.
         service = new SavedDocumentSummaryService(context.getBean(SavedDocumentSummaryDao.class), documents, security,
                 () -> keyring, () -> List.of((document, patient, reason) -> withdrawals.add(document + "/" + patient + "/" + reason)),
-                Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ZoneOffset.UTC),
+                record -> new java.util.TreeSet<>(java.util.Set.of(record)));
         documentNo = fakeDocument(PATIENT, "FAKE referral letter, version one.");
     }
 

@@ -41,12 +41,15 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -90,7 +93,17 @@ class SavedDocumentSummaryServiceUnitTest {
         };
         service = new SavedDocumentSummaryService(dao, documents, security, () -> keyring,
                 () -> List.of((document, patient, reason) -> withdrawals.add(document + "/" + patient + "/" + reason)),
-                Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ZoneOffset.UTC),
+                record -> mergeGroups.getOrDefault(record, new TreeSet<>(Set.of(record))));
+    }
+
+    /** The merge groups in force: an unmerged record is its own group. */
+    private final Map<Integer, SortedSet<Integer>> mergeGroups = new HashMap<>();
+
+    private void merge(int... records) {
+        SortedSet<Integer> group = new TreeSet<>();
+        for (int record : records) group.add(record);
+        for (int record : records) mergeGroups.put(record, group);
     }
 
     @AfterEach
@@ -157,6 +170,86 @@ class SavedDocumentSummaryServiceUnitTest {
         assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_OPTED_OUT);
         service.setOptedOut(viewer, PATIENT, false);
         assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
+    }
+
+    /** Ben, 4 Dec 2026: when two records merge, either record's opt-out applies to the merged record. */
+    private static final int MERGED_IN = 6003;
+
+    @Test
+    void shouldRefuseTheMergedRecord_whenTheRecordMergedIntoItOptedOut() throws Exception {
+        merge(PATIENT, MERGED_IN);
+        dao.optOuts.add(MERGED_IN);
+        assertThat(service.summariesRefused(PATIENT)).isTrue();
+        assertThat(service.optedOut(PATIENT)).isTrue();
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_OPTED_OUT);
+        assertThat(dao.rows).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseTheMergedInRecord_whenTheRecordItMergedIntoOptedOut() throws Exception {
+        merge(PATIENT, MERGED_IN);
+        dao.optOuts.add(PATIENT);
+        assertThat(service.summariesRefused(MERGED_IN)).isTrue();
+        assertThat(service.optedOut(MERGED_IN)).isTrue();
+        documentsNow.put(DOCUMENT, current(MERGED_IN, SHA));
+        assertThat(service.saveDraft(key(), MERGED_IN, Origin.INTERACTIVE, "999998", payload("FAKE draft"),
+                TraceCounts.NONE).outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.REFUSED_OPTED_OUT);
+        assertThat(dao.rows).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseUntilEveryOptOutIsCleared_whenBothMergedRecordsOptedOut() throws Exception {
+        merge(PATIENT, MERGED_IN);
+        dao.optOuts.addAll(Set.of(PATIENT, MERGED_IN));
+        assertThat(service.summariesRefused(PATIENT)).isTrue();
+        assertThat(service.summariesRefused(MERGED_IN)).isTrue();
+        // Opting the merged record back in clears both; leaving either would still refuse.
+        service.setOptedOut(viewer, PATIENT, false);
+        assertThat(dao.optOuts).isEmpty();
+        assertThat(service.summariesRefused(MERGED_IN)).isFalse();
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
+        log.verify(() -> LogAction.addLogSynchronous(viewer, SavedDocumentSummaryService.OPT_IN,
+                io.github.carlos_emr.carlos.log.LogConst.CON_AI_DOCUMENT_SUMMARY, null, PATIENT,
+                "optedOut=false records=2"));
+    }
+
+    @Test
+    void shouldSaveForTheMergedRecord_whenNeitherMergedRecordOptedOut() throws Exception {
+        merge(PATIENT, MERGED_IN);
+        assertThat(service.summariesRefused(PATIENT)).isFalse();
+        assertThat(service.summariesRefused(MERGED_IN)).isFalse();
+        assertThat(service.optedOut(PATIENT)).isFalse();
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
+    }
+
+    @Test
+    void shouldKeepAnotherRecordsOptOutToItself_whenTheRecordsAreNotMerged() throws Exception {
+        dao.optOuts.add(MERGED_IN);
+        assertThat(service.summariesRefused(PATIENT)).isFalse();
+        assertThat(save().outcome()).isEqualTo(DocumentSummarySaveResult.Outcome.SAVED);
+    }
+
+    @Test
+    void shouldDeleteTheWholeMergedRecordsSummaries_whenOneOfItsRecordsOptsOut() throws Exception {
+        save(); // PATIENT's saved summary
+        merge(PATIENT, MERGED_IN);
+        service.setOptedOut(viewer, MERGED_IN, true);
+        assertThat(dao.optOuts).containsExactly(MERGED_IN);
+        assertThat(dao.rows).isEmpty();
+        assertThat(withdrawals).containsExactly("null/6002/PATIENT_OPTED_OUT");
+        assertThat(service.optedOut(PATIENT)).isTrue();
+    }
+
+    @Test
+    void shouldRefuseSummaries_whenTheMergeGroupCannotBeRead() throws Exception {
+        service = new SavedDocumentSummaryService(dao, new SavedSummaryDocumentDao() {
+            @Override public Optional<Current> read(int documentNo) { return Optional.empty(); }
+            @Override public Optional<Current> lockAndRead(int documentNo) { return Optional.empty(); }
+            @Override public Optional<Integer> currentOwner(int documentNo) { return Optional.empty(); }
+        }, security, () -> null, List::of, Clock.systemUTC(), record -> {
+            throw new IllegalStateException("FAKE unreadable merge table");
+        });
+        assertThat(service.summariesRefused(PATIENT)).isTrue();
     }
 
     @Test
