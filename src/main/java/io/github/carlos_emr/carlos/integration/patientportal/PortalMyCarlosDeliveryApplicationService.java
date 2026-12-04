@@ -168,6 +168,24 @@ public final class PortalMyCarlosDeliveryApplicationService {
                 .documentId("document", Integer.toString(documentId));
     }
 
+    /**
+     * The patient's last stop or resume, for the devices panel: no portal call and no document. Empty when the
+     * patient never stopped sending, has no binding, or this provider may not read the patient's deliveries.
+     */
+    public java.util.Optional<Sending> sending(LoggedInInfo info, int patient) {
+        if (patient <= 0 || info == null
+                || !security.hasPrivilege(info, "_demographic", SecurityInfoManager.READ, Integer.toString(patient))
+                || !security.isAllowedAccessToPatientRecord(info, patient)
+                || !security.hasPrivilege(info, OBJECT, SecurityInfoManager.READ, Integer.toString(patient)))
+            return java.util.Optional.empty();
+        Current cfg = current();
+        var outbox = new PortalMyCarlosDeliveryOutboxDao(factory);
+        var bindings = new PortalMyCarlosPatientBindingDao(factory);
+        return transactions.withApprovalState(() -> bindings.findByClinicPatientForUpdate(cfg.clinic, patient)
+                .flatMap(binding -> outbox.sendingChoice(cfg.clinic, binding.recipientId()))
+                .map(choice -> new Sending(choice.stopped(), choice.by(), Instant.ofEpochSecond(choice.at()))));
+    }
+
     /** Read paths perform no upload or portal collection. */
     public State read(LoggedInInfo info, int patient, int documentId, long before, PatientPortalService portal) {
         requireStaff(info, patient);
