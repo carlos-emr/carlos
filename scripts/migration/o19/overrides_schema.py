@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 CARLOS Contributors
+# Modified by the CARLOS EMR Project in 2026 to preserve the missing Date
+# Received on documents imported from OSCAR 19.
 """Hand-curated schema-manifest overlay for the OSCAR 19 importer.
 
 generate_manifests.py deep-merges this over its mechanical O19/CARLOS schema
