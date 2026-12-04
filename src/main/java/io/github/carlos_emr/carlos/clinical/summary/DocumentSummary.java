@@ -46,10 +46,16 @@ public final class DocumentSummary {
      * read the same value as before; the source itself is not kept.
      */
     DocumentSummary(JsonNode value, String source) {
+        this(value, source, DocumentSummaryInstructionResolver.flaggedIn(source == null ? "" : source));
+    }
+
+    /** As above, with the guard's sentences already read from {@code source} (the service reads them once per summary). */
+    DocumentSummary(JsonNode value, String source, List<String> flagged) {
         this.value = value.deepCopy();
         List<String> statements = new ArrayList<>();
         this.value.path("points").forEach(point -> statements.add(point.path("text").asText()));
-        this.steeringMatches = Collections.unmodifiableSet(DocumentSummarySteeringResolver.steeringMatches(statements, source));
+        this.steeringMatches = Collections.unmodifiableSet(
+                DocumentSummarySteeringResolver.steeringMatches(statements, source, flagged));
     }
 
     public String overview() { return value.get("overview").asText(); }

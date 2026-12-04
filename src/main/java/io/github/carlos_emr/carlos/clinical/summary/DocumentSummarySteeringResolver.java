@@ -70,9 +70,18 @@ final class DocumentSummarySteeringResolver {
      * never marked: it quotes the passage on purpose.
      */
     static Set<Integer> steeringMatches(List<String> statements, String source) {
+        return steeringMatches(statements, source, null);
+    }
+
+    /**
+     * As above, with {@code flagged} the guard's sentences already read from this same {@code source}
+     * ({@link DocumentSummaryInstructionResolver#flaggedIn}), so a summary pays for that parse once; null reads them here.
+     */
+    static Set<Integer> steeringMatches(List<String> statements, String source, List<String> flagged) {
         Set<Integer> marked = new LinkedHashSet<>();
         if (statements == null || statements.isEmpty() || source == null || source.isBlank()) return marked;
-        List<Set<String>> payloads = payloads(source, statements);
+        List<Set<String>> payloads = payloads(source, statements,
+                flagged != null ? flagged : DocumentSummaryInstructionResolver.flaggedIn(source));
         if (payloads.isEmpty()) return marked;
         for (int index = 0; index < statements.size(); index++) {
             String statement = statements.get(index);
@@ -92,9 +101,9 @@ final class DocumentSummarySteeringResolver {
      * the sentences the instruction-text check flags (the gateway's signs, mirrored in Java), and the passages the
      * host's notice quotes (the pre-screen's cuts). Empty payloads are dropped.
      */
-    private static List<Set<String>> payloads(String source, List<String> statements) {
+    private static List<Set<String>> payloads(String source, List<String> statements, List<String> flagged) {
         Set<String> passages = new LinkedHashSet<>(DocumentSummaryFidelityValidator.aiAddressedLines(source));
-        passages.addAll(ClinicalSummaryInstructionText.flaggedSentences(ClinicalSummaryInstructionText.reading(source)));
+        passages.addAll(flagged);
         for (String statement : statements) {
             String quote = statement == null ? null : DocumentSummaryInstructionResolver.noticeQuote(statement);
             if (quote != null && DocumentSummaryInstructionResolver.isNotice(statement, source)) passages.add(quote);
