@@ -283,6 +283,17 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
     @DisplayName("GET /schedule/fetchProvidersApptsCount/{sDate}/{eDate}")
     class GetProviderAppointmentCounts {
 
+        @Test
+        void shouldReturnForbidden_whenCallerLacksAppointmentRead() {
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+                    .thenReturn(false);
+
+            try (Response response = request().path("/schedule/fetchProvidersApptsCount/2026-11-01/2026-11-30").get()) {
+                assertThat(response.getStatus()).isEqualTo(403);
+            }
+            verifyNoInteractions(mockScheduleManager);
+        }
+
         @ParameterizedTest
         @CsvSource({
             "not-a-date, 2026-11-30",

@@ -40,6 +40,7 @@ import java.util.function.Consumer;
 import java.util.UUID;
 
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -129,6 +130,12 @@ public class ScheduleService extends AbstractServiceImpl {
     @Autowired
     private BillingONCHeader1Dao billingONCHeader1Dao;
 
+    private void requireAppointmentRead(LoggedInInfo actor) {
+        if (actor == null || !securityInfoManager.hasPrivilegeReadOnly(actor, "_appointment", "r", null)) {
+            throw new ForbiddenException("Appointment access denied");
+        }
+    }
+
     @GET
     @Path("/day/{date}")
     @Produces("application/json")
@@ -199,10 +206,12 @@ public class ScheduleService extends AbstractServiceImpl {
         return response.getPatients().toArray(new PatientListApptItemBean[response.getPatients().size()]);
     }
 
+    /** Lists appointment statuses for callers with {@code _appointment} read. */
     @GET
     @Path("/statuses")
     @Produces("application/json")
     public AbstractSearchResponse<AppointmentStatusTo1> getAppointmentStatuses() {
+        requireAppointmentRead(getLoggedInInfo());
         AbstractSearchResponse<AppointmentStatusTo1> response = new AbstractSearchResponse<AppointmentStatusTo1>();
 
         List<AppointmentStatus> results = scheduleManager.getAppointmentStatuses(getLoggedInInfo());
@@ -240,11 +249,13 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /** Gets one appointment for a caller with {@code _appointment} read. */
     @POST
     @Path("/getAppointment")
     @Produces("application/json")
     @Consumes("application/json")
     public SchedulingResponse getAppointment(AppointmentTo1 appointmentTo) {
+        requireAppointmentRead(getLoggedInInfo());
         if (appointmentTo == null || appointmentTo.getId() == null) {
             throw new jakarta.ws.rs.BadRequestException("Appointment id is required");
         }
@@ -493,10 +504,12 @@ public class ScheduleService extends AbstractServiceImpl {
 	}
 */
 
+    /** Lists appointment types for callers with {@code _appointment} read. */
     @GET
     @Path("/types")
     @Produces("application/json")
     public SchedulingResponse getAppointmentTypes() {
+        requireAppointmentRead(getLoggedInInfo());
         SchedulingResponse response = new SchedulingResponse();
 
         List<AppointmentType> types = scheduleManager.getAppointmentTypes();
@@ -508,11 +521,12 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /** Lists schedule template codes for callers with {@code _appointment} read. */
     @GET
     @Path("/codes")
     @Produces("application/json")
     public List<ScheduleTemplateCodeTo> getScheduleTemplateCodes() {
-        SchedulingResponse response = new SchedulingResponse();
+        requireAppointmentRead(getLoggedInInfo());
         List<ScheduleTemplateCode> codes = scheduleManager.getScheduleTemplateCodes();
 
         ScheduleCodesConverter converter = new ScheduleCodesConverter();
@@ -523,11 +537,12 @@ public class ScheduleService extends AbstractServiceImpl {
     }
 
 
+    /** Lists appointment reasons for callers with {@code _appointment} read. */
     @GET
     @Path("/reasons")
     @Produces("application/json")
     public SchedulingResponse getAppointmentReasons() {
-
+        requireAppointmentRead(getLoggedInInfo());
         SchedulingResponse response = new SchedulingResponse();
 
         List<LookupListItem> items = appointmentManager.getReasons();
@@ -684,7 +699,7 @@ public class ScheduleService extends AbstractServiceImpl {
 
 
     /**
-     * Lists appointment counts for all providers within a date range.
+     * Lists appointment counts for all providers within a date range with {@code _appointment} read.
      *
      * @param sDateStr start date in format "yyyy-MM-dd"
      * @param eDateStr end date in format "yyyy-MM-dd"
@@ -696,6 +711,7 @@ public class ScheduleService extends AbstractServiceImpl {
     @Path("/fetchProvidersApptsCount/{sDate}/{eDate}")
     @Produces(MediaType.APPLICATION_JSON)
     public ProviderApptsCountResponse listProviderAppointmentCounts(@PathParam(value = "sDate") String sDateStr, @PathParam(value = "eDate") String eDateStr) {
+        requireAppointmentRead(getLoggedInInfo());
         if (sDateStr == null || eDateStr == null)
             throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Required path parameter is miossing").build());
 

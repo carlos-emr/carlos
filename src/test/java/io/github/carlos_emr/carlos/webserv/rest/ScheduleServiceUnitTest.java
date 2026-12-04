@@ -123,6 +123,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         // Lenient: some tests exercise paths that short-circuit before the privilege check
         // (e.g. findUnknownFilter) or override the stub. Strict-by-default would fail those.
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), any())).thenReturn(true);
+        lenient().when(securityInfoManager.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), any())).thenReturn(true);
     }
 
     @Test
