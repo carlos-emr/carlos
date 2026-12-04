@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ContentRenderingServlet.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.7741935483871,
-    "instructions": 95.57522123893806,
+    "lines": 97.36842105263158,
+    "instructions": 96.3768115942029,
     "branches": 85.0,
-    "sourceBlob": "8412c58c1e92e3cc454d1eec67b3830295864340"
+    "sourceBlob": "48e13629d1dd0a3df0f64ed3dd33281bd86b8bb8"
   },
-  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+  "evidenceSha256": "756cd301d2938e4475ddf33102dc43c0aae9cdd59ad15f8394104426232f8905"
 }
