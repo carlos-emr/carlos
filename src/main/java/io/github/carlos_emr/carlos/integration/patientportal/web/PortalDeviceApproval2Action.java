@@ -9,13 +9,16 @@ import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeliv
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosStaffApprovalService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
 
 /** Patient-scoped staff approval; CSRFGuard protects POST exactly as other portal actions. */
 public final class PortalDeviceApproval2Action extends PortalJsonAction {
     private static final long serialVersionUID = 1L;
+    private static final Logger LOGGER = MiscUtils.getLogger();
     private final transient SecurityInfoManager security;
 
     public PortalDeviceApproval2Action() { this(SpringUtils.getBean(SecurityInfoManager.class)); }
@@ -74,6 +77,11 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
             if (!PortalMyCarlosDeliveryApplicationService.isEnabled()) return null;
             return SpringUtils.getBean(PortalMyCarlosDeliveryApplicationService.class).sending(info, patient).orElse(null);
         } catch (PatientPortalConfigurationException | IllegalStateException off) {
+            return null;
+        } catch (RuntimeException failure) {
+            // The line is optional: the approval panel worked without it and must keep working when
+            // it cannot be read. The class name only: a message could carry patient identifiers.
+            LOGGER.warn("myCarlos sending line unavailable: {}", failure.getClass().getName());
             return null;
         }
     }
