@@ -213,6 +213,7 @@ function insertEditControl() {
     }
     // THIRD WRITE THE EDIT CONTROL TO THE WEB PAGE
     if (document.designMode) {
+        // The toolbar uses the form's own configuration and includes the editor iframe and handlers.
         document.write(editControlHTML);
         InitToolbarButtons(cfg_editorname);
     } else {
@@ -251,24 +252,32 @@ function editControlContents(editorname) {
     return jQuery().restoreImagePaths(value);
 }
 
+function sanitizeHtml(html, config) {
+    if (typeof DOMPurify !== 'undefined' && DOMPurify && DOMPurify.isSupported !== false
+            && typeof DOMPurify.sanitize === 'function') {
+        return DOMPurify.sanitize(html, config);
+    }
+    if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+        console.warn('editControl: DOMPurify unavailable. Rendering letter content as text.');
+    }
+    return null;
+}
+
 // this function sets the HTML contents of the edit control "editorname" to "value"
 function seteditControlContents(editorname, value) {
 
-    // Converting image paths with template style tag to URL format using 'cfg_isrc' using imageControl library.
-    value = jQuery().convertImagePaths(value);
-
     if (document.designMode) {
-        if (isIE()) {
-            window[editorname].document.body.innerHTML = value; //if browser supports M$ conventions
-            return
+        var editorDocument = isIE() ? window[editorname].document
+            : document.getElementById(editorname).contentWindow.document;
+        var sanitized = sanitizeHtml(value);
+        if (sanitized === null) {
+            editorDocument.body.textContent = value;
         } else {
-            document.getElementById(editorname).contentWindow.document.body.innerHTML = value;
-            return
+            // The image path converter parses HTML. Only give it sanitized markup.
+            editorDocument.body.innerHTML = jQuery().convertImagePaths(sanitized);
         }
     } else {
-        // play nice and at least set the value to the <textarea> if document.designMode does not exist
-        document.getElementById(cfg_editorname).value = value;
-        return
+        document.getElementById(editorname).value = value;
     }
 }
 
@@ -518,15 +527,22 @@ function parseText(obs) {
 }
 
 function doHtml(value) {
-    //insert HTML of value
-    if (isIE()) {  //if you can't support insertHtml do something else
-        var tmp = window[cfg_editorname].document.body.innerHTML;
-        tmp = tmp + value;  // for IE this means append the text
-        window[cfg_editorname].document.body.innerHTML = tmp;
+    var sanitized = sanitizeHtml(value);
+    if (isIE()) {
+        var editorDocument = window[cfg_editorname].document;
+        if (sanitized === null) {
+            editorDocument.body.appendChild(editorDocument.createTextNode(value));
+        } else {
+            editorDocument.body.insertAdjacentHTML("beforeend", sanitized);
+        }
     } else {
-        document.getElementById(cfg_editorname).contentWindow.document.execCommand("insertHtml", false, value);
+        var editorDocument = document.getElementById(cfg_editorname).contentWindow.document;
+        if (sanitized === null) {
+            editorDocument.execCommand("insertText", false, value);
+        } else {
+            editorDocument.execCommand("insertHtml", false, sanitized);
+        }
     }
-    return;
 }
 
 function block(blockElements) {
@@ -636,19 +652,8 @@ function viewsource(source) {
         document.getElementById("control3").style.visibility = "hidden";
     } else {
         // Read the raw HTML source text that was being edited in source view
-        var sourceText = document.getElementById(cfg_editorname).contentWindow.document.body.textContent;
-        var convertedHtml = jQuery().convertImagePaths(sourceText);
-        // Use DOMParser to reconstruct the DOM from the source view HTML, preventing
-        // DOM text from being reinterpreted as HTML without going through a parser context
-        var parser = new DOMParser();
-        var parsedDoc = parser.parseFromString('<!DOCTYPE html><html><body>' + convertedHtml + '</body></html>', 'text/html');
         var editorBody = document.getElementById(cfg_editorname).contentWindow.document.body;
-        editorBody.textContent = '';
-        var fragment = document.getElementById(cfg_editorname).contentWindow.document.createDocumentFragment();
-        Array.prototype.forEach.call(parsedDoc.body.childNodes, function (node) {
-            fragment.appendChild(editorBody.ownerDocument.importNode(node, true));
-        });
-        editorBody.appendChild(fragment);
+        seteditControlContents(cfg_editorname, editorBody.textContent);
         document.getElementById("control1").style.visibility = "visible";
         document.getElementById("control2").style.visibility = "visible";
         document.getElementById("control3").style.visibility = "visible";

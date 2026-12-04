@@ -553,7 +553,7 @@
               <%-- One role select per row, so each needs its own id to be labelled. The label is
                    visually hidden because the column header already carries the visible text. --%>
               <label class="visually-hidden" for="roleNew-<%= i %>"><fmt:message key="role"/></label>
-              <select id="roleNew-<%= i %>" name="roleNew" onchange="enableAddRoleButton(this)" data-org="<%= item.getProperty("role_name", "") %>">
+              <select id="roleNew-<%= i %>" name="roleNew" onchange="enableAddRoleButton(this)" data-org="<carlos:encode value='<%= item.getProperty("role_name", "") %>' context="htmlAttribute"/>">
                     <option value="-">-</option>
                     <%
                         for (int j = 0; j < vecRoleName.size(); j++) {
@@ -583,7 +583,7 @@
                 <input type="hidden" name="scrollPosition" class="scrollPosition" />
                 <input type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"/>
               <input type="hidden" name="providerId" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>">
-                <input type="hidden" name="roleId" value="<%= item.getProperty("role_id", "")%>">
+                <input type="hidden" name="roleId" value="<carlos:encode value='<%= item.getProperty("role_id", "") %>' context="htmlAttribute"/>">
                 <input type="hidden" name="roleOld"
                        value="<carlos:encode value='<%= item.getProperty("role_name", "") %>' context="htmlAttribute"/>">
                 <div class="button-group">
