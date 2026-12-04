@@ -47,8 +47,14 @@
     "os": "Ubuntu 26.04.1 LTS",
     "jdk": "Ubuntu OpenJDK 25.0.5.1",
     "maven": "Apache Maven 3.9.12",
-    "command": "mvn -B -o -s /maven-settings.xml -Dmaven.repo.local=/m2 -DbuildNumber=<head> -Dcheckstyle.skip=true -Dmaven.compiler.fork=true -Dmaven.compiler.maxmem=1400m -Dmaven.compiler.meminitial=256m -Dtest=<selected classes> -Dtest.forkCount=1 test jacoco:report",
-    "scope": "Source rows listed here. This focused run does not qualify the release coverage union."
+    "command": "mvn -B -o -s /maven-settings.xml -Dmaven.repo.local=/m2 -DbuildNumber=<measured test commit> -Dtest=<selected classes> -Dtest.forkCount=1 -Dtest.reportsDirectory=/src/target/surefire-reports-final jacoco:prepare-agent surefire:test jacoco:report",
+    "scope": "Source rows listed here. This focused run does not qualify the release coverage union.",
+    "productionBuild": {
+      "sourceCommit": "9750464d5bc5dc33bced00da367870a983211db1",
+      "command": "mvn -B -o -s /maven-settings.xml -Dmaven.repo.local=/m2 -DbuildNumber=<head> -Dcheckstyle.skip=true -Dmaven.compiler.fork=true -Dmaven.compiler.maxmem=1400m -Dmaven.compiler.meminitial=256m -Dtest=<selected classes> -Dtest.forkCount=1 test jacoco:report",
+      "reuse": "Production Java tree was identical at the measured test commit. Production and unchanged test class files were reused."
+    },
+    "testRecompile": "javac --release 25 -g -parameters -proc:none with the resolved Surefire test classpath, compiling ReportQueryDeadlineUnitTest.java and ReportActionSecurityMigrationUnitTest.java into target/test-classes."
   },
   "productionClasses": {
     "count": 7851,
