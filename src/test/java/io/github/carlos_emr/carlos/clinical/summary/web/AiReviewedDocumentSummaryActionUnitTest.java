@@ -30,6 +30,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 /** Exercises real review state and exact synthetic bytes behind mocked request/authorization readers. */
@@ -251,6 +253,27 @@ class AiReviewedDocumentSummaryActionUnitTest {
         });
         assertThat(action.original()).isEqualTo(ActionSupport.NONE); assertThat(output.toByteArray()).isEqualTo(bytes());
         assertThat(review.view(actor, SCOPE, source()).approved()).isFalse();
+    }
+    @ParameterizedTest @ValueSource(strings = {"GET", "HEAD"})
+    void shouldWriteOneAuditRowNamingTheDocumentAndPatient_whenTheOriginalIsFetched(String method) throws Exception {
+        var review = generate(); token(review); when(request.getMethod()).thenReturn(method);
+        when(response.getOutputStream()).thenReturn(new ServletOutputStream() {
+            public void write(int value) { }
+            public boolean isReady() { return true; }
+            public void setWriteListener(WriteListener listener) { }
+        });
+        assertThat(action.original()).isEqualTo(ActionSupport.NONE);
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewOriginal", AUDIT, "11", 7, "documentId=11"));
+    }
+    @Test void shouldSendNothing_whenTheOriginalDownloadsAuditRowCannotBeWritten() throws Exception {
+        var review = generate(); token(review); when(request.getMethod()).thenReturn("GET");
+        audit.when(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewOriginal"), anyString(), anyString(), nullable(Integer.class), anyString()))
+                .thenThrow(new RuntimeException("FAKE audit table unavailable"));
+        clearInvocations(response);
+        assertThatThrownBy(() -> action.original()).hasMessage("FAKE audit table unavailable");
+        verify(response, never()).setContentType(anyString());
+        verify(response, never()).setHeader(eq("Content-Disposition"), anyString());
+        verify(response, never()).getOutputStream();
     }
     private void correction(DocumentSummaryReviewSession review, String overview, String... texts) {
         token(review);
