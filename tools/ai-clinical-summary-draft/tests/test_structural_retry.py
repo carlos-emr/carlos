@@ -53,11 +53,15 @@ class StructuralRetry(unittest.TestCase):
         retry = self.calls[1]
         self.assertIn(distill.LEXICAL_ISSUE, retry['messages'][1]['content'])  # the model is shown the issue
 
-    def test_a_second_draft_that_still_cites_the_wrong_passage_is_refused_as_before(self):
+    def test_a_second_draft_that_still_cites_the_wrong_passage_shows_that_passage_as_its_own_words(self):
         history, social = self.refs()
         wrong = {'points': [{'text': 'Lumbar puncture showed raised cells.', 'evidence_ids': [social]}]}
-        with self.assertRaisesRegex(ValueError, 'lexical support'):
-            self.run_with([wrong, wrong])
+        # Until 4 Dec this refused the document ("lexical support"); the point is now the passage's own words (agent 3).
+        output, trace = self.run_with([wrong, wrong, {'issues': []}])
+        texts = [p['text'] for p in output['points']]
+        self.assertFalse(any('Lumbar' in t for t in texts + [output['overview']]))
+        self.assertIn(self.context['passages'][social].strip(), texts)
+        self.assertEqual({'lexical-own-words': 1}, trace[1]['lexical'])
 
     def test_a_draft_with_every_point_supported_makes_no_extra_model_call(self):
         history, _ = self.refs()

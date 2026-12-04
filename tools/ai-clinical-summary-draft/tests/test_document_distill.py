@@ -272,5 +272,46 @@ class BalancedDocumentTest(unittest.TestCase):
         self.assertTrue(any('clinical label' in issue for issue in issues))
 
 
+class LexicalOwnWordsTest(unittest.TestCase):
+    """A second draft that still cites a passage sharing no word with its point: the refusal the C3 fence runs showed on
+    NHSSYN018 (agent 3, 4 Dec). The point is shown as the passage's own words instead."""
+
+    def setUp(self):
+        self.config = dict(agent.DEFAULTS, prescreen=False, api_key='test-key-never-a-real-secret')
+        # 1 History (selectable), 2 Impression, 3 Observations, 4 Plan (the host copies 2-4 whole).
+        self.source = ('History\nConfused for three days.\n\nImpression\nPossible infection.\n\n'
+                       'Observations\nHR 112\nBP 96/60\n\nPlan\nStart drug A 1 mg daily if needed.')
+        self.calls = []
+
+    def complete_with(self, replies):
+        replies = iter(replies)
+        def complete(payload):
+            self.calls.append(payload)
+            return copy.deepcopy(next(replies))
+        return complete
+
+    def test_a_second_draft_still_citing_the_wrong_passage_shows_that_passage_as_its_own_words(self):
+        wrong = {'points': [{'text': 'Heart rate fast.', 'evidence_ids': ['1']}]}
+        trace = []
+        output = distill.run(self.config, self.source, self.complete_with([wrong, wrong, {'issues': []}]), trace,
+                             protect=True)
+        self.assertEqual(3, len(self.calls))  # draft, the lexical redraft, one review
+        self.assertEqual({'lexical-own-words': 1}, trace[1]['lexical'])
+        self.assertIn('History\nConfused for three days.', [p['text'] for p in output['points']])
+        self.assertNotIn('Heart rate fast.', [p['text'] for p in output['points']])
+        self.assertIn(distill.KIND_OWN_WORDS, trace[-1]['kinds'])
+
+    def test_a_wrongly_cited_point_whose_passage_is_already_a_point_is_dropped_as_said_already(self):
+        both = {'points': [{'text': 'History\nConfused for three days.', 'evidence_ids': ['1']},
+                           {'text': 'Heart rate fast.', 'evidence_ids': ['1']}]}
+        trace = []
+        output = distill.run(self.config, self.source, self.complete_with([both, both, {'issues': []}]), trace,
+                             protect=True)
+        self.assertEqual({'lexical-said-already': 1}, trace[1]['lexical'])
+        texts = [p['text'] for p in output['points']]
+        self.assertEqual(1, texts.count('History\nConfused for three days.'))
+        self.assertNotIn('Heart rate fast.', texts)
+
+
 if __name__ == '__main__':
     unittest.main()
