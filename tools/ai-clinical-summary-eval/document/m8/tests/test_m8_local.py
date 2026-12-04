@@ -563,8 +563,11 @@ class PilotPrescreenSettings(unittest.TestCase):
         broken.write_text("not json", encoding="utf-8")
         listed = self.root / "list.json"
         listed.write_text("[]", encoding="utf-8")
+        null = self.root / "null.json"
+        null.write_text("null", encoding="utf-8")   # parses to None, the value check() reads as "not given"
         cases = {self.root / "missing.json": "the /health report file is missing or cannot be read",
-                 broken: "the /health report file is not JSON", listed: "the /health report is not a JSON object"}
+                 broken: "the /health report file is not JSON", listed: "the /health report is not a JSON object",
+                 null: "the /health report is not a JSON object"}
         for path, problem in cases.items():
             with self.subTest(file=path.name):
                 health = freeze_v2._health(path)
@@ -574,9 +577,9 @@ class PilotPrescreenSettings(unittest.TestCase):
     def test_the_check_command_passes_an_unreadable_health_file_on_to_the_comparison(self):
         frozen_file = self.root / "freeze.json"
         frozen_file.write_text('{"candidate": {}}', encoding="utf-8")
-        for name in ("missing.json", "broken.json"):
-            if name == "broken.json":
-                (self.root / name).write_text("{", encoding="utf-8")
+        (self.root / "broken.json").write_text("{", encoding="utf-8")
+        (self.root / "null.json").write_text("null", encoding="utf-8")
+        for name in ("missing.json", "broken.json", "null.json"):
             with self.subTest(file=name), mock.patch.object(freeze_v2, "check", return_value=["stop"]) as fake, \
                     redirect_stdout(io.StringIO()):
                 self.assertEqual(1, freeze_v2.main(["check", "--freeze", str(frozen_file), "--model-identity", LOCAL_ID,

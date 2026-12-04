@@ -795,7 +795,9 @@ def _health(path):
     """The saved /health report as parsed (a non-object stays as it is, and `health_problems` names it), or an
     `UnreadableHealth` when the file is missing or is not JSON. Never None."""
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+        # A file holding the JSON literal null parses to None, which check() reads as "no report given" (agent 3).
+        return UnreadableHealth("the /health report is not a JSON object") if value is None else value
     except OSError:
         return UnreadableHealth("the /health report file is missing or cannot be read")
     except ValueError:
