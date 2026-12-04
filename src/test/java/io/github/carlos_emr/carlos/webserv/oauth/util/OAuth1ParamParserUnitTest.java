@@ -146,6 +146,16 @@ class OAuth1ParamParserUnitTest {
     }
 
     @Test
+    void shouldTrimParameterWhitespace_whenParsingTheOAuthHeader() {
+        var request = new MockHttpServletRequest("GET", "/oauth");
+        request.addHeader("Authorization", "OAuth  oauth_token = \"FAKE-token\" , \t oauth_nonce = FAKE-nonce ");
+
+        assertThat(OAuthRequestParser.extractOAuthParameters(request)).containsExactly(
+                Map.entry("oauth_token", "FAKE-token"),
+                Map.entry("oauth_nonce", "FAKE-nonce"));
+    }
+
+    @Test
     void shouldReadParameters_whenContainerHidesHeaders() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getHeaders("Authorization")).thenReturn(null);

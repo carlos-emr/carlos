@@ -118,11 +118,14 @@ public final class LoggedInInfo implements Serializable {
      * anonymous request that reached such a check (the {@code /ws/rs} authentication interceptor among
      * them) allocate a session held for the full session timeout.
      *
-     * @return the signed-in user held by the request's existing session, or {@code null} when there
-     *         is no request, the request has no session, or its session holds none
+     * @return the signed-in user held by the request's existing session, or {@code null} when the
+     *         request, session, or signed-in user is unavailable
      */
     public static LoggedInInfo getLoggedInInfoFromSession(HttpServletRequest request) {
-        HttpSession session = request == null ? null : request.getSession(false);
+        if (request == null) {
+            return null;
+        }
+        HttpSession session = request.getSession(false);
         return session == null ? null : getLoggedInInfoFromSession(session);
     }
 

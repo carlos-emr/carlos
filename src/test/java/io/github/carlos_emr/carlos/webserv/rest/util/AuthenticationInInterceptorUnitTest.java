@@ -186,14 +186,14 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should audit failures again once the suppression window has passed")
     void shouldAuditAgain_whenWindowElapses() {
         AtomicLong now = new AtomicLong(1_000_000L);
-        AuthenticationInInterceptor clocked = new AuthenticationInInterceptor(new FailureAuditBudget(now::get));
+        var clockedInterceptor = new AuthenticationInInterceptor(new FailureAuditBudget(now::get));
         int limit = FailureAuditBudget.PER_ADDRESS_LIMIT;
         for (int i = 0; i < limit + 3; i++) {
-            clocked.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
+            clockedInterceptor.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
         }
 
         now.addAndGet(FailureAuditBudget.WINDOW_MILLIS);
-        clocked.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
+        clockedInterceptor.handleMessage(messageFor(anonymousRequest(REMOTE_IP)));
 
         List<OscarLog> rows = auditRows(limit + 2);
         assertThat(rows.get(limit + 1).getAction()).isEqualTo(NOT_AUTHORIZED);

@@ -72,7 +72,6 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
         this(new FailureAuditBudget());
     }
 
-    /** Takes the budget that limits refusal audit rows, so a test can drive it with a controlled clock. */
     AuthenticationInInterceptor(FailureAuditBudget failureAuditBudget) {
         super(Phase.PRE_INVOKE);
         this.failureAuditBudget = failureAuditBudget;
