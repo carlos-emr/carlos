@@ -118,6 +118,12 @@ public final class ChartUpdateProposals {
         } catch (ClinicalSummaryOutputLimitException truncated) {
             // Truncated output is never validated; say why so the clinician can retry with a shorter document.
             throw new ClinicalSummaryGenerationException("The model could not finish this document within its output limit. No partial proposals were generated.");
+        } catch (SummaryLaneGate.ModelServerBusyException busy) {
+            // Before the generic answer: other clinicians' requests held the model for the whole wait.
+            throw BackgroundServerBusyException.forCurrentLane(busy.getMessage());
+        } catch (SummaryLaneGate.ModelCallCancelledException cancelled) {
+            // Before the generic answer: a background call gave way to a clinician.
+            throw new BackgroundCallCancelledException();
         } catch (IOException | RuntimeException invalid) {
             throw new ClinicalSummaryGenerationException("Proposals could not be generated or failed source validation. Nothing was saved.");
         } finally {
