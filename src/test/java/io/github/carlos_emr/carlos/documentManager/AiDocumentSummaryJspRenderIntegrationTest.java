@@ -100,6 +100,8 @@ class AiDocumentSummaryJspRenderIntegrationTest {
         copy(Path.of("src/main/webapp/WEB-INF/jsp/documentManager/aiDocumentSummary.jsp"),
                 web.resolve("WEB-INF/jsp/documentManager/aiDocumentSummary.jsp"));
         copy(Path.of("src/main/webapp/WEB-INF/jspf/bootstrap-css.jspf"), web.resolve("WEB-INF/jspf/bootstrap-css.jspf"));
+        copy(Path.of("src/main/webapp/WEB-INF/jspf/chart-update-error-dialog.jspf"),
+                web.resolve("WEB-INF/jspf/chart-update-error-dialog.jspf"));
         copy(Path.of("src/main/webapp/WEB-INF/carlos-tag.tld"), web.resolve("WEB-INF/carlos-tag.tld"));
         Path libs = Files.createDirectories(web.resolve("WEB-INF/lib"));
         // JSTL and the CSRFGuard tags resolve their TLDs from jars under WEB-INF/lib, as in the WAR.
