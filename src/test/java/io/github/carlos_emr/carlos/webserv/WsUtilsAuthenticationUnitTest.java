@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -16,6 +17,8 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     private Security account;
+    private Provider provider;
+    private ProviderDao providers;
     private SoapTokenService tokens;
     private SecurityManager passwords;
     private MockHttpServletRequest request;
@@ -23,14 +26,19 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setup() {
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        providers = createAndRegisterMock(ProviderDao.class);
         tokens = mock(SoapTokenService.class);
         passwords = mock(SecurityManager.class);
         registerMock(SoapTokenService.class, tokens);
         registerMock(SecurityManager.class, passwords);
         account = new Security();
         account.setId(41);
+        account.setProviderNo("41");
         account.setPassword("FAKE-hash");
+        provider = new Provider();
+        provider.setProviderNo("41");
+        provider.setStatus("1");
+        when(providers.getProvider("41")).thenReturn(provider);
         request = new MockHttpServletRequest();
     }
 
@@ -39,6 +47,7 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         when(tokens.validate(account, TOKEN)).thenReturn(true);
         assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, account, TOKEN)).isTrue();
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request).getLoggedInSecurity()).isSameAs(account);
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request).getLoggedInProvider()).isSameAs(provider);
         verifyNoInteractions(passwords);
         verify(tokens, never()).issue(any());
     }
@@ -48,6 +57,24 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         when(passwords.validatePassword("FAKE-password", account)).thenReturn(true);
         assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, account, "FAKE-password")).isTrue();
         verifyNoInteractions(tokens);
+    }
+
+    @Test
+    void shouldRefuseAuthentication_whenTheProviderRecordIsMissing() {
+        when(tokens.validate(account, TOKEN)).thenReturn(true);
+        when(providers.getProvider("41")).thenReturn(null);
+
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, account, TOKEN)).isFalse();
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+    }
+
+    @Test
+    void shouldRefuseAuthentication_whenTheProviderIsInactive() {
+        provider.setStatus("0");
+        when(passwords.validatePassword("FAKE-password", account)).thenReturn(true);
+
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, account, "FAKE-password")).isFalse();
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
     }
 
     @Test

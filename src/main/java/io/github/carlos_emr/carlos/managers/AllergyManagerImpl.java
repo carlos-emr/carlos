@@ -91,6 +91,22 @@ public class AllergyManagerImpl implements AllergyManager {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Allergy> getUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Allergy>, List<Allergy>> visible) {
+        List<Allergy> results = AppointmentUpdatePages.soapFeed(after, true, limit,
+                (position, batch) -> allergyDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                rows -> {
+                    patientConsentManager.filterProviderSpecificConsent(caller, rows);
+                    return visible.apply(rows);
+                }, Allergy::getLastUpdateDate, Allergy::getId);
+        LogAction.addLogSynchronous(caller, "AllergyManager.getUpdatedAfterDate",
+                "updatedAfterThisDateInclusive=" + after);
+        return results;
+    }
+
+    @Override
     public List<Allergy> getUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateInclusive,
                                              int itemsToReturn) {
         List<Allergy> results = allergyDao.findByUpdateDate(updatedAfterThisDateInclusive, itemsToReturn);
