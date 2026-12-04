@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e7c95c999f26174da8e8d4826aa1dc24d8fef499"
+  },
+  "evidenceSha256": "4af3515372e1f6db7aeae9c428326087af12b13867d827d5d311c0faa741ecbc"
+}

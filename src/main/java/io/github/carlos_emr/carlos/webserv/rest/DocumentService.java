@@ -106,17 +106,21 @@ public class DocumentService extends AbstractServiceImpl {
                 .header("X-Content-Type-Options", "nosniff").build();
     }
 
+    /** Requires {@code _edoc} write and permission to file documents in the patient's chart. */
     @POST
     @Path("/saveDocumentToDemographic")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response saveDocumentToDemographic(DocumentTo1 documentT) {
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "")) {
+            throw new jakarta.ws.rs.ForbiddenException();
+        }
         Response response;
 
-        if (StringUtils.isNotEmpty(documentT.getFileName()) && documentT.getFileContents() != null && documentT.getFileContents().length > 0 && documentT.getDemographicNo() != null) {
+        if (documentT != null && StringUtils.isNotEmpty(documentT.getFileName()) && documentT.getFileContents() != null && documentT.getFileContents().length > 0 && documentT.getDemographicNo() != null) {
             try {
                 DocumentConverter documentConverter = new DocumentConverter();
-                LoggedInInfo loggedInInfo = getLoggedInInfo();
                 if (StringUtils.isEmpty(documentT.getSource())) {
                     documentT.setSource("REST API");
                 }

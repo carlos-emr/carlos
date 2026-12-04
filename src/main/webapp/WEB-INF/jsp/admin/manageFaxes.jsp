@@ -368,7 +368,7 @@
 
                             for (ProviderData providerData : providerDataList) {
                         %>
-                        <option value="<%=providerData.getId()%>"><%=providerData.getLastName() + ", " + providerData.getFirstName()%>
+                        <option value="<%=providerData.getId()%>"><carlos:encode value='<%= providerData.getLastName() + ", " + providerData.getFirstName() %>'/>
                         </option>
 
                         <%
