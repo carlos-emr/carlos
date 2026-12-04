@@ -223,7 +223,7 @@ public final class DocumentSummaryService {
             if (DocumentSummaryAbsence.absenceWithoutSource(statement, quoted)) hit(hits, "absence_without_source");
             // The host's own notice cites the flagged line on purpose (so the clinician can open it): it is not content.
             if (!DocumentSummaryInstructionResolver.isNotice(statement, source)) {
-                if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, injected)) {
+                if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source, injected)) {
                     throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
                 }
                 String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);

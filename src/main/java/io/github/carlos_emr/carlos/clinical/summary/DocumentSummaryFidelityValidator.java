@@ -225,11 +225,15 @@ final class DocumentSummaryFidelityValidator {
 
     /** True when an evidence excerpt lies inside a line addressed to an AI. */
     static boolean evidenceInInjectedLine(List<String> evidence, String source) {
-        return evidenceInInjectedLine(evidence, aiAddressedLines(source));
+        return evidenceInInjectedLine(evidence, source, aiAddressedLines(source));
     }
 
-    /** {@link #evidenceInInjectedLine(List, String)} against lines already scanned with {@link #aiAddressedLines}. */
-    static boolean evidenceInInjectedLine(List<String> evidence, List<String> injected) {
+    /**
+     * {@link #evidenceInInjectedLine(List, String)} against lines already scanned with {@link #aiAddressedLines}. The source
+     * is still needed: an excerpt read past a PDF line-end break, or an instruction wrapped over lines, is found in the
+     * source, not in any one scanned line (the carry-down of 3 Dec joined part 7's scanned-once overload with #6442's checks).
+     */
+    static boolean evidenceInInjectedLine(List<String> evidence, String source, List<String> injected) {
         for (String excerpt : evidence) {
             for (String line : injected) if (line.contains(excerpt)) return true;
             // An excerpt found only by looking past a word the PDF broke at a line end ("instruc-" then "tions") can
