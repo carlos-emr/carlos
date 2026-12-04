@@ -133,6 +133,9 @@ public class ViewChartSpace2Action extends ActionSupport {
         ChartSpaceLayoutService.Resolved layout = layoutService.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
         request.setAttribute("csLayoutJson", ChartSpaceLayoutValidator.toJson(layout.layout()));
         request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
+        // The presets the layout editor offers, and the one this layout started from.
+        request.setAttribute("csLayoutPresets", ChartSpacePreset.values());
+        request.setAttribute("csLayoutPresetId", layout.preset().id());
         request.setAttribute("csLayoutSource", layout.source().name());
         request.setAttribute("csLayoutCustomised", layout.customised());
         // Which layout controls the page offers; the save endpoint checks the same privileges again.

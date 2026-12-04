@@ -103,6 +103,7 @@
 .cs-title { font-size: 1em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
 .cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }
+.cs-layout-preset { display: inline-block; width: auto; font-size: .75rem; padding-block: 0; min-height: 0; }
 .cs-header .btn { --bs-btn-padding-y: 0; --bs-btn-font-size: .75rem; }
 #cs-legacy-link, .cs-header .btn-outline-secondary { background: var(--cs-bg); }
 .cs-layout-status { font-size: .92em; }

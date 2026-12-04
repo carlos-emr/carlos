@@ -207,6 +207,38 @@
       });
     }
 
+    // Switching preset: the server stores the choice and drops the provider's own layout; the page
+    // reloads (a preset can bring widgets this page has no card for) with the editor still on.
+    var presetSelect = doc.getElementById('cs-layout-preset');
+    if (presetSelect) {
+      var chosenPreset = presetSelect.value;
+      presetSelect.addEventListener('change', function () {
+        var next = presetSelect.value;
+        var name = presetSelect.options[presetSelect.selectedIndex].textContent;
+        // Only a customised layout has anything to lose.
+        if (editedMark && !editedMark.hidden && !root.confirm(fmt(t.confirmPreset, [name]))) {
+          presetSelect.value = chosenPreset;
+          return;
+        }
+        root.clearTimeout(saveTimer);
+        presetSelect.disabled = true;
+        say(t.saving);
+        post({ method: 'preset', scope: 'provider', preset: next }).then(function () {
+          say(fmt(t.presetDone, [name]));
+          try {
+            root.sessionStorage.setItem(REOPEN_KEY, '1');
+          } catch (e) {
+            // Without storage the page simply opens with the editor off.
+          }
+          root.location.reload();
+        }).catch(function () {
+          presetSelect.value = chosenPreset;
+          presetSelect.disabled = false;
+          say(t.saveFailed);
+        });
+      });
+    }
+
     if (clinicButton) {
       clinicButton.hidden = !options.canSaveClinic;
       clinicButton.addEventListener('click', function () {

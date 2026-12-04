@@ -183,6 +183,9 @@
 <fmt:message key="chartspace.edit.editLayout" var="csEdit_editLayout"/>
 <fmt:message key="chartspace.edit.resetClinic" var="csEdit_resetClinic"/>
 <fmt:message key="chartspace.edit.confirmResetClinic" var="csEdit_confirmResetClinic"/>
+<fmt:message key="chartspace.edit.preset" var="csEdit_preset"/>
+<fmt:message key="chartspace.edit.confirmPreset" var="csEdit_confirmPreset"/>
+<fmt:message key="chartspace.edit.presetDone" var="csEdit_presetDone"/>
 <fmt:message key="chartspace.edit.clinicResetDone" var="csEdit_clinicResetDone"/>
 <fmt:message key="chartspace.edit.doneEditing" var="csEdit_doneEditing"/>
 <fmt:message key="chartspace.edit.editingOn" var="csEdit_editingOn"/>
@@ -224,6 +227,16 @@
         <%-- The layout editor is a mode (chartspace-editor.js): the buttons after this one, the gears and
              dragging appear only while it is on. --%>
         <button type="button" id="cs-layout-edit" class="btn btn-outline-secondary btn-sm" aria-pressed="false"><carlos:encode value="${csEdit_editLayout}"/></button>
+        <%-- Switching preset replaces the provider's own layout (chartspace-editor.js asks first). --%>
+        <span class="cs-edit-only">
+            <label class="visually-hidden" for="cs-layout-preset"><carlos:encode value="${csEdit_preset}"/></label>
+            <select id="cs-layout-preset" class="form-select form-select-sm cs-layout-preset" title="<carlos:encode value="${csEdit_preset}" context="htmlAttribute"/>">
+                <c:forEach var="csPreset" items="${csLayoutPresets}">
+                    <fmt:message key="${csPreset.labelKey()}" var="csPresetLabel"/>
+                    <option value="<carlos:encode value="${csPreset.id()}" context="htmlAttribute"/>"${csPreset.id() == csLayoutPresetId ? ' selected' : ''}><carlos:encode value="${csPresetLabel}"/></option>
+                </c:forEach>
+            </select>
+        </span>
         <button type="button" id="cs-layout-add-widget" class="btn btn-outline-secondary btn-sm cs-edit-only"><carlos:encode value="${csEdit_addWidget}"/></button>
         <button type="button" id="cs-layout-reset" class="btn btn-outline-secondary btn-sm cs-edit-only" hidden><carlos:encode value="${csEdit_resetLayout}"/></button>
         <c:if test="${csCanSaveClinicLayout}">
@@ -422,6 +435,9 @@
                     editLayout: '${carlos:forJavaScript(csEdit_editLayout)}',
                     resetClinic: '${carlos:forJavaScript(csEdit_resetClinic)}',
                     confirmResetClinic: '${carlos:forJavaScript(csEdit_confirmResetClinic)}',
+                    preset: '${carlos:forJavaScript(csEdit_preset)}',
+                    confirmPreset: '${carlos:forJavaScript(csEdit_confirmPreset)}',
+                    presetDone: '${carlos:forJavaScript(csEdit_presetDone)}',
                     clinicResetDone: '${carlos:forJavaScript(csEdit_clinicResetDone)}',
                     doneEditing: '${carlos:forJavaScript(csEdit_doneEditing)}',
                     editingOn: '${carlos:forJavaScript(csEdit_editingOn)}',
