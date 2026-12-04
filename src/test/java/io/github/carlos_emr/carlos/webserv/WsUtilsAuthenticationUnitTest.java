@@ -156,12 +156,9 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseAuthentication_whenTheProviderIsInactive() {
-        provider.setStatus("0");
-        when(passwords.validatePassword("FAKE-password", account)).thenReturn(true);
-
-        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, account, "FAKE-password")).isFalse();
-        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+    void shouldRefuseAuthentication_whenTheRequestIsMissing() {
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(null, USER, account, TOKEN)).isFalse();
+        verifyNoInteractions(providers, passwords, tokens);
     }
 
     @Test
