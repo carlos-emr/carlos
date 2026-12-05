@@ -659,7 +659,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/report/ClinicalExport.jsp
 79	0	src/main/webapp/WEB-INF/jsp/report/ClinicalReports.jsp
 5	0	src/main/webapp/WEB-INF/jsp/report/GenerateLetters.jsp
-3	0	src/main/webapp/WEB-INF/jsp/report/ManageLetters.jsp
 2	0	src/main/webapp/WEB-INF/jsp/report/PopulationReport.jsp
 2	3	src/main/webapp/WEB-INF/jsp/report/reportExport.jsp
 10	1	src/main/webapp/WEB-INF/jsp/report/reportFilter.jsp
