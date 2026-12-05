@@ -72,7 +72,7 @@ class HtmlEdit2ActionUnitTest extends CarlosUnitTestBase {
 
             assertThatThrownBy(() -> new HtmlEdit2Action().execute())
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_eform)");
+                    .hasMessage("missing required sec object (_admin.eform or _admin)");
             forms.verifyNoInteractions();
         }
     }
@@ -82,7 +82,7 @@ class HtmlEdit2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSaveTemplate_forAuthorizedPost(String fid) throws Exception {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
-        when(security.hasPrivilege(any(), eq("_eform"), eq("w"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/editForm");
         MockHttpServletResponse response = new MockHttpServletResponse();
         String html = "<html><body>Synthetic edited template</body></html>";

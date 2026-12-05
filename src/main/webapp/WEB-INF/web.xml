@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <web-app version="6.0" xmlns="https://jakarta.ee/xml/ns/jakartaee"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd">
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
+         metadata-complete="true">
 
   <display-name>CARLOS</display-name>
   <absolute-ordering />
@@ -61,6 +62,11 @@
 		   <filter-name>monitoring</filter-name>
 		   <filter-class>net.bull.javamelody.MonitoringFilter</filter-class>
 		   <async-supported>true</async-supported>
+		   <!-- The monitoring page is read-only (no GC, heap dump, session kill or cache
+		        purge) and answers loopback callers only. Behind a same-host proxy every caller is
+		        loopback, so the proxy must refuse /monitoring itself; the Debian nginx site does.
+		        An operator can override either value with -Djavamelody.system-actions-enabled or
+		        -Djavamelody.allowed-addr-pattern. -->
 		   <init-param>
 				<param-name>system-actions-enabled</param-name>
 				<param-value>false</param-value>
@@ -82,11 +88,11 @@
         </filter-mapping>
 
     <!-- ==================== WAF Layer (runs before all application filters) ====================
-         All WAF components are disabled by default — enable via carlos.properties:
-           WAF_RATE_LIMIT_ENABLED=true    (per-IP rate limiting with path tiers)
-           WAF_GEOIP_ENABLED=true         (GeoIP country filtering)
-           WAF_DROP_LIST_ENABLED=true     (Spamhaus DROP list, requires WAF_GEOIP_ENABLED)
-           WAF_ENABLED=true               (request inspection: SQLi, XSS, traversal, bots)
+         XforwardHeaderFilter and RateLimitFilter, configured in carlos.properties:
+           WAF_TRUSTED_PROXY_IPS / WAF_TRUSTED_PROXY_CIDRS   (whose X-Forwarded-For to believe)
+           WAF_RATE_LIMIT_ENABLED / WAF_RATE_LIMIT_MODE      (per-IP rate limiting, enforced by default)
+         Request inspection is the reverse proxy's job (ModSecurity with the OWASP CRS in the
+         packaged deployments); CARLOS has no in-application inspection filter.
     -->
 
     <!-- XforwardHeaderFilter: resolves real client IP from X-Forwarded-For only when the
@@ -147,6 +153,22 @@
 		<filter-name>ResponseDefaultsFilter</filter-name>
 		<url-pattern>/*</url-pattern>
 	</filter-mapping>
+
+    <!-- CanonicalRequestPath refuses (400) a request whose raw path names something other than what
+         the container will run: a path parameter (;x), an encoded dot, slash, backslash, percent or
+         semicolon, a dot segment, or a control character. It runs after ResponseDefaultsFilter, so
+         the refusal carries the security headers, and before every filter that decides by path (RootEntryRedirect, CSRFGuard, HttpMethodGuard, LoginFilter) and before
+         Struts, so none of them can be shown one name while another runs. REQUEST only: forwards
+         and includes carry server-built paths. -->
+    <filter>
+        <filter-name>CanonicalRequestPath</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.app.CanonicalRequestPathFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>CanonicalRequestPath</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
 
     <!-- Forward bare context-root and /index requests directly to the internal login JSP.
          This replaces the old public index welcome files and must run before Struts so
@@ -413,6 +435,10 @@
     <dispatcher>REQUEST</dispatcher>
   </filter-mapping>
 
+    <!-- Keep the same session lock across servlet request wrappers. -->
+    <listener>
+        <listener-class>org.springframework.web.util.HttpSessionMutexListener</listener-class>
+    </listener>
     <listener>
         <listener-class>io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanRequestListener</listener-class>
     </listener>
@@ -468,6 +494,18 @@
     </filter>
     <!-- filter-mapping for CSRFGuard is declared earlier in the file, before struts2,
          so CSRF validation runs for all Struts action requests. -->
+    <!-- JavaScriptServlet creates a session and a master token for any caller. The gate
+         answers callers whose session holds no login state with an inert script and never
+         creates a session. -->
+    <filter>
+        <filter-name>CsrfGuardScriptSessionGate</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.app.CsrfGuardScriptSessionGateFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>CsrfGuardScriptSessionGate</filter-name>
+        <url-pattern>/csrfguard</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
     <servlet>
         <servlet-name>CsrfServlet</servlet-name>
         <servlet-class>org.owasp.csrfguard.servlet.JavaScriptServlet</servlet-class>
@@ -506,16 +544,6 @@
     <!-- XforwardHeaderFilter declaration and mapping are in the WAF layer section above,
          before RateLimitFilter, so real client IP is resolved for all WAF and application filters. -->
 
-	<servlet>
-		<servlet-name>UploadDocument</servlet-name>
-		<servlet-class>io.github.carlos_emr.DocumentMgtUploadServlet</servlet-class>
-		<load-on-startup>0</load-on-startup>
-		<multipart-config>
-			<max-file-size>52428800</max-file-size>
-			<max-request-size>52428800</max-request-size>
-			<file-size-threshold>1048576</file-size-threshold>
-		</multipart-config>
-	</servlet>
 	<servlet>
 		<servlet-name>pdfCreator</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet</servlet-class>
@@ -650,10 +678,6 @@
 	</servlet-mapping>
 
 
-	<servlet-mapping>
-		<servlet-name>UploadDocument</servlet-name>
-		<url-pattern>/servlet/io.github.carlos_emr.DocumentMgtUploadServlet</url-pattern>
-	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>pdfCreator</servlet-name>
 		<url-pattern>/form/createpdf</url-pattern>

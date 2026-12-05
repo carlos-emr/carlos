@@ -22,6 +22,8 @@
 
 package io.github.carlos_emr.carlos.webserv.rest.exceptionMapping;
 
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 import jakarta.ws.rs.core.MediaType;
@@ -39,7 +41,20 @@ public class IllegalArgumentExceptionMapper implements ExceptionMapper<IllegalAr
     @Override
     public Response toResponse(IllegalArgumentException exception) {
         RestErrorDiagnostics.log(logger, Level.WARN, exception);
-        ErrorResponse body = ErrorResponse.of("VALIDATION_ERROR", "One or more request parameters are invalid or malformed.");
+        if (exception instanceof PrescriptionDispensingFooter.ConflictingInstructionsException conflict && conflict.hasUnconfirmedUnit()) {
+            return Response.status(Response.Status.CONFLICT).type(MediaType.APPLICATION_JSON)
+                    .header("X-Carlos-Rx-Review", "dispensing")
+                    .entity(ErrorResponse.of("UNCONFIRMED_RX_DISPENSE_UNIT", "Review the historical dispensing unit before renewing this prescription.")).build();
+        }
+        ErrorResponse body = switch (exception) {
+            case io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException _ ->
+                    ErrorResponse.of("RX_FIELD_TOO_LONG", "Medication text exceeds its storage capacity.");
+            case Drug.InvalidDoseRangeException _ -> ErrorResponse.of("INVALID_RX_DOSE_RANGE",
+                    "New dose bounds must be finite and non-negative. The minimum cannot exceed a recorded maximum.");
+            case PrescriptionDispensingFooter.ConflictingInstructionsException _ -> ErrorResponse.of("CONFLICTING_RX_DISPENSING_FIELDS",
+                    "Review the quantity and repeats in the written instructions before saving this prescription.");
+            default -> ErrorResponse.of("VALIDATION_ERROR", "One or more request parameters are invalid or malformed.");
+        };
         return Response.status(Response.Status.BAD_REQUEST).type(MediaType.APPLICATION_JSON).entity(body).build();
     }
 }

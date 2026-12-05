@@ -312,7 +312,7 @@
                 <div class="drug-maintenance-switch" style="display: flex; align-items: baseline;">
                     <% String drugMaintenanceSwitch = "drugMaintenanceSwitch_" + prescriptIdInt + Math.abs(new Random().nextInt(10001)); %>
                     <input id="<%=drugMaintenanceSwitch%>" type="checkbox" name="checkBox_<%=prescriptIdInt%>"
-                           class="drug-maintenance-switch-input"
+                           class="drug-maintenance-switch-input" data-version="<%=java.util.Objects.toString(prescriptDrug.getRowVersion(), "")%>"
                            onclick="changeLt(this, '<%=prescriptIdInt%>');"
                             <% if (!securityManager.hasWriteAccess("_rx", roleName$, true)) {%> disabled <%}%>
                             <% if (prescriptDrug.isLongTerm()) {%> checked <%}%> />

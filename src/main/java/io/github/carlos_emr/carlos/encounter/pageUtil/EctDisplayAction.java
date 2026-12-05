@@ -104,10 +104,23 @@ public class EctDisplayAction extends ActionSupport {
     private LoggedInInfo moduleLogin;
     private String moduleRoleNames;
 
-    protected SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    protected transient SecurityInfoManager securityInfoManager;
 
+    /**
+     * Constructs an {@code EctDisplayAction} resolving {@link SecurityInfoManager} via {@link SpringUtils}.
+     */
     public EctDisplayAction() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayAction} with an explicit {@link SecurityInfoManager}.
+     *
+     * @param securityInfoManager SecurityInfoManager used for patient and privilege checks
+     */
+    public EctDisplayAction(SecurityInfoManager securityInfoManager) {
         super();
+        this.securityInfoManager = securityInfoManager;
         if (Actions == null) {
             Actions = new HashMap<String, String>();
             Actions.put("labs", "/encounter/displayLabs");
@@ -132,7 +145,6 @@ public class EctDisplayAction extends ActionSupport {
                 logger.debug("Instantiated encounter display actions: " + Actions);
             }
         }
-
     }
 
     /**

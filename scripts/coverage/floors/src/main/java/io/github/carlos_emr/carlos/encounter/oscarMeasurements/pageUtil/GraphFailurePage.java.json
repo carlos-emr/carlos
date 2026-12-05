@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/GraphFailurePage.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.35483870967742,
+    "branches": 96.66666666666667,
+    "sourceBlob": "171c8d323ed10ddfd79345b0dcd3371ab1e46161"
+  },
+  "evidenceSha256": "9a8412025434c52c587461b75429f2e641b8db92a8c747647177bf153bc73cf8"
+}

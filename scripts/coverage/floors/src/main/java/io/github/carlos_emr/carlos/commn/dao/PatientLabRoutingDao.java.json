@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "aad4841d4bbd3c646269b8b833259c910309165b"
+  },
+  "evidenceSha256": "f0e3e2738518e80216d3935e5ceed0ab3f79611010f653ea3389a84e25c90b10"
+}

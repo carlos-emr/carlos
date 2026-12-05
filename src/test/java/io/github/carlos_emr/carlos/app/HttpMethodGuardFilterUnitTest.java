@@ -21,12 +21,16 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.servlet.FilterChain;
@@ -155,12 +159,14 @@ class HttpMethodGuardFilterUnitTest {
             verify(response, never()).sendError(anyInt(), anyString());
         }
 
-        @Test
-        @DisplayName("should pass through GET to view method parameter")
-        void shouldPassThrough_forGetWithViewMethodParam() throws Exception {
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = "view")
+        @DisplayName("should pass through GET with no method or the view method")
+        void shouldPassThrough_forGetWithNoMethodOrViewMethod(String method) throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/SystemMessage");
-            when(request.getParameter("method")).thenReturn("view");
+            when(request.getParameter("method")).thenReturn(method);
 
             filter.doFilter(request, response, chain);
 
@@ -300,6 +306,23 @@ class HttpMethodGuardFilterUnitTest {
             verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
                     "GET requests are not allowed on this endpoint. Use POST.");
             verify(response).setHeader("Allow", "POST");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("should block GET to a mutator action whose name is percent-encoded")
+        void shouldBlockGet_whenMutatorActionNameIsPercentEncoded() throws Exception {
+            // Tomcat leaves the raw URI encoded but maps (and Struts 7.5 dispatches, S2-086) the
+            // decoded servlet path, so the guard must judge the path that will actually run.
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/tickler/%61ddTickler");
+            when(request.getServletPath()).thenReturn("/tickler/addTickler");
+            when(request.getParameter("method")).thenReturn(null);
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
+                    "GET requests are not allowed on this endpoint. Use POST.");
             verify(chain, never()).doFilter(request, response);
         }
 
@@ -1276,6 +1299,107 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"numerator", "denominator", "numerator10"})
+        void shouldRequirePost_whenClinicalReportIsSelected(String parameter) throws Exception {
+            for (String method : java.util.List.of("GET", "HEAD")) {
+                var response = doFilter(method, "/RunClinicalReport", parameter, "measurementReport");
+                assertThat(response.getStatus()).isEqualTo(405);
+                assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            }
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @Test
+        void shouldAllowGet_whenOpeningTheClinicalReportForm() throws Exception {
+            assertThat(doFilter("GET", "/RunClinicalReport").getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
+        static java.util.stream.Stream<String> flowsheetWrites() {
+            return Flowsheet2Action.MUTATING_METHODS.stream().sorted();
+        }
+
+        @ParameterizedTest
+        @MethodSource("flowsheetWrites")
+        void shouldRequirePost_forFlowsheetAdminWrites(String method) throws Exception {
+            var response = doFilter("GET", "/admin/Flowsheet", "method", method);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"list", "getTemplateDetails", "getWarnings"})
+        void shouldAllowGet_forFlowsheetAdminReads(String method) throws Exception {
+            assertThat(doFilter("GET", "/admin/Flowsheet", "method", method).getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "/oscarMDS/ForwardingRules, operation, update",
+                "/oscarMDS/ForwardingRules, operation, clear",
+                "/admin/ForwardingRules, operation, remove",
+                "/admin/ForwardingRules, operation, ''",
+                "/EditAddress, address, line",
+                "/EditAddress, city, city",
+                "/EditAddress, province, BC",
+                "/EditAddress, postal, postal"
+        })
+        void shouldBlockGetAndHead_forForwardingRulesOrAddressWrites(String route, String name, String value)
+                throws Exception {
+            for (String verb : new String[] {"GET", "HEAD"}) {
+                MockHttpServletResponse res = doFilter(verb, route, name, value);
+                assertThat(res.getStatus()).isEqualTo(405);
+                assertThat(res.getHeader("Allow")).isEqualTo("POST");
+            }
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "/oscarMDS/ForwardingRules, operation, update",
+                "/admin/ForwardingRules, operation, update",
+                "/EditAddress, address, line"
+        })
+        void shouldPass_forBareViewOrLegitimatePost(String route, String name, String value) throws Exception {
+            assertThat(doFilter("GET", route).getStatus()).isEqualTo(200);
+            assertThat(doFilter("POST", route, name, value).getStatus()).isEqualTo(200);
+            verify(chain, times(2)).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/provider/rxInteractionWarningLevel", "/DemographicExtService", "/messenger/ReDisplayMessages"
+        })
+        void shouldBlockGetAndHead_forUnconditionalWrites(String route) throws Exception {
+            assertThat(doFilter("GET", route).getStatus()).isEqualTo(405);
+            assertThat(doFilter("HEAD", route).getStatus()).isEqualTo(405);
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "/PMmodule/StaffManager, add_to_facility",
+                "/PMmodule/ProgramManager, disable_restriction",
+                "/PMmodule/ProgramManager, enable_restriction",
+                "/PMmodule/ProgramManager, activeTmplStatus",
+                "/PMmodule/ProgramManager, inactiveTmplStatus"
+        })
+        void shouldBlockGetAndHead_forPmmWriteDispatch(String route, String dispatch) throws Exception {
+            assertThat(doFilter("GET", route, "method", dispatch).getStatus()).isEqualTo(405);
+            assertThat(doFilter("HEAD", route, "method", dispatch).getStatus()).isEqualTo(405);
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"add", "edit", "edit_access", "list", "search"})
+        void shouldPassGet_forPmmViewDispatch(String dispatch) throws Exception {
+            assertThat(doFilter("GET", "/PMmodule/ProgramManager", "method", dispatch).getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"GET", "HEAD"})
         @DisplayName("should block the privilege-row Update when it is not posted")
         void shouldBlock_forProviderPrivilegeButtonUpdate(String httpMethod) throws Exception {
@@ -1364,6 +1488,18 @@ class HttpMethodGuardFilterUnitTest {
 
             assertThat(res.getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"GET", "HEAD"})
+        @DisplayName("should block a Key Manager Create Key that names a service and is not posted")
+        void shouldBlock_forCreateKeyWithServiceName(String httpMethod) throws Exception {
+            // #6321: createKey.jsp stores a key pair for any request that names a service.
+            MockHttpServletResponse res = doFilter(httpMethod, "/admin/ViewKeygenCreateKey", "name", "probe-get");
+
+            assertThat(res.getStatus()).isEqualTo(405);
+            assertThat(res.getHeader("Allow")).isEqualTo("POST");
+            verify(chain, never()).doFilter(any(), any());
         }
 
         @Test
@@ -1487,6 +1623,128 @@ class HttpMethodGuardFilterUnitTest {
 
             assertThat(res.getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest(name = "{0} rejects GET and HEAD with 405")
+        @ValueSource(strings = {
+                "/encounter/EnableConRequestResponse",
+                "/encounter/UpdateServiceSpecialists",
+                "/encounter/UpdateInstitutionDepartment",
+                "/eform/uploadHtml",
+                "/eform/imageUpload",
+                "/eform/restoreEForm",
+                "/eform/unRemoveEForm",
+                "/admin/MergeRecords",
+                "/lab/CA/ALL/UnlinkDemographic",
+                "/ClientImage"
+        })
+        @DisplayName("should block newly enrolled unconditional mutator routes on GET and HEAD")
+        void shouldBlockNewlyEnrolledMutatorRoutes_onGetAndHead(String route) throws Exception {
+            for (String verb : java.util.List.of("GET", "HEAD")) {
+                MockHttpServletResponse res = doFilter(verb, route);
+                assertThat(res.getStatus()).isEqualTo(405);
+                assertThat(res.getHeader("Allow")).isEqualTo("POST");
+                verify(chain, never()).doFilter(any(), any());
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/admin/UpdateDemographicProvider?update=UpdateMrp",
+                "/encounter/EditSpecialists?delete=Delete",
+                "/encounter/EditInstitutions?delete=Delete",
+                "/encounter/EditDepartments?delete=Delete",
+                "/lookupListManagerAction?method=order",
+                "/lookupListManagerAction?method=add",
+                "/lookupListManagerAction?method=remove",
+                "/eform/manageEForm?method=importEForm"
+        })
+        @DisplayName("should block newly enrolled write parameters and mutator method values on GET and HEAD")
+        void shouldBlockNewlyEnrolledWriteParamsAndMethodValues_onGetAndHead(String routeWithQuery) throws Exception {
+            String[] parts = routeWithQuery.split("\\?");
+            String[] kv = parts[1].split("=");
+            for (String verb : java.util.List.of("GET", "HEAD")) {
+                MockHttpServletResponse res = doFilter(verb, parts[0], kv[0], kv[1]);
+                assertThat(res.getStatus()).isEqualTo(405);
+                assertThat(res.getHeader("Allow")).isEqualTo("POST");
+                verify(chain, never()).doFilter(any(), any());
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/admin/UpdateDemographicProvider",
+                "/encounter/EditSpecialists",
+                "/encounter/EditInstitutions",
+                "/encounter/EditDepartments"
+        })
+        @DisplayName("should pass through bare GET on conditional editor routes without Allow header")
+        void shouldPassThrough_onBareGetForConditionalEditors(String route) throws Exception {
+            MockHttpServletResponse res = doFilter("GET", route);
+
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(res.getHeader("Allow")).isNull();
+            verify(chain).doFilter(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/lookupListManagerAction?method=manage",
+                "/eform/manageEForm?method=exportEForm"
+        })
+        @DisplayName("should pass through read-only method dispatches on GET")
+        void shouldPassThrough_forReadOnlyMethodDispatches(String routeWithQuery) throws Exception {
+            String[] parts = routeWithQuery.split("\\?");
+            String[] kv = parts[1].split("=");
+            MockHttpServletResponse res = doFilter("GET", parts[0], kv[0], kv[1]);
+
+            assertThat(res.getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Null bytes in the request path")
+    class NullBytes {
+
+        @Test
+        @DisplayName("should refuse a GET whose raw URI carries a null byte")
+        void shouldRefuseWithBadRequest_whenRawUriHasNullByte() throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/provider/providercontrol\0.jsp");
+            when(request.getServletPath()).thenReturn("/provider/providercontrol");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("should refuse a GET whose decoded container path carries a null byte")
+        void shouldRefuseWithBadRequest_whenContainerPathHasNullByte() throws Exception {
+            // The raw URI keeps %00 encoded; only the decoded container path holds the byte.
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn("/carlos/provider/providercontrol%00.jsp");
+            when(request.getServletPath()).thenReturn("/provider/providercontrol\0.jsp");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
+            verify(chain, never()).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("should judge the container path when a request double reports no raw URI")
+        void shouldPassThrough_whenRawUriIsNullAndPathIsReadOnly() throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn(null);
+            when(request.getServletPath()).thenReturn("/provider/providercontrol");
+
+            filter.doFilter(request, response, chain);
+
+            verify(response, never()).sendError(anyInt(), anyString());
+            verify(chain).doFilter(request, response);
         }
     }
 }

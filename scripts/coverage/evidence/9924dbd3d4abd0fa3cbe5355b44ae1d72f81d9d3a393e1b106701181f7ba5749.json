@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1e1cf3e34ba13212a81545891d9dd5266f8416a5",
+  "comparisonSha256": "28e3406e1b320ee42761002ccc27a44071880df58935be4cc21bbc8b9ca23e1e",
+  "baselineCommit": "64a26e8144c7c4e40feb10fda5a4c302d937f50b",
+  "baselineSourceTree": "1e1cf3e34ba13212a81545891d9dd5266f8416a5",
+  "baselineTestSourceTree": "ca236bc03ebe67b0f86b9f1aa441b183735313c9",
+  "baselineReportSha256": "652c8000c8089ac1566f37e3294b309cf68f06e9112d09af81319bc5053e020a",
+  "baselineLane": "Focused JDK 25 Maven and JaCoCo 0.8.16 run for the prescription favorite course, REST endpoint and medication conversion tests on PR #6443. The existing release floors remain in force.",
+  "baselineTestCounts": {
+    "tests": 576,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "e2fe61566ddc2eb0bc694abffd716d4fee287c2c10edcb072d0f66b3dfaa380f",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.webserv.conversion.DrugConverterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.FavoriteConverterQuantityUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.MedicationDetailsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RestJaxbContextUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a3285303f392cd5ffb0822a4ad8929e47310b115"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.83333333333333,
+      "sourceBlob": "8be1fbdd14013f435ed65eede774073e220b7004"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/FavoriteTo1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "94a5cad895c2793817e4e2299707ce999607cf84"
+    }
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "coveredLines": 209,
+      "missedLines": 0,
+      "coveredInstructions": 954,
+      "missedInstructions": 0,
+      "coveredBranches": 108,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "coveredLines": 104,
+      "missedLines": 0,
+      "coveredInstructions": 576,
+      "missedInstructions": 0,
+      "coveredBranches": 92,
+      "missedBranches": 4
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/FavoriteTo1.java": {
+      "coveredLines": 6,
+      "missedLines": 0,
+      "coveredInstructions": 33,
+      "missedInstructions": 0,
+      "coveredBranches": 4,
+      "missedBranches": 0
+    }
+  },
+  "baselineSuiteCounterCollisions": [
+    {
+      "suite": "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest",
+      "declaredTests": 77,
+      "executedCases": 80,
+      "reason": "Surefire nested-container method-name collision"
+    }
+  ]
+}

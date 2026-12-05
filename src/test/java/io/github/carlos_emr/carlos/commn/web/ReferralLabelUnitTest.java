@@ -94,6 +94,47 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldConsumeOnlyThePrintedSnapshot_whenAnotherTabChangesTheChecklist(boolean changed) throws Exception {
+        var action = action();
+        var original = mock(ProfessionalSpecialist.class);
+        when(original.getId()).thenReturn(7);
+        var next = mock(ProfessionalSpecialist.class);
+        when(next.getId()).thenReturn(8);
+        var session = mockRequest.getSession();
+        session.setAttribute("billingReferralAdminCheckList", List.of(original));
+        mockRequest.setParameter("useCheckList", "true");
+        mockRequest.setParameter("revision", "0");
+        doAnswer(invocation -> {
+            if (changed) ReferralLabelChecklist.publish(session, List.of(next));
+            return pdf("Printed selection");
+        }).when(action).renderLabel(any(), eq("7"));
+
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(mockResponse.getContentType()).isEqualTo("application/pdf");
+        assertThat(session.getAttribute("billingReferralAdminCheckList"))
+                .isEqualTo(changed ? List.of(next) : List.of());
+    }
+
+    @Test
+    void shouldRejectAStaleChecklistBeforeRendering_withoutConsumingTheNewSelection() throws Exception {
+        var action = action();
+        var session = mockRequest.getSession();
+        var selected = List.of(mock(ProfessionalSpecialist.class));
+        long latest = ReferralLabelChecklist.publish(session, selected);
+        mockRequest.setParameter("useCheckList", "true");
+        mockRequest.setParameter("revision", "0");
+
+        action.execute();
+
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertThat(mockResponse.getHeader(ReferralLabelChecklist.REVISION_HEADER)).isEqualTo(Long.toString(latest));
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        assertThat(session.getAttribute(ReferralLabelChecklist.SELECTION)).isSameAs(selected);
+        verify(action, never()).loadTemplate();
+    }
+
     @Test
     void shouldPreserveChecklistAndReturnError_whenLaterLabelFails() throws Exception {
         PrintReferralLabel2Action action = action();
@@ -104,6 +145,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         List<ProfessionalSpecialist> selected = new ArrayList<>(List.of(first, second));
         mockRequest.getSession().setAttribute("billingReferralAdminCheckList", selected);
         mockRequest.setParameter("useCheckList", "true");
+        mockRequest.setParameter("revision", "0");
         doReturn(pdf("First label")).when(action).renderLabel(any(), eq("1"));
         doThrow(new JRException("sensitive template detail")).when(action).renderLabel(any(), eq("2"));
         assertThat(action.execute()).isEqualTo("none");
@@ -128,6 +170,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     void shouldRejectEmptySelection_withoutGeneratingLabels() throws Exception {
         PrintReferralLabel2Action action = action();
         mockRequest.setParameter("useCheckList", "true");
+        mockRequest.setParameter("revision", "0");
         action.execute();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(action, never()).loadTemplate();
@@ -163,6 +206,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
             selected.addAll(java.util.Collections.nCopies(PrintReferralLabel2Action.MAX_LABELS_PER_BATCH + 1, specialist));
             mockRequest.getSession().setAttribute("billingReferralAdminCheckList", selected);
             mockRequest.setParameter("useCheckList", "true");
+            mockRequest.setParameter("revision", "0");
         } else {
             mockRequest.setParameter("ids", String.join(",", java.util.Collections.nCopies(
                     PrintReferralLabel2Action.MAX_LABELS_PER_BATCH + 1, "1")));

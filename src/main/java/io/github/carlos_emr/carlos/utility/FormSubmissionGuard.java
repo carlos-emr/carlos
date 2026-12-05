@@ -107,7 +107,11 @@ public final class FormSubmissionGuard {
         /** Messenger compose submission. */
         MESSENGER_SEND,
         /** Ontario ONE ID explicit account-link confirmation submission. */
-        ONEID_LINK_CONFIRM
+        ONEID_LINK_CONFIRM,
+        /** New patient medication-history form, shared by Save and first Print. */
+        BPMH_REVIEW,
+        /** Indicator Dashboard Manager create form. */
+        DASHBOARD_CREATE
     }
 
     private enum State { ISSUED, SAVING, SAVED }

@@ -58,7 +58,9 @@ class CdsExportSourceCatalogueUnitTest {
         assertThat(catalogue.tables()).hasSize(534);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(481, 502);
+                .containsExactly(460, 493);
+        assertThat(catalogue.tables().get("labMeasurementFilingQueue"))
+                .isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
         assertThat(catalogue.tables().get("eChart"))
                 .isEqualTo(CdsExportSourceCatalogue.Disposition.DOCUMENT);
         assertThat(catalogue.tables().get("allergies"))

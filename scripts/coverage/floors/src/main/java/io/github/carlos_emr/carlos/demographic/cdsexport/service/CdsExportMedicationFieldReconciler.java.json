@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 71.4622641509434,
+    "instructions": 92.63502454991817,
+    "lines": 91.35802469135803,
+    "sourceBlob": "6db054a01cfdea348d686b0708decfd4210b50c1"
+  },
+  "evidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901"
+}

@@ -33,6 +33,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -43,8 +44,9 @@ import jakarta.persistence.TypedQuery;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.DrugReason;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.prescript.dto.DrugListItemDTO;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
@@ -129,22 +131,55 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
 
     @Override
     public int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate) {
+        return archiveIfActive(drugId, demographicNo, reason, archivedDate, archivedDate);
+    }
+
+    @Override
+    public int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate, Date updatedAt) {
         // A bulk update bypasses @PreUpdate, so preserve the sync timestamp explicitly.
-        return entityManager.createQuery("update Drug d set d.archived = true, d.archivedReason = :reason,"
-                + " d.archivedDate = :date, d.lastUpdateDate = :date, d.rowVersion = d.rowVersion + 1"
+        int changed = entityManager.createQuery("update Drug d set"
+                + " d.archivedDateBeforeLifecycle = case when d.archivedBeforeLifecycle is null"
+                + " then d.archivedDate else d.archivedDateBeforeLifecycle end,"
+                + " d.archivedReasonBeforeLifecycle = case when d.archivedBeforeLifecycle is null"
+                + " then d.archivedReason else d.archivedReasonBeforeLifecycle end,"
+                + " d.archivedBeforeLifecycle = coalesce(d.archivedBeforeLifecycle, d.archived),"
+                + " d.archived = true, d.archivedReason = :reason,"
+                + " d.archivedDate = :date, d.lastUpdateDate = :updated, d.rowVersion = d.rowVersion + 1"
                 + " where d.id = :id and d.demographicId = :patient and d.archived = false")
-                .setParameter("reason", reason).setParameter("date", archivedDate)
+                .setParameter("reason", org.apache.commons.lang3.StringUtils.trimToNull(reason)).setParameter("date", archivedDate)
+                .setParameter("updated", updatedAt)
                 .setParameter("id", drugId).setParameter("patient", demographicNo).executeUpdate();
+        if (changed == 1) entityManager.refresh(entityManager.getReference(Drug.class, drugId));
+        return changed;
+    }
+
+    @Override
+    public void copyVersionDetails(int sourceId, int replacementId, boolean sameWrittenDate, boolean sameStartDate) {
+        Drug source = find(sourceId);
+        Drug replacement = find(replacementId);
+        if (source == null || replacement == null || source.getDemographicId() == null
+                || !source.getDemographicId().equals(replacement.getDemographicId()) || !replacement.hasSameProduct(source)) return;
+        for (DrugReason reason : entityManager.createQuery(
+                "from DrugReason where drugId = :source and demographicNo = :patient and archivedFlag = false order by id", DrugReason.class)
+                .setParameter("source", sourceId).setParameter("patient", source.getDemographicId()).getResultList()) {
+            DrugReason copy = new DrugReason();
+            org.springframework.beans.BeanUtils.copyProperties(reason, copy, "id", "drugId");
+            copy.setDrugId(replacementId);
+            entityManager.persist(copy);
+        }
+        if (!sameWrittenDate && !sameStartDate) return;
+        for (PartialDate date : entityManager.createQuery("from PartialDate where tableName = :table and tableId = :source", PartialDate.class)
+                .setParameter("table", PartialDate.DRUGS).setParameter("source", sourceId).getResultList()) {
+            if ((sameWrittenDate && PartialDate.DRUGS_WRITTENDATE.equals(date.getFieldName()))
+                    || (sameStartDate && PartialDate.DRUGS_STARTDATE.equals(date.getFieldName()))) {
+                entityManager.persist(new PartialDate(PartialDate.DRUGS, replacementId, date.getFieldName(), date.getFormat()));
+            }
+        }
     }
 
     @Override
     public boolean addNewDrug(Drug d) {
-        try {
-            entityManager.persist(d);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-            return false;
-        }
+        entityManager.persist(d);
         return true;
     }
 
@@ -464,8 +499,20 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
+    public List<Drug> findSelectedForPatient(int demographicNo, Collection<Integer> drugIds) {
+        var selected = new ArrayList<>(new java.util.LinkedHashSet<>(drugIds));
+        var drugs = new ArrayList<Drug>();
+        for (var ids : com.google.common.collect.Lists.partition(selected, 500)) {
+            drugs.addAll(entityManager.createQuery(
+                    "SELECT d FROM Drug d WHERE d.demographicId = :patient AND d.id IN :ids", Drug.class)
+                    .setParameter("patient", demographicNo).setParameter("ids", ids).getResultList());
+        }
+        return drugs;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
     public List<Drug> findByDemographicIdAndDrugId(int demographicNo, Integer drugId) {
         Query query = createQuery("d",
                 "d.demographicId = :demoId AND d.id = :drugId ORDER BY d.position, d.rxDate DESC, d.id DESC");
@@ -485,7 +532,9 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     @Override
     public List<Object[]> findDrugsAndPrescriptions(int demographicNo) {
         Query query = entityManager.createQuery(
-                "SELECT d, p FROM Drug d, Prescription p WHERE d.demographicId = :demoId AND d.scriptNo = p.id ORDER BY d.position DESC, d.rxDate DESC, d.id ASC");
+                "SELECT d, p FROM Drug d, Prescription p WHERE d.scriptNo = p.id "
+                        + "AND d.demographicId = :demoId AND p.demographicId = :demoId "
+                        + "ORDER BY d.position DESC, d.rxDate DESC, d.id ASC");
         query.setParameter("demoId", demographicNo);
         return query.getResultList();
     }
@@ -667,7 +716,8 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     @Override
     public Integer findLastNotArchivedId(String brandName, String genericName, int demographicNo) {
         Query query = entityManager.createQuery(
-                "SELECT max(d.id) from Drug d where d.archived = false AND d.archivedReason='' AND d.brandName = :bn AND d.genericName = :gn  AND d.demographicId = :dn");
+                "SELECT max(d.id) from Drug d where d.archived = false AND (d.archivedReason IS NULL OR d.archivedReason='')"
+                        + " AND d.brandName = :bn AND d.genericName = :gn AND d.demographicId = :dn");
         query.setParameter("bn", brandName);
         query.setParameter("gn", genericName);
         query.setParameter("dn", demographicNo);

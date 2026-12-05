@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.SecRole" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -88,7 +89,7 @@
     <%
         for (SecRole role : roles) {
     %>
-    <option value="<%=role.getId() %>"><%=role.getName() %>
+    <option value="<carlos:encode value='<%= String.valueOf(role.getId()) %>' context="htmlAttribute"/>"><carlos:encode value='<%= role.getName() %>'/>
     </option>
     <%} %>
 </select>

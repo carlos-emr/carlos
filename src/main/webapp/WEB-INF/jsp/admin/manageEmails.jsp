@@ -263,6 +263,7 @@
                 url: url,
                 method: 'POST',
                 data: data,
+                dataType: 'json',
                 success: function (data) {
                     const statusElement = document.getElementById('emailStatus' + emailLogId);
                     const popover = bootstrap.Popover.getInstance(statusElement);

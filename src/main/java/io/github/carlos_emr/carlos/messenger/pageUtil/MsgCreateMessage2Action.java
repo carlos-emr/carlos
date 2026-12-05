@@ -95,8 +95,28 @@ public class MsgCreateMessage2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private MessengerDemographicManager messengerDemographicManager = SpringUtils.getBean(MessengerDemographicManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient MessengerDemographicManager messengerDemographicManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MsgCreateMessage2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(MessengerDemographicManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param messengerDemographicManager MessengerDemographicManager the injected collaborator
+     */
+    public MsgCreateMessage2Action(SecurityInfoManager securityInfoManager,
+            MessengerDemographicManager messengerDemographicManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.messengerDemographicManager = messengerDemographicManager;
+    }
 
     /**
      * Main execution method that processes and sends the message.
@@ -171,7 +191,6 @@ public class MsgCreateMessage2Action extends ActionSupport {
             MiscUtils.getLogger().debug("Message length: " + (message != null ? message.length() : 0));
 
             String sentToWho = null;
-            String messageId = null;
             String demographic_no = this.getDemographic_no();
             if (demographic_no != null && (demographic_no.equals("") || "null".equals(demographic_no))) {
                 demographic_no = null;
@@ -277,8 +296,15 @@ public class MsgCreateMessage2Action extends ActionSupport {
             // A reply or forward of a message whose chart items were saved has sent them; the next
             // reply or forward of that message starts without them, as it did when sending cleared
             // the messenger bean (issue #4673).
-            MsgAttachmentStaging.releaseSource(session, attachmentKey, staged);
+            try {
+                MsgAttachmentStaging.releaseSource(session, attachmentKey, staged);
+            } catch (RuntimeException failed) {
+                reportAfterSendFailure(ATTACHMENTS_AFTER_SEND_FAILED, "saved attachment cleanup", failed);
+            }
 
+            if (archiveRequested()) {
+                archiveRepliedMessage(userNo);
+            }
             return SUCCESS;
         } catch (RuntimeException e) {
             if (!sent) {
@@ -313,7 +339,68 @@ public class MsgCreateMessage2Action extends ActionSupport {
         return ERROR;
     }
 
-    /** Optional compose carrier only; the archive endpoint still authorizes the requested message. */
+    /** Form field: Send and Archive asks for the message replied to to be archived once the reply is sent. */
+    static final String ARCHIVE_AFTER_SEND = "archiveAfterSend";
+    /** Request attribute for the sent page: the reply went out, but the message replied to is still in the inbox. */
+    static final String ARCHIVE_AFTER_SEND_FAILED = "archiveAfterSendFailed";
+    /** The message was sent, but its patient-record link was not saved. */
+    static final String PATIENT_LINK_AFTER_SEND_FAILED = "patientLinkAfterSendFailed";
+    /** The message was sent, but saved chart attachments could not be released. */
+    static final String ATTACHMENTS_AFTER_SEND_FAILED = "attachmentsAfterSendFailed";
+    /** The sent page's warnings that a repeat of the same form shows again, in their recorded order. */
+    private static final String[] AFTER_SEND_FAILURES = {
+            PATIENT_LINK_AFTER_SEND_FAILED, ATTACHMENTS_AFTER_SEND_FAILED, ARCHIVE_AFTER_SEND_FAILED};
+    /** The recorded warning digits at the start of a saved result's recipient part ({@link #savedResult}). */
+    private static final java.util.regex.Pattern AFTER_SEND_WARNINGS = java.util.regex.Pattern.compile("[01]{3}:");
+    private static final String SAVED_SEND_VERSION = "v2.";
+
+    private boolean archiveRequested() {
+        return "1".equals(request.getParameter(ARCHIVE_AFTER_SEND));
+    }
+
+    private String archiveIntent() {
+        return archiveRequested() ? "archive-" + archiveMessageId(request) : "send";
+    }
+
+    private void reportAfterSendFailure(String attribute, String operation, RuntimeException failed) {
+        // Exception messages can include clinical values; log only the operation and type.
+        MiscUtils.getLogger().error("Message sent; {} failed ({})", operation, failed.getClass().getSimpleName());
+        request.setAttribute(attribute, Boolean.TRUE);
+    }
+
+    /**
+     * Send and Archive (#6042): archives the message replied to, only now that the reply is sent.
+     * The page used to archive it first, with a background POST, and then submit the reply; a
+     * refused reply (attachments released, chart PDFs for another patient or too large, no valid
+     * recipient, a failed send) left the message archived with no reply.
+     *
+     * <p>It archives as the inbox's Archive button does ({@link MsgBulkOperationHelper}): only this
+     * provider's own local recipient rows for that message change, so a message the provider did
+     * not receive is left alone. The reply is never undone: when the archive fails, the sent page
+     * says the message is still in the inbox.</p>
+     */
+    private void archiveRepliedMessage(String providerNo) {
+        Integer original = archiveMessageId(request);
+        if (original == null) {
+            return;
+        }
+        try {
+            MsgBulkOperationHelper.updateSelectedMessages(request, providerNo,
+                    new String[]{original.toString()}, msg -> msg.setDeleted(true));
+        } catch (RuntimeException failed) {
+            MiscUtils.getLogger().error("Send and Archive: the reply was sent, the message replied to was not archived ({})",
+                    failed.getClass().getSimpleName());
+            request.setAttribute(MsgBulkOperationHelper.ATTR_UPDATE_FAILURE_COUNT, 1);
+        }
+        if (request.getAttribute(MsgBulkOperationHelper.ATTR_UPDATE_FAILURE_COUNT) != null) {
+            request.setAttribute(ARCHIVE_AFTER_SEND_FAILED, Boolean.TRUE);
+        }
+    }
+
+    /**
+     * Optional compose carrier naming the message replied to. Send and Archive archives it after the
+     * reply is sent, and only this provider's own rows for it ({@link #archiveRepliedMessage}).
+     */
     private static Integer archiveMessageId(HttpServletRequest request) {
         String[] values = request.getParameterValues("archiveMessageId");
         if (values == null || values.length == 0) return null;

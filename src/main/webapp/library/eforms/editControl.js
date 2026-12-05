@@ -213,6 +213,7 @@ function insertEditControl() {
     }
     // THIRD WRITE THE EDIT CONTROL TO THE WEB PAGE
     if (document.designMode) {
+        // The toolbar uses the form's own configuration and includes the editor iframe and handlers.
         document.write(editControlHTML);
         InitToolbarButtons(cfg_editorname);
     } else {
@@ -234,41 +235,57 @@ function isIE() {
 }
 
 function editControlContents(editorname) {
-    var value = "";
     // this function retrieves the HTML contents of the edit control "editorname"
     if (document.designMode) {
         // Explorer reformats HTML during document.write() removing quotes on element ID names
         // so we need to address Explorer elements as window[elementID]
-        if (isIE()) {
-            value = window[editorname].document.body.innerHTML;
-        } else {
-            value = document.getElementById(editorname).contentWindow.document.body.innerHTML;
+        var editorDocument = getEditorDocument(editorname);
+        if (editorDocument.carlosLetterRenderedAsText) {
+            alert('Saving is unavailable while the letter is displayed as text. Reload the form before saving.');
+            throw new Error('editControl: letter HTML is unavailable');
         }
-    } else {
-        // play nice and at least return the value from the <textarea> if document.designMode does not exist
-        value = document.getElementById(editorname).value;
+        return jQuery().restoreImagePaths(editorDocument.body.innerHTML);
     }
-    return jQuery().restoreImagePaths(value);
+    // The textarea already contains the original source and needs no HTML parsing.
+    return document.getElementById(editorname).value;
+}
+
+function getEditorDocument(editorname) {
+    return isIE() ? window[editorname].document : document.getElementById(editorname).contentWindow.document;
+}
+
+function sanitizeHtml(html, config) {
+    if (typeof DOMPurify !== 'undefined' && DOMPurify && DOMPurify.isSupported !== false
+            && typeof DOMPurify.sanitize === 'function') {
+        return DOMPurify.sanitize(html, config);
+    }
+    if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+        console.warn('editControl: DOMPurify unavailable. Rendering letter content as text.');
+    }
+    return null;
 }
 
 // this function sets the HTML contents of the edit control "editorname" to "value"
 function seteditControlContents(editorname, value) {
 
-    // Converting image paths with template style tag to URL format using 'cfg_isrc' using imageControl library.
-    value = jQuery().convertImagePaths(value);
-
     if (document.designMode) {
-        if (isIE()) {
-            window[editorname].document.body.innerHTML = value; //if browser supports M$ conventions
-            return
+        var editorDocument = getEditorDocument(editorname);
+        var sanitized = sanitizeHtml(value, { RETURN_DOM_FRAGMENT: true });
+        editorDocument.carlosLetterRenderedAsText = sanitized === null;
+        if (sanitized === null) {
+            if ('textContent' in editorDocument.body) {
+                editorDocument.body.textContent = value;
+            } else {
+                editorDocument.body.innerText = value;
+            }
         } else {
-            document.getElementById(editorname).contentWindow.document.body.innerHTML = value;
-            return
+            // Rewrite the image paths on nodes already parsed and cleaned by DOMPurify.
+            jQuery(sanitized).find("img").convertImageNodes();
+            editorDocument.body.textContent = "";
+            editorDocument.body.appendChild(sanitized);
         }
     } else {
-        // play nice and at least set the value to the <textarea> if document.designMode does not exist
-        document.getElementById(cfg_editorname).value = value;
-        return
+        document.getElementById(editorname).value = value;
     }
 }
 
@@ -518,15 +535,25 @@ function parseText(obs) {
 }
 
 function doHtml(value) {
-    //insert HTML of value
-    if (isIE()) {  //if you can't support insertHtml do something else
-        var tmp = window[cfg_editorname].document.body.innerHTML;
-        tmp = tmp + value;  // for IE this means append the text
-        window[cfg_editorname].document.body.innerHTML = tmp;
+    var sanitized = sanitizeHtml(value);
+    var editorDocument = getEditorDocument(cfg_editorname);
+    if (sanitized === null) {
+        var inserted = false;
+        if (!isIE()) {
+            try {
+                inserted = editorDocument.execCommand("insertText", false, value);
+            } catch (unsupportedCommand) {
+                // Older browsers throw when an editing command is unavailable.
+            }
+        }
+        if (!inserted) {
+            editorDocument.body.appendChild(editorDocument.createTextNode(value));
+        }
+    } else if (isIE()) {
+        editorDocument.body.insertAdjacentHTML("beforeend", sanitized);
     } else {
-        document.getElementById(cfg_editorname).contentWindow.document.execCommand("insertHtml", false, value);
+        editorDocument.execCommand("insertHtml", false, sanitized);
     }
-    return;
 }
 
 function block(blockElements) {
@@ -636,19 +663,8 @@ function viewsource(source) {
         document.getElementById("control3").style.visibility = "hidden";
     } else {
         // Read the raw HTML source text that was being edited in source view
-        var sourceText = document.getElementById(cfg_editorname).contentWindow.document.body.textContent;
-        var convertedHtml = jQuery().convertImagePaths(sourceText);
-        // Use DOMParser to reconstruct the DOM from the source view HTML, preventing
-        // DOM text from being reinterpreted as HTML without going through a parser context
-        var parser = new DOMParser();
-        var parsedDoc = parser.parseFromString('<!DOCTYPE html><html><body>' + convertedHtml + '</body></html>', 'text/html');
         var editorBody = document.getElementById(cfg_editorname).contentWindow.document.body;
-        editorBody.textContent = '';
-        var fragment = document.getElementById(cfg_editorname).contentWindow.document.createDocumentFragment();
-        Array.prototype.forEach.call(parsedDoc.body.childNodes, function (node) {
-            fragment.appendChild(editorBody.ownerDocument.importNode(node, true));
-        });
-        editorBody.appendChild(fragment);
+        seteditControlContents(cfg_editorname, editorBody.textContent);
         document.getElementById("control1").style.visibility = "visible";
         document.getElementById("control2").style.visibility = "visible";
         document.getElementById("control3").style.visibility = "visible";

@@ -30,8 +30,7 @@ package io.github.carlos_emr.carlos.report.ClinicalReports;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Hashtable;
-import java.util.Iterator;
-import java.util.Map.Entry;
+import java.util.List;
 
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
@@ -43,7 +42,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 /**
@@ -52,7 +50,7 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  *
  * <p>DroolsNumerator5 is similar to {@link DroolsNumerator4} but uses
  * {@code "isDataEqualTo"} instead of {@code "getDataAsDouble"} for the
- * {@link TargetCondition} type. This means the measurement value is compared
+ * {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition} type. This means the measurement value is compared
  * as an <strong>exact string match</strong> rather than a numeric comparison,
  * which is appropriate for categorical or coded measurements (e.g. "positive",
  * "negative", "Y", "N").</p>
@@ -63,7 +61,7 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  *       and {@code "endDate"} from the {@link #replaceableValues} map.</li>
  *   <li>Parse dates using {@link ConversionUtils#fromDateString(String, String)}
  *       with the {@code "yyyy-MM-dd"} format.</li>
- *   <li>Build a {@link TargetCondition} of type {@code "isDataEqualTo"} to
+ *   <li>Build a {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition} of type {@code "isDataEqualTo"} to
  *       perform a string equality comparison of the measurement against the
  *       expected value.</li>
  *   <li>Wrap the condition in a {@link TargetColour} with the consequence
@@ -103,7 +101,7 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  * @see DroolsHelper
  * @see RuleBaseCreator
  * @see TargetColour
- * @see TargetCondition
+ * @see io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondition
  * @see MeasurementDSHelper
  * @see MeasurementFlowSheet
  * @see DroolsNumerator4
@@ -188,16 +186,8 @@ public class DroolsNumerator5 implements Numerator {
                 return evalTrue;
             }
 
-            // Log all replaceable values for debugging purposes
-            Iterator terator = replaceableValues.entrySet().iterator();
-            while (terator.hasNext()) {
-                Entry en = (Entry) terator.next();
-                MiscUtils.getLogger().debug("IN DROOLS5 key " + en.getKey() + " val " + en.getValue());
-            }
-
             // Extract measurement type, expected value, and date range from replaceable values
             String measurement = (String) replaceableValues.get("measurements");
-            String value = (String) replaceableValues.get("value");
             String startDate = (String) replaceableValues.get("startDate");
             String endDate = (String) replaceableValues.get("endDate");
 
@@ -207,17 +197,9 @@ public class DroolsNumerator5 implements Numerator {
 
             // Build a TargetCondition that uses "isDataEqualTo" for string equality
             // comparison (unlike DroolsNumerator4 which uses "getDataAsDouble" for numeric)
-            TargetCondition tc = new TargetCondition();
-            tc.setType("isDataEqualTo");
-            tc.setParam(measurement);
-            tc.setValue(value);
-
-            // Wrap the condition in a TargetColour whose consequence sets inRange=true
             TargetColour tcolour = new TargetColour();
-            tcolour.setAdditionConsequence("m.setInRange(true);");
-            ArrayList<TargetCondition> list = new ArrayList<TargetCondition>();
-            list.add(tc);
-            tcolour.setTargetConditions(list);
+            tcolour.setMarksInRange(true);
+            tcolour.setTargetConditions(List.of(ClinicalReportOperands.threshold(replaceableValues, ClinicalReportOperands.EXACT)));
 
             // Generate the DRL rule element and compile it into a KieBase
             ArrayList<String> list2 = new ArrayList<String>();
@@ -385,6 +367,11 @@ public class DroolsNumerator5 implements Numerator {
             repVal = true;
         }
         return repVal;
+    }
+
+    @Override
+    public void validateReplaceableValues() {
+        ClinicalReportOperands.validate(replaceableValues, ClinicalReportOperands.EXACT, true);
     }
 
     /** Sets the replaceable values map for runtime parameter injection. */

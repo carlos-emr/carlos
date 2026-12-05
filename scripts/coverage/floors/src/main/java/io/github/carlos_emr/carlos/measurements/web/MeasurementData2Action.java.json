@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementData2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 85.71428571428571,
+    "sourceBlob": "5ef9c50ce4164491a3d49e4e1864e2f2a2191f6d"
+  },
+  "evidenceSha256": "764a04a6ea37cc7d21a1964c1f3e09d848c11c75f747aadf67a5d34d73d98108"
+}

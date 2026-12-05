@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewUpdateForm2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "7d87928a9fa59d96d6a8c508d17ebcf01143a5a7",
+    "lines": 33.333333333333336,
+    "instructions": 25.806451612903224,
+    "branches": 12.5
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 55.55555555555556,
+    "instructions": 55.24475524475525,
+    "branches": 42.30769230769231,
+    "sourceBlob": "4de6a5809344715f1537c3a061c40f50d50ffe43"
+  },
+  "evidenceSha256": "3a5498b5232363cdcc9fd88ea45a8cd1894c6721bf3d1e94ef76b07229deee31"
+}

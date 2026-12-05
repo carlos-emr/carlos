@@ -115,6 +115,8 @@ public final class LoginCheckLoginBean {
      * decisions emitted by the older login bean. Keep the token stable unless log dashboards and
      * runbooks are migrated at the same time.</p>
      */
+    private static final String BCRYPT_PREFIX = "{bcrypt}";
+
     private static final String LOG_PRE = "Login!@#$: ";
 
     /**
@@ -421,6 +423,63 @@ public final class LoginCheckLoginBean {
             // Keep missing-user and legacy-plaintext failures at the same BCrypt work factor.
             securityManager.matchesPassword(password.replace(' ', '\b'), MISSING_USER_DUMMY_PASSWORD_HASH);
         }
+    }
+
+    /**
+     * Spends one BCrypt verification against the decoy hash, for a caller about to refuse an
+     * attempt without checking the account's own password.
+     *
+     * <p>Shared with the SOAP authentication path ({@code WsUtils}) so a refusal there costs what
+     * a real password check costs. The result is always {@code false} and is discarded.</p>
+     *
+     * @param securityManager the manager that verifies passwords
+     * @param password        the credential the caller sent; {@code null} is checked as empty
+     */
+    @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
+            justification = "Timing-only verification against the precomputed dummy BCrypt hash; "
+                    + "the result can never authorize a login")
+    // BCrypt timing-equalization decoy: the result is discarded and cannot authorize anything.
+    public static void validateDummyPassword(SecurityManager securityManager, String password) {
+        securityManager.validatePassword(password == null ? "" : password, missingUserDummySecurity());
+    }
+
+    /**
+     * Reports whether checking a password against {@code storedHash} spends no BCrypt work, so a
+     * caller refusing that password must spend the decoy ({@link #validateDummyPassword(
+     * SecurityManager, String)}) for the refusal to take as long as any other. A hash without the
+     * {@value #BCRYPT_PREFIX} prefix is a legacy SHA-1 one (an OSCAR 19 import keeps it until the
+     * account's first successful sign-in), checked with a single SHA-1 digest.
+     *
+     * @param storedHash the account's stored password hash
+     * @return {@code true} unless {@code storedHash} is a BCrypt hash
+     */
+    public static boolean isCheckedWithoutBcrypt(String storedHash) {
+        return storedHash == null || !storedHash.startsWith(BCRYPT_PREFIX);
+    }
+
+    /**
+     * Reports whether the web login would demand the legacy PIN from this account at this
+     * address.
+     *
+     * <p>The rule: the legacy PIN is enabled ({@code mfa.legacy.pin.enable}), the account does not
+     * use MFA, and the account's lock flag for the caller's network is set
+     * ({@code b_RemoteLockSet} from a WAN address, {@code b_LocalLockSet} from an address in
+     * {@code login_local_ip}).</p>
+     *
+     * @param security the account; must not be {@code null}
+     * @param ip       the caller's address, as {@code request.getRemoteAddr()} reports it
+     * @return {@code true} when a web login from {@code ip} must supply the PIN
+     */
+    public static boolean isPinRequired(Security security, String ip) {
+        return isPinRequired(security, !LoginCheckLogin.ipFound(ip));
+    }
+
+    private static boolean isPinRequired(Security security, boolean wan) {
+        if (!MfaManager.isOscarLegacyPinEnabled() || security.isUsingMfa()) {
+            return false;
+        }
+        Integer lockFlag = wan ? security.getBRemotelockset() : security.getBLocallockset();
+        return lockFlag != null && lockFlag.intValue() == 1;
     }
 
     /**

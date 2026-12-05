@@ -1,0 +1,315 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "79e463265261524a478741662139af69037488ff",
+  "comparisonSha256": "915da6c2277da1242261691edf3f3f95775c00070c5a83070582735e16e3a6ca",
+  "baselineCommit": "4382c40e4cfa30d2bdbcc2f1af6b1aae13bfe9c3",
+  "baselineSourceTree": "79e463265261524a478741662139af69037488ff",
+  "baselineReportSha256": "8f6555123dca2cab2e593c64aa8b8b63a33ebaa9702fea723f26ece440b589ef",
+  "baselineLane": "Focused Ubuntu 26.04.1 LTS OpenJDK 25.0.5.1 JaCoCo 0.8.16: H2 and wire routes, physical MariaDB document/schedule DAO, and the final document-manager privilege case",
+  "baselineTestCounts": {
+    "found": 916,
+    "started": 907,
+    "successful": 907,
+    "skipped": 9,
+    "aborted": 0,
+    "failed": 0
+  },
+  "baselineTestReceipts": {
+    "focused.log": {
+      "sha256": "beb210adbd777ac869f57ef117d953f6b7a6693370157b3357518162033547c7",
+      "counts": {
+        "found": 847,
+        "started": 838,
+        "successful": 838,
+        "skipped": 9,
+        "aborted": 0,
+        "failed": 0
+      }
+    },
+    "native.log": {
+      "sha256": "6ab9c7b70906b6a52cde2cdcb9bea613636b679822a73d2d05e7d4d01a335deb",
+      "counts": {
+        "found": 68,
+        "started": 68,
+        "successful": 68,
+        "skipped": 0,
+        "aborted": 0,
+        "failed": 0
+      }
+    },
+    "guard.log": {
+      "sha256": "2b4d8110d1f1c8b9d1d11813ed4aacb3595fd6095090055fd02149f61f706549",
+      "counts": {
+        "found": 1,
+        "started": 1,
+        "successful": 1,
+        "skipped": 0,
+        "aborted": 0,
+        "failed": 0
+      }
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.AllergyDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.CtlDocumentDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DocumentDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.MeasurementDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PrescriptionDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PreventionDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentListAccessUnitTest",
+    "io.github.carlos_emr.carlos.log.LogActionUnitTest",
+    "io.github.carlos_emr.carlos.managers.AllergyManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.AppointmentPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.managers.AppointmentUpdatePagesUnitTest",
+    "io.github.carlos_emr.carlos.managers.DocumentManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.MeasurementManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.PrescriptionManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.PreventionManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.ScheduleLegacySyncIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.ScheduleManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.SecurityInfoManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityPrivilegeSnapshotUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AbstractWsPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AllergyWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.BookingWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.CdsDocumentWsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.DemographicWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.DocumentListContentEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.FacilityWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.LabUploadWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.LoginWsTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.MeasurementWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.PrescriptionWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.PreventionWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ProgramWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ProviderWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleLegacySyncEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleSyncEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.ScheduleWsEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.SoapEndpointSwitchInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapOperationAccessContractUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsAuthenticationUnitTest"
+  ],
+  "baselineClassManifestSha256": "a1b46022c6195ed0c256fa292876b0526bcf47d2f5e002488d0198f47977f639",
+  "baselineExecSha256": {
+    "focused.exec": "b23c5c3b9699e9ec9f884188dec3bd5e258557b50c1cddea82d337f563d6d285",
+    "native.exec": "04468c930c7807bd2e3a468d3d25ad5b959b34677f2b33a2dcfe8d6e44bd9ac9",
+    "guard.exec": "66801de03df20d8bcdfc0ecd1744f8ef262c6adaa78dd5d105aedae24f7d3384"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "76e3a1bc682331e4a6aa972ef5a93882c6d3c34a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDaoImpl.java": {
+      "lines": 42.42424242424242,
+      "instructions": 38.91891891891892,
+      "branches": 0.0,
+      "sourceBlob": "ec41308e1d9efbbd1d3f63d505fcecde33e3df48"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentListAccess.java": {
+      "lines": 96.42857142857143,
+      "instructions": 96.47058823529412,
+      "branches": 62.5,
+      "sourceBlob": "b4d4854839eb0863143d19b28745854f43897686"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/DocumentPatientLink.java": {
+      "lines": 80.76923076923077,
+      "instructions": 80.12820512820512,
+      "branches": 70.83333333333333,
+      "sourceBlob": "d1c73d3132a42349ed0ba203b5c8959f927234e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java": {
+      "lines": 80.64516129032258,
+      "instructions": 80.16528925619835,
+      "branches": 100.0,
+      "sourceBlob": "e21d380385b0ac6998198591fee834046022929e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePages.java": {
+      "lines": 93.42105263157895,
+      "instructions": 91.01796407185628,
+      "branches": 84.14634146341463,
+      "sourceBlob": "59f6e0d4eb2d14fec4642d5590d59b2d99cec8e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DocumentManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "87c2a5528c10c10a3a5fcb52c56fa2fe1e7eb6a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DocumentManagerImpl.java": {
+      "lines": 53.57142857142857,
+      "instructions": 67.83625730994152,
+      "branches": 21.428571428571427,
+      "sourceBlob": "eb468fc0748eb10a587d94e8341b88ee659e75b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManager.java": {
+      "lines": 64.28571428571429,
+      "instructions": 67.96116504854369,
+      "branches": 50.0,
+      "sourceBlob": "4c77a6cf7afad4be0e02b6bf318735a13fbde083"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "036d53ca9a89d1039a5f97120ba446df3eddfc23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/AbstractWs.java": {
+      "lines": 87.8048780487805,
+      "instructions": 85.5,
+      "branches": 75.0,
+      "sourceBlob": "5434fc8b99bcaf0950eb54c1648878c580d5b596"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentWs.java": {
+      "lines": 94.28571428571429,
+      "instructions": 94.5945945945946,
+      "branches": 50.0,
+      "sourceBlob": "4a2cd7a11da72254b9531396615be6fe5c3a9335"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapPatientAccess.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.42857142857143,
+      "sourceBlob": "ca0972292d0855ce8f699efc4ecdc981b332a741"
+    }
+  },
+  "baselineExpectedSkipsByReceipt": {
+    "focused.log": 9
+  },
+  "focusedShortfallsAgainstRetainedFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDaoImpl.java": {
+      "lines": {
+        "measured": 42.42424242424242,
+        "retained": 100.0
+      },
+      "instructions": {
+        "measured": 38.91891891891892,
+        "retained": 100.0
+      },
+      "branches": {
+        "measured": 0.0,
+        "retained": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/DocumentPatientLink.java": {
+      "lines": {
+        "measured": 80.76923076923077,
+        "retained": 82.3529411764706
+      },
+      "instructions": {
+        "measured": 80.12820512820512,
+        "retained": 86.95652173913044
+      },
+      "branches": {
+        "measured": 70.83333333333333,
+        "retained": 71.42857142857143
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java": {
+      "lines": {
+        "measured": 80.64516129032258,
+        "retained": 100.0
+      },
+      "instructions": {
+        "measured": 80.16528925619835,
+        "retained": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePages.java": {
+      "lines": {
+        "measured": 93.42105263157895,
+        "retained": 96.82539682539682
+      },
+      "instructions": {
+        "measured": 91.01796407185628,
+        "retained": 93.36492890995261
+      },
+      "branches": {
+        "measured": 84.14634146341463,
+        "retained": 87.87878787878788
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DocumentManagerImpl.java": {
+      "lines": {
+        "measured": 53.57142857142857,
+        "retained": 75.0
+      },
+      "instructions": {
+        "measured": 67.83625730994152,
+        "retained": 76.0
+      },
+      "branches": {
+        "measured": 21.428571428571427,
+        "retained": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManager.java": {
+      "lines": {
+        "measured": 64.28571428571429,
+        "retained": 66.66666666666667
+      },
+      "instructions": {
+        "measured": 67.96116504854369,
+        "retained": 70.78651685393258
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentWs.java": {
+      "lines": {
+        "measured": 94.28571428571429,
+        "retained": 100.0
+      },
+      "instructions": {
+        "measured": 94.5945945945946,
+        "retained": 100.0
+      },
+      "branches": {
+        "measured": 50.0,
+        "retained": 100.0
+      }
+    }
+  },
+  "baselineDistinctPassingTests": 848,
+  "baselineRepeatedPassingTests": 59,
+  "baselineOverlap": "59 DocumentDaoIntegrationTest cases ran on H2 and physical MariaDB. The nine MariaDB-only ScheduleSyncMariaDbIntegrationTest cases skipped in H2 passed on the physical MariaDB server.",
+  "baselineTestInvocationSources": {
+    "focused.log": {
+      "commit": "bcef3c573ffcee744cd017be92f8552ea868c434",
+      "testTree": "0556a06772100550be1dc7dedfca8f34f0e4cfd5",
+      "selectorsFile": "test-selectors"
+    },
+    "native.log": {
+      "commit": "bcef3c573ffcee744cd017be92f8552ea868c434",
+      "testTree": "0556a06772100550be1dc7dedfca8f34f0e4cfd5",
+      "classes": [
+        "io.github.carlos_emr.carlos.managers.ScheduleSyncMariaDbIntegrationTest",
+        "io.github.carlos_emr.carlos.commn.dao.DocumentDaoIntegrationTest"
+      ]
+    },
+    "guard.log": {
+      "commit": "4382c40e4cfa30d2bdbcc2f1af6b1aae13bfe9c3",
+      "method": "io.github.carlos_emr.carlos.managers.DocumentManagerUnitTest$GetDocumentsByProgramProviderDemographicDate#shouldRequireDocumentReadPrivilegeBeforeOpeningAScopedPage"
+    }
+  },
+  "baselineVerificationSha256": {
+    "productionSourceBlobManifest": "38fff0a35e82c9cc7db41713ef8b7e15cafb4ee4d420e4943919c04f8c79c2f6",
+    "focusedTestClassManifest": "b9f9aec073bb353d3d79ffbb1b8813f50c4a070374b9d823122f360c268e87bc",
+    "guardTestClassManifest": "d88625b026afb918d9c337ab1c6513c530bd584b876118a58f15e9abcbf93c4d",
+    "focusedSelectors": "f7881240e6497085c11779d2e478daa71f9e9b306f6bf78c25efbaa12f9ec66b",
+    "focusedRecipe": "1aad19750603f533c31fb620d9dbd068164f1d6e9952453ebc55b3eb90dd6623",
+    "nativeRecipe": "801ab53b54a74632633023bc71eaa8d8b0ea45754f511db2e779f8eee1a3dd27",
+    "guardRecipe": "411fb58c748f17dc595b3753344670fff3ea9dedb375e9fe297b765748a26e4d",
+    "reportRecipe": "8f9879b76a89332ba8507cd4e16678860f9055ed815bca6c3dc2b62c12597782",
+    "reportClassIdValidator": "392d4f3883eb2958c959e2b85d4603c6827131de75db4ddbe178ff47ad707b91"
+  },
+  "baselineAnalyzedProductionClasses": 96,
+  "baselineMatchedProbeClasses": 47
+}

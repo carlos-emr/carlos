@@ -90,6 +90,15 @@ migration/
            V1.0.59.47__index_cds_laboratory_result_native_lab.sql
            V1.0.59.48__index_cds_import_unit_patient_id.sql
            V1.0.59.49__cds_export_attempt_checkpoint.sql
+           V1.0.59.50.1__index_historical_roster_provider_period.sql
+           V1.0.59.50.2__ensure_historical_roster_lookup.sql
+           V1.0.59.56__preserve_medication_archive_history.sql
+           V1.0.59.57__widen_bpmh_medication_history.sql
+           V1.0.59.58__record_medication_components.sql
+           V1.0.59.59__widen_medication_favorites.sql
+           V1.0.59.60__widen_bpmh_note.sql
+           V1.0.59.61__widen_prescription_method.sql
+           V1.0.59.62__queue_lab_measurement_filing.sql
            V1.0.60__portal_booking_prompt_security_object.sql
            V1.0.61__portal_booking_offer.sql
            # Develop-only migrations, in develop's order, above the release line's V1.0.59.7. All were
@@ -121,6 +130,7 @@ migration/
            V1.0.34__add_oma_uninsured_service_fees.sql
            V1.0.56__preserve_claim_item_explanations.sql
            V1.0.59.28__preserve_oscar19_text_capacity.sql
+           V1.0.59.50.3__index_ohip_billing_file_owners.sql
            V1.0.83__oneid_identity_and_gateway_foundation.sql  # Ontario ONE ID & ONE Access Gateway foundation
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
@@ -169,7 +179,7 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `common/V1.0.81` on both provinces. A hypothetical new `bc/V1.0.11` would
+run — `V1.0.82` on BC and `V1.0.83` on Ontario. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
 migration at or below the global high-water mark, even if that number was only ever used under the
@@ -177,6 +187,14 @@ other province. Check every active branch inventory (release and develop) before
 version, never renumber a published migration, and do not silently enable out-of-order migration
 during promotion. See [the release process](../../../docs/release-process.md) for branch promotion
 rules.
+
+The beta10 forward merge brings the `V1.0.59.50.1`–`V1.0.59.62` deltas onto
+this line at their release versions. A fresh install or an upgrade from the
+published beta9 release applies them in order. A database already migrated on
+the earlier `develop` snapshot has passed these versions. Flyway validation
+rejects that in-place upgrade. Rebuild disposable snapshot databases from the
+combined chain. An existing database that needs its data retained requires an
+explicit migration plan.
 
 ### Provider signature identity repair (V1.0.52)
 
@@ -331,7 +349,7 @@ changed any BC antenatal row in Select Forms. Full linked-patient appointment na
 the `V1.0.60` floor. The collation and index corrections follow at `V1.0.59.6` and `V1.0.59.7`, and the
 widening of `messagetbl.pdfattachment` to `MEDIUMBLOB` (#5444) at `V1.0.59.8`.
 The CDS import migrations follow at `V1.0.59.8.1` and `V1.0.59.9`–`V1.0.59.26`.
-The next unallocated version is `V1.0.59.50`. Apply/merge these forward migrations in version order; if their merge
+Apply and merge these forward migrations in version order. If their merge
 order changes after a release, renumber the still-unreleased migration before
 shipping it. The coordination table contains no clinical data and does not
 rewrite legacy memberships. All application instances must run the serialized

@@ -93,7 +93,7 @@ records the staged persistence migration and module follow-ups.
 
 **CARLOS EMR** is a Canadian healthcare EMR system with:
 - Multi-jurisdictional compliance (BC, ON, generic)
-- Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+- Java 25, Spring 7.0.11, Struts 7.5.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 - HIPAA/PIPEDA compliance for PHI protection
 - Comprehensive medical modules (billing, prescriptions, labs, etc.)
 

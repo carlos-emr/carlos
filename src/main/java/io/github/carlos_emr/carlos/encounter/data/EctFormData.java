@@ -440,7 +440,7 @@ public class EctFormData {
         }
 
         public String getEdited() {
-            return dateTimeFormat.format(edited);
+            return edited == null ? null : dateTimeFormat.format(edited);
         }
 
         public String getFormName() {
