@@ -74,6 +74,7 @@ import org.springframework.web.context.support.WebApplicationContextUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -745,7 +746,8 @@ public final class RxWriteScript2Action extends ActionSupport {
     private void setDefaultQuantity(final HttpServletRequest request) {
         try {
             WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getServletContext());
-            String provider = (String) request.getSession().getAttribute("user");
+            HttpSession session = request.getSession(false);
+            String provider = session == null ? null : (String) session.getAttribute("user");
             if (provider != null) {
                 userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
                 UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
