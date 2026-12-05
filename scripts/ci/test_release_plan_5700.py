@@ -96,8 +96,10 @@ class RequiredExecutionsTest(unittest.TestCase):
         for mode, check_id in (('generated', 'java-native-generated'),
                               ('flyway', 'java-native-flyway'), ('bc-flyway', 'java-native-bc-flyway')):
             check = checks[check_id]
-            selectors = next(value[len('-Dtest='):] for value in check['command']
-                             if value.startswith('-Dtest=')).split(',')
+            selections = [value.removeprefix('-Dtest=') for value in check['command']
+                          if value.startswith('-Dtest=')]
+            self.assertEqual(len(selections), 1, f'{check_id} must have one Maven test selector')
+            selectors = selections[0].split(',')
             for family, count in contract.REQUIRED[mode].items():
                 with self.subTest(mode=mode, family=family):
                     minimum_cases = check['requiredFamilies'].get(family, 0)

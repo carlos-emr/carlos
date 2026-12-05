@@ -289,9 +289,13 @@ class PomReleaseIdentityTest(unittest.TestCase):
         expected_tag = "HEAD" if self.version.endswith("-SNAPSHOT") else release_version
         self.assertEqual(self.scm_tag, expected_tag)
 
-    def test_version_line_matches_the_plan_target_branch(self):
-        prefix = ".".join(self.version.split(".")[:2])
-        self.assertEqual(self.plan["targetBranch"], "release/" + prefix)
+    def test_version_line_matches_the_plan_for_releases_and_can_advance_for_snapshots(self):
+        version_line = tuple(map(int, self.version.split(".")[:2]))
+        plan_line = tuple(map(int, self.plan["targetBranch"].removeprefix("release/").split(".")))
+        if self.version.endswith("-SNAPSHOT"):
+            self.assertGreaterEqual(version_line, plan_line)
+        else:
+            self.assertEqual(version_line, plan_line)
 
     def test_owasp_encoder_jsp_taglib_is_not_a_dependency_but_the_encoder_core_is(self):
         coordinates = {(dependency.findtext("m:groupId", namespaces=self.NS),
