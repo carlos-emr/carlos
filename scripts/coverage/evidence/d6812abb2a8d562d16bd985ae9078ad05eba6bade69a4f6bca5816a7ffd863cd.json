@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "32c0277d42688bf379b89211c24c3ced694e057b",
+  "comparisonSha256": "980db6507278f642e7bf02c4c5e5acc2a709fd0390080f8fe259a611b4f54ee7",
+  "baselineCommit": "4e71a18732edf5a6ad9ec5c5a1156a14727195dd",
+  "baselineSourceTree": "32c0277d42688bf379b89211c24c3ced694e057b",
+  "baselineReportSha256": "0381e7eab61732a083fca44a8a00353a9718acaa0016f95e0a2019319ad42a3a",
+  "baselineLane": "Focused Hl7textResultsDataUnitTest, CmlCorrectedVersionUnitTest and LabMeasurementFilingServiceIntegrationTest (H2) on the devcontainer host, Temurin 25.0.5+8, JaCoCo 0.8.16, Maven offline, one core",
+  "baselineTestCounts": {
+    "found": 255,
+    "started": 255,
+    "successful": 255,
+    "skipped": 0,
+    "aborted": 0,
+    "failed": 0
+  },
+  "baselineTestReceipts": {
+    "mvn-test.log": {
+      "sha256": "68dd502608a0ecf1e17ad2a8510bff54d4543f38e60ee953733b05bbcdd77eb1",
+      "counts": {
+        "found": 255,
+        "started": 255,
+        "successful": 255,
+        "skipped": 0,
+        "aborted": 0,
+        "failed": 0
+      }
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.CmlCorrectedVersionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest"
+  ],
+  "baselineExecSha256": {
+    "jacoco.exec": "1b4a93f1ec6aeb82175204c829d3faa4881accad428d38533d5fd3a604ec821c"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 97.35099337748345,
+      "instructions": 95.68434032059186,
+      "branches": 92.85714285714286,
+      "sourceBlob": "776a25b3d934a2a5f058dd5f35e4e1da2597e608"
+    }
+  },
+  "baselineExecutableCounters": {
+    "coveredLines": 258,
+    "totalLines": 537,
+    "coveredInstructions": 1256,
+    "totalInstructions": 2536,
+    "coveredBranches": 163,
+    "totalBranches": 366
+  }
+}
