@@ -338,5 +338,35 @@ class TestCleanroomProvenanceVerifier(unittest.TestCase):
                 )
 
 
+    def test_pinned_github_webflow_gpg_key_validates_sha256_and_rejects_tamper(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            gpg_pub = tmp / "github-webflow-pubkey.asc"
+            gpg_pub.write_text("-----BEGIN PGP PUBLIC KEY BLOCK-----\nTEST\n-----END PGP PUBLIC KEY BLOCK-----\n", encoding="utf-8")
+            good_sha = hashlib.sha256(gpg_pub.read_bytes()).hexdigest()
+            base_sha = "b" * 40
+            manifest = {"baseSha": base_sha}
+            desc = tmp / "cleanroom-run-key-r3.json"
+            desc.write_text(
+                json.dumps({
+                    "baseSha": base_sha,
+                    "githubWebFlowGpgPubkeyFile": "github-webflow-pubkey.asc",
+                    "githubWebFlowGpgPubkeySha256": good_sha,
+                }),
+                encoding="utf-8",
+            )
+            errs: list[str] = []
+            loaded = VERIFIER.load_pinned_github_webflow_keys(tmp, manifest, errs)
+            self.assertEqual(errs, [])
+            self.assertEqual(loaded, [gpg_pub])
+
+            # Tampering with pinned key must fail closed
+            gpg_pub.write_text("TAMPERED", encoding="utf-8")
+            errs2: list[str] = []
+            loaded2 = VERIFIER.load_pinned_github_webflow_keys(tmp, manifest, errs2)
+            self.assertEqual(loaded2, [])
+            self.assertTrue(any("SHA-256 does not match" in e for e in errs2))
+
+
 if __name__ == "__main__":
     unittest.main()

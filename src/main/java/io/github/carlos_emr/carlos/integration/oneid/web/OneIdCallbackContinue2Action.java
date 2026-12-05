@@ -1,0 +1,93 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.web;
+
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+/**
+ * {@code GET /oneId/callbackContinue} — Top-level same-origin continuation endpoint reached via
+ * {@code 303 See Other} from a zero-session {@code POST /oneId/callback} under
+ * {@code response_mode=form_post}, so the browser sends its original {@code SameSite=Lax}
+ * {@code JSESSIONID} alongside the correlation cookie (§4.2).
+ *
+ * @since 2026-12-05
+ */
+public final class OneIdCallbackContinue2Action extends OneIdActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient OneIdFeatureAvailability availability;
+    private final transient OneIdAuthorizationFlowService authFlowService;
+
+    private String ct;
+
+    /**
+     * Default Struts constructor using lazy Spring resolution.
+     */
+    public OneIdCallbackContinue2Action() {
+        this(null, null);
+    }
+
+    OneIdCallbackContinue2Action(
+            OneIdFeatureAvailability availability,
+            OneIdAuthorizationFlowService authFlowService) {
+        this.availability = availability;
+        this.authFlowService = authFlowService;
+    }
+
+    @StrutsParameter
+    public void setCt(String ct) {
+        this.ct = ct;
+    }
+
+    @Override
+    public String execute() throws Exception {
+        HttpServletRequest req = request();
+        HttpServletResponse resp = response();
+
+        if (!"GET".equalsIgnoreCase(req.getMethod())) {
+            return rejectMethod(resp, "GET");
+        }
+
+        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
+        if (!avail.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, avail);
+        }
+
+        OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+        if (flow == null) {
+            return sendUnavailable(resp, avail);
+        }
+
+        String token = (ct != null && !ct.isBlank()) ? ct : req.getParameter("ct");
+        OneIdAuthorizationFlowService.CallbackOutcome outcome =
+                flow.handleFormPostContinuation(req, resp, token, resolveClientIp(req));
+        if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())) {
+            return sendUnavailable(resp, avail);
+        }
+        return redirectSeeOther(resp, outcome.redirectPath());
+    }
+}

@@ -1,0 +1,114 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.web;
+
+import com.nimbusds.jose.jwk.JWKSet;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.util.Optional;
+
+/**
+ * {@code GET /oneId/jwks} — Read-only public client JWKS endpoint (mapped with
+ * {@code carlosBasicStack} in {@code struts-integration.xml}), publishing strictly public RSA
+ * signing keys ONLY when Ontario, profile is {@code ACTIVE}, and {@code publishClientJwks == true}.
+ *
+ * <p>Never exposes private key parameters, never allocates an {@code HttpSession}, and responds
+ * with controlled off-state status ({@code 404} non-ON / {@code 503} ON) when disabled.</p>
+ *
+ * @since 2026-12-05
+ */
+public final class OneIdJwks2Action extends OneIdActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient OneIdFeatureAvailability availability;
+    private final transient OneIdProfileRuntimeLoader profileLoader;
+    private final transient OneIdKeystoreAccess keystoreAccess;
+
+    /**
+     * Default Struts constructor using lazy Spring resolution.
+     */
+    public OneIdJwks2Action() {
+        this(null, null, null);
+    }
+
+    OneIdJwks2Action(
+            OneIdFeatureAvailability availability,
+            OneIdProfileRuntimeLoader profileLoader,
+            OneIdKeystoreAccess keystoreAccess) {
+        this.availability = availability;
+        this.profileLoader = profileLoader;
+        this.keystoreAccess = keystoreAccess;
+    }
+
+    // FindSecBugs XSS_SERVLET: response writes application/jwk-set+json serialized by Nimbus JWKSet.toString(true), never HTML.
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "writes application/jwk-set+json serialized strictly from public RSA key material")
+    @Override
+    public String execute() throws Exception {
+        HttpServletRequest req = request();
+        HttpServletResponse resp = response();
+        String method = req.getMethod();
+
+        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
+            return rejectMethod(resp, "GET, HEAD");
+        }
+
+        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
+        if (!avail.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, avail);
+        }
+
+        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
+        if (loadedOpt.isEmpty() || !loadedOpt.get().profile().isPublishClientJwks()) {
+            return sendUnavailable(resp, avail);
+        }
+
+        OneIdRegistrationProfile profile = loadedOpt.get().profile();
+        OneIdProfileRuntimeLoader.ProfileSecrets secrets = loader.decryptSecrets(loadedOpt.get().config());
+        char[] ksPass = secrets.signingKeystorePassword() != null
+                ? secrets.signingKeystorePassword().toCharArray() : new char[0];
+
+        OneIdKeystoreAccess ksAccess = resolveBean(keystoreAccess, OneIdKeystoreAccess.class);
+        KeyStore ks = ksAccess.loadPkcs12(profile.getSigningKeystorePath(), ksPass);
+        JWKSet publicJwks = ksAccess.buildPublicSigningJwkSet(
+                ks, profile.getActiveSigningKeyAlias(), profile.getPreviousPublicKeyAliases());
+
+        String body = publicJwks.toString(true);
+        resp.setStatus(HttpServletResponse.SC_OK);
+        resp.setContentType("application/jwk-set+json; charset=UTF-8");
+        resp.setHeader("Cache-Control", "public, max-age=300");
+        resp.setHeader("X-Content-Type-Options", "nosniff");
+        if (!"HEAD".equalsIgnoreCase(method)) {
+            resp.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+        }
+        return NONE;
+    }
+}

@@ -28,6 +28,18 @@
 <struts>
     <package name="integration" namespace="/" extends="carlos-default" strict-method-invocation="true">
 
+        <interceptors>
+            <!-- Raw callback stack omitting params/checkbox/datetime/multiselect/actionMappingParams
+                 so Struts never consumes the application/x-www-form-urlencoded POST stream before
+                 OneIdAuthorizationFlowService.handleCallback parses the bounded raw body. -->
+            <interceptor-stack name="oneIdRawCallbackStack">
+                <interceptor-ref name="carlosException"/>
+                <interceptor-ref name="servletConfig"/>
+                <interceptor-ref name="httpMethod"/>
+                <interceptor-ref name="prepare"/>
+            </interceptor-stack>
+        </interceptors>
+
         <global-results>
             <result name="securityError">/WEB-INF/jsp/error/securityError.jsp</result>
         </global-results>
@@ -186,6 +198,43 @@
             <result name="methodNotAllowed" type="httpheader">
                 <param name="status">405</param>
             </result>
+        </action>
+
+        <!--
+            ===== Ontario ONE ID Identity & Shared ONE Access Provider Gateway =====
+            Dedicated extensionless slash-named routes. Passive/cross-site protocol
+            endpoints apply explicit per-action carlosBasicStack interceptor references.
+            struts.xml remains 100% untouched.
+        -->
+        <action name="oneId/login" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action"/>
+        <action name="oneId/connect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnect2Action"/>
+        <action name="oneId/linkStart" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStart2Action"/>
+        <action name="oneId/linkConfirm" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+        </action>
+        <action name="oneId/callback" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallback2Action">
+            <interceptor-ref name="oneIdRawCallbackStack"/>
+        </action>
+        <action name="oneId/callbackContinue" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackContinue2Action"/>
+        <action name="oneId/directChallenge" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action">
+            <result name="success">/WEB-INF/jsp/login/oneIdDirectChallenge.jsp</result>
+            <result name="caisiPMM" type="redirect">/PMmodule/ProviderInfo</result>
+            <result name="programLocation" type="redirect">/location</result>
+            <result name="patientIntake" type="redirect">/PMmodule/ClientManager/search</result>
+        </action>
+        <action name="oneId/uaoSelect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdUaoSelect.jsp</result>
+            <result name="caisiPMM" type="redirect">/PMmodule/ProviderInfo</result>
+            <result name="programLocation" type="redirect">/location</result>
+            <result name="patientIntake" type="redirect">/PMmodule/ClientManager/search</result>
+        </action>
+        <action name="oneId/jwks" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdJwks2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+        </action>
+        <action name="oneId/status" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatus2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+            <result name="success">/WEB-INF/jsp/login/oneIdStatus.jsp</result>
         </action>
 
     </package>

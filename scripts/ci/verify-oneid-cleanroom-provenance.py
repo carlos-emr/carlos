@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -187,6 +188,37 @@ def load_authorized_run_keys(
             signer_files.append(sp)
 
     return run_keys, signer_files
+
+
+def load_pinned_github_webflow_keys(
+    trust_dir: Path, manifest: dict, errors: list[str]
+) -> list[Path]:
+    """Load pinned GitHub web-flow OpenPGP public keys declared in additive run descriptors."""
+    gpg_files: list[Path] = []
+    for desc_path in sorted(trust_dir.glob("cleanroom-run-key-r*.json")):
+        try:
+            desc = json.loads(desc_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if desc.get("baseSha") != manifest.get("baseSha"):
+            continue
+        gpg_name = str(desc.get("githubWebFlowGpgPubkeyFile", ""))
+        if not gpg_name:
+            continue
+        if "/" in gpg_name or ".." in gpg_name:
+            errors.append(f"{desc_path.name}: invalid githubWebFlowGpgPubkeyFile '{gpg_name}'")
+            continue
+        gpg_path = trust_dir / gpg_name
+        if not gpg_path.is_file():
+            errors.append(f"{desc_path.name}: missing githubWebFlowGpgPubkeyFile {gpg_name}")
+            continue
+        expected_sha = str(desc.get("githubWebFlowGpgPubkeySha256", ""))
+        actual_sha = hashlib.sha256(gpg_path.read_bytes()).hexdigest()
+        if actual_sha != expected_sha:
+            errors.append(f"{desc_path.name}: {gpg_name} SHA-256 does not match descriptor")
+            continue
+        gpg_files.append(gpg_path)
+    return gpg_files
 
 
 def verify_rekor_bundle(
@@ -379,7 +411,11 @@ def build_preflight_subject(repo_root: Path, slice_id: str, slice_base_sha: str)
 
 
 def build_postflight_subject(
-    repo_root: Path, slice_id: str, slice_base_sha: str, head_ref: str
+    repo_root: Path,
+    slice_id: str,
+    slice_base_sha: str,
+    head_ref: str,
+    diff_base_ref: str | None = None,
 ) -> tuple[str, list[tuple[str, str, str]]]:
     prov_files = [
         f"{PROVENANCE_DIR}/cleanroom-manifest.json",
@@ -395,7 +431,7 @@ def build_postflight_subject(
     for rel in sorted(prov_files):
         digest = hashlib.sha256((repo_root / rel).read_bytes()).hexdigest()
         lines.append(f"provenance {digest}  {rel}")
-    tree_records = git_diff_tree_non_provenance(repo_root, slice_base_sha, head_ref)
+    tree_records = git_diff_tree_non_provenance(repo_root, diff_base_ref or slice_base_sha, head_ref)
     for status, digest, rel_path in tree_records:
         lines.append(f"tree {status} {digest}  {rel_path}")
     return "\n".join(lines) + "\n", tree_records
@@ -509,6 +545,7 @@ def verify_commits(
     errors: list[str],
     skip_sig_check: bool = False,
     allowed_signers_files: list[Path] | None = None,
+    github_webflow_gpg_files: list[Path] | None = None,
 ) -> list[dict]:
     rev_proc = run_cmd(["git", "rev-list", "--no-merges", "--reverse", f"{base_sha}..{head_ref}"], cwd=repo_root)
     if rev_proc.returncode != 0:
@@ -530,6 +567,18 @@ def verify_commits(
             tmp_signers_path = Path(tfh.name)
         effective_signers = tmp_signers_path
 
+    gnupg_home: Path | None = None
+    if github_webflow_gpg_files:
+        gnupg_home = Path(tempfile.mkdtemp(prefix="oneid-gnupg-"))
+        os.chmod(gnupg_home, 0o700)
+        gpg_env = dict(os.environ, GNUPGHOME=str(gnupg_home))
+        for gpg_pub in github_webflow_gpg_files:
+            subprocess.run(
+                ["gpg", "--batch", "--quiet", "--import", str(gpg_pub)],
+                env=gpg_env,
+                capture_output=True,
+                check=False,
+            )
     verified_commits: list[dict] = []
     try:
         for sha in commits:
@@ -552,15 +601,40 @@ def verify_commits(
                     cwd=repo_root,
                 )
                 if ver_proc.returncode != 0:
-                    sig_ok = False
-                    errors.append(
-                        f"Commit {sha[:12]} failed SSH signature verification against allowed-commit-signers: "
-                        f"{ver_proc.stderr.decode('utf-8', 'replace').strip()}"
+                    is_webflow_rebase = (
+                        gnupg_home is not None
+                        and "\ncommitter GitHub <noreply@github.com> " in raw_commit
+                        and "-----BEGIN PGP SIGNATURE-----" in raw_commit
                     )
+                    if is_webflow_rebase:
+                        gpg_env = dict(os.environ, GNUPGHOME=str(gnupg_home))
+                        gpg_proc = subprocess.run(
+                            ["git", "-c", "gpg.format=openpgp", "verify-commit", sha],
+                            cwd=str(repo_root),
+                            env=gpg_env,
+                            capture_output=True,
+                        )
+                        gpg_err = gpg_proc.stderr.decode("utf-8", "replace")
+                        if gpg_proc.returncode == 0 and 'Good signature from "GitHub' in gpg_err:
+                            sig_ok = True
+                        else:
+                            sig_ok = False
+                            errors.append(
+                                f"Commit {sha[:12]} failed GitHub web-flow OpenPGP signature verification: "
+                                f"{gpg_err.strip()}"
+                            )
+                    else:
+                        sig_ok = False
+                        errors.append(
+                            f"Commit {sha[:12]} failed SSH signature verification against allowed-commit-signers: "
+                            f"{ver_proc.stderr.decode('utf-8', 'replace').strip()}"
+                        )
             verified_commits.append({"sha": sha, "dco": has_dco, "signatureVerified": sig_ok})
     finally:
         if tmp_signers_path is not None and tmp_signers_path.exists():
             os.unlink(tmp_signers_path)
+        if gnupg_home is not None and gnupg_home.exists():
+            shutil.rmtree(gnupg_home, ignore_errors=True)
     return verified_commits
 
 
@@ -655,6 +729,7 @@ def main() -> int:
         if not req_file.is_file():
             errors.append(f"Missing pinned trust root: {req_file}")
     authorized_run_keys, allowed_signers_files = load_authorized_run_keys(trust_dir, manifest, errors)
+    github_webflow_gpg_files = load_pinned_github_webflow_keys(trust_dir, manifest, errors)
 
     if args.pr_base_sha:
         verify_pr_base_immutability(repo_root, args.pr_base_sha, args.head_ref, errors)
@@ -822,7 +897,14 @@ def main() -> int:
 
         # 5. Recompute postflight subject against slice commit (or HEAD if un-committed current slice)
         target_ref = slice_commits.get(s, args.head_ref)
-        expected_post, tree_records = build_postflight_subject(repo_root, s, slice_base_sha, target_ref)
+        diff_base_ref = slice_base_sha
+        if run_cmd(["git", "cat-file", "-e", f"{slice_base_sha}^{{commit}}"], cwd=repo_root).returncode != 0:
+            idx = SLICE_ORDER.index(s)
+            if idx > 0 and SLICE_ORDER[idx - 1] in slice_commits:
+                diff_base_ref = slice_commits[SLICE_ORDER[idx - 1]]
+        expected_post, tree_records = build_postflight_subject(
+            repo_root, s, slice_base_sha, target_ref, diff_base_ref=diff_base_ref
+        )
         if post_subj.read_text(encoding="utf-8") != expected_post:
             errors.append(f"Slice {s}: postflight subject.sha256 does not match committed two-tree diff ({slice_base_sha[:12]}..{target_ref[:12]})")
 
@@ -886,6 +968,7 @@ def main() -> int:
         repo_root, args.base_sha, args.head_ref, allowed_signers, errors,
         skip_sig_check=args.skip_commit_sig_check,
         allowed_signers_files=allowed_signers_files,
+        github_webflow_gpg_files=github_webflow_gpg_files,
     )
 
     head_sha = run_cmd(["git", "rev-parse", args.head_ref], cwd=repo_root).stdout.decode("utf-8").strip()

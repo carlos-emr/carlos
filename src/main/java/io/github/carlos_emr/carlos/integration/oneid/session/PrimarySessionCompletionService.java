@@ -67,7 +67,6 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.GregorianCalendar;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -320,7 +319,7 @@ public class PrimarySessionCompletionService {
 
             if (completionRequest.isMobileOptimized()) {
                 String submitType = completionRequest.getSubmitType();
-                if (submitType != null && "full".equals(submitType.toLowerCase(Locale.ROOT))) {
+                if (equalsAsciiFull(submitType)) {
                     newSession.setAttribute("fullSite", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker
                 } else {
                     newSession.setAttribute("mobileOptimized", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker
@@ -435,13 +434,31 @@ public class PrimarySessionCompletionService {
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a validated same-origin application path")
     public void deliverPostCommitRedirect(HttpServletResponse response, String redirectUrl, Logger log)
             throws IOException {
+        if (redirectUrl == null
+                || !redirectUrl.startsWith("/")
+                || redirectUrl.startsWith("//")
+                || redirectUrl.contains("://")
+                || redirectUrl.indexOf('\r') >= 0
+                || redirectUrl.indexOf('\n') >= 0) {
+            throw new IllegalArgumentException("Post-commit redirect target must be a same-origin application path");
+        }
         Logger effectiveLog = log != null ? log : DEFAULT_LOGGER;
         try {
-            response.sendRedirect(redirectUrl);
+            response.sendRedirect(redirectUrl); // nosemgrep: java.lang.security.audit.unvalidated-redirect.unvalidated-redirect -- validated same-origin application-relative path
         } catch (IOException ioFailure) {
             effectiveLog.warn("Post-commit redirect delivery failed; preserving committed session state for idempotent reconciliation");
             throw ioFailure;
         }
+    }
+
+    private static boolean equalsAsciiFull(String value) {
+        if (value == null || value.length() != 4) {
+            return false;
+        }
+        return (value.charAt(0) == 'f' || value.charAt(0) == 'F')
+                && (value.charAt(1) == 'u' || value.charAt(1) == 'U')
+                && (value.charAt(2) == 'l' || value.charAt(2) == 'L')
+                && (value.charAt(3) == 'l' || value.charAt(3) == 'L');
     }
 
     /**

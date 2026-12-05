@@ -105,7 +105,9 @@ public final class FormSubmissionGuard {
         /** Appointment Settings location creation. */
         APPOINTMENT_LOCATION_ADD,
         /** Messenger compose submission. */
-        MESSENGER_SEND
+        MESSENGER_SEND,
+        /** Ontario ONE ID explicit account-link confirmation submission. */
+        ONEID_LINK_CONFIRM
     }
 
     private enum State { ISSUED, SAVING, SAVED }

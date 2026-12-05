@@ -216,7 +216,17 @@ public class LoginFilter implements Filter {
 		"/mfa/",
 		// Heartbeat endpoint must be reachable without an active session so windows
 		// can detect server-side logout/timeout even after the session has been destroyed
-		"/status/SessionHeartbeat"
+		"/status/SessionHeartbeat",
+		// Public/pre-auth Ontario ONE ID protocol endpoints (each enforces Ontario region,
+		// HTTP method allowlist, and single-use attempt/pre-auth grant state internally;
+		// authenticated routes /oneId/connect, /oneId/linkStart, /oneId/linkConfirm remain protected).
+		"/oneId/login",
+		"/oneId/callback",
+		"/oneId/callbackContinue",
+		"/oneId/directChallenge",
+		"/oneId/uaoSelect",
+		"/oneId/jwks",
+		"/oneId/status"
     };
 
     private static final String[] PENDING_FACILITY_SELECTION_URLS = {

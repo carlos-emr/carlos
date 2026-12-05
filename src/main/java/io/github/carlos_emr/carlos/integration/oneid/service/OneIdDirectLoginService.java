@@ -1,0 +1,1105 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.service;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import io.github.carlos_emr.carlos.integration.oneid.session.CommittedOneIdPrimaryGrant;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
+import io.github.carlos_emr.carlos.managers.MfaManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PasswordPolicy;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
+
+/**
+ * Drives Direct ONE ID Login with full native CARLOS local policy parity (§6.2):
+ *
+ * <ol>
+ *   <li>Resolves active {@code oneid_account_link} strictly by byte-exact
+ *       {@code (deploymentId, issuerBytes, subjectBytes)} with constant-time byte verification
+ *       (never auto-matching by email/name/provider_no and never auto-creating local accounts).</li>
+ *   <li>Re-verifies active {@code Security} ({@code expected_provider_no} intact, non-expired,
+ *       not IP/account locked out), active {@code Provider}, active roles, and {@code _oneid.use r}.</li>
+ *   <li>Rotates to a {@code 300s} pre-auth {@code HttpSession} carrying <strong>NO {@code "user"}</strong>
+ *       attribute backed by {@code oneid_browser_grant} ({@code PENDING_LOCAL_PROOF}).</li>
+ *   <li>Enforces forced password reset, native MFA (including QR enrollment, {@code TotpWindow},
+ *       {@code MfaUsedCodeCache}, and 5-attempt lockout), native LAN/WAN PIN, shared-workstation
+ *       local password verification whenever neither MFA nor required PIN applies (unless
+ *       {@code authTimeTrusted == true} with fresh {@code auth_time} + permitted {@code acr}/{@code amr}),
+ *       and {@link AcceptableUseAgreementManager} acceptance.</li>
+ *   <li>Resolves UAO ({@code PENDING_LOCAL_PROOF -> PENDING_UAO}) <em>before</em> invoking
+ *       {@link PrimarySessionCompletionService}, committing durable grant state +
+ *       {@link LogAction#addLogStrict} prior to session publication.</li>
+ * </ol>
+ *
+ * @since 2026-12-05
+ */
+public class OneIdDirectLoginService {
+
+    /** Pre-auth Direct ONE ID challenge session attribute (NEVER {@code "user"}). */
+    public static final String SESSION_PENDING_DIRECT_HANDLE = "oneIdPendingDirectGrantHandle";
+
+    /** Pre-auth challenge attempt counter session attribute. */
+    public static final String SESSION_PENDING_DIRECT_ATTEMPTS = "oneIdPendingDirectAttempts";
+
+    /** Pre-auth ephemeral Base32 TOTP secret stored during in-flow native MFA QR enrollment. */
+    public static final String SESSION_PENDING_MFA_ENROLL_SECRET = "oneIdPendingMfaEnrollSecret";
+
+    /** Grant flow mode value for Direct ONE ID primary sessions. */
+    public static final String FLOW_MODE_DIRECT = "DIRECT_LOGIN";
+
+    /** Grant status awaiting local CARLOS proof (MFA/PIN/password/forced reset/AUA). */
+    public static final String GRANT_STATUS_PENDING_LOCAL_PROOF = "PENDING_LOCAL_PROOF";
+
+    /** Grant status awaiting UAO selection after local proof succeeded. */
+    public static final String GRANT_STATUS_PENDING_UAO = "PENDING_UAO";
+
+    /** Pre-auth challenge session TTL in seconds. */
+    public static final int PRE_AUTH_CHALLENGE_TTL_SECONDS = 300;
+
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final HexFormat LOWER_HEX = HexFormat.of();
+
+    /**
+     * Requirements summary rendered on {@code GET /oneId/directChallenge}.
+     */
+    public record ChallengeViewState(
+            boolean valid,
+            String maskedUserName,
+            boolean requiresForcedPasswordReset,
+            boolean requiresMfaCode,
+            boolean requiresMfaEnrollment,
+            String mfaQrImageData,
+            boolean requiresPin,
+            boolean requiresLocalPassword,
+            boolean requiresAuaAcceptance,
+            int remainingAttempts,
+            String reasonCode) {
+
+        /**
+         * Compatibility 10-argument constructor when no MFA QR enrollment image is active.
+         */
+        public ChallengeViewState(
+                boolean valid,
+                String maskedUserName,
+                boolean requiresForcedPasswordReset,
+                boolean requiresMfaCode,
+                boolean requiresMfaEnrollment,
+                boolean requiresPin,
+                boolean requiresLocalPassword,
+                boolean requiresAuaAcceptance,
+                int remainingAttempts,
+                String reasonCode) {
+            this(valid, maskedUserName, requiresForcedPasswordReset, requiresMfaCode,
+                    requiresMfaEnrollment, null, requiresPin, requiresLocalPassword,
+                    requiresAuaAcceptance, remainingAttempts, reasonCode);
+        }
+    }
+
+    /**
+     * User-submitted proof fields on {@code POST /oneId/directChallenge}.
+     */
+    public record ChallengeSubmission(
+            String localPassword,
+            String newPassword,
+            String confirmNewPassword,
+            String pin,
+            String mfaCode,
+            boolean auaAccepted,
+            boolean mobileOptimized,
+            String submitType) {
+    }
+
+    /**
+     * Outcome of staging a Direct ONE ID callback or submitting the Direct Login challenge.
+     */
+    public enum OutcomeStatus {
+        /** Staged in {@code PENDING_LOCAL_PROOF}; redirect to {@code /oneId/directChallenge}. */
+        CHALLENGE_REQUIRED,
+        /** Local proof succeeded; UAO picker required at {@code /oneId/uaoSelect}. */
+        UAO_PICKER_REQUIRED,
+        /** Primary session activated; multi-facility clinician must visit {@code /select_facility}. */
+        PENDING_FACILITY,
+        /** Primary session activated; ready to land on clinician schedule/PMM/intake. */
+        COMPLETED,
+        /** Retryable local proof error (wrong password/PIN/OTP or AUA unchecked); stay on challenge. */
+        RETRYABLE_PROOF_ERROR,
+        /** Terminal denial (unlinked, locked out, inactive, expired, 0 active UAOs, or 5 failed attempts). */
+        DENIED
+    }
+
+    /**
+     * Structured outcome returned by Direct ONE ID staging and completion steps.
+     */
+    public record DirectLoginOutcome(
+            OutcomeStatus status,
+            PrimarySessionCompletionOutcome sessionOutcome,
+            String reasonCode,
+            String supportRef) {
+    }
+
+    /** Injectable local-audit writer defaulting to {@link LogAction#addLogStrict}. */
+    @FunctionalInterface
+    public interface StrictAuditWriter {
+        void writeStrict(String providerNo, String action, String content, String contentId, String ip, String data);
+    }
+
+    private final OneIdAccountLinkDao accountLinkDao;
+    private final OneIdSecurityEpochDao securityEpochDao;
+    private final OneIdBrowserGrantDao browserGrantDao;
+    private final OneIdTokenCleanupQueueDao cleanupQueueDao;
+    private final OneIdTokenCleanupService tokenCleanupService;
+    private final OneIdUaoService uaoService;
+    private final OneIdRateLimiter rateLimiter;
+    private final OneIdEnvelopeCipher cipher;
+    private final OneIdSecurityAuditService auditService;
+    private final SecurityDao securityDao;
+    private final ProviderDao providerDao;
+    private final SecUserRoleDao secUserRoleDao;
+    private final SecurityManager securityManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final MfaManager mfaManager;
+    private final PrimarySessionCompletionService primarySessionCompletionService;
+    private final StrictAuditWriter strictAuditWriter;
+    private final BooleanSupplier auaRequiredSupplier;
+    private final Clock clock;
+
+    /**
+     * Constructs the Direct ONE ID Login service with production {@link LogAction#addLogStrict}
+     * and {@link AcceptableUseAgreementManager#hasAUA()}.
+     */
+    public OneIdDirectLoginService(
+            OneIdAccountLinkDao accountLinkDao,
+            OneIdSecurityEpochDao securityEpochDao,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            OneIdTokenCleanupService tokenCleanupService,
+            OneIdUaoService uaoService,
+            OneIdRateLimiter rateLimiter,
+            OneIdEnvelopeCipher cipher,
+            OneIdSecurityAuditService auditService,
+            SecurityDao securityDao,
+            ProviderDao providerDao,
+            SecUserRoleDao secUserRoleDao,
+            SecurityManager securityManager,
+            SecurityInfoManager securityInfoManager,
+            MfaManager mfaManager,
+            PrimarySessionCompletionService primarySessionCompletionService,
+            Clock clock) {
+        this(
+                accountLinkDao,
+                securityEpochDao,
+                browserGrantDao,
+                cleanupQueueDao,
+                tokenCleanupService,
+                uaoService,
+                rateLimiter,
+                cipher,
+                auditService,
+                securityDao,
+                providerDao,
+                secUserRoleDao,
+                securityManager,
+                securityInfoManager,
+                mfaManager,
+                primarySessionCompletionService,
+                (providerNo, action, content, contentId, ip, data) ->
+                        LogAction.addLogStrict(providerNo, action, content, contentId, ip, null, data),
+                AcceptableUseAgreementManager::hasAUA,
+                clock);
+    }
+
+    /**
+     * Constructs the Direct ONE ID Login service with an injectable {@link StrictAuditWriter} for tests.
+     */
+    public OneIdDirectLoginService(
+            OneIdAccountLinkDao accountLinkDao,
+            OneIdSecurityEpochDao securityEpochDao,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            OneIdTokenCleanupService tokenCleanupService,
+            OneIdUaoService uaoService,
+            OneIdRateLimiter rateLimiter,
+            OneIdEnvelopeCipher cipher,
+            OneIdSecurityAuditService auditService,
+            SecurityDao securityDao,
+            ProviderDao providerDao,
+            SecUserRoleDao secUserRoleDao,
+            SecurityManager securityManager,
+            SecurityInfoManager securityInfoManager,
+            MfaManager mfaManager,
+            PrimarySessionCompletionService primarySessionCompletionService,
+            StrictAuditWriter strictAuditWriter,
+            Clock clock) {
+        this(
+                accountLinkDao,
+                securityEpochDao,
+                browserGrantDao,
+                cleanupQueueDao,
+                tokenCleanupService,
+                uaoService,
+                rateLimiter,
+                cipher,
+                auditService,
+                securityDao,
+                providerDao,
+                secUserRoleDao,
+                securityManager,
+                securityInfoManager,
+                mfaManager,
+                primarySessionCompletionService,
+                strictAuditWriter,
+                () -> false,
+                clock);
+    }
+
+    /**
+     * Constructs the Direct ONE ID Login service with injectable {@link StrictAuditWriter} and AUA predicate.
+     */
+    public OneIdDirectLoginService(
+            OneIdAccountLinkDao accountLinkDao,
+            OneIdSecurityEpochDao securityEpochDao,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            OneIdTokenCleanupService tokenCleanupService,
+            OneIdUaoService uaoService,
+            OneIdRateLimiter rateLimiter,
+            OneIdEnvelopeCipher cipher,
+            OneIdSecurityAuditService auditService,
+            SecurityDao securityDao,
+            ProviderDao providerDao,
+            SecUserRoleDao secUserRoleDao,
+            SecurityManager securityManager,
+            SecurityInfoManager securityInfoManager,
+            MfaManager mfaManager,
+            PrimarySessionCompletionService primarySessionCompletionService,
+            StrictAuditWriter strictAuditWriter,
+            BooleanSupplier auaRequiredSupplier,
+            Clock clock) {
+        this.accountLinkDao = Objects.requireNonNull(accountLinkDao, "accountLinkDao");
+        this.securityEpochDao = Objects.requireNonNull(securityEpochDao, "securityEpochDao");
+        this.browserGrantDao = Objects.requireNonNull(browserGrantDao, "browserGrantDao");
+        this.cleanupQueueDao = Objects.requireNonNull(cleanupQueueDao, "cleanupQueueDao");
+        this.tokenCleanupService = Objects.requireNonNull(tokenCleanupService, "tokenCleanupService");
+        this.uaoService = Objects.requireNonNull(uaoService, "uaoService");
+        this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
+        this.cipher = cipher;
+        this.auditService = Objects.requireNonNull(auditService, "auditService");
+        this.securityDao = Objects.requireNonNull(securityDao, "securityDao");
+        this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
+        this.secUserRoleDao = Objects.requireNonNull(secUserRoleDao, "secUserRoleDao");
+        this.securityManager = Objects.requireNonNull(securityManager, "securityManager");
+        this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.mfaManager = Objects.requireNonNull(mfaManager, "mfaManager");
+        this.primarySessionCompletionService =
+                Objects.requireNonNull(primarySessionCompletionService, "primarySessionCompletionService");
+        this.strictAuditWriter = Objects.requireNonNull(strictAuditWriter, "strictAuditWriter");
+        this.auaRequiredSupplier = Objects.requireNonNull(auaRequiredSupplier, "auaRequiredSupplier");
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /**
+     * Stages a verified Direct ONE ID OIDC callback into a {@code 300s} pre-auth session carrying
+     * NO {@code "user"} attribute and a {@code PENDING_LOCAL_PROOF} grant row.
+     *
+     * @param request  HttpServletRequest callback request
+     * @param config   OneIdProfileConfig active config
+     * @param profile  OneIdRegistrationProfile active profile
+     * @param tokens   OneIdVerifiedTokens cryptographically verified tokens
+     * @param remoteIp String client IP address
+     * @return DirectLoginOutcome {@code CHALLENGE_REQUIRED} or {@code DENIED}
+     */
+    @Transactional
+    public DirectLoginOutcome stageDirectLoginChallenge(
+            HttpServletRequest request,
+            OneIdProfileConfig config,
+            OneIdRegistrationProfile profile,
+            OneIdVerifiedTokens tokens,
+            String remoteIp) {
+        String deploymentId = config.getDeploymentIdAsString();
+        Instant now = clock.instant();
+
+        // 1. Byte-exact link lookup + constant-time verification (never auto-match or auto-create).
+        Optional<OneIdAccountLink> linkOpt = accountLinkDao.findByDeploymentAndIdentity(
+                config.getDeploymentId(), tokens.issuerExact(), tokens.subjectExact());
+        if (linkOpt.isEmpty()
+                || !MessageDigest.isEqual(linkOpt.get().getIssuerExact(), tokens.issuerExact())
+                || !MessageDigest.isEqual(linkOpt.get().getSubjectExact(), tokens.subjectExact())) {
+            quarantineRejected(deploymentId, null, config, profile, tokens);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_UNLINKED", "DENIED",
+                    "ACCOUNT_NOT_LINKED", null, null, null, remoteIp, null,
+                    "unlinked ONE ID subject presented at Direct Login");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "ACCOUNT_NOT_LINKED", ref);
+        }
+
+        OneIdAccountLink link = linkOpt.get();
+        String eligibilityFailure = checkLocalAccountEligibility(link, remoteIp, now);
+        if (eligibilityFailure != null) {
+            rateLimiter.recordBrokerRefusal(link.getSecurityNo());
+            quarantineRejected(deploymentId, link.getSecurityNo(), config, profile, tokens);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_ELIGIBILITY_DENIED", "DENIED",
+                    eligibilityFailure, link.getSecurityNo(), null, null, remoteIp, null,
+                    "local account eligibility check failed");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, eligibilityFailure, ref);
+        }
+
+        // Pre-validate UAO / federation entitlements so 0 active UAOs or invalid entitlements fail early.
+        OneIdUaoService.ResolutionResult uaoCheck =
+                uaoService.resolveInitialUao(profile, tokens, link.getExpectedProviderNo());
+        if (uaoCheck.status() == OneIdUaoService.ResolutionStatus.DENIED) {
+            quarantineRejected(deploymentId, link.getSecurityNo(), config, profile, tokens);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_UAO_DENIED", "DENIED",
+                    uaoCheck.reasonCode(), link.getSecurityNo(), null, null, remoteIp, null,
+                    "UAO/entitlement resolution denied Direct Login");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, uaoCheck.reasonCode(), ref);
+        }
+
+        OneIdSecurityEpoch epoch = securityEpochDao.findBySecurityNo(link.getSecurityNo()).orElse(null);
+        long accountGen = epoch != null ? epoch.getAccountGeneration() : 1L;
+
+        String rawHandle = mintHexSecret32();
+        String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle));
+        Instant absoluteExpiresAt = computeBoundedAbsoluteExpiry(now, profile, tokens);
+        Instant idleExpiresAt = now.plusSeconds(Math.max(60, profile.getMaxIdleSeconds()));
+
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setDeploymentId(config.getDeploymentId());
+        grant.setGrantHandleSha256(handleSha);
+        grant.setFlowMode(FLOW_MODE_DIRECT);
+        grant.setStatus(GRANT_STATUS_PENDING_LOCAL_PROOF);
+        grant.setSecurityNo(link.getSecurityNo());
+        grant.setExpectedProviderNo(link.getExpectedProviderNo());
+        grant.setLinkGeneration(link.getLinkGeneration());
+        grant.setAccountGeneration(accountGen);
+        grant.setProfileGeneration(config.getProfileGeneration());
+        grant.setModeGeneration(config.getDirectModeGeneration());
+        grant.setGatewayGeneration(config.isGatewayEnabled() ? config.getGatewayModeGeneration() : null);
+        grant.setIssuerExact(tokens.issuerExact());
+        grant.setSubjectExact(tokens.subjectExact());
+        grant.setBrokerSidExact(tokens.brokerSidExact());
+        if (uaoCheck.selectedUao() != null) {
+            grant.setSelectedUaoUpi(uaoCheck.selectedUao().uaoUpi());
+            grant.setSelectedUaoName(uaoCheck.selectedUao().friendlyName());
+        }
+        if (uaoCheck.availableOptions() != null && !uaoCheck.availableOptions().isEmpty()) {
+            grant.setEncryptedEntitlements(
+                    uaoService.encryptGrantEntitlements(deploymentId, handleSha, uaoCheck.availableOptions()));
+        }
+        if (config.isGatewayEnabled() && cipher != null
+                && tokens.rawAccessToken() != null && !tokens.rawAccessToken().isBlank()) {
+            grant.setEncryptedAccessToken(cipher.seal(
+                    new OneIdCryptoContext(
+                            deploymentId,
+                            "oneid_browser_grant",
+                            "encrypted_access_token",
+                            handleSha,
+                            "grant_access_token"),
+                    tokens.rawAccessToken()));
+            grant.setAccessTokenExpiresAt(tokens.accessTokenExpiresAt());
+        }
+        grant.setUpstreamIdp(tokens.upstreamIdp());
+        grant.setAcrValue(tokens.acrValue());
+        grant.setAmrValues(OneIdStepUpService.serializeAmrValues(tokens.amrValues()));
+        grant.setBrokerIat(tokens.brokerIat());
+        grant.setBrokerAuthTime(tokens.brokerAuthTime());
+        grant.setIdleExpiresAt(idleExpiresAt);
+        grant.setAbsoluteExpiresAt(absoluteExpiresAt);
+        grant.setBrokerExpiresAt(tokens.brokerExpiresAt());
+        grant.setCreatedAt(now);
+        grant.setUpdatedAt(now);
+        browserGrantDao.persist(grant);
+
+        tokenCleanupService.quarantineTokens(
+                deploymentId,
+                grant.getId(),
+                link.getSecurityNo(),
+                config.getProfileGeneration(),
+                profile,
+                tokens,
+                config.isGatewayEnabled(),
+                absoluteExpiresAt);
+
+        // Rotate to a 300s pre-auth session carrying NO "user" attribute (LoginFilter blocks all clinical routes).
+        HttpSession oldSession = request.getSession(false);
+        if (oldSession != null) {
+            try {
+                oldSession.invalidate();
+            } catch (IllegalStateException ignored) {
+                // Already invalid.
+            }
+        }
+        HttpSession preAuthSession = request.getSession(true);
+        preAuthSession.setMaxInactiveInterval(PRE_AUTH_CHALLENGE_TTL_SECONDS);
+        preAuthSession.setAttribute(SESSION_PENDING_DIRECT_HANDLE, rawHandle); // nosemgrep: tainted-session-from-http-request -- server-minted opaque handle
+        preAuthSession.setAttribute(SESSION_PENDING_DIRECT_ATTEMPTS, 0);
+
+        String ref = auditService.record(
+                deploymentId,
+                "ONEID_DIRECT_CHALLENGE_STAGED",
+                "SUCCESS",
+                null,
+                link.getSecurityNo(),
+                null,
+                grant.getId(),
+                remoteIp,
+                null,
+                "pre-auth local proof staged");
+        return new DirectLoginOutcome(OutcomeStatus.CHALLENGE_REQUIRED, null, null, ref);
+    }
+
+    /**
+     * Inspects the staged {@code PENDING_LOCAL_PROOF} grant and returns which local proof controls
+     * must be rendered on {@code GET /oneId/directChallenge}.
+     *
+     * @param request  HttpServletRequest current pre-auth request
+     * @param config   OneIdProfileConfig active config
+     * @param profile  OneIdRegistrationProfile active profile
+     * @param remoteIp String client IP
+     * @return ChallengeViewState view model for the challenge form
+     */
+    public ChallengeViewState inspectPendingChallenge(
+            HttpServletRequest request,
+            OneIdProfileConfig config,
+            OneIdRegistrationProfile profile,
+            String remoteIp) {
+        Optional<PendingGrantContext> ctxOpt = resolvePendingGrant(request, config);
+        if (ctxOpt.isEmpty() || !GRANT_STATUS_PENDING_LOCAL_PROOF.equals(ctxOpt.get().grant().getStatus())) {
+            return new ChallengeViewState(false, "", false, false, false, null, false, false, false, 0, "NO_PENDING_CHALLENGE");
+        }
+        PendingGrantContext ctx = ctxOpt.get();
+        Security security = findSecurity(ctx.grant().getSecurityNo());
+        if (security == null || !Objects.equals(security.getProviderNo(), ctx.grant().getExpectedProviderNo())) {
+            return new ChallengeViewState(false, "", false, false, false, null, false, false, false, 0, "ACCOUNT_CHANGED");
+        }
+        ProofRequirements reqs = computeProofRequirements(security, profile, ctx.grant(), remoteIp, clock.instant());
+        HttpSession preAuthSession = request.getSession(false);
+        String qrImageData = null;
+        if (reqs.mfaEnrollment() && preAuthSession != null) {
+            String pendingSecret = resolveOrMintPendingMfaEnrollSecret(preAuthSession);
+            qrImageData = mfaManager.getQRCodeImageData(security.getSecurityNo(), pendingSecret);
+        }
+        int usedAttempts = readPendingAttempts(preAuthSession);
+        int remaining = Math.max(0, NativeLocalAuthBridge.MAX_PENDING_MFA_ATTEMPTS - usedAttempts);
+        return new ChallengeViewState(
+                true,
+                security.getUserName(),
+                reqs.forcedReset(),
+                reqs.mfaCode(),
+                reqs.mfaEnrollment(),
+                qrImageData,
+                reqs.pin(),
+                reqs.localPassword(),
+                reqs.auaRequired(),
+                remaining,
+                null);
+    }
+
+    /**
+     * Validates submitted local proofs (forced reset, MFA/TOTP with QR enrollment and replay guard,
+     * PIN, local password fallback, AUA acceptance) and either transitions to {@code PENDING_UAO} or
+     * completes primary session activation through {@link PrimarySessionCompletionService}.
+     *
+     * @param request    HttpServletRequest current pre-auth POST request
+     * @param response   HttpServletResponse current response
+     * @param config     OneIdProfileConfig active config
+     * @param profile    OneIdRegistrationProfile active profile
+     * @param submission ChallengeSubmission clinician's submitted proof fields
+     * @param remoteIp   String client IP
+     * @return DirectLoginOutcome completion, UAO picker requirement, retryable error, or terminal denial
+     */
+    @Transactional
+    public DirectLoginOutcome submitLocalProof(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            OneIdProfileConfig config,
+            OneIdRegistrationProfile profile,
+            ChallengeSubmission submission,
+            String remoteIp) {
+        String deploymentId = config.getDeploymentIdAsString();
+        Instant now = clock.instant();
+        Optional<PendingGrantContext> ctxOpt = resolvePendingGrant(request, config);
+        if (ctxOpt.isEmpty() || !GRANT_STATUS_PENDING_LOCAL_PROOF.equals(ctxOpt.get().grant().getStatus())) {
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_PROOF_MISSING", "DENIED",
+                    "NO_PENDING_CHALLENGE", null, null, null, remoteIp, null, "missing or expired pending grant");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "NO_PENDING_CHALLENGE", ref);
+        }
+
+        PendingGrantContext ctx = ctxOpt.get();
+        OneIdBrowserGrant grant = ctx.grant();
+        HttpSession preAuthSession = request.getSession(false);
+
+        // Re-verify active link, security epoch, Security, Provider, roles, expiry, lockout, and _oneid.use r.
+        String liveValidationError = revalidateLinkEpochAndEligibility(config, grant, remoteIp, now);
+        if (liveValidationError != null) {
+            revokePendingGrant(grant, preAuthSession, now);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_ELIGIBILITY_DENIED", "DENIED",
+                    liveValidationError, grant.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "live link/epoch/eligibility check failed on submit");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, liveValidationError, ref);
+        }
+
+        Security security = findSecurity(grant.getSecurityNo());
+        ProofRequirements reqs = computeProofRequirements(security, profile, grant, remoteIp, now);
+
+        // 1. AUA acceptance check (matches native login AUA policy).
+        if (reqs.auaRequired() && !submission.auaAccepted()) {
+            return new DirectLoginOutcome(OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "AUA_REQUIRED", null);
+        }
+
+        // 2. Forced password reset check (requires valid current password + compliant new password).
+        if (reqs.forcedReset()) {
+            if (!NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, submission.localPassword())) {
+                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_LOCAL_PASSWORD");
+            }
+            if (submission.newPassword() == null
+                    || !Objects.equals(submission.newPassword(), submission.confirmNewPassword())
+                    || PasswordPolicy.validate(
+                            submission.newPassword(),
+                            io.github.carlos_emr.CarlosProperties.getInstance()).messageKey() != null) {
+                return new DirectLoginOutcome(OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "PASSWORD_POLICY_VIOLATION", null);
+            }
+            security.setPassword(securityManager.encodePassword(submission.newPassword()));
+            security.setPasswordUpdateDate(Date.from(now));
+            security.setForcePasswordReset(Boolean.FALSE);
+            securityDao.merge(security);
+        } else if (reqs.localPassword()) {
+            // Shared/unclassified workstation local password verification when neither MFA nor PIN applies.
+            if (!NativeLocalAuthBridge.verifyLocalPassword(securityManager, security, submission.localPassword())) {
+                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_LOCAL_PASSWORD");
+            }
+        }
+
+        // 3. Native LAN/WAN PIN verification.
+        if (reqs.pin()) {
+            if (!NativeLocalAuthBridge.verifyLocalPin(securityManager, security, submission.pin())) {
+                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_PIN");
+            }
+        }
+
+        // 4. Native MFA verification or in-flow QR enrollment (TotpWindow + MfaUsedCodeCache + 5-attempt lockout).
+        if (reqs.mfaCode()) {
+            String secret = readMfaSecretFailClosed(security);
+            if (!NativeLocalAuthBridge.verifyTotpWithReplayGuard(
+                    security.getSecurityNo(), secret, submission.mfaCode(), now)) {
+                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_MFA_CODE");
+            }
+        } else if (reqs.mfaEnrollment()) {
+            String pendingSecret = preAuthSession != null
+                    && preAuthSession.getAttribute(SESSION_PENDING_MFA_ENROLL_SECRET) instanceof String s
+                    && !s.isBlank()
+                    ? s : null;
+            if (pendingSecret == null) {
+                return new DirectLoginOutcome(
+                        OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "MFA_ENROLLMENT_REQUIRED", null);
+            }
+            if (!NativeLocalAuthBridge.verifyTotpWithReplayGuard(
+                    security.getSecurityNo(), pendingSecret, submission.mfaCode(), now)) {
+                return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_MFA_CODE");
+            }
+            Provider enrollProvider = providerDao.getProvider(security.getProviderNo());
+            LoggedInInfo enrollInfo = new LoggedInInfo();
+            enrollInfo.setLoggedInProvider(enrollProvider);
+            enrollInfo.setLoggedInSecurity(security);
+            try {
+                mfaManager.saveMfaSecret(enrollInfo, security, pendingSecret);
+            } catch (Exception enrollFailure) {
+                revokePendingGrant(grant, preAuthSession, now);
+                String ref = auditService.record(deploymentId, "ONEID_DIRECT_MFA_ENROLLMENT_FAILED", "DENIED",
+                        "MFA_ENROLLMENT_FAILED", security.getSecurityNo(), null, grant.getId(),
+                        remoteIp, null, "failed to persist newly enrolled MFA secret");
+                return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "MFA_ENROLLMENT_FAILED", ref);
+            }
+            preAuthSession.removeAttribute(SESSION_PENDING_MFA_ENROLL_SECRET);
+        }
+
+        // Genuine local proof succeeded: clear local failure counters (never cleared on broker arrival).
+        rateLimiter.clearLocalProofFailures(security.getSecurityNo());
+
+        // 5. Resolve UAO BEFORE invoking PrimarySessionCompletionService so /select_facility never conflicts.
+        if (grant.getSelectedUaoUpi() == null || grant.getSelectedUaoUpi().isBlank()) {
+            if (grant.getId() != null) {
+                int transitioned = browserGrantDao.transitionStatusConditionally(
+                        grant.getId(), GRANT_STATUS_PENDING_LOCAL_PROOF, GRANT_STATUS_PENDING_UAO, now);
+                if (transitioned != 1) {
+                    String ref = auditService.record(deploymentId, "ONEID_DIRECT_CONCURRENT_CLAIM", "DENIED",
+                            "CONCURRENT_GRANT_TRANSITION", security.getSecurityNo(), null, grant.getId(),
+                            remoteIp, null, "concurrent Direct Login proof submission rejected");
+                    return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "CONCURRENT_GRANT_TRANSITION", ref);
+                }
+            }
+            grant.setStatus(GRANT_STATUS_PENDING_UAO);
+            grant.setUpdatedAt(now);
+            if (grant.getId() == null) {
+                browserGrantDao.merge(grant);
+            }
+            return new DirectLoginOutcome(OutcomeStatus.UAO_PICKER_REQUIRED, null, null, null);
+        }
+
+        return activateDirectPrimarySession(
+                request, response, config, security, grant, GRANT_STATUS_PENDING_LOCAL_PROOF,
+                ctx.rawHandle(), submission.mobileOptimized(), submission.submitType(), remoteIp, now);
+    }
+
+    /**
+     * Completes Direct ONE ID primary session activation after UAO selection on
+     * {@code POST /oneId/uaoSelect} when the grant was in {@code PENDING_UAO}.
+     *
+     * @param request         HttpServletRequest current pre-auth request
+     * @param response        HttpServletResponse current response
+     * @param config          OneIdProfileConfig active config
+     * @param mobileOptimized boolean mobile UI flag
+     * @param submitType      String mobile/full-site mode
+     * @param remoteIp        String client IP
+     * @return DirectLoginOutcome completed or pending-facility outcome
+     */
+    @Transactional
+    public DirectLoginOutcome completeAfterUaoSelection(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            OneIdProfileConfig config,
+            boolean mobileOptimized,
+            String submitType,
+            String remoteIp) {
+        String deploymentId = config.getDeploymentIdAsString();
+        Instant now = clock.instant();
+        Optional<PendingGrantContext> ctxOpt = resolvePendingGrant(request, config);
+        if (ctxOpt.isEmpty() || !GRANT_STATUS_PENDING_UAO.equals(ctxOpt.get().grant().getStatus())
+                || ctxOpt.get().grant().getSelectedUaoUpi() == null) {
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "UAO_NOT_BOUND", null);
+        }
+        OneIdBrowserGrant grant = ctxOpt.get().grant();
+        HttpSession preAuthSession = request.getSession(false);
+
+        // Revalidate live account link, security epoch, Security, Provider, roles, lockout, expiry,
+        // and _oneid.use r BEFORE activating the primary session so recovery unlink or privilege
+        // revocation during the UAO picker window immediately blocks login.
+        String liveValidationError = revalidateLinkEpochAndEligibility(config, grant, remoteIp, now);
+        if (liveValidationError != null) {
+            revokePendingGrant(grant, preAuthSession, now);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_UAO_POST_ELIGIBILITY_DENIED", "DENIED",
+                    liveValidationError, grant.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "live link/epoch/eligibility check failed after UAO selection");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, liveValidationError, ref);
+        }
+
+        Security security = findSecurity(grant.getSecurityNo());
+        if (security == null || !Objects.equals(security.getProviderNo(), grant.getExpectedProviderNo())) {
+            revokePendingGrant(grant, preAuthSession, now);
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "ACCOUNT_CHANGED", null);
+        }
+        return activateDirectPrimarySession(
+                request, response, config, security, grant, GRANT_STATUS_PENDING_UAO,
+                ctxOpt.get().rawHandle(), mobileOptimized, submitType, remoteIp, now);
+    }
+
+    private DirectLoginOutcome activateDirectPrimarySession(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            OneIdProfileConfig config,
+            Security security,
+            OneIdBrowserGrant grant,
+            String expectedFromStatus,
+            String rawHandle,
+            boolean mobileOptimized,
+            String submitType,
+            String remoteIp,
+            Instant now) {
+        String deploymentId = config.getDeploymentIdAsString();
+        Provider provider = providerDao.getProvider(security.getProviderNo());
+        if (provider == null || !"1".equals(provider.getStatus())) {
+            revokePendingGrant(grant, request.getSession(false), now);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_PROVIDER_INACTIVE", "DENIED",
+                    "PROVIDER_INACTIVE", security.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "provider inactive before session activation");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "PROVIDER_INACTIVE", ref);
+        }
+
+        List<SecUserRole> roles = secUserRoleDao.getUserRoles(provider.getProviderNo());
+        String roleCsv = roles == null ? "" : roles.stream()
+                .map(SecUserRole::getRoleName)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining(","));
+        String expiredDays = NativeLocalAuthBridge.computeExpiredDays(security, now);
+        String[] strAuth = {
+                provider.getProviderNo(),
+                provider.getFirstName() != null ? provider.getFirstName() : "",
+                provider.getLastName() != null ? provider.getLastName() : "",
+                "",
+                roleCsv,
+                expiredDays
+        };
+
+        PrimarySessionCompletionRequest completionRequest = PrimarySessionCompletionRequest
+                .builder(request, response, security, strAuth)
+                .remoteIp(remoteIp)
+                .mobileOptimized(mobileOptimized)
+                .submitType(submitType)
+                .oneIdGrantCommitCallback((pendingFacility, resolvedFacilityId) -> {
+                    String targetStatus = pendingFacility
+                            ? PrimarySessionCompletionService.GRANT_STATUS_PENDING_FACILITY
+                            : PrimarySessionCompletionService.GRANT_STATUS_ACTIVE;
+                    if (grant.getId() != null) {
+                        int claimed = browserGrantDao.transitionStatusConditionally(
+                                grant.getId(), expectedFromStatus, targetStatus, now);
+                        if (claimed != 1) {
+                            throw new ConcurrentGrantTransitionException();
+                        }
+                    }
+                    grant.setStatus(targetStatus);
+                    grant.setUpdatedAt(now);
+                    if (grant.getId() == null) {
+                        browserGrantDao.merge(grant);
+                    }
+                    String auditData = resolvedFacilityId != null
+                            ? "grantId=" + grant.getId() + ",facilityId=" + resolvedFacilityId
+                            : "grantId=" + grant.getId() + ",pendingFacility=" + pendingFacility;
+                    strictAuditWriter.writeStrict(
+                            provider.getProviderNo(),
+                            "oneid_direct_login",
+                            "oneid",
+                            String.valueOf(grant.getId()),
+                            remoteIp,
+                            auditData);
+                    return new CommittedOneIdPrimaryGrant(
+                            rawHandle, grant.getId(), deploymentId, security.getSecurityNo());
+                })
+                .oneIdPreActivationFailureCallback(committed -> {
+                    // Compensating cleanup: mark staged grant REVOKED and queue token revocation.
+                    grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+                    grant.setEncryptedAccessToken(null);
+                    grant.setAccessTokenExpiresAt(null);
+                    grant.setUpdatedAt(clock.instant());
+                    browserGrantDao.merge(grant);
+                    if (grant.getId() != null) {
+                        cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), clock.instant());
+                    }
+                })
+                .build();
+
+        PrimarySessionCompletionOutcome outcome;
+        try {
+            outcome = primarySessionCompletionService.completePrimarySession(completionRequest);
+        } catch (ConcurrentGrantTransitionException concurrentLoss) {
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_CONCURRENT_CLAIM", "DENIED",
+                    "CONCURRENT_GRANT_TRANSITION", security.getSecurityNo(), null, grant.getId(),
+                    remoteIp, null, "concurrent Direct Login activation rejected");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "CONCURRENT_GRANT_TRANSITION", ref);
+        }
+        if (outcome.getStatus() == PrimarySessionCompletionOutcome.Status.MISSING_PROVIDER) {
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_MISSING_PROVIDER", "DENIED",
+                    "MISSING_PROVIDER", security.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "provider record missing during activation");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, outcome, "MISSING_PROVIDER", ref);
+        }
+
+        String ref = auditService.record(
+                deploymentId,
+                "ONEID_DIRECT_LOGIN_ACTIVATED",
+                "SUCCESS",
+                outcome.getStatus().name(),
+                security.getSecurityNo(),
+                security.getSecurityNo(),
+                grant.getId(),
+                remoteIp,
+                null,
+                "Direct ONE ID primary session activated");
+
+        OutcomeStatus status = outcome.getStatus() == PrimarySessionCompletionOutcome.Status.PENDING_FACILITY
+                ? OutcomeStatus.PENDING_FACILITY
+                : OutcomeStatus.COMPLETED;
+        return new DirectLoginOutcome(status, outcome, null, ref);
+    }
+
+    private DirectLoginOutcome handleFailedProofAttempt(
+            String deploymentId,
+            Security security,
+            OneIdBrowserGrant grant,
+            HttpSession preAuthSession,
+            String remoteIp,
+            Instant now,
+            String reasonCode) {
+        boolean isMfaFailure = "INVALID_MFA_CODE".equals(reasonCode);
+        if (!isMfaFailure) {
+            NativeLocalAuthBridge.recordFailedAttempt(remoteIp, security.getUserName());
+        }
+        int totalFailures = rateLimiter.recordLocalProofFailure(security.getSecurityNo());
+        int sessionAttempts = readPendingAttempts(preAuthSession) + 1;
+        if (preAuthSession != null) {
+            preAuthSession.setAttribute(SESSION_PENDING_DIRECT_ATTEMPTS, sessionAttempts);
+        }
+        boolean nativeBlocked = !isMfaFailure
+                && NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName());
+        if (nativeBlocked
+                || sessionAttempts >= NativeLocalAuthBridge.MAX_PENDING_MFA_ATTEMPTS
+                || totalFailures >= OneIdRateLimiter.MAX_LOCAL_PROOF_FAILURES) {
+            if (isMfaFailure) {
+                NativeLocalAuthBridge.recordFailedAttempt(remoteIp, security.getUserName());
+            }
+            revokePendingGrant(grant, preAuthSession, now);
+            String terminalReason = nativeBlocked ? "ACCOUNT_OR_IP_LOCKED" : "PROOF_ATTEMPTS_EXCEEDED";
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_PROOF_LOCKOUT", "DENIED",
+                    terminalReason, security.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "Direct ONE ID local proof locked after failed attempts");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, terminalReason, ref);
+        }
+        return new DirectLoginOutcome(OutcomeStatus.RETRYABLE_PROOF_ERROR, null, reasonCode, null);
+    }
+
+    private String revalidateLinkEpochAndEligibility(
+            OneIdProfileConfig config, OneIdBrowserGrant grant, String remoteIp, Instant now) {
+        Optional<OneIdAccountLink> linkOpt = accountLinkDao.findByDeploymentAndSecurityNo(
+                config.getDeploymentId(), grant.getSecurityNo());
+        if (linkOpt.isEmpty() || linkOpt.get().getLinkGeneration() != grant.getLinkGeneration()) {
+            return "LINK_CHANGED";
+        }
+        OneIdSecurityEpoch epoch = securityEpochDao.findBySecurityNo(grant.getSecurityNo()).orElse(null);
+        long liveAccountGen = epoch != null ? epoch.getAccountGeneration() : 1L;
+        if (liveAccountGen != grant.getAccountGeneration()) {
+            return "ACCOUNT_EPOCH_CHANGED";
+        }
+        return checkLocalAccountEligibility(linkOpt.get(), remoteIp, now);
+    }
+
+    private String resolveOrMintPendingMfaEnrollSecret(HttpSession preAuthSession) {
+        Object existing = preAuthSession.getAttribute(SESSION_PENDING_MFA_ENROLL_SECRET);
+        if (existing instanceof String secret && !secret.isBlank()) {
+            return secret;
+        }
+        String fresh = MfaManager.generateMfaSecret();
+        preAuthSession.setAttribute(SESSION_PENDING_MFA_ENROLL_SECRET, fresh);
+        return fresh;
+    }
+
+    private Security findSecurity(Integer securityNo) {
+        return securityNo == null ? null : securityDao.find(securityNo.intValue());
+    }
+
+    private String checkLocalAccountEligibility(OneIdAccountLink link, String remoteIp, Instant now) {
+        Security security = findSecurity(link.getSecurityNo());
+        if (security == null || !Objects.equals(security.getProviderNo(), link.getExpectedProviderNo())) {
+            return "SECURITY_PROVIDER_MISMATCH";
+        }
+        if (NativeLocalAuthBridge.isAccountExpired(security, now)) {
+            return "ACCOUNT_EXPIRED";
+        }
+        if (rateLimiter.isAccountLockedOut(security.getSecurityNo())
+                || NativeLocalAuthBridge.isIpOrAccountBlocked(remoteIp, security.getUserName())) {
+            return "ACCOUNT_OR_IP_LOCKED";
+        }
+        Provider provider = providerDao.getProvider(security.getProviderNo());
+        if (provider == null || !"1".equals(provider.getStatus())) {
+            return "PROVIDER_INACTIVE";
+        }
+        List<SecUserRole> roles = secUserRoleDao.getUserRoles(provider.getProviderNo());
+        if (roles == null || roles.isEmpty()) {
+            return "NO_ACTIVE_ROLES";
+        }
+        LoggedInInfo transientInfo = new LoggedInInfo();
+        transientInfo.setLoggedInProvider(provider);
+        transientInfo.setLoggedInSecurity(security);
+        if (!securityInfoManager.hasPrivilegeReadOnly(transientInfo, OneIdPrivileges.USE, "r", null)) {
+            return "MISSING_ONEID_PRIVILEGE";
+        }
+        return null;
+    }
+
+    private ProofRequirements computeProofRequirements(
+            Security security,
+            OneIdRegistrationProfile profile,
+            OneIdBrowserGrant grant,
+            String remoteIp,
+            Instant now) {
+        boolean forcedReset = NativeLocalAuthBridge.requiresForcedPasswordReset(security);
+        boolean mfaRequired = MfaManager.isOscarMfaEnabled() && Boolean.TRUE.equals(security.isUsingMfa());
+        String mfaSecret = mfaRequired ? readMfaSecretFailClosed(security) : null;
+        boolean mfaEnrolled = mfaRequired && mfaSecret != null && !mfaSecret.isBlank();
+        boolean mfaCode = mfaRequired && mfaEnrolled;
+        boolean mfaEnrollment = mfaRequired && !mfaEnrolled;
+        boolean pin = NativeLocalAuthBridge.requiresPin(security, remoteIp);
+        boolean freshPhishingResistant = OneIdStepUpService.evaluateFreshAuthEvidence(profile, grant, now);
+        // Require local password on shared/unclassified workstations whenever neither MFA nor PIN
+        // applies unless registration explicitly attests fresh phishing-resistant auth_time+acr+amr.
+        boolean localPassword = !forcedReset && !mfaCode && !pin && !freshPhishingResistant;
+        boolean auaRequired = auaRequiredSupplier.getAsBoolean();
+        return new ProofRequirements(forcedReset, mfaCode, mfaEnrollment, pin, localPassword, auaRequired);
+    }
+
+    private String readMfaSecretFailClosed(Security security) {
+        try {
+            return mfaManager.getMfaSecret(security);
+        } catch (Exception e) {
+            logger.warn("Unable to read MFA secret for ONE ID Direct Login securityNo={}: {}",
+                    security.getSecurityNo(), e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private Optional<PendingGrantContext> resolvePendingGrant(
+            HttpServletRequest request, OneIdProfileConfig config) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return Optional.empty();
+        }
+        Object attr = session.getAttribute(SESSION_PENDING_DIRECT_HANDLE);
+        if (!(attr instanceof String rawHandle) || rawHandle.isBlank()) {
+            return Optional.empty();
+        }
+        String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle));
+        Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
+        if (grantOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        OneIdBrowserGrant grant = grantOpt.get();
+        Instant now = clock.instant();
+        if (!FLOW_MODE_DIRECT.equals(grant.getFlowMode())
+                || !Arrays.equals(grant.getDeploymentId(), config.getDeploymentId())
+                || (!GRANT_STATUS_PENDING_LOCAL_PROOF.equals(grant.getStatus())
+                        && !GRANT_STATUS_PENDING_UAO.equals(grant.getStatus()))
+                || grant.getProfileGeneration() != config.getProfileGeneration()
+                || grant.getModeGeneration() != config.getDirectModeGeneration()
+                || !now.isBefore(grant.getIdleExpiresAt())
+                || !now.isBefore(grant.getAbsoluteExpiresAt())
+                || !now.isBefore(grant.getBrokerExpiresAt())) {
+            return Optional.empty();
+        }
+        return Optional.of(new PendingGrantContext(rawHandle, grant));
+    }
+
+    private void revokePendingGrant(OneIdBrowserGrant grant, HttpSession preAuthSession, Instant now) {
+        grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+        grant.setEncryptedAccessToken(null);
+        grant.setAccessTokenExpiresAt(null);
+        grant.setUpdatedAt(now);
+        browserGrantDao.merge(grant);
+        if (grant.getId() != null) {
+            cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
+        }
+        if (preAuthSession != null) {
+            try {
+                preAuthSession.invalidate();
+            } catch (IllegalStateException ignored) {
+                // Already invalid.
+            }
+        }
+    }
+
+    private static final class ConcurrentGrantTransitionException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private void quarantineRejected(
+            String deploymentId,
+            Integer securityNo,
+            OneIdProfileConfig config,
+            OneIdRegistrationProfile profile,
+            OneIdVerifiedTokens tokens) {
+        tokenCleanupService.quarantineTokens(
+                deploymentId,
+                null,
+                securityNo,
+                config.getProfileGeneration(),
+                profile,
+                tokens,
+                false,
+                clock.instant().plus(Duration.ofMinutes(15)));
+    }
+
+    private static int readPendingAttempts(HttpSession session) {
+        if (session == null) {
+            return 0;
+        }
+        Object val = session.getAttribute(SESSION_PENDING_DIRECT_ATTEMPTS);
+        return val instanceof Integer n ? n : 0;
+    }
+
+    private static Instant computeBoundedAbsoluteExpiry(
+            Instant now, OneIdRegistrationProfile profile, OneIdVerifiedTokens tokens) {
+        Instant maxLocal = now.plusSeconds(Math.max(300, profile.getMaxGrantLifetimeSeconds()));
+        Instant broker = tokens.brokerExpiresAt();
+        return (broker != null && broker.isBefore(maxLocal)) ? broker : maxLocal;
+    }
+
+    private static String mintHexSecret32() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return LOWER_HEX.formatHex(bytes);
+    }
+
+    private record PendingGrantContext(String rawHandle, OneIdBrowserGrant grant) {
+    }
+
+    private record ProofRequirements(
+            boolean forcedReset,
+            boolean mfaCode,
+            boolean mfaEnrollment,
+            boolean pin,
+            boolean localPassword,
+            boolean auaRequired) {
+    }
+}
