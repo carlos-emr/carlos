@@ -18,6 +18,28 @@ from package_lifecycle import CELL_ASSERTIONS, validate_config, validate_invento
 
 
 class PackageLifecycleTest(unittest.TestCase):
+    def test_fresh_package_database_accepts_a_never_installed_app_and_rejects_residue_or_query_errors(self):
+        spec = importlib.util.spec_from_file_location('fresh_cell', Path(__file__).with_name('run-package-lifecycle-cell.py'))
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
+        with patch.object(cell.subprocess, 'check_output') as query:
+            query.return_value = 'base-files\tinstalled\n'
+            cell.require_fresh_package_database()
+            query.assert_called_once_with(['dpkg-query', '-W', '-f=${Package}\t${db:Status-Status}\n'],
+                                          text=True, timeout=20)
+            for package, state in [('carlos-emr', 'installed'), ('carlos-emr-drugref', 'unpacked'),
+                                   ('carlos-ctl', 'config-files')]:
+                with self.subTest(package=package, state=state):
+                    query.return_value = f'base-files\tinstalled\n{package}\t{state}\n'
+                    with self.assertRaisesRegex(EvidenceError, 'CARLOS package state'):
+                        cell.require_fresh_package_database()
+            query.return_value = ''
+            with self.assertRaisesRegex(EvidenceError, 'verify the Ubuntu package database'):
+                cell.require_fresh_package_database()
+            query.side_effect = subprocess.CalledProcessError(2, 'dpkg-query')
+            with self.assertRaises(subprocess.CalledProcessError):
+                cell.require_fresh_package_database()
+
     def run_stubbed_clean_cell(self, root, *, change_cli=False, cell_error=False, invalid_image=False):
         spec = importlib.util.spec_from_file_location('lifecycle_controller', Path(__file__).with_name('run-package-lifecycle.py'))
         host = importlib.util.module_from_spec(spec)

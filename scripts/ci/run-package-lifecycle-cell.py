@@ -269,6 +269,19 @@ def main():
         return run_cell(context, Path(directory))
 
 
+def require_fresh_package_database():
+    # A named dpkg-query exits 1 on a pristine image, just as it does on some database errors.
+    # Listing the database succeeds even when CARLOS has never had a package record.
+    inventory = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}\t${db:Status-Status}\n'],
+                                        text=True, timeout=20).splitlines()
+    if 'base-files\tinstalled' not in inventory:
+        raise EvidenceError('Cannot verify the Ubuntu package database')
+    for entry in inventory:
+        package, state = entry.split('\t')
+        if package in ('carlos-emr', 'carlos-emr-drugref', 'carlos-ctl') and state != 'not-installed':
+            raise EvidenceError('Fresh lifecycle runtime already contains CARLOS package state')
+
+
 def run_cell(context, input_directory):
     assertions = dict.fromkeys(ASSERTIONS, False)
     details = {'schemaVersion': 1, 'role': context['role'], 'profile': context['profile'],
@@ -279,10 +292,9 @@ def run_cell(context, input_directory):
             raise EvidenceError('Fresh lifecycle runtime already contains application state')
         release = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
         if (release.get('ID') != 'ubuntu' or release.get('VERSION_ID', '').strip('"') != '26.04'
-                or Path('/proc/1/comm').read_text().strip() != 'systemd'
-                or subprocess.check_output(['dpkg-query', '-W', '-f=${db:Status-Status}', 'carlos-emr'],
-                        stderr=subprocess.DEVNULL, text=True).strip() == 'installed'):
+                or Path('/proc/1/comm').read_text().strip() != 'systemd'):
             raise EvidenceError('Expected a fresh Ubuntu 26.04 systemd cell')
+        require_fresh_package_database()
     except subprocess.CalledProcessError:
         # A missing package is the required fresh state; continue below after
         # checking OS/init independently instead of treating every probe error so.
