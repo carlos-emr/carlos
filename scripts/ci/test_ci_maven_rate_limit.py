@@ -41,6 +41,9 @@ PATH_EXPORTS = {
     "'": 'export PATH="/workspace/.github/actions/dev-container/bin:$PATH"',
 }
 CONTAINER_SCRIPT = re.compile(r'''docker exec [^\n]*?\bbash -e?c (["'])''')
+# A container command and its backslash-continued lines; a token passed into it by name.
+DOCKER_EXEC = re.compile(r'docker exec\b(?:[^\n]*\\\n)*[^\n]*')
+TOKEN_ENV = re.compile(r'(?<!\S)(?:-e|--env)(?:[ \t]+|=)\w*TOKEN\w*(?!\w)', re.I)
 # Every Maven command: bare, or behind any path, an absolute /usr/bin/mvn included.
 MAVEN = re.compile(r'''(?<![\w.-])(?:[^\s'"=]*/)?mvn(?![\w.-])''')
 # Verbatim from a CDS job that Central throttled (only the timestamp prefix removed).
@@ -139,19 +142,43 @@ def harness_maven_literals(tree):
                 and PurePosixPath(node.value).name == 'mvn']
     return defaults, [node.value for node in literals if node not in defaults]
 
+def script_end(text, opener):
+    """Where the container script that this CONTAINER_SCRIPT match opens is closed."""
+    quote, end = opener.group(1), opener.end()
+    while True:
+        end = text.index(quote, end)
+        if quote == "'" or text[end - 1] != '\\':
+            return end
+        end += 1
+
+
 def wrapper_first_on_path(text, position):
     """Whether the command at this offset of a workflow runs in a container script that
     put the wrapper first on the container's PATH before reaching it."""
     for opener in CONTAINER_SCRIPT.finditer(text, 0, position):
-        quote, end = opener.group(1), opener.end()
-        while True:
-            end = text.index(quote, end)
-            if quote == "'" or text[end - 1] != '\\':
-                break
-            end += 1
-        if position < end:
-            return PATH_EXPORTS[quote] in text[opener.end():position]
+        if position < script_end(text, opener):
+            return PATH_EXPORTS[opener.group(1)] in text[opener.end():position]
     return False
+
+
+def token_spans(text):
+    """The workflow's container commands that pass a token in, with any script they run.
+
+    Maven in such a command must never retry through the mirror: what the mirror serves
+    would run in the same process as the token."""
+    spans = []
+    for command in DOCKER_EXEC.finditer(text):
+        end = command.end()
+        opener = CONTAINER_SCRIPT.match(text, command.start())
+        if opener:
+            end = max(end, script_end(text, opener))
+        if TOKEN_ENV.search(text, command.start(), opener.end() if opener else end):
+            spans.append((command.start(), end))
+    return spans
+
+
+def inside(spans, position):
+    return any(start <= position < end for start, end in spans)
 
 
 def central_urls(settings):
@@ -182,14 +209,55 @@ class CiMavenRateLimitTest(unittest.TestCase):
             text = workflow(name)
             commands = list(MAVEN.finditer(text))
             self.assertIn(WRAPPER, [command.group(0) for command in commands], name)
+            tokens = token_spans(text)
             for command in commands:
-                if command.group(0) == WRAPPER:
+                # Maven given a token runs without the wrapper (the test below).
+                if command.group(0) == WRAPPER or inside(tokens, command.start()):
                     continue
                 with self.subTest(workflow=name, maven=command.group(0)):
                     # A bare mvn is the wrapper only where the wrapper is first on PATH.
                     self.assertEqual(command.group(0), 'mvn', name + ' must run Maven through ' + WRAPPER)
                     self.assertTrue(wrapper_first_on_path(text, command.start()),
                                     name + ' runs a bare mvn without the wrapper first on PATH')
+
+    def test_maven_given_a_token_never_retries_through_the_mirror(self):
+        # SonarCloud's analysis step passes SONAR_TOKEN and GITHUB_TOKEN into its Maven
+        # process, so it runs the container's plain mvn: a Central 429 fails the step
+        # rather than fetching the scanner through the mirror into a process that holds
+        # them. Its build step holds no token and keeps the wrapper.
+        given_tokens = []
+        for name in WORKFLOWS:
+            text = workflow(name)
+            tokens = token_spans(text)
+            for command in MAVEN.finditer(text):
+                if not inside(tokens, command.start()):
+                    continue
+                given_tokens.append(name)
+                with self.subTest(workflow=name, maven=command.group(0)):
+                    self.assertEqual(command.group(0), 'mvn',
+                                     name + ' passes a token to Maven run through ' + command.group(0))
+                    self.assertFalse(wrapper_first_on_path(text, command.start()),
+                                     name + ' passes a token to Maven with the wrapper first on PATH')
+        self.assertIn('sonarcloud.yml', given_tokens)
+
+    def test_token_check_covers_continued_commands_and_their_container_scripts(self):
+        continued = ('          docker exec -e MAVEN_OPTS=-Xmx2g \\\n'
+                     '            -e SONAR_TOKEN carlos-tomcat-dev \\\n'
+                     f'            {WRAPPER} -B verify\n'
+                     '          mvn -B package\n')
+        script = ('          docker exec --env=GITHUB_TOKEN carlos-tomcat-dev bash -c "\n'
+                  f'            {PATH_EXPORTS[chr(34)]}\n'
+                  '            mvn -B verify\n'
+                  '          "\n'
+                  '          mvn -B package\n')
+        assigned = 'docker exec -e sonar_token="$SONAR_TOKEN" carlos-tomcat-dev mvn -B verify\n'
+        untouched = 'docker exec -e MAVEN_OPTS=-Dsonar.token=x carlos-tomcat-dev mvn -B verify\n'
+        for text, given in ((continued, [WRAPPER]), (script, ['mvn']), (assigned, ['mvn']),
+                            (untouched, [])):
+            with self.subTest(text=text):
+                spans = token_spans(text)
+                self.assertEqual([command.group(0) for command in MAVEN.finditer(text)
+                                  if inside(spans, command.start())], given)
 
     def test_container_make_targets_find_the_wrapper_first_on_path(self):
         targets = [(name, text, target) for name in WORKFLOWS for text in [workflow(name)]
