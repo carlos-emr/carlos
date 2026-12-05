@@ -89,28 +89,11 @@ class CreateKeyJspGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldEnforcePostBeforeKeyCreationAndDeferHtmlOutput_inCreateKeyJsp() throws Exception {
+    void shouldRenderTheKeyCreationForm_withoutGeneratingKeysInTheView() throws Exception {
         Path jspPath = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "admin", "keygen", "createKey.jsp");
-        assertThat(jspPath).exists();
-        String jsp = Files.readString(jspPath);
 
-        int methodGuardPos = jsp.indexOf("if (name != null && !\"POST\".equals(request.getMethod()))");
-        int createKeysPos = jsp.indexOf("KeyPairGen.createKeys");
-        int doctypePos = jsp.indexOf("<!DOCTYPE HTML");
-        int htmlPos = jsp.indexOf("<html>");
-
-        assertThat(jsp).contains("jakarta.servlet.http.HttpServletResponse");
-        assertThat(methodGuardPos).isPositive().isLessThan(createKeysPos);
-        int guardEndPos = jsp.indexOf("}", methodGuardPos);
-        assertThat(guardEndPos).isGreaterThan(methodGuardPos).isLessThan(createKeysPos);
-        String guardBlock = jsp.substring(methodGuardPos, guardEndPos + 1);
-        assertThat(guardBlock)
-                .contains("response.setHeader(\"Allow\", \"POST\");")
-                .contains("response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);");
-        assertThat(guardBlock.indexOf("return;"))
-                .isGreaterThan(guardBlock.indexOf("sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED)"))
-                .isLessThan(guardBlock.length() - 1);
-        assertThat(doctypePos).isGreaterThan(jsp.indexOf("output.close()")).isLessThan(htmlPos);
-        assertThat(jsp).contains("if (!\"true\".equals(error)) {");
+        assertThat(Files.readString(jspPath))
+                .contains("<form method=\"post\"", "/admin/ViewKeygenCreateKey", "keygenMessage")
+                .doesNotContain("KeyPairGen", "createKeys(");
     }
 }

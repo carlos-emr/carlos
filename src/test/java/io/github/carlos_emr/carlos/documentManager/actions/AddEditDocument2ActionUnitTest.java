@@ -211,7 +211,8 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
         var defaultStored = new io.github.carlos_emr.carlos.commn.model.Document(123);
         request.setParameter("metadataRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.metadata(defaultStored));
-        defaultStored.setStatus('H'); defaultStored.setDocxml("Synthetic review content");
+        defaultStored.setStatus('H');
+        defaultStored.setDocxml("Synthetic review content");
         lenient().when(storedDocuments.find(123)).thenReturn(defaultStored);
         lenient().when(storedDocuments.findForPageMutation(123)).thenReturn(defaultStored);
         transactions = new RecordingTransactions();
@@ -573,7 +574,8 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReportUnavailableSource_whenReviewTargetsAMissingStoredFile(@org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
         prepareReviewPost(true, false);
         var stored = ((DocumentDao) mockedBeans.get(DocumentDao.class)).find(123);
-        stored.setStatus('A'); stored.setDocfilename("missing-original.txt");
+        stored.setStatus('A');
+        stored.setDocfilename("missing-original.txt");
         String original = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", directory.toString());
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
@@ -594,7 +596,9 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
         prepareReviewPost(true, false);
         var stored = ((DocumentDao) mockedBeans.get(DocumentDao.class)).find(123);
-        stored.setStatus('A'); stored.setDocxml(null); stored.setDocfilename("original.txt");
+        stored.setStatus('A');
+        stored.setDocxml(null);
+        stored.setDocfilename("original.txt");
         Path originalFile = directory.resolve("original.txt");
         Files.writeString(originalFile, "original clinical source");
         tempUploadFile = File.createTempFile("replacement-source", ".txt");
@@ -694,7 +698,10 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         var stored = dao.find(123);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "w", (String) null))
                 .thenAnswer(call -> !revoked.get());
-        when(dao.findForPageMutation(123)).thenAnswer(call -> { revoked.set(true); return stored; });
+        when(dao.findForPageMutation(123)).thenAnswer(call -> {
+            revoked.set(true);
+            return stored;
+        });
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThatThrownBy(() -> withContentUpdatesDisabled(action::execute2))
                     .hasCauseInstanceOf(SecurityException.class);
@@ -723,7 +730,9 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         if (docs != null) {
             var stored = docs.find(123);
             if (stored != null) {
-                stored.setDocumentNo(123); stored.setStatus('H'); stored.setDocxml("Synthetic review content");
+                stored.setDocumentNo(123);
+                stored.setStatus('H');
+                stored.setDocxml("Synthetic review content");
                 request.setParameter("contentRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.digest("Synthetic review content"));
                 request.setParameter("metadataRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.metadata(stored));
             }

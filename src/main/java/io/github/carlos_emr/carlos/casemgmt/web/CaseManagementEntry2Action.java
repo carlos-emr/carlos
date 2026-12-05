@@ -99,13 +99,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     HttpServletResponse response = ServletActionContext.getResponse();
     private static Logger logger = MiscUtils.getLogger();
 
-    private CaseManagementNoteDAO caseManagementNoteDao = (CaseManagementNoteDAO) SpringUtils.getBean(CaseManagementNoteDAO.class);
-    private CaseManagementIssueDAO caseManagementIssueDao = (CaseManagementIssueDAO) SpringUtils.getBean(CaseManagementIssueDAO.class);
-    private CaseManagementNoteExtDAO caseManagementNoteExtDao = (CaseManagementNoteExtDAO) SpringUtils.getBean(CaseManagementNoteExtDAO.class);
-    private IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
-    private CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private transient CaseManagementNoteDAO caseManagementNoteDao;
+    private transient CaseManagementIssueDAO caseManagementIssueDao;
+    private transient CaseManagementNoteExtDAO caseManagementNoteExtDao;
+    private transient IssueDAO issueDao;
+    private transient CasemgmtNoteLockDao casemgmtNoteLockDao;
+    private transient TicklerManager ticklerManager;
+    private transient SecurityInfoManager securityInfoManager;
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -1862,7 +1862,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         if (selectedLock == null) return -1L;
         List<CheckBoxBean> checklist = sessionFrm.getIssueCheckList();
         List<CheckBoxBean> checkedlist = checklist == null ? null : new ArrayList<>(checklist);
-        if (!matchesRenderedIssueChecklist(checkedlist)) {
+        boolean deletingById = removedIssue != null && "true".equals(request.getParameter("issueSelectionById"));
+        if (!deletingById && !matchesRenderedIssueChecklist(checkedlist)) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return -1L;
         }
@@ -4550,9 +4551,46 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     protected String relateIssueString = "Issues related to this note:";
-    protected CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
-    protected ClientImageManager clientImageMgr = SpringUtils.getBean(ClientImageManager.class);
-    protected ProviderManager providerMgr = SpringUtils.getBean(ProviderManager.class);
+    protected transient CaseManagementManager caseManagementMgr;
+    protected transient ClientImageManager clientImageMgr;
+    protected transient ProviderManager providerMgr;
+
+    public CaseManagementEntry2Action() {
+        this(
+                SpringUtils.getBean(CaseManagementNoteDAO.class),
+                SpringUtils.getBean(CaseManagementIssueDAO.class),
+                SpringUtils.getBean(CaseManagementNoteExtDAO.class),
+                SpringUtils.getBean(IssueDAO.class),
+                SpringUtils.getBean(CasemgmtNoteLockDao.class),
+                SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(CaseManagementManager.class),
+                SpringUtils.getBean(ClientImageManager.class),
+                SpringUtils.getBean(ProviderManager.class));
+    }
+
+    public CaseManagementEntry2Action(
+            CaseManagementNoteDAO caseManagementNoteDao,
+            CaseManagementIssueDAO caseManagementIssueDao,
+            CaseManagementNoteExtDAO caseManagementNoteExtDao,
+            IssueDAO issueDao,
+            CasemgmtNoteLockDao casemgmtNoteLockDao,
+            TicklerManager ticklerManager,
+            SecurityInfoManager securityInfoManager,
+            CaseManagementManager caseManagementMgr,
+            ClientImageManager clientImageMgr,
+            ProviderManager providerMgr) {
+        this.caseManagementNoteDao = caseManagementNoteDao;
+        this.caseManagementIssueDao = caseManagementIssueDao;
+        this.caseManagementNoteExtDao = caseManagementNoteExtDao;
+        this.issueDao = issueDao;
+        this.casemgmtNoteLockDao = casemgmtNoteLockDao;
+        this.ticklerManager = ticklerManager;
+        this.securityInfoManager = securityInfoManager;
+        this.caseManagementMgr = caseManagementMgr;
+        this.clientImageMgr = clientImageMgr;
+        this.providerMgr = providerMgr;
+    }
     /** Canonical explicit patient, null when invalid, or a trusted internal-forward attribute when absent. */
     protected String getDemographicNo(HttpServletRequest request) {
         if (request.getParameterValues("demographicNo") == null

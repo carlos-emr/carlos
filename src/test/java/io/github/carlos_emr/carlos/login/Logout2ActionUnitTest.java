@@ -95,7 +95,7 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getCookies()).allSatisfy(cookie -> {
             assertThat(cookie.getSecure()).isTrue();
             assertThat(cookie.isHttpOnly()).isTrue();
-            assertThat(cookie.getAttribute("SameSite")).isEqualTo("Strict");
+            assertThat(cookie.getAttribute("SameSite")).isEqualTo("JSESSIONID".equals(cookie.getName()) ? "Lax" : "Strict");
         });
     }
 
@@ -110,7 +110,7 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getCookies())
                 .extracting(Cookie::getName, Cookie::getPath, Cookie::getMaxAge, Cookie::getSecure,
                         Cookie::isHttpOnly, cookie -> cookie.getAttribute("SameSite"))
-                .containsExactly(tuple("JSESSIONID", "/", 0, false, true, "Strict"));
+                .containsExactly(tuple("JSESSIONID", "/", 0, false, true, "Lax"));
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {

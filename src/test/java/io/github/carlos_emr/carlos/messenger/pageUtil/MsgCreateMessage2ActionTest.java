@@ -499,7 +499,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
 
         @Test
         void shouldRedisplayAnEditedRepeat_whenItsRecipientsAndSubjectWereCleared() throws Exception {
-            String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
+            String token = MessengerSubmissionGuard.issue(getMockSession(), TEST_PROVIDER);
             repeatSubmission(token);
             assertThat(send()).isEqualTo("success");
 
@@ -515,7 +515,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should confirm an empty recipient line when the first send named no one")
         void shouldRepeatAnEmptyRecipientLine_whenTheFirstSendNamedNoOne() throws Exception {
-            String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
+            String token = MessengerSubmissionGuard.issue(getMockSession(), TEST_PROVIDER);
             sentTo = null;
             repeatSubmission(token);
             assertThat(send()).isEqualTo("success");
@@ -585,7 +585,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
         @org.junit.jupiter.params.provider.ValueSource(strings = {"", "null"})
         @DisplayName("should show a changed unlinked message again when the used form is resubmitted")
         void shouldRedisplayAChangedUnlinkedMessage_whenTheUsedFormIsResubmitted(String noPatient) throws Exception {
-            String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
+            String token = MessengerSubmissionGuard.issue(getMockSession(), TEST_PROVIDER);
             repeatSubmission(token);
             assertThat(send()).isEqualTo("success");
 
@@ -603,7 +603,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should treat repeated and blank recipient ids as one message when the same form is submitted twice")
         void shouldSendOnce_whenTheRecipientIdsRepeatOrAreBlank() throws Exception {
-            String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
+            String token = MessengerSubmissionGuard.issue(getMockSession(), TEST_PROVIDER);
             repeatSubmission(token);
             action.setProvider(new String[]{RECIPIENT, " ", null, RECIPIENT});
             assertThat(send()).isEqualTo("success");
@@ -620,7 +620,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should show the first send's after-send warnings again when the same form is submitted twice")
         void shouldRepeatTheFirstSendsWarnings_whenTheSameRenderedFormIsSubmittedAgain() throws Exception {
-            String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
+            String token = MessengerSubmissionGuard.issue(getMockSession(), TEST_PROVIDER);
             doThrow(new IllegalStateException("FAKE patient link failed"))
                     .when(mockDemoManager).attachDemographicToMessage(any(), eq(77), eq(101));
             try (MockedStatic<MsgAttachmentStaging> staging = mockStatic(MsgAttachmentStaging.class, CALLS_REAL_METHODS)) {
@@ -1064,7 +1064,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
 
             @Test
             void shouldShowHowToArchiveAnAlreadySentReply_whenTheUsedFormRequestsArchiving() throws Exception {
-                String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
+                String token = MessengerSubmissionGuard.issue(getMockSession(), TEST_PROVIDER);
                 repeatSubmission(token);
                 getMockRequest().setParameter("archiveMessageId", "55");
                 assertThat(send()).isEqualTo("success");
@@ -1083,7 +1083,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
 
             @Test
             void shouldRepeatTheArchiveWarning_whenTheSameReplyFormIsSubmittedAgainAfterArchivingFailed() throws Exception {
-                String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
+                String token = MessengerSubmissionGuard.issue(getMockSession(), TEST_PROVIDER);
                 doThrow(new org.springframework.dao.DataRetrievalFailureException("FAKE archive failed"))
                         .when(messageListDao).findByProviderNoAndMessageNo(TEST_PROVIDER, 55L);
                 repeatSubmission(token);

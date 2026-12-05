@@ -314,90 +314,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                 return NONE;
             }
 
-            if (org.apache.commons.lang3.StringUtils.isNotBlank(this.getBrandName())) {
-                if (!Objects.equals(current.getBrandName(), this.getBrandName())
-                        || !Objects.equals(current.getGCN_SEQNO(), this.getGCN_SEQNO())) {
-                    rx.clearProductSpecificDetails();
-                }
-                rx.setBrandName(this.getBrandName());
-                rx.setGCN_SEQNO(this.getGCN_SEQNO());
-            } else if (current.usesCustomNameEditor() || "0".equals(this.getGCN_SEQNO())
-                    && org.apache.commons.lang3.StringUtils.isNotBlank(this.getCustomName())) {
-                String name = this.getCustomName() == null ? current.getCustomName() : this.getCustomName();
-                if (!validCustomName(name, current.isCustomNote())) return reportInvalidDraft();
-                if (!Objects.equals(current.getPrescribingName(), name)) {
-                    rx.clearProductSpecificDetails();
-                }
-                rx.setBrandName(null);
-                rx.setGCN_SEQNO("0");
-                rx.setCustomName(org.apache.commons.lang3.StringUtils.isBlank(name) ? null : name);
-            }
-
-            rx.setRxDate(submittedRxDate);
-            rx.setWrittenDate(submittedWrittenDate);
-            if (Float.compare(submittedMinimum, rx.getTakeMin()) != 0) rx.setTakeMin(submittedMinimum);
-            if (Float.compare(submittedMaximum, rx.getTakeMax()) != 0) {
-                rx.setTakeMax(submittedMaximum);
-            }
-            rx.setFrequencyCode(this.getFrequencyCode());
-            String submittedQuantity = this.getQuantity();
-            if (!(org.apache.commons.lang3.StringUtils.isBlank(submittedQuantity) && rx.getRecordedQuantity() == null)
-                    && !Objects.equals(submittedQuantity, rx.getRecordedQuantity())) {
-                rx.setQuantity(DoseText.ofNumericText(submittedQuantity));
-            }
-            if (rx.getRecordedRepeat() != null || org.apache.commons.lang3.StringUtils.isNotBlank(request.getParameter("repeat"))) {
-                rx.setRepeat(this.getRepeat());
-            }
-            String submittedUnitName = this.getUnitName();
-            if (!Objects.toString(submittedUnitName, "").equals(Objects.toString(rx.getUnitName(), ""))) {
-                rx.setUnitName(submittedUnitName);
-            }
-            if (rx.isFavoriteCourse()) RxUtil.applyMitteDuration(rx);
-            if (rx.isFavoriteEndDateRequired()) {
-                try {
-                    rx.setEndDate(parseLegacyDate(getEndDate(), true));
-                } catch (IllegalArgumentException invalid) {
-                    return reportLegacyFavoriteEndDate();
-                }
-                if (!rx.hasValidFavoriteEndDate()) return reportLegacyFavoriteEndDate();
-            }
-            rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));
-            rx.setNosubs(this.getNosubs());
-            rx.setPrn(this.getPrn());
-            rx.setSpecial(this.getSpecial());
-            rx.setAtcCode(this.getAtcCode());
-            rx.setRegionalIdentifier(this.getRegionalIdentifier());
-            if (this.getUnit() != null) rx.setUnit(removeExtraChars(this.getUnit()));
-            rx.setMethod(this.getMethod());
-            rx.setRoute(this.getRoute());
-            rx.setCustomInstr(this.getCustomInstr());
-            String submittedDosage = this.getDosage();
-            if (!Objects.toString(submittedDosage, "").equals(Objects.toString(rx.getDosage(), ""))) {
-                rx.setDosage(submittedDosage);
-                rx.clearProductSpecificDetails();
-            }
-            rx.setOutsideProviderName(this.getOutsideProviderName());
-            rx.setOutsideProviderOhip(this.getOutsideProviderOhip());
-            rx.setLongTerm(this.getLongTerm());
-            rx.setShortTerm(this.getShortTerm());
-            rx.setPastMed(this.getPastMed());
-            rx.setPatientCompliance(this.getPatientCompliance());
-
-            try {
-                String form = drugData.getDrugForm(rx.getGCN_SEQNO());
-                if (org.apache.commons.lang3.StringUtils.isNotBlank(form)
-                        && (org.apache.commons.lang3.StringUtils.isBlank(rx.getDrugForm())
-                                || !Objects.equals(current.getGCN_SEQNO(), rx.getGCN_SEQNO())))
-                    rx.setDrugForm(firstDrugForm(form));
-            } catch (Exception _) {
-                logger.error("Unable to get DrugForm from drugref");
-            }
-
-            if (rx.getSpecial() == null) {
-                logger.error("Prescription drug instructions are missing");
-            } else if (rx.getSpecial().length() < 6) {
-                logger.warn("Prescription drug instructions are empty");
-            }
+            String invalidField = applySelectedCardFields(rx, current, drugData,
+                    submittedRxDate, submittedWrittenDate, submittedMinimum, submittedMaximum);
+            if (invalidField != null) return invalidField;
 
             try {
                 if (!rx.isCustomNote()) {
@@ -457,6 +376,97 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
         }
         return fwd;
+    }
+
+    /** Applies the submitted fields to the draft copy before publishing it to the current card. */
+    private String applySelectedCardFields(RxPrescriptionData.Prescription rx,
+            RxPrescriptionData.Prescription current, RxDrugData drugData, Date submittedRxDate,
+            Date submittedWrittenDate, float submittedMinimum, float submittedMaximum) throws IOException {
+        if (org.apache.commons.lang3.StringUtils.isNotBlank(this.getBrandName())) {
+            if (!Objects.equals(current.getBrandName(), this.getBrandName())
+                    || !Objects.equals(current.getGCN_SEQNO(), this.getGCN_SEQNO())) {
+                rx.clearProductSpecificDetails();
+            }
+            rx.setBrandName(this.getBrandName());
+            rx.setGCN_SEQNO(this.getGCN_SEQNO());
+        } else if (current.usesCustomNameEditor() || "0".equals(this.getGCN_SEQNO())
+                && org.apache.commons.lang3.StringUtils.isNotBlank(this.getCustomName())) {
+            String name = this.getCustomName() == null ? current.getCustomName() : this.getCustomName();
+            if (!validCustomName(name, current.isCustomNote())) return reportInvalidDraft();
+            if (!Objects.equals(current.getPrescribingName(), name)) {
+                rx.clearProductSpecificDetails();
+            }
+            rx.setBrandName(null);
+            rx.setGCN_SEQNO("0");
+            rx.setCustomName(org.apache.commons.lang3.StringUtils.isBlank(name) ? null : name);
+        }
+
+        rx.setRxDate(submittedRxDate);
+        rx.setWrittenDate(submittedWrittenDate);
+        if (Float.compare(submittedMinimum, rx.getTakeMin()) != 0) rx.setTakeMin(submittedMinimum);
+        if (Float.compare(submittedMaximum, rx.getTakeMax()) != 0) {
+            rx.setTakeMax(submittedMaximum);
+        }
+        rx.setFrequencyCode(this.getFrequencyCode());
+        String submittedQuantity = this.getQuantity();
+        if (!(org.apache.commons.lang3.StringUtils.isBlank(submittedQuantity) && rx.getRecordedQuantity() == null)
+                && !Objects.equals(submittedQuantity, rx.getRecordedQuantity())) {
+            rx.setQuantity(DoseText.ofNumericText(submittedQuantity));
+        }
+        if (rx.getRecordedRepeat() != null || org.apache.commons.lang3.StringUtils.isNotBlank(request.getParameter("repeat"))) {
+            rx.setRepeat(this.getRepeat());
+        }
+        String submittedUnitName = this.getUnitName();
+        if (!Objects.toString(submittedUnitName, "").equals(Objects.toString(rx.getUnitName(), ""))) {
+            rx.setUnitName(submittedUnitName);
+        }
+        if (rx.isFavoriteCourse()) RxUtil.applyMitteDuration(rx);
+        if (rx.isFavoriteEndDateRequired()) {
+            try {
+                rx.setEndDate(parseLegacyDate(getEndDate(), true));
+            } catch (IllegalArgumentException invalid) {
+                return reportLegacyFavoriteEndDate();
+            }
+            if (!rx.hasValidFavoriteEndDate()) return reportLegacyFavoriteEndDate();
+        }
+        rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));
+        rx.setNosubs(this.getNosubs());
+        rx.setPrn(this.getPrn());
+        rx.setSpecial(this.getSpecial());
+        rx.setAtcCode(this.getAtcCode());
+        rx.setRegionalIdentifier(this.getRegionalIdentifier());
+        if (this.getUnit() != null) rx.setUnit(removeExtraChars(this.getUnit()));
+        rx.setMethod(this.getMethod());
+        rx.setRoute(this.getRoute());
+        rx.setCustomInstr(this.getCustomInstr());
+        String submittedDosage = this.getDosage();
+        if (!Objects.toString(submittedDosage, "").equals(Objects.toString(rx.getDosage(), ""))) {
+            rx.setDosage(submittedDosage);
+            rx.clearProductSpecificDetails();
+        }
+        rx.setOutsideProviderName(this.getOutsideProviderName());
+        rx.setOutsideProviderOhip(this.getOutsideProviderOhip());
+        rx.setLongTerm(this.getLongTerm());
+        rx.setShortTerm(this.getShortTerm());
+        rx.setPastMed(this.getPastMed());
+        rx.setPatientCompliance(this.getPatientCompliance());
+
+        try {
+            String form = drugData.getDrugForm(rx.getGCN_SEQNO());
+            if (org.apache.commons.lang3.StringUtils.isNotBlank(form)
+                    && (org.apache.commons.lang3.StringUtils.isBlank(rx.getDrugForm())
+                            || !Objects.equals(current.getGCN_SEQNO(), rx.getGCN_SEQNO())))
+                rx.setDrugForm(firstDrugForm(form));
+        } catch (Exception _) {
+            logger.error("Unable to get DrugForm from drugref");
+        }
+
+        if (rx.getSpecial() == null) {
+            logger.error("Prescription drug instructions are missing");
+        } else if (rx.getSpecial().length() < 6) {
+            logger.warn("Prescription drug instructions are empty");
+        }
+        return null;
     }
 
     private static String firstDrugForm(String forms) {
@@ -1588,31 +1598,12 @@ public final class RxWriteScript2Action extends ActionSupport {
                     rx.setFrequencyCode(val);
                     clinicalFieldUpdated = !val.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getFrequencyCode()));
                 }
-            } else if (elem.equals("minimum_" + num)) {
-                String trimmed = val.trim();
-                if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
-                    writeRestoredPropertyValue(current.getTakeMin() > 0f ? DoseText.of(current.getTakeMin()) : "");
-                } else {
-                    Float dose = parseDoseAmount(trimmed, current.getTakeMin(), current.getTakeMax());
-                    if (dose == null) return reportInvalidDose();
-                    clinicalFieldUpdated = Float.compare(dose, current.getTakeMin()) != 0;
-                    if (clinicalFieldUpdated) rx.setTakeMin(dose);
-                    if (clinicalFieldUpdated && current.getTakeMax() > 0f && dose > current.getTakeMax()) {
-                        rx.setTakeMax(dose);
-                        maximumUpdated = true;
-                    }
-                }
-            } else if (elem.equals("maximum_" + num)) {
-                String trimmed = val.trim();
-                if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("null")) {
-                    writeRestoredPropertyValue(current.getTakeMax() > 0f ? DoseText.of(current.getTakeMax()) : "");
-                } else {
-                    Float dose = parseDoseAmount(trimmed, current.getTakeMax(), current.getTakeMin());
-                    if (dose == null) return reportInvalidDose();
-                    clinicalFieldUpdated = Float.compare(dose, current.getTakeMax()) != 0;
-                    if (clinicalFieldUpdated && dose < rx.getTakeMin()) return reportInvalidDoseRange();
-                    if (clinicalFieldUpdated) rx.setTakeMax(dose);
-                }
+            } else if (elem.equals("minimum_" + num) || elem.equals("maximum_" + num)) {
+                boolean minimum = elem.equals("minimum_" + num);
+                String invalidDose = applyDoseProperty(rx, current, val, minimum);
+                if (invalidDose != null) return invalidDose;
+                maximumUpdated = Float.compare(rx.getTakeMax(), current.getTakeMax()) != 0;
+                clinicalFieldUpdated = maximumUpdated || Float.compare(rx.getTakeMin(), current.getTakeMin()) != 0;
             } else if (elem.equals("duration_" + num)) {
                 String trimmed = val.trim();
                 // A textarea normalizes line endings when it echoes a stored free-text course.
@@ -1658,21 +1649,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 clinicalFieldUpdated = prn != current.getPrn();
             }
             if (clinicalFieldUpdated) {
-                int sequence = rx.advanceCalculationSequence();
-                Map<String, Object> payload = new java.util.LinkedHashMap<>();
-                payload.put("calculationSequence", sequence);
-                if (!rx.isDurationSpecifiedByUser() && Set.of("frequency", "minimum", "maximum", "durationUnit", "prnVal").contains(strArr[0])) {
-                    deriveDurationKeepingRecordedCourse(rx, rx.hasRecordedDispenseFields());
-                    payload.put("duration", Objects.toString(rx.getDuration(), ""));
-                    payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
-                }
-                if (rx.isFavoriteCourse()) payload.put("favoriteEndDateRequired", rx.isFavoriteEndDateRequired());
-                if ("minimum".equals(strArr[0])) payload.put("takeMin", DoseText.of(rx.getTakeMin()));
-                if (maximumUpdated || "maximum".equals(strArr[0])) payload.put("takeMax", DoseText.of(rx.getTakeMax()));
-                byte[] body = objectMapper.writeValueAsBytes(payload);
-                response.setContentType("application/json");
-                // Only server-generated numeric values are serialized, with an explicit JSON content type.
-                response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON sequence acknowledgement and server-formatted numeric doses; no request text is emitted
+                acknowledgePropertyUpdate(rx, strArr[0], maximumUpdated);
             }
             current.applyCalculation(rx, rx.getCalculationSequence());
             if (clinicalFieldUpdated && Set.of("method", "route", "frequency", "minimum", "maximum",
@@ -1681,6 +1658,48 @@ public final class RxWriteScript2Action extends ActionSupport {
             if (elem.equals("siInput_" + num) && clinicalFieldUpdated) current.setSpecialInstruction(rx.getSpecialInstruction());
         }
         return null;
+    }
+
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
+    private String applyDoseProperty(RxPrescriptionData.Prescription draft,
+            RxPrescriptionData.Prescription current, String value, boolean minimum) throws IOException {
+        float previous = minimum ? current.getTakeMin() : current.getTakeMax();
+        float other = minimum ? current.getTakeMax() : current.getTakeMin();
+        if (value.isEmpty() || value.equalsIgnoreCase("null")) {
+            writeRestoredPropertyValue(previous > 0f ? DoseText.of(previous) : "");
+            return null;
+        }
+        Float submitted = parseDoseAmount(value, previous, other);
+        if (submitted == null) return reportInvalidDose();
+        if (Float.compare(submitted, previous) == 0) return null;
+
+        if (minimum) {
+            draft.setTakeMin(submitted);
+            if (other > 0f && submitted > other) draft.setTakeMax(submitted);
+        } else {
+            if (submitted < draft.getTakeMin()) return reportInvalidDoseRange();
+            draft.setTakeMax(submitted);
+        }
+        return null;
+    }
+
+    private void acknowledgePropertyUpdate(RxPrescriptionData.Prescription rx, String property, boolean maximumUpdated)
+            throws IOException {
+        int sequence = rx.advanceCalculationSequence();
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("calculationSequence", sequence);
+        if (!rx.isDurationSpecifiedByUser() && Set.of("frequency", "minimum", "maximum", "durationUnit", "prnVal").contains(property)) {
+            deriveDurationKeepingRecordedCourse(rx, rx.hasRecordedDispenseFields());
+            payload.put("duration", Objects.toString(rx.getDuration(), ""));
+            payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
+        }
+        if (rx.isFavoriteCourse()) payload.put("favoriteEndDateRequired", rx.isFavoriteEndDateRequired());
+        if ("minimum".equals(property)) payload.put("takeMin", DoseText.of(rx.getTakeMin()));
+        if (maximumUpdated || "maximum".equals(property)) payload.put("takeMax", DoseText.of(rx.getTakeMax()));
+        byte[] body = objectMapper.writeValueAsBytes(payload);
+        response.setContentType("application/json");
+        // Only server-generated numeric values are serialized, with an explicit JSON content type.
+        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON sequence acknowledgement and server-formatted numeric doses; no request text is emitted
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

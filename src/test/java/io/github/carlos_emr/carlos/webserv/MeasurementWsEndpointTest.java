@@ -75,7 +75,13 @@ class MeasurementWsEndpointTest extends CarlosSoapTestBase {
     @Override
     protected Object getServiceBean() {
         ws = new MeasurementWs();
-        injectDependency(ws, "securityInfoManager", authorizeEndpoint("r", "_measurement"));
+        var security = authorizeEndpoint("r", "_measurement");
+        org.mockito.Mockito.lenient().when(security.hasPrivilegeOrThrow(mockLoggedInInfo, "_measurement", "r", "123"))
+                .thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_measurement", "r", "123"))
+                .thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
+        injectDependency(ws, "securityInfoManager", security);
         injectDependency(ws,"projections",projections);
         return ws;
     }

@@ -38,7 +38,6 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
     private io.github.carlos_emr.carlos.commn.dao.DocumentDao metadata;
     @Override protected Object getServiceBean() {
         var service = new DocumentWs();
-        injectDependency(service, "securityInfoManager", authorizeEndpoint("r", "_edoc"));
         injectDependency(service, "documentManager", documents);
         return service;
     }

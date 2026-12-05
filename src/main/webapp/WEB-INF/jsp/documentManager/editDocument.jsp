@@ -299,8 +299,12 @@
 <div class="maindiv">
     <div class="maindivheading">Edit Document</div>
     <%-- Lists docerrors --%> <% for (String errorkey : docerrors.keySet()) {%>
-    <font class="warning">Error: <fmt:message key="<%=docerrors.get(errorkey)%>"/></font><br/>
-    <% } %> <form action="${pageContext.request.contextPath}/documentManager/addEditDocument" method="POST"
+    <span class="warning">Error: <fmt:message key="<%=docerrors.get(errorkey)%>"/></span><br/>
+    <% } %>
+    <% if (editBaseline != null && editBaseline.content().isEmpty()) { %>
+    <div role="alert" class="warning"><fmt:message key="documentMutation.sourceUnavailable"/></div>
+    <% } %>
+    <form action="${pageContext.request.contextPath}/documentManager/addEditDocument" method="POST"
                        enctype="multipart/form-data" onsubmit="return submitUpload(this);">
     <input type="hidden" name="contentRevision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
         editBaseline == null ? request.getParameter("contentRevision") : editBaseline.content()) %>">

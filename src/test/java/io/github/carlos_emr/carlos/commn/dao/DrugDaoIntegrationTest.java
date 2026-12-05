@@ -73,6 +73,8 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
     private DrugReasonDao drugReasonDao;
 
     @PersistenceContext(unitName = "entityManagerFactory")

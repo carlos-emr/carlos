@@ -103,24 +103,33 @@ class DemographicWebUnmergeIntegrationTest {
             var people = new java.util.ArrayList<Integer>();
             for (int i = 0; i < 4; i++) {
                 var person = new Demographic();
-                person.setFirstName("Synthetic"); person.setLastName("WebUnmerge6004");
-                person.setPrefName(""); person.setSex("M");
+                person.setFirstName("Synthetic");
+                person.setLastName("WebUnmerge6004");
+                person.setPrefName("");
+                person.setSex("M");
                 em.persist(person);
                 people.add(person.getDemographicNo());
             }
             for (int child : people.subList(1, 4)) {
                 var link = new DemographicMerged();
-                link.setDemographicNo(child); link.setMergedTo(people.getFirst());
-                link.setDeleted(0); link.setLastUpdateUser("999998"); link.setLastUpdateDate(new Date());
+                link.setDemographicNo(child);
+                link.setMergedTo(people.getFirst());
+                link.setDeleted(0);
+                link.setLastUpdateUser("999998");
+                link.setLastUpdateDate(new Date());
                 em.persist(link);
                 var restriction = new SecObjPrivilege();
                 restriction.setId(new SecObjPrivilegePrimaryKey("_all", "_eChart$" + child));
-                restriction.setPrivilege("|or|"); restriction.setPriority(0); restriction.setProviderNo("0");
+                restriction.setPrivilege("|or|");
+                restriction.setPriority(0);
+                restriction.setProviderNo("0");
                 em.persist(restriction);
             }
             return people;
         });
-        first = ids.get(1); second = ids.get(2); untouched = ids.get(3);
+        first = ids.get(1);
+        second = ids.get(2);
+        untouched = ids.get(3);
     }
 
     @AfterEach
@@ -132,8 +141,10 @@ class DemographicWebUnmergeIntegrationTest {
 
     private String unmerge(String requestProvider, String... ids) {
         var request = new MockHttpServletRequest();
-        request.setMethod("POST"); request.setParameter("mergeAction", "unmerge");
-        request.setParameter("provider_no", requestProvider); request.setParameter("records", ids);
+        request.setMethod("POST");
+        request.setParameter("mergeAction", "unmerge");
+        request.setParameter("provider_no", requestProvider);
+        request.setParameter("records", ids);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         try (var beans = mockStatic(SpringUtils.class);
              var servlet = mockStatic(ServletActionContext.class);
@@ -197,7 +208,9 @@ class DemographicWebUnmergeIntegrationTest {
         assertThatThrownBy(() -> unmerge("999998", Integer.toString(first), Integer.toString(second)))
                 .isInstanceOf(DataIntegrityViolationException.class).hasMessage("Synthetic second recycle failure");
         assertThat(writes.get()).isEqualTo(2);
-        assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
+        assertStillMerged(first);
+        assertStillMerged(second);
+        assertStillMerged(untouched);
     }
 
     @Test
@@ -230,16 +243,22 @@ class DemographicWebUnmergeIntegrationTest {
         assertThatThrownBy(() -> unmerge("999998", Integer.toString(first), Integer.toString(second)))
                 .isInstanceOf(DataIntegrityViolationException.class).hasMessage("Synthetic second audit failure");
         assertThat(writes.get()).isEqualTo(2);
-        assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
+        assertStillMerged(first);
+        assertStillMerged(second);
+        assertStillMerged(untouched);
     }
 
     @Test
     void shouldCommitOnlySelectedParticipants_whenTheBatchSucceeds() {
         assertThat(unmerge("999998", Integer.toString(first), Integer.toString(second))).isEqualTo("successUnMerge");
-        assertThat(active(first)).isZero(); assertThat(active(second)).isZero();
-        assertThat(restrictions(first)).isZero(); assertThat(restrictions(second)).isZero();
-        assertThat(recycled(first)).isEqualTo(1); assertThat(recycled(second)).isEqualTo(1);
-        assertThat(logged(first)).isEqualTo(1); assertThat(logged(second)).isEqualTo(1);
+        assertThat(active(first)).isZero();
+        assertThat(active(second)).isZero();
+        assertThat(restrictions(first)).isZero();
+        assertThat(restrictions(second)).isZero();
+        assertThat(recycled(first)).isEqualTo(1);
+        assertThat(recycled(second)).isEqualTo(1);
+        assertThat(logged(first)).isEqualTo(1);
+        assertThat(logged(second)).isEqualTo(1);
         assertStillMerged(untouched);
     }
 
@@ -250,7 +269,8 @@ class DemographicWebUnmergeIntegrationTest {
         assertThat(active(first)).isZero();
         assertThat(recycled(first)).isEqualTo(1);
         assertThat(logged(first)).isEqualTo(1);
-        assertStillMerged(second); assertStillMerged(untouched);
+        assertStillMerged(second);
+        assertStillMerged(untouched);
     }
 
     @Test
@@ -279,7 +299,8 @@ class DemographicWebUnmergeIntegrationTest {
     void shouldRefuseTheEntireSelection_whenALaterPatientIsNoLongerMerged() {
         sql.update("UPDATE demographic_merged SET deleted=1 WHERE demographic_no=?", second);
         assertThat(unmerge("999998", Integer.toString(first), Integer.toString(second))).isEqualTo("failureUnMerge");
-        assertStillMerged(first); assertStillMerged(untouched);
+        assertStillMerged(first);
+        assertStillMerged(untouched);
         assertThat(active(second)).isZero();
         assertThat(restrictions(second)).isEqualTo(1);
         assertThat(recycled(second)).isZero();
@@ -289,11 +310,14 @@ class DemographicWebUnmergeIntegrationTest {
     @Test
     void shouldCanonicalizeAndDeduplicate_whenSelectedIdsHaveEquivalentSpellings() {
         assertThat(unmerge("777777", "0" + first, "+" + first, Integer.toString(first))).isEqualTo("successUnMerge");
-        assertThat(active(first)).isZero(); assertThat(restrictions(first)).isZero();
-        assertThat(recycled(first)).isEqualTo(1); assertThat(logged(first)).isEqualTo(1);
+        assertThat(active(first)).isZero();
+        assertThat(restrictions(first)).isZero();
+        assertThat(recycled(first)).isEqualTo(1);
+        assertThat(logged(first)).isEqualTo(1);
         assertThat(sql.queryForObject("SELECT provider_no FROM recyclebin WHERE keyword=?", String.class,
                 "_all|_eChart$" + first)).isEqualTo("999998");
-        assertStillMerged(second); assertStillMerged(untouched);
+        assertStillMerged(second);
+        assertStillMerged(untouched);
     }
 
     @ParameterizedTest
@@ -301,26 +325,34 @@ class DemographicWebUnmergeIntegrationTest {
     @ValueSource(strings = {"0", "-1", "not-a-number", "2147483648", " ", ""})
     void shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String invalid) {
         assertThat(unmerge("999998", Integer.toString(first), invalid)).isEqualTo("failureUnMerge");
-        assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
+        assertStillMerged(first);
+        assertStillMerged(second);
+        assertStillMerged(untouched);
     }
 
     @Test
     void shouldRefuseTheWholeSelection_whenAnyPatientIsMissing() {
         assertThat(unmerge("999998", Integer.toString(first), Integer.toString(Integer.MAX_VALUE))).isEqualTo("failureUnMerge");
-        assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
+        assertStillMerged(first);
+        assertStillMerged(second);
+        assertStillMerged(untouched);
     }
 
     @Test
     void shouldKeepTheFailureOutcome_whenTheSelectionIsEmpty() {
         assertThat(unmerge("999998")).isEqualTo("failureUnMerge");
-        assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
+        assertStillMerged(first);
+        assertStillMerged(second);
+        assertStillMerged(untouched);
     }
 
     @Test
     void shouldRefuseBeforeWrites_whenTheCallerLacksWritePrivilege() {
         when(security.hasPrivilege(actor, "_demographic", "w", null)).thenReturn(false);
         assertThatThrownBy(() -> unmerge("999998", Integer.toString(first))).isInstanceOf(SecurityException.class);
-        assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
+        assertStillMerged(first);
+        assertStillMerged(second);
+        assertStillMerged(untouched);
     }
 
     @Configuration

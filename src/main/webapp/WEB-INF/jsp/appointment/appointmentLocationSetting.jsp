@@ -118,7 +118,7 @@
                 <label class="visually-hidden" for="newLocationName"><fmt:message key="admin.appt.location.label.newName"/></label>
                 <fmt:message key="admin.appt.location.label.newName" var="newNamePlaceholder"/>
                 <input class="form-control form-control-sm" type="text" id="newLocationName" name="name" maxlength="${nameMaxLength}"
-                       value="${refusedDispatch eq 'add' ? carlos:forHtmlAttribute(param.name) : ''}"
+                       value="${carlos:forHtmlAttribute(refusedDispatch eq 'add' ? param.name : '')}"
                        placeholder="${carlos:forHtmlAttribute(newNamePlaceholder)}" required>
                 <button class="btn btn-sm btn-primary text-nowrap" type="submit"><fmt:message key="admin.appt.location.btn.add"/></button>
             </form>

@@ -1688,6 +1688,12 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES =
             Map.ofEntries(
+                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action",
+                            new String[] {"", ""}),
+                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action",
+                            new String[] {"", ""}),
+                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action",
+                            new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.appt.web.AppointmentLocationSettings2Action",
                             new String[] {"_admin.schedule", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",

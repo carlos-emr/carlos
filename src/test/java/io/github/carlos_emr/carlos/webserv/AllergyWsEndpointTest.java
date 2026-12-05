@@ -76,7 +76,6 @@ class AllergyWsEndpointTest extends CarlosSoapTestBase {
     @Override
     protected Object getServiceBean() {
         ws = new AllergyWs();
-        injectDependency(ws, "securityInfoManager", authorizeEndpoint("r", "_allergy"));
         injectDependency(ws,"projections",projections);
         return ws;
     }

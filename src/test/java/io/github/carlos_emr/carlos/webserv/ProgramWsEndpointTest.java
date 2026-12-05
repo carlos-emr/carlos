@@ -54,12 +54,14 @@ class ProgramWsEndpointTest extends CarlosSoapTestBase {
 
     @Mock
     private ProgramManager2 mockProgramManager;
+    private io.github.carlos_emr.carlos.managers.SecurityInfoManager permissions;
 
     @Override
     protected Object getServiceBean() {
         ProgramWs ws = new ProgramWs();
         injectDependency(ws, "programManager", mockProgramManager);
-        injectDependency(ws, "securityInfoManager", authorizeEndpoint("r", "_pmm.programList", "_pmm.staffList"));
+        permissions = authorizeEndpoint("r", "_pmm.programList", "_pmm.staffList");
+        injectDependency(ws, "securityInfoManager", permissions);
         return ws;
     }
 
@@ -71,6 +73,7 @@ class ProgramWsEndpointTest extends CarlosSoapTestBase {
     @Test
     @DisplayName("should return all programs via SOAP")
     void shouldReturnAllPrograms_viaSoap() {
+        grantEndpointPrivileges(permissions, "r", "_admin");
         Program program = new Program();
         program.setId(1);
         program.setName("Test Program");
@@ -100,6 +103,7 @@ class ProgramWsEndpointTest extends CarlosSoapTestBase {
     @Test
     @DisplayName("should return all program providers via SOAP")
     void shouldReturnAllProgramProviders_viaSoap() {
+        grantEndpointPrivileges(permissions, "r", "_admin");
         ProgramProvider pp = new ProgramProvider();
         pp.setProgramId(1L);
         pp.setProviderNo("999");

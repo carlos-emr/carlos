@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AllergyTransfer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -53,9 +52,6 @@ import org.springframework.stereotype.Component;
 public class AllergyWs extends AbstractWs {
     @Autowired
     private AllergyManager allergyManager;
-
-    @Autowired
-    private SecurityInfoManager securityInfoManager;
 
     private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
 
@@ -111,11 +107,5 @@ public class AllergyWs extends AbstractWs {
         List<Allergy> allergies = allergyManager.getByDemographicIdUpdatedAfterDate(getLoggedInInfo(), demographicId, lastUpdate.getTime());
         projections.requireSoapSupported(demographicId, java.util.Set.of("AllergiesAndAdverseReactions"));
         return (AllergyTransfer.toTransfers(allergies));
-    }
-
-    private void requireAllergyReadPrivilege(LoggedInInfo loggedInInfo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_allergy", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_allergy)");
-        }
     }
 }

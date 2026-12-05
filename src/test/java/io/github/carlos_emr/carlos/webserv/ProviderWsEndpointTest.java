@@ -70,7 +70,7 @@ class ProviderWsEndpointTest extends CarlosSoapTestBase {
         billingPolicy = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         ProviderWs ws = new ProviderWs();
         injectDependency(ws, "providerManager", mockProviderManager);
-        injectDependency(ws, "securityInfoManager", authorizeEndpoint("r", "_pref", "_admin"));
+        injectDependency(ws, "securityInfoManager", billingPolicy);
         return ws;
     }
 

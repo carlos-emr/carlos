@@ -52,9 +52,25 @@ import java.util.Set;
 
 /** Stored-document page operations. A capacity refusal always precedes publication/persistence. */
 public class SplitDocument2Action extends ActionSupport {
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
-    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao = SpringUtils.getBean(OutboundEmailArchiveDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DocumentDao documentDao;
+    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao;
+
+    public SplitDocument2Action() {
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(DocumentDao.class),
+                SpringUtils.getBean(OutboundEmailArchiveDao.class));
+    }
+
+    public SplitDocument2Action(
+            SecurityInfoManager securityInfoManager,
+            DocumentDao documentDao,
+            OutboundEmailArchiveDao outboundEmailArchiveDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.documentDao = documentDao;
+        this.outboundEmailArchiveDao = outboundEmailArchiveDao;
+    }
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
     private static final ObjectMapper JSON = new ObjectMapper();

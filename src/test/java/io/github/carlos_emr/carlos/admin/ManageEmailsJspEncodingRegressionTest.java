@@ -108,6 +108,7 @@ class ManageEmailsJspEncodingRegressionTest {
                 .contains("/demographic/portalManage?demographicNo=${carlos:forUriComponent("
                         + "emailStatusResult.portalInviteDemographicNo)}")
                 .contains("<c:if test=\"${empty emailStatusResult.portalInviteDemographicNo and "
+                        + "emailStatusResult.status ne 'UNCONFIRMED' and "
                         + "(emailStatusResult.status ne 'PENDING' or emailStatusResult.resolvable)}\">");
     }
 
