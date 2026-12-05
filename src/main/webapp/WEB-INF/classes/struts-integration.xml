@@ -255,6 +255,9 @@
         <action name="admin/oneId/audit" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminAudit2Action">
             <result name="success">/WEB-INF/jsp/admin/oneid/audit.jsp</result>
         </action>
+        <action name="admin/oneId/gatewayLog" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminGatewayLog2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/gatewayLog.jsp</result>
+        </action>
         <action name="admin/oneId/recovery" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecovery2Action">
             <result name="success">/WEB-INF/jsp/admin/oneid/recovery.jsp</result>
         </action>
