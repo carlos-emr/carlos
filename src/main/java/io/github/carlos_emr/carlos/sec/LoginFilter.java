@@ -667,6 +667,9 @@ public class LoginFilter implements Filter {
      * @return {@code true} only when a non-blank {@code user} attribute is present
      */
     private static boolean hasAuthenticatedUser(HttpSession session) {
+        if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
+            return false;
+        }
         Object user = session.getAttribute("user");
         if (user == null) {
             return false;
