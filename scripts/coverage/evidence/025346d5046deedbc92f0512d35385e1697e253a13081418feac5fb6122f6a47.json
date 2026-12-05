@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1fb0c49997340152001d243fba7da99def519d3e",
+  "comparisonSha256": "1048c258ac1db2ef3c786d73506070b761a6929c311cc517b051fa061b8c5e28",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5ed119fe8742cf5253d656fcc1817b197d977edc"
+    }
+  },
+  "baselineCommit": "eb6801927955950d75364fd95c477311e3c0cc6e",
+  "baselineSourceTree": "1fb0c49997340152001d243fba7da99def519d3e",
+  "baselineReportSha256": "114fc20970bfe99dbe843b7524a26c03b5b384b907ded8d54432ff757b842513",
+  "baselineLane": "PR #6142 head eb68019279, successful Check Carlos EMR tests job in run 46350363354 attempt 1 (H2 unit and integration run). Measured site/jacoco/jacoco.xml from artifact java-coverage-46350363354-1 against the reviewed release comparison, with the repository's own measure() over the changed lines of src/main/java."
+}
