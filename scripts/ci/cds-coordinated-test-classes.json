@@ -379,6 +379,8 @@
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportSupervisionServiceUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportTargetSafetyServiceUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportTransactionClockUnitTest",
+  "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverIntegrationTest",
+  "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLaboratoryImportServiceUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLaboratoryReadServiceUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionServiceUnitTest",

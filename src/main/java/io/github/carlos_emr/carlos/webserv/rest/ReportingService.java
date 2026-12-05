@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.GET;
@@ -39,6 +40,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -57,6 +59,7 @@ import io.github.carlos_emr.carlos.managers.EFormReportToolManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prev.reports.Report;
 import io.github.carlos_emr.carlos.prev.reports.ReportBuilder;
+import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.web.PatientListApptBean;
@@ -124,6 +127,15 @@ public class ReportingService extends AbstractServiceImpl {
         return (response);
     }
 
+    /**
+     * Returns the rows of the named patient set that the caller may see, the name given in the
+     * path. A set whose name holds a character the path cannot carry, such as a literal {@code %}
+     * (whose {@code %25} escape {@code CanonicalRequestPathFilter} refuses) or a {@code /}, is read
+     * with {@link #getDemographicSetByQueryName(String)} instead.
+     *
+     * @param name the patient-set name
+     * @return the permitted rows and their count
+     */
     @GET
     @Path("/demographicSets/demographicSet/{name}")
     @Produces("application/json")
@@ -134,6 +146,36 @@ public class ReportingService extends AbstractServiceImpl {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
         }
+        return demographicSetResponse(name);
+    }
+
+    /**
+     * Returns the rows of the named patient set that the caller may see, the name given as the
+     * {@code name} query parameter. Set names are free text, as {@link #listDemographicSets()}
+     * lists them, and the query string carries any of them: unlike the path, it is not judged by
+     * {@code CanonicalRequestPathFilter}. Same report privilege and per-patient filtering as the
+     * path form.
+     *
+     * @param name the patient-set name; missing or empty answers 400
+     * @return the permitted rows and their count
+     */
+    @GET
+    @Path("/demographicSets/demographicSet")
+    @Produces("application/json")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public AbstractSearchResponse<DemographicSets> getDemographicSetByQueryName(@QueryParam("name") String name) {
+        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
+            throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
+        }
+        if (name == null || name.isEmpty()) {
+            throw new BadRequestException("name is required");
+        }
+        return demographicSetResponse(name);
+    }
+
+    private AbstractSearchResponse<DemographicSets> demographicSetResponse(String name) {
         AbstractSearchResponse<DemographicSets> response = new AbstractSearchResponse<DemographicSets>();
 
         var permitted = authorizedDemographicSet(name);
@@ -282,7 +324,15 @@ public class ReportingService extends AbstractServiceImpl {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_PREVENTION, "w", null)) {
             return RestResponse.errorResponse("Access Denied");
         }
-        //Next thing to do is to save the JSON object to the database
+        try {
+            if (preventionSearch == null) {
+                return RestResponse.errorResponse("Invalid age criterion");
+            }
+            AgeMonthsParser.requireAgeBound(preventionSearch.getAge1());
+            AgeMonthsParser.requireAgeBound(preventionSearch.getAge2());
+        } catch (IllegalArgumentException invalidAge) {
+            return RestResponse.errorResponse("Invalid age criterion");
+        }
         ObjectMapper mapper = OBJECT_MAPPER;
         try {
             String jsonStr = mapper.writeValueAsString(preventionSearch);

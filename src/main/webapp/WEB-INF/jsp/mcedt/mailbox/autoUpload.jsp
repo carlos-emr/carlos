@@ -73,9 +73,9 @@
         <% if ( uploadResults!= null) {
             for (int i = 0; i<uploadResults.size();i++) {
                 %>
-        responseUploadFileNames.push('<%=uploadResults.get(i).getDescription()%>');
-        responseUploadMsg.push('<%=uploadResults.get(i).getResult().getMsg()%>');
-        responseUploadCode.push('<%=uploadResults.get(i).getResult().getCode()%>');
+        responseUploadFileNames.push('<carlos:encode value='<%= uploadResults.get(i).getDescription() %>' context="javaScriptBlock"/>');
+        responseUploadMsg.push('<carlos:encode value='<%= uploadResults.get(i).getResult().getMsg() %>' context="javaScriptBlock"/>');
+        responseUploadCode.push('<carlos:encode value='<%= uploadResults.get(i).getResult().getCode() %>' context="javaScriptBlock"/>');
         <%
     }
 }
@@ -84,9 +84,9 @@
         <% if ( submitResults!= null) {
             for (int i = 0; i<submitResults.size();i++) {
                 %>
-        responseSubmitFileNames.push('<%=submitResults.get(i).getDescription()%>');
-        responseSubmitMsg.push('<%=submitResults.get(i).getResult().getMsg()%>');
-        responseSubmitCode.push('<%=submitResults.get(i).getResult().getCode()%>');
+        responseSubmitFileNames.push('<carlos:encode value='<%= submitResults.get(i).getDescription() %>' context="javaScriptBlock"/>');
+        responseSubmitMsg.push('<carlos:encode value='<%= submitResults.get(i).getResult().getMsg() %>' context="javaScriptBlock"/>');
+        responseSubmitCode.push('<carlos:encode value='<%= submitResults.get(i).getResult().getCode() %>' context="javaScriptBlock"/>');
         <%
     }
 }
@@ -131,7 +131,7 @@
                     }
                 else
                     { //if resourceid is not -1 submission phase
-                        if (files[i].value == '<%=fileUpload%>') {
+                        if (files[i].value == '<carlos:encode value='<%= fileUpload %>' context="javaScriptBlock"/>') {
                             // if this is the file intended for submission
                             if (<%= resourceId %> !=
                             -2
@@ -226,7 +226,7 @@
                     <jsp:include page="/WEB-INF/jsp/mcedt/mailbox/spinner.jsp" flush="true"/>
                     <input id="method" name="method" type="hidden" value=""/>
                     <input type="hidden" id="description" name="description" value=""/>
-                    <input type="hidden" id="fileName" name="fileName" value='<%=fileUpload %>'/>
+                    <input type="hidden" id="fileName" name="fileName" value="<carlos:encode value='<%= fileUpload %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="resourceType" id="resourceType" value=""/>
                     <input type="hidden" id="resourceId" name="resourceId" value='<%=resourceId.toString() %>'/>
                 </form>
@@ -247,7 +247,7 @@
                     %>
                     <tr>
                         <td><input style="border: 0;width: 95%;" class="fileNames" type="text"
-                                   value="<%=file.getName() %>"/></td>
+                                   value="<carlos:encode value='<%= file.getName() %>' context="htmlAttribute"/>"/></td>
                         </td>
                         <td><%=new java.util.Date(file.lastModified()) %>
                         </td>

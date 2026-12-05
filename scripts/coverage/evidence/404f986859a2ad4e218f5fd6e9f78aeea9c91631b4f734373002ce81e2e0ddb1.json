@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eede4a6afb20050a883d989ffe86cc57139c4884",
+  "comparisonSha256": "6c2cdd4d01a374d7b7e16cd9e86031ddaa2ebc014b13b18a827313feb55c6331",
+  "baselineCommit": "83b8f100671cda2e4646746743c6556da4309cb9",
+  "baselineSourceTree": "eede4a6afb20050a883d989ffe86cc57139c4884",
+  "baselineReportSha256": "87410a8a8aa3db17c57617c2b7cfe7cef9c42da582a66c3b6b89b1745764eb07",
+  "baselineLane": "Focused Logout2ActionUnitTest on Ubuntu 26.04.1 LTS, OpenJDK 25.0.5.1, JaCoCo 0.8.16, Struts 7.5.1 and Spring 7.0.11",
+  "baselineTestCounts": {
+    "found": 3,
+    "started": 3,
+    "successful": 3,
+    "skipped": 0,
+    "aborted": 0,
+    "failed": 0
+  },
+  "baselineTestReceipts": {
+    "run.log": {
+      "sha256": "b866c91b5d7882581b52c886afecef53e234e8a064578285593a98640fc1d820",
+      "counts": {
+        "found": 3,
+        "started": 3,
+        "successful": 3,
+        "skipped": 0,
+        "aborted": 0,
+        "failed": 0
+      }
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.login.Logout2ActionUnitTest"
+  ],
+  "baselineClassManifestSha256": "975c3d9b45a2b63a6f91bc6bf8d1f18c576fbc44a42543b4695153d2c5c90987",
+  "baselineExecSha256": {
+    "logout.exec": "873e11f85f718f9e1ab1ec8b78eae0facff2241486d15284f7e49e1ab99e2657"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/Logout2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "sourceBlob": "5736c58d20d109f615687aa59e70863c31aa5d69"
+    }
+  },
+  "baselineTestSourceTree": "1d2074f76be3c9435eae622725a9d685c0840811",
+  "baselineMatchedClasses": 1,
+  "baselineProofSha256": {
+    "OverlayCoverageReport.java": "392d4f3883eb2958c959e2b85d4603c6827131de75db4ddbe178ff47ad707b91",
+    "report.sh": "cc2c091869aa5767a32cf222079fda8d1c380dba379543abab102f70fe95e9e6",
+    "run.sh": "26873f151e8d7feb9f26b631de1c04d5798858710d9016aa7d16b7d7b3099a3d",
+    "run-container.sh": "c2c22e28daba7fa3cc2e6e1e567d5e3102512d2ca12b260adebbb30a2b0a9db3",
+    "logout-reviewed-counters.json": "827a378d8bad8309d22ba9093b09d3dae7ecb83ba672b8bcd7494e003b2b2f15"
+  },
+  "baselineExecutableCounters": {
+    "coveredLines": 14,
+    "totalLines": 14,
+    "coveredInstructions": 81,
+    "totalInstructions": 81,
+    "coveredBranches": 10,
+    "totalBranches": 12
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "ebb97c03310fe1ffd112718d46921090aec9d55b",
+  "baselineLane": "Medication details, prescription REST endpoints, drug and favourite conversion tests on Java 25. The JaCoCo report uses the matching compiled DTO package and the release policy fixed-base comparison.",
+  "baselineReportSha256": "b5cbda6bb06dbb36029877f81f74035283deb39be00263d980db45eb33397fd9",
+  "baselineSourceTree": "febad07cf0f6872d1fe41b6846914bd294ad1153",
+  "baselineTestSourceTree": "291b2a21d6b195decc614044706b134bad4f1f00",
+  "comparisonSha256": "11521a94ce64660cf774c05227553304f340be23e1891f14bf94997d9768463c",
+  "exclusions": {},
+  "executionDataSha256": "8d02fdd84e0801cfe853236e8c770b97b6111edb59ea480bc7f634926c9488c4",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "branches": 84.44444444444444,
+      "instructions": 96.40718562874251,
+      "lines": 96.84210526315789,
+      "sourceBlob": "e30c0a8c4bf13ddf5ac5f13ca4f011e572fdf9d3"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "schemaVersion": 1,
+  "sourceTree": "febad07cf0f6872d1fe41b6846914bd294ad1153",
+  "testEvidence": {
+    "cases": 372,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "surefireReportDigests": {
+      "TEST-io.github.carlos_emr.carlos.webserv.conversion.DrugConverterUnitTest.xml": "c0f371a1437747ba4b9500e2eca7e1f06e7c7da55160bcd5b3d25b6e7731f67c",
+      "TEST-io.github.carlos_emr.carlos.webserv.conversion.MedicationDetailsUnitTest.xml": "803d510a8fff45b59abc79e2342355fa45ab56875944d87ba70eeb2fecbb68dc",
+      "TEST-io.github.carlos_emr.carlos.webserv.rest.RxWebServiceEndpointTest.xml": "fcb3a9b885d87c70128f7c850ca625b66661cc175e24df33736153546e4fb27c"
+    }
+  },
+  "zeroCoverageWaivers": {}
+}

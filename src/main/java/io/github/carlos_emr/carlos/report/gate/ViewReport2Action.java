@@ -28,6 +28,8 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -51,10 +53,30 @@ public final class ViewReport2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() throws Exception {
+        return view(false);
+    }
+
+    /** The template editor also serves delegated authors without report-run permissions. */
+    public String templateEditor() throws Exception {
+        return view(true);
+    }
+
+    /** Supply the policy notice for authorized authors before rendering Template Library. */
+    public String templateLibrary() throws Exception {
+        String result = view(true);
+        HttpServletRequest request = ServletActionContext.getRequest();
+        if (SUCCESS.equals(result) && ReportTemplateAuthoring.isAllowed(
+                securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request))) {
+            request.setAttribute("refusedReportTemplates", new ReportManager().findRefusedTemplates());
+        }
+        return result;
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private String view(boolean allowTemplateAuthor) throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -69,8 +91,8 @@ public final class ViewReport2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
+        if (loggedInInfo == null || !(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)
+                || (allowTemplateAuthor && ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)))) {
             throw new SecurityException("missing required sec object (_report r)");
         }
         return SUCCESS;

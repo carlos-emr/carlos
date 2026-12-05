@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/AgeMonthsParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 91.66666666666667,
+    "sourceBlob": "8a736338a3bb6684a2fa6a6bc9c38e31bf16dc85"
+  },
+  "evidenceSha256": "46c315ea10620deb4bc8677fdba872a440ee10a03456234949aac78a112b672c"
+}

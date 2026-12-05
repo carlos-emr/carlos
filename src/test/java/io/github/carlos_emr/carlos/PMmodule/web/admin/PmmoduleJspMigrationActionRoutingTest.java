@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.services.LookupManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -297,6 +298,7 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
         form.setMaximumServiceRestrictionDays(0);
         ProgramManager2Action action = newProgramManagerAction();
         action.setProgram(form);
+        getMockRequest().setMethod("POST");
         addRequestParameter("method", "save_restriction_settings");
         addRequestParameter("id", "17");
         addRequestParameter("view.tab", "Service Restrictions");
@@ -321,6 +323,7 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
             form.setId(17);
             action.setProgram(form);
         }
+        getMockRequest().setMethod("POST");
         addRequestParameter("method", "save_restriction_settings");
 
         try (var log = mockStatic(LogAction.class)) {
@@ -573,6 +576,28 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldRefuseFacilityDispatch_whenThereIsNoSession() {
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+
+        assertThatThrownBy(() -> executeAction(newFacilityManagerAction()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(mockSecurityInfoManager, facilityDao);
+    }
+
+    @Test
+    void shouldRefuseFacilitySaveBeforeWriting_whenTheSessionIsMissing() {
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+        FacilityManager2Action action = newFacilityManagerAction();
+        action.setFacility(new Facility("FAKE facility", "FAKE contact"));
+
+        assertThatThrownBy(action::save)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(facilityDao);
+    }
+
+    @Test
     @DisplayName("FacilityManager should reject delete for read-only admin access")
     void shouldRejectFacilityDeleteWithoutWritePrivilege() {
         getMockRequest().setMethod("POST");
@@ -606,5 +631,16 @@ class PmmoduleJspMigrationActionRoutingTest extends CarlosWebTestBase {
                         "/WEB-INF/jsp/PMmodule/Admin/ProgramManagerForm.jsp",
                         "/WEB-INF/jsp/PMmodule/Admin/ProgramManagerView.jsp",
                         "/WEB-INF/jsp/PMmodule/Admin/Facility/ViewFacility.jsp");
+    }
+
+    @Test
+    void shouldPostProgramDeletionWithCsrfToken_fromTheListConfirmation() throws IOException {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramManagerList.jsp"));
+        assertThat(jsp)
+                .doesNotContain("ProgramManager?method=delete")
+                .containsSubsequence("/PMmodule/ProgramManager\" method=\"post\"",
+                        "onsubmit=\"return confirmDelete(",
+                        "name=\"<csrf:tokenname/>\" value=\"<csrf:tokenvalue/>\"",
+                        "name=\"method\" value=\"delete\"", "name=\"id\"", "name=\"name\"");
     }
 }

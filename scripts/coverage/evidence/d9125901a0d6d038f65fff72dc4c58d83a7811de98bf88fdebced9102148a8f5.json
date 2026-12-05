@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2b837e1e4897caf5221a82c0a0e01ec49a9f2483",
+  "comparisonSha256": "f3f8ac6b07505ed1ec85ee203789fe086ac7077f24549a2b4c2d7d86354164a6",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/WsUtils.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.64864864864865,
+      "sourceBlob": "16de44e5e36b5b5e1c42d261536f1989b4b5299a"
+    }
+  },
+  "baselineCommit": "c74be396deb23d2c81a3e08fa69f82f13e8cdbf2",
+  "baselineSourceTree": "2b837e1e4897caf5221a82c0a0e01ec49a9f2483",
+  "baselineTestSourceTree": "b964c0f5446ae40e15a87c5e032cd458f56a2f42",
+  "baselineReportSha256": "37c7a75b31347c6762fac50895ebcd6c79b747fa8ff0dd57495a5b212858377c",
+  "baselineLane": "focused: WsUtils SOAP auth tests",
+  "baselineTestCounts": {
+    "tests": 83,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "2d5edbac01dd54b0890545b3bf19ceb33c0cb8ff738e110c034113f34c2e4264",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.webserv.AuthenticationInWSS4JInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.LoginWsTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsAuthenticationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsLockoutUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdviceUnitTest"
+  ],
+  "baselineExecutionDataSha256": "77fe15cb97c1712a07134bd1fe22b3fc0c22831d2602ece0e12e592d27b1e105",
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/WsUtils.java": {
+      "coveredLines": 67,
+      "missedLines": 0,
+      "coveredInstructions": 284,
+      "missedInstructions": 0,
+      "coveredBranches": 73,
+      "missedBranches": 1
+    }
+  },
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6509,
+    "pullRequestHeadBeforeMeasurement": "c74be396deb23d2c81a3e08fa69f82f13e8cdbf2",
+    "date": "2026-12-04",
+    "jdk": "Eclipse Temurin OpenJDK 25.0.5.1+2",
+    "maven": "Apache Maven 3.9.11, offline",
+    "surefire": "maven-surefire-plugin 3.5.6, forkCount=1, reuseForks=true",
+    "jacoco": "jacoco-maven-plugin 0.8.16 prepare-agent and report goals",
+    "os": "Ubuntu 24.04.5 LTS",
+    "command": "mvn -o -B jacoco:prepare-agent surefire:test -Djacoco.destFile=<run>/jacoco.exec -Dtest.forkCount=1 -Dtest.jvmArgs=-Xmx1g -Dsurefire.failIfNoSpecifiedTests=false -Dtest.reportsDirectory=<run>/surefire -Dtest=<baselineSelectedTestClasses>; then mvn -o -B jacoco:report -Djacoco.dataFile=<run>/jacoco.exec",
+    "selection": "Every test class under src/test/java whose source names WsUtils by simple name, plus the SOAP authentication callers that reach it: LoginWsTokenUnitTest, OscarUsernameTokenValidatorUnitTest and AuthenticationInWSS4JInterceptorUnitTest.",
+    "scope": "Only WsUtils.java, whose SOAP authentication now counts a refused attempt toward the lockout the way the web login does, including SOAP's stricter expiry rule. This is not the release-lane union and does not qualify release coverage; retained higher floors stay in force."
+  },
+  "productionClasses": {
+    "count": 8557,
+    "manifestSha256": "ffa27c6e209a1088e2be080e672adbebffd8203805599d6c063578146864e56d",
+    "manifestFormat": "SHA-256 of sorted compact UTF-8 JSON mapping class paths under target/classes to byte SHA-256, followed by LF; identical before and after the run."
+  }
+}

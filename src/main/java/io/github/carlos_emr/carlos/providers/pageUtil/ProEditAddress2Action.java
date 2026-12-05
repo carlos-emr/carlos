@@ -49,15 +49,35 @@ public class ProEditAddress2Action extends ActionSupport {
 
     private UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
 
+    @Override
     public String execute() throws Exception {
+        String method = request.getMethod();
+        boolean isPost = "POST".equals(request.getMethod());
+        if (!isPost) {
+            boolean readView = "GET".equals(method) || "HEAD".equals(method);
+            if (!readView || request.getParameter("address") != null || request.getParameter("city") != null
+                    || request.getParameter("province") != null || request.getParameter("postal") != null) {
+                response.setHeader("Allow", readView ? "POST" : "GET, HEAD, POST");
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                return NONE;
+            }
+        }
+
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            return "eject";
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
-
-        String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
-        if (providerNo == null)
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        if (providerNo == null) {
             return "eject";
+        }
+        if (!isPost) {
+            return SUCCESS;
+        }
+
         createOrUpdateProperty(providerNo, "rxAddress", address);
         createOrUpdateProperty(providerNo, "rxCity", city);
         createOrUpdateProperty(providerNo, "rxProvince", province);

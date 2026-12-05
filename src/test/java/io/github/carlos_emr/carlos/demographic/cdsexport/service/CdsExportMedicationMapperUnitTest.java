@@ -104,7 +104,7 @@ class CdsExportMedicationMapperUnitTest {
                         medication(fields),
                         List.of(precision(11, 51, 3, "YYYY"), precision(12, 51, 5, "YYYY-MM")));
         assertThat(mapped.nativeRowRepresentable()).isTrue();
-        assertThat(mapped.fields()).hasSize(75);
+        assertThat(mapped.fields()).hasSize(fields.size() + 2 * CdsExportPatientTableReadSupport.Plan.PARTIAL_DATE_MEDICATIONS.columns().size());
         var patient = new LinkedHashMap<String, String>();
         CdsExportDemographicRowDto.COLUMNS.forEach(column -> patient.put(column, null));
         patient.putAll(
@@ -260,7 +260,6 @@ class CdsExportMedicationMapperUnitTest {
         for (var update :
                 List.of(
                         Map.of("BN", "Another brand"),
-                        Map.of("unitName", "mL"),
                         // A month is now written with its unit (review M9); an unknown unit
                         // and a missing one still cannot be read as days.
                         Map.of("duration", "3", "durunit", "X"),
@@ -278,6 +277,24 @@ class CdsExportMedicationMapperUnitTest {
                     .as(update.toString())
                     .isFalse();
         }
+    }
+
+    @Test
+    void shouldHoldAnUnrepresentablePrescriber_withoutDisclosingTheCapturedMedication() throws Exception {
+        var provider = CdsExportPublicProviderMapperUnitTest.provider("CPSO", "000123");
+        var prescriber = new LinkedHashMap<>(provider.fields());
+        prescriber.put("first_name", null);
+        prescriber.put("last_name", null);
+        var fields = baseline();
+        String id = prescriber.get("provider_no");
+        fields.put("provider_no", id);
+        var lookup = new CdsExportCapturedTextRowDto("provider", provider.recordKey(), prescriber);
+        var candidate = mapper.candidate(27, medication(fields), List.of(), Map.of(id, lookup));
+
+        assertThat(candidate.prescriber()).isNull();
+        assertThat(candidate.assessments().get(key("provider_no")).rule())
+                .isEqualTo("PUBLIC_PRESCRIBER_VALUES_REQUIRES_REVIEW");
+        assertThat(candidate.toString()).isEqualTo("CdsExportMedicationMapper.Candidate[protected]");
     }
 
     @Test
@@ -393,7 +410,7 @@ class CdsExportMedicationMapperUnitTest {
                                 "CPSO"));
         var result = mapper.map(27, medication(fields), List.of(), Map.of("0é27", provider));
         assertThat(result.nativeRowRepresentable()).isTrue();
-        assertThat(result.fields()).hasSize(71);
+        assertThat(result.fields()).hasSize(fields.size() + provider.fields().size());
         assertThat(result.value().prescriber().firstName()).isEqualTo("Élodie");
         assertThat(result.value().prescriber().ohipNumber()).isEqualTo("001234");
         assertThat(mapper.map(27, medication(fields), List.of()).nativeRowRepresentable())
@@ -443,6 +460,87 @@ class CdsExportMedicationMapperUnitTest {
     }
 
     @Test
+    void shouldReadTheUnselectedTreatmentOption_asNoTreatmentType() throws Exception {
+        // prescribe.jsp stores its unselected option as the text "--".
+        var fields = baseline();
+        fields.put("eTreatmentType", "--");
+
+        var mapped = mapper.map(27, medication(fields), List.of());
+
+        assertThat(mapped.nativeRowRepresentable()).isTrue();
+        assertThat(mapped.value().fields())
+                .doesNotContainKey(CdsExportMedicationDto.Field.TreatmentType);
+        assertThat(mapped.fields().get(key("eTreatmentType")).outcome())
+                .isEqualTo(Outcome.OPERATIONAL);
+        assertThat(mapped.fields().get(key("eTreatmentType")).rule())
+                .isEqualTo("NATIVE_UNSELECTED_TREATMENT_OPTION");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            ",WIRE_TEXT_REQUIRES_REVIEW",
+            "'',WIRE_TEXT_REQUIRES_REVIEW",
+            "1/2,NUMERIC_QUANTITY_REQUIRES_REVIEW",
+            "half a bottle,NUMERIC_QUANTITY_REQUIRES_REVIEW"
+    })
+    void shouldAccountForTheRecordedUnit_whenTheStandardQuantityIsAbsent(String quantity, String expectedRule) throws Exception {
+        var fields = baseline();
+        fields.put("quantity", quantity);
+        fields.put("unitName", "bottle");
+        var result = mapper.candidate(27, medication(fields), List.of(), Map.of());
+        assertThat(result.values()).doesNotContainKey(CdsExportMedicationDto.Field.Quantity);
+        var unit = result.assessments().get(key("unitName"));
+        assertThat(unit.outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
+        assertThat(unit.rule()).isEqualTo(expectedRule);
+    }
+
+    @Test
+    void shouldReviewTheWholeDispensingQuantity_whenCombiningItWithTheUnitExceedsTheWireLimit() throws Exception {
+        var fields = baseline();
+        String amount = "1".repeat(CdsExportMedicationDto.Field.Quantity.maximum() - " mL".length());
+        fields.put("quantity", amount);
+        fields.put("unitName", "mL");
+
+        var exact = mapper.map(27, medication(fields), List.of());
+        assertThat(exact.nativeRowRepresentable()).isTrue();
+        assertThat(exact.value().fields()).containsEntry(CdsExportMedicationDto.Field.Quantity, amount + " mL");
+
+        fields.put("quantity", amount + "0");
+        var oversized = mapper.map(27, medication(fields), List.of());
+        assertThat(oversized.nativeRowRepresentable()).isFalse();
+        var assessment = oversized.fields().get(key("unitName"));
+        assertThat(assessment.outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
+        assertThat(assessment.rule()).isEqualTo("WIRE_TEXT_REQUIRES_REVIEW");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "0,CURRENT,MEDICATION_CURRENTNESS_NOT_ESTABLISHED", "1,HISTORICAL,UNRECOGNIZED_PRESCRIPTION_STATUS"
+    })
+    void shouldFlagAnUnrecognizedStatus_whenTheSourceCannotSupplyAStandardStatus(
+            String past, String currentness, String expectedRule) throws Exception {
+        var fields = baseline();
+        fields.put("rxStatus", "Unclear");
+        fields.put("past_med", past);
+        fields.put("cds_currentness", currentness);
+        var result = mapper.map(27, medication(fields), List.of());
+        assertThat(result.nativeRowRepresentable()).isFalse();
+        var status = result.fields().get(key("rxStatus"));
+        assertThat(status.outcome()).isEqualTo(Outcome.REQUIRES_REVIEW);
+        assertThat(status.rule()).isEqualTo(expectedRule);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"not-a-row", "2147483648", "051"})
+    void shouldRejectAnUnverifiablePrescriptionIdentity_beforeExportingMedicationData(String id) {
+        var fields = baseline();
+        fields.put("drugid", id);
+        var row = medication(fields);
+        assertThatThrownBy(() -> mapper.map(27, row, List.of()))
+                .isInstanceOf(java.io.IOException.class).hasMessage("CDS_EXPORT_MEDICATION_CAPTURE_SCOPE_INVALID");
+    }
+
+    @Test
     void shouldRequireAuthorityEvidenceForARegionalIdentifier_evenWhenItHasEightDigits()
             throws Exception {
         var fields = baseline();
@@ -480,8 +578,6 @@ class CdsExportMedicationMapperUnitTest {
                         "tablet"));
         fields.putAll(
                 Map.of(
-                        "unitName",
-                        "tablet",
                         "route",
                         "PO",
                         "freqcode",

@@ -1140,13 +1140,18 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
 
     /**
      * Tests for {@link AppointmentManagerImpl#findMonthlyAppointments}.
-     * Note: This method does NOT have a security privilege check in the implementation.
      */
     @Nested
     @DisplayName("findMonthlyAppointments")
     @Tag("read")
     @Tag("query")
     class FindMonthlyAppointments {
+
+        @BeforeEach
+        void allowAppointmentRead() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_appointment", "r", null))
+                    .thenReturn(true);
+        }
 
         @Test
         @DisplayName("should return appointments for the specified month and provider")
@@ -1213,20 +1218,15 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
         }
 
         @Test
-        @DisplayName("should not enforce security privilege check")
-        void shouldNotEnforceSecurityCheck() {
-            // Given - deny all privileges
-            when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any()))
-                .thenReturn(false);
-            when(mockAppointmentDao.findByDateRangeAndProvider(any(Date.class), any(Date.class), anyString()))
-                .thenReturn(Collections.emptyList());
+        @DisplayName("should enforce appointment read before querying the month")
+        void shouldRefuseMonthlyQuery_whenCallerLacksAppointmentRead() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_appointment", "r", null))
+                    .thenReturn(false);
 
-            // When - should succeed despite denied privileges
-            List<Appointment> result = appointmentManager.findMonthlyAppointments(
-                mockLoggedInInfo, TEST_PROVIDER, 2026, 0);
-
-            // Then
-            assertThat(result).isNotNull();
+            assertThatThrownBy(() -> appointmentManager.findMonthlyAppointments(mockLoggedInInfo, TEST_PROVIDER, 2026, 0))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_appointment)");
+            verifyNoInteractions(mockAppointmentDao);
         }
 
         @Test

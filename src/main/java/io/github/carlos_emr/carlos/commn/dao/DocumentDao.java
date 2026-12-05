@@ -177,6 +177,9 @@ public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTabl
      */
     public List<Document> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn);
 
+    /** Reads a batch strictly after a timestamp and unique row ID, in that order. */
+    List<Document> findByUpdateDateAndId(Date after, int afterId, int limit);
+
     public List<Document> findByDemographicUpdateDate(Integer demographicId, Date updatedAfterThisDateInclusive);
 
     /**
@@ -186,6 +189,10 @@ public interface DocumentDao extends AbstractDao<Document>, CdsExportPatientTabl
 
     public List<Document> findByProgramProviderDemographicUpdateDate(Integer programId, String providerNo,
                                                                      Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn);
+
+    /** Reads the scoped matching rows after a timestamp and ID, in that order. */
+    List<Document> findByProgramProviderDemographicUpdateDateAndId(Integer programId, String providerNo,
+            Integer demographicId, Date after, int afterId, int limit);
 
     /**
      * Retrieves demographic IDs since the specified date.

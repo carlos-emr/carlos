@@ -49,6 +49,7 @@ import org.kie.api.KieBase;
 import org.jdom2.Attribute;
 import org.jdom2.Document;
 import org.jdom2.Element;
+import org.jdom2.input.JDOMParseException;
 import org.jdom2.input.SAXBuilder;
 import org.jdom2.output.XMLOutputter;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
@@ -66,6 +67,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ExportMeasurementType;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DSCondition;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.FlowsheetRuleValidator;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
@@ -555,6 +558,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 continue;
             }
             MeasurementFlowSheet d = createflowsheet(mType, is);
+            if (!d.itemRulesLoaded()) {
+                logRejectedRule("Flowsheet", fs.getId());
+            }
             flowsheets.put(d.getName(), d);
             if (d.isUniversal())
                 universalFlowSheets.add(d.getName());
@@ -760,7 +766,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                             // Each recommendation gets a unique rule name: itemType + sequential number
                             ds.add(new Recommendation(reco, item_type + ruleCount, item_type));
                         }
-                        MiscUtils.getLogger().debug("" + item_type + " adding ds  " + ds);
                         item.setRecommendations(ds);
                     }
                     //<rules>
@@ -1033,12 +1038,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             if (!isNamedFlowsheet(root)) return null;
 
 
-            XMLOutputter outp = new XMLOutputter();
-
-            // Ensure all referenced measurement types exist in the database
-            ImportMeasurementTypes importMeasurementTypes = new ImportMeasurementTypes();
-            importMeasurementTypes.importMeasurements(root);
-
             // Parse indicator colour mappings
             List indi = root.getChildren("indicator");
             for (int i = 0; i < indi.size(); i++) {
@@ -1088,150 +1087,22 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 d.setMedical("true".equals(root.getAttribute("is_medical").getValue()));
             }
 
+            // Reject invalid rules before importing their measurement types.
+            d.loadRuleBase();
+            if (!d.itemRulesLoaded()) {
+                return null;
+            }
+            new ImportMeasurementTypes().importMeasurements(root);
+            return d;
+        } catch (JDOMParseException e) {
+            log.warn("Unable to parse uploaded flowsheet XML at line {} column {}",
+                    e.getLineNumber(), e.getColumnNumber());
+            return null;
         } catch (Exception e) {
-            MiscUtils.getLogger().error("error", e);
+            log.warn("Unable to validate uploaded flowsheet ({})", e.getClass().getSimpleName());
             return null;
         }
-
-        // Compile decision support rules even during validation to catch DRL compilation errors
-        d.loadRuleBase();
-        return d;
     }
-
-    /**
-     * Generates a Drools DRL rule string for a time-based clinical recommendation or warning.
-     *
-     * <p>This method translates the XML-based recommendation/warning configuration into a
-     * DRL (Drools Rule Language) rule that checks against a {@link MeasurementInfo} fact
-     * object. The generated rule checks how many months have elapsed since the measurement
-     * was last recorded and fires an appropriate recommendation or warning.</p>
-     *
-     * <h4>Month Range Parsing</h4>
-     * <p>The {@code monthrange} value from the {@code recowarn} hashtable supports four formats:</p>
-     * <ul>
-     *   <li><strong>Between (e.g., "3-6"):</strong> Fires when months since last recording
-     *       is between the two values (inclusive). Creates two {@link DSCondition} objects
-     *       with {@code >=} and {@code <=} operators.</li>
-     *   <li><strong>Greater than (e.g., "&gt;6" or ">6"):</strong> Fires when months exceed
-     *       the threshold. Handles both XML-escaped and literal {@code >} characters.</li>
-     *   <li><strong>Less than (e.g., "&lt;3" or "&lt;3"):</strong> Fires when months are below
-     *       the threshold. Handles both XML-escaped and literal {@code <} characters.</li>
-     *   <li><strong>Exact match (e.g., "-1"):</strong> Fires when months equals the value
-     *       exactly. A value of {@code -1} typically indicates "never recorded".</li>
-     * </ul>
-     *
-     * <h4>DRL Generation</h4>
-     * <p>The method delegates to {@link RuleBaseCreator#getRule(String, String, List, String)}
-     * to produce the final DRL text. The generated rule uses condition expressions
-     * that call {@code MeasurementInfo.getLastDateRecordedInMonths()} for each condition.
-     * The consequence calls either {@code addRecommendation()} or {@code addWarning()}
-     * on the {@link MeasurementInfo} fact.</p>
-     *
-     * <p>If the {@code recowarn} hashtable contains a "text" key, that custom message is
-     * used as the consequence text. The placeholder {@code $NUMMONTHS} in the text is
-     * replaced with a dynamic expression that inserts the actual elapsed months at runtime.</p>
-     *
-     * @param ruleName String unique name for the generated DRL rule
-     * @param measurement String the measurement type code (e.g., "BP", "HBA1C")
-     * @param recowarn Hashtable&lt;String, String&gt; containing rule parameters:
-     *        "monthrange" (required) -- the time threshold expression,
-     *        "strength" (optional) -- "warning" for warnings, defaults to recommendation,
-     *        "text" (optional) -- custom message text with optional $NUMMONTHS placeholder
-     * @return String the complete DRL rule definition text ready for compilation
-     * @see RuleBaseCreator#getRule(String, String, List, String)
-     * @see DSCondition
-     * @see MeasurementInfo
-     */
-    protected String getRuleBaseElement(String ruleName, String measurement, Hashtable<String, String> recowarn) {
-
-        log.debug("LOADING RULES - getRuleBaseElement");
-        ArrayList<DSCondition> list = new ArrayList<DSCondition>();
-        String toParse = recowarn.get("monthrange");
-
-        // Determine consequence type: defaults to "Recommendation" unless strength is "warning"
-        String consequenceType = "Recommendation";
-        if (recowarn.get("strength") != null) {
-            if (recowarn.get("strength").equals("warning")) {
-                consequenceType = "Warning";
-            }
-        }
-        String consequence = "";
-
-        // Build the dynamic $NUMMONTHS replacement expression.
-        // When inserted into the DRL consequence string, this expression will be evaluated
-        // at runtime to produce the actual number of months since last recording.
-        String NUMMONTHS = "\"+m.getLastDateRecordedInMonths(\"" + measurement + "\")+\"";
-
-        // Parse the monthrange value to determine which comparison operators to use.
-        // The format determines the type of time-based condition:
-        //   "3-6"   -> between (3 <= months <= 6)
-        //   ">6"    -> greater than 6 months
-        //   "<3"    -> less than 3 months
-        //   "-1"    -> exact match (never recorded)
-        if (toParse.indexOf("-") != -1 && toParse.indexOf("-") != 0) {
-            // Between style: contains "-" but not at position 0 (to exclude negative numbers)
-            String[] betweenVals = toParse.split("-");
-            if (betweenVals.length == 2) {
-                list.add(new DSCondition("getLastDateRecordedInMonths", measurement, ">=", betweenVals[0]));
-                list.add(new DSCondition("getLastDateRecordedInMonths", measurement, "<=", betweenVals[1]));
-                if (recowarn.get("text") == null) {
-                    consequence = "m.add" + consequenceType + "(\"" + measurement + "\",\"" + measurement + "\" 1 hasn't been reviewed in \"+m.getLastDateRecordedInMonths(\"" + measurement + "\")+\" months\";";
-                }
-            }
-
-        } else if (toParse.indexOf("&gt;") != -1 || toParse.indexOf(">") != -1) {
-            // Greater than style: handles both XML-escaped "&gt;" and literal ">"
-            toParse = toParse.replaceFirst("&gt;", "");
-            toParse = toParse.replaceFirst(">", "");
-
-            int gt = Integer.parseInt(toParse);
-
-            list.add(new DSCondition("getLastDateRecordedInMonths", measurement, ">", "" + gt));
-            if (recowarn.get("text") == null) {
-                consequence = "m.add" + consequenceType + "(\"" + measurement + "\",\"" + measurement + "\" 2 hasn't been reviewed in \"+m.getLastDateRecordedInMonths(\"" + measurement + "\")+\" months\";";
-            }
-        } else if (toParse.indexOf("&lt;") != -1 || toParse.indexOf("<") != -1) {
-            // Less than style: handles both XML-escaped "&lt;" and literal "<"
-            toParse = toParse.replaceFirst("&lt;", "");
-            toParse = toParse.replaceFirst("<", "");
-
-            int lt = Integer.parseInt(toParse);
-            list.add(new DSCondition("getLastDateRecordedInMonths", measurement, "<=", "" + lt));
-            if (recowarn.get("text") == null) {
-                consequence = "m.add" + consequenceType + "(\"" + measurement + "\",\"" + measurement + "\" 3 hasn't been reviewed in \"+m.getLastDateRecordedInMonths(\"" + measurement + "\")+\" months\";";
-            }
-
-        } else if (!toParse.isEmpty()) {
-            // Exact match style: matches a specific month value (e.g., -1 for "never recorded")
-            int eq = Integer.parseInt(toParse);
-            list.add(new DSCondition("getLastDateRecordedInMonths", measurement, "==", "" + eq));
-            if (recowarn.get("text") == null) {
-                consequence = "m.add" + consequenceType + "(\"" + measurement + "\",\"" + measurement + "\" 4 hasn'taaaaa been reviewed in \"+m.getLastDateRecordedInMonths(\"" + measurement + "\")+\" months\";";
-            }
-        }
-
-        // If custom text was provided, use it as the consequence message.
-        // Replace the $NUMMONTHS placeholder with the dynamic runtime expression
-        // that resolves to the actual elapsed months.
-        if (recowarn.get("text") != null) {
-            String txt = recowarn.get("text");
-            log.debug("TRY TO REPLACE $NUMMONTHS:" + txt.indexOf("$NUMMONTHS") + " WITH " + NUMMONTHS + " " + txt);
-
-            txt = txt.replaceAll("\\$NUMMONTHS", NUMMONTHS);
-            log.debug("TEXT " + txt);
-            consequence = "m.add" + consequenceType + "(\"" + measurement + "\",\"" + txt + "\");";
-        }
-
-        // Delegate to RuleBaseCreator to assemble the final DRL rule text.
-        // The rule checks MeasurementInfo facts and fires the consequence
-        // when all DSCondition predicates are satisfied.
-        RuleBaseCreator rcb = new RuleBaseCreator();
-        String ruleText = rcb.getRule(ruleName, "io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo", list, consequence);
-
-
-        return ruleText;
-    }
-
 
     /**
      * Returns a personalized flowsheet by applying a list of customizations to a base flowsheet.
@@ -1290,11 +1161,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 for (FlowSheetCustomization cust : list) {
                     if (FlowSheetCustomization.ADD.equals(cust.getAction())) {
                         log.debug(" CUST ADDING");
-                        FlowSheetItem item = getItemFromString(cust.getPayload());
-                        // Compile value-based threshold rules for the new item if present
-                        if (item.getTargetColour() != null && item.getTargetColour().size() > 0) {
-                            KieBase rb = personalizedFlowsheet.loadMeasurementRuleBase(item.getTargetColour());
-                            item.setRuleBase(rb);
+                        FlowSheetItem item = loadCustomizedItem(personalizedFlowsheet, cust);
+                        if (item == null) {
+                            continue;
                         }
                         // A scoped definition may omit an anchor from a broader scope.
                         // Keep the added item by appending it when that anchor is absent.
@@ -1308,10 +1177,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                         if (!personalizedFlowsheet.getMeasurementList().contains(cust.getMeasurement())) {
                             continue;
                         }
-                        FlowSheetItem item = getItemFromString(cust.getPayload());
-                        if (item.getTargetColour() != null && item.getTargetColour().size() > 0) {
-                            KieBase rb = personalizedFlowsheet.loadMeasurementRuleBase(item.getTargetColour());
-                            item.setRuleBase(rb);
+                        FlowSheetItem item = loadCustomizedItem(personalizedFlowsheet, cust);
+                        if (item == null) {
+                            continue;
                         }
                         personalizedFlowsheet.updateMeasurementFlowSheetInfo(cust.getMeasurement(), item);
 
@@ -1321,8 +1189,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                             personalizedFlowsheet.setToHidden(cust.getMeasurement());
                         }
                         log.debug(" CUST DELETE");
-                    } else {
-                        log.debug("ERR" + cust);
                     }
                 }
                 // Recompile the Drools rule base after all customizations are applied
@@ -1334,6 +1200,41 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         }
         log.debug("Returning normal flowsheet");
         return baseFlowsheet;
+    }
+
+    private FlowSheetItem loadCustomizedItem(MeasurementFlowSheet flowsheet, FlowSheetCustomization customization) {
+        FlowSheetItem item = getItemFromString(customization.getPayload());
+        if (item == null) {
+            logRejectedRule("flowsheet_customization", customization.getId());
+            return null;
+        }
+        List<Recommendation> recommendations = item.getRecommendations();
+        if (recommendations != null && recommendations.removeIf(recommendation -> {
+            try {
+                FlowsheetRuleValidator.validate(recommendation, item.getItemName());
+                return false;
+            } catch (InvalidRuleDefinitionException ignored) {
+                return true;
+            }
+        })) {
+            logRejectedRule("flowsheet_customization", customization.getId());
+            if (recommendations.isEmpty()) {
+                return null;
+            }
+        }
+        if (item.getTargetColour() != null && !item.getTargetColour().isEmpty()) {
+            KieBase rules = flowsheet.loadMeasurementRuleBase(item.getTargetColour());
+            if (rules == null) {
+                logRejectedRule("flowsheet_customization", customization.getId());
+                return null;
+            }
+            item.setRuleBase(rules);
+        }
+        return item;
+    }
+
+    private static void logRejectedRule(String source, Integer id) {
+        log.warn("Stored flowsheet rule rejected: source={} id={}", source, id);
     }
 
     /**
@@ -1381,6 +1282,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             InputStream targetStream = IOUtils.toInputStream(fsuc.getXmlContent().replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
             EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
             m = createflowsheet(mType, targetStream);
+            if (!m.itemRulesLoaded()) {
+                logRejectedRule("FlowSheetUserCreated", fsuc.getId());
+            }
 
         } else {
             // No custom definition found; fall back to the built-in flowsheet
@@ -1430,6 +1334,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             InputStream targetStream = IOUtils.toInputStream(fsuc.getXmlContent().replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
             EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
             m = createflowsheet(mType, targetStream);
+            if (!m.itemRulesLoaded()) {
+                logRejectedRule("FlowSheetUserCreated", fsuc.getId());
+            }
 
         }
 
@@ -1527,7 +1434,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @see FlowSheetCustomization#getPayload()
      */
     public FlowSheetItem getItemFromString(String s) {
-        log.debug("->>>" + s);
         FlowSheetItem item = null;
         try {
             SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
@@ -1553,7 +1459,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     ruleCount++;
                     ds.add(new Recommendation(reco, "" + h.get("measurement_type") + ruleCount, "" + h.get("measurement_type")));
                 }
-                log.debug("" + h.get("measurement_type") + " adding ds  " + ds);
                 item.setRecommendations(ds);
             }
 
@@ -1579,7 +1484,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
 
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            return null;
         }
         return item;
     }
@@ -1617,20 +1522,17 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
             // Serialize time-based recommendations into <rules> element
             List<Recommendation> dsR = fsi.getRecommendations();
-            log.debug(h2.get("measurement_type") + " LIST DSR " + dsR);
             if (dsR != null) {
                 Element rules = new Element("rules");
                 for (Recommendation e : dsR) {
                     log.debug("BEFORE ADDING ");
                     rules.addContent(e.getFlowsheetXML());
-                    log.debug(rules);
                 }
                 item.addContent(rules);
             }
 
             // Serialize value-based threshold rules into <ruleset> element
             List<TargetColour> targetColour = fsi.getTargetColour();
-            log.debug("TARGET COLOURS" + targetColour);
 
             if (targetColour != null) {
                 Element ruleset = new Element("ruleset");
@@ -1732,7 +1634,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 // by their measurement or prevention type, which is mstring.
                 // Serialize time-based recommendations into <rules> child element
                 List<Recommendation> dsR = mFlowsheet.getDSElements(mstring);
-                log.debug("{} LIST DSR {}", mstring, dsR);
                 if (dsR != null) {
                     Element rules = new Element("rules");
                     for (Recommendation e : dsR) {
@@ -1744,7 +1645,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 // Serialize value-based threshold rules into <ruleset> child element
                 FlowSheetItem fsi = mFlowsheet.getFlowSheetItem(mstring);
                 List<TargetColour> targetColour = fsi.getTargetColour();
-                log.debug("TARGET COLOURS" + targetColour);
 
                 if (targetColour != null) {
                     Element ruleset = new Element("ruleset");

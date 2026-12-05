@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.io.FilenameUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -65,19 +66,14 @@ public class DelImage2Action extends ActionSupport {
     @Override
     public String execute() throws IOException {
 
-        // CSRFGuard validates POST/PUT/DELETE/PATCH, not GET/HEAD, so without this
-        // guard an authenticated _eform writer could delete an image via a
-        // token-less GET (e.g. a forged <img src>). Checked before privilege and
-        // before any file operation, same shape as the sibling DelEForm2Action.
+        // Require a CSRF-protected method before the privilege check and file operations.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         String imgname = request.getParameter("filename");
         

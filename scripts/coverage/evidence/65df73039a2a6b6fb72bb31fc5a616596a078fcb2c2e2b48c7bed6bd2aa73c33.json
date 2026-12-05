@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "965cd6a0da11a45fca024e370f03736b40fb2192",
+  "baselineLane": "Java 25 medication import, archive, REST, prescribing, pharmacy message, medication-history PDF and persistence tests. All 3527 cases across 54 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "fa62ea67a41dea8da3e977f043ce33cffbffcec0b5b18bed691aca5b4f09bae7",
+  "baselineSourceTree": "c6b69e798cbb93a682d27fcf79c0b76bbefe106c",
+  "baselineTestSourceTree": "82f19f7bad2167beffe7e43fa741113d40d211e8",
+  "comparisonSha256": "19e84d728b0d5b35e52eca8066fc7c7b7c99fc6dab4355bdd90d312230a5c5ac",
+  "exclusions": {},
+  "executionDataSha256": "531c4bb256d03ddeeab9245acf5d41692d7d427515793875d49a34f3c8abcf75",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "branches": 88.66666666666667,
+      "instructions": 97.05882352941177,
+      "lines": 97.79005524861878,
+      "sourceBlob": "b397014604c878f433025eb182060ca9ffb75ac4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "branches": 75.3731343283582,
+      "instructions": 84.75728155339806,
+      "lines": 85.4368932038835,
+      "sourceBlob": "0ea741125d99ad2c3da92a07908b8cc1fb9aaf75"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "c477ffe95bc6c45812bcf3f1d261eec832d94b5c",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "44fd3ab3a7e2c1b0eb049938c8d2d9e840076d43",
+      "previouslyRequired": {
+        "branches": 76.86567164179104,
+        "instructions": 87.53993610223642,
+        "lines": 88.95027624309392
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "c6b69e798cbb93a682d27fcf79c0b76bbefe106c",
+  "verificationInputs": [
+    {
+      "name": "Opening and printing saved medication histories with legacy arrays, exact authors, uncertain or malformed medication and allergy entries, and older computed fields",
+      "selectedProductionClassCount": 9,
+      "selectedProductionClassSetSha256": "bee7cd0c181f706f1338c8f9574a5f1c4e3ad2ead4203ee756a18887ef6a0af1",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3527
+      },
+      "surefireReportSetSha256": "edac2d8b2bf6eb681ac2a4c3b0a47f989d1293b05cdf36840f14ec885c660720",
+      "surefireXmlFiles": 54
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

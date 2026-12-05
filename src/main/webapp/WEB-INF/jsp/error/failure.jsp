@@ -28,7 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page session="true" %>
+<%@ page session="false" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <html>

@@ -138,16 +138,16 @@ async function workflow(s) {
       const body = await parsed.json();
       h.assert(String(body.takeMin) === '1' && String(body.takeMax) === '1' && body.frequency === 'BID'
         && String(body.duration) === '14' && body.durationUnit === 'D', `The instructions parsed to ${JSON.stringify(body)}`);
-      h.assert((await rx.locator(`#frequency_${card}`).innerText()).trim() === 'BID'
-        && (await rx.locator(`#duration_${card}`).innerText()).trim() === '14', 'The staged card does not show the parsed frequency and duration');
+      h.assert((await rx.locator(`#frequency_${card}`).inputValue()).trim() === 'BID'
+        && (await rx.locator(`#duration_${card}`).inputValue()).trim() === '14', 'The staged card does not show the parsed frequency and duration');
       const delivered = rx.waitForResponse(r => r.request() === initialQuantity.request);
       releaseQuantity();
       await (await delivered).finished();
       await rx.waitForLoadState('networkidle');
       h.assert(!routingError, `The delayed quantity response could not be delivered: ${routingError}`);
-      h.assert((await rx.locator(`#frequency_${card}`).innerText()).trim() === 'BID'
-        && (await rx.locator(`#duration_${card}`).innerText()).trim() === '14'
-        && (await rx.locator(`#durationUnit_${card}`).innerText()).trim() === 'D'
+      h.assert((await rx.locator(`#frequency_${card}`).inputValue()).trim() === 'BID'
+        && (await rx.locator(`#duration_${card}`).inputValue()).trim() === '14'
+        && (await rx.locator(`#durationUnit_${card}`).inputValue()).trim() === 'D'
         && await rx.locator(`#quantity_${card}`).inputValue() === '28'
         && (await rx.locator(`#quantityStr_${card}`).innerText()).trim() === '28',
       'The delayed staging quantity response overwrote the parsed frequency, duration or quantity');

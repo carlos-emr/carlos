@@ -584,3 +584,66 @@ does not replace the complete same-source native-lane union for release
 qualification. Node 22.22.1 passes all 7,914 regression cases without skips,
 cancellations or source mutation; the release/coverage Python self-tests pass
 405 and 30 cases respectively.
+
+## PR #6424 medication coverage
+
+The release plan's 13 Java coverage runs at `477464cf54f6` covered
+1,963 of 2,057 executable lines (95.43%) added or revised against
+this PR's release base. The floor checker passed for all 46 changed Java
+sources across 4,665 executable lines in the fixed historical comparison.
+The independently compiled production classes matched all 7,812 fingerprints.
+The JaCoCo report reproduced GitHub's H2 line, instruction and branch counters
+for every one of the 46 sources. [Source CI](https://github.com/carlos-emr/carlos/actions/runs/46233834400)
+
+The H2 verifier checked 45,056 case identities, with zero failures and
+527 registered skips. The generated schema, Ontario Flyway and BC Flyway
+passed 3,456, 529 and 400 cases respectively. The archive tests
+exercised 545 lines of the legacy CDS export entry point in the combined
+measurement. A separate union including the packaged legacy JDBC URL passed
+the same 46 floors.
+
+In response to the linked review, commit `39e126dd2d8` lowered 31 numerical thresholds
+on 16 changed sources to the measured 13-run values at `477464cf54f6`. The immutable record includes each prior floor, source blob,
+measurement and evidence digest. It also records covered and total lines,
+instructions and branches for retained and revised code. No waivers were added.
+The wider historical release comparison has 472 unmet assertions on 263 other
+source files, including 69 unreviewed zero floors.
+[Coverage review](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4729862008) · [Measured evidence](../../scripts/coverage/evidence/f61c06e797cf9e47b2be58547f6e8b23f709624a96b6688d22e0812440648214.json)
+
+The November 29 medication review at `b10013897dc6` covers all 47 Java sources
+changed by this PR. Across the 13 release-plan executions, 2,167 of
+2,252 executable lines changed against the PR base were covered
+(96.23%). The 20 revised Java sources have fresh
+coverage records. That November 29 update retained or raised each threshold relative to the preceding records. The H2 verifier
+checked 45,178 case identities, and all 11 prescription database cases
+passed on each of the generated, Ontario Flyway and BC Flyway schemas.
+The full release comparison has 472 unmet assertions across 263 sources outside
+this PR, including 69 unreviewed zero floors present at release base `4d2e866d7d07`.
+[Coverage review](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4732161339) · [Source CI](https://github.com/carlos-emr/carlos/actions/runs/46290921029) · [Measured evidence](../../scripts/coverage/evidence/33592b6bfa50331e2ad154f9d3a8b6348be15ee2e27e297a1a5fc3b6fa0861d0.json)
+
+
+The measurements above are tied to the named commits. The November 30 comparison on release base `3de4b7e87c5` found 486 unmet assertions across 270 source files. The full numerical comparison for PR #6424 is still open. The affected favourite-loading action reached 100% of its changed lines, instructions and branches on `836164227a0`. [Measured favourite coverage](https://github.com/carlos-emr/carlos/commit/836164227a0dba54689981a1415b1d80814f4829) · [Release comparison](https://github.com/carlos-emr/carlos/pull/6424#discussion_r4732161339)
+
+## PR #6509 security-hardening coverage
+
+The focused measurement at `6b145e1a22c6` covers the 44 Java sources whose coverage
+records were stale or missing after PR #6509 changed them: 16 records still bound
+to earlier source blobs and 28 sources new to the comparison. That commit merges the
+pull request head `f62dbfb398`, so `WsUtils`, `OAuthInterceptor` and
+`AuthenticationInInterceptor`, which the head changed again after a first measurement,
+are measured at their current blobs. One Temurin 25.0.5.1 Maven run with JaCoCo 0.8.16
+executed the 111 test classes that name those sources: 2,918 cases, no failures or
+errors, and two skips where `DevelopmentAdminSeedRegressionTest` found no carlos-ctl
+checkout. Against the fixed comparison base the 44 sources have 768 changed executable
+lines. The run covered 755 of them (98.31%), with 98.56% of their instructions and
+96.25% of their branches.
+
+Six new test cases cover the changed lines that left `LoggedInInfo`, the CML
+`LabUpload2Action` and `Login2Action` below their retained floors. All 44 sources
+meet their floors in this report. The importer kept every higher earlier floor and
+raised four metrics: `Contact2Action` lines and instructions, `OscarRequestTokenService`
+instructions and `WsUtils` branches. Every one of these sources has a floor above
+zero, and no waiver was added. The 69 unreviewed zero floors on other sources are
+unchanged. This is a focused measurement, not the release-lane union, and it does
+not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae.json)

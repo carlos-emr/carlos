@@ -10,8 +10,15 @@ from junit_evidence import EvidenceError, read_surefire
 
 UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
 UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
+PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
 BOUND_FAMILIES = {
     UNMERGE_FAMILY: UNMERGE_CLASS,
+    PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
+    "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
+    "BilledProviderReportDaoIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
+    "ReportConnectionLeaseIntegrationTest":
+        "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest",
     "BillingOnOutputFilenamesIntegrationTest":
         "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnOutputFilenamesIntegrationTest",
     "BillingOnFileAccessServiceIntegrationTest":
@@ -22,6 +29,14 @@ BOUND_FAMILIES = {
         "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
     "ScheduleDateOverrideServiceIntegrationTest":
         "io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideServiceIntegrationTest",
+    "LabMeasurementFilingQueueDaoIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDaoIntegrationTest",
+    "FormBPMHDaoPersistenceIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.FormBPMHDaoPersistenceIntegrationTest",
+    "SpecialistContactEditPersisterIntegrationTest":
+        "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
+    "RptFormQueryIntegrationTest":
+        "io.github.carlos_emr.carlos.report.pageUtil.RptFormQueryIntegrationTest",
 }
 
 CRITICAL = {
@@ -34,7 +49,12 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    "BilledProviderReportDaoIntegrationTest": {
+        "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb",
+        "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
+    },
     "ReportConnectionLeaseIntegrationTest": {
+        "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetireIdleAbandonedLeases_withExplicitShortTimeoutOverride",
         "shouldHonorConfiguredTimeout_withoutDisablingLeakDetection",
@@ -150,11 +170,29 @@ REQUIRED_CASES = {
         "shouldRollbackEarlierNativeWrites_whenALaterMutationFails",
         "shouldRollbackManagedFieldChanges_whenValidationReturnsFalse",
     },
-    "RxPrescribeMariaDbIntegrationTest": {
+    "DrugDaoIntegrationTest": {"shouldScopeScriptLookup_toPersistedPatientOwnership"},
+    "CdsImportedDispenseUnitResolverIntegrationTest": {
+        "shouldReadReceiptsOncePerPatient_withoutMutatingOriginalDrugsOrSeals",
+    },
+    PRESCRIBING_FAMILY: {
         "shouldCommitPrescriptionAndDrugs_whenNativeWritesSucceed",
         "shouldRequireReconciliation_whenCommitSucceedsButAcknowledgementIsLost",
         "shouldRollbackHeaderEarlierDrugsAndArchive_whenALaterNativeWriteFails",
+        "shouldKeepOneReplacement_whenTwoTransactionsArchiveTheSameMedication",
+        "shouldRetainRecordedPrecision_whenOnlyTimeOfDayDiffers",
+        "shouldDropOnlyStartPrecision_whenStartDayChanges",
+        "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",
         "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission",
+        "shouldSnapshotReconciledDispensing_whenReplacingMedication",
+        "shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema",
+        "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges",
+        "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
+        "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
+        "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
+        "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
+        "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
+        "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+        "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
     },
     "ScheduleSyncMariaDbIntegrationTest": {
         "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
@@ -182,6 +220,24 @@ REQUIRED_CASES = {
         "shouldRollbackTheNativeWrite_whenALaterFailureOccurs",
         "shouldRetainExplicitEmptyStringClears_inTheNativeTransaction",
         "shouldReportConflict_withoutOverwritingAnOlderTransactionSnapshot",
+    },
+    # #6391: the lab-chain row locks on the physical server. Six cases come from the H2 class it
+    # extends (they run again on MariaDB), six are its own: the indexes each lock statement can use,
+    # that a held lock does not hold up an unrelated accession, and that a real lock wait timeout is
+    # recognised as a lock failure. Missing any of them must fail the Ontario Flyway lane.
+    "Hl7TextInfoChainLockMariaDbIntegrationTest": {
+        "shouldReturnTheAccessionsRowsLowestLabNumberFirst_whenLockingByAccession",
+        "shouldIncludeRowsOfOtherAccessions_whenLockingByFillerOrderNumber",
+        "shouldLockNothing_whenTheAccessionOrFillerNumberIsBlank",
+        "shouldMatchNoRow_whenTheReportHasNoAccession",
+        "shouldReturnNull_whenTheReportIsNotStored",
+        "shouldRefuseEveryLock_whenThereIsNoTransaction",
+        "shouldHaveTheAccessionIndexAvailable_whenLockingByAccession",
+        "shouldHaveTheFillerOrderNumberIndexAvailable_whenLockingByFillerOrderNumber",
+        "shouldHaveTheLabNumberIndexAvailable_whenLockingTheReportsOwnRow",
+        "shouldHaveTheKeyValueIndexAvailable_whenFindingAReportsMeasurements",
+        "shouldNotHoldUpAnUnrelatedAccession_whenTheDaoHoldsAnotherOne",
+        "shouldRecogniseARealLockWaitTimeoutAsALockFailure_whenAnotherConnectionHoldsTheRow",
     },
     UNMERGE_FAMILY: {
         'shouldRefuseARepeatedUnmerge_withoutAnotherAuditOrRecycleWrite',
@@ -288,12 +344,35 @@ REQUIRED_CASES = {
         # Two versions committed together keep an XML copy each, and both restore (#5693 review).
         "shouldKeepAndRestoreEachVersionsArchive_whenTwoVersionsCommitTogether",
     },
+    "LabMeasurementFilingQueueDaoIntegrationTest": {
+        "shouldRejectQueueMutations_whenNoTransactionIsActive",
+        "shouldStoreZeroSentinelForNullPatient_andCompleteOnlyMatchingPatient",
+        "shouldUpsertPatientAndResetDeferral_whenReenqueueingExistingLab",
+        "shouldDiscardPendingRow_onlyWhenReportInfoIsMissing",
+        "shouldPageDueEntriesInOrder_andReportHighestQueuedLabNo",
+        "shouldRestoreCompletedEntry_whenFilingTransactionRollsBack",
+    },
+    "FormBPMHDaoPersistenceIntegrationTest": {
+        "shouldPersistAndReloadWideMedicationHistoryAndNote_beyondLegacyBlobLimit",
+        "shouldPreserveBlankAndNullableFields_whenSavingMinimalBpmhRecord",
+    },
+    "SpecialistContactEditPersisterIntegrationTest": {
+        "shouldPersistAddressUpdateAndRefreshTimestamp_whenVersionMatches",
+        "shouldRejectStaleVersion_withoutMutatingCommittedSpecialist",
+        "shouldRollBackInvalidCommaAddress_withoutMutatingCommittedSpecialist",
+        "shouldRefuseUpdate_whenCallerLacksDemographicWritePrivilege",
+    },
+    "RptFormQueryIntegrationTest": {
+        "shouldBindStoredPredicatesFromDatabase_andIgnoreForgedRequestSql",
+        "shouldRefuseInactiveOrDeletedFilter_whenSubmittedByStaleBrowserForm",
+    },
 }
 # AbstractDaoFindAllOrderingIntegrationTest pins issue #5308 where it matters: MariaDB returns an
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
 REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
-                          "ReportConnectionLeaseIntegrationTest": 3,
+                          "BilledProviderReportDaoIntegrationTest": 2,
+                          "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
                           "JdbcConnectorMariaDbIntegrationTest": 47,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,
@@ -313,17 +392,29 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 4,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+                          "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
                           "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
                           "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
-                          "RehabStudyFormDaoIntegrationTest": 69},
+                          "RehabStudyFormDaoIntegrationTest": 69,
+                          "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                          "FormBPMHDaoPersistenceIntegrationTest": 2,
+                          "SpecialistContactEditPersisterIntegrationTest": 4,
+                          "RptFormQueryIntegrationTest": 2},
             "flyway": {**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
+                       "BilledProviderReportDaoIntegrationTest": 2,
                        "LegacyLabNativeMariaDbIntegrationTest": 8, "ConsultationArchiveDaoIntegrationTest": 1,
                        "ArchiveAuditTimestampIntegrationTest": 2,
                        "CaseManagementNoteLockMariaDbIntegrationTest": 15,
+                       "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+                       "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                       "FormBPMHDaoPersistenceIntegrationTest": 2,
+                       "SpecialistContactEditPersisterIntegrationTest": 4,
+                       "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                        "CaseManagementIssueDAOIntegrationTest": 22,
                        "BillingOnFileAccessServiceIntegrationTest": 3,
@@ -339,7 +430,9 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 4,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+                          "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
                           "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
@@ -351,6 +444,11 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                            "ConsultationArchiveDaoIntegrationTest": 1,
                            "ArchiveAuditTimestampIntegrationTest": 2,
                            "CaseManagementNoteLockMariaDbIntegrationTest": 15,
+                           "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+                           "LabMeasurementFilingQueueDaoIntegrationTest": 6,
+                           "FormBPMHDaoPersistenceIntegrationTest": 2,
+                           "SpecialistContactEditPersisterIntegrationTest": 4,
+                           "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                            "BcBillingNativeMariaDbIntegrationTest": 22,
                            "IncomingDocumentQueuePreferenceIntegrationTest": 9,
@@ -369,7 +467,9 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "SiteRenameClockMariaDbIntegrationTest": 8,
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
-                          "RxPrescribeMariaDbIntegrationTest": 4,
+                          PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "CdsImportedDispenseUnitResolverIntegrationTest": 1,
+                          "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
                           "ProgramAdmissionAuditMariaDbIntegrationTest": 3,
                           "ReportingPatientListAuditMariaDbIntegrationTest": 4,
