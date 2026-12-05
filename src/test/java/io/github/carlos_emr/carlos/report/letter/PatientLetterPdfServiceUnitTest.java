@@ -23,10 +23,19 @@ package io.github.carlos_emr.carlos.report.letter;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.FileStore;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.UserPrincipal;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -47,13 +56,16 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -219,17 +231,57 @@ class PatientLetterPdfServiceUnitTest {
     }
 
     @Test
-    void shouldRestrictOwnerPermissions_whenFallbackTempDirectoryCreated() throws Exception {
-        Path dir = PatientLetterPdfService.createNonPosixPrivateDirectory();
-        try {
-            assertThat(Files.isDirectory(dir)).isTrue();
-            Set<PosixFilePermission> perms = Files.getPosixFilePermissions(dir);
-            assertThat(perms).containsExactlyInAnyOrder(
-                    PosixFilePermission.OWNER_READ,
-                    PosixFilePermission.OWNER_WRITE,
-                    PosixFilePermission.OWNER_EXECUTE);
-        } finally {
-            Files.deleteIfExists(dir);
+    void shouldUseOwnerOnlyAcl_whenPosixPermissionsAreUnavailable(@TempDir Path fixture) throws Exception {
+        Path parent = Path.of(System.getProperty("java.io.tmpdir"));
+        Path directory = fixture.resolve("acl-sandbox");
+        FileStore store = mock(FileStore.class);
+        when(store.supportsFileAttributeView(AclFileAttributeView.class)).thenReturn(true);
+        var owner = parent.getFileSystem().getUserPrincipalLookupService()
+                .lookupPrincipalByName(System.getProperty("user.name"));
+        var expected = AclEntry.newBuilder()
+                .setType(AclEntryType.ALLOW)
+                .setPrincipal(owner)
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                .build();
+        AclFileAttributeView view = mock(AclFileAttributeView.class);
+        when(view.getOwner()).thenReturn(owner);
+        when(view.getAcl()).thenReturn(List.of(expected));
+
+        try (var files = mockStatic(Files.class)) {
+            files.when(() -> Files.getFileStore(parent)).thenReturn(store);
+            files.when(() -> Files.createTempDirectory(eq(parent), eq("patient-letter-"), any(FileAttribute.class)))
+                    .thenAnswer(call -> {
+                        FileAttribute<?> initialPermissions = call.getArgument(2);
+                        assertThat(initialPermissions.name()).isEqualTo("acl:acl");
+                        assertThat(initialPermissions.value()).isEqualTo(List.of(expected));
+                        return directory;
+                    });
+            files.when(() -> Files.getFileAttributeView(directory, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS))
+                    .thenReturn(view);
+
+            assertThat(PatientLetterPdfService.createAclPrivateDirectory()).isEqualTo(directory);
+
+            UserPrincipal other = mock(UserPrincipal.class);
+            var inherited = AclEntry.newBuilder(expected).setPrincipal(other).build();
+            when(view.getAcl()).thenReturn(List.of(expected, inherited));
+            assertThatThrownBy(PatientLetterPdfService::createAclPrivateDirectory)
+                    .isInstanceOfSatisfying(PatientLetterRenderException.class,
+                            failure -> assertThat(failure.reason()).isEqualTo(Reason.NOT_PRINTABLE));
+            files.verify(() -> Files.deleteIfExists(directory));
+        }
+    }
+
+    @Test
+    void shouldRefuseAnUnsupportedFilesystem_whenPosixPermissionsAreUnavailable() throws Exception {
+        Path parent = Path.of(System.getProperty("java.io.tmpdir"));
+        FileStore store = mock(FileStore.class);
+        try (var files = mockStatic(Files.class)) {
+            files.when(() -> Files.getFileStore(parent)).thenReturn(store);
+            assertThatThrownBy(PatientLetterPdfService::createAclPrivateDirectory)
+                    .isInstanceOfSatisfying(PatientLetterRenderException.class,
+                            failure -> assertThat(failure.reason()).isEqualTo(Reason.NOT_PRINTABLE));
+            files.verify(() -> Files.getFileStore(parent));
+            files.verifyNoMoreInteractions();
         }
     }
 }

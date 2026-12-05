@@ -21,11 +21,17 @@
  */
 package io.github.carlos_emr.carlos.report.letter;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -217,30 +223,53 @@ public class PatientLetterPdfService {
                     .toAbsolutePath()
                     .normalize();
         } catch (UnsupportedOperationException _) {
-            return createNonPosixPrivateDirectory();
-        } catch (IOException _) {
+            return createAclPrivateDirectory();
+        } catch (IOException | RuntimeException _) {
             throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
         }
     }
 
-    static Path createNonPosixPrivateDirectory() throws PatientLetterRenderException {
-        Path dir = null;
+    static Path createAclPrivateDirectory() throws PatientLetterRenderException {
+        Path directory = null;
         try {
-            dir = Files.createTempDirectory("patient-letter-").toAbsolutePath().normalize();
-            File dirFile = dir.toFile();
-            boolean tightened = dirFile.setReadable(false, false)
-                    && dirFile.setWritable(false, false)
-                    && dirFile.setExecutable(false, false)
-                    && dirFile.setReadable(true, true)
-                    && dirFile.setWritable(true, true)
-                    && dirFile.setExecutable(true, true);
-            if (!tightened) {
-                deleteQuietly(dir);
+            Path parent = Path.of(System.getProperty("java.io.tmpdir"));
+            if (!Files.getFileStore(parent).supportsFileAttributeView(AclFileAttributeView.class)) {
                 throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
             }
-            return dir;
-        } catch (IOException _) {
-            deleteQuietly(dir);
+
+            var owner = parent.getFileSystem().getUserPrincipalLookupService()
+                    .lookupPrincipalByName(System.getProperty("user.name"));
+            AclEntry ownerGrant = AclEntry.newBuilder()
+                    .setType(AclEntryType.ALLOW)
+                    .setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .build();
+            // Apply the ACL during creation. An empty sandbox must never be given to the renderer
+            // if the provider could not create it without exposing it to other users.
+            directory = Files.createTempDirectory(parent, "patient-letter-", new FileAttribute<List<AclEntry>>() {
+                @Override
+                public String name() {
+                    return "acl:acl";
+                }
+
+                @Override
+                public List<AclEntry> value() {
+                    return List.of(ownerGrant);
+                }
+            });
+
+            var view = Files.getFileAttributeView(directory, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+            if (view == null || !owner.equals(view.getOwner())) {
+                throw new IOException("Cannot verify the patient letter sandbox owner");
+            }
+            List<AclEntry> acl = view.getAcl();
+            if (!acl.contains(ownerGrant) || acl.stream().anyMatch(entry -> entry.type() == AclEntryType.ALLOW
+                    && !owner.equals(entry.principal()))) {
+                throw new IOException("Cannot verify owner-only access to the patient letter sandbox");
+            }
+            return directory.toAbsolutePath().normalize();
+        } catch (IOException | RuntimeException _) {
+            deleteQuietly(directory);
             throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
         }
     }
