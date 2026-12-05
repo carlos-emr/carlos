@@ -7,6 +7,9 @@ artifacts spends ten minutes and fails with no build or test evidence at all. Th
 dev-container wrapper caps that backoff and runs the same command once more through the
 Google Cloud mirror of Central, but only when a Central 429 failed the build before any
 test started: any other failure, or a run whose tests had started, is never repeated.
+
+The package smoke build runs Maven through the same wrapper. The release builds do not:
+their jobs hold tokens, and what they build is published.
 """
 import ast
 import json
@@ -46,7 +49,20 @@ DOCKER_EXEC = re.compile(r'docker exec\b(?:[^\n]*\\\n)*[^\n]*')
 TOKEN_ENV = re.compile(r'(?<!\S)(?:-e|--env)(?:[ \t]+|=)\w*TOKEN\w*(?!\w)', re.I)
 # Every Maven command: bare, or behind any path, an absolute /usr/bin/mvn included.
 MAVEN = re.compile(r'''(?<![\w.-])(?:[^\s'"=]*/)?mvn(?![\w.-])''')
-# Verbatim from a CDS job that Central throttled (only the timestamp prefix removed).
+# package-smoke.yml builds both packages with dpkg-buildpackage in a container job, where
+# debian/rules runs a bare mvn, so the build step puts the wrapper first on the job
+# container's own PATH. $GITHUB_WORKSPACE is the checkout's path in that container.
+PACKAGE_SMOKE, PACKAGE_SMOKE_JOB = 'package-smoke.yml', 'build'
+PACKAGE_PATH_EXPORT = 'export PATH="$GITHUB_WORKSPACE/.github/actions/dev-container/bin:$PATH"'
+# What would hand that job a token: a secret, the job's own token, or an OIDC token
+# (id-token, which write-all also grants).
+TOKEN_SOURCE = re.compile(r'secrets\.|github\.token|id-token|write-all', re.I)
+# The release builds keep plain Maven: their jobs hold GH_TOKEN and can mint the OIDC
+# token behind the release attestations, and what they build is published. A Central
+# 429 fails such a run, which the release process reruns (docs/release-process.md).
+RELEASE_WORKFLOWS = ('deb-packages.yml', 'publish-release.yml')
+# Verbatim from a CDS job that Central throttled (only the timestamp prefix removed). The
+# package smoke build on main failed on the same line.
 CENTRAL_RATE_LIMIT = (
     '[ERROR] Non-resolvable import POM: The following artifacts could not be resolved: '
     'org.springframework:spring-framework-bom:pom:7.0.11 (absent): Could not transfer artifact '
@@ -77,9 +93,23 @@ def workflow(name):
     return (ROOT / '.github' / 'workflows' / name).read_text()
 
 
+def workflow_job(text, job):
+    """One job of a workflow, from its key under jobs: to the next job's key."""
+    start = re.search(rf'(?m)^  {re.escape(job)}:[ \t]*$', text)
+    if start is None:
+        raise LookupError(f'no job {job!r} under jobs:')
+    following = re.compile(r'(?m)^  [^\s#]').search(text, start.end())
+    return text[start.start():following.start() if following else len(text)]
+
 
 def workflow_run_commands(text):
     """Return shell command lines from workflow run steps, including YAML folded scalars."""
+    for script in workflow_run_scripts(text):
+        yield from script
+
+
+def workflow_run_scripts(text):
+    """Return each workflow run step's shell command lines, as workflow_run_commands reads them."""
     lines = text.splitlines()
     next_step = 0
     for index, line in enumerate(lines):
@@ -91,7 +121,7 @@ def workflow_run_commands(text):
         value = step['value']
         scalar = re.fullmatch(r'([|>])([-+]?[1-9]?|[1-9][-+]) *(?:#.*)?', value)
         if not scalar:
-            yield value
+            yield [value]
             continue
         block = []
         for child in lines[index + 1:]:
@@ -105,7 +135,7 @@ def workflow_run_commands(text):
         if scalar[1] == '>':
             # Only adjacent nonempty lines at the scalar's indentation fold.
             body = re.sub(r'(?m)(^[^ \t\n][^\n]*)\n(?=[^ \t\n])', r'\1 ', body)
-        yield from body.replace('\\\n', '').splitlines()
+        yield body.replace('\\\n', '').splitlines()
 
 
 def workflow_harness_maven_arguments(text, harness):
@@ -275,6 +305,45 @@ class CiMavenRateLimitTest(unittest.TestCase):
                 invocations = [match.start() for match in re.finditer(re.escape(f'bash scripts/{script}'), text)]
                 self.assertEqual(len(invocations), 1)
                 self.assertTrue(wrapper_first_on_path(text, invocations[0]))
+
+    def test_package_smoke_builds_the_packages_with_the_wrapper_first_on_path(self):
+        job = workflow_job(workflow(PACKAGE_SMOKE), PACKAGE_SMOKE_JOB)
+        builds = [[line.strip() for line in script] for script in workflow_run_scripts(job)
+                  if any(line.strip().startswith('dpkg-buildpackage') for line in script)]
+        self.assertEqual(len(builds), 1)
+        script = builds[0]
+        build = next(index for index, line in enumerate(script) if line.startswith('dpkg-buildpackage'))
+        self.assertIn(PACKAGE_PATH_EXPORT, script[:build],
+                      PACKAGE_SMOKE + ' builds the packages without the wrapper first on PATH')
+
+    def test_debian_rules_looks_maven_up_on_path(self):
+        # dpkg-buildpackage reaches the wrapper only through debian/rules' one bare mvn.
+        rules = (ROOT / 'debian' / 'rules').read_text()
+        self.assertEqual([command.group(0) for command in MAVEN.finditer(rules)], ['mvn'],
+                         'debian/rules runs Maven other than through its one bare mvn')
+        self.assertRegex(rules, r'(?m)^MVN[ \t]*:=[ \t]*mvn[ \t]')
+
+    def test_package_smoke_build_job_holds_no_token(self):
+        # What the mirror serves runs in this job, so no part of it may hold a token.
+        text = workflow(PACKAGE_SMOKE)
+        job = workflow_job(text, PACKAGE_SMOKE_JOB)
+        for part in (text[:text.index('\njobs:\n')], job):
+            found = TOKEN_SOURCE.search(part)
+            self.assertIsNone(found, PACKAGE_SMOKE + ' gives the package build a token')
+        # Unless told otherwise, checkout leaves its token in .git/config for Maven's git child.
+        checkouts = [step for step in re.split(r'(?m)^      - ', job)
+                     if re.search(r'(?m)^\s*uses: actions/checkout@', step)]
+        self.assertTrue(checkouts)
+        for checkout in checkouts:
+            with self.subTest(checkout=checkout.splitlines()[0]):
+                self.assertRegex(checkout, r'(?m)^\s+persist-credentials: false[ \t]*$')
+
+    def test_release_builds_keep_plain_maven(self):
+        for name in RELEASE_WORKFLOWS:
+            text = workflow(name)
+            for marker in ('.github/actions/dev-container/bin', SETTINGS.name, GOOGLE_CENTRAL):
+                with self.subTest(workflow=name, marker=marker):
+                    self.assertNotIn(marker, text, name + ' lets a release build fetch through the mirror')
 
     def test_cds_harnesses_run_their_maven_commands_through_the_wrapper(self):
         for harness in HARNESSES:
