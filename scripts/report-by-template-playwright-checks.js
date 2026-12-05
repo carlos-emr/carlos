@@ -445,9 +445,12 @@ async function workflow(s) {
     const network = await admin.context().newCDPSession(admin);
     try {
       await network.send('Network.enable');
-      await network.send('Network.setAcceptedEncodings', {encodings: []});
-      await network.send('Network.emulateNetworkConditions', {
-        offline: false, latency: 0, downloadThroughput: 8192, uploadThroughput: -1,
+      // Keep the repeated fixture from compressing into one packet. The native
+      // download must still be receiving bytes when Chromium cancels it.
+      await network.send('Network.setExtraHTTPHeaders', {headers: {'Accept-Encoding': 'identity'}});
+      await network.send('Network.emulateNetworkConditionsByRule', {
+        offline: false,
+        matchedNetworkConditions: [{urlPattern: '', latency: 0, downloadThroughput: 8192, uploadThroughput: -1}],
       });
       const [inFlight] = await Promise.all([admin.waitForEvent('download', {timeout: 20000}), button.click()]);
       await inFlight.cancel();
