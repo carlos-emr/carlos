@@ -1,0 +1,124 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.managers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.Date;
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+/**
+ * Commits a dated reading through the Spring-managed (transaction-proxied)
+ * {@link MeasurementManagerImpl#addMeasurementUnlessStored}, then repeats it in a new transaction:
+ * the retry must find the committed row rather than only the first call's uncommitted state.
+ */
+@Tag("integration")
+@Tag("manager")
+@Tag("create")
+@DisplayName("MeasurementManagerImpl retry across committed transactions")
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
+
+    private static final String PROVIDER_NO = "999998";
+
+    @Autowired
+    private MeasurementDao measurementDao;
+    @Autowired
+    private DemographicDao demographicDao;
+    @Autowired
+    private PlatformTransactionManager transactions;
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    private Integer patient;
+
+    @AfterEach
+    void removeCommittedRows() {
+        if (patient == null) {
+            return;
+        }
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            entityManager.createQuery("delete from OscarLog l where l.demographicId = :patient")
+                    .setParameter("patient", patient).executeUpdate();
+            entityManager.createQuery("delete from Measurement m where m.demographicId = :patient")
+                    .setParameter("patient", patient).executeUpdate();
+            entityManager.createQuery("delete from Demographic d where d.demographicNo = :patient")
+                    .setParameter("patient", patient).executeUpdate();
+        });
+    }
+
+    @Test
+    @DisplayName("should return the committed reading without inserting when the retry runs in a new transaction")
+    void shouldReturnCommittedReading_whenRetriedInNewTransaction() {
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        patient = transaction.execute(status -> {
+            Demographic demographic = new Demographic();
+            demographic.setFirstName("FAKE-Retry");
+            demographic.setLastName("FAKE-MeasurementCommit");
+            demographic.setSex("U");
+            demographic.setProviderNo(PROVIDER_NO);
+            entityManager.persist(demographic);
+            entityManager.flush();
+            return demographic.getDemographicNo();
+        });
+        MeasurementManager manager = transactionalManager();
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+        Date observed = new Date(1_770_000_000_000L);
+
+        // No surrounding transaction: each call commits through the manager's own @Transactional.
+        Measurement first = manager.addMeasurementUnlessStored(caller, reading(observed));
+        Measurement retry = manager.addMeasurementUnlessStored(caller, reading(observed));
+
+        assertThat(first.getId()).isNotNull();
+        assertThat(retry.getId()).isEqualTo(first.getId());
+        List<Measurement> stored = transaction.execute(status ->
+                measurementDao.findByType(patient, List.of("ECGT")));
+        assertThat(stored).singleElement().extracting(Measurement::getId).isEqualTo(first.getId());
+    }
+
+    /** The real manager behind the context's transaction proxy, wired to the context's DAOs. */
+    private MeasurementManager transactionalManager() {
+        MeasurementManagerImpl target = new MeasurementManagerImpl();
+        ReflectionTestUtils.setField(target, "measurementDao", measurementDao);
+        ReflectionTestUtils.setField(target, "demographicDao", demographicDao);
+        Object managed = applicationContext.getAutowireCapableBeanFactory()
+                .initializeBean(target, "measurementManagerRetryCommitTarget");
+        assertThat(AopUtils.isAopProxy(managed)).as("transaction proxy").isTrue();
+        return (MeasurementManager) managed;
+    }
+
+    private Measurement reading(Date observed) {
+        Measurement measurement = new Measurement();
+        measurement.setDemographicId(patient);
+        measurement.setType("ECGT");
+        measurement.setDataField("FAKE normal sinus rhythm");
+        measurement.setMeasuringInstruction("");
+        measurement.setComments("");
+        measurement.setProviderNo(PROVIDER_NO);
+        measurement.setDateObserved(new Date(observed.getTime()));
+        return measurement;
+    }
+}
