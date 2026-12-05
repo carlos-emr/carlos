@@ -53,6 +53,7 @@ public class PortalEmailDeliveryService {
     public static final String UNCERTAIN = "Email delivery could not be confirmed. Do not resend until the mail provider's delivery record has been checked.";
     public static final String PUBLISH_PENDING = "Email was sent, but its password is not yet confirmed available in the patient portal. Retry password publication; do not resend the email.";
     public static final String REVOKED_NOT_SENT = "Email was not sent. Its portal password has been revoked.";
+    public static final String PASSWORDS_OFF = "Email was not sent. The clinic has turned document passwords off in the patient portal.";
     public static final String SENT_AFTER_REVOCATION = "Email was sent, but its portal password was withdrawn while it was sending, so the patient cannot open it. Send it again as a new email.";
     /** Used when the caller supplied no localized notice; the reference line is always appended. */
     static final String DEFAULT_BODY_NOTICE = "An encrypted PDF from your clinic is attached. Sign in to your usual "
@@ -98,6 +99,7 @@ public class PortalEmailDeliveryService {
     private static final String REFUSED_OPERATION = "email.portalDelivery.error.operationNotAvailable";
     private static final String REFUSED_ORIGIN = "email.portalDelivery.error.portalChanged";
     private static final String REFUSED_STATE_CHANGED = "email.portalDelivery.error.stateChanged";
+    private static final String REFUSED_PASSWORDS_OFF = "email.portalDelivery.error.passwordsOff";
 
     private final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager security;
@@ -201,7 +203,7 @@ public class PortalEmailDeliveryService {
             log.setBody(body);
             if (!logs.initializePortalDelivery(log)) throw new IllegalStateException("Email already prepared");
             log.setPortalDeliveryState(PortalDeliveryState.PREPARING);
-            var secret = client.createUnlockSecret(demographicNo, log.getPortalSourceReference(), "Email " + log.getId(), staff);
+            var secret = createPassword(client, staff, log, demographicNo);
             move(log, PortalDeliveryState.READY, secret.id());
             data.setPassword(secret.secret().expose());
             data.setPasswordClue("");
@@ -393,6 +395,14 @@ public class PortalEmailDeliveryService {
             // The decision may have taken effect in part, such as a send staff confirmed whose
             // password could not then be published. Record who decided, with the state reached.
             audit(user, log, "PortalEmailDeliveryService.recover." + decision + ".incomplete");
+            if (failure instanceof PatientPortalException portalFailure && portalFailure.isModuleDisabled()) {
+                // Publishing or withdrawing the password cannot succeed while the clinic has document
+                // passwords off: say so, rather than a failure staff would retry. A decision staff made
+                // is kept (SENT after confirmSent, REVOKE_PENDING after confirmNotSent); only the portal
+                // step is left, and the same retry finishes it once the feature is back on. An
+                // unpublished password is never shown to the patient meanwhile.
+                throw new RecoveryRefusedException(REFUSED_PASSWORDS_OFF, true);
+            }
             throw failure;
         }
         audit(user, log, "PortalEmailDeliveryService.recover." + decision);
@@ -518,8 +528,30 @@ public class PortalEmailDeliveryService {
         move(log, PortalDeliveryState.PUBLISHED, log.getPortalSecretId());
     }
 
+    /**
+     * Creates the email's unpublished portal password. This is the step before anything is
+     * encrypted or sent, so it is where a clinic that turned document passwords off in the portal
+     * stops the email.
+     */
+    private PatientPortalUnlockSecretDto createPassword(PatientPortalService client,
+            PatientPortalStaffContext staff, EmailLog log, int demographicNo) {
+        try {
+            return client.createUnlockSecret(demographicNo, log.getPortalSourceReference(), "Email " + log.getId(), staff);
+        } catch (PatientPortalException refused) {
+            if (!refused.isModuleDisabled()) throw refused;
+            // The portal checks the switch while authorizing the call, before it stores anything, and
+            // this source reference is new to this send: there is no password to withdraw. Settle the
+            // delivery here, because a revocation could not succeed while the feature is off and
+            // would leave the email waiting on a retry that fails every time.
+            move(log, PortalDeliveryState.REVOKED, null);
+            throw new NotSent(PASSWORDS_OFF);
+        }
+    }
+
     private void cancelBeforeSend(PatientPortalService client, PatientPortalStaffContext staff, EmailLog log) {
         if (client == null || log.getPortalDeliveryState() == null) return;
+        // Already settled: nothing was stored at the portal (see createPassword).
+        if (log.getPortalDeliveryState() == PortalDeliveryState.REVOKED) return;
         try {
             revoke(client, staff, log);
         } catch (RuntimeException revokeFailure) {
