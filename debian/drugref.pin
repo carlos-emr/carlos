@@ -5,8 +5,14 @@
 # not the tag. The pin is paired with debian/drugref-dependencies-lock.json
 # and the staged-WAR JDBC contract (debian/check-drugref-jdbc.py).
 #
-# 1.0.0 is the first release cut under that contract, from the head of
-# drugref2026's main. It holds everything the previous pin (f94a6e67) did:
+# 1.0.1 is the second release cut under that contract, from the head of
+# drugref2026's main. It changes only libraries, so that none it bundles has
+# a published advisory (#6597, carlos-emr/drugref2026#27): it drops
+# commons-beanutils, which nothing used, with the commons-collections only it
+# pulled in, and updates commons-lang3, the PostgreSQL JDBC driver, Spring and
+# Log4j.
+#
+# 1.0.0, the first, holds everything the previous pin (f94a6e67) did:
 # MariaDB Connector/J 3.5.11 with its compatibility layer for legacy MySQL
 # driver and URL settings, Connector/J's Boolean option, floating, BIT and
 # TINYINT(1) behaviour (#5968, #5969), DIN monographs resolved by DPD drug
@@ -16,5 +22,5 @@
 # loopback callers: the packaged CARLOS reaches DrugRef on loopback.
 #
 # Build from this full commit SHA; branch names are not reproducible.
-tag=1.0.0
-ref=f9c0fac94db32797303121305ea25a614f7c3c82
+tag=1.0.1
+ref=d8ea926311fa1c9f6df1607dcfbbf0c08d6b07c8
