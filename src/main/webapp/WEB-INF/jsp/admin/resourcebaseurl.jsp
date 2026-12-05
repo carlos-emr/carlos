@@ -37,6 +37,7 @@
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.HelpHtmlSanitizer" %>
 
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -79,7 +80,7 @@
         checkedWebsite = "checked";
     } else if (upHtml != null) {
         //update with value from property table
-        resource_helpHtml_value = upHtml.getValue();
+        resource_helpHtml_value = HelpHtmlSanitizer.sanitize(upHtml.getValue());
         checkedDetails = "checked";
     } else {
         checkedWebsite = "checked";
@@ -105,11 +106,12 @@
         resource_helpHtml_value = "";
         resource_baseurl_value = request.getParameter("resource_baseurl");
     } else if (request.getParameter("detailsSave") != null) {
-        propertyDao.saveProp("resource_helpHtml", request.getParameter("resource_helpHtml"));
+        String sanitizedHelpHtml = HelpHtmlSanitizer.sanitize(request.getParameter("resource_helpHtml"));
+        propertyDao.saveProp("resource_helpHtml", sanitizedHelpHtml);
         checkedWebsite = "";
         checkedDetails = "checked";
 
-        resource_helpHtml_value = request.getParameter("resource_helpHtml");
+        resource_helpHtml_value = sanitizedHelpHtml;
     }
 
 %>
