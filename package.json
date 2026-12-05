@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test:xss-encoding-playwright": "node scripts/xss-encoding-playwright-checks.js",
+    "test:xss-issue-3056-playwright": "node scripts/xss-issue-3056-playwright-checks.js",
     "test:dependency-tables-playwright": "node scripts/dependency-tables-playwright-checks.js",
     "test:chart-draw-playwright": "node scripts/chart-draw-playwright-checks.js",
     "test:rx-reprint-authorization-playwright": "node scripts/rx-reprint-authorization-playwright-checks.js",

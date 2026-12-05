@@ -200,6 +200,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
                         "_pref", "w"),
                 Arguments.of(
+                        "io.github.carlos_emr.carlos.provider.web.ProviderView2Action",
+                        "_pref", "w"),
+                Arguments.of(
                         "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                         "_demographic", "w"),
                 Arguments.of(
