@@ -15,6 +15,7 @@ from pathlib import Path
 import stat
 import signal
 import subprocess
+import traceback
 import uuid
 
 import release_verification as gate
@@ -116,7 +117,9 @@ def run_lifecycle():
     config_path = checked_file(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])
     config = validate_config(gate.read_json(config_path))
     pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
-    baselines = required_baselines(pins); package_inputs(config, baselines, candidate_cli(pins))
+    baselines = required_baselines(pins)
+    target_cli = candidate_cli(pins)
+    package_inputs(config, baselines, target_cli)
     artifact = checked_file(args.artifact); artifact_hash = gate.digest(artifact)
     checked_file(config['caFile']); checked_file(Path(config['browserDirectory']) / 'chrome')
     image = json.loads(docker('image', 'inspect', config['runtimeImage'], capture=True))
@@ -182,11 +185,16 @@ def run_lifecycle():
                            target_package_hash=config['packages']['target']['emr']['sha256'])
         if gate.source_identity() != source or gate.digest(artifact) != artifact_hash:
             raise EvidenceError('Lifecycle source or artifact changed during execution')
-        package_inputs(config, baselines)
+        package_inputs(config, baselines, target_cli)
         passed = True
     except (Exception, KeyboardInterrupt) as failure:
         document['failureType'] = type(failure).__name__
-        if isinstance(failure, EvidenceError): document['failureReason'] = str(failure)
+        if isinstance(failure, EvidenceError):
+            document['failureReason'] = str(failure)
+        else:
+            # Identify the controller operation without recording private subprocess arguments.
+            frame = traceback.extract_tb(failure.__traceback__, limit=1)[0]
+            document['failureReason'] = f'{type(failure).__name__} at {Path(frame.filename).name}:{frame.lineno}'
         if active_container:
             document['reconciliation'] = {'container': active_container,
                 'containerStopped': stop_failed_cell(active_container),
