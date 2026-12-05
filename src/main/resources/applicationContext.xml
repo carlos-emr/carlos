@@ -118,6 +118,13 @@
 	  not make a deployment without portal configuration fail to start.
 	-->
 	<import resource="classpath:applicationContextPatientPortal.xml" />
+
+	<!--
+	  Ontario ONE ID Identity & Shared ONE Access Provider Gateway integration. Imported explicitly
+	  for the same reason as applicationContextPatientPortal.xml; all beans are lazy-init so BC
+	  deployments and pre-Flyway Ontario installs boot without touching oneid_* tables.
+	-->
+	<import resource="classpath:applicationContextOneId.xml" />
 	<!-- <context:component-scan base-package="io.github.carlos_emr.carlos.commn.dao" /> -->
 	
 	<!-- hibernated DAO -->

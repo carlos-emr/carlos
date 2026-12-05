@@ -1847,6 +1847,15 @@
             <version>4.1.2</version>
         </dependency>
 
+        <!-- Ontario ONE ID OpenID Connect v1.6.0 JWS/JWE/JWKS cryptography (Apache-2.0,
+             zero external runtime transitive dependencies; includes fixes for CVE-2025-53864
+             and CVE-2023-52428). -->
+        <dependency>
+            <groupId>com.nimbusds</groupId>
+            <artifactId>nimbus-jose-jwt</artifactId>
+            <version>10.11</version>
+        </dependency>
+
         <!-- SpotBugs annotations: provides edu.umd.cs.findbugs.annotations.SuppressFBWarnings for
              per-site, justified suppression of Find Security Bugs findings (e.g. the informational
              IMPROPER_UNICODE case-folding detector). CLASS retention, compile-only; provided scope

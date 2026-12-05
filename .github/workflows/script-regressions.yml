@@ -109,6 +109,8 @@ jobs:
       # Both checks use only the standard-library Python supplied by the runner.
       - name: Test changed-line coverage reporting
         run: python3 -m unittest discover -s scripts/coverage -p 'test_*.py'
+      - name: Test ONE ID clean-room provenance verification scripts
+        run: python3 -m unittest discover -s scripts/ci -p 'test_*oneid*.py' -v
       - name: Validate all configured Struts action classes
         run: bash scripts/validate_struts_actions.sh
       - name: Install Chromium for isolated browser fixtures
