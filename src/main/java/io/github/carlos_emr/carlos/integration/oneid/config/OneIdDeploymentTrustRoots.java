@@ -184,7 +184,7 @@ public final class OneIdDeploymentTrustRoots {
             throw new IllegalArgumentException("Malformed HTTPS URL", e);
         }
         String scheme = uri.getScheme();
-        if (scheme == null || !"https".equalsIgnoreCase(scheme)) {
+        if (scheme == null || !"https".equals(scheme.toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("URL must use https scheme");
         }
         if (uri.getRawUserInfo() != null) {

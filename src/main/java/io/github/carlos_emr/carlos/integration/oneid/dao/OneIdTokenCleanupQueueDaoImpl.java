@@ -85,7 +85,7 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
         if (grantId == null || now == null) {
             return 0;
         }
-        return entityManager.createQuery(
+        int updated = entityManager.createQuery(
                         "UPDATE OneIdTokenCleanupQueue q "
                                 + "SET q.accessTokenStatus = :pending, q.nextRetryAt = :now, q.updatedAt = :now "
                                 + "WHERE q.grantId = :grantId AND q.accessTokenStatus = :held")
@@ -94,6 +94,11 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
                 .setParameter("grantId", grantId)
                 .setParameter("held", HELD)
                 .executeUpdate();
+        if (updated > 0) {
+            entityManager.flush();
+            entityManager.clear();
+        }
+        return updated;
     }
 
     @Override
@@ -113,6 +118,24 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
     }
 
     @Override
+    public int transitionHeldToPendingByDeploymentAndSecurityNo(byte[] deploymentId, Integer securityNo, Instant now) {
+        if (deploymentId == null || securityNo == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdTokenCleanupQueue q "
+                                + "SET q.accessTokenStatus = :pending, q.nextRetryAt = :now, q.updatedAt = :now "
+                                + "WHERE q.deploymentId = :deploymentId "
+                                + "AND q.securityNo = :securityNo AND q.accessTokenStatus = :held")
+                .setParameter("pending", PENDING)
+                .setParameter("now", now)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("securityNo", securityNo)
+                .setParameter("held", HELD)
+                .executeUpdate();
+    }
+
+    @Override
     public int transitionHeldToPendingByDeployment(byte[] deploymentId, Instant now) {
         if (deploymentId == null || now == null) {
             return 0;
@@ -125,6 +148,56 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
                 .setParameter("now", now)
                 .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
                 .setParameter("held", HELD)
+                .executeUpdate();
+    }
+
+    @Override
+    public int updateAccessTokenOutcomeConditionally(
+            Long id, String expectedStatus, String newStatus, int attemptCount, Instant nextRetryAt, Instant updatedAt) {
+        if (id == null || expectedStatus == null || newStatus == null || updatedAt == null) {
+            return 0;
+        }
+        String jpql = "ACKNOWLEDGED".equals(newStatus)
+                ? "UPDATE OneIdTokenCleanupQueue q "
+                        + "SET q.accessTokenStatus = :newStatus, q.encryptedAccessToken = NULL, "
+                        + "q.attemptCount = :attemptCount, q.nextRetryAt = :nextRetryAt, q.updatedAt = :updatedAt "
+                        + "WHERE q.id = :id AND q.accessTokenStatus = :expectedStatus"
+                : "UPDATE OneIdTokenCleanupQueue q "
+                        + "SET q.accessTokenStatus = :newStatus, q.attemptCount = :attemptCount, "
+                        + "q.nextRetryAt = :nextRetryAt, q.updatedAt = :updatedAt "
+                        + "WHERE q.id = :id AND q.accessTokenStatus = :expectedStatus";
+        return entityManager.createQuery(jpql)
+                .setParameter("newStatus", newStatus)
+                .setParameter("attemptCount", attemptCount)
+                .setParameter("nextRetryAt", nextRetryAt)
+                .setParameter("updatedAt", updatedAt)
+                .setParameter("id", id)
+                .setParameter("expectedStatus", expectedStatus)
+                .executeUpdate();
+    }
+
+    @Override
+    public int updateRefreshTokenOutcomeConditionally(
+            Long id, String expectedStatus, String newStatus, int attemptCount, Instant nextRetryAt, Instant updatedAt) {
+        if (id == null || expectedStatus == null || newStatus == null || updatedAt == null) {
+            return 0;
+        }
+        String jpql = "ACKNOWLEDGED".equals(newStatus)
+                ? "UPDATE OneIdTokenCleanupQueue q "
+                        + "SET q.refreshTokenStatus = :newStatus, q.encryptedRefreshToken = NULL, "
+                        + "q.attemptCount = :attemptCount, q.nextRetryAt = :nextRetryAt, q.updatedAt = :updatedAt "
+                        + "WHERE q.id = :id AND q.refreshTokenStatus = :expectedStatus"
+                : "UPDATE OneIdTokenCleanupQueue q "
+                        + "SET q.refreshTokenStatus = :newStatus, q.attemptCount = :attemptCount, "
+                        + "q.nextRetryAt = :nextRetryAt, q.updatedAt = :updatedAt "
+                        + "WHERE q.id = :id AND q.refreshTokenStatus = :expectedStatus";
+        return entityManager.createQuery(jpql)
+                .setParameter("newStatus", newStatus)
+                .setParameter("attemptCount", attemptCount)
+                .setParameter("nextRetryAt", nextRetryAt)
+                .setParameter("updatedAt", updatedAt)
+                .setParameter("id", id)
+                .setParameter("expectedStatus", expectedStatus)
                 .executeUpdate();
     }
 
@@ -152,12 +225,9 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
         return entityManager.createQuery(
                         "DELETE FROM OneIdTokenCleanupQueue q "
                                 + "WHERE q.retainUntil < :cutoff "
-                                + "AND q.accessTokenStatus <> :pending "
-                                + "AND q.accessTokenStatus <> :held "
-                                + "AND q.refreshTokenStatus <> :pending")
+                                + "AND q.accessTokenStatus IN ('ACKNOWLEDGED', 'NONE') "
+                                + "AND q.refreshTokenStatus IN ('ACKNOWLEDGED', 'NONE')")
                 .setParameter("cutoff", cutoff)
-                .setParameter("pending", PENDING)
-                .setParameter("held", HELD)
                 .executeUpdate();
     }
 }

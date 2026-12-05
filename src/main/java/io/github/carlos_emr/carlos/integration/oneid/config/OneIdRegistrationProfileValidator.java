@@ -128,7 +128,13 @@ public final class OneIdRegistrationProfileValidator {
         validateCallbackUrl(profile.getCallbackUri(), "callbackUri", trustRoots, errors);
         validateCallbackUrl(profile.getPostLogoutRedirectUri(), "postLogoutRedirectUri", trustRoots, errors);
 
-        if (profile.getEnvironment() == OneIdEnvironment.PROD && !trustRoots.isDedicatedOriginConfirmed()) {
+        boolean targetsProdEndpoint = isProdOidcOrGatewayEndpoint(profile);
+        if (profile.getEnvironment() != null && profile.getEnvironment() != OneIdEnvironment.PROD
+                && targetsProdEndpoint) {
+            errors.add("Non-PROD environment cannot reference Ontario Health PROD OIDC or Gateway endpoints");
+        }
+        if ((profile.getEnvironment() == OneIdEnvironment.PROD || targetsProdEndpoint)
+                && !trustRoots.isDedicatedOriginConfirmed()) {
             errors.add("PROD activation requires server-owned oneid.public.dedicatedOriginConfirmed=true (RFC 6265 §8.5)");
         }
 
@@ -326,10 +332,43 @@ public final class OneIdRegistrationProfileValidator {
         for (String scope : scopes) {
             if (scope == null || scope.isBlank()) {
                 errors.add(fieldName + " must not contain blank scopes");
-            } else if ("offline_access".equalsIgnoreCase(scope.trim())) {
+            } else if ("offline_access".equals(scope.trim().toLowerCase(java.util.Locale.ROOT))) {
                 errors.add(fieldName + " must not request 'offline_access' (refresh tokens forbidden)");
             }
         }
+    }
+
+    private static boolean isProdOidcOrGatewayEndpoint(OneIdRegistrationProfile profile) {
+        String prodOidcOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(
+                OneIdEnvironment.PROD.getOidcOrigin());
+        String prodGatewayOrigin = OneIdEnvironment.PROD.getDefaultGatewayOrigin()
+                .map(OneIdDeploymentTrustRoots::extractCanonicalHttpsOrigin)
+                .orElse(null);
+        List<String> candidates = List.of(
+                profile.getIssuer() != null ? profile.getIssuer() : "",
+                profile.getAuthorizeUrl() != null ? profile.getAuthorizeUrl() : "",
+                profile.getTokenUrl() != null ? profile.getTokenUrl() : "",
+                profile.getRevocationUrl() != null ? profile.getRevocationUrl() : "",
+                profile.getJwksUrl() != null ? profile.getJwksUrl() : "",
+                profile.getEndSessionUrl() != null ? profile.getEndSessionUrl() : "",
+                profile.getDiscoveryUrl() != null ? profile.getDiscoveryUrl() : "",
+                profile.getCanonicalAssertionAudience() != null ? profile.getCanonicalAssertionAudience() : "",
+                profile.getRevocationAssertionAudience() != null ? profile.getRevocationAssertionAudience() : "",
+                profile.getGatewayBaseOrigin() != null ? profile.getGatewayBaseOrigin() : "");
+        for (String candidate : candidates) {
+            if (isBlank(candidate)) {
+                continue;
+            }
+            try {
+                String origin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(candidate);
+                if (prodOidcOrigin.equals(origin) || (prodGatewayOrigin != null && prodGatewayOrigin.equals(origin))) {
+                    return true;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Invalid URLs are already reported by endpoint validation above.
+            }
+        }
+        return false;
     }
 
     private static boolean isBlank(String value) {

@@ -138,11 +138,146 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
-                                + "WHERE g.securityNo = :securityNo AND g.status = :active")
+                                + "WHERE g.securityNo = :securityNo AND g.status <> :revoked")
                 .setParameter("revoked", STATUS_REVOKED)
                 .setParameter("now", now)
                 .setParameter("securityNo", securityNo)
+                .executeUpdate();
+    }
+
+    @Override
+    public int revokeByDeploymentAndSecurityNo(byte[] deploymentId, Integer securityNo, Instant now) {
+        if (deploymentId == null || securityNo == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
+                                + "WHERE g.deploymentId = :deploymentId "
+                                + "AND g.securityNo = :securityNo AND g.status <> :revoked")
+                .setParameter("revoked", STATUS_REVOKED)
+                .setParameter("now", now)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("securityNo", securityNo)
+                .executeUpdate();
+    }
+
+    @Override
+    public int revokeAllNonRevokedByDeployment(byte[] deploymentId, Instant now) {
+        if (deploymentId == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
+                                + "WHERE g.deploymentId = :deploymentId AND g.status <> :revoked")
+                .setParameter("revoked", STATUS_REVOKED)
+                .setParameter("now", now)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .executeUpdate();
+    }
+
+    @Override
+    public int revokeByDeploymentAndUao(byte[] deploymentId, String uaoUpi, Instant now) {
+        if (deploymentId == null || uaoUpi == null || uaoUpi.isBlank() || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
+                                + "WHERE g.deploymentId = :deploymentId "
+                                + "AND g.selectedUaoUpi = :uaoUpi AND g.status <> :revoked")
+                .setParameter("revoked", STATUS_REVOKED)
+                .setParameter("now", now)
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("uaoUpi", uaoUpi.trim())
+                .executeUpdate();
+    }
+
+    @Override
+    public int advanceIdleExpiryIfActive(Long grantId, Instant newIdleExpiresAt, Instant now) {
+        if (grantId == null || newIdleExpiresAt == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.idleExpiresAt = :newIdle, g.updatedAt = :now "
+                                + "WHERE g.id = :id AND g.status = :active "
+                                + "AND (g.idleExpiresAt IS NULL OR g.idleExpiresAt < :newIdle)")
+                .setParameter("newIdle", newIdleExpiresAt)
+                .setParameter("now", now)
+                .setParameter("id", grantId)
                 .setParameter("active", STATUS_ACTIVE)
+                .executeUpdate();
+    }
+
+    @Override
+    public int promotePendingFacilityIfValid(Long grantId, int facilityId, Instant now) {
+        if (grantId == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.status = :active, g.facilityId = :facilityId, g.updatedAt = :now "
+                                + "WHERE g.id = :id AND g.status = :pending "
+                                + "AND g.idleExpiresAt > :now AND g.absoluteExpiresAt > :now "
+                                + "AND (g.brokerExpiresAt IS NULL OR g.brokerExpiresAt > :now)")
+                .setParameter("active", STATUS_ACTIVE)
+                .setParameter("facilityId", facilityId)
+                .setParameter("now", now)
+                .setParameter("id", grantId)
+                .setParameter("pending", "PENDING_FACILITY")
+                .executeUpdate();
+    }
+
+    @Override
+    public int revokePendingFacilityGrant(Long grantId, Instant now) {
+        if (grantId == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
+                                + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
+                                + "WHERE g.id = :id AND g.status = :pending")
+                .setParameter("revoked", STATUS_REVOKED)
+                .setParameter("now", now)
+                .setParameter("id", grantId)
+                .setParameter("pending", "PENDING_FACILITY")
+                .executeUpdate();
+    }
+
+    @Override
+    public int transitionStatusConditionally(Long grantId, String expectedStatus, String newStatus, Instant now) {
+        if (grantId == null || expectedStatus == null || newStatus == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.status = :newStatus, g.updatedAt = :now "
+                                + "WHERE g.id = :id AND g.status = :expectedStatus")
+                .setParameter("newStatus", newStatus)
+                .setParameter("now", now)
+                .setParameter("id", grantId)
+                .setParameter("expectedStatus", expectedStatus)
+                .executeUpdate();
+    }
+
+    @Override
+    public int clearGatewayAccessTokenOn401(Long grantId, Instant now) {
+        if (grantId == null || now == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdBrowserGrant g "
+                                + "SET g.encryptedAccessToken = NULL, g.accessTokenExpiresAt = NULL, "
+                                + "g.updatedAt = :now "
+                                + "WHERE g.id = :id")
+                .setParameter("now", now)
+                .setParameter("id", grantId)
                 .executeUpdate();
     }
 

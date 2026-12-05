@@ -157,6 +157,15 @@ class OneIdTrustAndProfileValidatorUnitTest {
 
         assertThat(result.isValid()).isFalse();
         assertThat(result.errors()).anyMatch(e -> e.contains("dedicatedOriginConfirmed"));
+
+        // Mislabelling PROD endpoints as PST must still fail validation & dedicated-origin gate.
+        prodProfile.setEnvironment(OneIdEnvironment.PST);
+        OneIdRegistrationProfileValidator.ValidationResult disguised =
+                validator.validateForIdentityActivation(prodProfile, roots);
+        assertThat(disguised.isValid()).isFalse();
+        assertThat(disguised.errors())
+                .anyMatch(e -> e.contains("Non-PROD environment cannot reference Ontario Health PROD"))
+                .anyMatch(e -> e.contains("dedicatedOriginConfirmed"));
     }
 
     @Test

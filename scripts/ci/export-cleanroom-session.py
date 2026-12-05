@@ -51,7 +51,10 @@ def scrub_text(text: str) -> str:
 
     def _strip_url(match: re.Match[str]) -> str:
         raw = match.group(0)
-        parsed = urllib.parse.urlsplit(raw)
+        try:
+            parsed = urllib.parse.urlsplit(raw)
+        except ValueError:
+            return raw.split("?", 1)[0].split("#", 1)[0]
         if not parsed.scheme or not parsed.netloc:
             return raw
         return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
@@ -59,14 +62,29 @@ def scrub_text(text: str) -> str:
     return URL_RE.sub(_strip_url, out)
 
 
+XML_NAMESPACE_PREFIXES = (
+    "http://www.springframework.org/schema/",
+    "http://www.w3.org/2001/XMLSchema",
+    "http://maven.apache.org/POM/",
+    "http://java.sun.com/xml/ns/",
+    "https://jakarta.ee/xml/ns/",
+)
+
+
 def extract_urls(text: str) -> list[str]:
     """Return deduplicated sorted query- and fragment-stripped URLs found in text."""
     found = set()
     for match in URL_RE.finditer(text):
-        parsed = urllib.parse.urlsplit(match.group(0))
+        try:
+            parsed = urllib.parse.urlsplit(match.group(0))
+        except ValueError:
+            continue
         host = (parsed.hostname or "").lower()
         if parsed.scheme in ("http", "https") and parsed.netloc and ("." in host or host == "localhost"):
-            found.add(urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", "")))
+            normalized = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+            if any(normalized.startswith(prefix) for prefix in XML_NAMESPACE_PREFIXES):
+                continue
+            found.add(normalized)
     return sorted(found)
 
 
