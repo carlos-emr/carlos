@@ -22,7 +22,6 @@ import io.github.carlos_emr.carlos.services.IssueAdminManager;
 import io.github.carlos_emr.carlos.services.OrganizationMessageManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -40,7 +39,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
@@ -72,7 +70,6 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servletContextMock;
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
     void setUp() {
@@ -95,22 +92,16 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("GET", "/carlos/admin");
         request.setContextPath("/carlos");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         response = new MockHttpServletResponse();
 
         servletContextMock = mockStatic(ServletActionContext.class);
         servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
     }
 
     @AfterEach
     void tearDown() {
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
         if (servletContextMock != null) {
             servletContextMock.close();
         }
@@ -268,8 +259,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         OrganizationMessage2Action viewAction = new OrganizationMessage2Action();
         assertThat(viewAction.view()).isEqualTo("view");
 
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(null);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), null);
         OrganizationMessage2Action unauthenticatedAction = new OrganizationMessage2Action();
         assertThatThrownBy(unauthenticatedAction::view)
                 .isInstanceOf(SecurityException.class)
