@@ -115,12 +115,12 @@
     "tag": "1.3.7",
     "version": "1.3.7",
     "name": "carlos-ctl_1.3.7_all.deb",
-    "bytes": 396348,
-    "sha256": "0cc8df4f0408f593580ca720c6b5b1182faef368591d549e043a365e9de1976f",
+    "bytes": 396560,
+    "sha256": "1c5b5d8b0a0a8f13a99bdfc89c4b7f10107a2f0ebcb3218f1fd4941a04be9129",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "55a84ae0f0524b025f3f19ecee91a0dbcd5a34eb"
+    "sourceCommit": "1cceef2b960f93cebc278f46ccf54b3be9885696"
   },
   "candidateCliEvidence": {
-    "scope": "Two independent dpkg-buildpackage builds of carlos-ctl 55a84ae0f0524b025f3f19ecee91a0dbcd5a34eb in the Ubuntu 26.04 image pinned by CI produced byte-identical 1.3.7 packages. Each build ran 2,133 tests with 227 prerequisite skips. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "An independent Ubuntu 26.04 source build of carlos-ctl 1cceef2b960f93cebc278f46ccf54b3be9885696 produced a 1.3.7 package byte-identical to the published GitHub release asset. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
   }
 }
