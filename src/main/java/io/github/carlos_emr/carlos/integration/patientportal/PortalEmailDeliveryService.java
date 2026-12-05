@@ -613,9 +613,13 @@ public class PortalEmailDeliveryService {
         }
     }
 
-    /** The accepted send stored PUBLISH_PENDING with SUCCESS; drop it once the password is out. */
+    /**
+     * The accepted send stored PUBLISH_PENDING (or PUBLISH_PASSWORDS_OFF, when passwords went off
+     * before the publish) with SUCCESS; drop it once the password is out.
+     */
     private void clearPublishPendingNote(EmailLog log) {
-        if (log.getStatus() == EmailStatus.SUCCESS && PUBLISH_PENDING.equals(log.getErrorMessage())
+        String note = log.getErrorMessage();
+        if (log.getStatus() == EmailStatus.SUCCESS && (PUBLISH_PENDING.equals(note) || PUBLISH_PASSWORDS_OFF.equals(note))
                 && logs.transitionEmailStatus(log.getId(), EmailStatus.SUCCESS, EmailStatus.SUCCESS, "",
                         log.getTimestamp()) == 1) {
             log.setErrorMessage("");
