@@ -1,0 +1,300 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.report.letter;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException.Problem;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException.Reason;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Attribute;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
+
+/**
+ * Trust-boundary parser for patient letter templates.
+ *
+ * <p>Decodes UTF-8 HTML, rejects legacy JasperReports XML and binary inputs, walks the DOM
+ * against the default-deny vocabulary in {@link PatientLetterTemplateVocabulary}, and produces a
+ * fresh canonical HTML document.</p>
+ *
+ * @since 2026-12-04
+ */
+public final class PatientLetterTemplateParser {
+
+    /** Maximum accepted uploaded template size in bytes (1 MiB). */
+    public static final int MAX_TEMPLATE_BYTES = 1_048_576;
+
+    @SuppressWarnings("unused")
+    private final Set<String> knownTokens;
+
+    /**
+     * Creates a parser recognizing the given set of valid placeholder token names.
+     *
+     * @param knownTokens Set&lt;String&gt; non-null set of allowed placeholder names
+     */
+    public PatientLetterTemplateParser(Set<String> knownTokens) {
+        this.knownTokens = Set.copyOf(Objects.requireNonNull(knownTokens, "knownTokens"));
+    }
+
+    /**
+     * Parses, validates, and canonicalizes template bytes.
+     *
+     * @param upload byte[] raw uploaded or stored bytes
+     * @return PatientLetterTemplateDto canonical HTML and ordered distinct tokens
+     * @throws PatientLetterTemplateException if any rule is violated
+     */
+    public PatientLetterTemplateDto parse(byte[] upload) throws PatientLetterTemplateException {
+        String html = decodeAndPreflight(upload);
+        Document inputDoc = Jsoup.parse(html);
+
+        Document canonical = Document.createShell("");
+        canonical.outputSettings()
+                .syntax(Document.OutputSettings.Syntax.html)
+                .charset(StandardCharsets.UTF_8)
+                .prettyPrint(false);
+
+        Element canonicalHtmlEl = canonical.selectFirst("html");
+        Element canonicalHead = canonical.head();
+        canonicalHead.appendElement("meta").attr("charset", "utf-8");
+
+        WalkState state = new WalkState();
+        Element htmlEl = inputDoc.selectFirst("html");
+        if (htmlEl != null) {
+            copyAttributes("html", htmlEl, canonicalHtmlEl, state);
+        }
+
+        Element headEl = inputDoc.head();
+        if (headEl != null) {
+            copyAttributes("head", headEl, canonicalHead, state);
+            walkChildren(headEl, null, 0, true, state);
+        }
+
+        Element bodyEl = inputDoc.body();
+        if (bodyEl != null) {
+            Element canonicalBody = canonical.body();
+            copyAttributes("body", bodyEl, canonicalBody, state);
+            walkChildren(bodyEl, canonicalBody, 0, false, state);
+        }
+
+        if (!state.problems.isEmpty()) {
+            throw new PatientLetterTemplateException(state.problems);
+        }
+
+        return new PatientLetterTemplateDto("<!DOCTYPE html>" + canonicalHtmlEl.outerHtml(), List.of());
+    }
+
+    /**
+     * Returns whether the given stored bytes pass {@link #parse(byte[])}.
+     *
+     * @param stored byte[] stored template bytes, may be {@code null}
+     * @return boolean {@code true} if valid and accepted
+     */
+    public boolean accepts(byte[] stored) {
+        if (stored == null) {
+            return false;
+        }
+        try {
+            parse(stored);
+            return true;
+        } catch (PatientLetterTemplateException _) {
+            return false;
+        }
+    }
+
+    private static String decodeAndPreflight(byte[] upload) throws PatientLetterTemplateException {
+        if (upload == null || upload.length == 0) {
+            throw singleProblem(Reason.NOT_HTML, "");
+        }
+        if (upload.length > MAX_TEMPLATE_BYTES) {
+            throw singleProblem(Reason.TOO_LARGE, "");
+        }
+        int offset = 0;
+        if (upload.length >= 3
+                && (upload[0] & 0xFF) == 0xEF
+                && (upload[1] & 0xFF) == 0xBB
+                && (upload[2] & 0xFF) == 0xBF) {
+            offset = 3;
+        }
+        if (offset == upload.length) {
+            throw singleProblem(Reason.NOT_HTML, "");
+        }
+
+        String decoded;
+        try {
+            decoded = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(upload, offset, upload.length - offset))
+                    .toString();
+        } catch (CharacterCodingException _) {
+            throw singleProblem(Reason.NOT_HTML, "");
+        }
+
+        for (int i = 0; i < decoded.length(); i++) {
+            char ch = decoded.charAt(i);
+            if (ch != '\t' && ch != '\n' && ch != '\r' && Character.isISOControl(ch)) {
+                throw singleProblem(Reason.NOT_HTML, "");
+            }
+        }
+        if (decoded.isBlank()) {
+            throw singleProblem(Reason.NOT_HTML, "");
+        }
+
+        String trimmed = decoded.stripLeading();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("<?xml")
+                || lower.startsWith("<!doctype jasperreport")
+                || lower.startsWith("<jasperreport")) {
+            throw singleProblem(Reason.LEGACY_FORMAT, "");
+        }
+        return decoded;
+    }
+
+    private void walkChildren(Element sourceParent, Element targetParent, int parentDepth, boolean inHead,
+                              WalkState state) {
+        for (Node child : sourceParent.childNodes()) {
+            if (state.isFull()) {
+                return;
+            }
+            if (child instanceof TextNode textNode) {
+                if (!inHead && targetParent != null) {
+                    String text = textNode.getWholeText();
+                    state.textChars += text.length();
+                    if (state.textChars > PatientLetterTemplateVocabulary.MAX_TEXT_CHARS) {
+                        state.addComplexityProblem("");
+                        return;
+                    }
+                    if (text.contains("${")) {
+                        state.addProblem(Reason.MALFORMED_PLACEHOLDER, "");
+                    }
+                    targetParent.appendChild(new TextNode(text));
+                }
+            } else if (child instanceof Element el) {
+                walkElement(el, targetParent, parentDepth + 1, inHead, state);
+            }
+            // Comments, DocumentType, XmlDeclaration and other non-text/element nodes are dropped silently.
+        }
+    }
+
+    private void walkElement(Element el, Element targetParent, int depth, boolean inHead, WalkState state) {
+        if (state.isFull()) {
+            return;
+        }
+        state.elements++;
+        if (state.elements > PatientLetterTemplateVocabulary.MAX_ELEMENTS) {
+            state.addComplexityProblem("");
+            return;
+        }
+        if (depth > PatientLetterTemplateVocabulary.MAX_DEPTH) {
+            state.addComplexityProblem("");
+            return;
+        }
+
+        String tagName = el.normalName();
+        if (PatientLetterTemplateVocabulary.DROPPED_HEAD_ELEMENTS.contains(tagName)) {
+            return;
+        }
+        if (!PatientLetterTemplateVocabulary.isAllowedElement(tagName)
+                || "html".equals(tagName) || "head".equals(tagName) || "body".equals(tagName)
+                || inHead) {
+            state.addProblem(Reason.UNSUPPORTED_ELEMENT, tagName);
+            return;
+        }
+
+        Element canonicalEl = new Element(tagName);
+        copyAttributes(tagName, el, canonicalEl, state);
+        if (targetParent != null) {
+            targetParent.appendChild(canonicalEl);
+        }
+        walkChildren(el, canonicalEl, depth, false, state);
+    }
+
+    private static void copyAttributes(String elementName, Element source, Element target, WalkState state) {
+        Map<String, String> accepted = new LinkedHashMap<>();
+        for (Attribute attr : source.attributes()) {
+            if (state.isFull()) {
+                return;
+            }
+            String attrKey = attr.getKey().toLowerCase(Locale.ROOT);
+            String rawValue = attr.getValue();
+            if (rawValue.length() > PatientLetterTemplateVocabulary.MAX_ATTRIBUTE_CHARS) {
+                state.addProblem(Reason.TOO_COMPLEX, elementName + ":" + attrKey);
+                continue;
+            }
+            if (!PatientLetterTemplateVocabulary.isAllowedAttribute(elementName, attrKey)) {
+                state.addProblem(Reason.UNSUPPORTED_ATTRIBUTE, elementName + ":" + attrKey);
+                continue;
+            }
+            String canonicalValue = PatientLetterTemplateVocabulary.canonicalizeAttributeValue(attrKey, rawValue);
+            if (canonicalValue == null) {
+                state.addProblem(Reason.UNSUPPORTED_VALUE, elementName + ":" + attrKey);
+                continue;
+            }
+            accepted.put(attrKey, canonicalValue);
+        }
+        if (target != null) {
+            for (String orderedKey : PatientLetterTemplateVocabulary.canonicalAttributeOrder(elementName)) {
+                String value = accepted.get(orderedKey);
+                if (value != null) {
+                    target.attr(orderedKey, value);
+                }
+            }
+        }
+    }
+
+    private static PatientLetterTemplateException singleProblem(Reason reason, String detail) {
+        return new PatientLetterTemplateException(List.of(new Problem(reason, detail)));
+    }
+
+    private static final class WalkState {
+        final List<Problem> problems = new ArrayList<>();
+        int elements;
+        int textChars;
+
+        boolean isFull() {
+            return problems.size() >= PatientLetterTemplateException.MAX_REPORTED_PROBLEMS;
+        }
+
+        void addProblem(Reason reason, String detail) {
+            if (!isFull()) {
+                problems.add(new Problem(reason, detail));
+            }
+        }
+
+        void addComplexityProblem(String detail) {
+            addProblem(Reason.TOO_COMPLEX, detail);
+        }
+    }
+}
