@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -59,7 +60,7 @@ public class UpdateDemographicProvider2Action extends ActionSupport {
             var response = ServletActionContext.getResponse();
             if (!"POST".equals(request.getMethod())) {
                 response.setHeader("Allow", "POST");
-                response.sendError(405, "POST required");
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
                 return NONE;
             }
             // The blocking CSRFGuard filter validates all POSTs to this route.

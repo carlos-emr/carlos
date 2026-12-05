@@ -5389,7 +5389,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owns one synthetic patient and one marker-labelled LookupListItem on consultApptInst, added and removed through the UI and then deleted. A run that fails before the UI removal first removes the item through Manage Lookup Lists (best effort, evicting the lookup-list cache) before the SQL teardown.",
-      "notes": "Fails at its last step on 2026.08: lookupListManagerAction accepts GET for its mutating methods."
+      "notes": "Verifies lookup list add/remove propagation to consultation instructions, tokenless POST refusal, and HTTP 405 GET refusal on lookupListManagerAction."
     },
     {
       "name": "reference-data-cache",

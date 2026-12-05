@@ -44,6 +44,8 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -121,6 +123,11 @@ public class OrganizationMessage2Action extends MessageBannerAction {
 
     @Override
     public String save() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         FacilityMessage msg = this.getFacility_message();
         msg.setCreationDate(new Date());
         Integer facilityId = msg.getFacilityId().intValue();
