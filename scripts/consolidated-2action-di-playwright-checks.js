@@ -16,35 +16,44 @@
  */
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 
-async function maybeScreenshot(page, filename) {
+async function maybeScreenshot(page, stem) {
   const dir = process.env.SCREENSHOT_DIR;
   if (!dir) return;
-  fs.mkdirSync(dir, { recursive: true });
+  const outputPath = h.buildArtifactPath(dir, stem);
   await page.waitForTimeout(300);
-  await page.screenshot({ path: path.join(dir, filename), fullPage: false });
+  await page.screenshot({ path: outputPath, fullPage: false });
 }
 
 async function workflow(s) {
   const { config, context, recorder, schedule, patient } = s;
 
   await s.step('schedule and MsgNewMessageTag badge load without errors', async () => {
-    await schedule.locator('#inboxLink').first().waitFor({ state: 'visible', timeout: 20000 });
+    await schedule.locator('#oscar_new_msg > span').first().waitFor({ state: 'visible', timeout: 20000 });
     await h.assertNotErrorPage(schedule, 'provider schedule landing');
-    await maybeScreenshot(schedule, '01-schedule-and-msg-tag.png');
+    await maybeScreenshot(schedule, '01-schedule-and-msg-tag');
   });
 
   await s.step('tickler main action renders for synthetic patient', async () => {
     const ticklerPage = await context.newPage();
     h.wireStrictPage(ticklerPage, 'consolidated-2action-di-tickler', recorder);
-    await h.gotoApp(ticklerPage, config.baseUrl, `/tickler/ViewTicklerMain?demoview=${patient}&ticklerview=A`);
+    const [result] = await Promise.all([
+      ticklerPage.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return response.request().method() === 'GET'
+          && url.pathname.endsWith('/tickler/ListTicklers')
+          && url.searchParams.get('demographicNo') === String(patient);
+      }, { timeout: 20000 }),
+      h.gotoApp(ticklerPage, config.baseUrl, `/tickler/ViewTicklerMain?demoview=${patient}&ticklerview=A`),
+    ]);
     await ticklerPage.locator('#ticklerResults').first().waitFor({ state: 'visible', timeout: 20000 });
     await h.assertNotErrorPage(ticklerPage, 'tickler main');
-    await maybeScreenshot(ticklerPage, '02-tickler-main.png');
+    h.assert(result.ok(), `Tickler list request failed with HTTP ${result.status()}`);
+    const payload = await result.json();
+    h.assert(Array.isArray(payload?.data) && !Object.hasOwn(payload, 'error'), 'Tickler list returned an invalid DataTables payload');
+    await maybeScreenshot(ticklerPage, '02-tickler-main');
     await ticklerPage.close();
   });
 
@@ -52,9 +61,9 @@ async function workflow(s) {
     const msgPage = await context.newPage();
     h.wireStrictPage(msgPage, 'consolidated-2action-di-messenger', recorder);
     await h.gotoApp(msgPage, config.baseUrl, '/messenger/DisplayMessages?orderby=date');
-    await msgPage.waitForLoadState('domcontentloaded');
+    await msgPage.locator('form#msgList').waitFor({ state: 'visible', timeout: 20000 });
     await h.assertNotErrorPage(msgPage, 'messenger display messages');
-    await maybeScreenshot(msgPage, '03-messenger-inbox.png');
+    await maybeScreenshot(msgPage, '03-messenger-inbox');
     await msgPage.close();
   });
 
@@ -63,11 +72,14 @@ async function workflow(s) {
     const navCount = await chart.locator('#leftNavBar a, #rightNavBar a').count();
     h.assert(navCount > 0, 'E-Chart navigation bars rendered zero module links');
     await h.assertNotErrorPage(chart, 'echart encounter');
-    await maybeScreenshot(chart, '04-echart-navbar.png');
+    await maybeScreenshot(chart, '04-echart-navbar');
 
     const prevPopup = await s.popup(chart, chart.locator('a[onclick*="ViewPreventionIndex"]').first(), 'prevention-index');
     await h.assertNotErrorPage(prevPopup, 'prevention index');
-    await maybeScreenshot(prevPopup, '05-prevention-gate.png');
+    const demographicNo = prevPopup.locator('#demographicNo');
+    await demographicNo.waitFor({ state: 'attached', timeout: 20000 });
+    h.assert(await demographicNo.inputValue() === String(patient), 'Prevention index loaded a different patient');
+    await maybeScreenshot(prevPopup, '05-prevention-gate');
     if (!prevPopup.isClosed()) {
       await prevPopup.close();
     }

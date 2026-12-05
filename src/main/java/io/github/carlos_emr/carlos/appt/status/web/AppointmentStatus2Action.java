@@ -35,7 +35,6 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
-import io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -60,7 +59,8 @@ public class AppointmentStatus2Action extends ActionSupport {
      * Creates the action with Spring-managed collaborators for Struts instantiation.
      */
     public AppointmentStatus2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), resolveAppointmentStatusMgr());
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(AppointmentStatusMgr.class));
     }
 
     /**
@@ -73,15 +73,6 @@ public class AppointmentStatus2Action extends ActionSupport {
             AppointmentStatusMgr appointmentStatusMgr) {
         this.securityInfoManager = securityInfoManager;
         this.appointmentStatusMgr = appointmentStatusMgr;
-    }
-
-    private static AppointmentStatusMgr resolveAppointmentStatusMgr() {
-        try {
-            AppointmentStatusMgr bean = SpringUtils.getBean(AppointmentStatusMgr.class);
-            return bean != null ? bean : new AppointmentStatusMgrImpl();
-        } catch (org.springframework.beans.BeansException | IllegalStateException ignored) {
-            return new AppointmentStatusMgrImpl();
-        }
     }
 
     HttpServletRequest request = ServletActionContext.getRequest();

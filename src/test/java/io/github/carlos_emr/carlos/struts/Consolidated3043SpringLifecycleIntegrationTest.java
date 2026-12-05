@@ -74,13 +74,33 @@ import io.github.carlos_emr.carlos.tickler.TicklerData;
 import io.github.carlos_emr.carlos.tickler.pageUtil.AddTickler2Action;
 import io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerMain2Action;
 import io.github.carlos_emr.carlos.tickler.pageUtil.EditTickler2Action;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.aopalliance.intercept.MethodInterceptor;
+import org.apache.struts2.ActionContext;
+import org.apache.struts2.spring.StrutsSpringObjectFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPathFactory;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -92,6 +112,7 @@ import static org.mockito.Mockito.mock;
 @DisplayName("Issue #3043 Spring lifecycle integration tests")
 @Tag("integration")
 @Tag("struts")
+@Isolated("Temporarily configures the legacy SpringUtils bean factory")
 class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
 
     @Test
@@ -111,6 +132,86 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
 
         AppointmentStatus2Action action = new AppointmentStatus2Action();
         assertThat(action.getApptStatusMgr()).isSameAs(contextBean);
+    }
+
+    @Test
+    void shouldFailToBuildAppointmentStatusAction_whenConfiguredServiceCannotBeCreated() {
+        try (GenericApplicationContext brokenContext = new GenericApplicationContext()) {
+            brokenContext.registerBean("securityInfoManager", SecurityInfoManager.class, () -> mockSecurityInfoManager);
+            brokenContext.registerBean("appointmentStatusMgr", AppointmentStatusMgr.class, () -> {
+                throw new IllegalStateException("Appointment status service initialization failed");
+            }, definition -> definition.setLazyInit(true));
+            brokenContext.refresh();
+
+            var originalBeanFactory = SpringUtils.getBeanFactory();
+            ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", brokenContext.getBeanFactory());
+            try {
+                StrutsSpringObjectFactory factory = new StrutsSpringObjectFactory();
+                factory.setApplicationContext(brokenContext);
+                assertThatThrownBy(AppointmentStatus2Action::new)
+                        .isInstanceOf(BeanCreationException.class)
+                        .hasRootCauseMessage("Appointment status service initialization failed");
+                assertThatThrownBy(() -> factory.buildBean(AppointmentStatus2Action.class.getName(), Map.of(), true))
+                        .hasRootCauseMessage("Appointment status service initialization failed");
+            } finally {
+                ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", originalBeanFactory);
+            }
+        }
+    }
+
+    @Test
+    void shouldBuildSeparateMappedTicklerActions_andInvokeAdvisedSecurityForEachRequest() throws Exception {
+        List<LoggedInInfo> privilegeChecks = new ArrayList<>();
+        ProxyFactory securityProxy = new ProxyFactory();
+        securityProxy.setInterfaces(SecurityInfoManager.class);
+        securityProxy.setTarget(mockSecurityInfoManager);
+        securityProxy.addAdvice((MethodInterceptor) invocation -> {
+            if ("hasPrivilege".equals(invocation.getMethod().getName())) {
+                privilegeChecks.add((LoggedInInfo) invocation.getArguments()[0]);
+            }
+            return invocation.proceed();
+        });
+        replaceSpringUtilsBean(SecurityInfoManager.class, (SecurityInfoManager) securityProxy.getProxy());
+
+        String actionClass = mappedTicklerActionClassName();
+        StrutsSpringObjectFactory factory = new StrutsSpringObjectFactory();
+        factory.setApplicationContext(applicationContext);
+        LoggedInInfo firstUser = mock(LoggedInInfo.class);
+        LoggedInInfo secondUser = mock(LoggedInInfo.class);
+        ActionContext firstContext = ticklerRequestContext(firstUser);
+        ActionContext secondContext = ticklerRequestContext(secondUser);
+
+        firstContext.bind();
+        Object firstAction = factory.buildBean(actionClass, Map.of(), true);
+        secondContext.bind();
+        Object secondAction = factory.buildBean(actionClass, Map.of(), true);
+        assertThat(firstAction).isInstanceOf(AddTickler2Action.class).isNotSameAs(secondAction);
+        assertThat(secondAction).isInstanceOf(AddTickler2Action.class);
+
+        firstContext.bind();
+        assertThat(((AddTickler2Action) firstAction).execute()).isEqualTo("close");
+        secondContext.bind();
+        assertThat(((AddTickler2Action) secondAction).execute()).isEqualTo("close");
+        assertThat(privilegeChecks).containsExactly(firstUser, secondUser);
+    }
+
+    private static String mappedTicklerActionClassName() throws Exception {
+        DocumentBuilderFactory xml = DocumentBuilderFactory.newDefaultInstance();
+        xml.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        xml.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        xml.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        var source = Path.of("src/main/webapp/WEB-INF/classes/struts-scheduling.xml");
+        var document = xml.newDocumentBuilder().parse(source.toFile());
+        return XPathFactory.newDefaultInstance().newXPath()
+                .evaluate("string(/struts/package/action[@name='tickler/AddTickler']/@class)", document);
+    }
+
+    private static ActionContext ticklerRequestContext(LoggedInInfo loggedInInfo) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/tickler/AddTickler");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+        return ActionContext.of()
+                .withServletRequest(request)
+                .withServletResponse(new MockHttpServletResponse());
     }
 
     @Test
