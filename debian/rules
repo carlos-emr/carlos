@@ -147,13 +147,17 @@ override_dh_auto_build:
 	python3 $(CURDIR)/debian/check-war-jaxb.py $(BUILDDIR)/carlos.war
 	python3 scripts/test-o19-input-lifecycle.py
 ifeq ($(SKIP_DRUGREF),)
+	# override_dh_auto_install unpacks $(BUILDDIR)/drugref2.war, so a WAR
+	# reaches that path only once this build has accepted it: the previous
+	# build's copy goes first, and the candidate is checked before it moves.
 	set -e; \
+	rm -f $(BUILDDIR)/drugref2.war $(BUILDDIR)/drugref2.war.candidate; \
+	release=""; \
 	if [ -n "$$DRUGREF_WAR" ]; then \
 	  echo "using prebuilt DrugRef WAR: $$DRUGREF_WAR"; \
-	  cp -f "$$DRUGREF_WAR" $(BUILDDIR)/drugref2.war; \
+	  cp -f "$$DRUGREF_WAR" $(BUILDDIR)/drugref2.war.candidate; \
 	else \
 	  src="$$DRUGREF_SRC"; \
-	  release=""; \
 	  if [ -z "$$src" ]; then \
 	    $(CURDIR)/debian/fetch-drugref.sh "$(DRUGREF_REF)" $(BUILDDIR)/drugref-src "$(DRUGREF_TAG)"; \
 	    src=$(BUILDDIR)/drugref-src; \
@@ -163,11 +167,12 @@ ifeq ($(SKIP_DRUGREF),)
 	  $(MVN) -f "$$src/pom.xml" $(MVN_FLAGS) -Dmaven.test.skip=true \
 	    "-DdependencyLock.filename=$$lock" \
 	    se.vandmo:dependency-lock-maven-plugin:1.1.1:check clean package; \
-	  cp -f "$$src"/target/drugref2*.war $(BUILDDIR)/drugref2.war; \
-	  if [ -n "$$release" ]; then \
-	    python3 debian/check-drugref-release.py $(BUILDDIR)/drugref2.war "$$release"; \
-	  fi; \
-	fi
+	  cp -f "$$src"/target/drugref2*.war $(BUILDDIR)/drugref2.war.candidate; \
+	fi; \
+	if [ -n "$$release" ]; then \
+	  python3 debian/check-drugref-release.py $(BUILDDIR)/drugref2.war.candidate "$$release"; \
+	fi; \
+	mv -f $(BUILDDIR)/drugref2.war.candidate $(BUILDDIR)/drugref2.war
 endif
 ifeq ($(SKIP_EFORM_RENDERER),)
 	# Chromium is fetched, never built: compiling it here would dwarf the rest

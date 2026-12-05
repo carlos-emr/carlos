@@ -239,9 +239,125 @@ class TestRulesPassTheTagOnlyForThePinnedRef(unittest.TestCase):
     def test_the_recipe_hands_the_tag_to_both_checks(self):
         rules = RULES.read_text(encoding="utf-8")
         self.assertIn('debian/fetch-drugref.sh "$(DRUGREF_REF)" $(BUILDDIR)/drugref-src "$(DRUGREF_TAG)"', rules)
-        self.assertIn('python3 debian/check-drugref-release.py $(BUILDDIR)/drugref2.war "$$release"', rules)
+        self.assertIn('python3 debian/check-drugref-release.py $(BUILDDIR)/drugref2.war.candidate "$$release"', rules)
         # DRUGREF_SRC and DRUGREF_WAR builds never set release, so they skip the check
         self.assertIn('release="$(DRUGREF_TAG)"', rules)
+
+
+@unittest.skipUnless(shutil.which("make") and shutil.which("realpath"), "make and realpath are required")
+class TestRulesStageOnlyAnAcceptedWar(unittest.TestCase):
+    """Runs debian/rules' DrugRef build recipe with stand-ins for the fetch and
+    Maven, and the real release check. override_dh_auto_install unpacks
+    $(BUILDDIR)/drugref2.war, so neither a WAR the check rejected nor, after a
+    failed build, the previous build's WAR may be left there."""
+
+    PIN_REF = "0123456789abcdef0123456789abcdef01234567"
+
+    MVN = "\n".join([
+        "#!/usr/bin/env python3",
+        "import os, sys, zipfile",
+        'src = os.path.dirname(sys.argv[sys.argv.index("-f") + 1])',
+        'if os.environ.get("STUB_MVN_FAIL"):',
+        '    sys.exit("stub mvn: the build failed")',
+        'os.makedirs(os.path.join(src, "target"), exist_ok=True)',
+        'with zipfile.ZipFile(os.path.join(src, "target", "drugref2.war"), "w") as war:',
+        '    war.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\\nImplementation-Version: "',
+        '                 + os.environ["STUB_VERSION"] + "\\n")',
+        "",
+    ])
+
+    FETCH = "\n".join([
+        "#!/bin/sh",
+        'printf "%s\\n" "$@" > "$STUB_FETCH_ARGS"',
+        'mkdir -p "$2"',
+        ': > "$2/pom.xml"',
+        "",
+    ])
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        debian = self.root / "debian"
+        debian.mkdir()
+        shutil.copy(CHECK, debian / "check-drugref-release.py")
+        (debian / "drugref-dependencies-lock.json").write_text("{}\n", encoding="utf-8")
+        self.script(debian / "fetch-drugref.sh", self.FETCH)
+        mvn = self.script(self.root / "mvn", self.MVN)
+        self.build = self.root / "build"
+        self.build.mkdir()
+        self.staged = self.build / "drugref2.war"
+        self.fetched = self.root / "fetch-args"
+        rules = RULES.read_text(encoding="utf-8").splitlines()
+        begin = rules.index("ifeq ($(SKIP_DRUGREF),)", rules.index("override_dh_auto_build:"))
+        recipe = rules[begin:rules.index("endif", begin) + 1]
+        (self.root / "Makefile").write_text(
+            f"BUILDDIR := {self.build}\nMVN := {mvn}\nMVN_FLAGS :=\n\n.PHONY: drugref\ndrugref:\n" + "\n".join(recipe) + "\n",
+            encoding="utf-8")
+        self.check = load_check()
+
+    @staticmethod
+    def script(path, text):
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o755)
+        return path
+
+    def war(self, path, version):
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("META-INF/MANIFEST.MF", f"Manifest-Version: 1.0\nImplementation-Version: {version}\n")
+        return path
+
+    def make(self, version, ref=PIN_REF, tag="1.0.0", **env):
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("DRUGREF_", "STUB_"))}
+        clean.update(STUB_VERSION=version, STUB_FETCH_ARGS=str(self.fetched), **env)
+        return subprocess.run(["make", "--no-print-directory", "drugref", f"DRUGREF_REF={ref}", f"DRUGREF_TAG={tag}"],
+                              cwd=self.root, env=clean, capture_output=True, text=True)
+
+    def staged_version(self):
+        return self.check.implementation_version(self.staged) if self.staged.exists() else None
+
+    def test_the_pinned_release_is_staged_once_it_passes_the_check(self):
+        result = self.make("1.0.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.staged_version(), "1.0.0")
+        self.assertFalse((self.build / "drugref2.war.candidate").exists())
+        self.assertEqual(self.fetched.read_text(encoding="utf-8").splitlines(),
+                         [self.PIN_REF, str(self.build / "drugref-src"), "1.0.0"])
+
+    def test_a_war_the_release_check_rejects_is_not_staged(self):
+        self.war(self.staged, "0.9.0")
+        result = self.make("1.0.1-SNAPSHOT")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("names DrugRef release 1.0.0", result.stderr)
+        self.assertIsNone(self.staged_version())
+
+    def test_a_failed_build_leaves_no_previous_war_to_stage(self):
+        self.war(self.staged, "0.9.0")
+        result = self.make("1.0.0", STUB_MVN_FAIL="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("the build failed", result.stderr)
+        self.assertIsNone(self.staged_version())
+
+    def test_another_ref_is_staged_without_the_release_check(self):
+        result = self.make("1.0.1-SNAPSHOT", ref="some-branch", tag="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.staged_version(), "1.0.1-SNAPSHOT")
+        self.assertEqual(self.fetched.read_text(encoding="utf-8").splitlines(),
+                         ["some-branch", str(self.build / "drugref-src"), ""])
+
+    def test_a_local_checkout_and_a_prebuilt_war_are_staged_as_given(self):
+        checkout = self.root / "checkout"
+        checkout.mkdir()
+        (checkout / "pom.xml").write_text("", encoding="utf-8")
+        result = self.make("1.1.0-SNAPSHOT", DRUGREF_SRC=str(checkout))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.staged_version(), "1.1.0-SNAPSHOT")
+        self.assertFalse(self.fetched.exists())
+        prebuilt = self.war(self.root / "prebuilt.war", "1.2.0-SNAPSHOT")
+        result = self.make("unused", DRUGREF_WAR=str(prebuilt))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.staged_version(), "1.2.0-SNAPSHOT")
+        self.assertFalse(self.fetched.exists())
 
 
 if __name__ == "__main__":
