@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -225,6 +226,14 @@ class FactoryUnitTest extends CarlosUnitTestBase {
 
     private static ByteArrayInputStream xmlStream(String xml) {
         return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldRecognizeOnlyAnAvailableFilesystemPathForTheBundledConfiguration(@TempDir Path directory) throws Exception {
+        Path local = directory.resolve("service configuration.xml");
+        assertThat(Factory.bundledPath(local.toUri().toURL())).isEqualTo(local);
+        assertThat(Factory.bundledPath(null)).isNull();
+        assertThat(Factory.bundledPath(URI.create("https://example.invalid/config.xml").toURL())).isNull();
     }
 
     @Test

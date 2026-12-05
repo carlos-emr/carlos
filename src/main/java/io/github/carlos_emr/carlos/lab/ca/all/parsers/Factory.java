@@ -57,6 +57,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
@@ -83,15 +84,24 @@ public final class Factory {
     static final class BundledMappings {
         // The shipped mapping is under 2 KiB. Parse larger local replacements live.
         private static final int MAX_CACHED_BYTES = 64 * 1024;
-        private record Snapshot(byte[] xml, Map<String, String> classes) { }
-        private volatile Snapshot current;
+        private static final class Snapshot {
+            private final byte[] xml;
+            private final Map<String, String> classes;
+
+            private Snapshot(byte[] xml, Map<String, String> classes) {
+                this.xml = xml;
+                this.classes = Collections.unmodifiableMap(classes);
+            }
+        }
+
+        private final AtomicReference<Snapshot> current = new AtomicReference<>();
 
         String resolve(InputStream input, String type) throws IOException, JDOMException {
             byte[] xml = input.readNBytes(MAX_CACHED_BYTES + 1);
             if (xml.length > MAX_CACHED_BYTES) {
                 return liveMapping(elements(new SequenceInputStream(new ByteArrayInputStream(xml), input)), type);
             }
-            Snapshot snapshot = current;
+            Snapshot snapshot = current.get();
             if (snapshot == null || !Arrays.equals(snapshot.xml, xml)) {
                 return load(xml, type);
             }
@@ -99,7 +109,7 @@ public final class Factory {
         }
 
         private synchronized String load(byte[] xml, String type) throws IOException, JDOMException {
-            Snapshot snapshot = current;
+            Snapshot snapshot = current.get();
             if (snapshot == null || !Arrays.equals(snapshot.xml, xml)) {
                 Map<String, String> classes = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
                 List<Element> entries = elements(new ByteArrayInputStream(xml));
@@ -110,8 +120,8 @@ public final class Factory {
                     }
                     classes.put(entry.getAttributeValue("name"), qualifiedClass(entry));
                 }
-                snapshot = new Snapshot(xml, Collections.unmodifiableMap(classes));
-                current = snapshot;
+                snapshot = new Snapshot(xml, classes);
+                current.set(snapshot);
             }
             return snapshot.classes.get(type);
         }
@@ -119,6 +129,18 @@ public final class Factory {
 
     private static List<Element> elements(InputStream input) throws IOException, JDOMException {
         return XmlUtils.createSecureSAXBuilder().build(input).getRootElement().getChildren();
+    }
+
+    static Path bundledPath(URL resource) {
+        if (resource == null) {
+            return null;
+        }
+        try {
+            return Paths.get(resource.toURI());
+        } catch (URISyntaxException | FileSystemNotFoundException | IllegalArgumentException invalid) {
+            logger.error("Could not resolve the bundled HL7 configuration path", invalid);
+            return null;
+        }
     }
 
     private static String qualifiedClass(Element entry) {
@@ -230,14 +252,7 @@ public final class Factory {
         try {
             Path configuration = override;
             if (configuration == null) {
-                URL resource = Factory.class.getClassLoader().getResource(MESSAGE_CONFIG);
-                if (resource != null) {
-                    try {
-                        configuration = Paths.get(resource.toURI());
-                    } catch (URISyntaxException | FileSystemNotFoundException | IllegalArgumentException invalid) {
-                        logger.error("Could not resolve the bundled HL7 configuration path", invalid);
-                    }
-                }
+                configuration = bundledPath(Factory.class.getClassLoader().getResource(MESSAGE_CONFIG));
                 if (configuration == null) {
                     logger.error("Could not resolve Message configuration file. Using default message handler instead.");
                     MessageHandler handler = new DefaultGenericHandler();
