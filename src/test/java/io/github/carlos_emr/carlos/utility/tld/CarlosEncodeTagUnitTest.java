@@ -303,7 +303,7 @@ class CarlosEncodeTagUnitTest {
         private String render(String context, String value) throws JspException {
             CarlosEncodeTag t = new CarlosEncodeTag();
             StringWriter sw = new StringWriter();
-            t.setPageContext(new CapturingPageContext(new CapturingJspWriter(sw)));
+            t.setPageContext(CapturingPageContext.writingTo(sw));
             t.setContext(context);
             t.setValue(value);
             t.doStartTag();

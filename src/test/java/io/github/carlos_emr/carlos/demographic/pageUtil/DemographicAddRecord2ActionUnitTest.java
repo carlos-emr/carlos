@@ -90,11 +90,19 @@ class DemographicAddRecord2ActionUnitTest extends CarlosWebTestBase {
         action = new DemographicAddRecord2Action(
                 mockSecurityInfoManager,
                 mockDemographicDao,
-                mock(DemographicCustDao.class),
+                mockDemographicCustDao,
                 mock(DemographicExtDao.class),
                 mock(DemographicArchiveDao.class),
                 mock(DemographicExtArchiveDao.class),
-                mock(WaitingListDao.class));
+                mockWaitingListDao);
+    }
+
+    private void postValidNewPatient() {
+        allowPrivilege("_demographic", "w");
+        mockRequest.setMethod("POST");
+        addRequestParameter("last_name", "FAKE-PATIENT");
+        addRequestParameter("first_name", "Check");
+        addRequestParameter("sex", "F");
     }
 
     @AfterEach

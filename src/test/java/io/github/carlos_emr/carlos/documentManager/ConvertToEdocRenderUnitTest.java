@@ -234,7 +234,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldRetainLegacyEDocEntryPoints_andPointAtTheActualSavedFile(boolean electronicForm) throws Exception {
-        setRealPath(directory.toString());
+        ConvertToEdoc.setWebappRoot(directory.toString());
         Path saved = directory.resolve("saved.pdf");
         try (var pdf = new org.apache.pdfbox.pdmodel.PDDocument()) {
             pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage());
@@ -268,7 +268,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainGenericHtmlConversion_throughTheSharedRenderer() throws Exception {
-        setRealPath(directory.toString());
+        ConvertToEdoc.setWebappRoot(directory.toString());
         assertThat(ConvertToEdoc.saveAsTempPDF(page("<p>FAKE-body</p>"), "FAKE-prefix"))
                 .isEqualTo(directory.resolve("saved.pdf"));
         assertThat(requestSentToService().source()).isEqualTo(HtmlPdfRenderSource.FORM);

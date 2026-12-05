@@ -205,7 +205,7 @@ class RxPrescriptionDataRenewalDefaultsIntegrationTest extends CarlosTestBase {
         entityManager.clear();
 
         var data = new RxPrescriptionData();
-        var draft = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getFavorite(favorite.getId()));
+        var draft = data.newPrescription(PROVIDER_NO, DEMO_NO, data.getFavorite(favorite.getId(), PROVIDER_NO));
         Date end = Date.from(LocalDate.now().plusDays(days).atStartOfDay(ZoneId.systemDefault()).toInstant());
         if (unit == null) {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> draft.Save("5057"))

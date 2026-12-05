@@ -454,13 +454,29 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
         }
     }
 
+    // FindSecBugs PATH_TRAVERSAL_IN: the stored name is accepted only as one validated path component, and the
+    // canonical target built from that value is confined to the document directory before it is returned.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "stored name accepted only as one validated path component; canonical target confined to the document directory")
+    static String consultationPdfPath(File documentDirectory, String storedName) throws IOException {
+        if (!documentDirectory.isDirectory()) {
+            throw new IOException("DOCUMENT_DIR is not an existing directory; rejecting file access");
+        }
+        try {
+            String storedFileName = PathValidationUtils.validatePathComponent(storedName, "consultation PDF attachment");
+            File source = new File(documentDirectory, storedFileName).getCanonicalFile();
+            return PathValidationUtils.validateExistingPath(source, documentDirectory).getPath();
+        } catch (IOException | SecurityException _) {
+            // No cause: its message can carry the stored file name, and execute() logs this exception.
+            throw new IOException("Invalid consultation PDF attachment");
+        }
+    }
+
     // FindSecBugs PATH_TRAVERSAL_IN: constructed path is immediately validated for
     // directory containment before readability check or use.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
             justification = "path is validated for directory containment before readability check or use")
-    private File resolveReadableDocumentAttachmentFile(String documentDirectory, EDoc doc) throws PDFGenerationException {
-        File validatedFile = PathValidationUtils.validateExistingPath(
-                new File(documentDirectory, doc.getFileName()), new File(documentDirectory));
+    private File resolveReadableDocumentAttachmentFile(String documentDirectory, EDoc doc) throws IOException, PDFGenerationException {
+        File validatedFile = new File(consultationPdfPath(new File(documentDirectory), doc.getFileName()));
         if (!Files.isReadable(validatedFile.toPath())) {
             throw unavailableAttachment(ATTACHMENT_TYPE_DOC, documentId(doc), UNREADABLE_ATTACHMENT_FILE);
         }

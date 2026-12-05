@@ -220,11 +220,13 @@ public class EmailComposeManager {
         }
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String eFormId : attachedEFormIds) {
-            Path eFormPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.EFORM, Integer.parseInt(eFormId));
-            eFormPDFPath = ownGeneratedPdf(eFormPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(eFormPDFPath.getFileName().toString(), eFormPDFPath.toString(), DocumentType.EFORM, Integer.parseInt(eFormId), getFileSize(eFormPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String eFormId : attachedEFormIds) {
+                Path eFormPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.EFORM, Integer.parseInt(eFormId));
+                eFormPDFPath = ownGeneratedPdf(eFormPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(eFormPDFPath.getFileName().toString(), eFormPDFPath.toString(), DocumentType.EFORM, Integer.parseInt(eFormId), getFileSize(eFormPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }
@@ -269,12 +271,14 @@ public class EmailComposeManager {
         List<String> attachedEDocIds = convertToList(attachedDocuments);
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String eDocId : attachedEDocIds) {
-            Path eDocPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.DOC, Integer.parseInt(eDocId));
-            if (workingDirectory == null) eDocPDFPath = applicationTempFile(eDocPDFPath);
-            eDocPDFPath = ownGeneratedPdf(eDocPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(eDocPDFPath.getFileName().toString(), eDocPDFPath.toString(), DocumentType.DOC, Integer.parseInt(eDocId), getFileSize(eDocPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String eDocId : attachedEDocIds) {
+                Path eDocPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.DOC, Integer.parseInt(eDocId));
+                if (workingDirectory == null) eDocPDFPath = applicationTempFile(eDocPDFPath);
+                eDocPDFPath = ownGeneratedPdf(eDocPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(eDocPDFPath.getFileName().toString(), eDocPDFPath.toString(), DocumentType.DOC, Integer.parseInt(eDocId), getFileSize(eDocPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }
@@ -416,11 +420,13 @@ public class EmailComposeManager {
         List<String> attachedLabIds = convertToList(attachedLabs);
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String labId : attachedLabIds) {
-            Path labPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.LAB, Integer.parseInt(labId));
-            labPDFPath = ownGeneratedPdf(labPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(labPDFPath.getFileName().toString(), labPDFPath.toString(), DocumentType.LAB, Integer.parseInt(labId), getFileSize(labPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String labId : attachedLabIds) {
+                Path labPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.LAB, Integer.parseInt(labId));
+                labPDFPath = ownGeneratedPdf(labPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(labPDFPath.getFileName().toString(), labPDFPath.toString(), DocumentType.LAB, Integer.parseInt(labId), getFileSize(labPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }
@@ -470,11 +476,13 @@ public class EmailComposeManager {
         List<String> attachedHRMIds = convertToList(attachedHRMDocuments);
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String hrmId : attachedHRMIds) {
-            Path hrmPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.HRM, Integer.parseInt(hrmId));
-            hrmPDFPath = ownGeneratedPdf(hrmPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(hrmPDFPath.getFileName().toString(), hrmPDFPath.toString(), DocumentType.HRM, Integer.parseInt(hrmId), getFileSize(hrmPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String hrmId : attachedHRMIds) {
+                Path hrmPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.HRM, Integer.parseInt(hrmId));
+                hrmPDFPath = ownGeneratedPdf(hrmPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(hrmPDFPath.getFileName().toString(), hrmPDFPath.toString(), DocumentType.HRM, Integer.parseInt(hrmId), getFileSize(hrmPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }
@@ -527,11 +535,13 @@ public class EmailComposeManager {
         List<String> attachedFormIds = convertToList(attachedForms);
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String formId : attachedFormIds) {
-            Path formPDFPath = formsManager.renderForm(request, response, Integer.parseInt(formId), demographicId);
-            formPDFPath = ownGeneratedPdf(formPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(formPDFPath.getFileName().toString(), formPDFPath.toString(), DocumentType.FORM, Integer.parseInt(formId), getFileSize(formPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String formId : attachedFormIds) {
+                Path formPDFPath = formsManager.renderForm(request, response, Integer.parseInt(formId), demographicId);
+                formPDFPath = ownGeneratedPdf(formPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(formPDFPath.getFileName().toString(), formPDFPath.toString(), DocumentType.FORM, Integer.parseInt(formId), getFileSize(formPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }

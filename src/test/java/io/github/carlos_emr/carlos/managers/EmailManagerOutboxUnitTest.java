@@ -73,7 +73,7 @@ class EmailManagerOutboxUnitTest extends CarlosUnitTestBase {
 
         ArgumentCaptor<EmailLog> outbox = ArgumentCaptor.forClass(EmailLog.class);
         verify(emailLogDao).persist(outbox.capture());
-        assertThat(outbox.getValue().getStatus()).isEqualTo(EmailLog.EmailStatus.UNCONFIRMED);
+        assertThat(outbox.getValue().getStatus()).isEqualTo(EmailLog.EmailStatus.PENDING);
         assertThat(outbox.getValue().getErrorMessage()).isNull();
         verifyNoMoreInteractions(emailLogDao);
     }

@@ -190,7 +190,8 @@ public class DemographicAddRecord2Action extends ActionSupport {
     private String addRecord(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) {
         String providerNo = (String) request.getSession().getAttribute("user");
         Demographic demographic = buildDemographic(providerNo);
-        if (refuseInvalidFieldLengths(demographic)) {
+        DemographicCust demographicCust = buildCustomFields();
+        if (refuseInvalidFieldLengths(demographic, demographicCust)) {
             return "validationError";
         }
         if (hasDuplicateHealthCard()) {
@@ -198,7 +199,8 @@ public class DemographicAddRecord2Action extends ActionSupport {
         }
 
         String demographicNo = savePrimaryRecord(demographic, claim);
-        saveCustomFields(demographic);
+        demographicCust.setId(demographic.getDemographicNo());
+        demographicCustDao.persist(demographicCust);
         savePatientConsents(loggedInInfo, demographic);
         saveExtensionFields(providerNo, demographic);
         OtherIdManager.saveIdDemographic(demographicNo, "meditech_id", request.getParameter("meditech_id"));
@@ -309,8 +311,14 @@ public class DemographicAddRecord2Action extends ActionSupport {
         }
     }
 
-    private boolean refuseInvalidFieldLengths(Demographic demographic) {
-        List<String> fieldLengthValidationErrors = demographic.validateFieldLengths();
+    private boolean refuseInvalidFieldLengths(Demographic demographic, DemographicCust demographicCust) {
+        List<String> fieldLengthValidationErrors = new ArrayList<>(demographic.validateFieldLengths());
+        fieldLengthValidationErrors.addAll(demographicCust.validateFieldLengths());
+        String waitingListChoice = request.getParameter("list_id");
+        if (waitingListChoice != null && !waitingListChoice.isEmpty() && !waitingListChoice.equals("0")) {
+            fieldLengthValidationErrors.addAll(io.github.carlos_emr.carlos.commn.model.WaitingList
+                    .validateNoteLength(request.getParameter("waiting_list_note")));
+        }
         if (!fieldLengthValidationErrors.isEmpty()) {
             if (logger.isWarnEnabled()) {
                 logger.warn("DemographicAddRecord2Action: rejected demographic input due to field length limits: {}",
@@ -365,16 +373,14 @@ public class DemographicAddRecord2Action extends ActionSupport {
         return dem;
     }
 
-    private void saveCustomFields(Demographic demographic) {
-        // --- DemographicCust ---
+    private DemographicCust buildCustomFields() {
         DemographicCust demographicCust = new DemographicCust();
         demographicCust.setResident(request.getParameter("cust2"));
         demographicCust.setNurse(request.getParameter("cust1"));
         demographicCust.setAlert(request.getParameter("cust3"));
         demographicCust.setMidwife(request.getParameter("cust4"));
         demographicCust.setNotes(DemographicXml.userNotes(request.getParameter("content")));
-        demographicCust.setId(demographic.getDemographicNo());
-        demographicCustDao.persist(demographicCust);
+        return demographicCust;
     }
 
     private void savePatientConsents(LoggedInInfo loggedInInfo, Demographic demographic) {

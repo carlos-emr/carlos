@@ -789,7 +789,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
 
         boolean complete;
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            complete = action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(discontinuedId, activeId),
+            complete = action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(discontinuedId, activeId), java.util.Map.of(),
                     "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
@@ -818,7 +818,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(sourceId), "127.0.0.1", "audit"))
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(sourceId), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isTrue();
             commitAuditTransaction(logAction);
             verifyAudited(logAction, sourceId);
@@ -840,7 +840,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(false);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(foreignId), "127.0.0.1", "audit"))
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(foreignId), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isFalse();
             commitAuditTransaction(logAction);
             verifyNotAudited(logAction, foreignId);
@@ -864,7 +864,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(brokenId, activeId),
+            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(brokenId, activeId), java.util.Map.of(),
                     "127.0.0.1", "audit")).isFalse();
             commitAuditTransaction(logAction);
             verifyNotAudited(logAction, brokenId);

@@ -76,7 +76,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
                 query.setParameter(2, old.getName());
                 query.executeUpdate();
 
-                query = entityManager.createNativeQuery("update appointment set location = ?1, updatedatetime = greatest(?3, coalesce(timestampadd(second, 1, updatedatetime), ?3)) where location = ?2");
+                query = entityManager.createNativeQuery("update appointment set location = ?1, locationCode = null, updatedatetime = greatest(?3, coalesce(timestampadd(second, 1, updatedatetime), ?3)) where location = ?2");
                 query.setParameter(1, s.getName());
                 query.setParameter(2, old.getName());
                 // Use the same clinic/JVM clock as Appointment's entity lifecycle. A database

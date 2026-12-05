@@ -137,14 +137,11 @@ class ScheduleSoapContractUnitTest extends CarlosUnitTestBase {
         AppointmentTransfer transfer = new AppointmentTransfer();
         transfer.setId(APPOINTMENT_ID);
         transfer.setStatus("C");
-        when(scheduleManager.getAppointment(loggedInInfo, APPOINTMENT_ID)).thenReturn(new Appointment());
-
         service.updateAppointment(transfer);
 
-        // The contract first reads the current appointment so unrelated fields are preserved,
-        // then writes the merged appointment back.
-        verify(scheduleManager).getAppointment(loggedInInfo, APPOINTMENT_ID);
-        verify(scheduleManager).updateAppointment(eq(loggedInInfo), any(Appointment.class));
+        verify(scheduleManager).updateAppointment(eq(loggedInInfo), eq(APPOINTMENT_ID),
+                org.mockito.ArgumentMatchers.isNull(),
+                eq(ScheduleManager.AppointmentUpdateAction.UPDATE), any());
     }
 
     @Test

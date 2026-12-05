@@ -260,9 +260,8 @@ public class CarlosProperties extends Properties {
 
         try {
             readFromFile("/carlos.properties");
-
         } catch (IOException e) {
-            MiscUtils.getLogger().error("Error", e);
+            throw new IllegalStateException("Unable to load bundled CARLOS configuration; refusing to start", e);
         }
         String overrideProperties = System.getProperty("carlos_override_properties");
         if (overrideProperties != null && !overrideProperties.isBlank()) {

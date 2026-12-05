@@ -50,6 +50,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.email.core.EmailComposeWorkingDirectory;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
@@ -284,7 +285,7 @@ class EmailComposeManagerDocumentAttachmentUnitTest {
         when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(9601))).thenReturn(first);
         when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(9602))).thenThrow(failure);
 
-        assertThatThrownBy(() -> emailComposeManager.prepareEFormAttachments(null, null, new String[]{"9601", "9602"}, PATIENT))
+        assertThatThrownBy(() -> prepare(DocumentType.EFORM, new String[]{"9601", "9602"}, null, null))
                 .isSameAs(failure);
 
         assertThat(first).doesNotExist();
@@ -308,14 +309,19 @@ class EmailComposeManagerDocumentAttachmentUnitTest {
     }
 
     private void prepare(DocumentType type, String[] ids, HttpServletRequest request, HttpServletResponse response)
-            throws PDFGenerationException {
-        switch (type) {
-            case EFORM -> emailComposeManager.prepareEFormAttachments(null, null, ids, PATIENT);
-            case DOC -> emailComposeManager.prepareEDocAttachments(null, ids, PATIENT);
-            case LAB -> emailComposeManager.prepareLabAttachments(null, ids, PATIENT);
-            case HRM -> emailComposeManager.prepareHRMAttachments(null, ids, PATIENT);
-            case FORM -> emailComposeManager.prepareFormAttachments(request, response, ids, PATIENT);
-            default -> throw new IllegalArgumentException(type.name());
+            throws IOException, PDFGenerationException {
+        if (type != DocumentType.FORM) {
+            emailComposeManager.requirePatientAttachmentSelection(type, PATIENT, ids);
+        }
+        try (EmailComposeWorkingDirectory working = EmailComposeWorkingDirectory.create()) {
+            switch (type) {
+                case EFORM -> emailComposeManager.prepareEFormAttachments(null, null, ids, working);
+                case DOC -> emailComposeManager.prepareEDocAttachments(null, ids, working);
+                case LAB -> emailComposeManager.prepareLabAttachments(null, ids, working);
+                case HRM -> emailComposeManager.prepareHRMAttachments(null, ids, working);
+                case FORM -> emailComposeManager.prepareFormAttachments(request, response, ids, PATIENT, working);
+                default -> throw new IllegalArgumentException(type.name());
+            }
         }
     }
 }

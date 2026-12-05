@@ -520,7 +520,7 @@ class MedicationDetailsUnitTest {
             freshRow.setMedicationComponents("[{\"name\":\"Updated\",\"strength\":\"20\",\"unit\":\"mg\"}]");
 
             org.mockito.Mockito.when(favoriteDao.find(42)).thenReturn(staleRow, freshRow);
-            var favDto = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData().getFavorite(42);
+            var favDto = new io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData().getFavorite(42, "999998");
             favDto.setFavoriteName("Renamed Favorite");
             assertThat(favDto.Save()).isTrue();
             assertThat(freshRow.getName()).isEqualTo("Renamed Favorite");

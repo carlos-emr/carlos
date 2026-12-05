@@ -170,7 +170,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         when(bean.getProviderNo()).thenReturn("999998");
         when(bean.getDemographicNo()).thenReturn(1);
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) -> {
-            when(mock.getFavorite(42)).thenReturn(favorite);
+            when(mock.getFavorite(42, "999998")).thenReturn(favorite);
             when(mock.newPrescription("999998", 1, favorite)).thenCallRealMethod();
         })) {
             assertThat(useFavorite(ajax, "42")).isEqualTo("none");
@@ -386,7 +386,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             request.setParameter("durationUnit", "DD");
         }
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
-                when(mock.getFavorite(42)).thenReturn(favorite))) {
+                when(mock.getFavorite(42, "999998")).thenReturn(favorite))) {
             assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
             verify(favorite, org.mockito.Mockito.never()).Save();

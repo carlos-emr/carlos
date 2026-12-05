@@ -198,7 +198,7 @@ class RxPrescriptionDataNullRepeatUnitTest extends CarlosUnitTestBase {
         saved.setUnitName("mL");
         when(dao.find(42)).thenReturn(saved);
         var data = new RxPrescriptionData();
-        var draft = data.newPrescription("999998", 1, data.getFavorite(42));
+        var draft = data.newPrescription("999998", 1, data.getFavorite(42, "999998"));
 
         draft.setQuantity(null);
         assertThat(draft.getRecordedQuantity()).isNull();

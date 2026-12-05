@@ -489,7 +489,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getRecordedRepeat()).isEqualTo(newRepeat);
         assertThat(stored.getCustomName()).isNull();
         var data = new RxPrescriptionData();
-        var card = data.newPrescription(PROVIDER_NO, 42, data.getFavorite(FAVORITE_ID));
+        var card = data.newPrescription(PROVIDER_NO, 42, data.getFavorite(FAVORITE_ID, PROVIDER_NO));
         card.requireSafeImportedRenewal();
         assertThat(card.getRecordedQuantity()).isEqualTo("30");
         assertThat(card.getRecordedRepeat()).isEqualTo(newRepeat);
@@ -737,7 +737,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         stored.setBn(brand);
         stored.setGn(generic);
 
-        var favourite = new RxPrescriptionData().getFavorite(FAVORITE_ID);
+        var favourite = new RxPrescriptionData().getFavorite(FAVORITE_ID, PROVIDER_NO);
 
         assertThat(favourite.usesCustomNameEditor()).isEqualTo(customEditor);
         assertThat(favourite.getCustomName()).isEqualTo(customName);
@@ -901,7 +901,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         var bean = openRxForWrite(1001);
         var data = new RxPrescriptionData();
         stored.setRecordedRepeat(null);
-        var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID));
+        var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID, PROVIDER_NO));
         if ("writtenRefill".equals(submission)) {
             card.setQuantity("30");
             card.setUnitName("tablets");

@@ -492,7 +492,7 @@ class StartupKeyPersistenceUnitTest extends CarlosUnitTestBase {
                     .singleElement().asString().contains(home.toString(), "backups")
                     .doesNotContain(configuration.getProperty(KEY));
         }
-        assertThat(configuration.getConfigurationSource()).isEqualTo(home.toString());
+        assertThat(configuration.getExternalConfigurationLocation()).isEqualTo(home.toString());
         assertThat(Files.readString(home)).contains(KEY + "=" + configuration.getProperty(KEY));
         assertThat(Files.readString(override)).doesNotContain(KEY + "=" + configuration.getProperty(KEY));
     }
@@ -511,7 +511,7 @@ class StartupKeyPersistenceUnitTest extends CarlosUnitTestBase {
             assertThat(logs.messages()).anyMatch(message -> message.startsWith("Error: "))
                     .anyMatch(message -> message.startsWith("Application properties could not be loaded:"));
         }
-        assertThat(configuration.getConfigurationSource()).isEqualTo(override.toString());
+        assertThat(configuration.getExternalConfigurationLocation()).isEqualTo(override.toString());
         assertThat(configuration.getProperty(KEY)).isNotBlank();
         assertThat(Files.readString(override)).contains(KEY + "=" + configuration.getProperty(KEY));
         assertThat(keySpecField.get(null)).isNotNull();
@@ -547,7 +547,7 @@ class StartupKeyPersistenceUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> configuration.readFromFile(malformed.toString()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(configuration.getProperty("db_name")).isEqualTo("startup_test");
-        assertThat(configuration.getConfigurationSource()).isEqualTo(override.toString());
+        assertThat(configuration.getExternalConfigurationLocation()).isEqualTo(override.toString());
     }
 
     /**

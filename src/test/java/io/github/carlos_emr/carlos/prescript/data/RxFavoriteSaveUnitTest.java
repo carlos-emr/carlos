@@ -50,10 +50,10 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         stored.setSpecial("Synthetic directions");
         when(dao.find(42)).thenReturn(stored);
         var data = new RxPrescriptionData();
-        var favorite = data.getFavorite(42);
+        var favorite = data.getFavorite(42, "999998");
         favorite.setFavoriteName("Edited favorite name");
         assertThat(favorite.Save()).isTrue();
-        var staged = data.newPrescription("999998", 1001, data.getFavorite(42));
+        var staged = data.newPrescription("999998", 1001, data.getFavorite(42, "999998"));
         assertThat(stored.getTakeMin()).isEqualTo(2);
         assertThat(org.springframework.test.util.ReflectionTestUtils.getField(stored, "takeMax")).isEqualTo(0f);
         assertThat(staged.getTakeMin()).isEqualTo(2);
@@ -143,7 +143,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         stored.setName("Original name");
         stored.setSpecial("Prior instructions");
         when(dao.find(42)).thenReturn(stored);
-        var edited = data.getFavorite(42);
+        var edited = data.getFavorite(42, "999998");
         edited.setFavoriteName(" ");
         edited.setSpecial("Revised instructions");
         clearInvocations(dao);
@@ -168,7 +168,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         field.set(stored, null);
         when(dao.find(42)).thenReturn(stored);
 
-        var favorite = new RxPrescriptionData().getFavorite(42);
+        var favorite = new RxPrescriptionData().getFavorite(42, "999998");
         favorite.setFavoriteName("Renamed");
         assertThat(favorite.Save()).isTrue();
         assertThat(field.get(stored)).isNull();
@@ -218,7 +218,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
             } else {
                 assertThat(RxPrescriptionData.addToFavorites("999998", "Reviewed", source)).isTrue();
                 var data = new RxPrescriptionData();
-                var renewed = data.newPrescription("999998", 1001, data.getFavorite(42));
+                var renewed = data.newPrescription("999998", 1001, data.getFavorite(42, "999998"));
                 assertThat(renewed.getRecordedUnitName()).isEqualTo(state.effectiveUnit(source));
                 assertThat(renewed.getUnit()).isEqualTo("puff");
             }
@@ -244,7 +244,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> RxPrescriptionData.addToFavorites("999998", "Requires review", source))
                 .isInstanceOf(io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
         verify(dao, never()).createOrFind(any());
-        assertThat(new RxPrescriptionData().getFavorite(42)).isNull();
+        assertThat(new RxPrescriptionData().getFavorite(42, "999998")).isNull();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -278,7 +278,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         } else {
             assertThat(RxPrescriptionData.addToFavorites("999998", "Measured", drug)).isTrue();
         }
-        var reused = data.newPrescription("999998", 1001, data.getFavorite(42));
+        var reused = data.newPrescription("999998", 1001, data.getFavorite(42, "999998"));
         assertThat(reused.getRecordedRepeat()).isEqualTo(fromStagedCard ? 0 : 2);
         assertThat(reused.getCarriedPackageUnit()).isEqualTo("bottle (120 mL)");
         assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(reused)).isEqualTo("Use as directed");

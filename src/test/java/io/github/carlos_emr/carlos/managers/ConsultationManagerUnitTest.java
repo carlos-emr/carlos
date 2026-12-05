@@ -1089,10 +1089,10 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         void shouldAdvanceIntoNextYear_whenCheckingDecemberReferral() {
             Date referral = java.sql.Date.valueOf("2025-12-31");
             Date due = java.sql.Date.valueOf("2026-01-31");
-            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, referral)).isFalse();
-            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, due)).isFalse();
-            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, new Date(due.getTime() + 1))).isTrue();
-            assertThat(ConsultationManagerImpl.isOutstandingReferral(null, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, referral)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, java.sql.Date.valueOf("2026-02-01"))).isTrue();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(null, due)).isFalse();
         }
 
         @Test
@@ -1100,8 +1100,8 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         void shouldUseLastDayOfFebruary_whenCheckingJanuaryMonthEnd() {
             Date referral = java.sql.Date.valueOf("2024-01-31");
             Date due = java.sql.Date.valueOf("2024-02-29");
-            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, due)).isFalse();
-            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, new Date(due.getTime() + 1))).isTrue();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, java.sql.Date.valueOf("2024-03-01"))).isTrue();
         }
 
         @Test

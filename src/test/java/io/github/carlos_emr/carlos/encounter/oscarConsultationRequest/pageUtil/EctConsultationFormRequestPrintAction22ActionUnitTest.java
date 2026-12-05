@@ -662,9 +662,9 @@ class EctConsultationFormRequestPrintAction22ActionUnitTest extends CarlosUnitTe
             Files.copy(ownForm, documents.resolve("own.pdf"));
             CarlosProperties config = spy(CarlosProperties.getInstance());
             doReturn(documents.toString()).when(config).getProperty("DOCUMENT_DIR");
-            try (var properties = mockStatic(CarlosProperties.class);
+            try (var propertyMock = mockStatic(CarlosProperties.class);
                  MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
-                properties.when(CarlosProperties::getInstance).thenReturn(config);
+                propertyMock.when(CarlosProperties::getInstance).thenReturn(config);
                 String result = action.execute();
 
                 assertThat(result).isEqualTo(ActionSupport.NONE);

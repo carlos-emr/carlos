@@ -1501,7 +1501,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 "_edoc",
                 "w",
                 httpMethod,
-                Map.of("method", actionMethod));
+                Map.of("method", "addIncomingDocument"));
     }
 
     @ParameterizedTest
