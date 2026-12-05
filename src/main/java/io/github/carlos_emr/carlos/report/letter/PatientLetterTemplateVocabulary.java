@@ -45,8 +45,16 @@ final class PatientLetterTemplateVocabulary {
     static final int MAX_CLASS_NAMES = 8;
     static final int MAX_IMAGES = 8;
     static final int MAX_ALT_CHARS = 200;
+    static final int MAX_PLACEHOLDERS = 500;
+    static final int MAX_CONDITIONS = 100;
+
+    static final String ATTR_IF = "data-carlos-if";
+    static final String ATTR_UNLESS = "data-carlos-unless";
 
     static final List<String> GLOBAL_ATTRIBUTES = List.of("class", "id", "lang", "dir", "style");
+    static final List<String> CONDITION_ATTRIBUTES = List.of(ATTR_IF, ATTR_UNLESS);
+    static final Set<String> INLINE_ELEMENTS = Set.of(
+            "span", "strong", "b", "em", "i", "u", "s", "sub", "sup", "small");
 
     private static final Pattern IDENTIFIER_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]{0,63}");
     private static final Pattern LANG_VALUE = Pattern.compile("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}");
@@ -59,6 +67,7 @@ final class PatientLetterTemplateVocabulary {
     private static final Set<String> OL_TYPE_VALUES = Set.of("1", "a", "A", "i", "I");
 
     static final Set<String> DROPPED_HEAD_ELEMENTS = Set.of("title", "meta");
+    private static final Set<String> NON_BODY_CONTENT_ELEMENTS = Set.of("html", "head", "title", "meta", "style", "body");
     static final Map<String, List<String>> ELEMENT_ATTRIBUTES = buildElementAttributes();
 
     private PatientLetterTemplateVocabulary() {
@@ -100,11 +109,16 @@ final class PatientLetterTemplateVocabulary {
         for (List<String> elementAttrs : ELEMENT_ATTRIBUTES.values()) {
             names.addAll(elementAttrs);
         }
+        names.addAll(CONDITION_ATTRIBUTES);
         return Collections.unmodifiableSet(names);
     }
 
     static boolean isAllowedElement(String tagName) {
         return ELEMENT_ATTRIBUTES.containsKey(tagName);
+    }
+
+    static boolean isBodyContentElement(String tagName) {
+        return ELEMENT_ATTRIBUTES.containsKey(tagName) && !NON_BODY_CONTENT_ELEMENTS.contains(tagName);
     }
 
     static boolean isAllowedSelectorElement(String tagName) {
@@ -117,16 +131,24 @@ final class PatientLetterTemplateVocabulary {
         if (GLOBAL_ATTRIBUTES.contains(attrName)) {
             return true;
         }
+        if (CONDITION_ATTRIBUTES.contains(attrName)) {
+            return isBodyContentElement(elementName);
+        }
         List<String> specific = ELEMENT_ATTRIBUTES.get(elementName);
         return specific != null && specific.contains(attrName);
     }
 
     static List<String> canonicalAttributeOrder(String elementName) {
         List<String> specific = ELEMENT_ATTRIBUTES.get(elementName);
-        List<String> order = new ArrayList<>(GLOBAL_ATTRIBUTES.size() + (specific == null ? 0 : specific.size()));
+        List<String> order = new ArrayList<>(GLOBAL_ATTRIBUTES.size()
+                + (specific == null ? 0 : specific.size())
+                + CONDITION_ATTRIBUTES.size());
         order.addAll(GLOBAL_ATTRIBUTES);
         if (specific != null) {
             order.addAll(specific);
+        }
+        if (isBodyContentElement(elementName)) {
+            order.addAll(CONDITION_ATTRIBUTES);
         }
         return order;
     }
@@ -161,6 +183,10 @@ final class PatientLetterTemplateVocabulary {
     static boolean isValidIdentifier(String name) {
         return IDENTIFIER_NAME.matcher(name).matches()
                 && !name.toLowerCase(Locale.ROOT).startsWith("carlos-");
+    }
+
+    static boolean isValidPlaceholderName(String name) {
+        return name != null && IDENTIFIER_NAME.matcher(name).matches();
     }
 
     private static String canonicalClassList(String trimmed) {

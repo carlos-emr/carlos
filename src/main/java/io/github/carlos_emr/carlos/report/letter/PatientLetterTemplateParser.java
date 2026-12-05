@@ -27,6 +27,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -57,7 +58,6 @@ public final class PatientLetterTemplateParser {
     /** Maximum accepted uploaded template size in bytes (1 MiB). */
     public static final int MAX_TEMPLATE_BYTES = 1_048_576;
 
-    @SuppressWarnings("unused")
     private final Set<String> knownTokens;
 
     /**
@@ -123,7 +123,9 @@ public final class PatientLetterTemplateParser {
             throw new PatientLetterTemplateException(state.problems);
         }
 
-        return new PatientLetterTemplateDto("<!DOCTYPE html>" + canonicalHtmlEl.outerHtml(), List.of());
+        return new PatientLetterTemplateDto(
+                "<!DOCTYPE html>" + canonicalHtmlEl.outerHtml(),
+                List.copyOf(state.tokens));
     }
 
     /**
@@ -190,6 +192,9 @@ public final class PatientLetterTemplateParser {
                 || lower.startsWith("<jasperreport")) {
             throw singleProblem(Reason.LEGACY_FORMAT, "");
         }
+        if (!decoded.contains("<")) {
+            throw singleProblem(Reason.NOT_HTML, "");
+        }
         return decoded;
     }
 
@@ -207,9 +212,7 @@ public final class PatientLetterTemplateParser {
                         state.addComplexityProblem("");
                         return;
                     }
-                    if (text.contains("${")) {
-                        state.addProblem(Reason.MALFORMED_PLACEHOLDER, "");
-                    }
+                    validateBodyTextPlaceholders(text, state);
                     targetParent.appendChild(new TextNode(text));
                 }
             } else if (child instanceof Element el) {
@@ -217,6 +220,51 @@ public final class PatientLetterTemplateParser {
             }
             // Comments, DocumentType, XmlDeclaration and other non-text/element nodes are dropped silently.
         }
+    }
+
+    private void validateBodyTextPlaceholders(String text, WalkState state) {
+        if (text.isEmpty()) {
+            return;
+        }
+        if (state.trailingDollar && text.startsWith("{")) {
+            state.addProblem(Reason.MALFORMED_PLACEHOLDER, "");
+        }
+        int cursor = 0;
+        int len = text.length();
+        while (cursor < len && !state.isFull()) {
+            int open = text.indexOf("${", cursor);
+            if (open < 0) {
+                break;
+            }
+            int nextOpen = text.indexOf("${", open + 2);
+            int close = text.indexOf('}', open + 2);
+            if (close < 0) {
+                state.addProblem(Reason.MALFORMED_PLACEHOLDER, "");
+                break;
+            }
+            if (nextOpen >= 0 && nextOpen < close) {
+                state.addProblem(Reason.MALFORMED_PLACEHOLDER, "");
+                cursor = nextOpen;
+                continue;
+            }
+            String candidate = text.substring(open + 2, close);
+            if (!PatientLetterTemplateVocabulary.isValidPlaceholderName(candidate)) {
+                state.addProblem(Reason.MALFORMED_PLACEHOLDER, "");
+            } else {
+                state.placeholders++;
+                if (state.placeholders > PatientLetterTemplateVocabulary.MAX_PLACEHOLDERS) {
+                    state.addComplexityProblem("");
+                    return;
+                }
+                if (!knownTokens.contains(candidate)) {
+                    state.addProblem(Reason.UNKNOWN_PLACEHOLDER, placeholderDetail(candidate));
+                } else {
+                    state.tokens.add(candidate);
+                }
+            }
+            cursor = close + 1;
+        }
+        state.trailingDollar = text.endsWith("$");
     }
 
     private void walkElement(Element el, Element targetParent, int depth, boolean inHead, WalkState state) {
@@ -234,6 +282,11 @@ public final class PatientLetterTemplateParser {
         }
 
         String tagName = el.normalName();
+        boolean inline = PatientLetterTemplateVocabulary.INLINE_ELEMENTS.contains(tagName);
+        if (!inline) {
+            state.trailingDollar = false;
+        }
+
         if (PatientLetterTemplateVocabulary.DROPPED_HEAD_ELEMENTS.contains(tagName)) {
             return;
         }
@@ -276,9 +329,12 @@ public final class PatientLetterTemplateParser {
         if (!"img".equals(tagName)) {
             walkChildren(el, canonicalEl, depth, false, state);
         }
+        if (!inline) {
+            state.trailingDollar = false;
+        }
     }
 
-    private static boolean copyAttributes(String elementName, Element source, Element target, WalkState state) {
+    private boolean copyAttributes(String elementName, Element source, Element target, WalkState state) {
         Map<String, String> accepted = new LinkedHashMap<>();
         boolean sawSrc = false;
         for (Attribute attr : source.attributes()) {
@@ -304,6 +360,27 @@ public final class PatientLetterTemplateParser {
                     }
                 } catch (IllegalArgumentException ex) {
                     state.addProblem(Reason.UNSUPPORTED_STYLE, ex.getMessage());
+                }
+                continue;
+            }
+            if (rawValue.contains("${")) {
+                state.addProblem(Reason.MALFORMED_PLACEHOLDER, elementName + ":" + attrKey);
+                continue;
+            }
+            if (PatientLetterTemplateVocabulary.CONDITION_ATTRIBUTES.contains(attrKey)) {
+                state.conditions++;
+                if (state.conditions > PatientLetterTemplateVocabulary.MAX_CONDITIONS) {
+                    state.addProblem(Reason.TOO_COMPLEX, elementName + ":" + attrKey);
+                    continue;
+                }
+                String tokenName = rawValue.strip();
+                if (!PatientLetterTemplateVocabulary.isValidPlaceholderName(tokenName)) {
+                    state.addProblem(Reason.UNKNOWN_PLACEHOLDER, elementName + ":" + attrKey);
+                } else if (!knownTokens.contains(tokenName)) {
+                    state.addProblem(Reason.UNKNOWN_PLACEHOLDER, placeholderDetail(tokenName));
+                } else {
+                    state.tokens.add(tokenName);
+                    accepted.put(attrKey, tokenName);
                 }
                 continue;
             }
@@ -334,6 +411,10 @@ public final class PatientLetterTemplateParser {
         return sawSrc;
     }
 
+    private static String placeholderDetail(String tokenName) {
+        return tokenName.length() <= 62 ? "${" + tokenName + "}" : tokenName;
+    }
+
     private static PatientLetterTemplateException singleProblem(Reason reason, String detail) {
         return new PatientLetterTemplateException(List.of(new Problem(reason, detail)));
     }
@@ -341,10 +422,14 @@ public final class PatientLetterTemplateParser {
     private static final class WalkState {
         final List<Problem> problems = new ArrayList<>();
         final List<String> styleBlocks = new ArrayList<>();
+        final Set<String> tokens = new LinkedHashSet<>();
         int elements;
         int textChars;
         int images;
         int styleRules;
+        int placeholders;
+        int conditions;
+        boolean trailingDollar;
 
         boolean isFull() {
             return problems.size() >= PatientLetterTemplateException.MAX_REPORTED_PROBLEMS;

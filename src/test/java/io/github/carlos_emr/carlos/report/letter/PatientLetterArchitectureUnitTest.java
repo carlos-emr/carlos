@@ -92,4 +92,14 @@ class PatientLetterArchitectureUnitTest {
         }
         assertThat(violations).isEmpty();
     }
+
+    @Test
+    void shouldNeverBuildHtmlFromStrings_inLetterHtmlComposer() throws IOException {
+        Path composer = LETTER_PACKAGE.resolve("PatientLetterHtmlComposer.java");
+        String source = Files.readString(composer, StandardCharsets.UTF_8);
+        List<String> forbidden = List.of(
+                ".html(", ".append(", ".prepend(", ".before(", ".after(", ".wrap(", "parseBodyFragment");
+        List<String> found = forbidden.stream().filter(source::contains).toList();
+        assertThat(found).isEmpty();
+    }
 }

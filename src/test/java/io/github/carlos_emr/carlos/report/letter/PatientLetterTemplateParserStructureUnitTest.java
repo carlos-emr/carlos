@@ -55,7 +55,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("report")
 class PatientLetterTemplateParserStructureUnitTest {
 
-    private final PatientLetterTemplateParser parser = new PatientLetterTemplateParser(Set.of());
+    private final PatientLetterTemplateParser parser = new PatientLetterTemplateParser(Set.of("today"));
 
     private static byte[] fixture(String relativePath) throws IOException {
         try (var stream = PatientLetterTemplateParserStructureUnitTest.class
