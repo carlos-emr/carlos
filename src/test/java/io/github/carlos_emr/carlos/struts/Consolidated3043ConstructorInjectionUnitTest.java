@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
-import io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl;
 import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2Action;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
@@ -68,6 +67,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -237,25 +237,12 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldFallbackToDefaultAppointmentStatusMgrImpl_whenSpringBeanUnavailable() {
-        SecurityInfoManager secMock = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, secMock);
-        registerMock(AppointmentStatusMgr.class, null);
+    void shouldPropagateMissingAppointmentStatusManager_whenSpringBeanIsUnavailable() {
+        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
+        var missing = new NoSuchBeanDefinitionException(AppointmentStatusMgr.class);
+        springUtilsMock.when(() -> SpringUtils.getBean(AppointmentStatusMgr.class)).thenThrow(missing);
 
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        try (MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class)) {
-            servletContext.when(ServletActionContext::getRequest).thenReturn(request);
-            servletContext.when(ServletActionContext::getResponse).thenReturn(response);
-
-            AppointmentStatus2Action withNullBean = new AppointmentStatus2Action();
-            assertThat(withNullBean.getApptStatusMgr()).isInstanceOf(AppointmentStatusMgrImpl.class);
-
-            springUtilsMock.when(() -> SpringUtils.getBean(AppointmentStatusMgr.class))
-                    .thenThrow(new NoSuchBeanDefinitionException(AppointmentStatusMgr.class));
-            AppointmentStatus2Action withMissingBean = new AppointmentStatus2Action();
-            assertThat(withMissingBean.getApptStatusMgr()).isInstanceOf(AppointmentStatusMgrImpl.class);
-        }
+        assertThatThrownBy(AppointmentStatus2Action::new).isSameAs(missing);
     }
 
     @Test
