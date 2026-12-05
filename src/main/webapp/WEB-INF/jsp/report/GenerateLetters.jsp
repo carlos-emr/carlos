@@ -53,6 +53,9 @@
         import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.report.data.*, java.net.*" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.ManageLetters" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -205,7 +208,12 @@
                 <table class="TopStatusBar">
                     <tr>
                         <td><fmt:message key="report.GenerateLetters.chooseLetter"/></td>
-                        <td><security:oscarSec roleName="${ sessionScope.userrole },${ sessionScope.user }" objectName="_admin,_admin.reporting" rights="w">&nbsp; <a href="${pageContext.request.contextPath}/report/ViewManageLetters"><fmt:message key="report.GenerateLetters.manage"/></a></security:oscarSec></td>
+                        <td>
+                            <% if (PatientLetterTemplateAccess.canManage(SpringUtils.getBean(SecurityInfoManager.class),
+                                    LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
+                            &nbsp; <a href="${pageContext.request.contextPath}/report/ViewManageLetters"><fmt:message key="report.GenerateLetters.manage"/></a>
+                            <% } %>
+                        </td>
                         <td style="text-align: right">
                             <a
                                     href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a

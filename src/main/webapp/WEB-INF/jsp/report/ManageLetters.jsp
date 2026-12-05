@@ -39,20 +39,17 @@
     @since 2026-07-07
 --%>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
+    if (!PatientLetterTemplateAccess.canManage(SpringUtils.getBean(SecurityInfoManager.class),
+            LoggedInInfo.getLoggedInInfoFromSession(request))) {
+        response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.reporting");
         return;
     }
 %>
@@ -172,14 +169,11 @@
                         <% } else { %>
                         <span class="badge bg-warning text-dark me-1" title="<fmt:message key="report.ManageLetters.needsReplacement.help"/>"><fmt:message key="report.ManageLetters.needsReplacement"/></span>
                         <% } %>
-                        <%-- Delete needs reporting administration write (DeletePatientLetters2Action); others get no button. --%>
-                        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="w">
                         <form method="POST" action="<%= request.getContextPath() %>/report/DeleteLetter" style="display:inline; margin:0;">
                             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
                             <input type="hidden" name="reportID" value="<carlos:encode value='<%= String.valueOf(h.get("ID")) %>' context="htmlAttribute"/>"/>
                         <button type="submit" class="btn btn-sm btn-danger"><fmt:message key="report.ManageLetters.btnDelete"/></button>
                         </form>
-                        </security:oscarSec>
                     </td>
                 </tr>
                 <%}%>
