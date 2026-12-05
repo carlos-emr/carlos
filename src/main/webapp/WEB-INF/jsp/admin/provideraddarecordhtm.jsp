@@ -223,7 +223,7 @@
                             for (int i = 0; i < sites.size(); i++) {
                         %>
                         <input type="checkbox" name="sites"
-                               value="<%=sites.get(i).getSiteId()%>"><%=sites.get(i).getName()%><br/>
+                               value="<%=sites.get(i).getSiteId()%>"><carlos:encode value='<%= sites.get(i).getName() %>'/><br/>
                         <%
                             }
                         %>
@@ -262,7 +262,7 @@
                                     <%
                     for( ProviderData p : providerL ) {
                     %>
-                            <option value="<%=p.getId()%>"><%=p.getLastName() + ", " + p.getFirstName()%>
+                            <option value="<carlos:encode value='<%= p.getId() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getLastName() + ", " + p.getFirstName() %>'/>
                             </option>
 
                                     <%

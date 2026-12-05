@@ -12,7 +12,7 @@
 <c:set var="parentAjaxId" value="${not empty param.parentAjaxId ? param.parentAjaxId : parentAjaxId}" />
 <center>Closing Window, Please Wait....</center>
 <script type="text/javascript" language="javascript">
-    const parentAjaxId = "<carlos:encode value='${parentAjaxId}' context="forHtml"/>";
+    const parentAjaxId = "<carlos:encode value='${parentAjaxId}' context="javaScriptBlock"/>";
     if (window.opener && !window.opener.closed) {
         if (parentAjaxId !== "") {
             window.opener.reloadNav(parentAjaxId);

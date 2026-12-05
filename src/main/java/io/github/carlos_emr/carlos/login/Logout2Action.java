@@ -236,7 +236,17 @@ public class Logout2Action extends ActionSupport {
         if (cookies != null) {
             for (String path : deletionPaths(request.getContextPath())) {
                 for (Cookie cookie : cookies) {
-                    response.addCookie(deletionCookie(cookie, path));
+                    Cookie deletion = new Cookie(cookie.getName(), "");
+                    deletion.setMaxAge(0);
+                    deletion.setPath(path);
+                    if (cookie.getDomain() != null) {
+                        deletion.setDomain(cookie.getDomain());
+                    }
+                    // Browsers reject Secure cookies set over HTTP, including deletions.
+                    deletion.setSecure(request.isSecure());
+                    deletion.setHttpOnly(true);
+                    deletion.setAttribute("SameSite", "Strict");
+                    response.addCookie(deletion);
                 }
             }
         }
@@ -249,22 +259,5 @@ public class Logout2Action extends ActionSupport {
             return List.of("/");
         }
         return List.of(contextPath, "/");
-    }
-
-    // FindSecBugs INSECURE_COOKIE/COOKIE_USAGE: builds the empty maxAge(0) deletion cookies logout() sends.
-    @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE"}, justification = "builds empty maxAge(0) deletion cookies with HttpOnly and SameSite=Strict, and Secure when the request is over HTTPS; no cookie data is stored")
-    private Cookie deletionCookie(Cookie cookie, String path) {
-        // A fresh cookie, so no attacker-controlled value is reflected back.
-        Cookie deletion = new Cookie(cookie.getName(), "");
-        deletion.setMaxAge(0);
-        deletion.setPath(path);
-        // Preserve domain if it was set on the original cookie
-        if (cookie.getDomain() != null) {
-            deletion.setDomain(cookie.getDomain());
-        }
-        deletion.setSecure(request.isSecure());
-        deletion.setHttpOnly(true);
-        deletion.setAttribute("SameSite", "Strict");
-        return deletion;
     }
 }

@@ -130,6 +130,9 @@ public final class WsUtils {
      */
     public static boolean checkAuthenticationAndSetLoggedInInfo(HttpServletRequest request, String claimedAccount,
             Security security, String securityToken) {
+        if (request == null) {
+            return false;
+        }
         String ip = request.getRemoteAddr();
         if (securityToken == null) {
             logRefusal("no credential", security, ip);

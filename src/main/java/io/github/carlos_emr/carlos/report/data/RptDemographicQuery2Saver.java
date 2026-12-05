@@ -73,6 +73,8 @@ public class RptDemographicQuery2Saver {
         String yearStyle = frm.getAge();
         String startYear = frm.getStartYear();
         String endYear = frm.getEndYear();
+        DemographicReportColumns.requireKnown(select);
+        AgeMonthsParser.requireDemographicBounds(yearStyle, startYear, endYear);
         String[] rosterStatus = frm.getRosterStatus();
         String[] patientStatus = frm.getPatientStatus();
         String[] providers = frm.getProviderNo();

@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
+    "test:xss-encoding-playwright": "node scripts/xss-encoding-playwright-checks.js",
     "test:dependency-tables-playwright": "node scripts/dependency-tables-playwright-checks.js",
     "test:chart-draw-playwright": "node scripts/chart-draw-playwright-checks.js",
     "test:rx-reprint-authorization-playwright": "node scripts/rx-reprint-authorization-playwright-checks.js",
@@ -90,6 +91,7 @@
     "test:browser-surfaces-playwright": "node scripts/browser-surface-playwright-checks.js",
     "test:eform-admin-playwright": "node scripts/eform-admin-playwright-checks.js",
     "test:eform-admin-crud-playwright": "node scripts/eform-admin-crud-playwright-checks.js",
+    "test:eform-library-privilege-playwright": "node scripts/eform-library-privilege-playwright-checks.js",
     "test:eform-saved-value-prefill-playwright": "node scripts/eform-saved-value-prefill-playwright-checks.js",
     "test:eform-measurement-prefill-playwright": "node scripts/eform-measurement-prefill-playwright-checks.js",
     "test:drug-search-playwright": "node scripts/drug-search-playwright-checks.js",
@@ -445,6 +447,7 @@
     "test:flowsheet-patient-customization-playwright": "node scripts/flowsheet-patient-customization-playwright-checks.js",
     "test:flowsheet-customized-rules-playwright": "node scripts/flowsheet-customized-rules-playwright-checks.js",
     "test:immunization-schedule-config-playwright": "node scripts/immunization-schedule-config-playwright-checks.js",
+    "test:report-by-template-least-privilege-playwright": "node scripts/report-by-template-least-privilege-playwright-checks.js",
     "test:report-by-template-playwright": "node scripts/report-by-template-playwright-checks.js",
     "test:report-typed-queries-playwright": "node scripts/report-typed-queries-playwright-checks.js",
     "test:appointment-group-copy-cut-playwright": "node scripts/appointment-group-copy-cut-playwright-checks.js",

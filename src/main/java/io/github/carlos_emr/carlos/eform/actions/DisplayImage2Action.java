@@ -39,6 +39,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Locale;
 
+import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -51,6 +52,7 @@ import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
+import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -96,30 +98,14 @@ public class DisplayImage2Action extends ActionSupport {
      * and typically carries clinic letterhead). These are served from the eForm image directory so that
      * customization is honoured, falling back to the WAR copy only when the file is absent.
      *
-     * <p>They are exempt from the stored-asset {@code sandbox} CSP, because the editor loads them into a
-     * frame and runs scripts in them — sandboxed, the editor breaks (no fdid after save). That exemption
-     * grants nothing new: writing this directory requires {@code _eform} write
-     * ({@code ImageUpload2Action:68}), and that same privilege already stores arbitrary form HTML which
-     * {@code efmshowform_data.jsp} prints raw under {@code script-src 'self' 'unsafe-inline'}. Anyone who
-     * could plant a hostile {@code blank.rtl} can already run same-origin script by authoring an eForm,
-     * so sandboxing these two files defends nothing while silently breaking clinic letterhead. The real
-     * control is who holds {@code _eform} write. Every OTHER text/html file keeps the unconditional
-     * sandbox in {@link #process}.</p>
-     *
-     * <p>The same reasoning covers every other {@code *.rtl} file in the directory
-     * ({@link #isLetterTemplate}): {@code EFormUtil.listRichTextLetterTemplates()} offers exactly those
-     * files in the editor's template dropdown, and {@code editControl2.js} navigates the editor iframe
-     * to the chosen one and then reads and rewrites its body. A sandboxed template gives that frame an
-     * opaque origin, so the editor throws on first access and the letter can neither be edited nor
-     * saved — which is what happened to any clinic template other than {@code blank.rtl}. Unlike the
-     * two seeded names there is no WAR fallback for them: absent means 404.</p>
+     * <p>The on-disk copies are clinic-writable and served with a no-script policy. The
+     * letter editor retains same-origin access to its frame for editing, saving, and printing.</p>
      */
     static final java.util.Set<String> SEEDED_EDITOR_ASSETS = java.util.Set.of(
             "blank.rtl", "editor_help.html");
 
     /**
-     * True for a Rich Text Letter template ({@code *.rtl}) — the files the editor loads into its own
-     * frame and therefore must serve unsandboxed, like {@link #SEEDED_EDITOR_ASSETS}.
+     * Identifies clinic letter templates, which the editor loads in a same-origin frame.
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -177,8 +163,7 @@ public class DisplayImage2Action extends ActionSupport {
         // every new Rich Text Letter opened blank, with nothing logged. Prefer the on-disk copy and
         // fall back to the WAR only when the file is absent, which is the state of a fresh install
         // before the deployer has run.
-        // Every other *.rtl is a clinic letter template the editor loads into its frame the same way
-        // (see isLetterTemplate on SEEDED_EDITOR_ASSETS): unsandboxed, on-disk only, 404 when absent.
+        // Other letter templates are available from disk only and use the same no-script policy.
         if (SEEDED_EDITOR_ASSETS.contains(fileName) || isLetterTemplate(fileName)) {
             File seeded = getValidatedImageFile(fileName);
             if (!seeded.exists() || !seeded.isFile()) {
@@ -189,7 +174,7 @@ public class DisplayImage2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
-            return serveSeededEditorAsset(seeded, fileName);
+            return serveSeededEditorDocument(seeded);
         }
 
         File validatedFile = getValidatedImageFile(fileName);
@@ -259,25 +244,18 @@ public class DisplayImage2Action extends ActionSupport {
      * Streams a clinic-customizable seeded editor asset ({@link #SEEDED_EDITOR_ASSETS}) from the eForm
      * image directory, honouring any local customization the deployer deliberately preserved.
      *
-     * <p>Served with {@code nosniff} but WITHOUT the sandbox CSP, for the reason given on
-     * {@link #SEEDED_EDITOR_ASSETS}: the editor executes these in a frame, and the privilege needed to
-     * write this directory already permits same-origin script through stored form HTML, so the sandbox
-     * would cost the letterhead feature without denying anything.</p>
+     * <p>Stream the bytes to keep CSRF script injection out of the document and set the request
+     * attribute to suppress logout script injection. The parent editor keeps both features.</p>
      *
-     * @param file the validated on-disk asset, already confirmed to exist by the caller
-     * @param fileName the exact allowlisted basename, used only for the content-type decision
+     * @param file the validated on-disk HTML document, already confirmed to exist by the caller
      */
-    private String serveSeededEditorAsset(File file, String fileName) throws IOException {
-        String contentType = EFormAssetContentType.forFilename(fileName)
-                .orElseThrow(() -> new IllegalArgumentException("Unsupported eform asset type"));
+    private String serveSeededEditorDocument(File file) throws IOException {
         response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT);
+        request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+        response.setContentType(HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET);
         try (InputStream stream = new FileInputStream(file)) {
-            if (RequestNegotiation.isHtmlContentType(contentType)) {
-                HtmlResponse.writeStoredHtml(response, contentType, stream);
-            } else {
-                response.setContentType(contentType);
-                stream.transferTo(response.getOutputStream());
-            }
+            stream.transferTo(response.getOutputStream());
         }
         return NONE;
     }
@@ -286,8 +264,7 @@ public class DisplayImage2Action extends ActionSupport {
      * Streams a bundled RTL editor asset ({@link #BUNDLED_EDITOR_ASSETS}) from the immutable WAR path,
      * and serves as the fallback for a {@link #SEEDED_EDITOR_ASSETS} file that is not yet on disk.
      * {@code fileName} is already an exact match against a fixed set, so the resource path cannot be
-     * traversed. Served with {@code nosniff} but WITHOUT the sandbox CSP — these are the editor's own
-     * code/templates and must execute.
+     * traversed. These immutable resources are served with {@code nosniff}.
      */
     private String serveBundledEditorAsset(String fileName) throws IOException {
         String contentType = EFormAssetContentType.forFilename(fileName)
@@ -342,19 +319,8 @@ public class DisplayImage2Action extends ActionSupport {
         // into a scriptable type is never wanted on an asset route.
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (RequestNegotiation.isHtmlContentType(contentType) || "image/svg+xml".equalsIgnoreCase(contentType)) {
-            // A stored eForm asset served as text/html — OR an image/svg+xml, which likewise runs
-            // embedded <script> when navigated to as a document — executes in the authenticated
-            // origin: a stored-XSS channel if asset-upload rights are ever broader than admin. The
-            // sandbox directive (no allow-* tokens) strips scripts/forms/origin from the served
-            // document while keeping passive <img>/CSS embedding working, so legacy html/rtl/svg
-            // assets stay servable without staying scriptable. This applies to every file that
-            // reaches THIS method — which is everything in the image directory except the two exact
-            // basenames in SEEDED_EDITOR_ASSETS, which are routed to serveSeededEditorAsset above and
-            // deliberately exempt (see that field's javadoc: the editor executes them in a frame, and
-            // _eform write already grants same-origin script through stored form HTML, so sandboxing
-            // them would break clinic letterhead without denying anything). editControl2.js comes
-            // from the immutable WAR. Do not read this as "the image directory is wholly sandboxed":
-            // it is sandboxed apart from those two deliberately-exempt names.
+            // The sandbox disables active behavior in stored HTML and SVG assets.
+            // Editor documents use the same-origin, no-script policy before reaching this path.
             response.setHeader("Content-Security-Policy", "sandbox");
         }
         response.setContentType(contentType);

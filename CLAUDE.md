@@ -92,21 +92,39 @@
   rules must stay identical: `scripts/fixtures/eform/data-uri-carrier-cases.json` drives both sides'
   tests, and `scripts/waf/check-clinical-policy.py` (`data-uri-*`) pins the real-engine behaviour.
 
+## eForm Library Privilege
+
+`EFormLibraryAccess` requires `_admin.eform` write or `_admin` write on library endpoints.
+Clinical `_eform` write covers patient forms. Stream clinic-disk editor documents with the
+no-script policy and the HTML injection skip attribute. Both patient form renderers use
+`EFormContentSecurityPolicy.RENDERED_FORM`. See [eForm library privilege](docs/eform-library-privilege.md).
+
 ## Query by Example Reporting Account
 
 - Query by Example runs every query as the read-only database account `carlos_report`
   (`db_reporting_username` / `db_reporting_password`), never as `db_username`, and refuses to run
-  without it (issue #3372). There is no fallback to the application account.
+  without it (issue #3372).
+- Report by Template uses the same account for report queries and parameter choices via
+  `ReportTemplateQueryService` (issue #6522). Both workflows fail closed if the reporting
+  account is unavailable. Saving, uploading and deleting templates requires write access
+  to `_admin` or `_admin.reporting`.
 - `src/main/resources/db/reporting/carlos_report_grants.sql` lists every table as `reportable` or
   `restricted` and rebuilds the account's grants. A migration that creates a table must add its
   row there; `QueryByExampleReportingClassificationUnitTest` fails the build until it does, and
   when the restricted rows differ from `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES`.
 - The application reads the same file from the WAR (`ReportingGrantList`) and refuses an account
   whose `SHOW GRANTS` reach past it, so keep its one-row-per-line format: a row the reader cannot
-  parse closes Query by Example rather than being skipped.
+  parse makes the reporting account unavailable to both workflows.
 - Provisioning: `carlos-ctl db-users` / `db-migrate` on packaged installs; `populate_db.sh` and
   the `qbe-reporting-account` helper in the devcontainer. See
   `docs/query-by-example-least-privilege.md`.
+
+## Demographic Report Tool SQL
+
+Both demographic query builders select SQL projections from `DemographicReportColumns`.
+Update the report checkbox, column title, and registry together when adding a column.
+`AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
+The save and execution paths validate report criteria, including criteria loaded from existing favourites.
 
 ## PDF and Report Fonts
 
@@ -264,6 +282,8 @@ CARLOS provides null-safe wrappers around OWASP Encoder. **Use the CARLOS wrappe
 **Why the CARLOS wrapper?** `Encode.forHtmlContent(null)` returns the literal 4-character string `"null"` — `<e:forHtmlContent value='<%= x %>'/>` renders the word `null` in every cell where `x` is a nullable DB field. JSTL `<c:out>` rendered null as empty; the mass `<c:out>` → OWASP migration silently broke this. `<carlos:encode>`, `${carlos:forXxx(...)}`, and `SafeEncode.forXxx(...)` coalesce null to empty before delegating to OWASP.
 
 **CI enforces this.** `scripts/lint/check-encoder-null-safety.sh` runs on every PR and fails if new code uses `<e:forXxx>`, an `e:forXxx(...)` call anywhere inside `${...}`/`#{...}` (nested calls included), or `<%= Encode.forXxx(...) %>`. It also fails any JSP that declares the OWASP encoder taglib: `encoder-jakarta-jsp` is not shipped, so such a page cannot translate (#5477).
+
+`JspOutputEncodingPolicyUnitTest` rejects direct request-derived EL in JSP output without a CARLOS encoder. The rule has no file allowlist. It also records two counts per file for unencoded JSP expressions and direct scriptlet writer calls in `src/test/resources/policy/jsp-raw-scriptlet-baseline.txt`. After removing raw output, regenerate the baseline with `mvn test -Dtest=JspOutputEncodingPolicyUnitTest -Dcarlos.jspRawOutput.writeBaseline=true` and commit the reduced counts.
 
 **Taglib declaration** (once per JSP that uses the tag or EL functions):
 ```jsp
@@ -803,6 +823,9 @@ public Example2Action(SomeManager someManager) {
 - `DroolsCompilationException` — checked exception for DRL compilation failures
 - `RuleBaseCreator` — generates DRL from `DSCondition` objects, compiles and caches
 - `TargetColour` / `Recommendation` — generate DRL from flowsheet XML for color indicators and clinical reminders
+- `DSCondition` / `DrlLiteral` — validate source fragments and render raw operands as literals.
+  The generated-rule boundary, compatibility fixture, and rejected-rule log are documented
+  in the Generated rule text boundary section of `docs/drools-decision-support-system.md`.
 - `WorkFlowDS` — wraps `KieBase` for workflow rule execution (e.g., Rh pregnancy management)
 
 **Test Coverage**: Tests under `src/test/` tagged `@Tag("drools")`. Run with `make install --run-unit-tests` or `mvn test -Dgroups="drools"`. See `docs/drools-decision-support-system.md#test-coverage` for details.

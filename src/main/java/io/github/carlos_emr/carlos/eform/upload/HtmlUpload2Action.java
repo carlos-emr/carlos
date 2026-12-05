@@ -35,6 +35,7 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.action.UploadedFilesAware;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -67,9 +68,7 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
 
     public String execute() {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
         if (uploadValidationError != null) {
             request.setAttribute("errorMessage", uploadValidationError);
             return "fail";
@@ -208,6 +207,7 @@ public class HtmlUpload2Action extends ActionSupport implements UploadedFilesAwa
 
     @Override
     public void validate() {
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
         if (formName == null || formName.isEmpty()) {
             addFieldError("formName", "Form name is required.");
         }

@@ -470,14 +470,14 @@
                                             BillingBillingManager.BillingItem bi = (BillingBillingManager.BillingItem) billItem.get(i);
                                         %>
                                         <tr>
-                                            <td><%=bi.getServiceCode()%>
+                                            <td><carlos:encode value='<%= bi.getServiceCode() %>'/>
                                             </td>
-                                            <td><%=bi.getDescription()%>
+                                            <td><carlos:encode value='<%= bi.getDescription() %>'/>
                                             </td>
                                             <td><%=bi.getUnit()%>
                                             </td>
                                             <td><input type="text" class="form-control"
-                                                       name="dispPrice+<%=bi.getServiceCode()%>"
+                                                       name="dispPrice+<carlos:encode value='<%= bi.getServiceCode() %>' context="htmlAttribute"/>"
                                                        value="<%=bi.getDispPrice()%>"/></td>
                                             <td><%=bi.getDispLineTotal()%>
                                             </td>

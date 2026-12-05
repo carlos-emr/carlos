@@ -5,6 +5,7 @@ import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.NamedQuery;
 import jakarta.persistence.Table;
 
 /**
@@ -17,7 +18,10 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "rehabStudy2004")
+@NamedQuery(name = RehabStudyEnrolment.FIND_STUDY_ID_BY_PATIENT,
+        query = "SELECT e.studyId FROM RehabStudyEnrolment e WHERE e.demographicNo = :patient ORDER BY e.studyId")
 public class RehabStudyEnrolment extends AbstractModel<Integer> {
+    public static final String FIND_STUDY_ID_BY_PATIENT = "RehabStudyEnrolment.findStudyIdByPatient";
     private static final long serialVersionUID = 1L;
 
     @Id
