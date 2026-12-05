@@ -181,7 +181,7 @@ jobs:
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read \
             --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report
+            --only report-cdm --only cdm-measurement-report --only report-by-template
       - name: Capture server errors after an installed browser failure
         if: failure() && steps.installed_browser.outcome == 'failure'
         run: |

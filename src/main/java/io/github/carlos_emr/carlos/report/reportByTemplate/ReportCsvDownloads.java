@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -48,7 +49,8 @@ import jakarta.servlet.http.HttpSessionBindingListener;
  *   <li>A query whose CSV is over the CSV limit is held back, as the report itself holds it back; its size is
  *       counted without encoding it.</li>
  *   <li>Results expire {@value #LIFETIME_MINUTES} minutes after the report ran. Every keep and every download
- *       drops the expired results of all sessions, and a session's results are released when it ends.</li>
+ *       drops the expired results of all sessions. A scheduled sweep also releases expired results while
+ *       the store is idle. Ending a session releases its results immediately.</li>
  * </ul>
  *
  * <p>Results are never written to disk: the session value is not {@link java.io.Serializable}, so a session
@@ -87,6 +89,15 @@ public final class ReportCsvDownloads {
     private static final Store PROCESS = new Store(heapBudget(Runtime.getRuntime().maxMemory()));
 
     private ReportCsvDownloads() {
+    }
+
+    /** The web context schedules this task while its report store is active. */
+    public static Runnable idleExpiryTask() {
+        return idleExpiryTask(PROCESS, System::nanoTime);
+    }
+
+    static Runnable idleExpiryTask(Store store, LongSupplier nanoTime) {
+        return () -> store.dropExpired(nanoTime.getAsLong());
     }
 
     /**
@@ -388,16 +399,22 @@ public final class ReportCsvDownloads {
             return bytes;
         }
 
-        private void dropExpired(long now) {
-            for (Result result : new ArrayList<>(results)) {
-                if (now - result.keptAt >= LIFETIME_NANOS) {
-                    drop(result);
+        private synchronized void dropExpired(long now) {
+            results.removeIf(result -> {
+                if (now - result.keptAt < LIFETIME_NANOS) {
+                    return false;
                 }
-            }
+                releasePayload(result);
+                return true;
+            });
         }
 
         private void drop(Result result) {
             results.remove(result);
+            releasePayload(result);
+        }
+
+        private void releasePayload(Result result) {
             bytes -= result.bytes;
             SessionResults owner = result.owner;
             if (owner.byToken.remove(result.token) != null) {

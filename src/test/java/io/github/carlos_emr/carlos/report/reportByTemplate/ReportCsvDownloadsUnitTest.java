@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import java.io.Serializable;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,7 +13,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -54,6 +58,57 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
 
     private String find(String token, String index) {
         return text(ReportCsvDownloads.find(session, PROVIDER, token, index, START));
+    }
+
+    @Test
+    void shouldReleaseIdleBytesAtExpiryWhileAnAcquiredDownloadFinishes() throws Exception {
+        String csv = "x".repeat(1024 * 1024) + "\r\n";
+        String token = ReportCsvDownloads.keep(store, session, PROVIDER, List.of(csv), csv.length(), START).token();
+        long deadline = START + TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
+        AtomicLong now = new AtomicLong(deadline - 1);
+        Runnable sweep = ReportCsvDownloads.idleExpiryTask(store, now::get);
+        sweep.run();
+        assertThat(store.bytes()).isEqualTo(1_048_578);
+        try (var reader = ReportCsvDownloads.find(session, PROVIDER, token, null, now.get()).orElseThrow().reader()) {
+            assertThat(reader.read()).isEqualTo('x');
+            now.set(deadline);
+            sweep.run();
+            assertThat(store.bytes()).as("expired process and session payloads before the next request").isZero();
+            assertThat(session.isInvalid()).isFalse();
+            assertThat(ReportCsvDownloads.find(session, PROVIDER, token, null, deadline)).isEmpty();
+            StringWriter remainder = new StringWriter();
+            reader.transferTo(remainder);
+            assertThat(remainder.toString()).isEqualTo(csv.substring(1));
+        }
+        session.invalidate();
+        sweep.run();
+        assertThat(store.bytes()).isZero();
+    }
+
+    @Test
+    void shouldKeepNewResultsWhenIdleExpiryRacesReportCreationAndSessionEnd() throws Exception {
+        String old = keep("old").token();
+        MockHttpSession ending = new MockHttpSession();
+        ReportCsvDownloads.keep(store, ending, PROVIDER, List.of("ending"), LIMIT, START + 1);
+        long deadline = START + TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
+        Runnable sweep = ReportCsvDownloads.idleExpiryTask(store, () -> deadline);
+        CountDownLatch start = new CountDownLatch(1);
+        String fresh;
+        try (var threads = Executors.newFixedThreadPool(3)) {
+            var expiry = threads.submit(() -> { start.await(); sweep.run(); return null; });
+            var logout = threads.submit(() -> { start.await(); ending.invalidate(); return null; });
+            var saved = threads.submit(() -> {
+                start.await();
+                return keep(deadline, "fresh").token();
+            });
+            start.countDown();
+            expiry.get(5, TimeUnit.SECONDS);
+            logout.get(5, TimeUnit.SECONDS);
+            fresh = saved.get(5, TimeUnit.SECONDS);
+        }
+        assertThat(store.bytes()).isEqualTo(5);
+        assertThat(ReportCsvDownloads.find(session, PROVIDER, old, null, deadline)).isEmpty();
+        assertThat(text(ReportCsvDownloads.find(session, PROVIDER, fresh, null, deadline))).isEqualTo("fresh");
     }
 
     private static String text(Optional<ReportCsvDownloads.Csv> csv) {
