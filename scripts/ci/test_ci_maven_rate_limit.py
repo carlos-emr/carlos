@@ -462,6 +462,19 @@ sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
                 self.assertEqual(central_urls(settings),
                                  {'repositories': GOOGLE_CENTRAL, 'pluginRepositories': GOOGLE_CENTRAL})
 
+    def test_retry_settings_mirror_every_request_for_central(self):
+        # Only a mirror reaches the BOMs that a dependency's own POM imports: Maven fetches
+        # them through that POM's central, the super POM's repo.maven.apache.org, whatever a
+        # profile says. Mirroring only A_maven.central (the wss4j POM's name for
+        # repo1.maven.org), a retry still fetched opentelemetry-bom, which HAPI FHIR's POM
+        # imports, from Central itself. A wider pattern (*, external:*) would also send
+        # repositories that are not Central's, such as Shibboleth's, to Google.
+        namespaces = {'s': 'http://maven.apache.org/SETTINGS/1.0.0'}
+        mirrors = [(mirror.findtext('s:url', namespaces=namespaces),
+                    {pattern.strip() for pattern in mirror.findtext('s:mirrorOf', '', namespaces).split(',')})
+                   for mirror in ElementTree.parse(SETTINGS).getroot().iterfind('s:mirrors/s:mirror', namespaces)]
+        self.assertEqual(mirrors, [(GOOGLE_CENTRAL, {'central', 'A_maven.central'})])
+
     def test_wrapper_never_repeats_a_run_that_failed_for_another_reason(self):
         completed, calls = self.run_wrapper('[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0', 1)
         self.assertEqual(completed.returncode, 1)
