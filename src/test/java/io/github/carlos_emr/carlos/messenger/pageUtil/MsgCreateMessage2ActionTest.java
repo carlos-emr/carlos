@@ -450,13 +450,13 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             assertThat(send()).isEqualTo("success");
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
 
-            // A double click, a re-click during a slow send or a reload of the result page.
+            // A repeat after commit returns the same confirmation.
             repeatSubmission(token);
-            assertThat(send()).isEqualTo("conflict");
+            assertThat(send()).isEqualTo("success");
 
             assertThat(sends.get()).isEqualTo(1);
-            assertThat(getMockRequest().getAttribute("SentMessageProvs")).isNull();
-            assertThat(getMockResponse().getStatus()).isEqualTo(409);
+            assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
+            assertThat(getMockResponse().getStatus()).isEqualTo(200);
             verify(mockDemoManager, times(1)).attachDemographicToMessage(any(), eq(77), eq(101));
             // The repeat neither takes nor restores this window's attachments.
             assertThat(MsgAttachmentStaging.peek(getMockSession(), thisWindow)).isNull();
@@ -621,14 +621,12 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
         @DisplayName("should show the first send's after-send warnings again when the same form is submitted twice")
         void shouldRepeatTheFirstSendsWarnings_whenTheSameRenderedFormIsSubmittedAgain() throws Exception {
             String token = MessengerSubmissionGuard.issue(getMockSession(), TEST_PROVIDER);
-            doThrow(new IllegalStateException("FAKE patient link failed"))
-                    .when(mockDemoManager).attachDemographicToMessage(any(), eq(77), eq(101));
             try (MockedStatic<MsgAttachmentStaging> staging = mockStatic(MsgAttachmentStaging.class, CALLS_REAL_METHODS)) {
                 staging.when(() -> MsgAttachmentStaging.releaseSource(any(), eq(thisWindow), any()))
                         .thenThrow(new IllegalStateException("FAKE cleanup failed"));
                 repeatSubmission(token);
                 assertThat(send()).isEqualTo("success");
-                assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED))
+                assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED))
                         .isEqualTo(Boolean.TRUE);
 
                 // The browser ends on the repeat's page: a double click, or a reload of the sent page.
@@ -638,8 +636,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
 
             assertThat(sends.get()).isEqualTo(1);
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
-            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED))
-                    .isEqualTo(Boolean.TRUE);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();
             assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED))
                     .isEqualTo(Boolean.TRUE);
             assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
@@ -661,12 +658,12 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             String result = send();
 
             // A consumed identity cannot confirm or send the changed message.
-            assertThat(result).isEqualTo("conflict");
+            assertThat(result).isEqualTo("error");
             assertThat(getMockResponse().getStatus()).isEqualTo(409);
             assertThat(sends.get()).isEqualTo(1);
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isNull();
-            assertThat(getMockRequest().getAttribute("messageSubmissionErrorKey"))
-                    .isEqualTo("messenger.SubmissionConflict.msgUnavailable");
+            assertThat(getMockRequest().getAttribute("ReText")).isEqualTo("FAKE corrected body");
+            assertThat(getMockRequest().getAttribute(MessengerSubmissionGuard.PARAMETER)).isNull();
             assertThat(MsgAttachmentStaging.peek(getMockSession(), thisWindow)).isNull();
 
             // Opening a fresh compose form issues its own identity for the correction.
@@ -688,7 +685,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             repeatSubmission(token);
             action.setProvider(new String[]{"999997-0-1"});
 
-            assertThat(send()).isEqualTo("conflict");
+            assertThat(send()).isEqualTo("error");
             assertThat(getMockResponse().getStatus()).isEqualTo(409);
             assertThat(sends.get()).isEqualTo(1);
         }
@@ -1037,7 +1034,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
 
             @org.junit.jupiter.params.ParameterizedTest
             @org.junit.jupiter.params.provider.ValueSource(strings = {"persistence", "privilege", "message-id"})
-            void shouldWarnAndStillArchive_whenTheSentReplyCannotBeLinkedToItsPatient(String failure) throws Exception {
+            void shouldKeepTheReplyAndOriginalAvailable_whenThePatientLinkCannotBeSaved(String failure) throws Exception {
                 getMockRequest().setParameter(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND, "1");
                 if ("message-id".equals(failure)) {
                     sentMessageId = "FAKE-unusable-id";
@@ -1048,17 +1045,17 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
                     doThrow(refused).when(mockDemoManager).attachDemographicToMessage(any(), eq(77), eq(101));
                 }
 
-                assertThat(send()).isEqualTo("success");
+                assertThat(send()).isEqualTo("error");
 
                 assertThat(sends.get()).isEqualTo(1);
-                assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
-                assertThat(getMockRequest().getAttribute("patientLinkAfterSendFailed")).isEqualTo(Boolean.TRUE);
+                assertThat(getMockRequest().getAttribute("SentMessageProvs")).isNull();
+                assertThat(getMockRequest().getAttribute("patientLinkAfterSendFailed")).isNull();
                 assertThat(getMockRequest().getAttribute("attachmentsAfterSendFailed")).isNull();
                 assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
-                assertThat(getMockRequest().getAttribute("createMessageError")).isNull();
-                assertThat(ownCopy.getStatus()).isEqualTo(MessageList.STATUS_DELETED);
-                verify(messageListDao, times(1)).merge(ownCopy);
-                assertThat(MsgAttachmentStaging.peek(getMockSession(), thisWindow)).isNull();
+                assertThat(getMockRequest().getAttribute("createMessageError")).isNotNull();
+                assertThat(ownCopy.getStatus()).isEqualTo(MessageList.STATUS_READ);
+                verifyNoInteractions(messageListDao);
+                assertThat(MsgAttachmentStaging.peek(getMockSession(), thisWindow)).isNotNull();
                 assertThat(MsgAttachmentStaging.peek(getMockSession(), otherWindow).pdfDemographicNo()).isEqualTo(202);
             }
 
@@ -1127,10 +1124,8 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             }
 
             @Test
-            void shouldShowEveryFailure_whenPatientLinkCleanupAndArchiveAllFailAfterSending() throws Exception {
+            void shouldShowBothWarnings_whenCleanupAndArchiveFailAfterSending() throws Exception {
                 getMockRequest().setParameter(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND, "1");
-                doThrow(new IllegalStateException("FAKE patient link failed"))
-                        .when(mockDemoManager).attachDemographicToMessage(any(), eq(77), eq(101));
                 doThrow(new org.springframework.dao.DataRetrievalFailureException("FAKE archive failed"))
                         .when(messageListDao).findByProviderNoAndMessageNo(TEST_PROVIDER, 55L);
                 try (MockedStatic<MsgAttachmentStaging> staging = mockStatic(MsgAttachmentStaging.class, CALLS_REAL_METHODS)) {
@@ -1141,7 +1136,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
 
                     assertThat(sends.get()).isEqualTo(1);
                     assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
-                    assertThat(getMockRequest().getAttribute("patientLinkAfterSendFailed")).isEqualTo(Boolean.TRUE);
+                    assertThat(getMockRequest().getAttribute("patientLinkAfterSendFailed")).isNull();
                     assertThat(getMockRequest().getAttribute("attachmentsAfterSendFailed")).isEqualTo(Boolean.TRUE);
                     assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isEqualTo(Boolean.TRUE);
                     verify(messageListDao, times(1)).findByProviderNoAndMessageNo(TEST_PROVIDER, 55L);
@@ -1150,14 +1145,15 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             }
 
             @Test
-            void shouldWarnWithoutArchiving_whenAnOrdinarySentMessageCannotBeLinkedToItsPatient() throws Exception {
+            void shouldKeepTheDraft_whenAnOrdinaryMessageCannotBeLinkedToItsPatient() throws Exception {
                 doThrow(new IllegalStateException("FAKE patient link failed"))
                         .when(mockDemoManager).attachDemographicToMessage(any(), eq(77), eq(101));
 
-                assertThat(send()).isEqualTo("success");
+                assertThat(send()).isEqualTo("error");
 
                 assertThat(sends.get()).isEqualTo(1);
-                assertThat(getMockRequest().getAttribute("patientLinkAfterSendFailed")).isEqualTo(Boolean.TRUE);
+                assertThat(getMockRequest().getAttribute("createMessageError")).isNotNull();
+                assertThat(MsgAttachmentStaging.peek(getMockSession(), thisWindow)).isNotNull();
                 verifyNoInteractions(messageListDao);
                 assertThat(ownCopy.getStatus()).isEqualTo(MessageList.STATUS_READ);
             }

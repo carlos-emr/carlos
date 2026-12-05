@@ -383,8 +383,8 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
 
             assertThatThrownBy(() -> manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_demographic)");
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Unauthorised Access. Object[_demographic]");
         }
     }
 
@@ -653,7 +653,8 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
 
             assertThatThrownBy(() -> manager.optoutConsent(loggedInInfo, 10))
-                    .isInstanceOf(SecurityException.class);
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Unauthorised Access. Object[_demographic]");
         }
     }
 
@@ -883,8 +884,8 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
 
             assertThatThrownBy(() -> manager.deleteConsent(loggedInInfo, 100, 1))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_demographic)");
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Unauthorised Access. Object[_demographic]");
             verifyNoInteractions(mockConsentDao);
         }
     }
@@ -936,8 +937,8 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
 
             assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, 100))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_demographic)");
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Unauthorised Access. Object[_demographic]");
             verifyNoInteractions(mockConsentDao);
         }
     }

@@ -171,6 +171,7 @@ class ScheduleSoapContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should read provider appointments when get_providers_appointments maps to getAppointmentsForProvider")
     void shouldReadProviderAppointments_whenReadingForProvider() {
         GregorianCalendar date = new GregorianCalendar(2026, GregorianCalendar.JUNE, 25);
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_appointment", "r", null)).thenReturn(true);
         when(scheduleManager.getDayAppointments(loggedInInfo, PROVIDER_NO, date)).thenReturn(Collections.emptyList());
 
         AppointmentTransfer[] result = service.getAppointmentsForProvider(PROVIDER_NO, date);

@@ -128,7 +128,7 @@ public class DocumentPreview2Action extends ActionSupport {
     private final transient EFormDataDao eFormDataDao;
     private final transient PatientLabRoutingDao patientLabRoutingDao;
     private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
-    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao = SpringUtils.getBean(OutboundEmailArchiveDao.class);
+    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
@@ -142,7 +142,8 @@ public class DocumentPreview2Action extends ActionSupport {
                 SpringUtils.getBean(FormsManager.class),
                 SpringUtils.getBean(EFormDataDao.class),
                 SpringUtils.getBean(PatientLabRoutingDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class));
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class),
+                SpringUtils.getBean(OutboundEmailArchiveDao.class));
     }
 
     /**
@@ -156,6 +157,7 @@ public class DocumentPreview2Action extends ActionSupport {
      * @param eFormDataDao EFormDataDao eForm data DAO
      * @param patientLabRoutingDao PatientLabRoutingDao patient lab routing DAO
      * @param hrmDocumentToDemographicDao HRMDocumentToDemographicDao HRM-to-demographic DAO
+     * @param outboundEmailArchiveDao OutboundEmailArchiveDao outbound archive DAO
      */
     // Constructor injection of action collaborators (#3043)
     @SuppressWarnings("java:S107")
@@ -166,7 +168,8 @@ public class DocumentPreview2Action extends ActionSupport {
             FormsManager formsManager,
             EFormDataDao eFormDataDao,
             PatientLabRoutingDao patientLabRoutingDao,
-            HRMDocumentToDemographicDao hrmDocumentToDemographicDao) {
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
+            OutboundEmailArchiveDao outboundEmailArchiveDao) {
         this.securityInfoManager = securityInfoManager;
         this.documentAttachmentManager = documentAttachmentManager;
         this.renderApprovalService = renderApprovalService;
@@ -175,6 +178,7 @@ public class DocumentPreview2Action extends ActionSupport {
         this.eFormDataDao = eFormDataDao;
         this.patientLabRoutingDao = patientLabRoutingDao;
         this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.outboundEmailArchiveDao = outboundEmailArchiveDao;
     }
 
     /**
