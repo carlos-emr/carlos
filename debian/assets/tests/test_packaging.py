@@ -192,11 +192,13 @@ class TestTheDrugrefPin(unittest.TestCase):
         self.assertEqual(set(fields) - {"ref", "tag"}, set(), "unknown key in debian/drugref.pin")
         self.assertRegex(fields["ref"], r"^[0-9a-f]{40}$")
 
-    def test_the_tag_is_a_drugref_release_version(self):
-        # drugref2026's release workflow publishes only these tag shapes
-        tag = self._fields().get("tag")
-        if tag is not None:
-            self.assertRegex(tag, r"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$")
+    def test_the_pin_names_a_drugref_release(self):
+        # Without tag= the build takes the ref as given and checks neither the
+        # release nor the WAR's stamp; drugref2026's release workflow
+        # publishes only these tag shapes.
+        fields = self._fields()
+        self.assertIn("tag", fields, "debian/drugref.pin must name the DrugRef release in tag=")
+        self.assertRegex(fields["tag"], r"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$")
 
     def test_the_build_reads_the_ref_the_way_the_pin_writes_it(self):
         rules = (ROOT / "debian" / "rules").read_text(encoding="utf-8")
