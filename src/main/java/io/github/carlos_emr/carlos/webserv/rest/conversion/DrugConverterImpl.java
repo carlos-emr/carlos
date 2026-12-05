@@ -45,8 +45,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Converts between domain Drug object and transfer Drug objects.
@@ -139,23 +137,22 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
     }
 
     private String convertToStringOrNull(Integer integer) {
-        try {
-            String ret = integer.toString();
-            return ret;
-        } catch (Exception e) {
-            logger.debug("value was not parseable " + integer);
+        if (integer == null) {
+            return null;
         }
-        return null;
+        return integer.toString();
     }
 
     private Integer convertToIntegerOrNull(String integer) {
-        try {
-            Integer ret = Integer.parseInt(integer);
-            return ret;
-        } catch (Exception e) {
-            logger.debug("value was not parseable " + integer);
+        if (integer == null || integer.isBlank()) {
+            return null;
         }
-        return null;
+        try {
+            return Integer.parseInt(integer.trim());
+        } catch (NumberFormatException _) {
+            logger.debug("Duration value was not parseable as integer");
+            return null;
+        }
     }
 
     private boolean falseIfNull(Boolean b) {
@@ -233,31 +230,106 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         return t;
     }
 
-    protected Boolean populateStrengthFromDosage(Drug d, DrugTo1 t) {
-        if (t.getStrength() != null || (t.getStrengthUnit() != null && !t.getStrengthUnit().isEmpty())) {
-            return false;
-        }
-        Boolean result = false;
-        String dosage = d.getDosage();
-        try {
-            if (!dosage.isEmpty()) {
-                Pattern pattern = Pattern.compile("(\\d+\\.?\\d+)\\s?([^0-9]+)\\s?");
-                Matcher matcher = pattern.matcher(dosage);
-                if (matcher.find()) { // getting first dosage component, to match populateTo1Strength behaviour
-                    String strength = matcher.group(1);
-                    String unit = matcher.group(2);
-                    if (!strength.isEmpty() && !unit.isEmpty()) {
-                        t.setStrength(Float.parseFloat(strength));
-                        t.setStrengthUnit(unit);
-                        result = true;
-                    }
-                }
+    private static boolean hasExistingStrength(DrugTo1 t) {
+        return t.getStrength() != null || (t.getStrengthUnit() != null && !t.getStrengthUnit().isEmpty());
+    }
+
+    private static boolean isAsciiDigit(char ch) {
+        return ch >= '0' && ch <= '9';
+    }
+
+    private static int findFirstAsciiDigit(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (isAsciiDigit(text.charAt(i))) {
+                return i;
             }
-            return result;
-        } catch (Exception e) {
-            logger.error(e.getStackTrace());
+        }
+        return -1;
+    }
+
+    private static int scanAsciiDigits(String text, int start) {
+        int pos = start;
+        while (pos < text.length() && isAsciiDigit(text.charAt(pos))) {
+            pos++;
+        }
+        return pos;
+    }
+
+    private static boolean hasInvalidNumericPrefix(String text, int numberStart) {
+        return numberStart > 0 && (text.charAt(numberStart - 1) == '.' || text.charAt(numberStart - 1) == '-');
+    }
+
+    private static int scanDecimalEnd(String text, int start) {
+        int end = scanAsciiDigits(text, start);
+        if (end + 1 < text.length() && text.charAt(end) == '.' && isAsciiDigit(text.charAt(end + 1))) {
+            return scanAsciiDigits(text, end + 2);
+        }
+        return end;
+    }
+
+    private static int scanExponentEnd(String text, int start) {
+        if (start >= text.length()) {
+            return start;
+        }
+        char expChar = text.charAt(start);
+        if (expChar != 'e' && expChar != 'E') {
+            return start;
+        }
+        int digitStart = start + 1;
+        if (digitStart < text.length() && (text.charAt(digitStart) == '+' || text.charAt(digitStart) == '-')) {
+            digitStart++;
+        }
+        if (digitStart >= text.length() || !isAsciiDigit(text.charAt(digitStart))) {
+            return start;
+        }
+        return scanAsciiDigits(text, digitStart + 1);
+    }
+
+    private static int scanFloatEnd(String text, int start) {
+        return scanExponentEnd(text, scanDecimalEnd(text, start));
+    }
+
+    private static int scanUnitEnd(String text, int start) {
+        int pos = start;
+        while (pos < text.length() && !isAsciiDigit(text.charAt(pos))) {
+            pos++;
+        }
+        if (pos > start && Character.isWhitespace(text.charAt(pos - 1))) {
+            pos--;
+        }
+        return pos;
+    }
+
+    protected Boolean populateStrengthFromDosage(Drug d, DrugTo1 t) {
+        if (hasExistingStrength(t)) {
             return false;
         }
+        String dosage = d.getDosage();
+        if (dosage == null || dosage.isEmpty()) {
+            return false;
+        }
+        int numberStart = findFirstAsciiDigit(dosage);
+        if (numberStart < 0 || hasInvalidNumericPrefix(dosage, numberStart)) {
+            return false;
+        }
+        // Extract first dosage component to match populateTo1Strength behaviour
+        int numberEnd = scanFloatEnd(dosage, numberStart);
+        if (numberEnd < dosage.length() && dosage.charAt(numberEnd) == '.') {
+            return false;
+        }
+        int unitStart = (numberEnd < dosage.length() && Character.isWhitespace(dosage.charAt(numberEnd)))
+                ? numberEnd + 1 : numberEnd;
+        String unit = dosage.substring(unitStart, scanUnitEnd(dosage, unitStart));
+        if (unit.isBlank()) {
+            return false;
+        }
+        float parsedStrength = Float.parseFloat(dosage.substring(numberStart, numberEnd));
+        if (!Float.isFinite(parsedStrength) || parsedStrength <= 0.0f) {
+            return false;
+        }
+        t.setStrength(parsedStrength);
+        t.setStrengthUnit(unit);
+        return true;
     }
 
     /**
@@ -273,37 +345,43 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
      */
     protected Boolean populateTo1Strength(DrugTo1 t, Drug d) {
 
-        if (t.getStrength() != null || (t.getStrengthUnit() != null && !t.getStrengthUnit().isEmpty())) {
+        if (hasExistingStrength(t)) {
             // check that the strength is not already set.
             return false;
         }
 
-        if (d.getBrandName() == null || d.getBrandName().isEmpty())
+        if (d.getBrandName() == null || d.getBrandName().isEmpty()) {
             return false;
+        }
 
         try {
 
             List<DrugSearchTo1> matchedDrugs = this.drugLookUpManager.search(d.getBrandName());
-            DrugSearchTo1 details = null;
-
-            if (matchedDrugs.size() >= 1) {
-
-                // get the details for the drug in question
-                details = this.drugLookUpManager.details(matchedDrugs.get(0).getId().toString());
-
-                if (details != null) {
-                    t.setStrength(details.getComponents().get(0).getStrength().floatValue());
-                    t.setStrengthUnit(details.getComponents().get(0).getUnit());
-                    return true;
-                } else {
-                    return false;
-                }
-
-            } else {
-                // if we did not find a matching drug ignore, not strength populated.
+            if (matchedDrugs == null || matchedDrugs.isEmpty() || matchedDrugs.get(0).getId() == null) {
                 return false;
             }
-        } catch (Exception e) {
+
+            // get the details for the drug in question
+            DrugSearchTo1 details = this.drugLookUpManager.details(matchedDrugs.get(0).getId().toString());
+            if (details == null || details.getComponents() == null || details.getComponents().isEmpty()) {
+                return false;
+            }
+
+            DrugSearchTo1.DrugComponentTo1 firstComponent = details.getComponents().get(0);
+            Double strength = firstComponent.getStrength();
+            String unit = firstComponent.getUnit();
+            if (strength == null || unit == null || unit.isBlank()) {
+                return false;
+            }
+            float floatStrength = strength.floatValue();
+            if (!Float.isFinite(floatStrength) || floatStrength <= 0.0f) {
+                return false;
+            }
+
+            t.setStrength(floatStrength);
+            t.setStrengthUnit(unit);
+            return true;
+        } catch (Exception _) {
             return false;
         }
 
