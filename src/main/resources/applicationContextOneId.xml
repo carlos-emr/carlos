@@ -258,4 +258,97 @@
         <constructor-arg ref="transactionManager"/>
     </bean>
 
+    <bean id="oneIdFederatedDenyLatch"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch"
+          lazy-init="true"/>
+
+    <bean id="oneIdGrantEnforcementService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="oneIdUaoAuthorityDaoImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdLogoutService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupService"/>
+        <constructor-arg ref="oneIdAccountLinkService"/>
+        <constructor-arg ref="oneIdTokenValidator"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="securityManager"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="oneIdAuthAttemptDaoImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdLifecycleInvalidationService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdFeatureAvailability"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdProfileConfigDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkHistoryDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdProfileConfigService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdProfileConfigDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdRegistrationProfileValidator"/>
+        <constructor-arg ref="oneIdSchemaReadinessVerifier"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdCleanupScheduler"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdCleanupScheduler"
+          lazy-init="false"
+          init-method="start"
+          destroy-method="stop">
+        <constructor-arg ref="oneIdFeatureAvailability"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdAuthAttemptDaoImpl"/>
+        <constructor-arg ref="oneIdConsumedTokenJtiDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupService"/>
+        <constructor-arg ref="oneIdNotificationOutboxService"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="mailSender"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
 </beans>

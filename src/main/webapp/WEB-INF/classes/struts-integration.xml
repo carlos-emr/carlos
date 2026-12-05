@@ -236,6 +236,31 @@
             <interceptor-ref name="carlosBasicStack"/>
             <result name="success">/WEB-INF/jsp/login/oneIdStatus.jsp</result>
         </action>
+        <action name="oneId/disconnect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdDisconnect2Action"/>
+        <action name="oneId/unlink" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdUnlink2Action"/>
+        <action name="oneId/backchannelLogout" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdBackchannelLogout2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+        </action>
+        <action name="oneId/logoutReturn" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutReturn2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+            <result name="success">/WEB-INF/jsp/login/oneIdLogoutReturn.jsp</result>
+        </action>
+        <action name="provider/oneIdAccount" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccount2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdAccount.jsp</result>
+        </action>
+        <action name="admin/oneId/settings" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/settings.jsp</result>
+            <result name="input">/WEB-INF/jsp/common/uploadRejected.jsp</result>
+        </action>
+        <action name="admin/oneId/audit" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminAudit2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/audit.jsp</result>
+        </action>
+        <action name="admin/oneId/recovery" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecovery2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/recovery.jsp</result>
+        </action>
+        <action name="admin/oneId/uao" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUao2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/uao.jsp</result>
+        </action>
 
     </package>
 </struts>

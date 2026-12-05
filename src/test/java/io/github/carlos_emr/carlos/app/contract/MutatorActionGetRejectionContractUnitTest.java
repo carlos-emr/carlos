@@ -275,7 +275,10 @@ class MutatorActionGetRejectionContractUnitTest {
             Arguments.of("io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action", "_eform", "w"),
             Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action", "", ""),
             Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnect2Action", "_oneid.use", "r"),
-            Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStart2Action", "_oneid.use", "w")
+            Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStart2Action", "_oneid.use", "w"),
+            Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDisconnect2Action", "_oneid.use", "r"),
+            Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUnlink2Action", "_oneid.use", "r"),
+            Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdBackchannelLogout2Action", "", "")
         );
     }
 
@@ -368,7 +371,10 @@ class MutatorActionGetRejectionContractUnitTest {
 "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
 "io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action",
 "io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action",
-"io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action");
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettings2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecovery2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUao2Action");
 
     /**
      * Actions whose source contains both {@code SC_METHOD_NOT_ALLOWED} and a

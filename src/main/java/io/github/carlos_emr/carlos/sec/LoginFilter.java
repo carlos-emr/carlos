@@ -226,7 +226,9 @@ public class LoginFilter implements Filter {
 		"/oneId/directChallenge",
 		"/oneId/uaoSelect",
 		"/oneId/jwks",
-		"/oneId/status"
+		"/oneId/status",
+		"/oneId/logoutReturn",
+		"/oneId/backchannelLogout"
     };
 
     private static final String[] PENDING_FACILITY_SELECTION_URLS = {

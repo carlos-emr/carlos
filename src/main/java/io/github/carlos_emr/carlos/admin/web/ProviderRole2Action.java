@@ -106,6 +106,25 @@ public class ProviderRole2Action extends ActionSupport {
                 throw new SecurityException(
                         "missing required sec object (_admin or _admin.userAdmin with write privilege)");
             }
+
+            String targetProviderNo = request.getParameter("providerId");
+            if (targetProviderNo == null || targetProviderNo.isBlank()) {
+                targetProviderNo = request.getParameter("primaryRoleProvider");
+            }
+            if (targetProviderNo != null && !targetProviderNo.isBlank()
+                    && new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
+                    && SpringUtils.getBeanFactory() != null
+                    && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService oneIdLifecycle =
+                        SpringUtils.getBean(
+                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
+                if (oneIdLifecycle != null) {
+                    oneIdLifecycle.onProviderOrRoleChanged(
+                            targetProviderNo,
+                            loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null,
+                            request.getRemoteAddr());
+                }
+            }
         }
 
         return SUCCESS;

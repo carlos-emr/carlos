@@ -721,7 +721,7 @@ body {
                                     <input type="hidden" name="${carlos:forHtmlAttribute(oneIdCsrfTokenName)}" value="${carlos:forHtmlAttribute(oneIdCsrfTokenValue)}"/>
                                 </c:if>
                                 <button type="submit" id="oneIdSignInBtn" class="btn btn-outline-primary w-100 mb-2">
-                                    Sign in with Ontario ONE ID
+                                    <fmt:message key="oneid.login.signInButton"/>
                                 </button>
                             </form>
                         </c:if>

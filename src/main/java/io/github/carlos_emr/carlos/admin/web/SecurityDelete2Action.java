@@ -119,6 +119,28 @@ public class SecurityDelete2Action extends ActionSupport {
             Security entity = securityDao.find(securityNo);
             if (entity != null) {
                 String userName = entity.getUserName();
+                // Archive ONE ID link history and revoke grants BEFORE removing the security row
+                // so ON DELETE CASCADE cannot erase oneid_account_link prior to archival.
+                try {
+                    if (new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
+                            && io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory() != null
+                            && io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class)
+                                .onSecurityDeleted(securityNo, loggedInInfo.getLoggedInProviderNo(), request.getRemoteAddr());
+                    }
+                } catch (RuntimeException oneIdErr) {
+                    if (io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory() != null
+                            && io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory().containsBean("oneIdFederatedDenyLatch")) {
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch.class)
+                                .denySecurityNo(securityNo, true);
+                    }
+                    logger.error("ONE ID lifecycle cleanup failed prior to security deletion; aborting deletion: {}",
+                            oneIdErr.getClass().getSimpleName());
+                    request.setAttribute("msg", "Failed to delete security entry: ONE ID lifecycle cleanup did not complete.");
+                    return;
+                }
                 try {
                     // find() has its own transaction: the returned entity can be detached here.
                     // The ID overload reloads and removes within one DAO transaction.

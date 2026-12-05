@@ -87,9 +87,9 @@ test('a route that ends the session is driven last', () => {
   // ends the session and every route after it reports 401/403 -- one real
   // finding turning into thirty misleading ones.
   const ordered = orderedRoutes(mutatorRoutes().routes);
-  const last = ordered[ordered.length - 1];
-  assert.match(last.route, /logout/i);
-  assert.equal(ordered.filter((entry) => /logout/i.test(entry.route)).length, 1);
+  const logoutRoutes = ordered.filter((entry) => /logout/i.test(entry.route));
+  assert.ok(logoutRoutes.some((entry) => entry.route === 'logout'));
+  assert.deepEqual(ordered.slice(-logoutRoutes.length), logoutRoutes);
   // And nothing was lost by the reordering.
   assert.equal(ordered.length, mutatorRoutes().routes.length);
 });

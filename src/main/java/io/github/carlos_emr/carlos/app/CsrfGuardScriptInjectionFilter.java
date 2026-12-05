@@ -146,7 +146,9 @@ public class CsrfGuardScriptInjectionFilter implements Filter {
         // would appear in the faxed/stored PDF and add a subresource fetch during capture. This skip
         // check runs before doFilter, so the servlet's SKIP attribute (set during execution) is too
         // late — match the route here.
-        if (RENDERER_ROUTE_SERVLET_PATH.equals(httpRequest.getServletPath())) {
+        if (RENDERER_ROUTE_SERVLET_PATH.equals(httpRequest.getServletPath())
+                || "/oneId/logoutReturn".equalsIgnoreCase(httpRequest.getServletPath())
+                || "/WEB-INF/jsp/login/oneIdLogoutReturn.jsp".equalsIgnoreCase(httpRequest.getServletPath())) {
             chain.doFilter(request, response);
             return;
         }

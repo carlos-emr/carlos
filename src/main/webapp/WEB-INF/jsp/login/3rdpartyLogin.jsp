@@ -314,6 +314,16 @@
 
                         <input type="hidden" name="oauthDecision" id="oauthDecision" value="allow"/>
 
+                        <c:if test="${not empty sessionScope.oneIdPrimaryGrantHandle}">
+                            <div class="mb-3">
+                                <label class="form-label" for="localPassword">
+                                    Confirm your local CARLOS password to authorize third-party application access:
+                                </label>
+                                <input id="localPassword" name="localPassword" type="password"
+                                       class="form-control" autocomplete="current-password" required/>
+                            </div>
+                        </c:if>
+
                         <button type="submit" class="btn btn-primary">
                             Authorize <carlos:encode value='${oauthData.applicationName}' context="html"/>
                         </button>

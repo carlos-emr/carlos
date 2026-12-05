@@ -353,6 +353,10 @@ public class LogoutBroadcastFilter implements Filter {
             return false;
         }
 
+        if (matchesExcludedPath(servletPath, "/oneid/logoutreturn")
+                || matchesExcludedPath(servletPath, "/web-inf/jsp/login/oneidlogoutreturn.jsp")) {
+            return true;
+        }
         for (String ex : exclusions) {
             if (matchesExcludedPath(servletPath, ex)) {
                 return true;

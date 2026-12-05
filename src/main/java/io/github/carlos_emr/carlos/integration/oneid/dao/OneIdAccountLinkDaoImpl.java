@@ -122,4 +122,17 @@ public class OneIdAccountLinkDaoImpl extends AbstractDaoImpl<OneIdAccountLink>
                 .setParameter("securityNo", securityNo)
                 .executeUpdate();
     }
+
+    @Override
+    public int deleteByDeploymentAndSecurityNo(byte[] deploymentId, Integer securityNo) {
+        if (deploymentId == null || deploymentId.length == 0 || securityNo == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "DELETE FROM OneIdAccountLink l "
+                                + "WHERE l.deploymentId = :deploymentId AND l.securityNo = :securityNo")
+                .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("securityNo", securityNo)
+                .executeUpdate();
+    }
 }
