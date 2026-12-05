@@ -356,7 +356,7 @@ public class PortalPaymentRequestService {
             return false;
         }
         // The invoice renderer honors a stored third-party Bill-To, and the patient is then not who
-        // pays: the same decision hides the control on the invoice (canRequestPayment).
+        // pays: the same decision hides the control on the invoice (sendRefusal).
         BillingONExt billTo = extensions.getBillTo(header);
         return billTo == null || billTo.getValue() == null || billTo.getValue().isBlank();
     }
@@ -380,7 +380,8 @@ public class PortalPaymentRequestService {
 
     /**
      * Whether staff may ask this patient to pay this invoice now: {@link #sendRefusal} finds nothing
-     * {@link #send} would refuse.
+     * {@link #send} would refuse. No production caller since the staff screen reads the reason
+     * itself; kept as the yes/no form the scenario tests assert.
      */
     public boolean canRequestPayment(int demographicNo, int billingNo) {
         return sendRefusal(demographicNo, billingNo).isEmpty();
@@ -396,6 +397,11 @@ public class PortalPaymentRequestService {
      * <p>Kept in step with {@code prepare} (a test compares the two for each refusal). It reads without
      * send()'s lock, so it only decides what the screen offers: a payment saved after the screen was
      * drawn is still refused by send() itself.
+     *
+     * <p>These are the invoice's own refusals. The ones that depend on what staff enter are left to
+     * send(): a due date out of range, and an open request that differs from this one (after a part
+     * payment, the open request's amount no longer matches the balance). That open row is already on
+     * the screen with its Withdraw button, and send() says to withdraw it first.
      */
     public Optional<PortalPaymentRequestException.Reason> sendRefusal(int demographicNo, int billingNo) {
         return Optional.ofNullable(transactions.execute(status -> {
