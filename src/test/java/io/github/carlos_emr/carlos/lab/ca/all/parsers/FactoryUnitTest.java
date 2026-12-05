@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -232,10 +234,24 @@ class FactoryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecognizeOnlyAnAvailableFilesystemPathForTheBundledConfiguration(@TempDir Path directory) throws Exception {
-        Path local = directory.resolve("service configuration.xml");
-        assertThat(Factory.bundledPath(local.toUri().toURL())).isEqualTo(local);
-        assertThat(Factory.bundledPath(null)).isNull();
-        assertThat(Factory.bundledPath(URI.create("https://example.invalid/config.xml").toURL())).isNull();
+        Path root = Files.createDirectory(directory.resolve("test deployment"));
+        String name = "io/github/carlos_emr/carlos/lab/ca/all/parsers/message_config.xml";
+        Path mapping = root.resolve(name);
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{root.toUri().toURL()}, null)) {
+            assertThat(Factory.bundledPath(loader)).isNull();
+            Files.createDirectories(mapping.getParent());
+            Files.writeString(mapping, "<handlers/>");
+            assertThat(Factory.bundledPath(loader)).isEqualTo(mapping);
+        }
+        URL remote = URI.create("https://example.invalid/config.xml").toURL();
+        ClassLoader nonFileLoader = new ClassLoader(null) {
+            @Override
+            public URL getResource(String requestedName) {
+                assertThat(requestedName).isEqualTo(name);
+                return remote;
+            }
+        };
+        assertThat(Factory.bundledPath(nonFileLoader)).isNull();
     }
 
     @Test

@@ -44,14 +44,10 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
-import java.net.URISyntaxException;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -63,6 +59,7 @@ import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
 import org.jdom2.JDOMException;
 import org.jdom2.Element;
+import org.springframework.core.io.ClassPathResource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -131,13 +128,10 @@ public final class Factory {
         return XmlUtils.createSecureSAXBuilder().build(input).getRootElement().getChildren();
     }
 
-    static Path bundledPath(URL resource) {
-        if (resource == null) {
-            return null;
-        }
+    static Path bundledPath(ClassLoader loader) {
         try {
-            return Paths.get(resource.toURI());
-        } catch (URISyntaxException | FileSystemNotFoundException | IllegalArgumentException invalid) {
+            return new ClassPathResource(MESSAGE_CONFIG, loader).getFile().toPath();
+        } catch (IOException invalid) {
             logger.error("Could not resolve the bundled HL7 configuration path", invalid);
             return null;
         }
@@ -256,7 +250,7 @@ public final class Factory {
         try {
             Path configuration = override;
             if (configuration == null) {
-                configuration = bundledPath(Factory.class.getClassLoader().getResource(MESSAGE_CONFIG));
+                configuration = bundledPath(Factory.class.getClassLoader());
                 if (configuration == null) {
                     logger.error("Could not resolve Message configuration file. Using default message handler instead.");
                     MessageHandler handler = new DefaultGenericHandler();
