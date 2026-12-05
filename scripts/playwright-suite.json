@@ -15911,7 +15911,7 @@
         "report_letters"
       ],
       "fixtures": "Two UI-uploaded marker-named templates and an owned synthetic patient; any generated letter file, document, note and log rows removed and verified. The template library is shared; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Upload two owned Jasper templates through Manage Letters; download exact source bytes/name, archive only one through Delete, preserve its bytes, and verify the generation picker/control."
+      "notes": "Upload two owned HTML templates through Manage Letters; download exact source bytes/name, archive only one through Delete, preserve its bytes, and verify the generation picker/control."
     },
     {
       "name": "patient-letter-generation-ui",
