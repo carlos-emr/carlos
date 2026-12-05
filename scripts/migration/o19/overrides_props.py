@@ -440,17 +440,6 @@ BUNDLE_PREFIX_RENAMES = [
      "encounter.class.EctSaveEncounterAction."),
 ]
 
-# `carry` keys whose CARLOS default differs from the stock O19 one but which the
-# manifest must NOT list in CARLOS_DEFAULTS (and so the props phase does not
-# report as `carlos-default`). Key -> why. The value wins all the same: a clinic
-# still on the stock O19 value is skipped by baseline-diff and gets CARLOS's
-# default; only the report row naming both values is left out.
-#
-# Use an entry only while the pinned carlos-ctl release's contract test
-# (tests/test_props.py DIVERGENT_CARRY_DEFAULTS) holds the manifest's divergent
-# set to a fixed list that lacks the key: listing it would fail that suite in
-# carlos CI. Drop the entry, regenerate and raise debian/carlos-ctl.pin once a
-# carlos-ctl release lists it. carlos-ctl 1.3.7's contract test lists
-# resource_base_url and login_local_ip, the last two entries, so both now
-# reach report.txt.
+# Temporary reporting exemptions while a pinned CLI tests an older manifest.
+# The current CLI covers all divergent carry defaults.
 DIVERGENCE_REPORT_EXEMPT = {}

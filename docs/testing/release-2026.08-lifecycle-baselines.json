@@ -121,6 +121,6 @@
     "sourceCommit": "1cceef2b960f93cebc278f46ccf54b3be9885696"
   },
   "candidateCliEvidence": {
-    "scope": "Two independent dpkg-buildpackage builds in the Ubuntu 26.04 image pinned by CI produced byte-identical 1.3.7 packages: carlos-ctl CI built 1cceef2b960f93cebc278f46ccf54b3be9885696 (2,137 tests) and its parent 4416c2819f37ca81f41d610c4c8a4adf2a13f09d, which differs only in tests (2,136 tests), each with 227 prerequisite skips. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "An independent Ubuntu 26.04 source build of carlos-ctl 1cceef2b960f93cebc278f46ccf54b3be9885696 produced a 1.3.7 package byte-identical to the published GitHub release asset. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
   }
 }

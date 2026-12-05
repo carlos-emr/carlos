@@ -8,13 +8,16 @@ dev-container wrapper caps that backoff and runs the same command once more thro
 Google Cloud mirror of Central, but only when a Central 429 failed the build before any
 test started: any other failure, or a run whose tests had started, is never repeated.
 """
+import ast
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 from defusedxml import ElementTree
@@ -23,7 +26,12 @@ ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = '/workspace/.github/actions/dev-container/bin/mvn'
 SETTINGS = ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml'
 GOOGLE_CENTRAL = 'https://storage.googleapis.com/maven-central/maven2'
-WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml', 'maven-project.yml')
+WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml',
+             'cds-export-installed.yml', 'maven-project.yml', 'sonarcloud.yml')
+# The CDS harnesses run Maven in the build container from their --maven option. Its
+# default, plain mvn, stays for runs outside these workflows (the native tier's release
+# verifier, the documented manual runs), so each workflow passes the wrapper to the harness.
+HARNESSES = ('scripts/ci/run-cds-native-tier.py', 'scripts/ci/run-cds-export-installed-ci.py')
 # `make` (.devcontainer/development/scripts/make), a bare `mvn` and the Maven scripts in
 # maven-project.yml look Maven up on PATH, so their container script must first put the
 # wrapper on the container's own PATH: escaped in a double-quoted script, so that the
@@ -33,6 +41,9 @@ PATH_EXPORTS = {
     "'": 'export PATH="/workspace/.github/actions/dev-container/bin:$PATH"',
 }
 CONTAINER_SCRIPT = re.compile(r'''docker exec [^\n]*?\bbash -e?c (["'])''')
+# A container command and its backslash-continued lines; a token passed into it by name.
+DOCKER_EXEC = re.compile(r'docker exec\b(?:[^\n]*\\\n)*[^\n]*')
+TOKEN_ENV = re.compile(r'(?<!\S)(?:-e|--env)(?:[ \t]+|=)\w*TOKEN\w*(?!\w)', re.I)
 # Every Maven command: bare, or behind any path, an absolute /usr/bin/mvn included.
 MAVEN = re.compile(r'''(?<![\w.-])(?:[^\s'"=]*/)?mvn(?![\w.-])''')
 # Verbatim from a CDS job that Central throttled (only the timestamp prefix removed).
@@ -66,19 +77,108 @@ def workflow(name):
     return (ROOT / '.github' / 'workflows' / name).read_text()
 
 
+
+def workflow_run_commands(text):
+    """Return shell command lines from workflow run steps, including YAML folded scalars."""
+    lines = text.splitlines()
+    next_step = 0
+    for index, line in enumerate(lines):
+        if index < next_step:
+            continue
+        step = re.match(r'^ *(?:- +)?(?P<key>run:)[ \t]*(?P<value>.+)$', line)
+        if not step:
+            continue
+        value = step['value']
+        scalar = re.fullmatch(r'([|>])([-+]?[1-9]?|[1-9][-+]) *(?:#.*)?', value)
+        if not scalar:
+            yield value
+            continue
+        block = []
+        for child in lines[index + 1:]:
+            if child.strip() and len(child) - len(child.lstrip(' ')) <= step.start('key'):
+                break
+            block.append(child)
+        next_step = index + len(block) + 1
+        indent = next((int(flag) for flag in scalar[2] if flag in '123456789'), None)
+        body = ('\n'.join(line[step.start('key') + indent:] for line in block)
+                if indent is not None else textwrap.dedent('\n'.join(block)))
+        if scalar[1] == '>':
+            # Only adjacent nonempty lines at the scalar's indentation fold.
+            body = re.sub(r'(?m)(^[^ \t\n][^\n]*)\n(?=[^ \t\n])', r'\1 ', body)
+        yield from body.replace('\\\n', '').splitlines()
+
+
+def workflow_harness_maven_arguments(text, harness):
+    invocation = re.compile(r'(?:^|(?<=[\s;&|()]))python3[ \t]+' + re.escape(harness) + r'(?=\s|$)')
+    for line in workflow_run_commands(text):
+        if line.lstrip().startswith('#'):
+            continue
+        for match in invocation.finditer(line):
+            lexer = shlex.shlex(line[match.start():], posix=True, punctuation_chars=';&|()')
+            lexer.whitespace_split = True
+            arguments = []
+            for argument in lexer:
+                if not argument.strip(';&|()'):
+                    break
+                arguments.append(argument)
+            maven = []
+            for index, argument in enumerate(arguments):
+                flag, separator, value = argument.partition('=')
+                if flag != '--maven':
+                    continue
+                if not separator and index + 1 < len(arguments):
+                    value = arguments[index + 1]
+                maven.append(value)
+            yield maven
+
+
+def harness_maven_literals(tree):
+    defaults = [keyword.value for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and node.args
+                and isinstance(node.args[0], ast.Constant) and node.args[0].value == '--maven'
+                for keyword in node.keywords if keyword.arg == 'default']
+    literals = [node for node in ast.walk(tree)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                and PurePosixPath(node.value).name == 'mvn']
+    return defaults, [node.value for node in literals if node not in defaults]
+
+def script_end(text, opener):
+    """Where the container script that this CONTAINER_SCRIPT match opens is closed."""
+    quote, end = opener.group(1), opener.end()
+    while True:
+        end = text.index(quote, end)
+        if quote == "'" or text[end - 1] != '\\':
+            return end
+        end += 1
+
+
 def wrapper_first_on_path(text, position):
     """Whether the command at this offset of a workflow runs in a container script that
     put the wrapper first on the container's PATH before reaching it."""
     for opener in CONTAINER_SCRIPT.finditer(text, 0, position):
-        quote, end = opener.group(1), opener.end()
-        while True:
-            end = text.index(quote, end)
-            if quote == "'" or text[end - 1] != '\\':
-                break
-            end += 1
-        if position < end:
-            return PATH_EXPORTS[quote] in text[opener.end():position]
+        if position < script_end(text, opener):
+            return PATH_EXPORTS[opener.group(1)] in text[opener.end():position]
     return False
+
+
+def token_spans(text):
+    """The workflow's container commands that pass a token in, with any script they run.
+
+    Maven in such a command must never retry through the mirror: what the mirror serves
+    would run in the same process as the token."""
+    spans = []
+    for command in DOCKER_EXEC.finditer(text):
+        end = command.end()
+        opener = CONTAINER_SCRIPT.match(text, command.start())
+        if opener:
+            end = max(end, script_end(text, opener))
+        if TOKEN_ENV.search(text, command.start(), opener.end() if opener else end):
+            spans.append((command.start(), end))
+    return spans
+
+
+def inside(spans, position):
+    return any(start <= position < end for start, end in spans)
 
 
 def central_urls(settings):
@@ -109,14 +209,55 @@ class CiMavenRateLimitTest(unittest.TestCase):
             text = workflow(name)
             commands = list(MAVEN.finditer(text))
             self.assertIn(WRAPPER, [command.group(0) for command in commands], name)
+            tokens = token_spans(text)
             for command in commands:
-                if command.group(0) == WRAPPER:
+                # Maven given a token runs without the wrapper (the test below).
+                if command.group(0) == WRAPPER or inside(tokens, command.start()):
                     continue
                 with self.subTest(workflow=name, maven=command.group(0)):
                     # A bare mvn is the wrapper only where the wrapper is first on PATH.
                     self.assertEqual(command.group(0), 'mvn', name + ' must run Maven through ' + WRAPPER)
                     self.assertTrue(wrapper_first_on_path(text, command.start()),
                                     name + ' runs a bare mvn without the wrapper first on PATH')
+
+    def test_maven_given_a_token_never_retries_through_the_mirror(self):
+        # SonarCloud's analysis step passes SONAR_TOKEN and GITHUB_TOKEN into its Maven
+        # process, so it runs the container's plain mvn: a Central 429 fails the step
+        # rather than fetching the scanner through the mirror into a process that holds
+        # them. Its build step holds no token and keeps the wrapper.
+        given_tokens = []
+        for name in WORKFLOWS:
+            text = workflow(name)
+            tokens = token_spans(text)
+            for command in MAVEN.finditer(text):
+                if not inside(tokens, command.start()):
+                    continue
+                given_tokens.append(name)
+                with self.subTest(workflow=name, maven=command.group(0)):
+                    self.assertEqual(command.group(0), 'mvn',
+                                     name + ' passes a token to Maven run through ' + command.group(0))
+                    self.assertFalse(wrapper_first_on_path(text, command.start()),
+                                     name + ' passes a token to Maven with the wrapper first on PATH')
+        self.assertIn('sonarcloud.yml', given_tokens)
+
+    def test_token_check_covers_continued_commands_and_their_container_scripts(self):
+        continued = ('          docker exec -e MAVEN_OPTS=-Xmx2g \\\n'
+                     '            -e SONAR_TOKEN carlos-tomcat-dev \\\n'
+                     f'            {WRAPPER} -B verify\n'
+                     '          mvn -B package\n')
+        script = ('          docker exec --env=GITHUB_TOKEN carlos-tomcat-dev bash -c "\n'
+                  f'            {PATH_EXPORTS[chr(34)]}\n'
+                  '            mvn -B verify\n'
+                  '          "\n'
+                  '          mvn -B package\n')
+        assigned = 'docker exec -e sonar_token="$SONAR_TOKEN" carlos-tomcat-dev mvn -B verify\n'
+        untouched = 'docker exec -e MAVEN_OPTS=-Dsonar.token=x carlos-tomcat-dev mvn -B verify\n'
+        for text, given in ((continued, [WRAPPER]), (script, ['mvn']), (assigned, ['mvn']),
+                            (untouched, [])):
+            with self.subTest(text=text):
+                spans = token_spans(text)
+                self.assertEqual([command.group(0) for command in MAVEN.finditer(text)
+                                  if inside(spans, command.start())], given)
 
     def test_container_make_targets_find_the_wrapper_first_on_path(self):
         targets = [(name, text, target) for name in WORKFLOWS for text in [workflow(name)]
@@ -135,14 +276,50 @@ class CiMavenRateLimitTest(unittest.TestCase):
                 self.assertEqual(len(invocations), 1)
                 self.assertTrue(wrapper_first_on_path(text, invocations[0]))
 
-    def test_native_tier_runs_its_maven_commands_through_the_wrapper(self):
-        invocations = [(name, line.strip()) for name in WORKFLOWS
-                       for line in workflow(name).splitlines()
-                       if 'scripts/ci/run-cds-native-tier.py' in line]
-        self.assertTrue(invocations)
-        for name, line in invocations:
-            with self.subTest(workflow=name, invocation=line):
-                self.assertIn('--maven ' + WRAPPER, line)
+    def test_cds_harnesses_run_their_maven_commands_through_the_wrapper(self):
+        for harness in HARNESSES:
+            invocations = [(name, arguments) for name in WORKFLOWS
+                           for arguments in workflow_harness_maven_arguments(workflow(name), harness)]
+            self.assertTrue(invocations, harness)
+            for name, arguments in invocations:
+                with self.subTest(workflow=name, harness=harness):
+                    self.assertEqual(arguments, [WRAPPER])
+
+    def test_harness_workflow_check_respects_folded_arguments_and_command_boundaries(self):
+        harness = HARNESSES[0]
+        start = f'      - run: >-\n          python3 {harness}\n'
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            start + f'          --maven "{WRAPPER}"\n', harness)), [[WRAPPER]])
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            start + f'\n          echo --maven {WRAPPER}\n', harness)), [[]])
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            f'      - run: python3 {harness} && echo --maven {WRAPPER}\n', harness)), [[]])
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            f'      - run: python3 {harness} --maven {WRAPPER};python3 {harness}\n', harness)),
+            [[WRAPPER], []])
+        literal = f'      - run: |\n          python3 {harness}'
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            literal + f'\n          --maven {WRAPPER}\n', harness)), [[]])
+        self.assertEqual(list(workflow_harness_maven_arguments(
+            literal + ' \\' + f'\n          --maven={WRAPPER}\n', harness)), [[WRAPPER]])
+
+    def test_cds_harnesses_start_every_maven_command_from_their_maven_option(self):
+        for harness in HARNESSES:
+            tree = ast.parse((ROOT / harness).read_text(), harness)
+            defaults, hardcoded = harness_maven_literals(tree)
+            with self.subTest(harness=harness):
+                self.assertEqual([ast.literal_eval(default) for default in defaults], ['mvn'])
+                self.assertEqual(hardcoded, [],
+                                 harness + ' runs a hardcoded Maven instead of its --maven option')
+
+    def test_harness_maven_check_rejects_hardcoded_executable_paths(self):
+        tree = ast.parse("parser.add_argument('--maven', default='mvn')\n"
+                         "build([args.maven, 'package'])\n"
+                         "build(['/usr/bin/mvn', 'package'])\n"
+                         "build(['tools/mvn', 'package'])\n")
+        defaults, hardcoded = harness_maven_literals(tree)
+        self.assertEqual([ast.literal_eval(default) for default in defaults], ['mvn'])
+        self.assertEqual(hardcoded, ['/usr/bin/mvn', 'tools/mvn'])
 
     def run_wrapper(self, first_output, first_status, *, first_report=False, stale_report=False,
                     mirror_status=0, tee_status=0):

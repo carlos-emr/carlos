@@ -640,9 +640,8 @@ have no CARLOS counterpart at all.
    prefix, so that whole private range loses the exemption at cutover, and
    report.txt names the change in a `carlos-default` row.
    `resource_base_url`, the clinic's provider-menu link target, carries the
-   same way, and a clinic still on O19's dead stock Help link gets a
-   `carlos-default` row naming the CARLOS wiki; the URL is validated as a plain
-   http(s) URL because the provider JSPs render it into script.)
+   same way; the URL is validated as a plain http(s) URL because the provider
+   JSPs render it into script.)
 6. **`dropped-flag`** — O19 keys for modules CARLOS removed are *not* carried but
    are itemized in the report so nobody assumes the feature still works:
    BORN (`born*`), Integrator (`INTEGRATOR_*`), MyOSCAR/PHR (`MY_OSCAR`,
