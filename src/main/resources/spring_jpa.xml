@@ -106,6 +106,7 @@
 				<value>io.github.carlos_emr.carlos.form.model</value>
 				<value>io.github.carlos_emr.carlos.decisionSupport.model</value>
 				<value>io.github.carlos_emr.carlos.sms.model</value>
+				<value>io.github.carlos_emr.carlos.integration.oneid.model</value>
 			</list>
 		</property>
 		<property name="jpaVendorAdapter">

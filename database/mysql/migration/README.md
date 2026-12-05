@@ -110,6 +110,7 @@ migration/
            V1.0.79__add_email_log_footer.sql
            V1.0.80__email_front_desk_default.sql
            V1.0.81__appointment_location_list.sql  # appointment Location List (#3982)
+           V1.0.82__hide_consent_live_demographic_projection.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -120,6 +121,7 @@ migration/
            V1.0.34__add_oma_uninsured_service_fees.sql
            V1.0.56__preserve_claim_item_explanations.sql
            V1.0.59.28__preserve_oscar19_text_capacity.sql
+           V1.0.83__oneid_identity_and_gateway_foundation.sql  # Ontario ONE ID & ONE Access Gateway foundation
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -131,9 +133,9 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.81` (`common/V1.0.81`,
-shared by both provinces), so the next free number for ANY location — shared or province — is
-`V1.0.82`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
+`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.83` (`on/V1.0.83`,
+above `common/V1.0.82`), so the next free number for ANY location — shared or province — is
+`V1.0.84`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
 this line reached `V1.0.78`; they must be renumbered above the high-water mark when they merge.
 
 `release/2026.08` and this line allocated versions independently. The 2026.08.0-alpha19 forward merge

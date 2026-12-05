@@ -78,6 +78,9 @@ the GNU General Public License.
   Local changes: Canadian names, places, units and products; FAKE identities;
   and the clean-up rules listed in `scripts/devdata/synthea/README.md`. Never
   shipped in the application or its packages.
+- Ontario ONE ID OpenID Connect JWS/JWE/JWKS processing uses Nimbus JOSE+JWT
+  (`com.nimbusds:nimbus-jose-jwt`, Connect2id Ltd.), licensed under the Apache
+  License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 
 ## Trademark Notice
 

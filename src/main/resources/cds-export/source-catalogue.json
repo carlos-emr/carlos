@@ -2,7 +2,7 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "84bd6e3dba3ee51d7394bdc557b5940912f67048f08df1e375e3773945ca71e5"
+      "physicalContractSha256": "ae4bb02bcc7d1cd7668934837558bc9b83315c46ff8bf52946963db8ef160d6b"
     },
     "bc": {
       "physicalContractSha256": "2d898533ecc9c3e391052a46c6e31a85e6dc6c89ec22a236e5978aa3eb6ff2b5"
@@ -405,6 +405,18 @@
     "msgDemoMap": "DOCUMENT",
     "mygroup": "REFERENCE",
     "o19_imported_signature_owner": "OPERATIONAL",
+    "oneid_account_link": "OPERATIONAL",
+    "oneid_account_link_history": "OPERATIONAL",
+    "oneid_auth_attempt": "OPERATIONAL",
+    "oneid_browser_grant": "OPERATIONAL",
+    "oneid_consumed_token_jti": "OPERATIONAL",
+    "oneid_gateway_transaction_log": "OPERATIONAL",
+    "oneid_notification_outbox": "OPERATIONAL",
+    "oneid_profile_config": "OPERATIONAL",
+    "oneid_security_audit": "OPERATIONAL",
+    "oneid_security_epoch": "OPERATIONAL",
+    "oneid_token_cleanup_queue": "OPERATIONAL",
+    "oneid_uao_authority": "OPERATIONAL",
     "oscarKeys": "OPERATIONAL",
     "oscar_msg_type": "REFERENCE",
     "oscarcommlocations": "REFERENCE",
