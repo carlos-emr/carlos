@@ -5,6 +5,7 @@ name: Script Regressions
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     tags: ['20*']
     branches:
@@ -19,6 +20,7 @@ permissions:
 jobs:
   script-regressions:
     name: Node Script Regressions
+    if: github.event.action != 'edited' || (github.base_ref == 'release/2026.08' && github.event.changes.base.ref.from != '')
     runs-on: ubuntu-24.04
     # Include browser dependency installation on slower Ubuntu mirrors.
     timeout-minutes: 20
@@ -82,7 +84,7 @@ jobs:
           fi
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
-      - name: Verify the reviewed 2026.08 Node case inventory
+      - name: Verify the CARLOS EMR 2026.08 Node case inventory
         if: github.base_ref == 'release/2026.08' || github.ref == 'refs/heads/release/2026.08'
         run: |
           python3 -m venv "$RUNNER_TEMP/node-inventory-venv"
