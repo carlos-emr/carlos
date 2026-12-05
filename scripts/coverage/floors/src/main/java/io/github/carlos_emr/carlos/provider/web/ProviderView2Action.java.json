@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderView2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7445cb5a136b97713aba749daf72c0ec3887ef74"
+  },
+  "evidenceSha256": "745d94b585d04fe147649ce377739bd17132bbb65aa054db322aee3afe3271f1"
+}
