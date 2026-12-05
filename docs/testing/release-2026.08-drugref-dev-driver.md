@@ -11,7 +11,8 @@ renamed from `master` to `main`, unless `DRUGREF_BRANCH` names a branch or tag.
 From DrugRef 1.0.0 that branch ships MariaDB Connector/J, which accepts these
 legacy MySQL settings through its compatibility layer. The mounted settings
 therefore suit dev images built before and after the change. The controls
-below were run against the `57c8642` revision.
+below used two inputs: the `57c8642` revision's datasource XML and declared
+dependencies, and the packaged DrugRef WAR of the time.
 
 Restore the MySQL driver and URL in the devcontainer properties. The packaged
 DrugRef revision accepts these legacy settings through its MariaDB adapter, as
