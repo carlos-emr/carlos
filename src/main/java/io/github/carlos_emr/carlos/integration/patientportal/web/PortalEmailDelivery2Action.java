@@ -115,6 +115,7 @@ public class PortalEmailDelivery2Action extends ActionSupport {
             var emailLog = delivery.findForRecovery(user, id);
             request.setAttribute("emailLog", emailLog);
             request.setAttribute("recoveryView", PortalEmailDeliveryService.classify(emailLog).name());
+            request.setAttribute("stoppedBeforeAnyPassword", PortalEmailDeliveryService.stoppedBeforeAnyPassword(emailLog));
         } catch (SecurityException denied) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;

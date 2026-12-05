@@ -307,6 +307,17 @@ public class PortalEmailDeliveryService {
     }
 
     /**
+     * True for an email the portal stopped before any password existed, because the clinic had
+     * turned document passwords off (see {@code createPassword}). That is the only path that settles
+     * {@link PortalDeliveryState#REVOKED} without a secret id: every revocation revokes a real
+     * password and records its id. The recovery page uses it so it never tells staff that a
+     * password was revoked when none was ever created.
+     */
+    public static boolean stoppedBeforeAnyPassword(EmailLog log) {
+        return log.getPortalDeliveryState() == PortalDeliveryState.REVOKED && log.getPortalSecretId() == null;
+    }
+
+    /**
      * Decides what recovery may do. A single classification drives both {@link #recover} and the
      * recovery page, so the page never offers an operation the service would refuse.
      */

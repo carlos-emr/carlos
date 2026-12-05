@@ -151,6 +151,21 @@ class PortalEmailDeliveryModuleSwitchUnitTest extends CarlosUnitTestBase {
         verify(portal, never()).publishUnlockSecret(anyLong(), any());
         log.setStatus(EmailStatus.FAILED); // EmailManager records the failure once send returns
         assertThat(PortalEmailDeliveryService.classify(log)).isEqualTo(PortalEmailDeliveryService.RecoveryView.REVOKED);
+        // The recovery page must not say a password was revoked: none was ever created.
+        assertThat(log.getPortalSecretId()).isNull();
+        assertThat(PortalEmailDeliveryService.stoppedBeforeAnyPassword(log)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should treat an email whose real password was revoked as revoked, not as stopped by passwords off")
+    void shouldNotCallItStoppedBeforeAnyPassword_whenARealPasswordWasRevoked() {
+        stored(PortalDeliveryState.REVOKED, EmailStatus.FAILED);
+
+        assertThat(PortalEmailDeliveryService.classify(log)).isEqualTo(PortalEmailDeliveryService.RecoveryView.REVOKED);
+        assertThat(PortalEmailDeliveryService.stoppedBeforeAnyPassword(log)).isFalse();
+        log.setPortalDeliveryState(PortalDeliveryState.REVOKE_PENDING);
+        log.setPortalSecretId(null);
+        assertThat(PortalEmailDeliveryService.stoppedBeforeAnyPassword(log)).isFalse();
     }
 
     @Test

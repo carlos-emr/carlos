@@ -7,7 +7,8 @@
   Purpose: Shows the portal password state of one encrypted email and offers the single recovery
   operation its state allows. Recovery publishes or revokes the password; it never resends email.
   Request attributes: emailLog (the stored email), recoveryView (a
-  PortalEmailDeliveryService.RecoveryView name), portalRecoveryErrorKey (optional message key).
+  PortalEmailDeliveryService.RecoveryView name), portalRecoveryErrorKey (optional message key),
+  stoppedBeforeAnyPassword (true when passwords were off and no Portal password was ever created).
   Rendered by PortalEmailDelivery2Action (/email/portalDelivery).
   @since 2026-09-15
 --%>
@@ -59,7 +60,8 @@
             <div class="alert alert-success" role="alert"><fmt:message key="email.portalDelivery.state.published"/></div>
         </c:when>
         <c:when test="${recoveryView eq 'REVOKED'}">
-            <div class="alert alert-secondary" role="alert"><fmt:message key="email.portalDelivery.state.revoked"/></div>
+            <%-- A clinic with document passwords off stops the email before a password exists: never say one was revoked. --%>
+            <div class="alert alert-secondary" role="alert"><fmt:message key="email.portalDelivery.state.${stoppedBeforeAnyPassword ? 'passwordsOff' : 'revoked'}"/></div>
         </c:when>
         <c:otherwise>
             <div class="alert alert-danger" role="alert"><fmt:message key="email.portalDelivery.state.inconsistent"/></div>
