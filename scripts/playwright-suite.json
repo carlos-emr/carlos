@@ -20188,6 +20188,21 @@
       "notes": "#6149, #6310, #6143: Administration panel displays .carlos-admin-request-failed on failed hijacked form POST while preserving input; permitted CPP section (OMeds) succeeds HTTP 200 while denied CPP sections (RiskFactors, FamHistory, MedHistory) return HTTP 403; E-Chart preserves typed draft when autoSave receives a sign-in page response."
     },
     {
+      "name": "consolidated-2action-di",
+      "script": "scripts/consolidated-2action-di-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "fixtures": "Owned FAKE-PW synthetic patient from runWorkflow; reads schedule, tickler, messenger inbox, eChart navbars, and prevention index without leaving rows.",
+      "notes": "#3043: Exercises Struts 2 actions, JSP MsgNewMessageTag, CaseManagementView2Action, EctDisplay* navbar modules, and prevention gate pages after migrating SpringUtils field shims to constructor injection."
+    },
+    {
       "name": "xss-issue-3056",
       "script": "scripts/xss-issue-3056-playwright-checks.js",
       "tiers": [
