@@ -32,8 +32,10 @@ MAX_ADDED = 3
 MAX_ADDED_CHARS = 1500
 MAX_TEXT = 2000
 
+# The noun too: a reviewer that writes "Source 2: Omission of the home glucose range" asks for the same missing fact as
+# "Source 2: Missing the home glucose range". Without it that issue refused the summary (blind set 2's neg2-31, 5 Dec).
 OMISSION = re.compile(
-    r"\b(?:omit(?:s|ted)?|missing|lacks?|absent|does not (?:mention|include|retain|capture|state)|"
+    r"\b(?:omit(?:s|ted)?|omissions?|missing|lacks?|absent|does not (?:mention|include|retain|capture|state)|"
     r"not (?:mention|includ|retain|captur|state)\w*|fails? to (?:include|mention|retain|capture)|"
     r"only (?:notes?|mentions?|states?)\b[^.]*\bwithout)\b", re.I)
 # What an issue says when the problem is something the draft SAYS, or something stylistic: never repaired
