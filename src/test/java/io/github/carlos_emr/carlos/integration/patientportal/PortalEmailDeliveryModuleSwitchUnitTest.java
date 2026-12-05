@@ -157,6 +157,36 @@ class PortalEmailDeliveryModuleSwitchUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should say passwords were turned off when they go off between the create and the publish")
+    void shouldSayPasswordsWentOff_whenThePublishIsRefusedAfterTheEmailWasSent() {
+        when(portal.createUnlockSecret(eq(123), anyString(), eq("Email 45"), any())).thenAnswer(call ->
+                new PatientPortalUnlockSecretDto(77, true, PortalSecret.of("synthetic-password-31"), call.getArgument(1), "pending"));
+        when(portal.publishUnlockSecret(eq(77L), any())).thenThrow(passwordsOff());
+
+        EmailSendResult outcome = delivery.send(user, log, data, this::encrypt, this::send);
+
+        assertThat(operations).containsExactly("encrypt", "send");
+        assertThat(outcome.isTransportAccepted()).isTrue();
+        assertThat(log.getPortalDeliveryState()).isEqualTo(PortalDeliveryState.SENT);
+        assertThat(log.getErrorMessage()).isEqualTo(PortalEmailDeliveryService.PUBLISH_PASSWORDS_OFF);
+        verify(portal, never()).revokeUnlockSecret(anyLong(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("should keep the plain publish-pending message when the portal only cannot read its switches")
+    void shouldKeepPublishPending_whenThePublishMeetsUnreadableSwitches() {
+        when(portal.createUnlockSecret(eq(123), anyString(), eq("Email 45"), any())).thenAnswer(call ->
+                new PatientPortalUnlockSecretDto(77, true, PortalSecret.of("synthetic-password-32"), call.getArgument(1), "pending"));
+        when(portal.publishUnlockSecret(eq(77L), any())).thenThrow(switchesUnreadable());
+
+        EmailSendResult outcome = delivery.send(user, log, data, this::encrypt, this::send);
+
+        assertThat(outcome.isTransportAccepted()).isTrue();
+        assertThat(log.getPortalDeliveryState()).isEqualTo(PortalDeliveryState.SENT);
+        assertThat(log.getErrorMessage()).isEqualTo(PortalEmailDeliveryService.PUBLISH_PENDING);
+    }
+
+    @Test
     @DisplayName("should treat an email whose real password was revoked as revoked, not as stopped by passwords off")
     void shouldNotCallItStoppedBeforeAnyPassword_whenARealPasswordWasRevoked() {
         stored(PortalDeliveryState.REVOKED, EmailStatus.FAILED);

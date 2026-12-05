@@ -54,6 +54,7 @@ public class PortalEmailDeliveryService {
     public static final String PUBLISH_PENDING = "Email was sent, but its password is not yet confirmed available in the patient portal. Retry password publication; do not resend the email.";
     public static final String REVOKED_NOT_SENT = "Email was not sent. Its portal password has been revoked.";
     public static final String PASSWORDS_OFF = "Email was not sent. The clinic has turned document passwords off in the patient portal.";
+    public static final String PUBLISH_PASSWORDS_OFF = "Email was sent, but the clinic turned document passwords off in the patient portal before its password was published, so the patient cannot open it yet. Retry password publication once they are back on; do not resend the email.";
     public static final String SENT_AFTER_REVOCATION = "Email was sent, but its portal password was withdrawn while it was sending, so the patient cannot open it. Send it again as a new email.";
     /** Used when the caller supplied no localized notice; the reference line is always appended. */
     static final String DEFAULT_BODY_NOTICE = "An encrypted PDF from your clinic is attached. Sign in to your usual "
@@ -260,7 +261,10 @@ public class PortalEmailDeliveryService {
                     || log.getPortalDeliveryState() == PortalDeliveryState.PUBLISHED) {
                 logFailure("accepted by the mail provider but its portal password is not published", log, failure);
                 audit(user, log, "PortalEmailDeliveryService.send.publishPending");
-                log.setErrorMessage(PUBLISH_PENDING);
+                // Passwords switched off between the create and the publish: say so, since a plain
+                // retry is refused until the clinic turns them back on.
+                log.setErrorMessage(failure instanceof PatientPortalException refused && refused.isModuleDisabled()
+                        ? PUBLISH_PASSWORDS_OFF : PUBLISH_PENDING);
                 return EmailSendResult.accepted(log, false, true);
             } else if (failure instanceof SecurityException denied) {
                 // EmailSender raises this only from its privilege check, before the transport is
