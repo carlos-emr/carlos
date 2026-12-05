@@ -13,7 +13,7 @@ import org.apache.struts2.ServletActionContext;
 /** Keeps report previews readable while authorizing the day sheet's appointment mutation. */
 public final class ViewReportDaySheet2Action extends ActionSupport {
     private final ViewReport2Action reportGate = new ViewReport2Action();
-    private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
 
     @Override
     public String execute() throws Exception {

@@ -3720,8 +3720,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public String history() {
-        HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         AuthorizedNoteHistory access = authorizedNoteHistory();
         if (access == null) return refuseNoteHistory();
@@ -4211,7 +4211,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
      */
     protected HashMap getCPPIssues(HttpServletRequest request, String providerNo) {
         HttpSession session = request.getSession();
-        HashMap<String, Issue> issues = (HashMap<String, Issue>) session.getAttribute("CPPIssues");
+        HashMap<String, Issue> issues = session == null ? null : (HashMap<String, Issue>) session.getAttribute("CPPIssues");
         if (issues == null) {
             String[] issueCodes = {"SocHistory", "MedHistory", "Concerns", "Reminders", "FamHistory"};
             issues = new HashMap<String, Issue>();
@@ -4220,7 +4220,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 issues.put(issue, i.get(0));
             }
 
-            session.setAttribute("CPPIssues", issues); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+            if (session != null) {
+                session.setAttribute("CPPIssues", issues); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+            }
         }
         return issues;
     }

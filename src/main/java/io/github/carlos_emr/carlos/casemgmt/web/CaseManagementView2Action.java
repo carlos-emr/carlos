@@ -1844,11 +1844,13 @@ public class CaseManagementView2Action extends ActionSupport {
         HttpSession session = request.getSession();
         String handoff = ChartSessionKeys.noteFilterHandoff(name, demoNo);
         String val = request.getParameter(name);
-        if (val == null) {
-            val = (String) session.getAttribute(handoff);
+        if (session != null) {
+            if (val == null) {
+                val = (String) session.getAttribute(handoff);
+            }
+            // Consume this patient's handoff even when an explicit filter overrides it.
+            session.removeAttribute(handoff);
         }
-        // This is a one-use handoff from this patient's editor, even when the request overrides it.
-        session.removeAttribute(handoff);
         return Optional.ofNullable(val).filter(s -> !s.isEmpty());
     }
 
@@ -1858,13 +1860,18 @@ public class CaseManagementView2Action extends ActionSupport {
         HttpSession session = request.getSession();
         String handoff = ChartSessionKeys.noteFilterHandoff(name, demoNo);
         String[] vals = request.getParameterValues(name);
-        if (vals == null) {
-            Object o = session.getAttribute(handoff);
-            if      (o instanceof String[]) vals = (String[]) o;
-            else if (o instanceof String)   vals = new String[]{(String) o};
+        if (session != null) {
+            if (vals == null) {
+                Object saved = session.getAttribute(handoff);
+                if (saved instanceof String[] filters) {
+                    vals = filters;
+                } else if (saved instanceof String filter) {
+                    vals = new String[]{filter};
+                }
+            }
+            // Consume this patient's handoff even when an explicit filter overrides it.
+            session.removeAttribute(handoff);
         }
-        // Do not let an overridden filter reappear when a later request clears it.
-        session.removeAttribute(handoff);
         return Optional.ofNullable(vals).map(Arrays::asList);
     }
 

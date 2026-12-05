@@ -185,7 +185,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String admit() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
 
         Admission admission = this.getAdmission();
         Program program = this.getProgram();
