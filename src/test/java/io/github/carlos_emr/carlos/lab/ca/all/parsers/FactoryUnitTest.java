@@ -228,6 +228,17 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheSameUnicodeCaseComparisonForCachedAndLiveMappings() throws Exception {
+        Factory.BundledMappings mappings = new Factory.BundledMappings();
+        String handlers = "<handler name='Σ' className='a.Sigma'/><handler name='é' className='a.Accent'/>";
+        for (String padding : List.of("", "x".repeat(70_000))) {
+            String xml = "<handlers><!--" + padding + "-->" + handlers + "</handlers>";
+            assertThat(mappings.resolve(xmlStream(xml), "ς")).isEqualTo("a.Sigma");
+            assertThat(mappings.resolve(xmlStream(xml), "e\u0301")).isNull();
+        }
+    }
+
+    @Test
     void shouldReadLargeLocalMappingsInFull_withoutRetainingThem() throws Exception {
         Factory.BundledMappings mappings = new Factory.BundledMappings();
         String xml = "<handlers><!--" + "x".repeat(70_000) + "--><handler name='X' className='a.B'/></handlers>";

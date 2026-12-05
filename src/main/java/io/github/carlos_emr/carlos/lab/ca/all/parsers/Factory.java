@@ -129,7 +129,7 @@ public final class Factory {
     private static String liveMapping(List<Element> entries, String type) {
         String match = null;
         for (Element entry : entries) {
-            if (entry.getAttributeValue("name").equalsIgnoreCase(type)) {
+            if (String.CASE_INSENSITIVE_ORDER.compare(entry.getAttributeValue("name"), type) == 0) {
                 match = qualifiedClass(entry);
             }
         }
@@ -196,10 +196,10 @@ public final class Factory {
     /*
      * Create and return the message handler corresponding to the message type
      */
-    // PATH_TRAVERSAL_IN + IMPROPER_UNICODE: LAB_TYPES is admin-only config; case folding is not used for a security or authorization decision.
+    // LAB_TYPES is administrator-supplied configuration and passes the configured-file validator.
     @SuppressFBWarnings(
-            value = {"PATH_TRAVERSAL_IN", "IMPROPER_UNICODE"},
-            justification = "LAB_TYPES is admin-only config; case folding is not used for a security or authorization decision")
+            value = "PATH_TRAVERSAL_IN",
+            justification = "LAB_TYPES is admin-only config and validated before opening")
     public static MessageHandler getHandler(String type, String hl7Body) {
         if (hl7Body == null || hl7Body.isBlank()) {
             logger.warn("HL7 message body is missing; cannot create a message handler");
