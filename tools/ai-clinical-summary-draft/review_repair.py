@@ -62,6 +62,12 @@ QUOTED_WORD = re.compile(r"[\'\"\u2018\u201c]([A-Za-z][\w-]{1,30})[\'\"\u2019\u2
 QUOTED = re.compile(r"[\'\"\u2018\u201c]([^\'\"\u2019\u201d\n]{2,40})[\'\"\u2019\u201d]")
 # An omission worded as "the draft omits the right fact and says something else instead": the draft SAYS something.
 CONTRAST = re.compile(r"\b(?:instead|rather than|a different|differs?|different from|whereas)\b", re.I)
+# An omission that also states what the draft or a point says ("Omission of the negation; the draft says the patient
+# has a wheeze", "leaves 50 mg where the source gives 5 mg") reports a wrong statement too: showing the passage would
+# leave that statement in any point that cites another passage. "No omissions" is not an omission at all.
+DRAFT_SAYS = re.compile(
+    r"\b(?:draft|point)s? (?:now |instead |still |also )?(?:says|states|gives|lists|names|reads)\b|"
+    r"\bnow (?:says|states|gives|lists|names|reads)\b|\bwhere the source\b|\bno omissions?\b", re.I)
 # An issue that sets what the draft says against what the source says is about the draft, never only about style.
 DISCREPANCY = re.compile(r"\b(?:but|while|whereas|instead|rather|actually|conflicts?|conflicting|mismatch\w*|differs?|"
                          r"different|wrong|incorrect\w*)\b|\bsource (?:says|states|has|gives|reads|lists|names)\b|"
@@ -181,7 +187,8 @@ def kind(issue, passages=None, draft_text=None):
         return 'other'
     if GENERALIZES.search(issue):
         return 'omission'
-    if OMISSION.search(issue) and not ABOUT_THE_DRAFT.search(issue) and not CONTRAST.search(issue):
+    if (OMISSION.search(issue) and not ABOUT_THE_DRAFT.search(issue) and not CONTRAST.search(issue)
+            and not DRAFT_SAYS.search(issue)):
         return 'omission'
     # An issue that says the style is NOT its main point ("however, the primary issue is ...") may hold a
     # real problem in the part that follows (or that the reviewer's length limit cut off): never set aside.

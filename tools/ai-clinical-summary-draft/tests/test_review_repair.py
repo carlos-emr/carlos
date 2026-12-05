@@ -245,6 +245,21 @@ class RepairTest(unittest.TestCase):
                 self.assertIsNone(repaired)
                 self.assertEqual({'review-other-issue': 1}, counts)
 
+    def test_an_omission_that_also_says_what_the_draft_states_refuses_in_either_wording(self):
+        # Showing the passage would not remove the wrong statement from a point that cites another passage.
+        for issue in ('Source 2: Omission of the negation; the draft says the patient has a wheeze.',
+                      'Source 2: Draft omits the negation; the draft says the patient has a wheeze.',
+                      "Source 2: Omission of 'no': the point now states wheeze is present.",
+                      "Source 2: The point omits 'no' and now states wheeze is present.",
+                      'Source 2: Omission of the dose leaves 50 mg where the source gives 5 mg.',
+                      'Source 2: Missing the dose: 50 mg where the source gives 5 mg.',
+                      'Source 2: No omissions; the draft gives 50 mg.'):
+            with self.subTest(issue=issue):
+                self.assertEqual('other', review_repair.kind(issue))
+                repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
+                self.assertIsNone(repaired)
+                self.assertEqual({'review-other-issue': 1}, counts)
+
     def test_nothing_to_repair_when_the_review_left_no_issues(self):
         self.assertEqual((None, {}), review_repair.repair(DRAFT, [], CONTEXT))
 
