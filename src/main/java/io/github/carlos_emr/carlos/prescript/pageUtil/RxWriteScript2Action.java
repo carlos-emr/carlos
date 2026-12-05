@@ -744,7 +744,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     private void setDefaultQuantity(final HttpServletRequest request) {
         try {
-            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
+            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getServletContext());
             String provider = (String) request.getSession().getAttribute("user");
             if (provider != null) {
                 userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);

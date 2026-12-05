@@ -145,8 +145,8 @@
         </select></td>
     </tr>
     <tr class="b">
-        <td class="beright">Vacancy Name:</td>
-        <td><input type="text" name="vacancyName" value="<carlos:encode value='<%= vacancyName %>' context="htmlAttribute"/>" size="40" <%=dontSave ? "disabled" : "" %>/></td>
+        <td class="beright"><label for="vacancyName">Vacancy Name:</label></td>
+        <td><input type="text" name="vacancyName" id="vacancyName" value="<carlos:encode value='<%= vacancyName %>' context="htmlAttribute"/>" size="40" <%=dontSave ? "disabled" : "" %>/></td>
     </tr>
 </table>
 
@@ -170,7 +170,7 @@
         </select></td>
     </tr>
     <tr class="b">
-        <td class="beright">Date Closed:</td>
+        <td class="beright"><label for="dateClosed">Date Closed:</label></td>
         <td><input type="text" name="dateClosed" id="dateClosed" value="<carlos:encode value='<%= dateClosed %>' context="htmlAttribute"/>" size="10"><img
                 src="<%=request.getContextPath()%>/images/cal.gif" id="dateClosed_cal"></td>
         <script type="text/javascript">
@@ -185,8 +185,8 @@
         </script>
     </tr>
     <tr class="b">
-        <td class="beright">Reason Closed:</td>
-        <td><input type="text" name="reasonClosed" size="100" value="<carlos:encode value='<%= reasonClosed %>' context="htmlAttribute"/>"/></td>
+        <td class="beright"><label for="reasonClosed">Reason Closed:</label></td>
+        <td><input type="text" name="reasonClosed" id="reasonClosed" size="100" value="<carlos:encode value='<%= reasonClosed %>' context="htmlAttribute"/>"/></td>
     </tr>
 </table>
 

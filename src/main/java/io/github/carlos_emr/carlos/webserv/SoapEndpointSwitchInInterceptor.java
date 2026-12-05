@@ -66,8 +66,12 @@ public final class SoapEndpointSwitchInInterceptor extends AbstractPhaseIntercep
         if (configured == null || configured.isBlank()) {
             return false;
         }
-        String service = path == null ? "" : path.replaceFirst("/+$", "");
-        service = service.substring(service.lastIndexOf('/') + 1);
+        String service = path == null ? "" : path;
+        int serviceEnd = service.length();
+        while (serviceEnd > 0 && service.charAt(serviceEnd - 1) == '/') {
+            serviceEnd--;
+        }
+        service = service.substring(service.lastIndexOf('/', serviceEnd - 1) + 1, serviceEnd);
         for (String entry : configured.split(",")) {
             String disabled = entry.strip();
             if ("*".equals(disabled) || (!disabled.isEmpty() && Ascii.equalsIgnoreCase(disabled, service))) {

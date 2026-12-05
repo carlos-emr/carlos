@@ -149,6 +149,15 @@ public final class LoggedInInfo implements Serializable {
         return loggedInInfo;
     }
 
+    /** Returns the existing browser session for an operation that needs its state. */
+    public static HttpSession requireHttpSession(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new SecurityException("missing required session");
+        }
+        return session;
+    }
+
     /**
      * This method should be used for www services.
      * This will be stored in the requestAttributes, not the session.

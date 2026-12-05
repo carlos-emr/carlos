@@ -86,11 +86,8 @@ public class ClientSearchAction22Action extends ActionSupport {
     }
 
     public String form() {
-        if (clientManager.isOutsideOfDomainEnabled()) {
-            request.getSession().setAttribute("outsideOfDomainEnabled", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
-        } else {
-            request.getSession().setAttribute("outsideOfDomainEnabled", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
-        }
+        String enabled = Boolean.toString(clientManager.isOutsideOfDomainEnabled());
+        LoggedInInfo.requireHttpSession(request).setAttribute("outsideOfDomainEnabled", enabled); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
 
 
         request.setAttribute("genders", lookupManager.LoadCodeList("GEN", true, null, null));
@@ -101,11 +98,8 @@ public class ClientSearchAction22Action extends ActionSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String attachForm() {
-        if (clientManager.isOutsideOfDomainEnabled()) {
-            request.getSession().setAttribute("outsideOfDomainEnabled", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
-        } else {
-            request.getSession().setAttribute("outsideOfDomainEnabled", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
-        }
+        String enabled = Boolean.toString(clientManager.isOutsideOfDomainEnabled());
+        LoggedInInfo.requireHttpSession(request).setAttribute("outsideOfDomainEnabled", enabled); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
 
         String noteId = request.getParameter("noteId");
         if (noteId == null || noteId.trim().length() == 0 || noteId.trim().equalsIgnoreCase("null") || noteId.trim().substring(0, 1).equalsIgnoreCase("0")) {
@@ -131,7 +125,7 @@ public class ClientSearchAction22Action extends ActionSupport {
         ClientSearchFormBean formBean = this.getCriteria();
 
 
-        formBean.setProgramDomain((List) request.getSession().getAttribute("program_domain"));
+        formBean.setProgramDomain((List) LoggedInInfo.requireHttpSession(request).getAttribute("program_domain"));
 
         /* do the search */
         request.setAttribute("clients", clientManager.search(formBean));

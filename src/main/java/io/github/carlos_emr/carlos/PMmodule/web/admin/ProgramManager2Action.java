@@ -40,6 +40,7 @@ import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -403,8 +404,9 @@ public class ProgramManager2Action extends ActionSupport {
             searchFacilityId = "0";
         }
 
-        String providerNo = (String) request.getSession().getAttribute("user");
-        String userrole = (String) request.getSession().getAttribute("userrole");
+        HttpSession session = LoggedInInfo.requireHttpSession(request);
+        String providerNo = (String) session.getAttribute("user");
+        String userrole = (String) session.getAttribute("userrole");
         if (userrole == null) {
             userrole = "";
         }
@@ -1362,7 +1364,11 @@ public class ProgramManager2Action extends ActionSupport {
 
         if (StringUtils.isNotEmpty(programId)) {
             request.setAttribute("id", programId);
-            request.setAttribute("programName", programManager.getProgram(programId).getName());
+            Program selected = programManager.getProgram(programId);
+            if (selected == null) {
+                throw new IllegalArgumentException("Program not found");
+            }
+            request.setAttribute("programName", selected.getName());
             request.setAttribute("providers", programManager.getProgramProviders(programId));
             if ("Staff".equals(request.getParameter("view.tab"))) {
                 request.setAttribute("availableProviders", providerManager.getActiveProviders());
@@ -1534,7 +1540,7 @@ public class ProgramManager2Action extends ActionSupport {
     }
 
     public String saveVacancyStatus() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String vacancyId = request.getParameter("vacancyId");
         String status = request.getParameter("status");
         boolean success = true;

@@ -724,7 +724,7 @@ public class ManageDocument2Action extends ActionSupport {
         cmn.setUpdate_date(now);
         cmn.setObservation_date(now);
         cmn.setDemographic_no(demog);
-        HttpSession se = request.getSession();
+        HttpSession se = LoggedInInfo.requireHttpSession(request);
         String user_no = (String) se.getAttribute("user");
         String prog_no = new EctProgram(se).getProgram(user_no);
         WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext());

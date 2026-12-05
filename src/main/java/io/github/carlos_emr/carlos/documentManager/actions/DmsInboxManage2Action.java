@@ -131,7 +131,7 @@ public class DmsInboxManage2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private boolean redirectUnauthenticated(HttpSession session) {
-        if (session.getAttribute("userrole") != null) {
+        if (session != null && session.getAttribute("userrole") != null) {
             return false;
         }
         try {

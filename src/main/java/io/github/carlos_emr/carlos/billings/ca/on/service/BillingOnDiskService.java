@@ -215,13 +215,15 @@ public class BillingOnDiskService {
 
     private void regenerateDiskLocked(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        var session = request.getSession(false);
+        if (loggedInInfo == null || session == null) {
+            throw new SecurityException("missing session");
+        }
         String diskId = request.getParameter("diskId");
         String mohOffice = request.getParameter("billcenter");
         boolean useProviderMOH = "true".equals(request.getParameter("useProviderMOH"));
         String defaultMOH = mohOffice;
-        String currentUser = (String) request.getSession().getAttribute("user");
-
-        if (loggedInInfo == null) throw new SecurityException("missing session");
+        String currentUser = (String) session.getAttribute("user");
         var scope = BillingOnProviderScope.forLogin(securityInfoManager, loggedInInfo)
                 .historyProviderNumbers(providerDataDao, loggedInInfo.getLoggedInProviderNo());
         List<String> recordedMembers = prep.getDiskProviderNos(diskId);

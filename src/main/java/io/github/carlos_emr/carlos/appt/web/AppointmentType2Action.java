@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -243,13 +244,16 @@ public class AppointmentType2Action extends ActionSupport {
     }
 
     private void setFlashMessage(String messageKey) {
-        request.getSession().setAttribute(FLASH_MESSAGE_KEY, messageKey);
+        HttpSession session = request.getSession();
+        if (session != null) {
+            session.setAttribute(FLASH_MESSAGE_KEY, messageKey);
+        }
     }
 
     private void restoreFlashMessage() {
-        Object pending = request.getSession().getAttribute(FLASH_MESSAGE_KEY);
-        if (pending instanceof String messageKey) {
-            request.getSession().removeAttribute(FLASH_MESSAGE_KEY);
+        HttpSession session = request.getSession(false);
+        if (session != null && session.getAttribute(FLASH_MESSAGE_KEY) instanceof String messageKey) {
+            session.removeAttribute(FLASH_MESSAGE_KEY);
             addActionMessage(getText(messageKey));
         }
     }

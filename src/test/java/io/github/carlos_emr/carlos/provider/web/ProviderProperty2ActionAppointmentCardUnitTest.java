@@ -76,6 +76,9 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
         request.getSession().setAttribute("user", PROVIDER);
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(userProperties.getProp(anyString(), anyString())).thenReturn(null);
         action = new ProviderProperty2Action();
     }
@@ -147,9 +150,6 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
     @Test
     void shouldSaveAppointmentCardPreferences_forTheAuthenticatedProvider() {
         request.setMethod("POST");
-        LoggedInInfo login = mock(LoggedInInfo.class);
-        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         UserProperty name = new UserProperty();
         name.setValue("Synthetic clinic");
         action.setAppointmentCardName(name);
@@ -164,6 +164,7 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
     @Test
     void shouldRefusePreferenceAccess_whenTheAuthenticatedSessionIsMissing() {
         request.setMethod("POST");
+        request.getSession().invalidate();
 
         assertThatThrownBy(action::saveAppointmentCardPrefs).isInstanceOf(SecurityException.class);
         assertThatThrownBy(action::viewDisplayDocumentAs).isInstanceOf(SecurityException.class);

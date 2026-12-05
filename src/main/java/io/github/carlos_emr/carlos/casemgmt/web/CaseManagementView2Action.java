@@ -357,7 +357,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // Whitelist tab against known tab identifiers to prevent trust boundary violation (CWE-501)
         String tab = getValidatedTab(request.getParameter("tab"));
         HttpSession se = request.getSession();
-        if (se.getAttribute("userrole") == null) return "expired";
+        if (se == null || se.getAttribute("userrole") == null) return "expired";
 
         String demoNo = requestPatientOrBadRequest();
         if (demoNo == null) return NONE;
@@ -398,7 +398,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // Read newCaseManagement from session (trusted) first; fall back to request parameter.
         // Keep the two sources separate to avoid trust boundary contamination (CWE-501).
         // Boolean.parseBoolean() is inherently safe: returns false for any non-"true" value.
-        String useNewCaseMgmtString = (String) request.getSession().getAttribute("newCaseManagement");
+        HttpSession viewSession = request.getSession(false);
+        String useNewCaseMgmtString = viewSession == null ? null : (String) viewSession.getAttribute("newCaseManagement");
         if (useNewCaseMgmtString != null) {
             useNewCaseMgmt = Boolean.parseBoolean(useNewCaseMgmtString);
         } else {
@@ -409,7 +410,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // Whitelist tab against known tab identifiers to prevent trust boundary violation (CWE-501)
         String tab = getValidatedTab(request.getParameter("tab"));
         HttpSession se = request.getSession();
-        if (se.getAttribute("userrole") == null) return "expired";
+        if (se == null || se.getAttribute("userrole") == null) return "expired";
 
         String demoNo = requestPatientOrBadRequest();
         if (demoNo == null) return NONE;
@@ -667,7 +668,7 @@ public class CaseManagementView2Action extends ActionSupport {
     private void viewCurrentIssuesTab_oldCme(String demoNo, String programId) throws Exception {
         long startTime = System.currentTimeMillis();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicNo = Integer.parseInt(demoNo);
@@ -927,7 +928,7 @@ public class CaseManagementView2Action extends ActionSupport {
      * New CME
      */
     private void viewCurrentIssuesTab_newCme(String demoNo, String programId) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicId = Integer.parseInt(demoNo);
@@ -1366,7 +1367,7 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     public String search() throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String programId = ChartProgramContext.resolve(request);
@@ -1493,8 +1494,9 @@ public class CaseManagementView2Action extends ActionSupport {
      * Retrieve CPP issuesIf not in session, load them
      */
     protected Map<String, Issue> getCPPIssues(HttpServletRequest request, String providerNo) {
+        HttpSession session = request.getSession(false);
         @SuppressWarnings("unchecked")
-        Map<String, Issue> issues = (HashMap<String, Issue>) request.getSession().getAttribute("CPPIssues");
+        Map<String, Issue> issues = session == null ? null : (Map<String, Issue>) session.getAttribute("CPPIssues");
         if (issues == null) {
             String[] issueCodes = {"SocHistory", "MedHistory", "Concerns", "Reminders", "FamHistory", "RiskFactors"};
             issues = new HashMap<String, Issue>();
@@ -1503,7 +1505,9 @@ public class CaseManagementView2Action extends ActionSupport {
                 issues.put(issue, i.get(0));
             }
 
-            request.getSession().setAttribute("CPPIssues", issues); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+            if (session != null) {
+                session.setAttribute("CPPIssues", issues); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+            }
         }
         return issues;
     }
@@ -1745,8 +1749,8 @@ public class CaseManagementView2Action extends ActionSupport {
     public String viewNotesOpt() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        HttpSession se = request.getSession();
-        if (se.getAttribute("userrole") == null) {
+        HttpSession se = request.getSession(false);
+        if (loggedInInfo == null || se == null || se.getAttribute("userrole") == null) {
             return "expired";
         }
 

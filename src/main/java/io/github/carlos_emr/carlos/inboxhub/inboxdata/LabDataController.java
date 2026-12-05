@@ -457,7 +457,7 @@ public class LabDataController {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void sanitizeInboxFormQuery(LoggedInInfo loggedInInfo, InboxhubQuery query, String demographicFilter, String typeFilterValue) {
-        String loggedInProviderNo = (String) loggedInInfo.getSession().getAttribute("user");
+        String loggedInProviderNo = loggedInInfo.getLoggedInProviderNo();
         Provider loggedInProvider = ProviderData.getProvider(loggedInProviderNo);
 
         //Checking unclaimed vs claimed physician. If no searchAll/providers search filter is provided reset search to logged in providers.

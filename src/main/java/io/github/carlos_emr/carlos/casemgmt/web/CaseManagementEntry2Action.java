@@ -373,7 +373,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         candidate.setIssue(replacement);
         candidate.setIssue_id(replacement.getId());
         candidate.setType(replacement.getType());
-        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo user = LoggedInInfo.requireLoggedInInfoFromSession(request);
         if (!candidate.isWriteAccess(user.getLoggedInProviderNo(), currentIssueProgram(user))) {
             throw new SecurityException("missing required sec object (_casemgmt.issues)");
         }
@@ -517,7 +517,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         long beginning = start;
         long current = 0;
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) {
+        if (session == null || session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
@@ -2361,7 +2361,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
         String noteTxt = StringUtils.trimToNull(request.getParameter("noteTxt"));
         if (noteTxt == null) return null;
         String demo = getDemographicNo(request);
@@ -2581,9 +2581,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     private CasemgmtNoteLock ownedNoteLock(String patient, long selectedId, boolean autosave) {
-        String sessionId = request.getSession().getId();
-        String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
-        CasemgmtNoteLock cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock" + patient); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- authorized patient's cached lock
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
+        String sessionId = session.getId();
+        String provider = LoggedInInfo.requireLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        CasemgmtNoteLock cached = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + patient); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- authorized patient's cached lock
         try {
             if (cached != null && cached.getNoteId() != null && Math.max(0L, cached.getNoteId()) == selectedId) {
                 CasemgmtNoteLock stored = casemgmtNoteLockDao.find(cached.getId());
@@ -2611,6 +2615,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return lock != null && lock.getNoteId() != null && Math.max(0L, lock.getNoteId()) == noteId
                 && patient.equals(String.valueOf(lock.getDemographicNo()))
                 && Objects.equals(provider, lock.getProviderNo()) && Objects.equals(sessionId, lock.getSessionId());
+    }
+
+    private boolean isChartSessionExpired() {
+        HttpSession session = request.getSession(false);
+        return session == null || session.getAttribute("userrole") == null;
     }
 
     /**
@@ -2667,10 +2676,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public String releaseNoteLock() {
         if (!requireNoteReleasePost()) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        HttpSession session = request.getSession(false);
+        if (loggedInInfo == null || session == null) return NONE;
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String demoNo = getDemographicNo(request);
         String noteId = request.getParameter("noteId");
-        HttpSession session = request.getSession();
         ChartProgramContext.formKey(request, demoNo);
 
         try {
@@ -2711,7 +2721,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         String demoNo = getDemographicNo(request);
 
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         request.setAttribute("change_flag", "false");
 
@@ -2815,11 +2825,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public String cancel() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         String programNo = ChartProgramContext.resolve(request);
 
@@ -2844,7 +2854,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         logger.debug("addNewIssue");
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         request.setAttribute("change_flag", "true");
         String demono = getDemographicNo(request);
@@ -2868,7 +2878,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     public String issueList() throws Exception {
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) {
+        if (session == null || session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
@@ -2892,7 +2902,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public String issueSearch() {
         logger.debug("issueSearch");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
@@ -2991,7 +3001,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         String changeDiagnosis = request.getParameter("change_diagnosis");
         if (changeDiagnosis != null && changeDiagnosis.equalsIgnoreCase("true")) {
@@ -3126,7 +3136,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     public String changeDiagnosis() {
         logger.debug("changeDiagnosis");
-        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (isChartSessionExpired()) return "expired";
 
         // Carry the patient issue's identity, not its list position, to the IssueSearch page (#6090).
         Long caseIssueId = parsePositiveIssueId(request.getParameter(CASE_ISSUE_ID_PARAM));
@@ -3150,7 +3160,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public String submitChangeDiagnosis() {
         if (!requireIssueWriteAccess()) return NONE;
         logger.debug("submitChangeDiagnosis");
-        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (isChartSessionExpired()) return "expired";
 
         request.setAttribute("change_flag", "true");
         request.setAttribute("from", sanitizeFromParam(request.getParameter("from")));
@@ -3242,7 +3252,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         logger.debug("ajaxChangeDiagnosis");
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) return "expired";
+        if (session == null || session.getAttribute("userrole") == null) return "expired";
 
         String demono = getDemographicNo(request);
         String sessionFrmName = ChartProgramContext.formKey(request, demono);
@@ -3297,7 +3307,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         logger.debug("issueDelete");
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) {
+        if (session == null || session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
@@ -3396,7 +3406,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         HttpSession session = request.getSession();
-        if (session.getAttribute("userrole") == null) {
+        if (session == null || session.getAttribute("userrole") == null) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
@@ -3545,7 +3555,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public String notehistory() {
-        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (isChartSessionExpired()) return "expired";
         AuthorizedNoteHistory access = authorizedNoteHistory();
         return access == null ? refuseNoteHistory() : prepareNoteHistoryView(access);
     }
@@ -3673,7 +3683,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public String issuehistory() {
-        if (request.getSession().getAttribute("userrole") == null) return "expired";
+        if (isChartSessionExpired()) return "expired";
 
         String demono = authorizedHistoryPatient();
         if (demono == null) return refuseNoteHistory();
@@ -3852,8 +3862,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     private boolean matchesAutosaveSelection(String patient, long reference, CaseManagementNote selected) {
-        CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) request.getSession()
-                .getAttribute(ChartProgramContext.formKey(request, patient));
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return false;
+        }
+        CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, patient));
         if (form == null) return true;
         CaseManagementNote current = form.getCaseNote();
         long expected = current == null || current.getId() == null ? 0 : Math.max(0, current.getId());

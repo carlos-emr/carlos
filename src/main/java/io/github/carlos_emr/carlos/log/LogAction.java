@@ -281,6 +281,7 @@ public class LogAction {
 
     private static OscarLog buildEntry(LoggedInInfo loggedInInfo, String action, String content, String contentId,
             String demographicNo, String data) {
+        java.util.Objects.requireNonNull(loggedInInfo, "An audit actor is required");
         OscarLog entry = buildEntry(loggedInInfo.getLoggedInProvider() == null ? null : loggedInInfo.getLoggedInProviderNo(),
                 action, content, contentId, loggedInInfo.getIp(), demographicNo, data);
         if (loggedInInfo.getLoggedInSecurity() != null) entry.setSecurityId(loggedInInfo.getLoggedInSecurity().getSecurityNo());

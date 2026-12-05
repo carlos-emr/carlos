@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.provider.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 
 /**
@@ -77,7 +78,11 @@ public class DisplayPersonalInfoAppointment2Action extends ActionSupport {
 
     public String toggle() {
 
-        Boolean showPersonal = (Boolean) request.getSession().getAttribute("showPersonal");
+        HttpSession session = request.getSession();
+        if (session == null) {
+            throw new SecurityException("missing required session");
+        }
+        Boolean showPersonal = (Boolean) session.getAttribute("showPersonal");
 
         if (showPersonal == null) {
             showPersonal = true;
@@ -86,7 +91,7 @@ public class DisplayPersonalInfoAppointment2Action extends ActionSupport {
         }
 
         // nosemgrep: tainted-session-from-http-request -- showPersonal is a Boolean toggled from existing session state, not user input
-        request.getSession().setAttribute("showPersonal", showPersonal);
+        session.setAttribute("showPersonal", showPersonal);
 
         return NONE;
     }

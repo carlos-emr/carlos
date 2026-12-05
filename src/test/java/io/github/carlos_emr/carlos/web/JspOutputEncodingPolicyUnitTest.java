@@ -56,7 +56,7 @@ class JspOutputEncodingPolicyUnitTest {
     private static final String QUOTED = "'(?:[^'\\\\]|\\\\.)*+'|\"(?:[^\"\\\\]|\\\\.)*+\"";
     private static final Pattern JSP_ACTION = Pattern.compile("<([\\w-]+:[\\w-]+)\\b"
             + "((?:<%[\\s\\S]*?%>|" + QUOTED + "|[^'\">])*+)>");
-    private static final Pattern ATTRIBUTE = Pattern.compile("([\\w:-]+)\\s*=\\s*(" + QUOTED + ")");
+    private static final Pattern ATTRIBUTE = Pattern.compile("(?<![\\w:-])([\\w:-]++)\\s*+=\\s*+(" + QUOTED + ")");
     private static final Pattern EL = Pattern.compile("[#$]\\{((?:" + QUOTED + "|[^'\"}])*+)}");
     private static final Pattern REQUEST_REFERENCE = Pattern.compile(
             "(?<![\\w.])(?:param|paramValues|header|headerValues|cookie)\\s*[.\\[]");

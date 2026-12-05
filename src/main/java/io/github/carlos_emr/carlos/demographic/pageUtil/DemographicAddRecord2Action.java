@@ -188,7 +188,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
      * form register the patient a second time.
      */
     private String addRecord(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) {
-        String providerNo = (String) request.getSession().getAttribute("user");
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         Demographic demographic = buildDemographic(providerNo);
         DemographicCust demographicCust = buildCustomFields();
         if (refuseInvalidFieldLengths(demographic, demographicCust)) {

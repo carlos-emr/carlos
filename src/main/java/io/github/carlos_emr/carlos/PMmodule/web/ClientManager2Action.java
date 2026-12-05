@@ -378,7 +378,7 @@ public class ClientManager2Action extends ActionSupport {
         ClientReferral referral = this.getReferral();
 
         int clientId = Integer.parseInt(request.getParameter("id"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
 
         Program p1 = this.getProgram();
 
@@ -524,7 +524,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String service_restrict() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
 
         ProgramClientRestriction restriction = this.getServiceRestriction();
         Integer days = this.getServiceRestrictionLength();
@@ -594,7 +594,7 @@ public class ClientManager2Action extends ActionSupport {
     public String terminate_early() {
 
         int programClientRestrictionId = Integer.parseInt(request.getParameter("restrictionId"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         clientRestrictionManager.terminateEarly(programClientRestrictionId, loggedInInfo.getLoggedInProviderNo());
 
         return edit();
@@ -602,7 +602,7 @@ public class ClientManager2Action extends ActionSupport {
 
     public String override_restriction() {
         ProgramClientRestriction restriction = this.getServiceRestriction();
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
 
         ClientReferral referral = this.getReferral();
 
@@ -657,7 +657,7 @@ public class ClientManager2Action extends ActionSupport {
         jadmission.setHeadClientId(headInteger);
         jadmission.setArchived(false);
         jadmission.setClientId(clientInteger);
-        jadmission.setProviderNo((String) request.getSession().getAttribute("user"));
+        jadmission.setProviderNo(LoggedInInfo.requireLoggedInInfoFromSession(request).getLoggedInProviderNo());
         jadmission.setTypeId(Integer.valueOf(type));
         clientManager.saveJointAdmission(jadmission);
         setEditAttributes(request, request.getParameter("clientId"));
@@ -752,7 +752,7 @@ public class ClientManager2Action extends ActionSupport {
 
     /** As {@link #setEditAttributes(HttpServletRequest, String)}, with the client already loaded. */
     private void setEditAttributes(HttpServletRequest request, String demographicNo, Demographic client) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         Integer facilityId = loggedInInfo.getCurrentFacility().getId();
@@ -1078,7 +1078,7 @@ public class ClientManager2Action extends ActionSupport {
 
         boolean restrict = "true".equals(CarlosProperties.getInstance().getProperty("caisi.cds.restrict_by_program_domain", "false"));
         if (restrict) {
-            domain = programManager.getProgramDomain(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+            domain = programManager.getProgramDomain(LoggedInInfo.requireLoggedInInfoFromSession(request).getLoggedInProviderNo());
         }
 
         for (Admission admission : admissions) {

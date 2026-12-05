@@ -127,10 +127,11 @@ public class MsgSendDemographicMessage2Action extends ActionSupport {
      */
     public String execute() throws IOException, ServletException {
         // Get current provider number from session
-        String provNo = (String) request.getSession().getAttribute("user");
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
+        String provNo = loggedInInfo.getLoggedInProviderNo();
 
         // Verify user has write permission for messages
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "w", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
             throw new SecurityException("missing required sec object (_msg)");
         }
 

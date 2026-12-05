@@ -43,6 +43,7 @@ import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.owasp.encoder.Encode;
 
@@ -477,12 +478,13 @@ public class DxresearchReport2Action extends ActionSupport {
 
         List existcodeSearch = null;
 
-        if (request.getSession().getAttribute("codeSearch") != null && ((List) (request.getSession().getAttribute("codeSearch"))).size() > 0) {
-            existcodeSearch = (List) (request.getSession().getAttribute("codeSearch"));
+        HttpSession session = LoggedInInfo.requireHttpSession(request);
+        if (session.getAttribute("codeSearch") instanceof List codes && !codes.isEmpty()) {
+            existcodeSearch = codes;
             existcodeSearch.clear();
         }
 
-        request.getSession().setAttribute("codeSearch", existcodeSearch); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
+        session.setAttribute("codeSearch", existcodeSearch); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
 
         return SUCCESS;
     }

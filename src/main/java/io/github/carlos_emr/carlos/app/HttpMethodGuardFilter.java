@@ -565,7 +565,7 @@ public class HttpMethodGuardFilter implements Filter {
         }
 
         // Check exact normalized route paths for dedicated POST-only slash-named mutators
-        String normalizedPathLower = path != null ? path.toLowerCase(Locale.ROOT) : "";
+        String normalizedPathLower = path.toLowerCase(Locale.ROOT);
         if ("/oneid/login".equals(normalizedPathLower)
                 || "/oneid/connect".equals(normalizedPathLower)
                 || "/oneid/linkstart".equals(normalizedPathLower)
@@ -590,7 +590,7 @@ public class HttpMethodGuardFilter implements Filter {
         // Check the 'method' request parameter for mixed-method actions
         String methodParam = request.getParameter("method");
         if (methodParam != null && !methodParam.isEmpty()) {
-            Set<String> routeMethods = MUTATOR_METHOD_LOOKUP.getOrDefault(path.toLowerCase(Locale.ROOT), Set.of());
+            Set<String> routeMethods = MUTATOR_METHOD_LOOKUP.getOrDefault(normalizedPathLower, Set.of());
             if (isMutatorMethod(methodParam) || routeMethods.contains(methodParam.toLowerCase(Locale.ROOT))) {
                 return true;
             }

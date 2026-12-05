@@ -35,6 +35,8 @@ class SoapEndpointSwitchInInterceptorUnitTest {
     @CsvSource(value = {
             "LabUploadService,BookingService | /ws/LabUploadService | true",
             "  labuploadservice  | /ws/LabUploadService/ | true",
+            "LabUploadService | /ws/LabUploadService/// | true",
+            "LabUploadService | /// | false",
             "* | /ws/LoginService | true",
             "Booking\u017Fervice | /ws/BookingService | false",
             "BookingService | /ws/Booking\u017Fervice | false",

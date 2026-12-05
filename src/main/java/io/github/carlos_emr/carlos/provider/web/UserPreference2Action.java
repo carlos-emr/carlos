@@ -126,7 +126,7 @@ public class UserPreference2Action extends ActionSupport {
         if (!inited) init();
         Map<String, String> prefs = new HashMap<String, String>();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         List<UserProperty> userProperties = userPropertyDao.getDemographicProperties(providerNo);
@@ -146,7 +146,7 @@ public class UserPreference2Action extends ActionSupport {
     }
 
     public String saveGeneral() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String warning = request.getParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
@@ -229,7 +229,7 @@ public class UserPreference2Action extends ActionSupport {
     }
 
     private void changePassword(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String currentPassword = getParameter(request, "current_password");

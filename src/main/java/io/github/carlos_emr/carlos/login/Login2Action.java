@@ -776,6 +776,9 @@ public final class Login2Action extends ActionSupport {
             session.invalidate();
         }
         session = request.getSession();
+        if (session == null) {
+            throw new IllegalStateException("Could not create an MFA session");
+        }
         session.setMaxInactiveInterval(300);
         String registrationSecret = null;
         try {

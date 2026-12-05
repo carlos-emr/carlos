@@ -67,7 +67,7 @@ public class OrganizationMessage2Action extends MessageBannerAction {
     @Override
     public String list() {
         //List activeMessages = mgr.getMessages();
-        Facility facility = (Facility) request.getSession().getAttribute("currentFacility");
+        Facility facility = (Facility) LoggedInInfo.requireHttpSession(request).getAttribute("currentFacility");
         Integer facilityId = null;
         if (facility != null)
             facilityId = facility.getId();
@@ -147,7 +147,7 @@ public class OrganizationMessage2Action extends MessageBannerAction {
 
         //String providerNo = (String)request.getSession().getAttribute("user");
         //List messages = programProviderDAO.getFacilityMessagesInProgramDomain(providerNo);
-        Facility facility = (Facility) request.getSession().getAttribute("currentFacility");
+        Facility facility = (Facility) LoggedInInfo.requireHttpSession(request).getAttribute("currentFacility");
         Integer facilityId = null;
         if (facility != null)
             facilityId = facility.getId();
