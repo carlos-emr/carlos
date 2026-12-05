@@ -6,8 +6,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
@@ -16,18 +20,24 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterPdfService;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -37,7 +47,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Real PDF generation/merge and a real Spring/H2 transaction with injected persistence failures. */
+/** Real HTML-to-PDF rendering/merge and a real Spring/H2 transaction with injected failures. */
 @Tag("integration")
 class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
     @TempDir Path directory;
@@ -50,8 +60,10 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
     private JdbcTemplate jdbc;
     private DataSourceTransactionManager transactions;
     private ReportLetters template;
+    private Set<String> knownTokens;
     private boolean failMerge;
     private boolean failFile;
+    private boolean failSecondRender;
     private boolean unknownCommit;
     private boolean afterCommitFailure;
 
@@ -82,11 +94,22 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("CREATE TABLE clinical_effect (kind VARCHAR(20), patient VARCHAR(20))");
         doAnswer(call -> { jdbc.update("INSERT INTO clinical_effect VALUES ('log', '')"); return null; }).when(logs).persist(any());
+        knownTokens = new LinkedHashSet<>(Set.of(
+                "clinic_name",
+                "clinic_addressLineFull",
+                "clinic_phone",
+                "today",
+                "first_last_name",
+                "addressline",
+                "patient_nameF",
+                "next_appt_date",
+                "doctor"
+        ));
         template = new ReportLetters();
         template.setId(7);
         template.setArchive("0");
         template.setReportName("Synthetic letter");
-        template.setReportFile(fixture("legacy/java-expression.jrxml"));
+        template.setReportFile(fixture("starter-letter.html"));
         when(reports.find(7)).thenReturn(template);
     }
 
@@ -103,7 +126,30 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
     }
 
     private PatientLetterBatchService service() {
-        return new PatientLetterBatchService(security, demographics, reports, programs, transactions) {
+        PatientLetterTokenLoader tokenLoader = new PatientLetterTokenLoader() {
+            @Override public Set<String> knownTokens() {
+                return Set.copyOf(knownTokens);
+            }
+
+            @Override public Map<String, String> load(Collection<String> requested, String demographicNo) {
+                Map<String, String> values = new LinkedHashMap<>();
+                for (String token : requested) {
+                    values.put(token, "FAKE-" + token);
+                }
+                return values;
+            }
+        };
+        PatientLetterPdfService pdfService = new PatientLetterPdfService(HtmlPdfTestServices.newService()) {
+            private int calls;
+
+            @Override public byte[] render(String letterHtml) throws PatientLetterRenderException {
+                if (failSecondRender && ++calls == 2) {
+                    throw new PatientLetterRenderException(PatientLetterRenderException.Reason.NOT_PRINTABLE);
+                }
+                return super.render(letterHtml);
+            }
+        };
+        return new PatientLetterBatchService(security, demographics, reports, programs, transactions, tokenLoader, pdfService) {
             @Override Path documentDirectory() { return failFile ? directory.resolve("missing") : directory; }
             @Override byte[] merge(List<Path> files) {
                 if (failMerge) throw new IllegalStateException("injected merge failure");
@@ -131,6 +177,56 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
     private void assertNoEffects() throws Exception {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM clinical_effect", Integer.class)).isZero();
         try (var files = Files.list(directory)) { assertThat(files.toList()).isEmpty(); }
+    }
+
+    @Test
+    void shouldFileOneLetterPerPatient_forStarterLetter() throws Exception {
+        try (var _ = documentWrites(false)) {
+            byte[] merged = generate(false);
+            try (var pdf = Loader.loadPDF(merged)) {
+                assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+                PDFTextStripper stripper = new PDFTextStripper();
+                stripper.setSortByPosition(true);
+                assertThat(stripper.getText(pdf).replaceAll("\\s+", " "))
+                        .contains("Dear FAKE-patient_nameF,");
+            }
+            try (var files = Files.list(directory)) { assertThat(files.toList()).hasSize(2); }
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM clinical_effect WHERE kind='document'", Integer.class)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM clinical_effect WHERE kind='log'", Integer.class)).isEqualTo(1);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "legacy/java-expression.jrxml",
+            "legacy/pre-jr7-dtd.jrxml",
+            "refused/script.html",
+            "refused/style-url.html"
+    })
+    void shouldRefuseBatch_whenStoredTemplateIsNotAccepted(String file) throws Exception {
+        template.setReportFile(fixture(file));
+        assertThatThrownBy(() -> generate(false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Letter template is unavailable");
+        assertNoEffects();
+    }
+
+    @Test
+    void shouldRefuseBatch_whenStoredTemplateUsesATokenThatNoLongerExists() throws Exception {
+        knownTokens.remove("next_appt_date");
+        assertThatThrownBy(() -> generate(false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Letter template is unavailable");
+        assertNoEffects();
+    }
+
+    @Test
+    void shouldFileNothing_whenOnePatientsLetterCannotBePrinted() throws Exception {
+        failSecondRender = true;
+        try (var _ = documentWrites(false)) {
+            assertThatThrownBy(() -> generate(false)).isInstanceOf(PatientLetterRenderException.class);
+            assertNoEffects();
+        }
     }
 
     @Test
@@ -162,7 +258,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    @Disabled("Stage 2 (Task 7): re-enabled with HTML letter templates")
     @Test
     void shouldKeepEveryPatientAndPriorFiles_whenBatchesSucceed() throws Exception {
         try (var _ = documentWrites(false)) {
@@ -178,7 +273,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    @Disabled("Stage 2 (Task 7): re-enabled with HTML letter templates")
     @Test
     void shouldLeaveNoEffects_whenMergeFails() throws Exception {
         failMerge = true;
@@ -188,7 +282,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    @Disabled("Stage 2 (Task 7): re-enabled with HTML letter templates")
     @Test
     void shouldRollBackAndRemoveFiles_whenSecondDocumentWriteFails() throws Exception {
         try (var _ = documentWrites(true)) {
@@ -197,7 +290,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    @Disabled("Stage 2 (Task 7): re-enabled with HTML letter templates")
     @Test
     void shouldRollBackDocumentsAndLog_whenFollowUpFails() throws Exception {
         try (var _ = documentWrites(false);
@@ -211,7 +303,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    @Disabled("Stage 2 (Task 7): re-enabled with HTML letter templates")
     @Test
     void shouldUseDeduplicatedPatients_whenFollowUpsSucceed() throws Exception {
         try (var _ = documentWrites(false);
@@ -260,7 +351,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         assertNoEffects();
     }
 
-    @Disabled("Stage 2 (Task 7): re-enabled with HTML letter templates")
     @Test
     void shouldRetainFilesAndSignalReconciliation_whenCommitIsUncertain() throws Exception {
         unknownCommit = true;
@@ -271,7 +361,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    @Disabled("Stage 2 (Task 7): re-enabled with HTML letter templates")
     @Test
     void shouldRetainFilesAndSignalReconciliation_whenCleanupFailsAfterCommit() throws Exception {
         afterCommitFailure = true;
@@ -283,7 +372,6 @@ class PatientLetterBatchServiceIntegrationTest extends CarlosUnitTestBase {
         }
     }
 
-    @Disabled("Stage 2 (Task 7): re-enabled with HTML letter templates")
     @Test
     void shouldLeaveNoEffects_whenFileCreationFails() throws Exception {
         failFile = true;

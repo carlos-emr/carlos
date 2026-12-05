@@ -3,20 +3,42 @@ package io.github.carlos_emr.carlos.report.data;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterHtmlComposer;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterPdfService;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateDto;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Renders a whole authorized batch before atomically recording its clinical effects. */
@@ -25,10 +47,10 @@ public class PatientLetterBatchService {
     private final SecurityInfoManager security;
     private final DemographicManager demographics;
     private final ReportLettersDao reports;
-    @SuppressWarnings("unused")
     private final ProgramManager2 programs;
-    @SuppressWarnings("unused")
     private final TransactionTemplate transaction;
+    private final PatientLetterTokenLoader tokens;
+    private final PatientLetterPdfService pdfs;
 
     /**
      * Creates the renderer and transaction boundary for complete patient-letter batches.
@@ -38,21 +60,29 @@ public class PatientLetterBatchService {
      * @param reports stored letter templates
      * @param programs current provider program metadata
      * @param transactionManager manager coordinating document, log and follow-up writes
+     * @param tokens loader for allowed template placeholders and per-patient values
+     * @param pdfs HTML-to-PDF print boundary for rendered patient letters
      */
+    @Autowired
     public PatientLetterBatchService(SecurityInfoManager security, DemographicManager demographics,
-                                    ReportLettersDao reports, ProgramManager2 programs,
-                                    PlatformTransactionManager transactionManager) {
+                                     ReportLettersDao reports, ProgramManager2 programs,
+                                     PlatformTransactionManager transactionManager,
+                                     PatientLetterTokenLoader tokens,
+                                     PatientLetterPdfService pdfs) {
         this.security = security;
         this.demographics = demographics;
         this.reports = reports;
         this.programs = programs;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.tokens = tokens;
+        this.pdfs = pdfs;
     }
 
     /**
-     * Renders every authorized selected patient before committing the batch's clinical effects.
-     * Generated files are retained after success or an uncertain commit, and removed after a
-     * confirmed failure. Duplicate numeric patient IDs produce one letter and one follow-up.
+     * Renders every authorized selected patient from an accepted HTML template before committing the
+     * batch's clinical effects. Generated files are retained after success or an uncertain commit,
+     * and removed after a confirmed failure. Duplicate numeric patient IDs produce one letter and
+     * one follow-up.
      *
      * @param info authenticated caller context
      * @param reportId positive ID of an active template
@@ -65,10 +95,12 @@ public class PatientLetterBatchService {
      * @throws IllegalArgumentException if the selection, template or follow-up metadata is invalid
      * @throws SecurityException if the caller lacks patient or operation access
      * @throws IOException if an owned PDF cannot be created or written
+     * @throws PatientLetterRenderException if printing any patient letter fails or is busy
      * @throws OutcomeUncertainException if commit is uncertain or completion fails after commit
      */
     public byte[] generate(LoggedInInfo info, String reportId, String[] selected, boolean followUp,
-                           String followUpType, String followUpValue, String comment) throws IOException {
+                           String followUpType, String followUpValue, String comment)
+            throws IOException, PatientLetterRenderException {
         requirePrivilege(info, "_report", "r", null);
         int id = positiveId(reportId);
         validateFollowUp(followUp, followUpType, followUpValue, comment);
@@ -77,8 +109,76 @@ public class PatientLetterBatchService {
         if (template == null || !"0".equals(template.getArchive()) || template.getReportFile() == null) {
             throw new IllegalArgumentException("Letter template is unavailable");
         }
-        // Stage 1: never compile stored .jrxml templates; Stage 2 replaces this with HTML letter rendering.
-        throw new IllegalArgumentException("Letter template is unavailable");
+        PatientLetterTemplateDto parsedTemplate;
+        try {
+            parsedTemplate = new PatientLetterTemplateParser(tokens.knownTokens())
+                    .parse(template.getReportFile());
+        } catch (PatientLetterTemplateException _) {
+            throw new IllegalArgumentException("Letter template is unavailable");
+        }
+
+        PatientLetterHtmlComposer composer = new PatientLetterHtmlComposer();
+        String provider = info.getLoggedInProviderNo();
+        ProgramProvider program = programs.getCurrentProgramInDomain(info, provider);
+        Path directory = documentDirectory();
+        List<Path> files = new ArrayList<>();
+        List<EDoc> documents = new ArrayList<>();
+        boolean committed = false;
+        AtomicBoolean retainFiles = new AtomicBoolean();
+        try {
+            for (String patient : patients) {
+                Map<String, String> values = tokens.load(parsedTemplate.tokens(), patient);
+                String letterHtml = composer.compose(parsedTemplate, values);
+                byte[] rendered = pdfs.render(letterHtml);
+                // Exclusive creation avoids overwriting earlier or concurrent letters. Neither the
+                // patient ID nor the user-supplied template name becomes a filesystem component.
+                Path file = createLetterFile(directory, id);
+                files.add(file);
+                Files.write(file, rendered);
+                EDoc document = new EDoc(documentDescription(id, template.getReportName()), "others",
+                        file.getFileName().toString(), "", provider, provider, "", 'A',
+                        UtilDateUtilities.DateToString(new Date()), "", "", "demographic", patient);
+                document.setFileName(file.getFileName().toString());
+                document.setDocPublic("0");
+                document.setContentType("application/pdf");
+                if (program != null && program.getProgramId() != null) {
+                    document.setProgramId(program.getProgramId().intValue());
+                }
+                documents.add(document);
+            }
+            byte[] merged = merge(files); // strict merge: no silently skipped patients
+            try {
+                transaction.executeWithoutResult(status -> {
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override
+                        public void afterCompletion(int completion) {
+                            // A lost commit acknowledgement must not delete possibly committed PDFs.
+                            retainFiles.set(completion != STATUS_ROLLED_BACK);
+                        }
+                    });
+                    for (EDoc document : documents) {
+                        EDocUtil.addDocumentSQL(document);
+                    }
+                    String[] ids = patients.toArray(String[]::new);
+                    new ManageLetters().logLetterCreated(provider, Integer.toString(id), ids);
+                    if (followUp) {
+                        new FollowupManagement().markFollowupProcedure(followUpType, followUpValue, ids,
+                                provider, new Date(), comment);
+                    }
+                });
+            } catch (RuntimeException failure) {
+                if (retainFiles.get()) {
+                    throw new OutcomeUncertainException(failure);
+                }
+                throw failure;
+            }
+            committed = true;
+            return merged;
+        } finally {
+            if (!committed && !retainFiles.get()) {
+                removeUncommittedFiles(files);
+            }
+        }
     }
 
     private static void validateFollowUp(boolean followUp, String type, String value, String comment) {
@@ -90,17 +190,40 @@ public class PatientLetterBatchService {
     }
 
     private LinkedHashSet<String> authorizedPatients(LoggedInInfo info, String[] selected, boolean followUp) {
-        if (selected == null || selected.length == 0) throw new IllegalArgumentException("No patients selected");
+        if (selected == null || selected.length == 0) {
+            throw new IllegalArgumentException("No patients selected");
+        }
         LinkedHashSet<String> patients = new LinkedHashSet<>();
-        for (String value : selected) patients.add(Integer.toString(positiveId(value)));
+        for (String value : selected) {
+            patients.add(Integer.toString(positiveId(value)));
+        }
         for (String patient : patients) {
             if (demographics.getDemographic(info, patient) == null) {
                 throw new IllegalArgumentException("Patient selection is unavailable");
             }
             requirePrivilege(info, "_edoc", "w", patient);
-            if (followUp) requirePrivilege(info, "_measurement", "w", patient);
+            if (followUp) {
+                requirePrivilege(info, "_measurement", "w", patient);
+            }
         }
         return patients;
+    }
+
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
+            justification = "Private creation in canonical administrator-configured DOCUMENT_DIR; prefix is a validated integer and the remainder is generated exclusively by Files.createTempFile")
+    private static Path createLetterFile(Path directory, int id) throws IOException {
+        return Files.createTempFile(directory, "letter-" + id + "-", ".pdf");
+    }
+
+    private static void removeUncommittedFiles(List<Path> files) {
+        for (Path file : files) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException cleanupFailure) {
+                MiscUtils.getLogger().error("Could not remove uncommitted patient-letter file ({})",
+                        cleanupFailure.getClass().getSimpleName());
+            }
+        }
     }
 
     /** Completion failed after a committed or uncertain transaction; retain files for reconciliation. */
@@ -136,10 +259,14 @@ public class PatientLetterBatchService {
     }
 
     static int positiveId(String value) {
-        if (value == null || !value.matches("\\d{1,10}")) throw new IllegalArgumentException("Invalid selection");
+        if (value == null || !value.matches("\\d{1,10}")) {
+            throw new IllegalArgumentException("Invalid selection");
+        }
         try {
             int id = Integer.parseInt(value);
-            if (id > 0) return id;
+            if (id > 0) {
+                return id;
+            }
         } catch (NumberFormatException _) {
             // An out-of-range numeric value is invalid, never a DAO argument.
         }

@@ -38,6 +38,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.PatientLetterBatchService;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -76,6 +77,12 @@ public class GeneratePatientLetters2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             request.setAttribute("letterGenerationUncertain", Boolean.TRUE);
             return INPUT;
+        } catch (PatientLetterRenderException failure) {
+            log.error("Patient letter batch could not be rendered ({})", failure.reason().name());
+            int status = failure.reason() == PatientLetterRenderException.Reason.BUSY
+                    ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
+                    : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+            return generationFailure(status);
         } catch (IllegalArgumentException _) {
             return generationFailure(HttpServletResponse.SC_BAD_REQUEST);
         } catch (Exception failure) {
