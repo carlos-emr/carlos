@@ -184,6 +184,22 @@
     "optional" : false,
     "integrity" : "sha512:YTMukupu9mVplBBaZ1643oXshZ8HzenaXvFqIsvy4NdpU0jgTgZt0aH/AUbsA6iISXQxnU9xFV25yasNBzGX7w=="
   }, {
+    "groupId" : "org.apache.tomcat.embed",
+    "artifactId" : "tomcat-embed-core",
+    "version" : "11.0.29",
+    "scope" : "test",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:3tIaETrl8WE7+G2/amavQV6qfZmEBSVtfbNa8Vn8yGzbWDQzqzn1+MayZs1b2vux7BB1Gy1aFQ/5lQK9wu/uqw=="
+  }, {
+    "groupId" : "org.apache.tomcat",
+    "artifactId" : "tomcat-annotations-api",
+    "version" : "11.0.29",
+    "scope" : "test",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:LS0rDHuXSLofiVE645eHG84mqdOtWfeeuOeWkqm+Q23xxlzPQAZPs0ME0g22hnG2vzsDTOyFqagh1olsW6VTNw=="
+  }, {
     "groupId" : "org.apiguardian",
     "artifactId" : "apiguardian-api",
     "version" : "1.1.2",
