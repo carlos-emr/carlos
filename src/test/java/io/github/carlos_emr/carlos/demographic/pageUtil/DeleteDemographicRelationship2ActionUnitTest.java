@@ -8,7 +8,6 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -29,7 +28,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -52,7 +50,6 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servletContextMock;
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
     void setUp() {
@@ -66,16 +63,11 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
     }
 
     @AfterEach
     void tearDown() {
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
         if (servletContextMock != null) {
             servletContextMock.close();
         }

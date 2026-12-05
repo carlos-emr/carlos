@@ -88,11 +88,12 @@ class WebXmlSecurityConfigUnitTest {
     }
 
     @Test
-    @DisplayName("should declare the session cookie HttpOnly and SameSite=Lax in the descriptor")
+    @DisplayName("should declare the session cookie HttpOnly, Secure and SameSite=Lax in the descriptor")
     void shouldHardenSessionCookie_inDescriptor() {
         Element cookieConfig = only(webXml.getDocumentElement(), "cookie-config");
 
         assertThat(text(only(cookieConfig, "http-only"))).isEqualTo("true");
+        assertThat(text(only(cookieConfig, "secure"))).isEqualTo("true");
         Element attribute = only(cookieConfig, "attribute");
         assertThat(text(only(attribute, "attribute-name"))).isEqualTo("SameSite");
         assertThat(text(only(attribute, "attribute-value"))).isEqualTo("Lax");

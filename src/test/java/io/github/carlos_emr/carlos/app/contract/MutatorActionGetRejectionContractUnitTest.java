@@ -164,6 +164,10 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     static Stream<Arguments> unconditionalMutators() {
         return Stream.of(
+                Arguments.of("io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessage2Action", "_msg", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action", "_portal.invite", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalBookingPrompt2Action", "_portal.booking_prompt", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalAccount2Action", "_portal.account", "w"),
             Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",
@@ -848,6 +852,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> CONDITIONAL_MUTATORS =
             Set.of(
+                    "io.github.carlos_emr.carlos.integration.patientportal.web.PortalEmailDelivery2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ViewBilledVisitProvider2Action",
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
@@ -1160,6 +1166,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> NON_MUTATOR_GATES =
             Set.of(
+                    "io.github.carlos_emr.carlos.integration.patientportal.web.PortalPanel2Action",
+                    "io.github.carlos_emr.carlos.integration.patientportal.web.PortalManage2Action",
                     // CDS reads retain GET/HEAD; only the three upload/control/submission actions
                     // mutate.
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportReport2Action",
@@ -1216,6 +1224,7 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final List<String> IN_SCOPE_PACKAGE_PREFIXES =
             List.of(
+                    "io.github.carlos_emr.carlos.integration.patientportal.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.",
                     "io.github.carlos_emr.carlos.appointment.",
@@ -1679,6 +1688,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES =
             Map.ofEntries(
+                    Map.entry("io.github.carlos_emr.carlos.appt.web.AppointmentLocationSettings2Action",
+                            new String[] {"_admin.schedule", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                             new String[] {"_admin.auditLogPurge", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
@@ -2046,6 +2057,10 @@ class MutatorActionGetRejectionContractUnitTest {
             SecurityInfoManager securityInfoManager,
             Map<Class<?>, Object> autoMocks)
             throws Exception {
+        if (actionClass.equals(io.github.carlos_emr.carlos.facility.FacilityManager2Action.class)) {
+            return new io.github.carlos_emr.carlos.facility.FacilityManager2Action(
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.FacilityDao.class), securityInfoManager);
+        }
         if (actionClass.equals(AppointmentLocationSettings2Action.class)) {
             // The shared granting SecurityInfoManager, so the declared privilege tuple is checked on it.
             return new AppointmentLocationSettings2Action(SpringUtils.getBean(SecurityInfoManager.class),

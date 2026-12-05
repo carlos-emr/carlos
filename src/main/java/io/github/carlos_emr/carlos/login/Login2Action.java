@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import org.springframework.context.ApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -1212,11 +1211,6 @@ public final class Login2Action extends ActionSupport {
                 deferredPinUpgrade);
         if (oauthBindingResult != null) {
             return oauthBindingResult;
-        }
-
-        if (UserRoleUtils.hasRole(request, "Patient Intake")) {
-            runDeferredPinUpgrade(deferredPinUpgrade);
-            return "patientIntake";
         }
 
         if ("provider".equals(where)) {

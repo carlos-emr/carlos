@@ -72,6 +72,10 @@
 				<param-value>false</param-value>
 			</init-param>
 			<init-param>
+				<param-name>allowed-addr-pattern</param-name>
+				<param-value>127\.0\.0\.1|0:0:0:0:0:0:0:1|::1</param-value>
+			</init-param>
+			<init-param>
 				<param-name>disabled</param-name>
 				<param-value>false</param-value>
 			</init-param>
@@ -748,6 +752,10 @@
     <cookie-config>
       <http-only>true</http-only>
       <secure>true</secure>
+      <attribute>
+        <attribute-name>SameSite</attribute-name>
+        <attribute-value>Lax</attribute-value>
+      </attribute>
     </cookie-config>
     <tracking-mode>COOKIE</tracking-mode>
   </session-config>

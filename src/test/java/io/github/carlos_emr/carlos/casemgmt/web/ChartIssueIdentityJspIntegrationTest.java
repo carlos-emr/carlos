@@ -133,17 +133,19 @@ class ChartIssueIdentityJspIntegrationTest {
         Element form = classicEditor();
 
         Element unused = row(form, 0);
-        assertSubmits(unused.selectFirst("button[name=caseIssueId]"), "5101", "issueDelete");
-        assertSubmits(unused.selectFirst("button[name=changeDiagnosisIssueId]"), "5101", "changeDiagnosis");
+        String delete = "button[name=caseIssueId][onclick*=issueDelete]";
+        String change = "button[name=caseIssueId][onclick*=changeDiagnosis]";
+        assertSubmits(unused.selectFirst(delete), "5101", "issueDelete");
+        assertSubmits(unused.selectFirst(change), "5101", "changeDiagnosis");
         // A local issue a note already uses can be re-diagnosed but not deleted.
         Element used = row(form, 2);
-        assertThat(used.select("button[name=caseIssueId]")).isEmpty();
-        assertSubmits(used.selectFirst("button[name=changeDiagnosisIssueId]"), "5103", "changeDiagnosis");
+        assertThat(used.select(delete)).isEmpty();
+        assertSubmits(used.selectFirst(change), "5103", "changeDiagnosis");
         // A community issue offers neither.
         assertThat(row(form, 3).select("button")).isEmpty();
 
-        assertThat(form.select("button[name=caseIssueId]").eachAttr("value")).containsExactly("5101");
-        assertThat(form.select("button[name=changeDiagnosisIssueId]").eachAttr("value"))
+        assertThat(form.select(delete).eachAttr("value")).containsExactly("5101");
+        assertThat(form.select(change).eachAttr("value"))
                 .containsExactly("5101", "5103");
         // The buttons no longer write a list index into deleteId.
         assertThat(form.select("[onclick*=deleteId]")).isEmpty();
@@ -361,7 +363,7 @@ class ChartIssueIdentityJspIntegrationTest {
     }
 
     private static Elements checklistBoxes(Element form) {
-        return form.select("input[type=checkbox][name~=^issueCheckList\\[\\d+\\]\\.checked$]");
+        return form.select("input[type=checkbox][name=selectedCaseIssueId], input[type=checkbox][name=selectedCatalogIssueId]");
     }
 
     /** The checklist table row whose checkbox has the given server index. */
@@ -371,7 +373,7 @@ class ChartIssueIdentityJspIntegrationTest {
 
     private static void assertLabelled(Element form, int index, String description) {
         Element box = form.getElementById("issue-check-" + index);
-        assertThat(box.attr("name")).isEqualTo("issueCheckList[" + index + "].checked");
+        assertThat(box.attr("name")).isEqualTo("selectedCaseIssueId");
         Elements labels = form.select("label[for=issue-check-" + index + "]");
         assertThat(labels).hasSize(1);
         assertThat(labels.first().text()).isEqualTo(description);

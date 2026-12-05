@@ -1860,6 +1860,12 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
         CasemgmtNoteLock selectedLock = fullFormNoteLock(demo, note);
         if (selectedLock == null) return -1L;
+        List<CheckBoxBean> checklist = sessionFrm.getIssueCheckList();
+        List<CheckBoxBean> checkedlist = checklist == null ? null : new ArrayList<>(checklist);
+        if (!matchesRenderedIssueChecklist(checkedlist)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return -1L;
+        }
         String noteTxt = this.getCaseNote_note();
         noteTxt = StringUtils.trimToNull(noteTxt);
         if (noteTxt == null || noteTxt.equals("")) return -1L;
@@ -1941,7 +1947,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         // this goes into the database casemgmt_issue table
         List<CaseManagementIssue> issuelist = new ArrayList<CaseManagementIssue>();
 
-        List<CheckBoxBean> checkedlist = sessionFrm.getIssueCheckList();
         // this is for debugging, please keep it for future development
         // System.out.println("Checkedlist from sessionFrm: " + Arrays.toString(checkedlist));
         // this gets attached to the CaseManagementNote object
@@ -2082,6 +2087,25 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         caseManagementIssue.setCertain(ISSUE_CERTAIN.equals(issueDisplay.certain));
         caseManagementIssue.setMajor(ISSUE_MAJOR.equals(issueDisplay.major));
         caseManagementIssue.setResolved(ISSUE_RESOLVED.equals(issueDisplay.resolved));
+    }
+
+    /** Validates the rendered order before applying positional issue selections. */
+    private boolean matchesRenderedIssueChecklist(List<CheckBoxBean> checklist) {
+        String[] rendered = request.getParameterValues("renderedIssueIdentity");
+        if (rendered == null) {
+            // A missing checkbox can clear a link, so a nonempty checklist always needs its identities.
+            return (checklist == null || checklist.isEmpty()) && request.getParameterMap().keySet().stream()
+                    .noneMatch(name -> name.startsWith("issueCheckList[") && name.endsWith("].checked"));
+        }
+
+        int size = checklist == null ? 0 : checklist.size();
+        if (rendered.length != size + 1 || !"".equals(rendered[0])) return false;
+        for (int index = 0; index < size; index++) {
+            CaseManagementIssue issue = checklist.get(index).getIssue();
+            String identity = Objects.toString(issue.getId(), "") + ":" + Objects.toString(issue.getIssue_id(), "");
+            if (!identity.equals(rendered[index + 1])) return false;
+        }
+        return true;
     }
 
     // The case-insensitive comparison reads a fixed editor checkbox token. Issue authorization
@@ -2386,13 +2410,18 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
 
-        List<CheckBoxBean> checkedlist = sessionFrm.getIssueCheckList();
+        List<CheckBoxBean> checklist = sessionFrm.getIssueCheckList();
+        List<CheckBoxBean> checkedlist = checklist == null ? null : new ArrayList<>(checklist);
         int numIssues;
         try {
             numIssues = Integer.parseInt(request.getParameter("numIssues"));
             if (checkedlist == null || numIssues < 0 || numIssues > checkedlist.size()) throw new NumberFormatException();
         } catch (NumberFormatException invalidForm) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
+        }
+        if (!matchesRenderedIssueChecklist(checkedlist)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
             return null;
         }
         NoteTimes times = readNoteTimes();
@@ -2547,6 +2576,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     /** Resolves this editor's persisted lock without replacing another window's patient cache. */
     private CasemgmtNoteLock ownedNoteLock(String patient, long selectedId) {
+        return ownedNoteLock(patient, selectedId, false);
+    }
+
+    private CasemgmtNoteLock ownedNoteLock(String patient, long selectedId, boolean autosave) {
         String sessionId = request.getSession().getId();
         String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
         CasemgmtNoteLock cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock" + patient); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- authorized patient's cached lock
@@ -2562,7 +2595,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                     if (ownsNoteLock(stored, patient, selectedId, provider, sessionId)) return stored;
                 }
             }
-            response.setHeader("X-Carlos-Note-Lock-Lost", "true");
+            if (!autosave || matchesAutosaveSelection(patient, selectedId, null)) {
+                response.setHeader("X-Carlos-Note-Lock-Lost", "true");
+            }
         } catch (RuntimeException failedLockRead) {
             logger.warn("Note lock validation failed ({})", failedLockRead.getClass().getSimpleName());
         }
@@ -3707,6 +3742,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return "historyview";
     }
 
+    /**
+     * Saves the selected chart draft while its note lease is still owned. A 409 carries
+     * {@code X-Carlos-Note-Lock-Lost: true} only when the current editor's lease is confirmed
+     * absent. A lookup failure or superseded selection returns an unmarked 409.
+     *
+     * @return null after setting the HTTP status
+     */
     public String autosave() {
         logger.debug("autosave");
 
@@ -3721,8 +3763,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-
         String demographicNo;
         try {
             demographicNo = EncounterPatientContext.requireDemographicNo(request);
@@ -3750,58 +3790,68 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
 
-        if (!hasNoteLock(demographicNo)) {
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
-            return null;
-        }
+        Integer reference = authorizedAutosaveNoteReference(loggedInInfo, demographicNo, programId, noteId);
+        if (reference == null) return null;
 
-        if (!authorizeAutosaveNoteReference(loggedInInfo, demographicNo, programId, noteId)) return null;
+        CaseManagementNote editor = getCaseNote();
+        CasemgmtNoteLock lock = ownedNoteLock(demographicNo, reference, true);
+        if (lock == null) return null;
 
         try {
-            caseManagementMgr.replaceTmpSave(providerNo, demographicNo, programId, noteId, note);
+            if (!caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, note)) {
+                if (matchesAutosaveSelection(demographicNo, reference, null)) {
+                    response.setHeader("X-Carlos-Note-Lock-Lost", "true");
+                }
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                return null;
+            }
         } catch (Exception e) {
             logger.warn("Encounter autosave failed ({})", e.getClass().getSimpleName());
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return null;
         }
 
-        this.getCaseNote().setNote(note);
+        editor.setNote(note);
 
         response.setStatus(HttpServletResponse.SC_OK);
         return null;
     }
 
     /** A draft may refer only to this chart's authorized, selected note; a new note uses zero. */
-    private boolean authorizeAutosaveNoteReference(LoggedInInfo login, String patient, String program, String rawId) {
+    private Integer authorizedAutosaveNoteReference(LoggedInInfo login, String patient, String program, String rawId) {
         int reference;
         try {
             reference = rawId == null || rawId.isEmpty() ? 0 : Integer.parseInt(rawId);
         } catch (NumberFormatException invalidReference) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return false;
+            return null;
         }
-        CaseManagementNote selected = null;
-        if (reference > 0) {
-            selected = caseManagementMgr.getNote(Integer.toString(reference));
-            if (selected == null || !patient.equals(selected.getDemographic_no())
-                    || (!"0".equals(program) && caseManagementMgr.filterNotes(login,
-                    login.getLoggedInProviderNo(), List.of(selected), program).isEmpty())) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                return false;
-            }
+        CaseManagementNote selected = reference > 0 ? caseManagementMgr.getNote(Integer.toString(reference)) : null;
+        if (reference > 0 && !canReadAutosaveNote(login, patient, program, selected)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return null;
         }
+        int selectedId = Math.max(0, reference);
+        if (!matchesAutosaveSelection(patient, selectedId, selected)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return null;
+        }
+        return selectedId;
+    }
+
+    private boolean canReadAutosaveNote(LoggedInInfo login, String patient, String program, CaseManagementNote note) {
+        return note != null && patient.equals(note.getDemographic_no()) && ("0".equals(program)
+                || !caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), List.of(note), program).isEmpty());
+    }
+
+    private boolean matchesAutosaveSelection(String patient, long reference, CaseManagementNote selected) {
         CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) request.getSession()
                 .getAttribute(ChartProgramContext.formKey(request, patient));
-        if (form != null) {
-            CaseManagementNote current = form.getCaseNote();
-            long expected = current == null || current.getId() == null ? 0 : Math.max(0, current.getId());
-            if (expected != Math.max(0, reference) || (selected != null
-                    && !Objects.equals(current.getProgram_no(), selected.getProgram_no()))) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                return false;
-            }
-        }
-        return true;
+        if (form == null) return true;
+        CaseManagementNote current = form.getCaseNote();
+        long expected = current == null || current.getId() == null ? 0 : Math.max(0, current.getId());
+        return expected == reference && (selected == null
+                || Objects.equals(current.getProgram_no(), selected.getProgram_no()));
     }
 
     public String restore() throws Exception {

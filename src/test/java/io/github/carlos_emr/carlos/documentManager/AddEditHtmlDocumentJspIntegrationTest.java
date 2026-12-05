@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.OutboundEmailArchiveDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocClassDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
@@ -79,6 +80,7 @@ class AddEditHtmlDocumentJspIntegrationTest {
                 .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
                 .bean(DocumentReviewService.class, REVIEWS)
                 .bean(DocumentDao.class, documents)
+                .bean(OutboundEmailArchiveDao.class, mock(OutboundEmailArchiveDao.class))
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(CtlDocTypeDao.class, mock(CtlDocTypeDao.class))
                 .bean(CtlDocClassDao.class, mock(CtlDocClassDao.class))

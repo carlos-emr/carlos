@@ -561,7 +561,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("contentRevision", revision);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
-            assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
+            assertThat(((Map<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("dms.error.documentChanged")).isTrue();
             documents.verifyNoInteractions();
             logActionMock.verifyNoInteractions();
@@ -578,7 +578,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", directory.toString());
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
-            assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
+            assertThat(((Map<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("documentMutation.sourceUnavailable")).isTrue();
             documents.verifyNoInteractions();
             assertThat(transactions.begun).isZero();
@@ -628,7 +628,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             } else {
                 assertThat(Files.readString(published)).isEqualTo("replacement clinical source");
             }
-            if (!"success".equals(outcome)) assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
+            if (!"success".equals(outcome)) assertThat(((Map<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("unconfirmed".equals(outcome) ? "dms.error.saveUnconfirmed" : "dms.error.saveFailed")).isTrue();
         } finally {
             if (previousDirectory == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
@@ -644,7 +644,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         action.setAppointmentNo("invalid");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
-            assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors")).containsValue("dms.error.saveFailed")).isTrue();
+            assertThat(((Map<?, ?>) request.getAttribute("docerrors")).containsValue("dms.error.saveFailed")).isTrue();
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
             logActionMock.verifyNoInteractions();
         }
@@ -678,7 +678,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         ((DocumentDao) mockedBeans.get(DocumentDao.class)).find(123).setDocdesc("Another clinician's newer description");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
-            assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors"))
+            assertThat(((Map<?, ?>) request.getAttribute("docerrors"))
                     .containsValue("dms.error.documentChanged")).isTrue();
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
             logActionMock.verifyNoInteractions();

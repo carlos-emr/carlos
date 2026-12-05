@@ -134,15 +134,14 @@ class DemographicWebUnmergeIntegrationTest {
         var request = new MockHttpServletRequest();
         request.setMethod("POST"); request.setParameter("mergeAction", "unmerge");
         request.setParameter("provider_no", requestProvider); request.setParameter("records", ids);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         try (var beans = mockStatic(SpringUtils.class);
              var servlet = mockStatic(ServletActionContext.class);
-             var session = mockStatic(LoggedInInfo.class);
              MockedStatic<LogAction> log = mockStatic(LogAction.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(DemographicMergedDao.class)).thenReturn(merges);
             beans.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(privileges);
             beans.when(() -> SpringUtils.getBean(RecycleBinDao.class)).thenReturn(selectedRecycle);
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             // Keep the legacy best-effort executor out of this isolated database. Strict audit
             // calls remain real and must join the transaction that owns the data change.
             log.when(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(), anyString(),

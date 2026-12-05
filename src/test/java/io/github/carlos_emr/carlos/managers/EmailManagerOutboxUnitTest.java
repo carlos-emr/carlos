@@ -42,6 +42,7 @@ class EmailManagerOutboxUnitTest extends CarlosUnitTestBase {
     @Mock private DemographicManager demographicManager;
     @Mock private ProviderManager2 providerManager;
     @InjectMocks private EmailManager emailManager;
+    @Mock private io.github.carlos_emr.carlos.email.core.ClinicEmailFooterService clinicFooterService;
 
     @Test
     @DisplayName("should retain the unconfirmed outbox row if sending exits before recording an outcome")
@@ -52,6 +53,8 @@ class EmailManagerOutboxUnitTest extends CarlosUnitTestBase {
                 EmailConfig.EmailType.SMTP, EmailConfig.EmailProvider.LOCAL, "sender@example.invalid"));
         when(demographicManager.getDemographic(user, 7311)).thenReturn(new Demographic(7311));
         when(providerManager.getProvider(user, "999998")).thenReturn(new Provider("999998"));
+        when(clinicFooterService.snapshot()).thenReturn(
+                new io.github.carlos_emr.carlos.email.core.ClinicEmailFooterSnapshot("FAKE Clinic", null));
 
         EmailData data = new EmailData();
         data.setSenderConfigId(1);

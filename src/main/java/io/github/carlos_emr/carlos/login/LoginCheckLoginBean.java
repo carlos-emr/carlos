@@ -203,7 +203,7 @@ public final class LoginCheckLoginBean {
      * <ol>
      *   <li>Retrieve Security record from database via {@link #getUserID()}</li>
      *   <li>Validate PIN requirements (local vs. remote access policies)</li>
-     *   <li>Check account expiration date</li>
+     *   <li>Verify the password before reporting an expired account</li>
      *   <li>Calculate password expiration warning (10 days before expiry)</li>
      *   <li>Validate password (BCrypt for modern hashes, plain-text for legacy)</li>
      *   <li>Migrate legacy plain-text passwords to BCrypt on successful auth</li>
@@ -269,13 +269,18 @@ public final class LoginCheckLoginBean {
         }
 
         if (isRemotePinRequired && !isPinValid) {
+            validateDummyPassword();
             return cleanNullObj(LOG_PRE + "Pin-remote needed: " + username);
         } else if (isLocalPinRequired && !isPinValid) {
+            validateDummyPassword();
             return cleanNullObj(LOG_PRE + "Pin-local needed: " + username);
         }
 
         // Check if account has expired (expiration date in the past)
         if (security.getBExpireset() != null && security.getBExpireset().intValue() == 1 && (security.getDateExpiredate() == null || security.getDateExpiredate().before(new Date()))) {
+            if (!passwordMatches(false)) {
+                return cleanNullObj(LOG_PRE + "password failed (expired account): " + username);
+            }
             return cleanNullObjExpire(LOG_PRE + "Expired: " + username);
         }
 
@@ -292,40 +297,7 @@ public final class LoginCheckLoginBean {
             }
         }
 
-        boolean auth = false;
-
-        userpassword = security.getPassword();
-        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
-        if (userpassword.length() < 20) {
-            auth = MessageDigest.isEqual(
-                    password.getBytes(StandardCharsets.UTF_8),
-                    userpassword.getBytes(StandardCharsets.UTF_8));
-            if (!auth && password.indexOf(' ') >= 0) {
-                auth = MessageDigest.isEqual(
-                        password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
-                        userpassword.getBytes(StandardCharsets.UTF_8));
-            }
-            // Migrate legacy password to BCrypt on successful authentication
-            if (auth) {
-                boolean isPasswordUpgraded = this.securityManager.upgradeSavePasswordHash(this.password, this.security);
-                if (!isPasswordUpgraded)
-                    logger.error("Error while upgrading password hash");
-            } else {
-                validateDummyPassword();
-            }
-        }
-        // Modern password (>= 20 chars): BCrypt validation
-        else {
-            auth = this.securityManager.validatePassword(this.password, this.security);
-            if (!auth && password.indexOf(' ') >= 0) {
-                // Older login code replaced ASCII spaces before checking or upgrading passwords.
-                // Verify that historical candidate without upgrading it to another backspace hash.
-                auth = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
-                if (auth && !this.securityManager.upgradeSavePasswordHash(password, security)) {
-                    logger.error("Error while upgrading legacy space password hash");
-                }
-            }
-        }
+        boolean auth = passwordMatches(true);
 
         // Return provider information array on successful authentication
         if (auth) {
@@ -411,6 +383,53 @@ public final class LoginCheckLoginBean {
         Security dummySecurity = new Security();
         dummySecurity.setPassword(MISSING_USER_DUMMY_PASSWORD_HASH);
         return dummySecurity;
+    }
+
+    private boolean passwordMatches(boolean migrateHash) {
+        boolean auth;
+        userpassword = security.getPassword();
+        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
+        if (userpassword.length() < 20) {
+            auth = MessageDigest.isEqual(
+                    password.getBytes(StandardCharsets.UTF_8),
+                    userpassword.getBytes(StandardCharsets.UTF_8));
+            if (!auth && password.indexOf(' ') >= 0) {
+                auth = MessageDigest.isEqual(
+                        password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
+                        userpassword.getBytes(StandardCharsets.UTF_8));
+            }
+            // Migrate legacy password to BCrypt on successful authentication
+            if (auth && migrateHash) {
+                boolean isPasswordUpgraded = this.securityManager.upgradeSavePasswordHash(this.password, this.security);
+                if (!isPasswordUpgraded)
+                    logger.error("Error while upgrading password hash");
+            } else {
+                validateDummyPassword();
+            }
+        }
+        // Hashed password (>= 20 chars): BCrypt, or legacy SHA-1 until the first sign-in
+        else {
+            // validatePassword re-hashes and saves a correct hash that needs an upgrade (legacy
+            // SHA-1, a lower BCrypt cost); without migrateHash the record must not change, so only
+            // verify. Both spend the same BCrypt work on a BCrypt hash.
+            auth = migrateHash
+                    ? this.securityManager.validatePassword(this.password, this.security)
+                    : this.securityManager.matchesPassword(this.password, userpassword);
+            if (!auth && password.indexOf(' ') >= 0) {
+                // Older login code replaced ASCII spaces before checking or upgrading passwords.
+                // Verify that historical candidate without upgrading it to another backspace hash.
+                auth = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
+                if (auth && migrateHash && !this.securityManager.upgradeSavePasswordHash(password, security)) {
+                    logger.error("Error while upgrading legacy space password hash");
+                }
+            }
+            if (!auth && isCheckedWithoutBcrypt(userpassword)) {
+                // A legacy SHA-1 hash was checked without BCrypt: spend the decoy, so the refusal
+                // takes as long as for a BCrypt account or a missing one.
+                validateDummyPassword();
+            }
+        }
+        return auth;
     }
 
     @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",

@@ -44,7 +44,7 @@ class LoggedInInfoUnitTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpSession session = mock(HttpSession.class);
         LoggedInInfo loggedInInfo = new LoggedInInfo();
-        when(request.getSession()).thenReturn(session);
+        when(request.getSession(false)).thenReturn(session);
         when(session.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).thenReturn(loggedInInfo);
 
         LoggedInInfo actual = LoggedInInfo.requireLoggedInInfoFromSession(request);
@@ -57,7 +57,7 @@ class LoggedInInfoUnitTest {
     void shouldThrowSecurityException_whenSessionValueMissing() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpSession session = mock(HttpSession.class);
-        when(request.getSession()).thenReturn(session);
+        when(request.getSession(false)).thenReturn(session);
 
         assertThatThrownBy(() -> LoggedInInfo.requireLoggedInInfoFromSession(request))
                 .isInstanceOf(SecurityException.class)

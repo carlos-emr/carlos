@@ -3258,8 +3258,13 @@ public final class RxWriteScript2Action extends ActionSupport {
             return ArchiveOutcome.FAILED;
         }
         if (!archived) {
-            DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
-            Drug source = drugDao != null ? drugDao.find(sourceId) : null;
+            Drug source;
+            try {
+                DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
+                source = drugDao != null ? drugDao.find(sourceId) : null;
+            } catch (RuntimeException _) {
+                return ArchiveOutcome.FAILED;
+            }
             if (source != null && Integer.valueOf(bean.getDemographicNo()).equals(source.getDemographicId())
                     && source.isArchived()) {
                 // Already-archived source (e.g., renewed from history): keep its original archive

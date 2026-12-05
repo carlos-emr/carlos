@@ -1075,9 +1075,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action firstAttempt = newAction(null, null, null);
-            firstAttempt.setCode("123456");
+            submitMfaCode(firstAttempt, "123456");
 
             assertThat(firstAttempt.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
 
             // A second, independent pending-MFA challenge replays the same observed code while it is
             // still within the TOTP validity window; it must be rejected as already used.
@@ -1088,7 +1089,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             Login2Action replayAttempt = newAction(null, null, null);
-            replayAttempt.setCode("123456");
+            submitMfaCode(replayAttempt, "123456");
 
             String result = replayAttempt.execute();
 

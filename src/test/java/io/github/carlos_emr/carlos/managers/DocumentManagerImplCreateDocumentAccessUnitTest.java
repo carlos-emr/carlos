@@ -64,6 +64,8 @@ class DocumentManagerImplCreateDocumentAccessUnitTest extends CarlosUnitTestBase
         manager = new DocumentManagerImpl();
         injectDependency(manager, "securityInfoManager", security);
         injectDependency(manager, "documentDao", documentDao);
+        injectDependency(manager, "outboundEmailArchiveDao",
+                mock(io.github.carlos_emr.carlos.commn.dao.OutboundEmailArchiveDao.class));
         injectDependency(manager, "ctlDocumentDao", ctlDocumentDao);
         injectDependency(manager, "patientLabRoutingDao", patientLabRoutingDao);
         injectDependency(manager, "providerLabRoutingDao", providerLabRoutingDao);

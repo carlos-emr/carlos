@@ -784,7 +784,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         bean.getReRxDrugIdList().add(String.valueOf(activeId));
         when(mockDrugDao.find(discontinuedId)).thenReturn(drugRow(discontinuedId, demographicNo, true, "discontinued"));
         when(mockDrugDao.find(activeId)).thenReturn(drugRow(activeId, demographicNo, false, null));
-        when(mockRxManager.archiveDrug(any(), eq(activeId), eq(demographicNo), eq(Drug.REPRESCRIBED)))
+        when(mockRxManager.archiveDrug(any(), eq(activeId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null)))
                 .thenReturn(true);
 
         boolean complete;
@@ -793,15 +793,18 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
                     "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
-            // No archive was performed for the settled row, so none is audited for it.
-            verifyNotAudited(logAction, discontinuedId);
+            // Renewal is audited, but the existing discontinuation is left as it was.
+            logAction.verify(() -> LogAction.addLogStrict(any(), eq(LogConst.REPRESCRIBE),
+                    any(), eq("drugid=" + discontinuedId), any(), any(), any()));
+            logAction.verify(() -> LogAction.addLogStrict(any(), eq(LogConst.DISCONTINUE),
+                    any(), eq("drugid=" + discontinuedId), any(), any(), any()), never());
             verifyAudited(logAction, activeId);
         }
 
         // Already settled is not a failure, and it must not stop the other source being archived.
         assertThat(complete).isTrue();
-        verify(mockRxManager, never()).archiveDrug(any(), eq(discontinuedId), anyInt(), any(String.class));
-        verify(mockRxManager).archiveDrug(any(), eq(activeId), eq(demographicNo), eq(Drug.REPRESCRIBED));
+        verify(mockRxManager).archiveDrug(any(), eq(discontinuedId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null));
+        verify(mockRxManager).archiveDrug(any(), eq(activeId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null));
         verify(mockDrugDao, never()).merge(any(Drug.class));
     }
 
@@ -814,7 +817,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         bean.setDemographicNo(demographicNo);
         bean.getReRxDrugIdList().add(String.valueOf(sourceId));
         when(mockDrugDao.find(sourceId)).thenReturn(drugRow(sourceId, demographicNo, false, null));
-        when(mockRxManager.archiveDrug(any(), eq(sourceId), eq(demographicNo), eq(Drug.REPRESCRIBED)))
+        when(mockRxManager.archiveDrug(any(), eq(sourceId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null)))
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
@@ -823,7 +826,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
             commitAuditTransaction(logAction);
             verifyAudited(logAction, sourceId);
         }
-        verify(mockRxManager).archiveDrug(any(), eq(sourceId), eq(demographicNo), eq(Drug.REPRESCRIBED));
+        verify(mockRxManager).archiveDrug(any(), eq(sourceId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null));
     }
 
     @Test
@@ -836,7 +839,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         bean.getReRxDrugIdList().add(String.valueOf(foreignId));
         // Archived, but owned by patient 2002: not this patient's settled row, so the manager decides.
         when(mockDrugDao.find(foreignId)).thenReturn(drugRow(foreignId, 2002, true, "discontinued"));
-        when(mockRxManager.archiveDrug(any(), eq(foreignId), eq(demographicNo), eq(Drug.REPRESCRIBED)))
+        when(mockRxManager.archiveDrug(any(), eq(foreignId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null)))
                 .thenReturn(false);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
@@ -845,7 +848,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
             commitAuditTransaction(logAction);
             verifyNotAudited(logAction, foreignId);
         }
-        verify(mockRxManager).archiveDrug(any(), eq(foreignId), eq(demographicNo), eq(Drug.REPRESCRIBED));
+        verify(mockRxManager).archiveDrug(any(), eq(foreignId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null));
     }
 
     @Test
@@ -860,7 +863,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         bean.getReRxDrugIdList().add(String.valueOf(activeId));
         when(mockDrugDao.find(brokenId)).thenThrow(new RuntimeException("lookup failed"));
         when(mockDrugDao.find(activeId)).thenReturn(drugRow(activeId, demographicNo, false, null));
-        when(mockRxManager.archiveDrug(any(), eq(activeId), eq(demographicNo), eq(Drug.REPRESCRIBED)))
+        when(mockRxManager.archiveDrug(any(), eq(activeId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null)))
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
@@ -870,7 +873,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
             verifyNotAudited(logAction, brokenId);
             verifyAudited(logAction, activeId);
         }
-        verify(mockRxManager, never()).archiveDrug(any(), eq(brokenId), anyInt(), any(String.class));
+        verify(mockRxManager).archiveDrug(any(), eq(brokenId), eq(demographicNo), eq(Drug.REPRESCRIBED), eq(null));
     }
 
     @Test
