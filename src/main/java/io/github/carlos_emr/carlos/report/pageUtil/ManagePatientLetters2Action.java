@@ -20,7 +20,6 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -30,27 +29,38 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import org.apache.logging.log4j.Logger;
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.action.UploadedFilesAware;
-import org.apache.struts2.dispatcher.multipart.UploadedFile;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.FileValidationException;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.File;
-import java.io.IOException;
-import java.util.List;
+
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ManageLetters;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterPdfService;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateDto;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException.Problem;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException.Reason;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.apache.logging.log4j.Logger;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.action.UploadedFilesAware;
+import org.apache.struts2.dispatcher.multipart.UploadedFile;
 
 /**
- * Uploads a patient letter template for the Generate Letters workflow.
+ * Validates, trial-prints, and stores an HTML patient letter template for the Generate Letters workflow.
  *
  * <p>Implements {@link UploadedFilesAware}: under Struts 7 the {@code actionFileUpload}
  * interceptor delivers multipart files only through {@link #withUploadedFiles(List)}; it does not
@@ -65,20 +75,37 @@ public class ManagePatientLetters2Action extends ActionSupport implements Upload
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-
     private static Logger log = MiscUtils.getLogger();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    /** Stored when the upload carried no usable original file name. */
+    static final String FALLBACK_FILE_NAME = "letter-template.html";
+
+    private static final String HTML_EXTENSION = ".html";
+
+    /** Width of {@code report_letters.file_name}. */
+    private static final int MAX_FILE_NAME_LENGTH = 255;
+
+    private File reportFile;
+    private String reportFileFileName;
 
     /**
      * Creates a new instance of ManagePatientLetters2Action.
      */
     public ManagePatientLetters2Action() {
-
     }
 
+    /**
+     * Validates access, HTTP method, template HTML vocabulary, and trial PDF rendering before storing
+     * the canonical template UTF-8 bytes.
+     *
+     * @return String Struts result name ({@code INPUT}, {@code SUCCESS}, {@code NONE}, or
+     *         {@code "success_manage_from_prevention"})
+     */
+    @Override
     public String execute() {
-        PatientLetterTemplateAccess.requireManage(
-                securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
+        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
+        PatientLetterTemplateAccess.requireManage(securityInfoManager, info);
 
         // Saving a template is a mutation: refuse GET/HEAD before touching the upload or the DAO.
         if (!"POST".equals(request.getMethod())) {
@@ -97,51 +124,76 @@ public class ManagePatientLetters2Action extends ActionSupport implements Upload
 
         String reportName = request.getParameter("reportName");
         if (reportName == null || reportName.isBlank() || reportName.length() > 255 || reportFile == null) {
-            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
+            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, null);
         }
         try (var input = PathValidationUtils.openValidatedUploadInputStream(reportFile)) {
-            byte[] fileData = input.readNBytes(16_777_216);
-            if (fileData.length == 0 || fileData.length > 16_777_215) {
-                return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
+            byte[] fileData = input.readNBytes(PatientLetterTemplateParser.MAX_TEMPLATE_BYTES + 1);
+            PatientLetterTemplateParser parser = new PatientLetterTemplateParser(
+                    SpringUtils.getBean(PatientLetterTokenLoader.class).knownTokens());
+            PatientLetterTemplateDto dto = parser.parse(fileData);
+            SpringUtils.getBean(PatientLetterPdfService.class).preview(dto);
+            byte[] canonicalBytes = dto.canonicalHtml().getBytes(StandardCharsets.UTF_8);
+            new ManageLetters().saveReport(
+                    info.getLoggedInProviderNo(),
+                    reportName.strip(),
+                    resolveStoredFileName(),
+                    canonicalBytes);
+        } catch (PatientLetterTemplateException ex) {
+            log.warn("Letter template upload refused ({})", ex.problems().get(0).reason().name());
+            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, ex.problems());
+        } catch (PatientLetterRenderException ex) {
+            if (ex.reason() == PatientLetterRenderException.Reason.BUSY) {
+                log.warn("Letter template upload refused (BUSY)");
+                return uploadFailure(HttpServletResponse.SC_SERVICE_UNAVAILABLE, null);
             }
-            // Stage 1: JasperReports templates are no longer compiled or stored; HTML templates arrive in Stage 2.
-            log.warn("Letter template upload refused (template uploads temporarily disabled)");
-            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
+            log.warn("Letter template upload refused (CANNOT_PRINT)");
+            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, List.of(new Problem(Reason.CANNOT_PRINT, "")));
         } catch (FileValidationException ex) {
             log.warn("Letter template upload rejected ({})", ex.getClass().getSimpleName());
-            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
+            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, null);
         } catch (IOException ex) {
             if (ex.getCause() instanceof SecurityException) {
                 log.warn("Letter template upload content rejected");
-                return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
+                return uploadFailure(HttpServletResponse.SC_BAD_REQUEST, null);
             }
             log.error("Letter template upload failed ({})", ex.getClass().getSimpleName());
-            return uploadFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return uploadFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, null);
         } catch (RuntimeException ex) {
             log.error("Letter template upload failed ({})", ex.getClass().getSimpleName());
-            return uploadFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return uploadFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, null);
         }
+
+        if (log.isTraceEnabled()) {
+            log.trace("End of ManagePatientLetters Action");
+        }
+
+        if ("success_manage_from_prevention".equals(request.getParameter("goto"))) {
+            return "success_manage_from_prevention";
+        }
+        return SUCCESS;
     }
 
-    private String uploadFailure(int status) {
+    private String uploadFailure(int status, List<Problem> problems) {
         response.setStatus(status);
         request.setAttribute("letterUploadFailed", Boolean.TRUE);
+        if (problems != null && !problems.isEmpty()) {
+            request.setAttribute("letterUploadProblems", problems);
+        }
         return INPUT;
     }
 
     /**
-     * Returns the name to store for the uploaded template.
+     * Returns the name to store for the uploaded template, normalizing any validated extension to
+     * {@code .html}.
      *
      * <p>Struts hands the action the multipart temp file, whose name is a server-generated
      * {@code upload_*.tmp}; storing that was issue #3963. The name the user chose arrives with the
-     * upload in {@link #withUploadedFiles(List)}. That value is client-controlled and is
-     * later listed on Manage Letters and echoed into a {@code Content-Disposition} header by
-     * {@code DownloadPatientLetters2Action}, so it is reduced to a safe basename with
-     * {@link PathValidationUtils#validateFileName(String)} (path stripped; only
-     * {@code [A-Za-z0-9._-]} kept) and capped at the {@code report_letters.file_name} column width.</p>
+     * upload in {@link #withUploadedFiles(List)}. That value is reduced to a safe basename with
+     * {@link PathValidationUtils#validateFileName(String)}, given a {@code .html} extension, and
+     * capped at the {@code report_letters.file_name} column width.</p>
      *
-     * @return String the sanitized original file name, or {@link #FALLBACK_FILE_NAME} when the
-     *         browser sent none or it cannot be made safe
+     * @return String the sanitized original file name with {@code .html} extension, or
+     *         {@link #FALLBACK_FILE_NAME} when the browser sent none or it cannot be made safe
      */
     String resolveStoredFileName() {
         if (reportFileFileName == null || reportFileFileName.trim().isEmpty()) {
@@ -149,24 +201,18 @@ public class ManagePatientLetters2Action extends ActionSupport implements Upload
         }
         try {
             String safeName = PathValidationUtils.validateFileName(reportFileFileName);
-            if (safeName.length() > MAX_FILE_NAME_LENGTH) {
-                safeName = safeName.substring(safeName.length() - MAX_FILE_NAME_LENGTH);
+            int dot = safeName.lastIndexOf('.');
+            String stem = dot > 0 ? safeName.substring(0, dot) : safeName;
+            int maxStemLength = MAX_FILE_NAME_LENGTH - HTML_EXTENSION.length();
+            if (stem.length() > maxStemLength) {
+                stem = stem.substring(stem.length() - maxStemLength);
             }
-            return safeName;
+            return stem + HTML_EXTENSION;
         } catch (FileValidationException e) {
             log.warn("Uploaded letter template name rejected; storing fallback name");
             return FALLBACK_FILE_NAME;
         }
     }
-
-    /** Stored when the upload carried no usable original file name. */
-    static final String FALLBACK_FILE_NAME = "letter-template.jrxml";
-
-    /** Width of {@code report_letters.file_name}. */
-    private static final int MAX_FILE_NAME_LENGTH = 255;
-
-    private File reportFile;
-    private String reportFileFileName;
 
     public File getReportFile() {
         return reportFile;

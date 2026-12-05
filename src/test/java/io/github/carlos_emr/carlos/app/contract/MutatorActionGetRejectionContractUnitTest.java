@@ -1068,7 +1068,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.gate.ViewCds4ReportResults2Action",
                     // ECHART HISTORY: the shared report gate plus the patient's record
                     // restrictions. Read-only.
-                    "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action");
+                    "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action",
+                    // Inline PDF preview of a stored HTML letter template; reads no patient and writes nothing.
+                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this

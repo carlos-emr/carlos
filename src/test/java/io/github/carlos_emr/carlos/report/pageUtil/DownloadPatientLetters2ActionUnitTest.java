@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,6 +31,8 @@ import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ActionSupport;
@@ -66,10 +69,15 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
+    private static final Set<String> STARTER_TOKENS = Set.of(
+            "clinic_name", "clinic_addressLineFull", "clinic_phone", "today",
+            "first_last_name", "addressline", "patient_nameF", "next_appt_date", "doctor");
+
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private SecurityInfoManager securityInfoManager;
     private ReportLettersDao reportLettersDao;
+    private PatientLetterTokenLoader tokenLoader;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -78,9 +86,13 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         securityInfoManager = mock(SecurityInfoManager.class);
         reportLettersDao = mock(ReportLettersDao.class);
+        tokenLoader = mock(PatientLetterTokenLoader.class);
         loggedInInfo = mock(LoggedInInfo.class);
+        when(tokenLoader.knownTokens()).thenReturn(STARTER_TOKENS);
+
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(ReportLettersDao.class, reportLettersDao);
+        registerMock(PatientLetterTokenLoader.class, tokenLoader);
 
         request = new MockHttpServletRequest("GET", "/carlos/report/DownloadLetter");
         request.addParameter("reportID", "7");
@@ -162,22 +174,55 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSendAttachmentHeaders_forStoredTemplate() {
-        byte[] bytes = "<jasperReport name=\"FAKE\"/>".getBytes(StandardCharsets.UTF_8);
-        ReportLetters row = new ReportLetters();
-        row.setId(7);
-        row.setFileName("attacker\"header\r\ninjected.html");
-        row.setReportFile(bytes);
-        when(reportLettersDao.find(7)).thenReturn(row);
+    void shouldSendStarterTemplate_whenStarterIsRequested() throws Exception {
+        request.removeParameter("reportID");
+        request.addParameter("starter", "true");
 
         assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
         assertThat(response.getHeader("Content-Disposition"))
+                .isEqualTo("attachment; filename=\"letter-template-starter.html\"");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox; default-src 'none'");
+        verifyNoInteractions(reportLettersDao);
+
+        byte[] downloaded = response.getContentAsByteArray();
+        assertThat(new PatientLetterTemplateParser(STARTER_TOKENS).accepts(downloaded)).isTrue();
+    }
+
+    @Test
+    void shouldNameFileByFormat_forStoredTemplate() throws Exception {
+        byte[] jrxml = "<jasperReport name=\"FAKE\"/>".getBytes(StandardCharsets.UTF_8);
+        ReportLetters legacyRow = new ReportLetters();
+        legacyRow.setId(7);
+        legacyRow.setFileName("attacker\"header\r\ninjected.html");
+        legacyRow.setReportFile(jrxml);
+        when(reportLettersDao.find(7)).thenReturn(legacyRow);
+
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+        assertThat(response.getHeader("Content-Disposition"))
                 .isEqualTo("attachment; filename=\"letter-template-7.jrxml\"");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox; default-src 'none'");
-        assertThat(response.getContentAsByteArray()).isEqualTo(bytes);
+        assertThat(response.getContentAsByteArray()).isEqualTo(jrxml);
+
+        byte[] html = "<!DOCTYPE html><html><body><p>Hello ${today}</p></body></html>".getBytes(StandardCharsets.UTF_8);
+        ReportLetters htmlRow = new ReportLetters();
+        htmlRow.setId(8);
+        htmlRow.setFileName("clinic.html");
+        htmlRow.setReportFile(html);
+        when(reportLettersDao.find(8)).thenReturn(htmlRow);
+        request.setParameter("reportID", "8");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getHeader("Content-Disposition"))
+                .isEqualTo("attachment; filename=\"letter-template-8.html\"");
+        assertThat(response.getContentAsByteArray()).isEqualTo(html);
     }
 }
