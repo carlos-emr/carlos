@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "323ec4e5eb5daeda5a669771b33425ad78fec784",
+  "comparisonSha256": "55b9d61c09556265f8a68594a9c6d2a1f7ca6486e7c5deccdb850b4d9b35e1d8",
+  "baselineCommit": "caca4cc44dfc241a11de8f0e11384f3f96d0cd73",
+  "baselineSourceTree": "323ec4e5eb5daeda5a669771b33425ad78fec784",
+  "baselineReportSha256": "fde776dbce83028312a12861117d5ff9ccd6d1c0b6b97d3e14b72928c727c763",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLookupUnitTest"
+  ],
+  "baselineTestReportsSha256": "0e604996b18be8e6fc175dcc0c1a6ae6bcaf41c621e5ad0710878e8f7d5859ad",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/ScheduleTemplateLookup.java": {
+      "lines": 100.0,
+      "sourceBlob": "e11b5e51d00727b833e29490c50dc95771484e63",
+      "instructions": 100.0,
+      "branches": 100
+    }
+  }
+}
