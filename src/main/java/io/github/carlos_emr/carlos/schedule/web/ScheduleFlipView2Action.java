@@ -38,7 +38,23 @@ import org.apache.struts2.ServletActionContext;
  */
 public final class ScheduleFlipView2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ScheduleFlipView2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ScheduleFlipView2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Validates appointment read privilege for the flip-view (monthly overview) page.

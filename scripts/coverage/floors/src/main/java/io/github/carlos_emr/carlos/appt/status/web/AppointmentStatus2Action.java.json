@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appt/status/web/AppointmentStatus2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "d1091e163279d8c76c38f4e7bad49269c1fd6026",
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "177bf265ed9a1442aab966d762f722d5967b7f913577556c6093edf08110f3a4"
+}

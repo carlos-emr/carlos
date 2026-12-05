@@ -69,10 +69,38 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 public final class AppointmentAddRecord2Action extends ActionSupport {
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-    private final WaitingListDao waitingListDao = SpringUtils.getBean(WaitingListDao.class);
-    private final EventService eventService = SpringUtils.getBean(EventService.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient OscarAppointmentDao appointmentDao;
+    private final transient WaitingListDao waitingListDao;
+    private final transient EventService eventService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public AppointmentAddRecord2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(OscarAppointmentDao.class),
+                SpringUtils.getBean(WaitingListDao.class),
+                SpringUtils.getBean(EventService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param appointmentDao OscarAppointmentDao the injected collaborator
+     * @param waitingListDao WaitingListDao the injected collaborator
+     * @param eventService EventService the injected collaborator
+     */
+    public AppointmentAddRecord2Action(SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao appointmentDao,
+            WaitingListDao waitingListDao,
+            EventService eventService) {
+        this.securityInfoManager = securityInfoManager;
+        this.appointmentDao = appointmentDao;
+        this.waitingListDao = waitingListDao;
+        this.eventService = eventService;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")

@@ -14,6 +14,8 @@ if (!securityInfoManager.hasPrivilege(loggedInInfo, "_objectname", "r" /* or "w"
 }
 ```
 
+**POST-only mutator exception**: Unconditional mutator actions (or mutating dispatches after any required read gate) may reject non-`POST` requests with `HTTP 405` (`Allow: POST`, returning `NONE`) immediately before `SecurityInfoManager.hasPrivilege(...)` so unsafe `GET`/`HEAD` requests neither execute side effects nor act as privilege probes (aligned with `HttpMethodGuardFilter` and `MutatorActionGetRejectionContractUnitTest`).
+
 ## Required Imports
 
 ```java

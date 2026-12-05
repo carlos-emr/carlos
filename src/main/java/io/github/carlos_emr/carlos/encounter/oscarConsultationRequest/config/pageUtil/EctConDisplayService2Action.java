@@ -54,7 +54,7 @@ public class EctConDisplayService2Action extends ActionSupport {
 
 
     private ServiceSpecialistsDao dao = SpringUtils.getBean(ServiceSpecialistsDao.class);
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public String execute()
             throws ServletException, IOException {

@@ -30,6 +30,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.services.security.SecurityManager;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
@@ -57,8 +58,28 @@ import java.util.Vector;
 
 public class EctDisplayMeasurements2Action extends EctDisplayAction {
     private static final String cmd = "measurements";
-    FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
+    final transient FlowsheetDao flowsheetDao;
     Logger logger = MiscUtils.getLogger();
+
+    /**
+     * Constructs an {@code EctDisplayMeasurements2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayMeasurements2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(FlowsheetDao.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayMeasurements2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param flowsheetDao FlowsheetDao for flowsheet configuration lookups
+     */
+    public EctDisplayMeasurements2Action(SecurityInfoManager securityInfoManager,
+            FlowsheetDao flowsheetDao) {
+        super(securityInfoManager);
+        this.flowsheetDao = flowsheetDao;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 

@@ -82,8 +82,26 @@ public class FaxDocument2Action extends ActionSupport {
 
     private static final String INVALID_PATH_MESSAGE = "Invalid document path.";
 
-    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final transient FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient FaxManager faxManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public FaxDocument2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(FaxManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param faxManager FaxManager the injected collaborator
+     */
+    public FaxDocument2Action(SecurityInfoManager securityInfoManager, FaxManager faxManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.faxManager = faxManager;
+    }
 
     @Override
     public String execute() {

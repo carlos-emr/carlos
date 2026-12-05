@@ -113,21 +113,66 @@ public class DocumentPreview2Action extends ActionSupport {
         }
     }
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
-    private final DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
-    private final EFormRenderApprovalService renderApprovalService = SpringUtils.getBean(EFormRenderApprovalService.class);
-    private final PdfPreviewCapabilityService pdfPreviewCapabilityService =
-            SpringUtils.getBean(PdfPreviewCapabilityService.class);
-    private final FormsManager formsManager = SpringUtils.getBean(FormsManager.class);
-    private final transient EFormDataDao eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
-    private final transient PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+    private final transient DocumentAttachmentManager documentAttachmentManager;
+    private final transient EFormRenderApprovalService renderApprovalService;
+    private final transient PdfPreviewCapabilityService pdfPreviewCapabilityService;
+    private final transient FormsManager formsManager;
+    private final transient EFormDataDao eFormDataDao;
+    private final transient PatientLabRoutingDao patientLabRoutingDao;
+    private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public DocumentPreview2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(DocumentAttachmentManager.class),
+                SpringUtils.getBean(EFormRenderApprovalService.class),
+                SpringUtils.getBean(PdfPreviewCapabilityService.class),
+                SpringUtils.getBean(FormsManager.class),
+                SpringUtils.getBean(EFormDataDao.class),
+                SpringUtils.getBean(PatientLabRoutingDao.class),
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param documentAttachmentManager DocumentAttachmentManager document attachment service
+     * @param renderApprovalService EFormRenderApprovalService eForm render approval service
+     * @param pdfPreviewCapabilityService PdfPreviewCapabilityService PDF preview capability service
+     * @param formsManager FormsManager forms manager
+     * @param eFormDataDao EFormDataDao eForm data DAO
+     * @param patientLabRoutingDao PatientLabRoutingDao patient lab routing DAO
+     * @param hrmDocumentToDemographicDao HRMDocumentToDemographicDao HRM-to-demographic DAO
+     */
+    // Constructor injection of action collaborators (#3043)
+    @SuppressWarnings("java:S107")
+    public DocumentPreview2Action(SecurityInfoManager securityInfoManager,
+            DocumentAttachmentManager documentAttachmentManager,
+            EFormRenderApprovalService renderApprovalService,
+            PdfPreviewCapabilityService pdfPreviewCapabilityService,
+            FormsManager formsManager,
+            EFormDataDao eFormDataDao,
+            PatientLabRoutingDao patientLabRoutingDao,
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.renderApprovalService = renderApprovalService;
+        this.pdfPreviewCapabilityService = pdfPreviewCapabilityService;
+        this.formsManager = formsManager;
+        this.eFormDataDao = eFormDataDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+    }
 
     /**
      * Main execution entry point for the DocumentPreview2Action.
