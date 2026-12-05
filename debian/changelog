@@ -1,6 +1,6 @@
 carlos-emr (2026.09.0~snapshot32) resolute; urgency=medium
 
-  * Prepare 2026.08.0-beta10 with carlos-ctl 1.3.6. The beta 9 release
+  * Prepare 2026.08.0-beta10 with carlos-ctl 1.3.7. The beta 9 release
     stopped before draft creation. This build stamps the WAR in writable
     staging and records the Debian prerelease version before attestation.
 
