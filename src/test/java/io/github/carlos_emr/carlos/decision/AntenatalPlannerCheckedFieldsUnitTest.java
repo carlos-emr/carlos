@@ -38,6 +38,7 @@ import javax.xml.parsers.ParserConfigurationException;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -127,8 +128,9 @@ class AntenatalPlannerCheckedFieldsUnitTest {
 
         DocumentBuilderFactory failingFactory = mock(DocumentBuilderFactory.class);
         when(failingFactory.newDocumentBuilder()).thenThrow(new ParserConfigurationException("disabled"));
-        assertThat(AntenatalPlannerCheckedFields.extractCheckedFieldIds("<risk_1>checked</risk_1>", "", failingFactory))
-                .isEmpty();
+        assertThatThrownBy(() -> AntenatalPlannerCheckedFields.extractCheckedFieldIds("<risk_1>checked</risk_1>", "", failingFactory))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Failed to create secure XML parser for antenatal planner");
     }
 
     @Test

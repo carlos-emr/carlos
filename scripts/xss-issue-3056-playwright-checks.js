@@ -18,9 +18,8 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { csrfToken } = require('./lib/front-door-checks');
-const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { runWorkflow } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
-const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 
 const TIMEOUT = 20000;
 const HELP_PROPERTY_NAMES = ['resource_baseurl', 'resource_helpHtml'];
@@ -78,16 +77,6 @@ async function assertNoScriptTrap(page, label) {
 
 async function workflow(s) {
   const { config, sql, patient, marker, recorder } = s;
-
-  // Snapshot clinic-wide help properties BEFORE registering fixture or mutating anything
-  const helpSnapshot = snapshotPropertyRows(sql);
-  s.cleanup(() => {
-    restorePropertyRows(sql, helpSnapshot);
-    h.assert(
-      JSON.stringify(snapshotPropertyRows(sql)) === JSON.stringify(helpSnapshot),
-      'Clinic help property rows were not restored to baseline snapshot'
-    );
-  });
 
   // Throwaway provider login for isolated signature/address/view/preference checks
   const fixture = throwawayLoginFixture({ sql, marker, provider: s.provider, testUser: config.testUser });
@@ -282,71 +271,92 @@ async function workflow(s) {
   }
 
   await s.step('#2773 HelpHtmlSanitizer strips unsafe scripts/handlers on admin save and clinic help panel', async () => {
-    const rawPoisonHelp =
-      `<p><strong>${marker} Clinic Help</strong> <a href="https://example.org/guide">Guide</a></p>`
-      + '<script>window.__xss3056=1;</script>'
-      + '<img src="x" onerror="window.__xss3056=1">'
-      + '<a href="javascript:window.__xss3056=1">BadLink</a>';
-
-    sql.execute(`DELETE FROM property WHERE name IN ('resource_baseurl','resource_helpHtml');
-      INSERT INTO property (name,value,provider_no) VALUES ('resource_helpHtml',${h.sqlString(rawPoisonHelp)},NULL)`);
-
-    // Open Administration -> Help Link Setting and verify editor renders sanitized HTML safely
-    const { page: adminPage } = await ui.clickOpensPopupOrNavigates(
-      s.schedule,
-      s.schedule.locator('#admin-panel, #admin2').first(),
-      { context: s.context, recorder, label: 'help-admin', timeout: TIMEOUT }
+    h.assert(
+      process.env.EXCLUSIVE === '1',
+      'xss-issue-3056 mutates clinic-wide help settings and requires EXCLUSIVE=1'
     );
-    await adminPage.evaluate(() => { window.__xss3056 = 0; });
-    const link = adminPage.locator('a.xlink[rel$="/admin/ResourceBaseUrl"]').first();
-    await revealAuditLink(adminPage, link, TIMEOUT);
-    await link.click();
-    const frame = adminPage.frameLocator('#dynamic-content iframe');
-    await frame.locator('#resource_helpHtml_editor .ProseMirror.toastui-editor-contents').waitFor({ state: 'visible', timeout: TIMEOUT });
-    await assertNoScriptTrap(adminPage, '#2773 resourcebaseurl.jsp');
-    await adminPage.close();
-
-    // Open a schedule window whose mainMenu loads the clinic help panel and verify DOM sanitization
-    const helpSchedule = await s.context.newPage();
+    const helpSnapshot = snapshotPropertyRows(sql);
     try {
-      await helpSchedule.addInitScript(() => { window.__xss3056 = 0; });
-      await helpSchedule.goto(s.scheduleUrl, { waitUntil: 'domcontentloaded' });
-      const monthLink = helpSchedule.locator('a[href*="displaymode=month"]').first();
-      await monthLink.waitFor({ state: 'visible', timeout: TIMEOUT });
-      await ui.clickAndAwaitReload(helpSchedule, monthLink, { label: 'open month view for help panel' });
-      const helpToggle = helpSchedule.locator('#help-link a').first();
-      await helpToggle.waitFor({ state: 'visible', timeout: TIMEOUT });
-      await helpToggle.click();
-      await helpSchedule.locator('#helpHtml .help-body').waitFor({ state: 'visible', timeout: TIMEOUT });
+      const rawPoisonHelp =
+        `<p><strong>${marker} Clinic Help</strong> <a href="https://example.org/guide">Guide</a></p>`
+        + '<script>window.__xss3056=1;</script>'
+        + '<img src="x" onerror="window.__xss3056=1">'
+        + '<a href="javascript:window.__xss3056=1">BadLink</a>';
 
-      const domAudit = await helpSchedule.evaluate(expectedMarker => {
-        const body = document.querySelector('#helpHtml .help-body');
-        const guideLink = body ? [...body.querySelectorAll('a')].find(a => a.textContent.trim() === 'Guide') : null;
-        return {
-          text: body ? body.innerText : '',
-          hasStrong: Boolean(body && body.querySelector('strong')),
-          guideHref: guideLink ? guideLink.getAttribute('href') : null,
-          guideRel: guideLink ? guideLink.getAttribute('rel') : null,
-          scriptCount: body ? body.querySelectorAll('script').length : -1,
-          imgCount: body ? body.querySelectorAll('img').length : -1,
-          badHrefCount: body
-            ? [...body.querySelectorAll('a')].filter(a => /^\s*javascript:/i.test(a.getAttribute('href') || '')).length
-            : -1,
-          trapped: Boolean(window.__xss3056),
-          hasMarker: Boolean(body && body.innerText.includes(expectedMarker)),
-        };
-      }, marker);
+      sql.execute(`DELETE FROM property WHERE name IN ('resource_baseurl','resource_helpHtml');
+        INSERT INTO property (name,value,provider_no) VALUES ('resource_helpHtml',${h.sqlString(rawPoisonHelp)},NULL)`);
 
-      h.assert(!domAudit.trapped, 'mainMenu.jsp executed injected script inside help panel');
-      h.assert(domAudit.hasMarker && domAudit.hasStrong, 'Help panel did not preserve safe rich text formatting');
-      h.assert(domAudit.guideHref === 'https://example.org/guide', 'Help panel altered safe guide href');
-      h.assert(domAudit.guideRel === 'noopener noreferrer', `Expected enforced rel="noopener noreferrer", got ${domAudit.guideRel}`);
-      h.assert(domAudit.scriptCount === 0 && domAudit.imgCount === 0 && domAudit.badHrefCount === 0,
-        `Help panel retained unsafe elements: ${JSON.stringify(domAudit)}`);
-      await helpSchedule.mouse.move(10, 400);
-      await saveShot(helpSchedule, 'help-link-sanitized');
+      // Open Administration -> Help Link Setting and verify editor renders sanitized HTML safely
+      const { page: adminPage } = await ui.clickOpensPopupOrNavigates(
+        s.schedule,
+        s.schedule.locator('#admin-panel, #admin2').first(),
+        { context: s.context, recorder, label: 'help-admin', timeout: TIMEOUT }
+      );
+      try {
+        await adminPage.addInitScript(() => { window.__xss3056 = 0; });
+        await adminPage.evaluate(() => { window.__xss3056 = 0; });
+        const link = adminPage.locator('a.xlink[rel$="/admin/ResourceBaseUrl"]').first();
+        await revealAuditLink(adminPage, link, TIMEOUT);
+        await link.click();
+        const frame = adminPage.frameLocator('#dynamic-content iframe');
+        await frame.locator('#resource_helpHtml_editor .ProseMirror.toastui-editor-contents').waitFor({ state: 'visible', timeout: TIMEOUT });
+        await assertNoScriptTrap(adminPage, '#2773 resourcebaseurl.jsp');
+        const iframeHandle = await adminPage.locator('#dynamic-content iframe').elementHandle({ timeout: TIMEOUT });
+        const editorFrame = iframeHandle && await iframeHandle.contentFrame();
+        h.assert(editorFrame, '#2773 resourcebaseurl.jsp iframe frame handle unavailable');
+        await assertNoScriptTrap(editorFrame, '#2773 resourcebaseurl.jsp iframe');
+      } finally {
+        await adminPage.close();
+      }
+
+      // Open a schedule window whose mainMenu loads the clinic help panel and verify DOM sanitization
+      const helpSchedule = await s.context.newPage();
+      try {
+        await helpSchedule.addInitScript(() => { window.__xss3056 = 0; });
+        await helpSchedule.goto(s.scheduleUrl, { waitUntil: 'domcontentloaded' });
+        const monthLink = helpSchedule.locator('a[href*="displaymode=month"]').first();
+        await monthLink.waitFor({ state: 'visible', timeout: TIMEOUT });
+        await ui.clickAndAwaitReload(helpSchedule, monthLink, { label: 'open month view for help panel' });
+        const helpToggle = helpSchedule.locator('#help-link a').first();
+        await helpToggle.waitFor({ state: 'visible', timeout: TIMEOUT });
+        await helpToggle.click();
+        await helpSchedule.locator('#helpHtml .help-body').waitFor({ state: 'visible', timeout: TIMEOUT });
+
+        const domAudit = await helpSchedule.evaluate(expectedMarker => {
+          const body = document.querySelector('#helpHtml .help-body');
+          const guideLink = body ? [...body.querySelectorAll('a')].find(a => a.textContent.trim() === 'Guide') : null;
+          return {
+            text: body ? body.innerText : '',
+            hasStrong: Boolean(body && body.querySelector('strong')),
+            guideHref: guideLink ? guideLink.getAttribute('href') : null,
+            guideRel: guideLink ? guideLink.getAttribute('rel') : null,
+            scriptCount: body ? body.querySelectorAll('script').length : -1,
+            imgCount: body ? body.querySelectorAll('img').length : -1,
+            badHrefCount: body
+              ? [...body.querySelectorAll('a')].filter(a => /^\s*javascript:/i.test(a.getAttribute('href') || '')).length
+              : -1,
+            trapped: Boolean(window.__xss3056),
+            hasMarker: Boolean(body && body.innerText.includes(expectedMarker)),
+          };
+        }, marker);
+
+        h.assert(!domAudit.trapped, 'mainMenu.jsp executed injected script inside help panel');
+        h.assert(domAudit.hasMarker && domAudit.hasStrong, 'Help panel did not preserve safe rich text formatting');
+        h.assert(domAudit.guideHref === 'https://example.org/guide', 'Help panel altered safe guide href');
+        h.assert(domAudit.guideRel === 'noopener noreferrer', `Expected enforced rel="noopener noreferrer", got ${domAudit.guideRel}`);
+        h.assert(domAudit.scriptCount === 0 && domAudit.imgCount === 0 && domAudit.badHrefCount === 0,
+          `Help panel retained unsafe elements: ${JSON.stringify(domAudit)}`);
+        await helpSchedule.mouse.move(10, 400);
+        await saveShot(helpSchedule, 'help-link-sanitized');
+      } finally {
+        await helpSchedule.close();
+      }
     } finally {
-      await helpSchedule.close();
+      restorePropertyRows(sql, helpSnapshot);
+      h.assert(
+        JSON.stringify(snapshotPropertyRows(sql)) === JSON.stringify(helpSnapshot),
+        'Clinic help property rows were not restored to baseline snapshot'
+      );
     }
   });
 

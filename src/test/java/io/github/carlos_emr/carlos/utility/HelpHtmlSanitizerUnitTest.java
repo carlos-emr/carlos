@@ -52,6 +52,7 @@ class HelpHtmlSanitizerUnitTest {
         String raw = "<h2>Clinic Guide</h2><p><strong>Bold</strong> <em>Italic</em> "
                 + "<del>Old</del> <s>Strike</s></p><ul><li>Item 1</li></ul><ol><li>Step 1</li></ol>"
                 + "<hr><div><a href=\"https://example.org/help\">Docs</a> "
+                + "<a href=\"/help/clinic\">Clinic guide</a> "
                 + "<a href=\"mailto:help@example.org\">Email</a></div>";
 
         String sanitized = HelpHtmlSanitizer.sanitize(raw);
@@ -66,6 +67,7 @@ class HelpHtmlSanitizerUnitTest {
                 .contains("<ol><li>Step 1</li></ol>")
                 .contains("<hr>")
                 .contains("href=\"https://example.org/help\"")
+                .contains("href=\"/help/clinic\"")
                 .contains("href=\"mailto:help@example.org\"")
                 .contains("rel=\"noopener noreferrer\"");
     }
@@ -75,6 +77,7 @@ class HelpHtmlSanitizerUnitTest {
         String raw = "<p onclick=\"alert(1)\" style=\"color:red\">Help text</p>"
                 + "<script>window.__xss=1</script>"
                 + "<img src=\"x\" onerror=\"alert(2)\">"
+                + "<img src=\"https://tracker.example/pixel.gif\" alt=\"track\">"
                 + "<svg onload=\"alert(3)\"></svg>"
                 + "<iframe src=\"https://evil.example\"></iframe>"
                 + "<style>body{display:none}</style>"
@@ -88,6 +91,7 @@ class HelpHtmlSanitizerUnitTest {
                 .contains("<p>Help text</p>")
                 .doesNotContain("<script")
                 .doesNotContain("<img")
+                .doesNotContain("tracker.example")
                 .doesNotContain("<svg")
                 .doesNotContain("<iframe")
                 .doesNotContain("<style")

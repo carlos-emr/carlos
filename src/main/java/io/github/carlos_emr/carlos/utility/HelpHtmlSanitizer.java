@@ -30,20 +30,24 @@ import org.jsoup.safety.Safelist;
  * using a strict Jsoup tag and protocol allowlist before persistence or display.
  *
  * <p>Preserves safe rich-text formatting produced by the Help Link Setting editor
- * (paragraphs, headings, emphasis, strikethrough, lists, and {@code http}/{@code https}/
- * {@code mailto} links) while stripping scripts, embedded objects, images, inline event
- * handlers, {@code style} attributes, and unsafe URI schemes such as {@code javascript:}
- * and {@code data:}.</p>
+ * (paragraphs, headings, emphasis, strikethrough, lists, relative links, and
+ * {@code http}/{@code https}/{@code mailto} links) while stripping scripts, embedded
+ * objects, images, inline event handlers, {@code style} attributes, and unsafe URI
+ * schemes such as {@code javascript:} and {@code data:}.</p>
  *
  * @see io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager
  * @since 2026-12-04
  */
 public final class HelpHtmlSanitizer {
 
+    private static final String RELATIVE_LINK_BASE_URI = "https://carlos.invalid/";
+
     private static final Safelist HELP_HTML_SAFELIST = Safelist.basic()
+            .removeTags("img")
             .removeProtocols("a", "href", "ftp")
             .addTags("s", "del", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "div")
-            .addEnforcedAttribute("a", "rel", "noopener noreferrer");
+            .addEnforcedAttribute("a", "rel", "noopener noreferrer")
+            .preserveRelativeLinks(true);
 
     private HelpHtmlSanitizer() {
         // Utility class
@@ -60,6 +64,7 @@ public final class HelpHtmlSanitizer {
         if (html == null || html.isBlank()) {
             return "";
         }
-        return Jsoup.clean(html, "", HELP_HTML_SAFELIST, new Document.OutputSettings().prettyPrint(false));
+        return Jsoup.clean(html, RELATIVE_LINK_BASE_URI, HELP_HTML_SAFELIST,
+                new Document.OutputSettings().prettyPrint(false));
     }
 }

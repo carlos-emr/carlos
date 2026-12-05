@@ -70,13 +70,13 @@ public final class AntenatalPlannerCheckedFields {
      * @param riskContent String the stored XML fragment of risk fields (may be {@code null})
      * @param checklistContent String the stored XML fragment of checklist fields (may be {@code null})
      * @return List&lt;String&gt; validated field element IDs, or an empty list if none or malformed
+     * @throws IllegalStateException if configuring the secure XML parser fails
      */
     public static List<String> extractCheckedFieldIds(String riskContent, String checklistContent) {
         try {
             return extractCheckedFieldIds(riskContent, checklistContent, XmlUtils.createSecureDocumentBuilderFactory());
         } catch (ParserConfigurationException e) {
-            LOGGER.warn("Failed to create secure XML parser for antenatal planner: {}", LogSafe.sanitize(e.getClass().getSimpleName()));
-            return List.of();
+            throw new IllegalStateException("Failed to create secure XML parser for antenatal planner", e);
         }
     }
 
@@ -102,7 +102,9 @@ public final class AntenatalPlannerCheckedFields {
                 }
             }
             return List.copyOf(fieldIds);
-        } catch (ParserConfigurationException | SAXException | IOException e) {
+        } catch (ParserConfigurationException e) {
+            throw new IllegalStateException("Failed to create secure XML parser for antenatal planner", e);
+        } catch (SAXException | IOException e) {
             LOGGER.warn("Failed to parse stored antenatal planner XML: {}", LogSafe.sanitize(e.getClass().getSimpleName()));
             return List.of();
         }
@@ -115,6 +117,7 @@ public final class AntenatalPlannerCheckedFields {
      * @param riskContent String the stored XML fragment of risk fields (may be {@code null})
      * @param checklistContent String the stored XML fragment of checklist fields (may be {@code null})
      * @return String JSON array of validated field IDs (for example {@code ["risk_55"]}), or {@code "[]"}
+     * @throws IllegalStateException if configuring the secure XML parser fails
      */
     public static String toJsonArray(String riskContent, String checklistContent) {
         return serializeFieldIds(extractCheckedFieldIds(riskContent, checklistContent), OBJECT_MAPPER);
