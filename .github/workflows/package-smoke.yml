@@ -12,7 +12,7 @@ on:
       - 'scripts/**'
       - 'local_repo/**'
       - 'pom.xml'
-      - 'dependency-lock.json'
+      - 'dependencies-lock.json'
       - 'package*.json'
   push:
     branches: [main, 'release/**']
@@ -24,7 +24,7 @@ on:
       - 'scripts/**'
       - 'local_repo/**'
       - 'pom.xml'
-      - 'dependency-lock.json'
+      - 'dependencies-lock.json'
       - 'package*.json'
   workflow_dispatch:
 
