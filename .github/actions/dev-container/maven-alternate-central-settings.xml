@@ -22,9 +22,15 @@
 -->
 <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
     <mirrors>
+        <!--
+          The mirror, not the profile below, sends every request for Central to Google.
+          Maven imports the BOMs that a dependency's own POM names through that POM's
+          central, the super POM's repo.maven.apache.org, which only a mirror redirects.
+          A_maven.central is the wss4j POM's name for repo1.maven.org.
+        -->
         <mirror>
             <id>central</id>
-            <mirrorOf>A_maven.central</mirrorOf>
+            <mirrorOf>central,A_maven.central</mirrorOf>
             <url>https://storage.googleapis.com/maven-central/maven2</url>
         </mirror>
     </mirrors>
