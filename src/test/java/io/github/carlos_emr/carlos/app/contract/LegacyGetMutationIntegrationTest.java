@@ -21,7 +21,6 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGrou
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.www.SystemMessage2Action;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -73,11 +72,9 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     private ConsultationServiceDao consultationServiceDao;
 
     private SecurityInfoManager permissiveSecurity;
-    private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servletContextMock;
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
     void setUp() {
@@ -85,27 +82,21 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         when(permissiveSecurity.hasPrivilege(any(LoggedInInfo.class), any(String.class), any(String.class), nullable(String.class)))
                 .thenReturn(true);
 
-        loggedInInfo = mock(LoggedInInfo.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
         request = new MockHttpServletRequest("GET", "/carlos");
         request.setContextPath("/carlos");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         response = new MockHttpServletResponse();
 
         servletContextMock = mockStatic(ServletActionContext.class);
         servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
     }
 
     @AfterEach
     void tearDown() {
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
         if (servletContextMock != null) {
             servletContextMock.close();
         }
