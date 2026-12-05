@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -296,9 +297,37 @@ class PortalPaymentRequest2ActionUnitTest {
     void shouldTellTheScreenWhetherTheControlBelongs_withTheSameDecisionAsSend() throws Exception {
         request.setParameter("method", "list");
         when(requests.listForInvoice(same(staff), eq(123), eq(55))).thenReturn(List.of());
-        when(requests.canRequestPayment(123, 55)).thenReturn(false);
+        when(requests.sendRefusal(123, 55)).thenReturn(Optional.of(PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT));
 
-        assertThat(execute().get("eligible").asBoolean()).isFalse();
+        JsonNode body = execute();
+
+        assertThat(body.get("eligible").asBoolean()).isFalse();
+        assertThat(body.get("refusal").asText()).isEqualTo("payer_not_patient");
+    }
+
+    @Test
+    void shouldHideTheControlAndNameNothingOwing_whenTheInvoiceIsPaidOff() throws Exception {
+        request.setParameter("method", "list");
+        when(requests.listForInvoice(same(staff), eq(123), eq(55))).thenReturn(List.of(row("paid")));
+        when(requests.sendRefusal(123, 55)).thenReturn(Optional.of(PortalPaymentRequestException.Reason.NOTHING_OWING));
+
+        JsonNode body = execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(body.get("eligible").asBoolean()).isFalse();
+        assertThat(body.get("refusal").asText()).isEqualTo("nothing_owing");
+    }
+
+    @Test
+    void shouldOfferTheControlWithNoRefusal_whenSendWouldAccept() throws Exception {
+        request.setParameter("method", "list");
+        when(requests.listForInvoice(same(staff), eq(123), eq(55))).thenReturn(List.of());
+        when(requests.sendRefusal(123, 55)).thenReturn(Optional.empty());
+
+        JsonNode body = execute();
+
+        assertThat(body.get("eligible").asBoolean()).isTrue();
+        assertThat(body.has("refusal")).isFalse();
     }
 
     @Test

@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.apache.logging.log4j.Logger;
@@ -378,14 +379,44 @@ public class PortalPaymentRequestService {
     }
 
     /**
-     * Whether staff may ask this patient to pay this invoice at all (it is the patient's invoice, and
-     * the patient is the payer). The staff screen uses it to show or hide the Send control, so the
-     * screen and {@link #send} cannot disagree.
+     * Whether staff may ask this patient to pay this invoice now: {@link #sendRefusal} finds nothing
+     * {@link #send} would refuse.
      */
     public boolean canRequestPayment(int demographicNo, int billingNo) {
-        BillingONCHeader1 header = transactions.execute(status -> headers.find(billingNo));
-        return header != null && header.getDemographicNo() != null && header.getDemographicNo() == demographicNo
-                && Boolean.TRUE.equals(transactions.execute(status -> patientIsPayer(header)));
+        return sendRefusal(demographicNo, billingNo).isEmpty();
+    }
+
+    /**
+     * Why {@link #send} would refuse this invoice for this patient now, or empty when it would not.
+     * These are send()'s own checks, in its order: the patient's invoice, the patient as the payer,
+     * something owing, and an amount the portal takes. The staff screen hides the Send control and
+     * says this reason, so it never offers a control that can only be refused; before this, a paid-off
+     * invoice still showed Send and only the server's {@code nothing_owing} stopped it.
+     *
+     * <p>Kept in step with {@code prepare} (a test compares the two for each refusal). It reads without
+     * send()'s lock, so it only decides what the screen offers: a payment saved after the screen was
+     * drawn is still refused by send() itself.
+     */
+    public Optional<PortalPaymentRequestException.Reason> sendRefusal(int demographicNo, int billingNo) {
+        return Optional.ofNullable(transactions.execute(status -> {
+            BillingONCHeader1 header = headers.find(billingNo);
+            if (header == null || header.getDemographicNo() == null || header.getDemographicNo() != demographicNo) {
+                return PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND;
+            }
+            if (!patientIsPayer(header)) {
+                return PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT;
+            }
+            BigDecimal owing = totals.calculateLedgerBalance(billingNo);
+            if (owing == null || owing.signum() <= 0) {
+                return PortalPaymentRequestException.Reason.NOTHING_OWING;
+            }
+            long amountCents = cents(owing);
+            if (amountCents < PatientPortalPaymentRequestRequest.MIN_AMOUNT_CENTS
+                    || amountCents > PatientPortalPaymentRequestRequest.MAX_AMOUNT_CENTS) {
+                return PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE;
+            }
+            return null;
+        }));
     }
 
     private static boolean absentAfterDueDate(PatientPortalException refused) {

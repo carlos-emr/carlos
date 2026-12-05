@@ -53,6 +53,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.Map;
@@ -273,6 +274,59 @@ class PortalPaymentRequestScenarioUnitTest {
     @Test
     void shouldNotShowTheControl_forAnotherPatientsInvoice() {
         assertThat(service.canRequestPayment(PATIENT + 1, INVOICE)).isFalse();
+    }
+
+    // ---- The real-stack check (money9 run 3, S1): a paid-off invoice still showed Send
+
+    @Test
+    void shouldHideTheControlAndSayNothingOwing_whenTheInvoiceIsPaidOff() {
+        payment("100.00", "0.00", "0.00", "0.00");
+
+        assertThat(service.canRequestPayment(PATIENT, INVOICE)).isFalse();
+        assertThat(service.sendRefusal(PATIENT, INVOICE)).contains(PortalPaymentRequestException.Reason.NOTHING_OWING);
+        verifyNoInteractions(portal);
+    }
+
+    @Test
+    void shouldOfferTheControlExactlyWhenSendWouldAccept_forEveryRefusalSendMakes() {
+        // Each case: how the invoice stands, the patient asked about, and send()'s own answer, which
+        // sendRefusal must give before anything is sent (null: send accepts).
+        record Case(String name, Runnable arrange, int patient, PortalPaymentRequestException.Reason expected) {}
+        List<Case> cases = List.of(
+                new Case("another patient's invoice", () -> { }, PATIENT + 1,
+                        PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND),
+                new Case("an OHIP claim", () -> invoice.setPayProgram("HCP"), PATIENT,
+                        PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT),
+                new Case("a settled invoice", () -> invoice.setStatus("S"), PATIENT,
+                        PortalPaymentRequestException.Reason.PAYER_NOT_PATIENT),
+                new Case("paid off", () -> payment("100.00", "0.00", "0.00", "0.00"), PATIENT,
+                        PortalPaymentRequestException.Reason.NOTHING_OWING),
+                new Case("overpaid", () -> payment("120.00", "0.00", "0.00", "0.00"), PATIENT,
+                        PortalPaymentRequestException.Reason.NOTHING_OWING),
+                new Case("cleared by a credit", () -> payment("60.00", "0.00", "40.00", "0.00"), PATIENT,
+                        PortalPaymentRequestException.Reason.NOTHING_OWING),
+                new Case("more than the portal takes", () -> invoice.setTotal(new BigDecimal("100000.01")), PATIENT,
+                        PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE),
+                new Case("part paid", () -> payment("40.00", "0.00", "0.00", "0.00"), PATIENT, null));
+
+        for (Case c : cases) {
+            invoice.setPayProgram("PAT");
+            invoice.setStatus("P");
+            invoice.setTotal(new BigDecimal("100.00"));
+            ledger.clear();
+            c.arrange().run();
+
+            assertThat(service.sendRefusal(c.patient(), INVOICE)).as(c.name()).isEqualTo(Optional.ofNullable(c.expected()));
+            assertThat(service.canRequestPayment(c.patient(), INVOICE)).as(c.name()).isEqualTo(c.expected() == null);
+            if (c.expected() == null) {
+                assertThat(service.send(STAFF, "999998", c.patient(), INVOICE, "uninsured_service", DUE).created())
+                        .as(c.name()).isTrue();
+            } else {
+                assertThatThrownBy(() -> service.send(STAFF, "999998", c.patient(), INVOICE, "uninsured_service", DUE))
+                        .as(c.name()).isInstanceOfSatisfying(PortalPaymentRequestException.class,
+                                ex -> assertThat(ex.reason()).isEqualTo(c.expected()));
+            }
+        }
     }
 
     @Test

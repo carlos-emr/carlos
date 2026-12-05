@@ -138,7 +138,8 @@
             due_date_invalid: 'The due date must be from today to one year ahead.',
             request_paid: 'This payment request has been paid and cannot be changed.',
             request_unconfirmed: 'The portal has not confirmed this request. Retry sending it before withdrawing it.',
-            invoice_not_found: 'The invoice was not found for this patient.'
+            invoice_not_found: 'The invoice was not found for this patient.',
+            amount_out_of_range: 'The amount owing cannot be requested through the portal.'
         };
 
         function say(text) { statusLine.textContent = text; }
@@ -209,7 +210,9 @@
                     // The same decision as the server's send(): no control that can only be refused.
                     var create = root.querySelector('[data-role="create"]');
                     if (create) { create.hidden = result.json.eligible === false; }
-                    if (result.json.eligible === false) { say(REFUSALS.payer_not_patient); }
+                    // The server names its reason (nothing_owing for a paid-off invoice); an older answer
+                    // without one was always about the payer.
+                    if (result.json.eligible === false) { say(REFUSALS[result.json.refusal] || REFUSALS.payer_not_patient); }
                     if (result.json.liveForOtherPatient > 0) {
                         say('Withdraw needed at the portal: this invoice was moved to this patient, and a payment request for it is still open for the previous patient, who could pay it. CARLOS does not settle against it. Ask the portal administrator to withdraw it.');
                     }

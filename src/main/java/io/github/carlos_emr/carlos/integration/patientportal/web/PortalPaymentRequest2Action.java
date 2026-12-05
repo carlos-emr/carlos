@@ -151,8 +151,11 @@ public class PortalPaymentRequest2Action extends PortalJsonAction {
                 payload.set("request", requestJson(withdrawn));
                 return write(response, HttpServletResponse.SC_OK, payload);
             }
-            // The same decision as send(), so the screen shows the Send control only when it can work.
-            payload.put("eligible", service.canRequestPayment(patient, billingNo));
+            // The same decision as send(), so the screen shows the Send control only when it can work,
+            // and says why when it cannot (for example a paid-off invoice: nothing_owing).
+            var refusal = service.sendRefusal(patient, billingNo);
+            payload.put("eligible", refusal.isEmpty());
+            refusal.ifPresent(reason -> payload.put("refusal", reason.code()));
             // A request still live for the invoice's PREVIOUS patient (a billing correction moved it).
             payload.put("liveForOtherPatient", service.countOpenForOtherPatients(patient, billingNo));
             var items = payload.putArray("requests");

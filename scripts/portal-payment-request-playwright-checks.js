@@ -81,6 +81,14 @@ async function run({ throwIfCancelled }) {
     await screen.getByText('This invoice is not billed to the patient', {exact: false}).waitFor();
     assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
     await screen.close();
+    // 1b. A paid-off invoice (the real-stack check found Send still offered): no Send control, and the
+    // server's own reason is said, not the payer one.
+    screen = await panelWith('paidoff', () => [200, {ok: true, eligible: false, refusal: 'nothing_owing',
+      liveForOtherPatient: 0, requests: []}]);
+    await screen.getByText('This invoice has nothing owing', {exact: false}).waitFor();
+    assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
+    assert.equal(await screen.getByText('This invoice is not billed to the patient', {exact: false}).count(), 0);
+    await screen.close();
     // 2. A lost acknowledgement (504 transport_failure) is "may have been sent", never "could not be sent".
     screen = await panelWith('lost', fields => fields.method === 'create'
       ? [504, {ok: false, reason: 'transport_failure', message: 'x'}]
@@ -110,7 +118,7 @@ async function run({ throwIfCancelled }) {
     screen = await panelWith('moved', () => [200, {ok: true, eligible: true, liveForOtherPatient: 1, requests: []}]);
     await screen.getByText('Withdraw needed at the portal', {exact: false}).waitFor();
     await screen.close();
-    console.log('2 staff payment request states (not payer, lost acknowledgement, portal server error, expired, moved invoice) passed');
+    console.log('2 staff payment request states (not payer, paid-off invoice, lost acknowledgement, portal server error, expired, moved invoice) passed');
   } finally {
     await browser.close();
   }
