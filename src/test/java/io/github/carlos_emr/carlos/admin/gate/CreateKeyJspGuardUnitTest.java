@@ -94,19 +94,23 @@ class CreateKeyJspGuardUnitTest extends CarlosUnitTestBase {
         assertThat(jspPath).exists();
         String jsp = Files.readString(jspPath);
 
-        int methodGuardPos = jsp.indexOf("!\"POST\".equals(request.getMethod())");
+        int methodGuardPos = jsp.indexOf("if (name != null && !\"POST\".equals(request.getMethod()))");
         int createKeysPos = jsp.indexOf("KeyPairGen.createKeys");
         int doctypePos = jsp.indexOf("<!DOCTYPE HTML");
         int htmlPos = jsp.indexOf("<html>");
 
         assertThat(jsp).contains("jakarta.servlet.http.HttpServletResponse");
-        assertThat(methodGuardPos).isPositive();
-        assertThat(createKeysPos).isPositive();
-        assertThat(methodGuardPos).isLessThan(createKeysPos);
-        assertThat(jsp).contains("response.setHeader(\"Allow\", \"POST\");");
-        assertThat(jsp).contains("response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);");
-        assertThat(doctypePos).isGreaterThan(jsp.indexOf("output.close()"));
-        assertThat(doctypePos).isLessThan(htmlPos);
+        assertThat(methodGuardPos).isPositive().isLessThan(createKeysPos);
+        int guardEndPos = jsp.indexOf("}", methodGuardPos);
+        assertThat(guardEndPos).isGreaterThan(methodGuardPos).isLessThan(createKeysPos);
+        String guardBlock = jsp.substring(methodGuardPos, guardEndPos + 1);
+        assertThat(guardBlock)
+                .contains("response.setHeader(\"Allow\", \"POST\");")
+                .contains("response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);");
+        assertThat(guardBlock.indexOf("return;"))
+                .isGreaterThan(guardBlock.indexOf("sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED)"))
+                .isLessThan(guardBlock.length() - 1);
+        assertThat(doctypePos).isGreaterThan(jsp.indexOf("output.close()")).isLessThan(htmlPos);
         assertThat(jsp).contains("if (!\"true\".equals(error)) {");
     }
 }

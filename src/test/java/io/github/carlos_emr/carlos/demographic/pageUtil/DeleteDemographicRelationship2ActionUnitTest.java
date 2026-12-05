@@ -105,7 +105,8 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<DemographicRelationship> relationshipMock =
                 mockConstruction(DemographicRelationship.class)) {
-            assertThatThrownBy(() -> new DeleteDemographicRelationship2Action().execute())
+            DeleteDemographicRelationship2Action action = new DeleteDemographicRelationship2Action();
+            assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_demographic)");
             assertThat(relationshipMock.constructed()).isEmpty();

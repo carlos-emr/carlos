@@ -1609,6 +1609,31 @@ class MutatorActionGetRejectionContractUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "DemographicMergeRecord2Action {0} returns 405 with Allow: POST")
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldReturnMethodNotAllowedWithAllowPost_forDemographicMergeRecord2Action(String httpMethod) {
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        DemographicDao demographicDao = mock(DemographicDao.class);
+        PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+        MockHttpServletRequest request = new MockHttpServletRequest(httpMethod, "/carlos/demographic/MergeRecords");
+        request.setContextPath("/carlos");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        try (MockedStatic<ServletActionContext> servletCtx = mockStatic(ServletActionContext.class)) {
+            servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
+            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+
+            DemographicMergeRecord2Action action = new DemographicMergeRecord2Action(
+                    securityInfoManager, demographicDao, transactionManager);
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(demographicDao, transactionManager);
+        }
+    }
+
     /**
      * The privilege each action behind {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE}
      * checks before its method guard, as {@code {securityObject, level}}. A route added to that table
@@ -1934,7 +1959,7 @@ class MutatorActionGetRejectionContractUnitTest {
                                 return autoMocks.computeIfAbsent(beanType, Mockito::mock);
                             });
 
-            Object action = instantiateAction(actionClass, autoMocks);
+            Object action = instantiateAction(actionClass, securityInfoManager, autoMocks);
 
             Throwable caught = null;
             Object result = null;
@@ -1978,7 +2003,10 @@ class MutatorActionGetRejectionContractUnitTest {
         }
     }
 
-    private static Object instantiateAction(Class<?> actionClass, Map<Class<?>, Object> autoMocks)
+    private static Object instantiateAction(
+            Class<?> actionClass,
+            SecurityInfoManager securityInfoManager,
+            Map<Class<?>, Object> autoMocks)
             throws Exception {
         if (Set.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web",
@@ -1996,28 +2024,28 @@ class MutatorActionGetRejectionContractUnitTest {
             return constructors[0].newInstance(arguments);
         }
         if (actionClass.equals(DelEForm2Action.class)) {
-            return new DelEForm2Action(mock(SecurityInfoManager.class));
+            return new DelEForm2Action(securityInfoManager);
         }
         if (actionClass.equals(RestoreEForm2Action.class)) {
-            return new RestoreEForm2Action(mock(SecurityInfoManager.class));
+            return new RestoreEForm2Action(securityInfoManager);
         }
         if (actionClass.equals(EctDefineNewMeasurementGroup2Action.class)) {
             return new EctDefineNewMeasurementGroup2Action(
-                    mock(SecurityInfoManager.class),
+                    securityInfoManager,
                     (MeasurementGroupCreationService)
                             autoMocks.computeIfAbsent(
                                     MeasurementGroupCreationService.class, Mockito::mock));
         }
         if (actionClass.equals(EctAddMeasurementGroup2Action.class)) {
             return new EctAddMeasurementGroup2Action(
-                    mock(SecurityInfoManager.class),
+                    securityInfoManager,
                     (MeasurementGroupCreationService)
                             autoMocks.computeIfAbsent(
                                     MeasurementGroupCreationService.class, Mockito::mock));
         }
         if (actionClass.equals(ERefer2Action.class)) {
             return new ERefer2Action(
-                    mock(SecurityInfoManager.class),
+                    securityInfoManager,
                     (DocumentAttachmentManager)
                             autoMocks.computeIfAbsent(
                                     DocumentAttachmentManager.class, Mockito::mock),
@@ -2044,14 +2072,14 @@ class MutatorActionGetRejectionContractUnitTest {
                     (ProviderLinkingRulesService)
                             autoMocks.computeIfAbsent(
                                     ProviderLinkingRulesService.class, Mockito::mock);
-            return new SaveProviderLinkingRules2Action(mock(SecurityInfoManager.class), rules);
+            return new SaveProviderLinkingRules2Action(securityInfoManager, rules);
         }
         if (actionClass.equals(DeleteMyGroupMembers2Action.class)) {
             MyGroupMembershipService memberships =
                     (MyGroupMembershipService)
                             autoMocks.computeIfAbsent(
                                     MyGroupMembershipService.class, Mockito::mock);
-            return new DeleteMyGroupMembers2Action(mock(SecurityInfoManager.class), memberships);
+            return new DeleteMyGroupMembers2Action(securityInfoManager, memberships);
         }
         if (actionClass.equals(SecurityUpdate2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
@@ -2062,7 +2090,7 @@ class MutatorActionGetRejectionContractUnitTest {
         }
         if (actionClass.equals(DemographicMergeRecord2Action.class)) {
             return new DemographicMergeRecord2Action(
-                    mock(SecurityInfoManager.class),
+                    securityInfoManager,
                     (DemographicDao) autoMocks.computeIfAbsent(DemographicDao.class, Mockito::mock),
                     (PlatformTransactionManager) autoMocks.computeIfAbsent(PlatformTransactionManager.class, Mockito::mock));
         }

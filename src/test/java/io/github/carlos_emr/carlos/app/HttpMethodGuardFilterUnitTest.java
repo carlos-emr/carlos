@@ -1514,10 +1514,14 @@ class HttpMethodGuardFilterUnitTest {
                 "/admin/UpdateDemographicProvider?update=UpdateMrp",
                 "/encounter/EditSpecialists?delete=Delete",
                 "/encounter/EditInstitutions?delete=Delete",
-                "/encounter/EditDepartments?delete=Delete"
+                "/encounter/EditDepartments?delete=Delete",
+                "/lookupListManagerAction?method=order",
+                "/lookupListManagerAction?method=add",
+                "/lookupListManagerAction?method=remove",
+                "/eform/manageEForm?method=importEForm"
         })
-        @DisplayName("should block legacy write parameters on GET and HEAD")
-        void shouldBlockLegacyWriteParameters_onGetAndHead(String routeWithQuery) throws Exception {
+        @DisplayName("should block newly enrolled write parameters and mutator method values on GET and HEAD")
+        void shouldBlockNewlyEnrolledWriteParamsAndMethodValues_onGetAndHead(String routeWithQuery) throws Exception {
             String[] parts = routeWithQuery.split("\\?");
             String[] kv = parts[1].split("=");
             for (String verb : java.util.List.of("GET", "HEAD")) {
@@ -1535,31 +1539,13 @@ class HttpMethodGuardFilterUnitTest {
                 "/encounter/EditInstitutions",
                 "/encounter/EditDepartments"
         })
-        @DisplayName("should pass through bare GET on conditional editor routes")
+        @DisplayName("should pass through bare GET on conditional editor routes without Allow header")
         void shouldPassThrough_onBareGetForConditionalEditors(String route) throws Exception {
             MockHttpServletResponse res = doFilter("GET", route);
 
             assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(res.getHeader("Allow")).isNull();
             verify(chain).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/lookupListManagerAction?method=order",
-                "/lookupListManagerAction?method=add",
-                "/lookupListManagerAction?method=remove",
-                "/eform/manageEForm?method=importEForm"
-        })
-        @DisplayName("should block newly registered mutator method values on GET and HEAD")
-        void shouldBlockMutatorMethodValues_onGetAndHead(String routeWithQuery) throws Exception {
-            String[] parts = routeWithQuery.split("\\?");
-            String[] kv = parts[1].split("=");
-            for (String verb : java.util.List.of("GET", "HEAD")) {
-                MockHttpServletResponse res = doFilter(verb, parts[0], kv[0], kv[1]);
-                assertThat(res.getStatus()).isEqualTo(405);
-                assertThat(res.getHeader("Allow")).isEqualTo("POST");
-                verify(chain, never()).doFilter(any(), any());
-            }
         }
 
         @ParameterizedTest

@@ -105,8 +105,9 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldThrowSecurityException_whenReadPrivilegeDenied() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(false);
+        UpdateDemographicProvider2Action action = new UpdateDemographicProvider2Action();
 
-        assertThatThrownBy(() -> new UpdateDemographicProvider2Action().execute())
+        assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.misc)");
     }
@@ -117,8 +118,9 @@ class UpdateDemographicProvider2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(false);
         request.setMethod("POST");
         request.setParameter("update", "UpdateMrp");
+        UpdateDemographicProvider2Action action = new UpdateDemographicProvider2Action();
 
-        assertThatThrownBy(() -> new UpdateDemographicProvider2Action().execute())
+        assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.misc w)");
     }

@@ -152,7 +152,11 @@ public class OrganizationMessage2Action extends MessageBannerAction {
         if (facility != null)
             facilityId = facility.getId();
         Integer programId = null;
-        ProgramProvider pp = programManager2.getCurrentProgramInDomain(LoggedInInfo.getLoggedInInfoFromSession(request), LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException("not logged in");
+        }
+        ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
         if (pp != null) {
             programId = pp.getProgramId().intValue();
         }

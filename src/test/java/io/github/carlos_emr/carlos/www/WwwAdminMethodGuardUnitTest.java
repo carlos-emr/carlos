@@ -43,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -65,9 +66,6 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
     private SystemMessageDao systemMessageDao;
     private OrganizationMessageManager orgMsgManager;
     private FacilityDao facilityDao;
-    private FacilityMessageDao facilityMessageDao;
-    private ProgramManager programManager;
-    private ProgramManager2 programManager2;
     private DefaultIssueDao defaultIssueDao;
     private IssueDAO issueDao;
     private LoggedInInfo loggedInInfo;
@@ -84,9 +82,9 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         systemMessageDao = createAndRegisterMock(SystemMessageDao.class);
         orgMsgManager = createAndRegisterMock(OrganizationMessageManager.class);
         facilityDao = createAndRegisterMock(FacilityDao.class);
-        facilityMessageDao = createAndRegisterMock(FacilityMessageDao.class);
-        programManager = createAndRegisterMock(ProgramManager.class);
-        programManager2 = createAndRegisterMock(ProgramManager2.class);
+        createAndRegisterMock(FacilityMessageDao.class);
+        createAndRegisterMock(ProgramManager.class);
+        createAndRegisterMock(ProgramManager2.class);
         defaultIssueDao = createAndRegisterMock(DefaultIssueDao.class);
         issueDao = createAndRegisterMock(IssueDAO.class);
 
@@ -171,9 +169,13 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "save");
 
-        assertThatThrownBy(() -> new SystemMessage2Action().execute()).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> new OrganizationMessage2Action().execute()).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> new DefaultEncounterIssue2Action().execute()).isInstanceOf(SecurityException.class);
+        SystemMessage2Action systemMessage = new SystemMessage2Action();
+        OrganizationMessage2Action organizationMessage = new OrganizationMessage2Action();
+        DefaultEncounterIssue2Action defaultEncounterIssue = new DefaultEncounterIssue2Action();
+
+        assertThatThrownBy(systemMessage::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(organizationMessage::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(defaultEncounterIssue::execute).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -251,9 +253,26 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         when(defaultIssueDao.getLastestDefaultIssue()).thenReturn(storedDefault);
         request.setParameter("issueNames", "FAKECODE");
         assertThat(new DefaultEncounterIssue2Action().execute()).isEqualTo("list");
-        verify(defaultIssueDao).saveDefaultIssue(any(DefaultIssue.class));
+        verify(defaultIssueDao).saveDefaultIssue(storedDefault);
+        assertThat(storedDefault.getIssueIds()).isEqualTo("77");
 
+        storedDefault.setIssueIds("77,88");
         request.setParameter("method", "remove");
         assertThat(new DefaultEncounterIssue2Action().execute()).isEqualTo("list");
+        verify(defaultIssueDao, times(2)).saveDefaultIssue(storedDefault);
+        assertThat(storedDefault.getIssueIds()).isEqualTo("88");
+    }
+
+    @Test
+    void shouldRequireLoggedInSessionAndRenderView_inOrganizationMessageView() {
+        OrganizationMessage2Action viewAction = new OrganizationMessage2Action();
+        assertThat(viewAction.view()).isEqualTo("view");
+
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(null);
+        OrganizationMessage2Action unauthenticatedAction = new OrganizationMessage2Action();
+        assertThatThrownBy(unauthenticatedAction::view)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("not logged in");
     }
 }

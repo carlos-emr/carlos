@@ -152,8 +152,9 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldThrowSecurityException_whenPostUnauthorizedForRemEForm() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(false);
+        RemEForm2Action action = new RemEForm2Action();
 
-        assertThatThrownBy(() -> new RemEForm2Action().execute())
+        assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_eform)");
     }
@@ -180,6 +181,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         });
                 MockedConstruction<EFormExportZip> zipMock = mockConstruction(EFormExportZip.class)) {
             assertThat(new ManageEForm2Action().execute()).isNull();
+            assertThat(formMock.constructed()).hasSize(1);
             assertThat(zipMock.constructed()).hasSize(1);
             verify(zipMock.constructed().get(0)).exportForms(any(), eq(response.getOutputStream()));
         }
