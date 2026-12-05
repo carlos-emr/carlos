@@ -18,7 +18,7 @@ from package_lifecycle import CELL_ASSERTIONS, validate_config, validate_invento
 
 
 class PackageLifecycleTest(unittest.TestCase):
-    def run_stubbed_clean_cell(self, root, *, change_cli=False, cell_error=False):
+    def run_stubbed_clean_cell(self, root, *, change_cli=False, cell_error=False, invalid_image=False):
         spec = importlib.util.spec_from_file_location('lifecycle_controller', Path(__file__).with_name('run-package-lifecycle.py'))
         host = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(host)
@@ -45,7 +45,7 @@ class PackageLifecycleTest(unittest.TestCase):
 
         def docker(operation, *args, **kwargs):
             if operation == 'image':
-                return json.dumps([{'Id': image}])
+                return 'invalid docker response' if invalid_image else json.dumps([{'Id': image}])
             if operation == 'exec' and 'scripts/ci/run-package-lifecycle-cell.py' in args:
                 if cell_error:
                     raise RuntimeError('private command detail')
@@ -99,6 +99,41 @@ class PackageLifecycleTest(unittest.TestCase):
             self.assertEqual(failure['failureType'], 'RuntimeError')
             self.assertRegex(failure['failureReason'], r'run-package-lifecycle\.py:\d+')
             self.assertNotIn('private command detail', failure['failureReason'])
+
+    def test_preflight_failure_writes_a_failed_receipt_before_creating_cells(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            code, result = self.run_stubbed_clean_cell(root, invalid_image=True)
+            self.assertEqual(code, 1)
+            self.assertIs(result['assertions']['complete-lifecycle-core'], False)
+            failure = gate.read_json(root / 'evidence/lifecycle.json')
+            self.assertEqual(failure['cells'], [])
+            self.assertEqual(failure['failureType'], 'JSONDecodeError')
+            self.assertRegex(failure['failureReason'], r'run-package-lifecycle\.py:\d+')
+
+    def test_cell_uses_verified_private_bytes_after_a_host_input_changes(self):
+        spec = importlib.util.spec_from_file_location('lifecycle_cell_inputs', Path(__file__).with_name('run-package-lifecycle-cell.py'))
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            original = root / 'host-file'
+            original.write_bytes(b'reviewed')
+            row = {'path': str(original), 'sha256': gate.digest(original)}
+            packages = {name: dict(row) for name in ('ctl', 'emr', 'drugref')}
+            context = {'war': dict(row), 'target': packages, 'baseline': copy.deepcopy(packages)}
+            previous = copy.deepcopy(context)
+            data = root / 'private'
+            data.mkdir()
+            cell.copy_verified_inputs(context, data)
+            original.write_bytes(b'changed')
+            for retained in [context['war'], *context['target'].values(), *context['baseline'].values()]:
+                self.assertEqual(Path(retained['path']).read_bytes(), b'reviewed')
+                self.assertEqual(Path(retained['path']).parent, data)
+            other = root / 'retry'
+            other.mkdir()
+            with self.assertRaisesRegex(EvidenceError, 'differs from its pin'):
+                cell.copy_verified_inputs(previous, other)
 
     def test_candidate_cli_pin_does_not_replace_any_predecessor_package(self):
         import importlib.util

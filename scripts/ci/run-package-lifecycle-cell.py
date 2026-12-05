@@ -13,8 +13,10 @@ import pwd
 import re
 import secrets
 import shlex
+import shutil
 import subprocess
 import tarfile
+import tempfile
 
 import installed_package_state as state
 import release_verification as gate
@@ -240,12 +242,34 @@ def retain_private_recovery():
         'private-service-journal', timeout=60)
 
 
+def copy_verified_inputs(context, directory):
+    """Give apt and the deployment checks the same private bytes, even if a host mount changes."""
+    def copy_input(row, filename):
+        target = directory / filename
+        shutil.copyfile(row['path'], target)
+        if gate.digest(target) != row['sha256']:
+            raise EvidenceError('Lifecycle input differs from its pin: ' + filename)
+        target.chmod(0o400)
+        row['path'] = str(target)
+
+    copy_input(context['war'], 'candidate.war')
+    for group in ('target', 'baseline'):
+        if group in context:
+            for name in ('ctl', 'emr', 'drugref'):
+                copy_input(context[group][name], f'{group}-{name}.deb')
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__); parser.add_argument('--context', type=Path, required=True)
     args = parser.parse_args(); context = gate.read_json(args.context)
     if os.geteuid() != 0 or OUTPUT.is_symlink() or OUTPUT.stat().st_mode & 0o077:
         raise EvidenceError('Cell requires a private owned disposable root')
+    with tempfile.TemporaryDirectory(prefix='carlos-lifecycle-', dir='/var/tmp') as directory:
+        return run_cell(context, Path(directory))
+
+
+def run_cell(context, input_directory):
     assertions = dict.fromkeys(ASSERTIONS, False)
     details = {'schemaVersion': 1, 'role': context['role'], 'profile': context['profile'],
                'source': context['source'], 'warSha256': context['war']['sha256'], 'failureType': None}
@@ -277,10 +301,8 @@ def main():
         with selections.open('rb') as stream:
             subprocess.run(['debconf-set-selections'], stdin=stream, check=True, timeout=20)
         run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'], 'apt-update', timeout=300)
+        copy_verified_inputs(context, input_directory)
         initial = context['target'] if context['role'] == 'clean' else context['baseline']
-        for name in ('emr', 'drugref', 'ctl'):
-            if gate.digest(Path(initial[name]['path'])) != initial[name]['sha256']:
-                raise EvidenceError('Initial package differs from its pin')
         run(['apt-get', 'install', '-y', '--no-remove', *[initial[n]['path'] for n in ('ctl', 'emr', 'drugref')]],
             'initial-install', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
         if Path('/var/lib/carlos-emr/.install-incomplete').exists():

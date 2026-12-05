@@ -111,29 +111,30 @@ def run_lifecycle():
     directory = args.output.parent.resolve()
     if directory.stat().st_mode & 0o077 or directory.is_relative_to(gate.ROOT):
         raise EvidenceError('Lifecycle evidence must be private and outside the source checkout')
-    source = gate.source_identity()
-    if not source['clean']: raise EvidenceError('Lifecycle requires frozen committed source')
-    require_checkout_playwright(gate.ROOT, gate.read_json)
-    config_path = checked_file(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])
-    config = validate_config(gate.read_json(config_path))
-    pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
-    baselines = required_baselines(pins)
-    target_cli = candidate_cli(pins)
-    package_inputs(config, baselines, target_cli)
-    artifact = checked_file(args.artifact); artifact_hash = gate.digest(artifact)
-    checked_file(config['caFile']); checked_file(Path(config['browserDirectory']) / 'chrome')
-    image = json.loads(docker('image', 'inspect', config['runtimeImage'], capture=True))
-    if len(image) != 1 or image[0].get('Id') != config['runtimeImage']:
-        raise EvidenceError('Lifecycle runtime image differs from its immutable identity')
-    cells = {'clean': None, **dict(zip(BASELINE_TAGS, baselines, strict=True))}
-    selected = [(role, baseline) for role, baseline in cells.items() if args.role in ('all', role)]
-    roles = [role for role, _baseline in selected]
-    document = {'schemaVersion': 1, 'source': source, 'profile': args.profile, 'requestedRoles': roles,
-                'warSha256': artifact_hash, 'targetPackageSha256': config['packages']['target']['emr']['sha256'],
-                'runtimeImage': config['runtimeImage'], 'cells': []}
+    document = {'schemaVersion': 1, 'profile': args.profile, 'cells': []}
     passed = False
     active_container = None
     try:
+        source = gate.source_identity()
+        if not source['clean']: raise EvidenceError('Lifecycle requires frozen committed source')
+        require_checkout_playwright(gate.ROOT, gate.read_json)
+        config_path = checked_file(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])
+        config = validate_config(gate.read_json(config_path))
+        pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
+        baselines = required_baselines(pins)
+        target_cli = candidate_cli(pins)
+        package_inputs(config, baselines, target_cli)
+        artifact = checked_file(args.artifact); artifact_hash = gate.digest(artifact)
+        checked_file(config['caFile']); checked_file(Path(config['browserDirectory']) / 'chrome')
+        image = json.loads(docker('image', 'inspect', config['runtimeImage'], capture=True))
+        if len(image) != 1 or image[0].get('Id') != config['runtimeImage']:
+            raise EvidenceError('Lifecycle runtime image differs from its immutable identity')
+        cells = {'clean': None, **dict(zip(BASELINE_TAGS, baselines, strict=True))}
+        selected = [(role, baseline) for role, baseline in cells.items() if args.role in ('all', role)]
+        roles = [role for role, _baseline in selected]
+        document.update(source=source, requestedRoles=roles, warSha256=artifact_hash,
+                        targetPackageSha256=config['packages']['target']['emr']['sha256'],
+                        runtimeImage=config['runtimeImage'])
         for role, baseline in selected:
             cell = directory / role; cell.mkdir(mode=0o700)
             context = {'schemaVersion': 1, 'role': role, 'profile': args.profile,
@@ -193,7 +194,8 @@ def run_lifecycle():
             document['failureReason'] = str(failure)
         else:
             # Identify the controller operation without recording private subprocess arguments.
-            frame = traceback.extract_tb(failure.__traceback__, limit=1)[0]
+            frame = next(frame for frame in reversed(traceback.extract_tb(failure.__traceback__))
+                         if frame.filename == __file__)
             document['failureReason'] = f'{type(failure).__name__} at {Path(frame.filename).name}:{frame.lineno}'
         if active_container:
             document['reconciliation'] = {'container': active_container,
