@@ -359,6 +359,24 @@ class TestRulesStageOnlyAnAcceptedWar(unittest.TestCase):
         self.assertEqual(self.staged_version(), "1.2.0-SNAPSHOT")
         self.assertFalse(self.fetched.exists())
 
+    def test_a_prebuilt_war_at_a_path_the_recipe_clears_is_staged_not_deleted(self):
+        # The previous build's WAR, or the candidate a failed release check
+        # left behind, may be handed back as DRUGREF_WAR.
+        for name in ("drugref2.war", "drugref2.war.candidate"):
+            with self.subTest(name=name):
+                prebuilt = self.war(self.build / name, "1.2.0-SNAPSHOT")
+                result = self.make("unused", DRUGREF_WAR=str(prebuilt))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.staged_version(), "1.2.0-SNAPSHOT")
+                self.assertEqual(sorted(p.name for p in self.build.iterdir()), ["drugref2.war"])
+
+    def test_a_missing_prebuilt_war_leaves_no_previous_war_to_stage(self):
+        self.war(self.staged, "0.9.0")
+        result = self.make("unused", DRUGREF_WAR=str(self.root / "missing.war"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIsNone(self.staged_version())
+        self.assertEqual(list(self.build.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()

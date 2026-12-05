@@ -150,12 +150,20 @@ ifeq ($(SKIP_DRUGREF),)
 	# override_dh_auto_install unpacks $(BUILDDIR)/drugref2.war, so a WAR
 	# reaches that path only once this build has accepted it: the previous
 	# build's copy goes first, and the candidate is checked before it moves.
+	# A DRUGREF_WAR is copied aside before that, since it may name either path;
+	# if it cannot be read, the outputs are still cleared.
 	set -e; \
-	rm -f $(BUILDDIR)/drugref2.war $(BUILDDIR)/drugref2.war.candidate; \
-	release=""; \
+	prebuilt=""; \
 	if [ -n "$$DRUGREF_WAR" ]; then \
 	  echo "using prebuilt DrugRef WAR: $$DRUGREF_WAR"; \
-	  cp -f "$$DRUGREF_WAR" $(BUILDDIR)/drugref2.war.candidate; \
+	  prebuilt="$$(mktemp $(BUILDDIR)/drugref2.war.prebuilt.XXXXXX)" && \
+	    cp -f "$$DRUGREF_WAR" "$$prebuilt" || { \
+	    rm -f "$$prebuilt" $(BUILDDIR)/drugref2.war $(BUILDDIR)/drugref2.war.candidate; exit 1; }; \
+	fi; \
+	rm -f $(BUILDDIR)/drugref2.war $(BUILDDIR)/drugref2.war.candidate; \
+	release=""; \
+	if [ -n "$$prebuilt" ]; then \
+	  mv -f "$$prebuilt" $(BUILDDIR)/drugref2.war.candidate; \
 	else \
 	  src="$$DRUGREF_SRC"; \
 	  if [ -z "$$src" ]; then \
