@@ -14,6 +14,7 @@ PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
 BOUND_FAMILIES = {
     UNMERGE_FAMILY: UNMERGE_CLASS,
     PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
+    "UserPropertyDAOIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.UserPropertyDAOIntegrationTest",
     "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
     "BilledProviderReportDaoIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
@@ -49,6 +50,10 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    "UserPropertyDAOIntegrationTest": {
+        "shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated",
+        "shouldKeepTheLastValueInTheProviderScan_whenLegacyDisplaySettingsAreDuplicated",
+    },
     "BilledProviderReportDaoIntegrationTest": {
         "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb",
         "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
@@ -393,6 +398,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
                           PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "UserPropertyDAOIntegrationTest": len(REQUIRED_CASES["UserPropertyDAOIntegrationTest"]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -431,6 +437,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
                           PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "UserPropertyDAOIntegrationTest": len(REQUIRED_CASES["UserPropertyDAOIntegrationTest"]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
@@ -468,6 +475,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
                           "ScheduleSyncMariaDbIntegrationTest": 9,
                           PRESCRIBING_FAMILY: len(REQUIRED_CASES[PRESCRIBING_FAMILY]),
+                          "UserPropertyDAOIntegrationTest": len(REQUIRED_CASES["UserPropertyDAOIntegrationTest"]),
                           "CdsImportedDispenseUnitResolverIntegrationTest": 1,
                           "DrugDaoIntegrationTest": 1,
                           "TicklerPatientAccessMariaDbIntegrationTest": 12,
