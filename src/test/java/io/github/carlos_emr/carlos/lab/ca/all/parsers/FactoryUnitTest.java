@@ -228,6 +228,17 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLogTheHandlerTypeWithoutIncludingTheClinicalMessage() {
+        String body = PathL7EmbeddedDocumentMessage.message().replace("PLAYWRIGHT^EXPORTLAB", "SYNTHETIC^LOGMARKER");
+        try (LogCapture log = LogCapture.forLogger(Factory.class)) {
+            assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(PATHL7Handler.class);
+            assertThat(log.messages()).anyMatch(message -> message.contains("PATHL7Handler") && message.contains("created"));
+            assertThat(log.messages()).noneMatch(message -> message.contains("SYNTHETIC^LOGMARKER")
+                    || message.contains("PID|") || message.contains("OBX|"));
+        }
+    }
+
+    @Test
     void shouldUseTheSameUnicodeCaseComparisonForCachedAndLiveMappings() throws Exception {
         Factory.BundledMappings mappings = new Factory.BundledMappings();
         String handlers = "<handler name='Σ' className='a.Sigma'/><handler name='é' className='a.Accent'/>";

@@ -270,7 +270,6 @@ public final class Factory {
                     Class<?> classRef = Class.forName(msgHandler);
                     MessageHandler mh = (MessageHandler) classRef.newInstance();
                     logger.debug("Message handler '" + msgHandler + "' created successfully");
-                    logger.debug("Message: " + hl7Body);
                     mh.init(hl7Body);
                     return (mh);
                 } catch (ClassNotFoundException e) {
