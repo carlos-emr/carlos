@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -36,6 +37,7 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -58,7 +60,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -264,6 +268,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
 
             assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
 
+            assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
             assertThat(sha256(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][1]);
         }
 
@@ -557,16 +562,55 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should end the request without a page when the CSV cannot be written to the client")
-        void shouldEndWithoutPage_whenCsvWriteFails() throws Exception {
-            requestDownload("getCSV", runReport("name\r\n"), "0");
-            HttpServletResponse failingResponse = mock(HttpServletResponse.class);
-            when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic client disconnect"));
+        void shouldReturnAVisibleErrorAndAllowRetry_whenACsvWriteFailsBeforeCommit() throws Exception {
+            String csv = "name\r\nZoë\r\n";
+            requestDownload("getCSV", runReport(csv), "0");
+            HttpServletResponse failingResponse = mock(HttpServletResponse.class, delegatesTo(response));
+            when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic server write failure"));
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
 
-            // NONE: Struts must not render a page into a download whose headers are already set.
             assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
-            verify(failingResponse).setHeader("Content-Disposition", "attachment; filename=\"oscarReport.csv\"");
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getHeader("Content-Length")).isNull();
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(response.getContentAsString()).contains("report download failed").doesNotContain("Zoë");
+
+            MockHttpServletResponse retry = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(retry);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(retry.getStatus()).isEqualTo(200);
+            assertThat(retry.getContentAsByteArray()).containsExactly(csv.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldAbortTheTransferWithoutAppendingAnErrorBody_whenTheCsvIsAlreadyCommitted() throws Exception {
+            requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
+            HttpServletResponse partial = mock(HttpServletResponse.class);
+            when(partial.isCommitted()).thenReturn(true);
+            FailingServletOutputStream stream = new FailingServletOutputStream(2);
+            when(partial.getOutputStream()).thenReturn(stream);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(partial);
+
+            assertThatThrownBy(() -> new GenerateOutFiles2Action().execute())
+                    .isInstanceOf(IOException.class).hasMessage("synthetic client disconnect");
+            assertThat(stream.transferred.toString(StandardCharsets.UTF_8)).isEqualTo("na");
+            verify(partial, never()).reset();
+            verify(partial, never()).getWriter();
+        }
+
+        @Test
+        void shouldPropagateATomcatClientAbortWithoutWritingAnErrorPage() throws Exception {
+            requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
+            HttpServletResponse disconnected = mock(HttpServletResponse.class);
+            ClientAbortException abort = new ClientAbortException("synthetic browser cancellation");
+            when(disconnected.getOutputStream()).thenThrow(abort);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(disconnected);
+
+            assertThatThrownBy(() -> new GenerateOutFiles2Action().execute()).isSameAs(abort);
+            verify(disconnected, never()).reset();
+            verify(disconnected, never()).getWriter();
         }
 
         @Test
@@ -612,7 +656,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
     /** A response stream that fails after {@code failAfter} bytes and records commit-causing calls. */
     private static final class FailingServletOutputStream extends ServletOutputStream {
         private final int failAfter;
-        private int written;
+        private final ByteArrayOutputStream transferred = new ByteArrayOutputStream();
         private int flushes;
         private int closes;
         private boolean failed;
@@ -628,11 +672,12 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
 
         @Override
         public void write(byte[] bytes, int offset, int length) throws IOException {
-            if (failed || written + length > failAfter) {
+            int accepted = Math.min(failAfter - transferred.size(), length);
+            transferred.write(bytes, offset, accepted);
+            if (failed || accepted < length) {
                 failed = true;
                 throw new IOException("synthetic client disconnect");
             }
-            written += length;
         }
 
         @Override
