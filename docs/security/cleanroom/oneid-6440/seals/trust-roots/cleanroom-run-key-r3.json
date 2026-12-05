@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "runId": "r3",
+  "baseSha": "67312eb1f14632188c211f83354196ffb296c142",
+  "runPubkeyFile": "cleanroom-run-pubkey-r3.pem",
+  "runPubkeySha256": "96d7593d73908320e00b98a14a4f9236f6748f190e9d154be5701662b0384a16",
+  "allowedCommitSignersFile": "allowed-commit-signers-r3",
+  "githubWebFlowGpgPubkeyFile": "github-webflow-pubkey.asc",
+  "githubWebFlowGpgPubkeySha256": "6e8af687f60cf3f403151c8fb1b26e95e6f9e424ca60cc8f3787bd4466a3ef84",
+  "appliesToSlices": [
+    "d",
+    "e",
+    "f"
+  ],
+  "supersedesPriorShreddedRunKey": true,
+  "reason": "Post-Slice-B/C-merge CI remediation and stack restack run after r2 ephemeral private keys were shredded"
+}

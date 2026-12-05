@@ -178,27 +178,32 @@ public class HttpMethodGuardFilter implements Filter {
      * <p>A route belongs here only when its read paths never carry one of the listed parameters, so a
      * bare GET (opening the page, filtering a list) still passes.</p>
      */
-    public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.of(
-            "/rx/favoriteGroups", Set.of("command"),
+    public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
+            Map.entry("/rx/favoriteGroups", Set.of("command")),
             // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
-            "/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate"),
+            Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
             // providerRole.jsp: submit (a localized Add or Delete), buttonUpdate and
             // buttonSetPrimaryRole each change a provider's role.
-            "/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole"),
+            Map.entry("/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole")),
             // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
-            "/messenger/HandleMessages", Set.of(DELETE),
+            Map.entry("/messenger/HandleMessages", Set.of(DELETE)),
             // Select Forms: forward=add|delete|up|down reorders the encounter form list (#3377).
-            "/form/select", Set.of("forward"),
+            Map.entry("/form/select", Set.of("forward")),
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
             // item and the year archive links open the page without it (#4439 D3).
-            "/billing/CA/BC/GenerateTeleplanFile", Set.of("providers"),
+            Map.entry("/billing/CA/BC/GenerateTeleplanFile", Set.of("providers")),
             // Appointment Settings > Locations: every change names its dispatch; the page opens without one
             // (#3982). The Statuses tab is not listed: its menu link and old bookmarks open it with
             // dispatch=view|modify, so AppointmentStatus2Action refuses GET for its writes by value.
-            "/appointment/apptLocationSetting", Set.of("dispatch"),
+            Map.entry("/appointment/apptLocationSetting", Set.of("dispatch")),
             // Key Pair Creation: a request naming a service (name) stores a key pair; Create New Key
             // opens the page without one (#6055).
-            "/admin/ViewKeygenCreateKey", Set.of("name")
+            Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
+            // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
+            // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
+            Map.entry("/oneId/linkConfirm", Set.of("decision")),
+            Map.entry("/oneId/directChallenge", Set.of("localPassword", "newPassword", "pin", "mfaCode", "auaAccepted")),
+            Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi"))
     );
 
     /** {@link #MUTATION_INTENT_PARAMS_BY_ROUTE} with every path and name lowercased, for lookup. */
@@ -515,6 +520,14 @@ public class HttpMethodGuardFilter implements Filter {
         // Check read-only actions that match mutator prefixes but are safe for GET
         if (READ_ONLY_ACTION_NAMES.contains(actionNameLower)) {
             return false;
+        }
+
+        // Check exact normalized route paths for dedicated POST-only slash-named mutators
+        String normalizedPathLower = path != null ? path.toLowerCase(Locale.ROOT) : "";
+        if ("/oneid/login".equals(normalizedPathLower)
+                || "/oneid/connect".equals(normalizedPathLower)
+                || "/oneid/linkstart".equals(normalizedPathLower)) {
+            return true;
         }
 
         // Check action name against explicit mutator action names

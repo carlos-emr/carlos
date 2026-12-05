@@ -272,7 +272,10 @@ class MutatorActionGetRejectionContractUnitTest {
             Arguments.of("io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportControl2Action", "_demographic", "r"),
             Arguments.of("io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportDownload2Action", "_demographic", "r"),
             Arguments.of("io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggest2Action", "_tickler", "u"),
-            Arguments.of("io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action", "_eform", "w")
+            Arguments.of("io.github.carlos_emr.carlos.eform.actions.HtmlEdit2Action", "_eform", "w"),
+            Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action", "", ""),
+            Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnect2Action", "_oneid.use", "r"),
+            Arguments.of("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStart2Action", "_oneid.use", "w")
         );
     }
 
@@ -362,7 +365,10 @@ class MutatorActionGetRejectionContractUnitTest {
 "io.github.carlos_emr.carlos.appt.web.AppointmentLocationSettings2Action",
 "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
 "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action",
-"io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action");
+"io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action");
 
     /**
      * Actions whose source contains both {@code SC_METHOD_NOT_ALLOWED} and a
@@ -401,7 +407,11 @@ class MutatorActionGetRejectionContractUnitTest {
 "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action",
 "io.github.carlos_emr.carlos.integration.patientportal.web.PortalPanel2Action",
 "io.github.carlos_emr.carlos.integration.patientportal.web.PortalManage2Action",
-"io.github.carlos_emr.carlos.email.action.ClinicEmailLogo2Action");
+"io.github.carlos_emr.carlos.email.action.ClinicEmailLogo2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallback2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackContinue2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdJwks2Action",
+"io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatus2Action");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this
@@ -436,7 +446,8 @@ class MutatorActionGetRejectionContractUnitTest {
 "io.github.carlos_emr.carlos.signature.",
 "io.github.carlos_emr.carlos.tickler.",
 "io.github.carlos_emr.carlos.waitinglist.",
-"io.github.carlos_emr.carlos.integration.patientportal.web.");
+"io.github.carlos_emr.carlos.integration.patientportal.web.",
+"io.github.carlos_emr.carlos.integration.oneid.web.");
 
     /**
      * Individual migrated actions from legacy-heavy slices that are covered by
@@ -704,15 +715,18 @@ class MutatorActionGetRejectionContractUnitTest {
      * checks before its method guard, as {@code {securityObject, level}}. A route added to that table
      * needs an entry here, or {@link #filterListedWriteParameters()} fails.
      */
-    private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES = Map.of(
-        "io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action", new String[]{"_admin", "w"},
-        "io.github.carlos_emr.carlos.admin.web.ProviderRole2Action", new String[]{"_admin", "r"},
-        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action", new String[]{"_msg", "r"},
-        "io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action", new String[]{"_form", "w"},
-        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action", new String[]{"_billing", "w"},
-        "io.github.carlos_emr.carlos.appt.web.AppointmentLocationSettings2Action", new String[]{"_admin.schedule", "w"},
-        "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action", new String[]{"_admin", "w"},
-        "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroups2Action", new String[]{"_rx", "u"});
+    private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES = Map.ofEntries(
+        Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action", new String[]{"_admin", "w"}),
+        Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRole2Action", new String[]{"_admin", "r"}),
+        Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action", new String[]{"_msg", "r"}),
+        Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action", new String[]{"_form", "w"}),
+        Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action", new String[]{"_billing", "w"}),
+        Map.entry("io.github.carlos_emr.carlos.appt.web.AppointmentLocationSettings2Action", new String[]{"_admin.schedule", "w"}),
+        Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action", new String[]{"_admin", "w"}),
+        Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroups2Action", new String[]{"_rx", "u"}),
+        Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action", new String[]{"_oneid.use", "w"}),
+        Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action", new String[]{"_oneid.use", "r"}),
+        Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action", new String[]{"_oneid.use", "r"}));
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},

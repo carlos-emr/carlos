@@ -85,7 +85,7 @@ final class EncryptedDataTestDatabase implements AutoCloseable {
 
     /** Creates every table the check reads, with the production column names. */
     EncryptedDataTestDatabase withAllTables() throws SQLException {
-        return withTablesBeforeSmsSettings().withSmsConfig();
+        return withTablesBeforeSmsSettings().withSmsConfig().withOneIdTables();
     }
 
     /** Every table the check reads except {@code sms_config}, which arrives with the SMS settings page. */
@@ -135,6 +135,19 @@ final class EncryptedDataTestDatabase implements AutoCloseable {
         return this;
     }
 
+    EncryptedDataTestDatabase withOneIdTables() throws SQLException {
+        execute("CREATE TABLE oneid_profile_config (id BIGINT PRIMARY KEY, encrypted_secrets_json CLOB)");
+        execute("CREATE TABLE oneid_auth_attempt (id BIGINT PRIMARY KEY,"
+                + " encrypted_pkce_verifier CLOB, encrypted_nonce CLOB, encrypted_staged_payload CLOB)");
+        execute("CREATE TABLE oneid_browser_grant (id BIGINT PRIMARY KEY,"
+                + " encrypted_entitlements CLOB, encrypted_access_token CLOB)");
+        execute("CREATE TABLE oneid_token_cleanup_queue (id BIGINT PRIMARY KEY,"
+                + " encrypted_access_token CLOB, encrypted_refresh_token CLOB, encrypted_id_token_hint CLOB)");
+        execute("CREATE TABLE oneid_notification_outbox (id BIGINT PRIMARY KEY,"
+                + " encrypted_recipient CLOB, encrypted_payload CLOB)");
+        return this;
+    }
+
     void insertEmailConfig(int id, String configDetails) throws SQLException {
         update("INSERT INTO emailConfig (id, active, configDetails) VALUES (?, TRUE, ?)", id, configDetails);
     }
@@ -156,6 +169,11 @@ final class EncryptedDataTestDatabase implements AutoCloseable {
     void insertSmsConfig(int id, String webhookSecret, String credentials) throws SQLException {
         update("INSERT INTO sms_config (id, provider_type, webhook_secret, credentials) VALUES (?, 'STUB', ?, ?)",
                 id, webhookSecret, credentials);
+    }
+
+    void insertOneIdProfileConfig(long id, String encryptedSecretsJson) throws SQLException {
+        update("INSERT INTO oneid_profile_config (id, encrypted_secrets_json) VALUES (?, ?)",
+                id, encryptedSecretsJson);
     }
 
     void insertDigitalSignature(int id, byte[] image) throws SQLException {

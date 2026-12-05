@@ -56,8 +56,13 @@ jobs:
             exit 1
           fi
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          # Fetch intermediate commits between BASE_SHA and HEAD without unshallowing prior history
-          git fetch --no-tags --shallow-exclude="$BASE_SHA^" origin "$GITHUB_SHA" 2>/dev/null || true
+          # Fetch intermediate commits between BASE_SHA and HEAD with bounded depth (never full history)
+          for depth in 25 75 150; do
+            if git merge-base --is-ancestor "$BASE_SHA" "$GITHUB_SHA" 2>/dev/null; then
+              break
+            fi
+            git fetch --no-tags --depth="$depth" origin "$GITHUB_SHA"
+          done
           echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Run offline clean-room provenance verifier

@@ -104,21 +104,21 @@ public final class OneIdStrictJsonReader {
     }
 
     /**
-     * Parses a JSON object string rejecting duplicate keys, trailing tokens, and depth &gt; 16.
+     * Parses a JSON object or array string rejecting duplicate keys, trailing tokens, and depth &gt; 16.
      *
-     * @param json String UTF-8 JSON object string
-     * @return JsonNode root JSON object node
-     * @throws IllegalArgumentException if parsing fails or root is not a JSON object
+     * @param json String UTF-8 JSON object or array string
+     * @return JsonNode root JSON node
+     * @throws IllegalArgumentException if parsing fails or root is neither object nor array
      */
-    public static JsonNode parseStrictObject(String json) {
+    public static JsonNode parseStrict(String json) {
         if (json == null || json.isBlank()) {
             throw new IllegalArgumentException("JSON payload must not be blank");
         }
         try (JsonParser parser = STRICT_MAPPER.getFactory().createParser(json)) {
             parser.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
             JsonNode root = STRICT_MAPPER.readTree(parser);
-            if (root == null || !root.isObject()) {
-                throw new IllegalArgumentException("Expected a JSON object root");
+            if (root == null || (!root.isObject() && !root.isArray())) {
+                throw new IllegalArgumentException("Expected a JSON object or array root");
             }
             if (parser.nextToken() != null) {
                 throw new IllegalArgumentException("Unexpected trailing JSON tokens");
@@ -170,6 +170,21 @@ public final class OneIdStrictJsonReader {
                 throw new IllegalArgumentException("JSON string contains unpaired low UTF-16 surrogate");
             }
         }
+    }
+
+    /**
+     * Parses a JSON object string rejecting duplicate keys, trailing tokens, and depth &gt; 16.
+     *
+     * @param json String UTF-8 JSON object string
+     * @return JsonNode root JSON object node
+     * @throws IllegalArgumentException if parsing fails or root is not a JSON object
+     */
+    public static JsonNode parseStrictObject(String json) {
+        JsonNode root = parseStrict(json);
+        if (!root.isObject()) {
+            throw new IllegalArgumentException("Expected a JSON object root");
+        }
+        return root;
     }
 
     /**

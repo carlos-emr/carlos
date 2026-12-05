@@ -112,8 +112,10 @@
              client assertions, authorization codes, PKCE verifiers, bearer tokens, or gateway
              secrets into application logs (CWE-532). Any operator log4j.override.configuration
              file must preserve these two entries as well. -->
+        <Logger name="org.apache.hc.client5" level="warn"/>
         <Logger name="org.apache.hc.client5.http.wire" level="warn"/>
         <Logger name="org.apache.hc.client5.http.headers" level="warn"/>
+        <Logger name="org.apache.hc.core5" level="warn"/>
         <!-- Flying Saucer's SVG support logs "Error while rendering SVG" at WARN with the exception Batik
              threw, and Batik's message quotes the reference it could not follow: a fragment id the
              document chose or a whole data: URI, which is the picture in a patient's record. The
