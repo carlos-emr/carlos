@@ -218,11 +218,15 @@ public final class Factory {
     /*
      * Create and return the message handler corresponding to the message type
      */
+    public static MessageHandler getHandler(String type, String hl7Body) {
+        return getHandler(type, hl7Body, BUNDLED);
+    }
+
     // LAB_TYPES is administrator-supplied configuration and passes the configured-file validator.
     @SuppressFBWarnings(
             value = "PATH_TRAVERSAL_IN",
             justification = "LAB_TYPES is admin-only config and validated before opening")
-    public static MessageHandler getHandler(String type, String hl7Body) {
+    static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled) {
         if (hl7Body == null || hl7Body.isBlank()) {
             logger.warn("HL7 message body is missing; cannot create a message handler");
             return null;
@@ -272,7 +276,7 @@ public final class Factory {
                 type = type.trim();
                 // An exploded deployment can replace its bundled XML between requests. Compare its bytes
                 // before reusing a parse. Administrator overrides are always opened and parsed live.
-                msgHandler = override == null ? BUNDLED.resolve(input, type) : liveMapping(elements(input), type);
+                msgHandler = override == null ? bundled.resolve(input, type) : liveMapping(elements(input), type);
             }
 
             if (msgHandler == null) {

@@ -24,8 +24,10 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -318,18 +320,31 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepResultsIndependent_whenDifferentMessagesAreParsedConcurrently() throws Exception {
+    void shouldMatchSequentialResults_whenFiftyDifferentMessagesShareAColdMapping() throws Exception {
+        Factory.BundledMappings cold = new Factory.BundledMappings();
+        CyclicBarrier startTogether = new CyclicBarrier(5);
+        List<String> expected = new ArrayList<>();
         List<Callable<MessageHandler>> requests = new ArrayList<>();
-        for (String value : List.of("2.1", "8.7", "1.3", "4.9")) {
+        for (int i = 0; i < 50; i++) {
+            String value = (1 + i / 10) + "." + (i % 10);
             String body = PathL7EmbeddedDocumentMessage.message().replace("|5.2|", "|" + value + "|");
-            requests.add(() -> Factory.getHandler("PATHL7", body));
+            String sequential = Factory.getHandler("PATHL7", body).getOBXResult(0, 0);
+            assertThat(sequential).isEqualTo(value);
+            expected.add(sequential);
+            requests.add(() -> {
+                startTogether.await(30, TimeUnit.SECONDS);
+                return Factory.getHandler("PATHL7", body, cold);
+            });
         }
-        try (var pool = Executors.newFixedThreadPool(requests.size())) {
+        try (var pool = Executors.newFixedThreadPool(startTogether.getParties())) {
+            Set<MessageHandler> instances = Collections.newSetFromMap(new IdentityHashMap<>());
             List<String> values = new ArrayList<>();
             for (Future<MessageHandler> parsed : pool.invokeAll(requests)) {
-                values.add(parsed.get().getOBXResult(0, 0));
+                MessageHandler handler = parsed.get();
+                assertThat(instances.add(handler)).isTrue();
+                values.add(handler.getOBXResult(0, 0));
             }
-            assertThat(values).containsExactly("2.1", "8.7", "1.3", "4.9");
+            assertThat(values).containsExactlyElementsOf(expected);
         }
     }
 }
