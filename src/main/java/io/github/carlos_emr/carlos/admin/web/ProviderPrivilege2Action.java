@@ -76,6 +76,27 @@ public class ProviderPrivilege2Action extends ActionSupport {
             return NONE;
         }
 
+        if (writes) {
+            String targetProviderNo = request.getParameter("provider_no");
+            if (targetProviderNo == null || targetProviderNo.isBlank()) {
+                targetProviderNo = request.getParameter("roleUserGroup");
+            }
+            if (targetProviderNo != null && !targetProviderNo.isBlank()
+                    && new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
+                    && SpringUtils.getBeanFactory() != null
+                    && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService oneIdLifecycle =
+                        SpringUtils.getBean(
+                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
+                if (oneIdLifecycle != null) {
+                    oneIdLifecycle.onProviderOrRoleChanged(
+                            targetProviderNo,
+                            loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null,
+                            request.getRemoteAddr());
+                }
+            }
+        }
+
         return SUCCESS;
     }
 }

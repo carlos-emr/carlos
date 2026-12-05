@@ -371,7 +371,7 @@
     "scripts/mutation-replay-cleanup.test.js": "8d139cdd6a3d86bd06e33d1191d9ac1c4c34776cf586750e795077b34f23b964",
     "scripts/mutation-replay-tokens.test.js": "8747731d9cbc945e9558bc7128d1d1289228861ae724edba9a24afbf21e5b473",
     "scripts/mutation-replay.test.js": "88c6c5c0aeaf46f2a7df9dafddb12e0abe2d2ad7ac769e10c40973f7eecbed15",
-    "scripts/mutator-get-rejection-live.test.js": "56e0cdf149400576bd1d283245695d8c4e6dde3908af5d1c3c109bb4cc4bf7c1",
+    "scripts/mutator-get-rejection-live.test.js": "05da209e4cab27df9af3f6568c798d24040df8341e5346b44c48dd09efaf69f7",
     "scripts/mysql-host-guard.test.js": "e56232de95024899f35c3c73bbbba35510319926050bf4b838599bead579b2f8",
     "scripts/native-graph-response.test.js": "edc52cfdd513229da5c1e0a0ebb7c2d6b69edba61f894912e38f73def5d451be",
     "scripts/native-note-lock-checks.test.js": "7583e7695a2e5bbc3dd2f19405f249b49302c8c8bd224275605ffddf10804829",

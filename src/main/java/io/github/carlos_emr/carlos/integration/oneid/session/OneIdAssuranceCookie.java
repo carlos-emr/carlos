@@ -133,12 +133,34 @@ public final class OneIdAssuranceCookie {
             HttpServletResponse response,
             String contextPath,
             String deploymentId) {
-        String name = cookieName(deploymentId);
-        String header = name + "="
-                + "; Path=" + cookiePath(contextPath)
-                + "; Max-Age=0"
-                + "; Secure; HttpOnly; SameSite=Lax";
-        response.addHeader("Set-Cookie", header);
+        clearByName(response, cookiePath(contextPath), cookieName(deploymentId));
+    }
+
+    /**
+     * Returns whether {@code name} matches the strict ONE ID assurance cookie name pattern.
+     *
+     * @param name String candidate cookie name
+     * @return boolean {@code true} when valid
+     */
+    public static boolean isAssuranceCookieName(String name) {
+        return name != null && NAME_PATTERN.matcher(name).matches();
+    }
+
+    /**
+     * Deletes a validated ONE ID assurance cookie using its exact issued {@code Path},
+     * {@code Secure}, {@code HttpOnly}, and {@code SameSite=Lax} attributes.
+     *
+     * @param response   HttpServletResponse servlet response
+     * @param exactPath  String exact cookie path
+     * @param cookieName String validated cookie name matching {@link #NAME_PATTERN}
+     */
+    public static void clearByName(HttpServletResponse response, String exactPath, String cookieName) {
+        if (!isAssuranceCookieName(cookieName)) {
+            return;
+        }
+        String path = (exactPath == null || exactPath.isBlank()) ? "/" : exactPath;
+        response.addHeader("Set-Cookie",
+                cookieName + "=; Path=" + path + "; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
     }
 
     /**

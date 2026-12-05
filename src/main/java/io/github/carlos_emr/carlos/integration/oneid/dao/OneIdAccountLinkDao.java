@@ -78,4 +78,13 @@ public interface OneIdAccountLinkDao extends AbstractDao<OneIdAccountLink> {
      * @return int number of deleted rows
      */
     int deleteBySecurityNo(Integer securityNo);
+
+    /**
+     * Deletes the active link row for {@code securityNo} strictly within {@code deploymentId}.
+     *
+     * @param deploymentId byte[] UTF-8 deployment id
+     * @param securityNo   Integer CARLOS {@code security.security_no}
+     * @return int number of deleted rows
+     */
+    int deleteByDeploymentAndSecurityNo(byte[] deploymentId, Integer securityNo);
 }

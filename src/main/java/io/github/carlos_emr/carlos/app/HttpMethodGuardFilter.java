@@ -526,7 +526,10 @@ public class HttpMethodGuardFilter implements Filter {
         String normalizedPathLower = path != null ? path.toLowerCase(Locale.ROOT) : "";
         if ("/oneid/login".equals(normalizedPathLower)
                 || "/oneid/connect".equals(normalizedPathLower)
-                || "/oneid/linkstart".equals(normalizedPathLower)) {
+                || "/oneid/linkstart".equals(normalizedPathLower)
+                || "/oneid/disconnect".equals(normalizedPathLower)
+                || "/oneid/unlink".equals(normalizedPathLower)
+                || "/oneid/backchannellogout".equals(normalizedPathLower)) {
             return true;
         }
 

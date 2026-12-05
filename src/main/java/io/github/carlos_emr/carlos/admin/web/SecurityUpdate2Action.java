@@ -165,6 +165,7 @@ public class SecurityUpdate2Action extends ActionSupport {
         } catch (IllegalArgumentException | DateTimeParseException e) {
             return refuse(request, response, id, 400, "admin.securityupdate.msgUpdateFailure");
         }
+        String previousProviderNo = row.getProviderNo();
         // The row lock belongs to this transaction, not to the entity, so it holds after detaching.
         // Detaching keeps the edits below off the managed copy, which SecurityManager must read in
         // its original state to archive it.
@@ -200,6 +201,22 @@ public class SecurityUpdate2Action extends ActionSupport {
         // merges this edit onto it. Its completeness preconditions were checked above, so any
         // exception here is a failure, logged and refused by execute() with the transaction rolled back.
         securityManager.updateSecurityRecord(LoggedInInfo.getLoggedInInfoFromSession(request), row);
+        if (new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
+                && SpringUtils.getBeanFactory() != null
+                && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
+            boolean expiredNow = io.github.carlos_emr.carlos.login.NativeLocalAuthBridge
+                    .isAccountExpired(row, java.time.Instant.now());
+            String actorProviderNo = (String) request.getSession().getAttribute("user");
+            SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class)
+                    .onSecurityUpdated(
+                            id,
+                            previousProviderNo,
+                            row.getProviderNo(),
+                            expiredNow,
+                            actorProviderNo,
+                            request.getRemoteAddr());
+        }
         LogAction.addLogSynchronous((String) request.getSession().getAttribute("user"), LogConst.UPDATE, LogConst.CON_SECURITY,
                 id + "->" + row.getUserName(), request.getRemoteAddr());
         return SUCCESS;

@@ -185,6 +185,33 @@ public final class OneIdCorrelationCookie {
     }
 
     /**
+     * Returns whether {@code name} matches the strict ONE ID correlation cookie name pattern.
+     *
+     * @param name String candidate cookie name
+     * @return boolean {@code true} when valid
+     */
+    public static boolean isCorrelationCookieName(String name) {
+        return name != null && NAME_PATTERN.matcher(name).matches();
+    }
+
+    /**
+     * Deletes a validated ONE ID correlation cookie using its exact issued {@code Path},
+     * {@code Secure}, and {@code HttpOnly} attributes.
+     *
+     * @param response   HttpServletResponse servlet response
+     * @param exactPath  String exact {@code /oneId} path
+     * @param cookieName String validated correlation cookie name
+     */
+    public static void clearByName(HttpServletResponse response, String exactPath, String cookieName) {
+        if (!isCorrelationCookieName(cookieName)) {
+            return;
+        }
+        String path = (exactPath == null || exactPath.isBlank()) ? "/oneId" : exactPath;
+        response.addHeader("Set-Cookie",
+                cookieName + "=; Path=" + path + "; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
+    }
+
+    /**
      * Extracts a single valid correlation cookie value, rejecting duplicate cookie names or
      * malformed values (cookie smuggling / duplicate security cookie defense).
      *

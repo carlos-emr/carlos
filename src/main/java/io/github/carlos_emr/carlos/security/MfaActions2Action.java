@@ -110,6 +110,13 @@ public final class MfaActions2Action extends ActionSupport {
             return NONE;
         }
         this.mfaManager.resetMfaSecret(loggedInInfo, security);
+        if (new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
+                && SpringUtils.getBeanFactory() != null
+                && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
+            SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class)
+                    .onMfaReset(securityIdValue, loggedInInfo.getLoggedInProviderNo(), request.getRemoteAddr());
+        }
         return NONE;
     }
 }

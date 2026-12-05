@@ -69,6 +69,10 @@
 				<param-name>disabled</param-name>
 				<param-value>false</param-value>
 			</init-param>
+			<init-param>
+				<param-name>url-exclude-pattern</param-name>
+				<param-value>/oneId/.*</param-value>
+			</init-param>
         </filter>
         <filter-mapping>
 			<filter-name>monitoring</filter-name>
@@ -158,6 +162,20 @@
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
+    <!-- Zero-SQL Ontario ONE ID protocol boundary filter: strips legacy CARLOS auth/locale
+         parameters on /oneId/* before CSRFGuard or LoginFilter inspect them, and wraps passive
+         cross-site endpoints (POST /oneId/callback, POST /oneId/backchannelLogout, GET
+         /oneId/logoutReturn) in SessionCreationForbiddenRequestWrapper. -->
+    <filter>
+        <filter-name>OneIdProtocolBoundaryFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>OneIdProtocolBoundaryFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
     <!-- CSRFGuard, CsrfGuardScriptInjectionFilter, and LogoutBroadcastFilter MUST be ordered
          before Struts execution. Once Struts executes an action, later filters in the chain do
          not run for that request. Placing these filters here ensures:
@@ -236,6 +254,20 @@
         <dispatcher>REQUEST</dispatcher>
         <dispatcher>FORWARD</dispatcher>
         <dispatcher>ASYNC</dispatcher>
+    </filter-mapping>
+
+    <!-- Multi-node Ontario ONE ID Direct Login grant enforcement filter:
+         zero-SQL fast path when ONEID_PRIMARY_GRANT_HANDLE is absent (ordinary password sessions).
+         Validates Direct ONE ID grants after CdsImportMaintenanceFilter and before
+         UserActivityFilter, Struts, servlets, and CXFServlet /ws/*. -->
+    <filter>
+        <filter-name>OneIdGrantEnforcementFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.integration.oneid.filter.OneIdGrantEnforcementFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>OneIdGrantEnforcementFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
     <!-- UserActivityFilter applies the session inactivity policy (autoRefresh=true and heartbeat
@@ -338,7 +370,7 @@
 		-->
 		<init-param>
 			<param-name>exclusions</param-name>
-			<param-value>/logoutPage,/status/SessionHeartbeat,/eform/efmformadd_data,/eform/efmshowform_data,/eform/efmformrtl_templates,/eform/efmformrtl_templates.jsp,/eform/displayImage,/eform/displayImage.do</param-value>
+			<param-value>/logoutPage,/status/SessionHeartbeat,/oneId/logoutReturn,/eform/efmformadd_data,/eform/efmshowform_data,/eform/efmformrtl_templates,/eform/efmformrtl_templates.jsp,/eform/displayImage,/eform/displayImage.do</param-value>
 		</init-param>
 	</filter>
 

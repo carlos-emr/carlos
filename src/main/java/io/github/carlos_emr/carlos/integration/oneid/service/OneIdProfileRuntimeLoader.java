@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.integration.oneid.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -196,40 +197,35 @@ public class OneIdProfileRuntimeLoader {
 
     /**
      * Decrypts {@code config.encrypted_secrets_json} using its contextual {@code {ONEID1}} AAD
-     * binding. Never logs or caches returned secret material.
+     * binding, returning the active (top-level) secrets. Never logs or caches returned secret material.
      *
      * @param config OneIdProfileConfig persisted profile config row
-     * @return ProfileSecrets decrypted secrets or {@link ProfileSecrets#EMPTY}
+     * @return ProfileSecrets decrypted active secrets or {@link ProfileSecrets#EMPTY}
      */
     public ProfileSecrets decryptSecrets(OneIdProfileConfig config) {
-        if (config == null || config.getEncryptedSecretsJson() == null
-                || config.getEncryptedSecretsJson().isBlank()) {
+        JsonNode root = decryptSecretsRoot(config);
+        return root == null ? ProfileSecrets.EMPTY : readSecretsNode(root);
+    }
+
+    /**
+     * Decrypts the staged draft secret bundle from {@code config.encrypted_secrets_json}. When a
+     * profile is {@code ACTIVE} and draft secret edits were staged without touching active runtime
+     * secrets, reads from the nested {@code "draft"} object; otherwise falls back to the top-level
+     * secrets bundle.
+     *
+     * @param config OneIdProfileConfig persisted profile config row
+     * @return ProfileSecrets decrypted draft secrets or {@link ProfileSecrets#EMPTY}
+     */
+    public ProfileSecrets decryptDraftSecrets(OneIdProfileConfig config) {
+        JsonNode root = decryptSecretsRoot(config);
+        if (root == null) {
             return ProfileSecrets.EMPTY;
         }
-        if (cipher == null) {
-            throw new IllegalStateException("OneIdEnvelopeCipher is required to decrypt profile secrets");
+        JsonNode draftNode = root.get("draft");
+        if (draftNode != null && draftNode.isObject()) {
+            return readSecretsNode(draftNode);
         }
-        String deploymentId = config.getDeploymentIdAsString();
-        OneIdCryptoContext ctx = new OneIdCryptoContext(
-                deploymentId,
-                "oneid_profile_config",
-                "encrypted_secrets_json",
-                deploymentId,
-                "profile_secrets");
-        String plaintext = cipher.open(ctx, config.getEncryptedSecretsJson());
-        try {
-            JsonNode root = OneIdStrictJsonReader.parseStrictObject(plaintext);
-            return new ProfileSecrets(
-                    textOrNull(root, "signingKeystorePassword"),
-                    textOrNull(root, "signingKeyPassword"),
-                    textOrNull(root, "decryptionKeystorePassword"),
-                    textOrNull(root, "decryptionKeyPassword"),
-                    textOrNull(root, "oidcMtlsKeystorePassword"),
-                    textOrNull(root, "gatewayMtlsKeystorePassword"),
-                    textOrNull(root, "gatewayClientSecret"));
-        } catch (Exception e) {
-            throw new IllegalStateException("Decrypted ONE ID profile secrets payload is malformed", e);
-        }
+        return readSecretsNode(root);
     }
 
     /**
@@ -245,16 +241,98 @@ public class OneIdProfileRuntimeLoader {
             throw new IllegalStateException("OneIdEnvelopeCipher is required to encrypt profile secrets");
         }
         try {
-            String json = MAPPER.writeValueAsString(secrets != null ? secrets : ProfileSecrets.EMPTY);
-            OneIdCryptoContext ctx = new OneIdCryptoContext(
-                    deploymentId,
-                    "oneid_profile_config",
-                    "encrypted_secrets_json",
-                    deploymentId,
-                    "profile_secrets");
-            return cipher.seal(ctx, json);
+            ObjectNode root = toObjectNode(secrets != null ? secrets : ProfileSecrets.EMPTY);
+            return sealSecretsRoot(deploymentId, root);
         } catch (Exception e) {
             throw new IllegalStateException("Unable to encrypt ONE ID profile secrets", e);
+        }
+    }
+
+    /**
+     * Seals active top-level secrets alongside an isolated nested {@code "draft"} secret bundle so
+     * saving draft secret changes never alters an already-active profile until activation promotes them.
+     *
+     * @param deploymentId  String server-owned deployment id
+     * @param activeSecrets ProfileSecrets currently active secrets preserved at top level
+     * @param draftSecrets  ProfileSecrets staged draft secrets isolated under {@code "draft"}
+     * @return String {@code {ONEID1}} ciphertext envelope
+     */
+    public String encryptSecretsWithDraft(
+            String deploymentId, ProfileSecrets activeSecrets, ProfileSecrets draftSecrets) {
+        if (cipher == null) {
+            throw new IllegalStateException("OneIdEnvelopeCipher is required to encrypt profile secrets");
+        }
+        try {
+            ObjectNode root = toObjectNode(activeSecrets != null ? activeSecrets : ProfileSecrets.EMPTY);
+            root.set("draft", toObjectNode(draftSecrets != null ? draftSecrets : ProfileSecrets.EMPTY));
+            return sealSecretsRoot(deploymentId, root);
+        } catch (Exception e) {
+            throw new IllegalStateException("Unable to encrypt ONE ID profile secrets with draft", e);
+        }
+    }
+
+    private JsonNode decryptSecretsRoot(OneIdProfileConfig config) {
+        if (config == null || config.getEncryptedSecretsJson() == null
+                || config.getEncryptedSecretsJson().isBlank()) {
+            return null;
+        }
+        if (cipher == null) {
+            throw new IllegalStateException("OneIdEnvelopeCipher is required to decrypt profile secrets");
+        }
+        String deploymentId = config.getDeploymentIdAsString();
+        OneIdCryptoContext ctx = new OneIdCryptoContext(
+                deploymentId,
+                "oneid_profile_config",
+                "encrypted_secrets_json",
+                deploymentId,
+                "profile_secrets");
+        String plaintext = cipher.open(ctx, config.getEncryptedSecretsJson());
+        try {
+            return OneIdStrictJsonReader.parseStrictObject(plaintext);
+        } catch (Exception e) {
+            throw new IllegalStateException("Decrypted ONE ID profile secrets payload is malformed", e);
+        }
+    }
+
+    private String sealSecretsRoot(String deploymentId, ObjectNode root) throws Exception {
+        String json = MAPPER.writeValueAsString(root);
+        OneIdCryptoContext ctx = new OneIdCryptoContext(
+                deploymentId,
+                "oneid_profile_config",
+                "encrypted_secrets_json",
+                deploymentId,
+                "profile_secrets");
+        return cipher.seal(ctx, json);
+    }
+
+    private static ProfileSecrets readSecretsNode(JsonNode node) {
+        return new ProfileSecrets(
+                textOrNull(node, "signingKeystorePassword"),
+                textOrNull(node, "signingKeyPassword"),
+                textOrNull(node, "decryptionKeystorePassword"),
+                textOrNull(node, "decryptionKeyPassword"),
+                textOrNull(node, "oidcMtlsKeystorePassword"),
+                textOrNull(node, "gatewayMtlsKeystorePassword"),
+                textOrNull(node, "gatewayClientSecret"));
+    }
+
+    private static ObjectNode toObjectNode(ProfileSecrets secrets) {
+        ObjectNode node = MAPPER.createObjectNode();
+        putNullable(node, "signingKeystorePassword", secrets.signingKeystorePassword());
+        putNullable(node, "signingKeyPassword", secrets.signingKeyPassword());
+        putNullable(node, "decryptionKeystorePassword", secrets.decryptionKeystorePassword());
+        putNullable(node, "decryptionKeyPassword", secrets.decryptionKeyPassword());
+        putNullable(node, "oidcMtlsKeystorePassword", secrets.oidcMtlsKeystorePassword());
+        putNullable(node, "gatewayMtlsKeystorePassword", secrets.gatewayMtlsKeystorePassword());
+        putNullable(node, "gatewayClientSecret", secrets.gatewayClientSecret());
+        return node;
+    }
+
+    private static void putNullable(ObjectNode node, String field, String value) {
+        if (value == null) {
+            node.putNull(field);
+        } else {
+            node.put(field, value);
         }
     }
 
