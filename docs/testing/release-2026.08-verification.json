@@ -12383,7 +12383,7 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/FacilityManager2Action.java": {
       "reason": "Only an exact POST can dispatch an authorized facility mutation. The action tests require 405 and no DAO call for other methods.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -12509,7 +12509,7 @@
     "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
       "reason": "A date override uses the selected provider’s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/RscheduleBeanUnitTest.java"
@@ -12525,7 +12525,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSave2Action.java": {
       "reason": "Date overrides use the submitted provider’s rule snapshot. Opening another provider’s calendar cannot substitute its hours or reclaim its stale cache.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -12540,7 +12540,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCache.java": {
       "reason": "Date overrides use the submitted provider’s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/Schedule2ActionsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -12859,7 +12859,7 @@
     "src/main/resources/oscarResources_en.properties": {
       "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12875,7 +12875,7 @@
     "src/main/resources/oscarResources_fr.properties": {
       "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12891,7 +12891,7 @@
     "src/main/resources/oscarResources_es.properties": {
       "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12907,7 +12907,7 @@
     "src/main/resources/oscarResources_pl.properties": {
       "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12923,7 +12923,7 @@
     "src/main/resources/oscarResources_pt_BR.properties": {
       "reason": "The schedule edit refusal must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
       "checks": [
@@ -12956,8 +12956,8 @@
     "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroup2Action.java": {
       "reason": "The administrator or schedule administrator can read the group list. The restriction right on its own grants no access. Changes use the schedule group write actions.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroup2ActionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/AdminGroupActionsTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroup2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/AdminGroupActionsUnitTest.java",
         "scripts/my-groups-playwright-checks.js"
       ],
       "checks": [
@@ -12972,7 +12972,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp": {
       "reason": "The installed group workflow creates two memberships, reads the administrative list and checks the second member is visible in single-site mode.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroup2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroup2ActionUnitTest.java",
         "scripts/my-groups-playwright-checks.js"
       ],
       "checks": [
@@ -13031,7 +13031,7 @@
     "src/main/java/io/github/carlos_emr/carlos/admin/web/LogReport2Action.java": {
       "reason": "Administrative audit report access remains privilege-gated. Its provider query applies the site restriction only with multisite enabled.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/LogReport2ActionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/LogReport2ActionUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -13148,7 +13148,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssembler.java": {
       "reason": "The OHIP generation form must show eligible billers and the corresponding disk rows on a single-site import. Real assignments restrict the list in a multisite clinic.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssemblerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssemblerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnSiteVisibilityIntegrationTest.java",
         "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
@@ -13199,7 +13199,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnProviderScope.java": {
       "reason": "Provider selection and historical access depend on the actual site and team settings, including the signed-in biller and clinics without assignments.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssemblerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssemblerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnSiteVisibilityIntegrationTest.java",
         "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
@@ -13466,7 +13466,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnMriViewModel.java": {
       "reason": "Historical file and regenerate controls reflect whether the operator can open the shared disk or an individual HTML report.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssemblerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssemblerUnitTest.java",
         "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
       "checks": [
@@ -13481,7 +13481,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONMRI.jsp": {
       "reason": "The generation page must distinguish a visible individual report from a shared disk, and omit All Providers for a restricted login with no eligible doctors.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssemblerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnMriViewModelAssemblerUnitTest.java",
         "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
       "checks": [
@@ -13744,7 +13744,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingOHIPsimulation.jsp": {
       "reason": "OHIP Simulation offers Create Report only when the operator can choose an eligible provider. The browser exercises a single-site physician with no assignment and an explicitly empty team.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billing/CA/ON/BillingOnJspRoutingTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/ON/BillingOnJspRoutingUnitTest.java",
         "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
       "checks": [
@@ -14073,7 +14073,7 @@
       "reason": "Pins the vacancy template manager being component-scan registered under the name vacancyTemplateManager, so ProgramManager2Action construction finds it (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/service/VacancyTemplateManagerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -14113,7 +14113,7 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManager2Action.java": {
       "reason": "Pins the program restriction save against a missing program, a null max allowed and a zero maximum, and the Staff tab exposing its provider choices and selection from the request, not the session (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java"
       ],
       "checks": [
@@ -14980,7 +14980,7 @@
       "reason": "Pins refusal of customization writes for a missing or unknown flowsheet template (404, nothing persisted) while existing templates still save, update and hide.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustomTemplateUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2ActionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2ActionIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -15093,7 +15093,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2Action.java": {
       "reason": "Pins that Add Record refuses an over-long alert, custom field or waiting-list note before any write, and checks the note only when a list is chosen.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -15133,7 +15133,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
       "reason": "Pins #6139/#6271 on Update Record: over-long alert, custom fields and waiting-list note are refused before any write (note only when a list is chosen), and an omitted custom select keeps its stored value while an explicit or empty selection is saved.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java"
       ],
       "checks": [
@@ -15312,7 +15312,7 @@
     "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
       "reason": "Pins AddEForm2Action reporting its operation-specific PDF failures and warnings in the page's language (#6162).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2ActionPdfWarningTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2ActionPdfWarningUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormSavedRenderResponseUnitTest.java"
       ],
       "checks": [
@@ -15679,7 +15679,7 @@
     "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxImporter.java": {
       "reason": "Pins inbound fax polling retrying a reset account at the next poll, discarding a stale in-flight poll after a configuration reset, and reporting sustained outages (first failure at ERROR, then hourly WARN with consecutive counts) (#6242, #6276).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxImporterPollTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxImporterPollUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxPollBackoffUnitTest.java"
       ],
       "checks": [
@@ -16200,8 +16200,8 @@
       "reason": "retired provider/ViewObar* gate class, mapping and stale provider JSP stay deleted; decision/antenatal editors remain mapped",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/web/JspEncodingRegressionTest.java"
       ],
       "checks": [
         "java-all"
@@ -16215,8 +16215,8 @@
       "reason": "retired provider/ViewObar* gate class, mapping and stale provider JSP stay deleted; decision/antenatal editors remain mapped",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/web/JspEncodingRegressionTest.java"
       ],
       "checks": [
         "java-all"
@@ -16356,9 +16356,9 @@
     "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java": {
       "reason": "Pins the report CSV download refusing callers without report access, ignoring posted predicate SQL, answering 400 for unknown filters, formula-guarding cells and keeping patient extension values within a bounded read, with one warning per refused download (#5831, #5846, #6234, #6273).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServletTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServletUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVExtensionBudgetUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQueryTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQueryUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -16371,8 +16371,8 @@
     "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQuery.java": {
       "reason": "Pins configured-report filters resolved from stored definitions in stored order, ignoring request-supplied SQL, first definition winning on repeated order numbers, and refusing a ticked filter the report does not define (#5831).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQueryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServletTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQueryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServletUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -16397,7 +16397,7 @@
     "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFiles2Action.java": {
       "reason": "Pins XLSX cells being restored to their raw text (no guard tab, still a string cell, not a formula) while CSV keeps its formula guard exactly and numeric detection keeps its legacy whitespace handling (#6250).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFiles2ActionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFiles2ActionUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -16638,7 +16638,7 @@
       "reason": "Pins #6141/#6139: an over-long note on the waiting-list page is refused with 400 and no row changes, the page receives the message plus the typed note and date, and a note that fills the column saves whole.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLWaitingListNoteLengthActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLMutation2ActionsTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLMutation2ActionsUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -16893,7 +16893,7 @@
       "reason": "Pins the new documentManager/removeUnavailableHrm route: the mapped action refuses GET/HEAD with 405 and unauthorised callers with 403, removes only through the service on POST, and in a packaged browser GET gives 405, a tokenless POST 403 and a confirmed POST detaches only the missing HRM relationship (#6135).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/RemoveUnavailableHrm2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
         "scripts/consultation-unavailable-hrm-playwright-checks.js"
       ],
@@ -16910,7 +16910,7 @@
       "reason": "Pins the new encounter/DetachConsultationHrm route: GET is refused with 405, a POST returns 204 and soft-deletes exactly the unavailable HRM consultdocs links while keeping the unsaved consultation draft, and the GET-rejection contract registers the mapped action with _con write (#6134).",
       "tests": [
         "scripts/consultation-correctness-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
       "checks": [
@@ -16926,7 +16926,7 @@
       "reason": "provider/ViewObarRiskEdit and ViewObarChecklistEdit mappings are absent from every Struts file while decision/antenatal obar editors stay mapped to existing JSPs",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -16973,7 +16973,7 @@
       "reason": "Renders the Access tab in embedded Tomcat and pins its native controls, selected access type, checked All Roles and program id (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -16988,7 +16988,7 @@
       "reason": "Renders the Client Status tab and pins its native controls and blank creation identifier (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -17003,7 +17003,7 @@
       "reason": "Renders the Queue tab through ProgramManagerForm and pins its native queue.id control (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -17018,7 +17018,7 @@
       "reason": "Renders the Service Restrictions tab and pins the retained maximum (60) and default (30) day values (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -17033,7 +17033,7 @@
       "reason": "Renders the Staff tab and pins the provider/role selects with the escaped name, selected provider 123 and role 33, and blank provider.id (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -17048,7 +17048,7 @@
       "reason": "Renders the Teams tab and pins its native controls and blank creation identifier (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -17063,7 +17063,7 @@
       "reason": "Renders the program form through the real JSP and pins a full HTML document with the request language, post form posting to ProgramManager and the tab includes (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -17078,7 +17078,7 @@
       "reason": "Renders the program view through the real JSP with the Queue tab and pins the document shape and queue form (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -17093,7 +17093,7 @@
       "reason": "Renders the program view Queue tab and pins the clientId/queueId hidden values and the five rejection-reason radios (#6298).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -18229,8 +18229,8 @@
       "reason": "retired provider/ViewObar* gate class, mapping and stale provider JSP stay deleted; decision/antenatal editors remain mapped",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/web/JspEncodingRegressionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -18245,8 +18245,8 @@
       "reason": "retired provider/ViewObar* gate class, mapping and stale provider JSP stay deleted; decision/antenatal editors remain mapped",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/providers/gate/RetiredObarProviderRoutesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/web/JspEncodingRegressionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/StrutsActionClassReferenceUnitTest.java"
       ],
       "checks": [
         "java-all",

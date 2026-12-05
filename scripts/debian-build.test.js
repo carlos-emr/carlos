@@ -423,8 +423,8 @@ test('carlos-emr service reconciles configuration after the O19 guard and before
   assert.equal(lines.filter(line => /^ExecStartPre=/.test(line)).length, 1);
 });
 
-// The migration README names files by path; each must exist and be in the merge ledger, in order.
-// Its "highest migration" sentence is NOT asserted: it is stale (see the Task 6 report).
+// The README lists files in Flyway version order. The append-only ledger records when
+// they landed, including released migrations that arrived later in a forward merge.
 test('every migration the README layout names exists on disk and is ledgered in Flyway order', () => {
   const { MIGRATION_ROOT, readLedger, versionOf } = require('./lib/flyway-ledger');
   const compareVersions = (a, b) => {
@@ -442,19 +442,23 @@ test('every migration the README layout names exists on disk and is ledgered in 
     if (file) named.push(`${location}/${file}`);
   }
   assert.ok(named.length > 50, 'the layout lists the migrations');
-  const ledger = readLedger(path.join(__dirname, 'flyway-merge-order.txt')).map(([file]) => file);
+  const ledger = new Map(readLedger(path.join(__dirname, 'flyway-merge-order.txt'))
+    .map(([file, mark], index) => [file, {mark, index}]));
   for (const file of named) {
     assert.ok(fs.existsSync(path.join(MIGRATION_ROOT, file)), `${file} exists`);
-    assert.ok(ledger.includes(file), `${file} is in scripts/flyway-merge-order.txt`);
+    assert.ok(ledger.has(file), `${file} is in scripts/flyway-merge-order.txt`);
   }
-  // The README groups files by location; within each group they are listed in version order, and
-  // the ledger lists them in that same relative order.
+  // Within each location, regular ledger entries and the README agree on relative order.
   for (const loc of ['common', 'on', 'bc']) {
     const mine = named.filter(file => file.startsWith(`${loc}/`));
     for (let i = 1; i < mine.length; i++) {
       assert.ok(compareVersions(versionOf(mine[i - 1]), versionOf(mine[i])) < 0,
         `${mine[i - 1]} sorts before ${mine[i]}`);
-      assert.ok(ledger.indexOf(mine[i - 1]) < ledger.indexOf(mine[i]), `${mine[i]} follows ${mine[i - 1]} in the ledger`);
+    }
+    const regular = mine.filter(file => ledger.get(file).mark !== 'forward-merge');
+    for (let i = 1; i < regular.length; i++) {
+      assert.ok(ledger.get(regular[i - 1]).index < ledger.get(regular[i]).index,
+        `${regular[i]} follows ${regular[i - 1]} in the ledger`);
     }
   }
 });

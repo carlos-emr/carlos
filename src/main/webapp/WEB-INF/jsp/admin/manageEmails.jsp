@@ -264,7 +264,12 @@
                 method: 'POST',
                 data: data,
                 dataType: 'json',
-                success: function (data) {
+                success: function (data, status, xhr) {
+                    if (xhr.status !== 204) {
+                        HideSpin();
+                        alert(manageEmailsServerError);
+                        return;
+                    }
                     const statusElement = document.getElementById('emailStatus' + emailLogId);
                     const popover = bootstrap.Popover.getInstance(statusElement);
                     if (popover) {

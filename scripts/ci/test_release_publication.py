@@ -65,9 +65,12 @@ class ReleasePublicationTest(unittest.TestCase):
                 self.assertIn("org/repo/.github/workflows/" + ("deb-packages.yml" if command[3].endswith('.deb') else "publish-release.yml"), command)
 
     def test_collected_evidence_excludes_unclaimed_logs_and_credentials(self):
-        source = self.root / "private"; run = source / "run1"; run.mkdir(parents=True)
+        source = self.root / "private"
+        run = source / "run1"
+        run.mkdir(parents=True)
         (run / "receipt.json").write_text(json.dumps({"inputs": [{"path": "reports/result.xml"}]}))
-        (run / "reports").mkdir(); (run / "reports/result.xml").write_text("synthetic report")
+        (run / "reports").mkdir()
+        (run / "reports/result.xml").write_text("synthetic report")
         (run / "private.log").write_text("FAKE-private-canary")
         (run / "credentials").write_text("FAKE-secret")
         target = self.root / "upload"
@@ -92,11 +95,13 @@ class ReleasePublicationTest(unittest.TestCase):
             gate.collect_evidence(source, self.root / "upload")
 
     def make_candidate(self):
-        assets = self.root / "assets"; assets.mkdir()
+        assets = self.root / "assets"
+        assets.mkdir()
         (self.root / "debian").mkdir()
         (self.root / "debian/control").write_text("Package: carlos-emr\nArchitecture: amd64\n\nPackage: carlos-emr-drugref\nArchitecture: all\n")
         (self.root / "debian/carlos-ctl.pin").write_text("tag=1.3.2\n")
-        tag = "2026.08.0-rc1"; version = "2026.08.0~rc1"
+        tag = "2026.08.0-rc1"
+        version = "2026.08.0~rc1"
         entries = {name: b"synthetic class" for name in REQUIRED_CLASSES}
         entries.update({REQUIRED_MIGRATION: b"synthetic SQL", "WEB-INF/classes/jdbc-defaults.properties": b"standalone",
                         "WEB-INF/lib/synthetic.jar": b"synthetic dependency",
@@ -107,16 +112,20 @@ class ReleasePublicationTest(unittest.TestCase):
         with zipfile.ZipFile(war, "w") as archive:
             for name, value in entries.items(): archive.writestr(name, value)
         for name, filename in gate.PACKAGE_TRANSFORMS.items():
-            path = self.root / filename; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(b"packaged")
+            path = self.root / filename
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"packaged")
             entries[name] = b"packaged"
         for name, arch, deb_version in (("carlos-emr", "amd64", version), ("carlos-emr-drugref", "all", version), ("carlos-ctl", "all", "1.3.2")):
-            staging = self.root / name; (staging / "DEBIAN").mkdir(parents=True)
+            staging = self.root / name
+            (staging / "DEBIAN").mkdir(parents=True)
             (staging / "DEBIAN").chmod(0o755)
             (staging / "DEBIAN/control").write_text(f"Package: {name}\nVersion: {deb_version}\nArchitecture: {arch}\nMaintainer: Synthetic <fake@example.invalid>\nDescription: synthetic fixture\n")
             if name == "carlos-emr":
                 for filename, value in entries.items():
                     path = staging / "usr/share/carlos-emr/webapp/carlos" / filename
-                    path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(value)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(value)
             subprocess.run(["dpkg-deb", "--build", "--root-owner-group", str(staging),
                             str(assets / f"{name}_{deb_version.replace('~', '.')}_{arch}.deb")], check=True, stdout=subprocess.DEVNULL)
         cli = assets / "carlos-ctl_1.3.2_all.deb"
@@ -146,7 +155,8 @@ class ReleasePublicationTest(unittest.TestCase):
         frozen = gate.candidate(assets, tag, self.source, self.root)
         self.assertEqual(len(frozen["assets"]), 10)
         self.assertEqual(frozen["warSha256"], gate.digest(assets / f"carlos-{tag}.war"))
-        checksum = assets / f"carlos-{tag}.war.sha256"; checksum.write_text("0" * 64 + "  wrong.war\n")
+        checksum = assets / f"carlos-{tag}.war.sha256"
+        checksum.write_text("0" * 64 + "  wrong.war\n")
         with self.assertRaisesRegex(gate.EvidenceError, "checksum"):
             gate.candidate(assets, tag, self.source, self.root)
 
@@ -239,9 +249,11 @@ class ReleasePublicationTest(unittest.TestCase):
             gate.candidate(assets, tag, self.source, self.root)
 
     def test_forged_readiness_summary_cannot_replace_raw_verification(self):
-        assets = self.root / "assets"; assets.mkdir()
+        assets = self.root / "assets"
+        assets.mkdir()
         def download(argv, **options):
-            target = Path(argv[-1]); (target / "release-candidate.json").write_text('{"candidate":"frozen","emrPackageSha256":"test-package-digest"}')
+            target = Path(argv[-1])
+            (target / "release-candidate.json").write_text('{"candidate":"frozen","emrPackageSha256":"test-package-digest"}')
             (target / "readiness.json").write_text('{"releaseReady":true}')
         with patch.object(gate, "checked_tag", return_value=self.source), patch.object(gate, "api", return_value=[self.run]), \
              patch.object(gate, "successful_jobs"), patch.object(gate, "required_ci"), \
@@ -250,9 +262,11 @@ class ReleasePublicationTest(unittest.TestCase):
             gate.promotion("org/repo", "2026.08.0-rc1", "123", assets)
 
     def test_only_unchanged_candidate_with_recomputed_passing_evidence_can_promote(self):
-        assets = self.root / "assets"; assets.mkdir()
+        assets = self.root / "assets"
+        assets.mkdir()
         def download(argv, **options):
-            target = Path(argv[-1]); (target / "release-candidate.json").write_text('{"candidate":"frozen","emrPackageSha256":"test-package-digest"}')
+            target = Path(argv[-1])
+            (target / "release-candidate.json").write_text('{"candidate":"frozen","emrPackageSha256":"test-package-digest"}')
             (target / "readiness.json").write_text('{"releaseReady":true}')
         for candidate in ({"candidate":"frozen","emrPackageSha256":"test-package-digest"}, {"candidate":"changed"}):
             with self.subTest(candidate=candidate), patch.object(gate, "checked_tag", return_value=self.source), \

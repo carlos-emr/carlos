@@ -162,6 +162,7 @@ test('Save refused for another reason still names the status', () => {
     const h = harness();
     h.context.saveNoteAjax('save', 'list');
     h.requests[0].options.onFailure({ status, getResponseHeader: () => null });
+    h.requests[0].options.onComplete({ status });
     assert.deepEqual(h.alerts, ['save failed ' + status]);
     assert.equal(h.context.lostNoteLock, false);
     assert.ok(h.effects.includes('resume autosave'));

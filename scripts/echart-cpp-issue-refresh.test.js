@@ -492,53 +492,48 @@ for (const method of ['issueChange', 'makeIssue', 'issueDelete', 'edit']) {
   });
 }
 
-test('a delayed CPP refresh preserves queued status choices and deletion across checklist reordering', () => {
+test('a delayed CPP refresh blocks issue mutations until the reordered checklist is ready', () => {
   const h = harness();
   delete h.fields.unresolvedIssues;
-  h.context.removeIssue = () => {};
-  function control(issueId, index, flag, value) {
-    const row = {querySelector: selector => selector.includes('checkbox')
-      ? {getAttribute: () => issueId} : {id: `noteIssueDetails${issueId}`}};
-    return {name: `issueCheckList[${index}].issue.${flag}`, value,
-      closest: selector => selector === 'td' ? row : {id: 'sig01'}};
+  h.fields.noteIssues = {parentNode: {id: 'sig01'}};
+  const removed = [];
+  h.context.removeIssue = id => removed.push(id);
+  function control(issueId, field, value) {
+    const attributes = {'data-case-issue-id': issueId, 'data-issue-field': field};
+    return {value, getAttribute: name => attributes[name]};
   }
-
-  h.context.updateCPPNote();
-  h.requests[0].options.onSuccess({status: 200, responseText: ''});
-  const first = control('41', 0, 'major', 'true');
-  h.context.queueIssueMutation('issueChange', first);
-  h.context.queueIssueMutation('issueChange', control('42', 1, 'resolved', 'true'));
-  h.context.queueIssueMutation('issueChange', control('41', 0, 'major', 'false'));
-  h.context.queueIssueMutation('issueDelete', control('43', 2));
-  h.context.queueIssueMutation('issueDelete', control('43', 2));
-  h.context.queueIssueMutation('issueChange', control('43', 2, 'acute', 'true'));
-  assert.equal(h.updates.length, 1, 'the CPP editor refresh holds the statuses and deletion');
-  assert.equal(h.context.document.forms.caseManagementEntryForm.method.value, 'edit');
-
-  // The refresh and the next responses re-render the checklist. Its indexes
-  // and live radio fields no longer describe any of the queued clicks.
-  first.value = 'false';
-  h.context.Form.serialize = form => `method=${form.method.value}&observation_date=current&issueCheckList%5B0%5D.issue.major=false`;
   const complete = index => {
     h.updates[index].options.onSuccess({status: 200});
     h.updates[index].options.onComplete({status: 200, updateSucceeded: true});
   };
-  const posted = [];
-  for (let index = 1; index <= 4; index++) {
-    complete(index - 1);
-    assert.equal(h.updates.length, index + 1, `queue must start its next request (${h.alerts.join(', ')})`);
-    const body = new URLSearchParams(h.updates[index].options.postBody);
-    assert.equal(body.get('observation_date'), 'current', 'use the current editor fields');
-    posted.push([body.get('method'), body.get('caseIssueId'), body.get('issueMajor'), body.get('issueResolved')]);
-  }
-  complete(4);
-  assert.deepEqual(posted, [
-    ['issueChange', '41', 'true', null],
-    ['issueChange', '42', null, 'true'],
-    ['issueChange', '41', 'false', null],
-    ['issueDelete', '43', null, null],
-  ]);
-  assert.equal(h.updates.length, 5, 'the pending delete supersedes later clicks on the same issue');
+
+  h.context.updateCPPNote();
+  h.requests[0].options.onSuccess({status: 200, responseText: ''});
+  assert.equal(h.context.changeNoteIssue(control('41', 'major', 'true')), false);
+  assert.equal(h.context.deleteNoteIssue(control('43'), 'noteIssueDetails43'), false);
+  assert.equal(h.updates.length, 1);
+  assert.deepEqual(removed, []);
+  assert.equal(h.context.document.forms.caseManagementEntryForm.method.value, 'edit');
+  complete(0);
+  assert.equal(h.updates.length, 1, 'clicks from the old checklist were not replayed');
+
+  // After re-rendering, the same checklist index belongs to a different issue.
+  h.context.Form.serialize = form => `method=${form.method.value}&observation_date=current&issueCheckList%5B0%5D.issue.major=false`;
+  h.context.changeNoteIssue(control('42', 'resolved', 'true'));
+  const status = new URLSearchParams(h.updates[1].options.postBody);
+  assert.equal(status.get('method'), 'issueChange');
+  assert.equal(status.get('caseIssueId'), '42');
+  assert.equal(status.get('issueField'), 'resolved');
+  assert.equal(status.get('issueValue'), 'true');
+  assert.equal(status.get('observation_date'), 'current');
+  complete(1);
+
+  h.context.deleteNoteIssue(control('43'), 'noteIssueDetails43');
+  const deletion = new URLSearchParams(h.updates[2].options.postBody);
+  assert.equal(deletion.get('method'), 'issueDelete');
+  assert.equal(deletion.get('caseIssueId'), '43');
+  complete(2);
+  assert.deepEqual(removed, ['noteIssueDetails43']);
   assert.equal(h.context.issueUpdatesPending, 0);
   assert.deepEqual(h.alerts, []);
 });

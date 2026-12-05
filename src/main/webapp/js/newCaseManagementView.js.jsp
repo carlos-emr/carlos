@@ -3273,6 +3273,7 @@ function updateCPPNote() {
         // Keep the editor and typed text until the server confirms a new notes pane.
         var restoreControls = beginNoteSwitchSave();
         var saveConfirmed = false;
+        var noteLockConflict = false;
 
         CarlosAjax.request(
             url,
@@ -3302,18 +3303,21 @@ function updateCPPNote() {
                 },
                 onFailure: function (request) {
                     if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
+                        noteLockConflict = true;
                         lostNoteLock = true;
-                        showAutosaveStatus("conflict", draftSaveConflictMessage);
                         alert(noteLockLostError);
+                    } else if (request.status == 401) {
+                        alertSessionEndedNotSaved();
                     } else if (request.status == 403) {
                         alert(sessionExpiredError);
                     } else {
-                        alert(savingNoteError + " " + request.status);
+                        alert(request.status == 400 ? invalidObservationDateError : savingNoteError + " " + request.status);
                     }
                 },
                 onComplete: function () {
                     restoreControls();
-                    if (!saveConfirmed && !lostNoteLock) setTimer();
+                    if (noteLockConflict) showAutosaveStatus("conflict", draftSaveConflictMessage);
+                    else if (!saveConfirmed && !lostNoteLock) setTimer();
                 }
             }
         );
@@ -3674,7 +3678,6 @@ function updateCPPNote() {
     var issueUpdateFailed = false;
     var issueRefreshQueue = [];
     var issueRefreshPending = false;
-    var pendingIssueDeletes = new Set();
     var queuedNoteSave = null;
     var noteSwitchSavePending = false;
     var noteSavingMessage = "${carlos:forJavaScriptBlock(noteSavingLabel)}";
@@ -3974,10 +3977,6 @@ function updateCPPNote() {
             return false;
         }
         complete = complete || beginIssueUpdate();
-        // Status changes run in click order. Once deletion is queued, further
-        // status or delete clicks for that issue cannot affect its final state.
-        var deletedId = method === 'issueDelete' && mutation ? mutation.get('caseIssueId') : null;
-        if (deletedId) pendingIssueDeletes.add(deletedId);
         // Serialize whole refresh pairs. An older editor-load response must not
         // replace the CPP-created issue fields after this refresh has installed them.
         issueRefreshQueue.push(function () {
@@ -3986,7 +3985,6 @@ function updateCPPNote() {
                 if (finished) return;
                 finished = true;
                 issueRefreshPending = false;
-                if (deletedId) pendingIssueDeletes.delete(deletedId);
                 try { complete(succeeded); }
                 finally { runNextIssueRefresh(); }
             }

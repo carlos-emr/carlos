@@ -16,35 +16,44 @@ function openResolve() {
   assert.ok(start >= 0 && end > start, 'The production resolve function is unavailable');
   const state = {status: 'FAILED', removed: false, alerts: [], busy: false, confirmed: true, mutations: []};
   let request;
-  const $ = selector => ({
-    attr(name) { assert.equal(selector, '#emailSearchForm'); assert.equal(name, 'action'); return '/carlos/admin/ManageEmails'; },
-    removeClass(value) {
-      assert.equal(value, selector === '#emailStatus7003' ? 'status-tag-failed' : 'vertical-status-divider-failed');
-      assert.ok(['#emailStatus7003', '#cardBody7003'].includes(selector));
-      state.mutations.push([selector, 'removeClass', value]); return this;
-    },
-    addClass(value) {
-      assert.equal(value, selector === '#emailStatus7003' ? 'status-tag-resolved' : 'vertical-status-divider-resolved');
-      assert.ok(['#emailStatus7003', '#cardBody7003'].includes(selector));
-      state.mutations.push([selector, 'addClass', value]); return this;
-    },
-    remove() { assert.equal(selector, '#btnResolve7003'); state.removed = true; },
-    text(value) { assert.equal(selector, '#emailStatus7003'); state.status = value; },
-  });
+  const statusElement = {removeAttribute(name) { state.mutations.push(['#emailStatus7003', 'removeAttribute', name]); }};
+  const $ = target => {
+    const selector = target === statusElement ? '#emailStatus7003' : target;
+    return {
+      attr(name) { assert.equal(selector, '#emailSearchForm'); assert.equal(name, 'action'); return '/carlos/admin/ManageEmails'; },
+      removeClass(value) {
+        assert.equal(value, selector === '#emailStatus7003' ? 'status-tag-failed status-tag-pending' : 'vertical-status-divider-failed vertical-status-divider-pending');
+        assert.ok(['#emailStatus7003', '#cardBody7003'].includes(selector));
+        state.mutations.push([selector, 'removeClass', value]); return this;
+      },
+      addClass(value) {
+        assert.equal(value, selector === '#emailStatus7003' ? 'status-tag-resolved' : 'vertical-status-divider-resolved');
+        assert.ok(['#emailStatus7003', '#cardBody7003'].includes(selector));
+        state.mutations.push([selector, 'addClass', value]); return this;
+      },
+      remove() { assert.equal(selector, '#btnResolve7003'); state.removed = true; },
+      text(value) { assert.equal(selector, '#emailStatus7003'); state.status = value; },
+    };
+  };
   $.ajax = options => { request = options; };
   const context = vm.createContext({$, confirm: () => state.confirmed,
+    document: {getElementById(id) { assert.equal(id, 'emailStatus7003'); return statusElement; }},
+    bootstrap: {Popover: {getInstance(element) {
+      assert.equal(element, statusElement);
+      return {dispose() { state.mutations.push(['#emailStatus7003', 'disposePopover']); }};
+    }}},
     ShowSpin: () => { state.busy = true; }, HideSpin: () => { state.busy = false; },
     alert: message => state.alerts.push(message), manageEmailsResolveConfirm: 'Confirm',
     manageEmailsResolved: 'RESOLVED', manageEmailsServerError: 'Resolution failed'});
   vm.runInContext(source.slice(start, end), context);
   return {state, click: () => vm.runInContext('resolve(7003)', context),
     request: () => request,
-    receive(body) {
-      if (request.dataType === 'json' && typeof body === 'string') {
+    receive(body, status = 200) {
+      if (status !== 204 && request.dataType === 'json' && typeof body === 'string') {
         try { body = JSON.parse(body); }
         catch { request.error({}, 'parsererror', 'Invalid JSON'); return; }
       }
-      request.success(body);
+      request.success(body, status === 204 ? 'nocontent' : 'success', {status});
     },
   };
 }
@@ -65,18 +74,22 @@ for (const [label, body] of [
   assert.deepEqual(page.state.alerts, ['Resolution failed']);
 });
 
-test('Resolve updates the card only after the requested row is acknowledged', () => {
+test('Resolve updates the requested card after a 204 acknowledgement', () => {
   const page = openResolve();
   page.click();
   assert.equal(page.request().method, 'POST');
   assert.equal(page.request().data, 'method=setResolved&logId=7003');
-  page.receive({resolvedLogId: '7003'});
+  page.receive(undefined, 204);
   assert.equal(page.state.status, 'RESOLVED');
   assert.equal(page.state.removed, true);
   assert.deepEqual(page.state.mutations, [
-    ['#emailStatus7003', 'removeClass', 'status-tag-failed'],
+    ['#emailStatus7003', 'disposePopover'],
+    ['#emailStatus7003', 'removeAttribute', 'data-bs-toggle'],
+    ['#emailStatus7003', 'removeAttribute', 'data-bs-trigger'],
+    ['#emailStatus7003', 'removeAttribute', 'data-bs-content'],
+    ['#emailStatus7003', 'removeClass', 'status-tag-failed status-tag-pending'],
     ['#emailStatus7003', 'addClass', 'status-tag-resolved'],
-    ['#cardBody7003', 'removeClass', 'vertical-status-divider-failed'],
+    ['#cardBody7003', 'removeClass', 'vertical-status-divider-failed vertical-status-divider-pending'],
     ['#cardBody7003', 'addClass', 'vertical-status-divider-resolved'],
   ]);
   assert.equal(page.state.busy, false);
