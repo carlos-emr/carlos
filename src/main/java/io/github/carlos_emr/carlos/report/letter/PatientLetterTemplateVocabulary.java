@@ -43,8 +43,10 @@ final class PatientLetterTemplateVocabulary {
     static final int MAX_TEXT_CHARS = 200_000;
     static final int MAX_ATTRIBUTE_CHARS = 1_024;
     static final int MAX_CLASS_NAMES = 8;
+    static final int MAX_IMAGES = 8;
+    static final int MAX_ALT_CHARS = 200;
 
-    static final List<String> GLOBAL_ATTRIBUTES = List.of("class", "id", "lang", "dir");
+    static final List<String> GLOBAL_ATTRIBUTES = List.of("class", "id", "lang", "dir", "style");
 
     private static final Pattern IDENTIFIER_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]{0,63}");
     private static final Pattern LANG_VALUE = Pattern.compile("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}");
@@ -68,6 +70,7 @@ final class PatientLetterTemplateVocabulary {
         map.put("head", List.of());
         map.put("title", List.of());
         map.put("meta", List.of());
+        map.put("style", List.of());
         map.put("body", List.of());
         for (String block : List.of("div", "p", "h1", "h2", "h3", "h4", "h5", "h6")) {
             map.put(block, List.of("align"));
@@ -84,6 +87,7 @@ final class PatientLetterTemplateVocabulary {
         map.put("tr", List.of("align", "valign"));
         map.put("th", List.of("colspan", "rowspan", "width", "height", "align", "valign"));
         map.put("td", List.of("colspan", "rowspan", "width", "height", "align", "valign"));
+        map.put("img", List.of("src", "alt", "width", "height"));
         return Collections.unmodifiableMap(map);
     }
 
@@ -101,6 +105,12 @@ final class PatientLetterTemplateVocabulary {
 
     static boolean isAllowedElement(String tagName) {
         return ELEMENT_ATTRIBUTES.containsKey(tagName);
+    }
+
+    static boolean isAllowedSelectorElement(String tagName) {
+        return ELEMENT_ATTRIBUTES.containsKey(tagName)
+                && !DROPPED_HEAD_ELEMENTS.contains(tagName)
+                && !"style".equals(tagName);
     }
 
     static boolean isAllowedAttribute(String elementName, String attrName) {
@@ -127,6 +137,9 @@ final class PatientLetterTemplateVocabulary {
     static String canonicalizeAttributeValue(String attrName, String rawValue) {
         if (rawValue == null) {
             return null;
+        }
+        if ("alt".equals(attrName)) {
+            return rawValue.length() <= MAX_ALT_CHARS ? rawValue : null;
         }
         String trimmed = rawValue.strip();
         return switch (attrName) {

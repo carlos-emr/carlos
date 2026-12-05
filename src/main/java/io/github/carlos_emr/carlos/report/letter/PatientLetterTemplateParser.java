@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException.
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException.Reason;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
+import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
@@ -106,6 +107,16 @@ public final class PatientLetterTemplateParser {
             Element canonicalBody = canonical.body();
             copyAttributes("body", bodyEl, canonicalBody, state);
             walkChildren(bodyEl, canonicalBody, 0, false, state);
+        }
+
+        if (!state.styleBlocks.isEmpty()) {
+            String joinedCss = String.join("\n", state.styleBlocks);
+            if (joinedCss.length() > PatientLetterCss.MAX_STYLESHEET_CHARS || state.styleRules > PatientLetterCss.MAX_RULES) {
+                state.addProblem(Reason.UNSUPPORTED_STYLE, "style");
+            } else {
+                Element styleEl = canonicalHead.appendElement("style");
+                styleEl.appendChild(new DataNode(joinedCss));
+            }
         }
 
         if (!state.problems.isEmpty()) {
@@ -226,6 +237,19 @@ public final class PatientLetterTemplateParser {
         if (PatientLetterTemplateVocabulary.DROPPED_HEAD_ELEMENTS.contains(tagName)) {
             return;
         }
+        if ("style".equals(tagName)) {
+            copyAttributes("style", el, null, state);
+            try {
+                String canonicalCss = PatientLetterCss.canonicalStyleSheet(el.data());
+                if (!canonicalCss.isEmpty()) {
+                    state.styleRules += canonicalCss.split("\n", -1).length;
+                    state.styleBlocks.add(canonicalCss);
+                }
+            } catch (IllegalArgumentException ex) {
+                state.addProblem(Reason.UNSUPPORTED_STYLE, ex.getMessage());
+            }
+            return;
+        }
         if (!PatientLetterTemplateVocabulary.isAllowedElement(tagName)
                 || "html".equals(tagName) || "head".equals(tagName) || "body".equals(tagName)
                 || inHead) {
@@ -233,28 +257,63 @@ public final class PatientLetterTemplateParser {
             return;
         }
 
+        if ("img".equals(tagName)) {
+            state.images++;
+            if (state.images > PatientLetterTemplateVocabulary.MAX_IMAGES) {
+                state.addComplexityProblem("img");
+                return;
+            }
+        }
+
         Element canonicalEl = new Element(tagName);
-        copyAttributes(tagName, el, canonicalEl, state);
+        boolean srcPresent = copyAttributes(tagName, el, canonicalEl, state);
+        if ("img".equals(tagName) && !srcPresent) {
+            state.addProblem(Reason.UNSUPPORTED_IMAGE, "img:src");
+        }
         if (targetParent != null) {
             targetParent.appendChild(canonicalEl);
         }
-        walkChildren(el, canonicalEl, depth, false, state);
+        if (!"img".equals(tagName)) {
+            walkChildren(el, canonicalEl, depth, false, state);
+        }
     }
 
-    private static void copyAttributes(String elementName, Element source, Element target, WalkState state) {
+    private static boolean copyAttributes(String elementName, Element source, Element target, WalkState state) {
         Map<String, String> accepted = new LinkedHashMap<>();
+        boolean sawSrc = false;
         for (Attribute attr : source.attributes()) {
             if (state.isFull()) {
-                return;
+                return sawSrc;
             }
             String attrKey = attr.getKey().toLowerCase(Locale.ROOT);
             String rawValue = attr.getValue();
-            if (rawValue.length() > PatientLetterTemplateVocabulary.MAX_ATTRIBUTE_CHARS) {
+            boolean isImgSrc = "img".equals(elementName) && "src".equals(attrKey);
+            if (!isImgSrc && rawValue.length() > PatientLetterTemplateVocabulary.MAX_ATTRIBUTE_CHARS) {
                 state.addProblem(Reason.TOO_COMPLEX, elementName + ":" + attrKey);
                 continue;
             }
             if (!PatientLetterTemplateVocabulary.isAllowedAttribute(elementName, attrKey)) {
                 state.addProblem(Reason.UNSUPPORTED_ATTRIBUTE, elementName + ":" + attrKey);
+                continue;
+            }
+            if ("style".equals(attrKey)) {
+                try {
+                    String canonicalStyle = PatientLetterCss.canonicalDeclarations(rawValue);
+                    if (!canonicalStyle.isEmpty()) {
+                        accepted.put(attrKey, canonicalStyle);
+                    }
+                } catch (IllegalArgumentException ex) {
+                    state.addProblem(Reason.UNSUPPORTED_STYLE, ex.getMessage());
+                }
+                continue;
+            }
+            if (isImgSrc) {
+                sawSrc = true;
+                try {
+                    accepted.put(attrKey, PatientLetterImage.canonicalDataUri(rawValue));
+                } catch (IllegalArgumentException ex) {
+                    state.addProblem(Reason.UNSUPPORTED_IMAGE, "img:src");
+                }
                 continue;
             }
             String canonicalValue = PatientLetterTemplateVocabulary.canonicalizeAttributeValue(attrKey, rawValue);
@@ -272,6 +331,7 @@ public final class PatientLetterTemplateParser {
                 }
             }
         }
+        return sawSrc;
     }
 
     private static PatientLetterTemplateException singleProblem(Reason reason, String detail) {
@@ -280,8 +340,11 @@ public final class PatientLetterTemplateParser {
 
     private static final class WalkState {
         final List<Problem> problems = new ArrayList<>();
+        final List<String> styleBlocks = new ArrayList<>();
         int elements;
         int textChars;
+        int images;
+        int styleRules;
 
         boolean isFull() {
             return problems.size() >= PatientLetterTemplateException.MAX_REPORTED_PROBLEMS;
