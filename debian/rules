@@ -82,8 +82,11 @@ DRUGREF_REF ?= $(shell sed -n 's/^ref=//p' debian/drugref.pin)
 # The pinned ref is built as the DrugRef release the pin's tag= names:
 # fetch-drugref.sh checks the tag against the commit, and the built WAR's
 # Implementation-Version must equal the tag. A ref given in DRUGREF_REF, a
-# DRUGREF_SRC checkout and a DRUGREF_WAR are used as given.
-DRUGREF_TAG := $(if $(filter $(shell sed -n 's/^ref=//p' debian/drugref.pin),$(DRUGREF_REF)),$(shell sed -n 's/^tag=//p' debian/drugref.pin))
+# DRUGREF_SRC checkout and a DRUGREF_WAR are used as given. `override`: a
+# DRUGREF_TAG= on the make command line must not clear the release checks
+# for the pinned ref; DRUGREF_REF, DRUGREF_SRC and DRUGREF_WAR are the ways
+# to build something else.
+override DRUGREF_TAG := $(if $(filter $(shell sed -n 's/^ref=//p' debian/drugref.pin),$(DRUGREF_REF)),$(shell sed -n 's/^tag=//p' debian/drugref.pin))
 
 CHROMIUM_REV        ?= $(shell sed -n 's/^rev=//p' debian/chromium.pin)
 CHROMIUM_CHROME_SHA ?= $(shell sed -n 's/^chrome_sha256=//p' debian/chromium.pin)

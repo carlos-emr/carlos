@@ -59,12 +59,16 @@ if [ -d "$dest/.git" ]; then
     # updates no local refs, so `checkout --detach <branch>` resolved the
     # STALE clone-time branch tip and silently packaged the old revision.
     # (A sha ref is unaffected either way; branch/tag refs need this.)
+    # --force and clean: $dest belongs to the build (a fresh fetch deletes it
+    # outright), and an edit or a stray file left in it would be built and,
+    # for the pinned ref, stamped as the release. Land on exactly the commit.
     if git -C "$dest" fetch --quiet "$repo" "$ref"; then
-        git -C "$dest" checkout --quiet --detach FETCH_HEAD
+        git -C "$dest" checkout --quiet --force --detach FETCH_HEAD
     else
         git -C "$dest" fetch --quiet "$repo"
-        git -C "$dest" checkout --quiet --detach "$ref"
+        git -C "$dest" checkout --quiet --force --detach "$ref"
     fi
+    git -C "$dest" clean --quiet -ffdx
 else
     echo "fetching DrugRef2 $ref from $repo"
     # Guard the recursive delete: an empty or root-ish $dest from a caller bug

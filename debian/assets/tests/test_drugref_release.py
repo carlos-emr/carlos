@@ -108,6 +108,22 @@ class TestFetchDrugrefRelease(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("DrugRef release 1.0.0 verified", again.stdout)
 
+    def test_an_incremental_build_discards_local_changes(self):
+        # The checkout belongs to the build: a staged edit or a stray file left
+        # in it would be built and stamped as the release, so it is dropped.
+        first, dest = self.fetch(self.released, "1.0.0")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        (dest / "content.txt").write_text("edited\n", encoding="utf-8")
+        self.git(dest, "add", "content.txt")
+        (dest / "content.txt").write_text("edited again\n", encoding="utf-8")
+        (dest / "Stray.java").write_text("class Stray {}\n", encoding="utf-8")
+        again, _ = self.fetch(self.released, "1.0.0", dest)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("DrugRef release 1.0.0 verified", again.stdout)
+        self.assertEqual((dest / "content.txt").read_text(encoding="utf-8"), "release 1.0.0\n")
+        self.assertFalse((dest / "Stray.java").exists())
+        self.assertEqual(self.git(dest, "status", "--porcelain", "--ignored"), "")
+
     def test_without_a_tag_any_ref_builds_as_given(self):
         result, dest = self.fetch(self.pull_request)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -187,8 +203,8 @@ class TestRulesPassTheTagOnlyForThePinnedRef(unittest.TestCase):
     def evaluate(self, **overrides):
         rules = RULES.read_text(encoding="utf-8").splitlines()
         lines = [line for line in rules
-                 if line.startswith(("DRUGREF_REF ?=", "DRUGREF_TAG :="))]
-        self.assertEqual(len(lines), 2, "debian/rules must define DRUGREF_REF and DRUGREF_TAG")
+                 if line.startswith(("DRUGREF_REF ?=", "override DRUGREF_TAG :="))]
+        self.assertEqual(len(lines), 2, "debian/rules must define DRUGREF_REF and override DRUGREF_TAG")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "debian").mkdir()
@@ -211,6 +227,14 @@ class TestRulesPassTheTagOnlyForThePinnedRef(unittest.TestCase):
 
     def test_another_ref_is_built_as_given(self):
         self.assertEqual(self.evaluate(DRUGREF_REF="some-branch"), "ref=some-branch tag=")
+
+    def test_a_command_line_tag_cannot_change_the_release_check(self):
+        # A wrapper passing DRUGREF_TAG= through, empty, must not build the
+        # pinned ref unchecked, and no tag can make another ref a release.
+        self.assertEqual(self.evaluate(DRUGREF_TAG=""), f"ref={self.PIN_REF} tag=1.0.0")
+        self.assertEqual(self.evaluate(DRUGREF_TAG="9.9.9"), f"ref={self.PIN_REF} tag=1.0.0")
+        self.assertEqual(self.evaluate(DRUGREF_REF="some-branch", DRUGREF_TAG="1.0.0"),
+                         "ref=some-branch tag=")
 
     def test_the_recipe_hands_the_tag_to_both_checks(self):
         rules = RULES.read_text(encoding="utf-8")
