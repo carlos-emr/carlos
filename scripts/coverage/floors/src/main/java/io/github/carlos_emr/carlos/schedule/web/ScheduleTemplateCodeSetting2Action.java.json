@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleTemplateCodeSetting2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "26e9d9be02630ecbb2e475dfbada7474ef71646c",
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}

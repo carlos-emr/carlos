@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/UpdateDemographicProvider2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fd53e955e228a08c568f195015628eab496e07a8"
+  },
+  "evidenceSha256": "5a7782737f09c640638830e78c4ffbe57e29df71914253363c2fe376b6a98ee6"
+}

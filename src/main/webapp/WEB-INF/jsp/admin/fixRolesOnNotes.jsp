@@ -89,7 +89,7 @@
     <%
         for (SecRole role : roles) {
     %>
-    <option value="<%=role.getId() %>"><carlos:encode value='<%= role.getName() %>'/>
+    <option value="<carlos:encode value='<%= String.valueOf(role.getId()) %>' context="htmlAttribute"/>"><carlos:encode value='<%= role.getName() %>'/>
     </option>
     <%} %>
 </select>
