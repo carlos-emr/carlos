@@ -45,6 +45,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         registerMock(FavoriteDao.class, dao);
         Favorite stored = new Favorite();
         stored.setId(42);
+        stored.setProviderNo("999998");
         stored.setTakeMin(2);
         stored.setTakeMax(0);
         stored.setSpecial("Synthetic directions");
@@ -140,6 +141,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
 
         var stored = new Favorite();
         stored.setId(42);
+        stored.setProviderNo("999998");
         stored.setName("Original name");
         stored.setSpecial("Prior instructions");
         when(dao.find(42)).thenReturn(stored);
@@ -161,6 +163,7 @@ class RxFavoriteSaveUnitTest extends CarlosUnitTestBase {
         registerMock(FavoriteDao.class, dao);
         Favorite stored = new Favorite();
         stored.setId(42);
+        stored.setProviderNo("999998");
         stored.setName("Original");
         stored.setSpecial("Synthetic instructions");
         var field = Favorite.class.getDeclaredField("customInstructions");

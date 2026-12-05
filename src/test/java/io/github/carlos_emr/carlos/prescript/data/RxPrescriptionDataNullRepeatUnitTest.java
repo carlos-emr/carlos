@@ -193,6 +193,7 @@ class RxPrescriptionDataNullRepeatUnitTest extends CarlosUnitTestBase {
         registerMock(FavoriteDao.class, dao);
         var saved = new Favorite();
         saved.setId(42);
+        saved.setProviderNo("999998");
         saved.setSpecial("Use as directed");
         saved.setQuantity(null);
         saved.setUnitName("mL");
@@ -270,6 +271,7 @@ class RxPrescriptionDataNullRepeatUnitTest extends CarlosUnitTestBase {
             assertThat(saved.getSpecial()).isEqualTo(drug.getSpecial());
             assertThat(saved.getMedicationComponents()).isEqualTo(drug.getMedicationComponents());
             saved.setId(42);
+        saved.setProviderNo("999998");
             return saved;
         }).when(dao).createOrFind(any(Favorite.class));
 
