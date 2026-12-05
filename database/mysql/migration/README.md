@@ -168,9 +168,9 @@ content change: `V1.0.67` now creates its two tables `IF NOT EXISTS`. The devcon
 migration that touches the security tables after loading the demo data
 (`reapply_security_migrations.sh`), and `V1.0.67` seeds `_msgSMS`, so it must survive a second run.
 
-A scratch or staging schema that ran this line's files under their old numbers with Flyway fails
-validation afterwards and must be rebuilt. The devcontainer databases are built without Flyway
-history and are unaffected.
+A scratch or staging schema that ran the old migration numbers with Flyway before the alpha19
+forward merge fails validation and must be rebuilt. The devcontainer initializes its database
+directly from the migration SQL without recording Flyway history.
 
 PR #3996's unpublished attachment migrations were renumbered from V1.0.37/V1.0.38 to
 V1.0.42/V1.0.43 so databases already running release migrations through V1.0.41 apply them.
@@ -188,13 +188,27 @@ version, never renumber a published migration, and do not silently enable out-of
 during promotion. See [the release process](../../../docs/release-process.md) for branch promotion
 rules.
 
-The beta10 forward merge brings the `V1.0.59.50.1`–`V1.0.59.62` deltas onto
-this line at their release versions. A fresh install or an upgrade from the
-published beta9 release applies them in order. A database already migrated on
-the earlier `develop` snapshot has passed these versions. Flyway validation
-rejects that in-place upgrade. Rebuild disposable snapshot databases from the
-combined chain. An existing database that needs its data retained requires an
-explicit migration plan.
+### Rebuild pre-merge develop databases
+
+The beta10 forward merge brings the `V1.0.59.50.1`–`V1.0.59.62` deltas into
+`develop` at their release versions. Fresh installs and upgrades from the
+published beta9 release pass Flyway validation in Ontario and BC.
+
+When updating an existing install from the pre-merge `develop` snapshot
+(`736076a522c`), rebuild its database from the combined chain. Those Ontario
+and BC schemas have already applied `V1.0.83` and `V1.0.82`, respectively, so
+Flyway rejects the incoming lower versions. Back up any data you need before
+rebuilding and keep the old dump for selective data recovery. Restoring the
+whole database would restore the incompatible Flyway history.
+
+- For a devcontainer, [rebuild the database image and replace the local database volume](../../../.devcontainer/README.md#database-volume-management).
+- For a packaged `develop` snapshot, stop CARLOS and configure a fresh database
+  for the correct province. Run `sudo carlos-ctl db-migrate` followed by
+  `sudo carlos-ctl db-validate` before restarting CARLOS.
+
+This rebuild applies only to pre-merge `develop` databases. Keep the release
+migration versions and checksums and leave Flyway's ordering and validation
+settings in place.
 
 ### Provider signature identity repair (V1.0.52)
 
