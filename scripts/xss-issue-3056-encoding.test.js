@@ -34,6 +34,7 @@ test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and kee
   const sanitizer = read('src/main/java/io/github/carlos_emr/carlos/utility/HelpHtmlSanitizer.java');
   assert.match(sanitizer, /Safelist\.basic\(\)/);
   assert.match(sanitizer, /\.removeProtocols\("a",\s*"href",\s*"ftp"\)/);
+  assert.match(sanitizer, /\.removeEnforcedAttribute\("a",\s*"rel"\)/);
   assert.match(sanitizer, /\.addEnforcedAttribute\("a",\s*"rel",\s*"noopener noreferrer"\)/);
   assert.match(sanitizer, /new Document\.OutputSettings\(\)\.prettyPrint\(false\)/);
 
@@ -41,9 +42,10 @@ test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and kee
   assert.match(mainMenu, /HelpHtmlSanitizer\.sanitize\(rbuHtml\.getValue\(\)\)/);
 
   const resourceBaseUrl = read('src/main/webapp/WEB-INF/jsp/admin/resourcebaseurl.jsp');
-  assert.match(resourceBaseUrl, /HelpHtmlSanitizer\.sanitize\(upHtml\.getValue\(\)\)/);
-  assert.match(resourceBaseUrl, /String sanitizedHelpHtml = HelpHtmlSanitizer\.sanitize\(request\.getParameter\("resource_helpHtml"\)\);/);
-  assert.match(resourceBaseUrl, /propertyDao\.saveProp\("resource_helpHtml",\s*sanitizedHelpHtml\)/);
+  assert.match(resourceBaseUrl, /HelpHtmlSanitizer\.sanitizeForStorage\(upHtml\.getValue\(\)\)/);
+  assert.match(resourceBaseUrl, /String sanitizedHelpHtml = saveDetails\s*\? HelpHtmlSanitizer\.sanitizeForStorage\(request\.getParameter\(detailsProperty\)\)/);
+  assert.match(resourceBaseUrl, /boolean helpHtmlTooLong = saveDetails && !HelpHtmlSanitizer\.fitsInStorage\(sanitizedHelpHtml\);\s*if \(helpHtmlTooLong\) \{\s*response\.setStatus\(HttpServletResponse\.SC_BAD_REQUEST\);\s*\} else if \(saveWebsite \|\| saveDetails\)/);
+  assert.match(resourceBaseUrl, /synchronized \(HELP_SETTING_WRITE_LOCK\) \{\s*updateHelp\.executeWithoutResult\(status -> \{[^]*propertyDao\.saveProp\(selectedProperty, selectedValue\);[^]*propertyDao\.delete\(propertyDao\.getProp\(otherProperty\)\);\s*\}\);\s*\}/);
 
   const month = read('src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp');
   assert.doesNotMatch(month, /resourcehelpHtml|resource_helpHtml/);

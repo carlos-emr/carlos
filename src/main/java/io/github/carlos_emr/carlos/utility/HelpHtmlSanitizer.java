@@ -40,14 +40,19 @@ import org.jsoup.safety.Safelist;
  */
 public final class HelpHtmlSanitizer {
 
+    /** Character capacity of the clinic help property in the database. */
+    public static final int MAX_STORED_CHARACTERS = 2_000;
+
     private static final String RELATIVE_LINK_BASE_URI = "https://carlos.invalid/";
 
-    private static final Safelist HELP_HTML_SAFELIST = Safelist.basic()
+    private static final Safelist STORED_HTML_SAFELIST = Safelist.basic()
             .removeTags("img")
             .removeProtocols("a", "href", "ftp")
+            .removeEnforcedAttribute("a", "rel")
             .addTags("s", "del", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "div")
-            .addEnforcedAttribute("a", "rel", "noopener noreferrer")
             .preserveRelativeLinks(true);
+    private static final Safelist DISPLAY_HTML_SAFELIST = new Safelist(STORED_HTML_SAFELIST)
+            .addEnforcedAttribute("a", "rel", "noopener noreferrer");
 
     private HelpHtmlSanitizer() {
         // Utility class
@@ -61,10 +66,34 @@ public final class HelpHtmlSanitizer {
      * or an empty string if {@code html} is {@code null} or blank
      */
     public static String sanitize(String html) {
+        return clean(html, DISPLAY_HTML_SAFELIST);
+    }
+
+    /**
+     * Returns sanitized editor markup without adding display-only link attributes.
+     *
+     * @param html the editor markup, which may be {@code null}
+     * @return markup ready for the storage size check
+     */
+    public static String sanitizeForStorage(String html) {
+        return clean(html, STORED_HTML_SAFELIST);
+    }
+
+    /**
+     * Checks whether sanitized markup fits the database column.
+     *
+     * @param html the non-null result of {@link #sanitizeForStorage(String)}
+     * @return whether the markup can be stored without truncation
+     */
+    public static boolean fitsInStorage(String html) {
+        return html.codePointCount(0, html.length()) <= MAX_STORED_CHARACTERS;
+    }
+
+    private static String clean(String html, Safelist safelist) {
         if (html == null || html.isBlank()) {
             return "";
         }
-        return Jsoup.clean(html, RELATIVE_LINK_BASE_URI, HELP_HTML_SAFELIST,
+        return Jsoup.clean(html, RELATIVE_LINK_BASE_URI, safelist,
                 new Document.OutputSettings().prettyPrint(false));
     }
 }

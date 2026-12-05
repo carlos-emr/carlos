@@ -47,6 +47,24 @@ class HelpHtmlSanitizerUnitTest {
         assertThat(HelpHtmlSanitizer.sanitize(input)).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/help", "https://clinic.example.invalid/help", "mailto:clinic@example.invalid"})
+    void shouldKeepValidEditorContentStorable_whenDisplayAttributesWouldExceedTheLimit(String href) {
+        String prefix = "<p><a href=\"" + href + "\">Clinic guide</a> ";
+        String suffix = "</p>";
+        int fillLength = HelpHtmlSanitizer.MAX_STORED_CHARACTERS - prefix.length() - suffix.length();
+        String input = prefix + "x".repeat(fillLength) + suffix;
+
+        String stored = HelpHtmlSanitizer.sanitizeForStorage(input);
+
+        assertThat(stored).isEqualTo(input);
+        assertThat(HelpHtmlSanitizer.fitsInStorage(stored)).isTrue();
+        assertThat(HelpHtmlSanitizer.fitsInStorage(HelpHtmlSanitizer.sanitizeForStorage(input + "x"))).isFalse();
+        String displayed = HelpHtmlSanitizer.sanitize(stored);
+        assertThat(displayed).contains("href=\"" + href + "\" rel=\"noopener noreferrer\"");
+        assertThat(HelpHtmlSanitizer.fitsInStorage(displayed)).isFalse();
+    }
+
     @Test
     void shouldPreserveAllowedRichFormattingAndSafeLinks_whenSanitizingHelpHtml() {
         String raw = "<h2>Clinic Guide</h2><p><strong>Bold</strong> <em>Italic</em> "
