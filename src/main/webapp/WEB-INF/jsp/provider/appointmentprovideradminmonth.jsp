@@ -257,12 +257,6 @@
         resourcebaseurl = rbu.getValue();
     }
 
-    String resourcehelpHtml = "";
-    UserProperty rbuHtml = userPropertyDao.getProp("resource_helpHtml");
-    if (rbuHtml != null) {
-        resourcehelpHtml = rbuHtml.getValue();
-    }
-
     GregorianCalendar now = new GregorianCalendar();
     int curYear = now.get(Calendar.YEAR); //curYear should be the real now date
     int curMonth = (now.get(Calendar.MONTH) + 1);

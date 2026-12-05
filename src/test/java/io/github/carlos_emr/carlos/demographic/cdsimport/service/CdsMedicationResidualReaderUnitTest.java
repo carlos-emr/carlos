@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.commn.model.CdsClinicalException;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.*;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +32,8 @@ import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 class CdsMedicationResidualReaderUnitTest {
@@ -76,6 +80,44 @@ class CdsMedicationResidualReaderUnitTest {
                 + "</cdsd:Content></cdsd:DataElement>";
     }
 
+    @ParameterizedTest
+    @CsvSource({"requiresReconciliation,1", "requiresReconciliation,\"false\"", "recordedStrength,42",
+            "recordedStrength,null", "recordedStrength,\"\""})
+    void shouldRequireReview_whenAnArchiveUsesTheWrongTypeOrAnEmptyStrength(String field, String value) throws Exception {
+        var mapper = new ObjectMapper();
+        var regimen = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic", null, "10", null, null, null);
+        var archive = (ObjectNode) mapper.readTree(regimen.encode());
+        archive.set(field, mapper.readTree(value));
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, "string", archive.toString())
+                + "</ResidualInfo>");
+
+        assertThatThrownBy(() -> new CdsMedicationResidualReader(fields).read(record))
+                .isInstanceOfSatisfying(CdsClinicalException.class, failure -> {
+                    assertThat(failure.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+                    assertThat(failure.field()).isEqualTo("ResidualInfo");
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"32768,true", "32769,false"})
+    void shouldKeepTheOriginalArchiveStrength_withinItsCharacterCapacity(int length, boolean fits) throws Exception {
+        String strength = "x".repeat(length - 1) + "\uD835\uDF07";
+        var regimen = new CdsNativeExtensionContract.ArchiveRegimen("Synthetic", null, "10", null,
+                null, null, null, false, strength);
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_ARCHIVE_REGIMEN, "string", regimen.encode())
+                + "</ResidualInfo>");
+        var reader = new CdsMedicationResidualReader(fields);
+
+        if (fits) {
+            assertThat(reader.read(record).archiveRegimen().recordedStrength()).isEqualTo(strength);
+        } else {
+            assertThatThrownBy(() -> reader.read(record)).isInstanceOfSatisfying(CdsClinicalException.class,
+                    failure -> assertThat(failure.code()).isEqualTo("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW"));
+        }
+    }
+
     @Test
     void shouldReadOnlyTheExactKnownArchiveCarrier_andRejectMalformedOrDuplicateMarkers()
             throws Exception {
@@ -113,15 +155,113 @@ class CdsMedicationResidualReaderUnitTest {
                 .isFalse();
     }
 
+    @ParameterizedTest
+    @CsvSource({"Original,5,mg,5 mg,true", "Substitute,5,mg,5 mg,false",
+            "Original,10,mg,5 mg,false", "Original,5,g,5 mg,false", "Original,5,mg,10 mg,false",
+            "Original,5,mg,,false"})
+    void shouldRestoreLegacyIngredientsOnlyForTheSameProduct_whenThereIsNoProductFingerprint(
+            String name, String amount, String unit, String description, boolean matches) throws Exception {
+        String ingredients = "[{\"name\":\"Synthetic component\",\"strength\":\"5\",\"unit\":\"mg\"}]";
+        var row = new LinkedHashMap<String, String>();
+        row.put("BN", "Original");
+        row.put("dosage", "5 mg");
+        row.put("medication_components", ingredients);
+        for (String field : List.of("quantity", "unit", "unitName", "prn")) row.put(field, null);
+        String carrier = new ObjectMapper().writeValueAsString(Map.of("version", 1, "fields", row))
+                .replace(" ", "\\u0020");
+        String standard = "<DrugName>" + name + "</DrugName><Strength><cdsd:Amount>" + amount
+                + "</cdsd:Amount><cdsd:UnitOfMeasure>" + unit + "</cdsd:UnitOfMeasure></Strength>";
+        if (description != null) standard += "<DrugDescription>" + description + "</DrugDescription>";
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier)
+                + "</ResidualInfo>" + standard);
+        var result = new CdsClinicalNormalizationService(fields).medication(record);
+        assertThat(result.medicationComponents()).isEqualTo(matches ? ingredients : null);
+        var diagnostics = result.diagnostics().stream().map(item -> item.code()).toList();
+        assertThat(diagnostics.contains("CDS_RX_COMPONENTS_REQUIRE_REVIEW")).isEqualTo(!matches);
+    }
+
+    @Test
+    void shouldRefuseAnOriginalSource_whenItDeclaresAnUnrelatedUnitAbsent() throws Exception {
+        String carrier = """
+                {"version":1,"quantityUnit":null,"fields":{"quantity":"30","unit":"caplet",
+                "unitName":"tablet","prn":null}}
+                """;
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier)
+                + "</ResidualInfo>");
+        assertThatThrownBy(() -> new CdsMedicationResidualReader(fields).read(record))
+                .hasMessageContaining("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "ABSENT", value = {"mg,mg", "ABSENT,ABSENT"})
+    void shouldRequireConsistentEvidence_whenTheDispenseUnitOriginIsUnconfirmed(String stored, String declared) throws Exception {
+        var document = new ObjectMapper().createObjectNode().put("version", 1).put("quantityUnit", declared);
+        document.putObject("fields").put("quantity", "30").put("unit", "mg").put("unitName", stored)
+                .putNull("prn").put("cds_dispense_unit_copied", CdsNativeExtensionContract.UNCONFIRMED_DISPENSE_UNIT_ORIGIN);
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", document.toString())
+                + "</ResidualInfo>");
+        assertThatThrownBy(() -> new CdsMedicationResidualReader(fields).read(record))
+                .hasMessageContaining("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldRequireReconciliation_whenAnInheritedUnitDiffersFromTheDoseUnit() throws Exception {
+        String carrier = """
+                {"version":1,"quantityUnit":null,"fields":{"quantity":"30","unit":"caplet",
+                "unitName":"tablet","prn":null,"cds_dispense_unit_copied":"1"}}
+                """;
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier)
+                + "</ResidualInfo><DrugName>Synthetic medication</DrugName>"
+                + "<DosageUnitOfMeasure>caplet</DosageUnitOfMeasure><Quantity>30</Quantity>");
+
+        var retained = new CdsMedicationResidualReader(fields).read(record);
+        assertThat(retained.dispensing().unitName()).isEqualTo("tablet");
+        assertThat(retained.dispensing().quantityUnit("30")).isNull();
+        var imported = new CdsClinicalNormalizationService(fields).medication(record);
+        assertThat(imported.quantity()).isEqualTo("30");
+        assertThat(imported.quantityUnit()).isNull();
+        assertThat(imported.sourceRequiresReconciliation()).isTrue();
+        assertThat(imported.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                .contains(io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"30,30 tablet,true", "30,30 tablets,false", "30,30,false", "30,,false", ",30 tablet,false"})
+    void shouldRequireIndependentQuantityEvidence_whenAHistoricalCarrierHasEqualUnits(
+            String quantity, String publishedQuantity, boolean confirmed) throws Exception {
+        var mapper = new ObjectMapper();
+        var content = mapper.createObjectNode().put("version", 1);
+        var row = content.putObject("fields");
+        row.put("quantity", quantity);
+        row.put("unit", "tablet");
+        row.put("unitName", "tablet");
+        row.putNull("prn");
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", content.toString())
+                + "</ResidualInfo>");
+        var source = new CdsMedicationResidualReader(fields).read(record).source();
+
+        assertThat(source.quantityUnit(publishedQuantity)).isEqualTo(confirmed ? "tablet" : null);
+        assertThat(source.unit()).isEqualTo("tablet");
+        assertThat(source.unitName()).isEqualTo("tablet");
+        assertThat(source.quantity()).isEqualTo(quantity);
+    }
+
     @Test
     void shouldReadTheRestorableSourceColumns_besideTheArchiveCarrier() throws Exception {
-        // #6198: only quantity, unit, unitName and prn of the complete native row are read.
+        // Read the native dispense fields and ingredient detail from the same versioned carrier.
         var row = new LinkedHashMap<String, String>();
         row.put("BN", "Synthetic  brand");
         row.put("quantity", "100");
         row.put("unit", "");
         row.put("unitName", "mL");
         row.put("prn", "1");
+        String ingredients = "[{\"name\":\"A\",\"strength\":\"1\",\"unit\":\"g/100 g\"}]";
+        row.put("medication_components", ingredients);
         String content =
                 new ObjectMapper()
                         .writeValueAsString(Map.of("version", 1, "fields", row))
@@ -145,14 +285,78 @@ class CdsMedicationResidualReaderUnitTest {
                                                 + "</ResidualInfo>"));
         assertThat(state.archived()).isTrue();
         assertThat(state.source().quantity()).isEqualTo("100");
-        assertThat(state.source().quantityUnit()).isEqualTo("mL");
+        assertThat(state.source().quantityUnit(null)).isEqualTo("mL");
         assertThat(state.source().prn()).isEqualTo("1");
+        assertThat(state.source().medicationComponents()).isEqualTo(ingredients);
         assertThat(state.source().toString()).doesNotContain("mL");
-        // A unitName equal to the dose unit is the importer's copy, not a quantity unit.
+        // On an older equal pair only the standard quantity can independently identify the dispense unit.
+        var legacy = new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null, false);
+        assertThat(legacy.quantityUnit("100 mL")).isEqualTo("mL");
         assertThat(
-                        new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0")
-                                .quantityUnit())
+                        new CdsMedicationResidualReader.SourceContext("100", "mL", "mL", "0", null, null, false)
+                                .quantityUnit(null))
                 .isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 0xd800, 0xdc00, 0x1f48a})
+    void shouldPreserveOnlyStorableIngredientText_whenReadingBothCarrierGenerations(int character) throws Exception {
+        String value = new String(Character.toChars(character));
+        var escaped = new StringBuilder();
+        for (char unit : value.toCharArray()) escaped.append(String.format("\\u%04x", (int) unit));
+        String carrier = "{\"version\":1,\"quantityUnit\":null,\"fields\":{\"quantity\":\"2\",\"unit\":null,"
+                + "\"unitName\":null,\"prn\":null,\"medication_components\":\"" + escaped + "\"}}";
+        for (String name : List.of(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE)) {
+            var record = parsed("MedicationsAndTreatments", "<ResidualInfo>" + element(name, "string", carrier) + "</ResidualInfo>");
+            var reader = new CdsMedicationResidualReader(fields);
+            if (character == 0x1f48a) {
+                assertThat(reader.read(record).medicationComponents()).isEqualTo(value);
+            } else if (name.equals(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT)) {
+                assertThatThrownBy(() -> reader.read(record)).isInstanceOf(CdsClinicalException.class);
+            } else {
+                var state = reader.read(record);
+                assertThat(state.medicationComponents()).isNull();
+                assertThat(state.invalidCurrentComponents()).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void shouldRequireReview_whenAnOlderNativeCarrierDeclaresAnImportedUnitWithoutItsReceipt() throws Exception {
+        for (String dose : List.of("tablet", "mg")) {
+            String carrier = "{\"version\":1,\"quantityUnit\":\"tablet\",\"fields\":{\"quantity\":\"30\","
+                    + "\"unit\":\"" + dose + "\",\"unitName\":\"tablet\",\"prn\":null,\"cds_currentness\":\"CURRENT\"}}";
+            var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                    + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", carrier) + "</ResidualInfo>");
+            assertThatThrownBy(() -> new CdsMedicationResidualReader(fields).read(record))
+                    .hasMessageContaining("CDS_MEDICATION_NATIVE_STATE_REQUIRES_REVIEW");
+        }
+    }
+
+    @Test
+    void shouldIgnoreUnrelatedCurrentCarrier_whenAnOriginalIngredientListIsAvailable() throws Exception {
+        String original = "{\"version\":1,\"fields\":{\"quantity\":\"2\",\"unit\":null,\"unitName\":null,\"prn\":null,\"medication_components\":\"old\"}}";
+        var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", original)
+                + element(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, "string", "{\"version\":1,\"unrelated\":true}")
+                + "</ResidualInfo>");
+        var state = new CdsMedicationResidualReader(fields).read(record);
+        assertThat(state.medicationComponents()).isEqualTo("old");
+        assertThat(state.invalidCurrentComponents()).isFalse();
+    }
+
+    @Test
+    void shouldRestoreCurrentIngredients_whenTheyChangedOrWereClearedAfterImport() throws Exception {
+        String original = "{\"version\":1,\"fields\":{\"quantity\":\"2\",\"unit\":null,\"unitName\":null,\"prn\":null,\"medication_components\":\"old\"}}";
+        for (String value : List.of("\"new\"", "null", "[]")) {
+            String current = "{\"version\":1,\"fields\":{\"medication_components\":" + value + "}}";
+            var record = parsed("MedicationsAndTreatments", "<ResidualInfo>"
+                    + element(CdsNativeExtensionContract.MEDICATION_SOURCE_CONTEXT, "string", original)
+                    + element(CdsNativeExtensionContract.MEDICATION_CURRENT_SOURCE, "string", current) + "</ResidualInfo>");
+            var state = new CdsMedicationResidualReader(fields).read(record);
+            assertThat(state.medicationComponents()).isEqualTo(value.equals("\"new\"") ? "new" : null);
+            assertThat(state.invalidCurrentComponents()).isEqualTo(value.equals("[]"));
+        }
     }
 
     @Test
@@ -202,7 +406,7 @@ class CdsMedicationResidualReaderUnitTest {
                 records.stream().filter(r -> r.section().equals(category)).findFirst().orElseThrow();
         var state = new CdsMedicationResidualReader(fields).read(record);
         assertThat(state.source().quantity()).isEqualTo("100");
-        assertThat(state.source().quantityUnit()).isEqualTo("mL");
+        assertThat(state.source().quantityUnit(null)).isEqualTo("mL");
         assertThat(state.source().prn()).isEqualTo("1");
     }
 

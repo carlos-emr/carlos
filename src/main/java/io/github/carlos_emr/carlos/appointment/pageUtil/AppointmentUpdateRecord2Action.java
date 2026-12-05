@@ -70,10 +70,29 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class AppointmentUpdateRecord2Action extends ActionSupport {
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-    private final AppointmentArchiveDao appointmentArchiveDao = SpringUtils.getBean(AppointmentArchiveDao.class);
-    private final EventService eventService = SpringUtils.getBean(EventService.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient OscarAppointmentDao appointmentDao;
+    private final transient AppointmentArchiveDao appointmentArchiveDao;
+    private final transient EventService eventService;
+
+    public AppointmentUpdateRecord2Action() {
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(OscarAppointmentDao.class),
+                SpringUtils.getBean(AppointmentArchiveDao.class),
+                SpringUtils.getBean(EventService.class));
+    }
+
+    public AppointmentUpdateRecord2Action(
+            SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao appointmentDao,
+            AppointmentArchiveDao appointmentArchiveDao,
+            EventService eventService) {
+        this.securityInfoManager = securityInfoManager;
+        this.appointmentDao = appointmentDao;
+        this.appointmentArchiveDao = appointmentArchiveDao;
+        this.eventService = eventService;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")

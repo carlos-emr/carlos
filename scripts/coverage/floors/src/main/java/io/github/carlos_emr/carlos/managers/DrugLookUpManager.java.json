@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 93.18181818181819,
+    "sourceBlob": "3dce3870e3f86b03b37f916eef09877ffe294db4"
+  },
+  "evidenceSha256": "330fa07a4bc3c78b2f1e11dce1ac4dd56e279ef7a5547143a64befc4079e570f"
+}

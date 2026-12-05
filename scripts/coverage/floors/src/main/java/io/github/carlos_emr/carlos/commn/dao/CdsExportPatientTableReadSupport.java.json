@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 86.20102214650767,
+    "instructions": 98.81010594947026,
+    "lines": 99.04191616766467,
+    "sourceBlob": "6db01fe3640b11e3e46259db0210172c885c2c26"
+  },
+  "evidenceSha256": "44187ddaaa7bdb727d4147670f47f6c1c01bca3362d41367233d51a1c6581b16"
+}

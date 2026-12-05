@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Set;
@@ -238,8 +239,12 @@ public final class UserActivityFilter implements Filter {
     }
 
     private static boolean isUserRequest(HttpServletRequest httpRequest, String path) {
+        // Ask LoginFilter about the path the container runs, as LoginFilter itself now does, so the
+        // two inactivity timers agree on encoded aliases such as /library/%6aquery/... (#5305).
+        String contextPath = httpRequest.getContextPath() == null ? "" : httpRequest.getContextPath();
         if (NON_USER_ACTIVITY_PATHS.contains(path)
-                || LoginFilter.isExemptFromInactivityTimer(httpRequest.getRequestURI(), httpRequest.getContextPath())) {
+                || LoginFilter.isExemptFromInactivityTimer(
+                        contextPath + ContainerRequestPath.of(httpRequest), contextPath)) {
             return false;
         }
         return !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh"));

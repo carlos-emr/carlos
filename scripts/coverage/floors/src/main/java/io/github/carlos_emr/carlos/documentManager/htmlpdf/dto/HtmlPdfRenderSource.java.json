@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/dto/HtmlPdfRenderSource.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7de4a67f1ac8b9facf6c6742ed91787a998889cb"
+  },
+  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+}

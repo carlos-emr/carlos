@@ -44,6 +44,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.report.data.ManageLetters;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -52,7 +54,8 @@ import org.apache.struts2.ServletActionContext;
  * Manage Letters' Delete: archives one letter template, so Manage Letters and Generate Letters stop
  * listing it (the row and its file are kept).
  *
- * <p>Archiving changes what every user is offered, so it needs {@code _report} write and a POST;
+ * <p>Archiving changes what every user is offered, so it needs {@code _admin} write or
+ * {@code _admin.reporting} write via {@link PatientLetterTemplateAccess} and a POST;
  * any other method gets 405 before anything is read. A missing or malformed id (400), an id with
  * no template (404) or a failed save (500) shows Manage Letters again with the
  * {@code letterDeleteFailed} message instead of a silent reload.</p>
@@ -70,9 +73,8 @@ public class DeletePatientLetters2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public String execute() {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "w", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
+        PatientLetterTemplateAccess.requireManage(
+                securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         // Archiving is a mutation: refuse GET/HEAD before reading the id or touching the DAO.
         if (!"POST".equals(request.getMethod())) {
@@ -98,12 +100,22 @@ public class DeletePatientLetters2Action extends ActionSupport {
             log.error("Letter template {} was not archived", LogSafe.sanitize(String.valueOf(id)), e);
             return deleteFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
+        populateLetterTokens();
         return SUCCESS;
     }
 
     private String deleteFailure(int status) {
         response.setStatus(status);
         request.setAttribute("letterDeleteFailed", Boolean.TRUE);
+        populateLetterTokens();
         return INPUT;
+    }
+
+    private void populateLetterTokens() {
+        request.setAttribute("letterTokens", SpringUtils.getBean(PatientLetterTokenLoader.class)
+                .knownTokens()
+                .stream()
+                .sorted()
+                .toList());
     }
 }

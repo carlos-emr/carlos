@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5aaa0c1d115464b5f543356d6312c06c8ded388e",
+  "comparisonSha256": "8ce1db2cbd69d274c75d999e5fe78efbab4b65605c3b5790bac73aa6ae39760b",
+  "baselineCommit": "e863458f650901e3a0ab399c3f551092ba633063",
+  "baselineSourceTree": "5aaa0c1d115464b5f543356d6312c06c8ded388e",
+  "baselineReportSha256": "341a22836f548c7fcdd4a08b422bc928af7381ca74b30e0c27fdb68a68a93532",
+  "baselineLane": "Focused OpenJDK 25 Spring H2 AppointmentStatus2Action unit and Struts binding suite with selected Spring lifecycle checks, JaCoCo 0.8.16. Exact action source and targeted tests use the recorded candidate. The retained dependency classpath supplies other compiled CARLOS classes. This result qualifies only this source's coverage floor.",
+  "baselineTestCounts": {
+    "tests": 32,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "93a043434625d6e8b09d2fe195f40f3937f209d880e67047f593b13f06f68223",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON report names and byte SHA-256 digests with a final LF. Reports are the JUnit Platform summary log and the structured summary counts.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2ActionUnitTest",
+    "io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2ActionStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043SpringLifecycleIntegrationTest"
+  ],
+  "baselineSelectedLifecycleMethods": [
+    "shouldFailToBuildAppointmentStatusAction_whenConfiguredServiceCannotBeCreated",
+    "shouldBuildSeparateMappedTicklerActions_andInvokeAdvisedSecurityForEachRequest",
+    "shouldDiscoverAppointmentStatusMgrImpl_viaSpringComponentScan"
+  ],
+  "baselineExecutionDataSha256": "ba2c65b125f0177385dac163c2be5f08d5e0788b5e26342e4e95a2af175beef0",
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/appt/status/web/AppointmentStatus2Action.java": {
+      "covered_instructions": 21,
+      "missed_instructions": 0,
+      "covered_branches": 0,
+      "missed_branches": 0,
+      "partial_lines": [],
+      "missed_branch_lines": []
+    }
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appt/status/web/AppointmentStatus2Action.java": {
+      "sourceBlob": "d1091e163279d8c76c38f4e7bad49269c1fd6026",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

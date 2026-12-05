@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "0ff993455e2a3c545e00b77778277ecc8aa3cda023e1984cc3231ad195e48a0d",
+ "migration_sha256": "76cc3047392f3ae5f1b6b86d25c06d2e445c6096c19cefd3e41a692f60f9373a",
  "province": "on",
  "schema": {
   "checks": [
@@ -24319,6 +24319,18 @@
    ],
    [
     "drugs",
+    "archived_before_lifecycle",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    66
+   ],
+   [
+    "drugs",
     "archived_date",
     "datetime",
     "YES",
@@ -24331,6 +24343,18 @@
    ],
    [
     "drugs",
+    "archived_date_before_lifecycle",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    67
+   ],
+   [
+    "drugs",
     "archived_reason",
     "varchar(100)",
     "YES",
@@ -24340,6 +24364,18 @@
     "utf8mb4_general_ci",
     null,
     44
+   ],
+   [
+    "drugs",
+    "archived_reason_before_lifecycle",
+    "varchar(100)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    68
    ],
    [
     "drugs",
@@ -24643,8 +24679,20 @@
    ],
    [
     "drugs",
+    "medication_components",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    69
+   ],
+   [
+    "drugs",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",
@@ -27200,7 +27248,7 @@
    [
     "favorites",
     "customName",
-    "varchar(60)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -27248,7 +27296,7 @@
    [
     "favorites",
     "drug_form",
-    "varchar(50)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -27260,7 +27308,7 @@
    [
     "favorites",
     "duration",
-    "varchar(4)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -27308,7 +27356,7 @@
    [
     "favorites",
     "freqcode",
-    "varchar(6)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -27319,8 +27367,20 @@
    ],
    [
     "favorites",
+    "medication_components",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    28
+   ],
+   [
+    "favorites",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",
@@ -27368,7 +27428,7 @@
    [
     "favorites",
     "quantity",
-    "varchar(20)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -27392,7 +27452,7 @@
    [
     "favorites",
     "repeat",
-    "tinyint(4)",
+    "int(11)",
     "YES",
     "NULL",
     "",
@@ -27404,7 +27464,7 @@
    [
     "favorites",
     "route",
-    "varchar(5)",
+    "varchar(120)",
     "YES",
     "'PO'",
     "",
@@ -27416,7 +27476,7 @@
    [
     "favorites",
     "special",
-    "varchar(255)",
+    "mediumtext",
     "NO",
     "''",
     "",
@@ -27452,7 +27512,7 @@
    [
     "favorites",
     "unit",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'tab'",
     "",
@@ -27464,7 +27524,7 @@
    [
     "favorites",
     "unitName",
-    "varchar(10)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -37028,7 +37088,7 @@
    [
     "formBPMH",
     "drugs",
-    "blob",
+    "mediumblob",
     "YES",
     "NULL",
     "",
@@ -37112,7 +37172,7 @@
    [
     "formBPMH",
     "note",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -37120,6 +37180,18 @@
     "utf8mb4_general_ci",
     null,
     9
+   ],
+   [
+    "formBPMH",
+    "otc_reviewed",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    12
    ],
    [
     "formBPMH",
@@ -116634,6 +116706,66 @@
     3
    ],
    [
+    "labMeasurementFilingQueue",
+    "lab_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'system'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "next_attempt_at",
+    "timestamp",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "patient_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
     "labPatientPhysicianInfo",
     "accession_num",
     "varchar(64)",
@@ -135021,6 +135153,28 @@
     "NO"
    ],
    [
+    "billactivity",
+    "htmlfilename",
+    1,
+    1,
+    "htmlfilename",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billactivity",
+    "ohipfilename",
+    1,
+    1,
+    "ohipfilename",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "billcenter",
     "PRIMARY",
     0,
@@ -135510,6 +135664,17 @@
     0,
     1,
     "htmlfilename",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "billing_on_filename",
+    "disk_id",
+    1,
+    1,
+    "disk_id",
     "A",
     null,
     "BTREE",
@@ -138750,6 +138915,28 @@
     "NO"
    ],
    [
+    "demographicArchive",
+    "idx_demographicArchive_provider_roster_date",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "demographicArchive",
+    "idx_demographicArchive_provider_roster_date",
+    1,
+    2,
+    "roster_date",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "demographicExt",
     "PRIMARY",
     0,
@@ -141010,6 +141197,17 @@
     1,
     1,
     "head_client_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    0,
+    1,
+    "lab_no",
     "A",
     null,
     "BTREE",
@@ -149411,6 +149609,24 @@
     null
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    1,
+    "lab_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    1,
+    "lab_no",
+    "$self",
+    "hl7TextMessage",
+    "lab_id"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     1,
@@ -151691,6 +151907,13 @@
     "CASCADE"
    ],
    [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    "hl7TextMessage",
+    "RESTRICT",
+    "CASCADE"
+   ],
+   [
     "o19_imported_signature_owner",
     "o19_signature_owner_demographic_fk",
     "demographic",
@@ -153759,6 +153982,12 @@
    ],
    [
     "joint_admissions",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "labMeasurementFilingQueue",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

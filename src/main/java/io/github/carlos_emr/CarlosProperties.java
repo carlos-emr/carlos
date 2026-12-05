@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -48,6 +47,7 @@ import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.security.NoSuchAlgorithmException;
@@ -260,20 +260,19 @@ public class CarlosProperties extends Properties {
 
         try {
             readFromFile("/carlos.properties");
-
         } catch (IOException e) {
-            MiscUtils.getLogger().error("Error", e);
+            throw new IllegalStateException("Unable to load bundled CARLOS configuration; refusing to start", e);
         }
         String overrideProperties = System.getProperty("carlos_override_properties");
         if (overrideProperties != null && !overrideProperties.isBlank()) {
-            File file = PathValidationUtils.resolveConfiguredFile(overrideProperties, "carlos override properties");
-            try (InputStream input = java.nio.file.Files.newInputStream(file.toPath())) {
-                deploymentOverrideProperties.load(input);
+            try {
+                File file = PathValidationUtils.resolveConfiguredFile(overrideProperties, "carlos override properties");
+                loadExternalProperties(deploymentOverrideProperties, file);
                 applyExternalConfiguration(deploymentOverrideProperties, overrideProperties);
-            } catch (java.nio.file.NoSuchFileException e) {
-                MiscUtils.getLogger().info("Override properties file not found");
-            } catch (IOException e) {
-                throw new IllegalStateException("Configured override properties could not be read", e);
+            } catch (IOException | IllegalArgumentException | SecurityException e) {
+                throw new IllegalStateException("Unable to read configured override "
+                        + LogSafe.sanitize(overrideProperties) + " (" + e.getClass().getSimpleName()
+                        + "); check file permissions and POSIX lock support; refusing to start", e);
             }
         }
     }
@@ -336,9 +335,10 @@ public class CarlosProperties extends Properties {
         synchronized (CONFIGURATION_FILE_LOCK) {
             InputStream resource = getClass().getResourceAsStream(url);
             File propertyFile = null;
+            Properties incoming = new Properties();
             if (resource != null) {
                 try (resource) {
-                    load(resource);
+                    incoming.load(resource);
                 }
             } else {
                 try {
@@ -346,17 +346,25 @@ public class CarlosProperties extends Properties {
                 } catch (SecurityException e) {
                     throw new IOException("Unable to resolve carlos properties file", e);
                 }
-                // FileInputStream retains the FileNotFoundException contract used by Startup.
-                // Release the lock before closing either owner of the same file descriptor.
-                try (FileInputStream input = new FileInputStream(propertyFile);
-                     FileChannel channel = input.getChannel();
-                     FileLock _ = channel.lock(0, Long.MAX_VALUE, true)) {
-                    load(input);
-                }
+                loadExternalProperties(incoming, propertyFile);
             }
+            // A failed/malformed read must not partially replace the current key
+            // or settings before its source can be recorded.
+            putAll(incoming);
             // Bundled resources are not operator-writable configuration files.
             loadedPropertiesFile = propertyFile;
             loadedPropertiesLocation = url;
+        }
+    }
+
+    private static void loadExternalProperties(Properties incoming, File propertyFile) throws IOException {
+        synchronized (CONFIGURATION_FILE_LOCK) {
+            // FileInputStream retains the FileNotFoundException contract used by Startup.
+            try (FileInputStream input = new FileInputStream(propertyFile);
+                 FileChannel channel = input.getChannel();
+                 FileLock _ = channel.lock(0, Long.MAX_VALUE, true)) {
+                incoming.load(input);
+            }
         }
     }
 
@@ -815,6 +823,8 @@ public class CarlosProperties extends Properties {
 	 * @throws IOException If an I/O error occurs while writing to the file.
 	 */
 	public void saveProperty(String propFilePath, String key, String value) throws IOException {
+		Objects.requireNonNull(key, "property key");
+		Objects.requireNonNull(value, "property value");
 		File propertyFile;
 		try {
 			propertyFile = PathValidationUtils.resolveConfiguredFile(propFilePath, "properties file");
@@ -823,11 +833,22 @@ public class CarlosProperties extends Properties {
 			// (resolveConfiguredFile permits a missing one - this append-mode write then creates it).
 			throw new IOException("Unable to resolve properties file for saving", e);
 		}
-		try (FileWriter writer = new FileWriter(propertyFile, true)) {
-			// Write the new key-value pair
-			writer.write("\n" + key + "=" + value + "\n");
+		synchronized (CONFIGURATION_FILE_LOCK) {
+			// Retain the public API's create/append and default-charset contracts.
+			// Append on the same inode as key initialization, under its record lock.
+			try (FileChannel channel = FileChannel.open(propertyFile.toPath(), StandardOpenOption.CREATE,
+					StandardOpenOption.WRITE);
+				 FileLock lock = channel.lock()) {
+				channel.position(channel.size());
+				ByteBuffer entry = Charset.defaultCharset().encode("\n" + key + "=" + value + "\n");
+				while (entry.hasRemaining()) {
+					channel.write(entry);
+				}
+				channel.force(true);
+			}
+			// Failed persistence must not leave memory claiming the save succeeded.
+			setProperty(key, value);
 		}
-		setProperty(key, value);
 	}
 
 }

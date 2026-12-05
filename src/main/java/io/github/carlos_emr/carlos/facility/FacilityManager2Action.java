@@ -87,6 +87,7 @@ public class FacilityManager2Action extends ActionSupport {
      * {@link io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action} guards the
      * same domain with the same object.
      */
+    private static final String ADMIN_ACCESS_REQUIRED = "missing required sec object (_admin)";
     private static final String ADMIN_SECURITY_OBJECT = "_admin";
     private static final String READ_PRIVILEGE = "r";
     private static final String WRITE_PRIVILEGE = "w";
@@ -107,7 +108,7 @@ public class FacilityManager2Action extends ActionSupport {
                 ADMIN_SECURITY_OBJECT,
                 privilege,
                 null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
         }
         if (mutatingMethod && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -177,7 +178,9 @@ public class FacilityManager2Action extends ActionSupport {
 
     public String save() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
+        if (loggedInInfo == null) {
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
 
         Facility facility = this.getFacility();
 

@@ -926,7 +926,7 @@
                                                             : </b></td>
                                                         <td align="left"><input type="text" name="residentialPostal"
                                                                                 size="30" <%=getDisabled("residentialPostal")%>
-                                                                                value="<%=StringUtils.trimToEmpty(demographic.getResidentialPostal())%>"
+                                                                                value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getResidentialPostal()) %>' context="htmlAttribute"/>"
                                                                                 onBlur="upCaseCtrl(this)"
                                                                                 onChange="isPostalCode2()"></td>
                                                     </tr>
@@ -944,10 +944,10 @@
                                                             <input type="text" style="width:50% !important;"
                                                                    name="hPhoneExt"
                                                                    id="hPhoneExt" <%=getDisabled("hPhoneExt")%>
-                                                                   value="<%=StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt")))%>"
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>"
                                                                    size="4"/>
                                                             <input type="hidden" name="hPhoneExtOrig"
-                                                                   value="<%=StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt")))%>"/>
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>"/>
                                                         </td>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>:</b>
                                                         </td>
@@ -960,10 +960,10 @@
                                                             <input type="text" style="width:50% !important;"
                                                                    name="wPhoneExt"
                                                                    id="wPhoneExt" <%=getDisabled("wPhoneExt")%>
-                                                                   value="<%=StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt")))%>"
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>"
                                                                    size="4"/> <input type="hidden"
                                                                                      name="wPhoneExtOrig"
-                                                                                     value="<%=StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt")))%>"/>
+                                                                                     value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>"/>
                                                         </td>
                                                     </tr>
                                                     <tr valign="top">
@@ -973,9 +973,9 @@
                                                             <input type="text" name="demo_cell"
                                                                    onblur="formatPhoneNum(this);"
                                                                    style="display: inline; width: auto;" <%=getDisabled("demo_cell")%>
-                                                                   value="<%=StringUtils.trimToEmpty(demoExt.get("demo_cell"))%>">
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="htmlAttribute"/>">
                                                             <input type="hidden" name="demo_cellOrig"
-                                                                   value="<%=StringUtils.trimToEmpty(demoExt.get("demo_cell"))%>"/>
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="htmlAttribute"/>"/>
                                                         </td>
                                                         <td align="right"><b><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>: </b>
                                                         </td>
@@ -1439,16 +1439,16 @@
                                                         <td align="right"><b>SIN:</b></td>
                                                         <td align="left"><input type="text" name="sin"
                                                                                 size="30" <%=getDisabled("sin")%>
-                                                                                value="<%=(demographic.getSin()==null||demographic.getSin().equals("null"))?"":demographic.getSin()%>">
+                                                                                value="<carlos:encode value='<%= (demographic.getSin()==null||demographic.getSin().equals("null"))?"":demographic.getSin() %>' context="htmlAttribute"/>">
                                                         </td>
                                                         <td align="right" nowrap><b> <fmt:message key="demographic.demographiceditdemographic.cytolNum"/>:</b>
                                                         </td>
                                                         <td><input type="text"
                                                                    name="cytolNum" <%=getDisabled("cytolNum")%>
                                                                    style="display: inline; width: auto;"
-                                                                   value="<%=StringUtils.trimToEmpty(demoExt.get("cytolNum"))%>">
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("cytolNum")) %>' context="htmlAttribute"/>">
                                                             <input type="hidden" name="cytolNumOrig"
-                                                                   value="<%=StringUtils.trimToEmpty(demoExt.get("cytolNum"))%>"/>
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("cytolNum")) %>' context="htmlAttribute"/>"/>
                                                         </td>
                                                     </tr>
                                                         <%-- TOGGLE FIRST NATIONS MODULE --%>

@@ -62,6 +62,8 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.*, io.github.carlos_emr.carlos.commn.model.*, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
+<%@ page import="io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.AcknowledgementData" %>
 <%@ page import="io.github.carlos_emr.carlos.mds.data.ReportStatus" %>
@@ -202,35 +204,27 @@
             }
         }
 
-        //?segmentID=1&providerNo=999998&searchProviderNo=999998&status=A&demoName=
         function checkDelete(docId, docDescription) {
-            // revision Apr 05 2004 - we now allow anyone to delete documents
             if (confirm("<fmt:message key="dms.documentReport.msgDelete"/> " + docDescription)) {
                 var form = document.createElement('form');
                 form.method = 'post';
-                form.action = '<%= request.getContextPath() %>/documentManager/ViewMultiPageDocDisplay';
+                form.action = '<%= request.getContextPath() %>/documentManager/DocumentDelete';
                 var input = document.createElement('input');
                 input.type = 'hidden';
                 input.name = 'delDocumentNo';
                 input.value = docId;
                 form.appendChild(input);
+                var source = document.createElement('input');
+                source.type = 'hidden';
+                source.name = 'source';
+                source.value = 'popup';
+                form.appendChild(source);
                 appendCsrfToken(form);
                 document.body.appendChild(form);
                 form.submit();
             }
         }
 
-        <%
-            if(request.getParameter("delDocumentNo") != null) {
-                EDocUtil.deleteDocument(request.getParameter("delDocumentNo"));
-                %>
-        if (window.opener != null) {
-            window.opener.location.reload();
-        }
-        window.close();
-        <%
-    }
-%>
     </script>
 <script src="${pageContext.request.contextPath}/js/documentImageLoader.js"></script>
 <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
@@ -813,19 +807,27 @@
                                                 <input type="button" tabindex="<%=tabindex++%>" value="eChart"
                                                        onclick="popup(710,1024,'<carlos:encode value='<%= eURL %>' context="javaScriptAttribute"/>','encounter')"/>
                                                 <%
-                                                    if (curdoc.getCreatorId().equals(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo())) {
-                                                %>
-                                                <input type="button" tabindex="<%=tabindex++%>" value="Delete"
-                                                       onClick="javascript: checkDelete('<carlos:encode value='<%= curdoc.getDocId() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= curdoc.getDescription() %>' context="javaScriptAttribute"/>')"/>
-
-                                                <%
-                                                } else {
+                                                    LoggedInInfo deleteActor = LoggedInInfo.getLoggedInInfoFromSession(request);
+                                                    boolean showDelete = deleteActor != null
+                                                            && Objects.equals(curdoc.getCreatorId(), deleteActor.getLoggedInProviderNo());
                                                 %>
                                                 <security:oscarSec roleName="<%=roleName$%>"
                                                                    objectName="_admin,_admin.edocdelete" rights="r">
-                                                    <input type="button" tabindex="<%=tabindex++%>" value="Delete"
-                                                           onClick="javascript: checkDelete('<carlos:encode value='<%= curdoc.getDocId() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= curdoc.getDescription() %>' context="javaScriptAttribute"/>')"/>
+                                                    <% showDelete = true; %>
                                                 </security:oscarSec>
+                                                <%
+                                                    if (showDelete) {
+                                                        try {
+                                                            IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(
+                                                                    SpringUtils.getBean(SecurityInfoManager.class), deleteActor, docId);
+                                                        } catch (SecurityException denied) {
+                                                            showDelete = false;
+                                                        }
+                                                    }
+                                                    if (showDelete) {
+                                                %>
+                                                <input type="button" tabindex="<%=tabindex++%>" value="Delete"
+                                                       onClick="javascript: checkDelete('<carlos:encode value='<%= curdoc.getDocId() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= curdoc.getDescription() %>' context="javaScriptAttribute"/>')"/>
                                                 <% } %>
                                                 <%}
                                                 %>

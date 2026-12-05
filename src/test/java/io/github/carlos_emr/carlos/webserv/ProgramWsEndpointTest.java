@@ -54,12 +54,14 @@ class ProgramWsEndpointTest extends CarlosSoapTestBase {
 
     @Mock
     private ProgramManager2 mockProgramManager;
+    private io.github.carlos_emr.carlos.managers.SecurityInfoManager permissions;
 
     @Override
     protected Object getServiceBean() {
         ProgramWs ws = new ProgramWs();
         injectDependency(ws, "programManager", mockProgramManager);
-        injectDependency(ws, "securityInfoManager", authorizeEndpoint("r", "_pmm.programList", "_pmm.staffList"));
+        permissions = authorizeEndpoint("r", "_pmm.programList", "_pmm.staffList");
+        injectDependency(ws, "securityInfoManager", permissions);
         return ws;
     }
 
@@ -71,6 +73,7 @@ class ProgramWsEndpointTest extends CarlosSoapTestBase {
     @Test
     @DisplayName("should return all programs via SOAP")
     void shouldReturnAllPrograms_viaSoap() {
+        grantEndpointPrivileges(permissions, "r", "_admin");
         Program program = new Program();
         program.setId(1);
         program.setName("Test Program");
@@ -100,6 +103,7 @@ class ProgramWsEndpointTest extends CarlosSoapTestBase {
     @Test
     @DisplayName("should return all program providers via SOAP")
     void shouldReturnAllProgramProviders_viaSoap() {
+        grantEndpointPrivileges(permissions, "r", "_admin");
         ProgramProvider pp = new ProgramProvider();
         pp.setProgramId(1L);
         pp.setProviderNo("999");
@@ -111,5 +115,37 @@ class ProgramWsEndpointTest extends CarlosSoapTestBase {
 
         assertThat(results).hasSize(1);
         assertThat(results[0].getProviderNo()).isEqualTo("999");
+    }
+
+    @Test
+    @DisplayName("should return only assigned programs and staff to a non-admin caller")
+    void shouldReturnOnlyAssignedProgramsAndStaff_whenCallerIsNotAnAdmin() {
+        authorizeEndpoint("r", "_pmm.programList", "_pmm.staffList");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("301");
+
+        Program assignedProgram = new Program();
+        assignedProgram.setId(1);
+        assignedProgram.setName("Assigned Program");
+        assignedProgram.setFacilityId(1);
+        Program otherProgram = new Program();
+        otherProgram.setId(2);
+        otherProgram.setName("Other Program");
+        otherProgram.setFacilityId(1);
+
+        ProgramProvider assignedStaff = new ProgramProvider();
+        assignedStaff.setProgramId(1L);
+        assignedStaff.setProviderNo("301");
+        ProgramProvider otherStaff = new ProgramProvider();
+        otherStaff.setProgramId(2L);
+        otherStaff.setProviderNo("302");
+
+        when(mockProgramManager.getProgramDomain(mockLoggedInInfo, "301")).thenReturn(List.of(assignedStaff));
+        when(mockProgramManager.getAllPrograms(mockLoggedInInfo)).thenReturn(List.of(assignedProgram, otherProgram));
+        when(mockProgramManager.getAllProgramProviders(mockLoggedInInfo)).thenReturn(List.of(assignedStaff, otherStaff));
+
+        ProgramWs proxy = createClient(ProgramWs.class);
+
+        assertThat(proxy.getAllPrograms()).extracting(ProgramTransfer::getName).containsExactly("Assigned Program");
+        assertThat(proxy.getAllProgramProviders()).extracting(ProgramProviderTransfer::getProviderNo).containsExactly("301");
     }
 }

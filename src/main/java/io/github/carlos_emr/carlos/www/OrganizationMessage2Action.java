@@ -44,6 +44,8 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -65,7 +67,7 @@ public class OrganizationMessage2Action extends MessageBannerAction {
     @Override
     public String list() {
         //List activeMessages = mgr.getMessages();
-        Facility facility = (Facility) request.getSession().getAttribute("currentFacility");
+        Facility facility = (Facility) LoggedInInfo.requireHttpSession(request).getAttribute("currentFacility");
         Integer facilityId = null;
         if (facility != null)
             facilityId = facility.getId();
@@ -121,6 +123,11 @@ public class OrganizationMessage2Action extends MessageBannerAction {
 
     @Override
     public String save() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         FacilityMessage msg = this.getFacility_message();
         msg.setCreationDate(new Date());
         Integer facilityId = msg.getFacilityId().intValue();
@@ -140,12 +147,16 @@ public class OrganizationMessage2Action extends MessageBannerAction {
 
         //String providerNo = (String)request.getSession().getAttribute("user");
         //List messages = programProviderDAO.getFacilityMessagesInProgramDomain(providerNo);
-        Facility facility = (Facility) request.getSession().getAttribute("currentFacility");
+        Facility facility = (Facility) LoggedInInfo.requireHttpSession(request).getAttribute("currentFacility");
         Integer facilityId = null;
         if (facility != null)
             facilityId = facility.getId();
         Integer programId = null;
-        ProgramProvider pp = programManager2.getCurrentProgramInDomain(LoggedInInfo.getLoggedInInfoFromSession(request), LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException("not logged in");
+        }
+        ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
         if (pp != null) {
             programId = pp.getProgramId().intValue();
         }

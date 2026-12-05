@@ -39,21 +39,47 @@ import org.apache.cxf.message.Message;
 import org.apache.cxf.phase.AbstractPhaseInterceptor;
 import org.apache.cxf.phase.Phase;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
+import org.apache.logging.log4j.Logger;
+
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAuditBudget;
 
-import io.github.carlos_emr.carlos.log.LogAction;
-
+/**
+ * Admits a call to the session REST surface ({@code /ws/rs}) only when the caller's existing HTTP session
+ * holds a signed-in user; anyone else gets a 401.
+ *
+ * <p>Refusing must cost an anonymous caller as little as possible: the lookup never creates a
+ * session, and the synchronous {@code REST WS: NOT AUTHORIZED} audit rows are bounded per client address
+ * and server-wide by a {@link FailureAuditBudget} with the same limits {@code OAuthInterceptor} applies to
+ * {@code /ws/services}. When the budget closes, one {@code REST WS: NOT AUTHORIZED SUPPRESSED} row records
+ * it, so the audit trail still shows a flood without one database write per request.
+ */
 public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Message> {
 
+    private static final Logger logger = MiscUtils.getLogger();
+
+    /** OscarLog action for one refused call. */
+    private static final String NOT_AUTHORIZED = "REST WS: NOT AUTHORIZED";
+    /** OscarLog action recorded once when {@link FailureAuditBudget} starts dropping refusal rows. */
+    private static final String NOT_AUTHORIZED_SUPPRESSED = "REST WS: NOT AUTHORIZED SUPPRESSED";
+
+    private final FailureAuditBudget failureAuditBudget;
+
     public AuthenticationInInterceptor() {
-        super(Phase.PRE_INVOKE);
+        this(new FailureAuditBudget());
     }
 
-    private LoggedInInfo getLoggedInInfo(Message message) {
-        HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-        return LoggedInInfo.getLoggedInInfoFromSession(request);
+    AuthenticationInInterceptor(FailureAuditBudget failureAuditBudget) {
+        super(Phase.PRE_INVOKE);
+        this.failureAuditBudget = failureAuditBudget;
+    }
+
+    private static HttpServletRequest servletRequest(Message message) {
+        return (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
     }
 
     @Override
@@ -61,13 +87,14 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
         // WADL / service metadata is NOT exempt from authentication. Serving it
         // to anonymous callers enumerates every REST resource and its paths;
         // an authenticated client still receives it through the check below.
-        LoggedInInfo info = getLoggedInInfo(message);
+        HttpServletRequest request = servletRequest(message);
+        LoggedInInfo info = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean isAuthenticated = info != null && (info.getLoggedInProvider() != null || info.getLoggedInSecurity() != null);
         if (isAuthenticated) {
             return;
         }
 
-        logAccessError(message);
+        logAccessError(request);
 
         ResponseBuilder builder = Response.status(Status.UNAUTHORIZED);
         builder.type(MediaType.TEXT_XML);
@@ -75,17 +102,35 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
         message.getExchange().put(Response.class, builder.build());
     }
 
-    private void logAccessError(Message message) {
-        OscarLog oscarLog = new OscarLog();
-        oscarLog.setAction("REST WS: NOT AUTHORIZED");
-        HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
-        if (request != null) {
-            oscarLog.setIp(request.getRemoteAddr());
-            oscarLog.setContent(request.getRequestURL().toString());
-            String consumerKey = request.getParameter("oauth_consumer_key");
-            oscarLog.setData("oauth_consumer_key=" + (consumerKey == null ? "" : LogSafe.sanitize(consumerKey)));
+    private void logAccessError(HttpServletRequest request) {
+        String ip = request == null ? null : request.getRemoteAddr();
+        FailureAuditBudget.Decision decision = failureAuditBudget.admit(ip);
+        if (decision == FailureAuditBudget.Decision.SUPPRESS) {
+            return;
         }
-
-        LogAction.addLogSynchronous(oscarLog);
+        // Guard the audit write so a logging failure cannot replace the intended 401 with an error.
+        try {
+            OscarLog oscarLog = new OscarLog();
+            oscarLog.setIp(ip);
+            if (decision == FailureAuditBudget.Decision.AUDIT) {
+                oscarLog.setAction(NOT_AUTHORIZED);
+                if (request != null) {
+                    oscarLog.setContent(request.getRequestURL().toString());
+                    String consumerKey = request.getParameter("oauth_consumer_key");
+                    oscarLog.setData("oauth_consumer_key=" + (consumerKey == null ? "" : LogSafe.sanitize(consumerKey)));
+                }
+            } else {
+                String scope = decision == FailureAuditBudget.Decision.SUPPRESS_ADDRESS_FROM_NOW
+                        ? "per-address limit reached" : "server-wide limit reached";
+                oscarLog.setAction(NOT_AUTHORIZED_SUPPRESSED);
+                oscarLog.setContent(scope);
+                logger.warn("Unauthenticated /ws/rs calls exceeded the audit budget ({}); further "
+                        + "REST WS: NOT AUTHORIZED rows are suppressed for up to {}s",
+                        scope, FailureAuditBudget.WINDOW_MILLIS / 1000);
+            }
+            LogAction.addLogSynchronous(oscarLog);
+        } catch (Exception e) {
+            logger.error("Failed to write REST WS: NOT AUTHORIZED audit entry", e);
+        }
     }
 }

@@ -137,12 +137,37 @@ public class ManageDocument2Action extends ActionSupport {
 
     private final Logger log = MiscUtils.getLogger();
 
-    private final DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
-    private final QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
-    private final CtlDocumentDao ctlDocumentDao = SpringUtils.getBean(CtlDocumentDao.class);
-    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao = SpringUtils.getBean(OutboundEmailArchiveDao.class);
-    private final ProviderInboxRoutingDao providerInboxRoutingDAO = SpringUtils.getBean(ProviderInboxRoutingDao.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient DocumentDao documentDao;
+    private final transient QueueDao queueDao;
+    private final transient CtlDocumentDao ctlDocumentDao;
+    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao;
+    private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    public ManageDocument2Action() {
+        this(
+                SpringUtils.getBean(DocumentDao.class),
+                SpringUtils.getBean(QueueDao.class),
+                SpringUtils.getBean(CtlDocumentDao.class),
+                SpringUtils.getBean(OutboundEmailArchiveDao.class),
+                SpringUtils.getBean(ProviderInboxRoutingDao.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    public ManageDocument2Action(
+            DocumentDao documentDao,
+            QueueDao queueDao,
+            CtlDocumentDao ctlDocumentDao,
+            OutboundEmailArchiveDao outboundEmailArchiveDao,
+            ProviderInboxRoutingDao providerInboxRoutingDAO,
+            SecurityInfoManager securityInfoManager) {
+        this.documentDao = documentDao;
+        this.queueDao = queueDao;
+        this.ctlDocumentDao = ctlDocumentDao;
+        this.outboundEmailArchiveDao = outboundEmailArchiveDao;
+        this.providerInboxRoutingDAO = providerInboxRoutingDAO;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     private static final String DOCUMENT_DIR = CarlosProperties.getInstance().getDocumentDirectory();
 
@@ -699,7 +724,7 @@ public class ManageDocument2Action extends ActionSupport {
         cmn.setUpdate_date(now);
         cmn.setObservation_date(now);
         cmn.setDemographic_no(demog);
-        HttpSession se = request.getSession();
+        HttpSession se = LoggedInInfo.requireHttpSession(request);
         String user_no = (String) se.getAttribute("user");
         String prog_no = new EctProgram(se).getProgram(user_no);
         WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext());

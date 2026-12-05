@@ -1,11 +1,267 @@
 # CARLOS 2026.08 release notes
 
+## Dose, strength and quantity numbers are written as plain decimals
+
+ISMP Canada's *Do Not Use* list bans a trailing zero ("1.0 mg" is read as 10 mg) and a
+missing leading zero (".5 mg" is read as 5 mg). A review of every place CARLOS turns a
+dose, strength or quantity number into text (#6185) found the following, all now written by
+one formatter: the exact plain decimal, with no trailing zero, always a leading zero, no
+exponent and no rounding.
+
+- **Rounded dose.** The structured dose (take 1-2) was rounded to three decimal places for
+  display, so a dose of 0.0625 was shown as "0.062" on the Rx record, the Rx page's staging
+  card, the BC health passport forms and the VT form. The Rx page posts that text back as
+  the dose, so opening and saving such a prescription stored 0.062. The dose is now shown in
+  full and saved unchanged. A dose with no finite decimal form is shown to the precision it
+  is stored in: a third of a tablet reads "0.33333334" where it read "0.333". The
+  instruction text the prescriber typed ("Take 1/3 tab") is not changed.
+- **Quantity.** A quantity typed with a decimal amount and a unit was split at its first
+  run of digits: "2.5 mL" was saved, printed and faxed as `Qty:2 .5 mL`. It is now saved as
+  `Qty:2.5 mL`. A typed quantity is written as a plain decimal, with or without a unit:
+  ".5 mL" is saved as `Qty:0.5 mL`, "30.0 mL" as `Qty:30 mL` and "30.0" as `Qty:30`. The
+  default quantity carried over from the previous prescription for the same drug keeps its
+  decimal amount.
+- **Strength.** DrugRef sends an ingredient strength as "250.0". CARLOS copied that into
+  the generic name and strength stored with a new prescription ("amoxicillin 250.0mg
+  capsule"), showed it on the Drug Information page and wrote it to the CDS 5.2 export.
+  New prescriptions store "250mg". The generic name of a combination product now names
+  every ingredient's strength; the strength of a second ingredient was left out when it
+  equalled the first's. The REST medication service stored "500.0 mg", or the word "null"
+  for a strength or unit the client did not send; it now stores "500 mg" and leaves a
+  missing part out.
+- **Other pages.** The Edit Favorites and Copy Favorites pages showed "1.0" for a dose of
+  1, and the immunization submission review page showed "Dose Qty: 1.0". The BPMH form's
+  "How I take it" column left the dose out ("Take TAB BID") when the stored instruction
+  text had no direction line; it now reads "Take 1 TAB BID", and "Take 1 to 3 TAB BID" for
+  a range.
+
+Prescriptions saved before this change keep the text they were saved with, and the upgrade
+rewrites none of it:
+
+- A stored "250.0mg" stays. The medication lists treat it as the same product as a "250mg"
+  written afterwards, so a renewal is still listed once. The "discontinued before" notice
+  and the check for an existing favourite compare the stored text exactly: the notice can
+  show although a later prescription written before the upgrade is still active, and saving
+  a favourite again adds a second one.
+- A dose that a save had already rounded stays rounded.
+- A quantity that was split stays split, and re-prescribing it copies it as it is. It
+  cannot be repaired by rule: "2.5 mL" and "2.25 mL" were both stored as the quantity "2"
+  with the unit ".5 mL". Review these prescriptions, typically liquids, drops and creams:
+
+  ```sql
+  SELECT drugid, demographic_no, quantity, unitName FROM drugs WHERE unitName LIKE '.%';
+  ```
+
+REST clients: `quantity` on a drug or a favourite is a whole number. A stored quantity that
+is not a whole number ("2.5", or imported text such as "100 mL") is now omitted from the response;
+reading such a drug used to fail the whole request. An update that states no quantity keeps
+that stored quantity and its unit, and the `instructions` text still states it. `strength`
+is now reported for a strength of one digit ("5 mg") and for one stored without a unit. For
+a combination it is the first ingredient's, with that ingredient's unit: "5 mg / 20 mg"
+reads 5 and "mg", where it read 20 and "mg / ". A strength stored earlier with an exponent
+("1.0E7 unit") reads as that number. A strength is read only when the stored text starts
+with it. Text in which another number follows the first before any unit ("1,000 mg",
+"1 000 mg", "1/2 mg", "1 / 2 mg", "5/20 mg", "5 - 10 mg", "1:1000", or a fraction
+character after the digits) has no `strength`: the first digits of such text are not the
+amount, and neither is the next ingredient's number. Text that starts with a unit
+("mg/5mL", stored when a unit is sent without a strength) is returned as `strengthUnit`
+with no `strength`.
+For the same product, a REST update that omits the strength or echoes the projected amount
+and unit keeps the stored dosage, including additional ingredients. An updated amount, unit
+or product uses the replacement's fields.
+For `250 mg/5 mL` and `1 g per 100 g`, the returned unit includes the denominator. When
+the product information cannot distinguish a same-mass slash concentration from a combination,
+`strengthUnit` carries the complete dosage and `strength` is absent. Copying that response
+preserves both amounts. A nonzero
+strength too small for the REST numeric field is left unknown. On a same-product edit,
+an explicit JSON null for a fractional dispense quantity is indistinguishable from an
+echo of the old response and retains that quantity. [REST representation follow-up](https://github.com/carlos-emr/carlos/issues/6401)
+
+Changing a dispense amount on a same-product REST edit keeps the stored unit, including a unit
+written next to the amount in a legacy quantity such as `2.5 mL`. When the legacy text does not
+clearly identify the unit, the update is refused and the existing prescription stays active.
+
+OSCAR19 transfers that use the new exact-dose supplement require a matching carlos-ctl
+release on the source and destination. The current 1.3.6 importer rejects that dump, and
+its format 3 digests can accept rounded doses in a stock dump. Preserve the original source
+until the installed package pair passes transfer verification.
+[#6420](https://github.com/carlos-emr/carlos/issues/6420)
+
+Rolling back to an earlier 2026.08 build keeps the prescriptions this build saved. The
+earlier build's REST drug list fails on a quantity that is not a whole number, as it already
+did for one typed without a unit; this build saves "2.5" for a quantity typed as "2.5 mL",
+where the earlier build saved "2".
+
+The inventory, with each place checked and the findings that are not number formatting, is
+in `docs/testing/dose-text-format-inventory.md`.
+
+## Ontario OHIP billing after a single-site import
+
+OHIP Simulation and Generate OHIP File now show eligible physicians and their
+billing disk history when a single-site clinic has no provider-site assignments.
+The seeded administrator can use both pages with the existing role configuration.
+When multisite mode is enabled, an operator restricted by site alone sees only
+providers who share an assigned site. An explicit team billing restriction
+continues to apply in either clinic mode.
+
+During an OSCAR 19 migration, compare the source `multisites` setting with
+the setting in CARLOS before opening billing to staff. This also applies to
+completed imports. A clinic that relied on site assignments to restrict billing
+with multisite mode disabled must enable multisite mode and verify access for its
+operators. [OSCAR 19 import guide](o19-import-deb.md)
+
+## Unlinking a lab archives the readings it filed
+
+Unlinking a lab report from a patient (Unlink on the lab page) now also archives the
+readings the report had filed to that patient's chart. After a wrong patient match is
+corrected, flowsheets, the Health Tracker, graphs, decision-support colours and the
+prevention and clinical reports no longer show the other patient's values (#6214). The
+readings are moved to the same measurement archive that a clinician's deletion and a
+superseded report version use: nothing is deleted, and the audit log records the unlink and
+each archived reading by its identifier. The lab page then shows how many readings were
+archived, in a notice that closes itself. When the report is matched to a patient again,
+its current version is filed for that patient, as for a report matched after upload.
+
+Unlink still acts on the one report shown; other versions of the same accession keep their
+own patient and readings. It is not refused because of what the chart holds, and the
+routing change, the archive and their audit rows are saved together or not at all.
+Readings left on a chart by an unlink made before this change, including charts migrated
+from OSCAR 19, are not changed by the upgrade: unlinking the same report again archives
+them. Unlink now accepts only POST, which is what the lab page sends, and needs the `_lab`
+update right on each chart it changes, so a patient-specific lab rule or a locked record
+refuses it as it already refuses opening that lab.
+
+## Demographic updates save together or not at all
+
+A patient update through the demographic manager is now one transaction: the archive
+copy of the previous record, the patient record and its extensions are saved together.
+A failure partway through, such as an extension the database refuses, no longer leaves
+an archive row or a changed patient behind. The same applies to saving a patient's
+custom fields (alert, notes, nurse, resident, midwife) with their archive copy.
+
+`PUT /ws/rs/demographics` has run as one transaction since 2026.08.0-beta8, including
+the custom fields and the waiting-list entry it changes. Inside that transaction the
+previous alert and notes were overwritten without an archive row; they are archived
+again. When an update is refused or one of its writes fails, the transaction is rolled
+back and nothing of it is saved. When the outcome is uncertain, because no response
+arrived or the server reported a failure while committing, the update may have been
+saved: reload the patient before deciding whether to resubmit. An update whose audit
+row cannot be written is not saved. Existing records are unchanged. Custom fields
+overwritten through this endpoint on 2026.08.0-beta8 were not archived and cannot be
+reconstructed.
+
+Three requests that this endpoint used to accept or fail on unclearly are now refused
+with HTTP 409 and a JSON error code, and save nothing: a second extension with a key
+the patient already holds (`DUPLICATE_DEMOGRAPHIC_EXTENSION_KEY`), an extension id
+that is not one of this patient's stored extensions (`DEMOGRAPHIC_EXTENSION_NOT_FOUND`;
+the id alone could re-point another patient's extension to this patient), and a
+waiting list on which the patient has no current entry (`WAITING_LIST_ENTRY_NOT_FOUND`; the
+patient was saved and the waiting-list note dropped without an error, or, when the entry
+had been removed through the application or carried no history flag, the patient was given
+a current entry on the list). Every extension
+is saved under the patient being updated, whatever patient number the request gives it.
+An update that names a waiting list now locks that list's current entries until it is
+saved. When another update of the same list is in progress or has just changed them, the
+request is refused with HTTP 409 `WAITING_LIST_CHANGED` and nothing is saved.
+Integrations that send extension ids or a waiting-list id should reload the patient on
+these codes.
+
+An update that records a waiting-list note no longer moves the patient down the list.
+The entry that replaces the patient's entry used to be dated today, and a list is
+numbered by start date, so the patient was placed behind everyone who had joined
+later. The replacement now keeps the start date, and entries with the same start date
+keep their order. Entries already re-dated this way
+keep the date they were given; the earlier entry, with the original date, is still
+stored as history. Removing a patient from a waiting list now waits for an update of
+that list that is in progress, instead of reporting success while the update leaves
+the patient on the list.
+
+An Ontario OBEC response that invalidates a health-card version code now archives the
+patient with the code that was replaced; the archive row used to hold the `##` marker.
+
+Reassigning patients to another MRP (Administration, Update Demographic Provider) no
+longer replaces a patient's stored preferred name with the alias. The reassignment
+updates from a copy of the patient, and the copy took the name shown, which is the alias
+when one is set, as the preferred name. Preferred names replaced this way are not
+restored by the upgrade.
+
+## Note lock recovery
+
+When another window takes a note lock, a refused toolbar save now explains that
+the lock was lost and tells the clinician to copy their text and reopen the chart.
+The draft remains available, and autosave stops for that editor. Opening a different
+editor restores its own saving. Close still asks before discarding unsaved text,
+dates or issue changes, including after a lock is lost.
+
+## New-appointment day-sheet acknowledgment
+
+Opening or printing the new-appointments day sheet is read-only. Appointment
+writers must use **Acknowledge new appointments** to mark the displayed rows as
+Daysheet Printed. The form now carries the displayed appointment IDs and versions.
+Appointments booked or edited after preview are left unchanged, with a skipped
+count in the result; preview again before acknowledging them. Repeating the same
+submission does not acquire newly booked appointments or create duplicate archives.
+Incomplete, malformed or oversized selections are refused before any update.
+
+## Audit identifiers after model diagnostic redaction
+
+Demographic-extension, consent-type, appointment and disease-registry creation audit
+rows now identify their affected records explicitly. Newly saved extensions and
+consent types are logged after persistence assigns their ids; a failed consent-type
+save emits no creation event. Extension events retain the sanitized field key,
+appointments retain patient/provider identifiers, and diagnoses retain the coding
+system and entry id. Extension values, appointment text and diagnosis codes are not
+added to audit data. Existing historical audit rows are unchanged.
+
+These events no longer depend on entity `toString()` formatting. The model diagnostic
+redactions remain in place. See [the audit contract](security-object-diagnostics.md).
+
+## Installation, configuration and release hardening
+
+Packaged starts reconcile the mandatory modern-chart flag before Tomcat, even
+after deferred configure or configuration restore. A second check as the service
+user validates the effective configuration and original encryption key. Root
+never repairs a legacy home override; startup names conflicting files and refuses
+an unusable override or missing key. See [key recovery](startup-encryption-key.md)
+and [chart cutover](modern-chart-cutover.md).
+
+Upgrades preserve the published beta6/beta7 Tomcat conffile bytes, avoiding a
+comment-only dpkg prompt on edited hosts. Hosts that installed intermediate
+snapshot payloads can still receive a normal conffile prompt. The unchanged
+nginx distribution default-site symlink is retired; custom files/targets are
+preserved. Certificate regeneration keeps an operator-stopped nginx stopped.
+Unattended installs announce a retained true debconf stop-port-conflicts answer;
+fresh defaults remain false and saved/preseeded choices are retained.
+
+Audit purge now verifies and durably stores exact locked cohorts before deleting
+them. Failures retain recoverable backups and report partial completion explicitly.
+See [audit purge and recovery](audit-log-purge.md) for client/TLS prerequisites.
+
+Release automation now builds drafts and requires exact-tag qualification before
+publication, including direct Debian dispatches. Final artifact bytes are promoted
+without rebuilding. The existing incomplete release matrix continues to block
+readiness; this repair does not certify a release. See the
+[publication procedure](testing/release-publication.md). The published carlos-ctl
+pin, dependency floor and command interfaces are unchanged.
+
 ## Measurement charts, CML revisions and CDM forms
 
 Single-point and constant-value measurement charts now draw useful markers and axes.
 Point labels retain Java HALF_EVEN rounding and the server's locale/date conventions.
 Graph failures return explicit 422, 500 or 503 responses; embedded lab and medication
 graphs provide a visible retry control.
+Graphs opened in their own window (measurement history, Health Tracker, flowsheets) say
+what went wrong: the drawing service is busy or not running, or an unexpected problem was
+logged (each with a Retry button); or which stored values cannot be drawn and why, naming
+the measurement type or lab test, such as a blood pressure not in the form 120/80 or a
+value with no date (without Retry). The page is styled like the CARLOS error page.
+The medication-profile graph keeps its default height up to 20 drugs, then grows 30 px per
+drug; 11 to 19 drugs no longer draw a shorter chart than 10.
+Measurement, lab and medication graphs are drawn by the bundled render browser that eForm
+print and fax use. Graphs have one browser of their own beside the two they share with
+eForm PDFs, so a graph no longer waits behind PDF renders while its own browser is free;
+while every browser is busy, or the service is down, graphs ask to be retried. A standalone
+WAR without the render-browser service shows no graphs.
 
 Qualified bounds such as `<5` continue to plot as 5 pending the clinical decision in
 [#6118](https://github.com/carlos-emr/carlos/issues/6118). The parser reads left to right in one pass. It accepts one
@@ -131,6 +387,19 @@ behavior differently, this section is the current one.
   transaction of its own, after the request's transaction has ended, so a failed or
   refused REST write also keeps its `REST WS: FAILURE` entry.
 
+### Report by Template uses the reporting database account
+
+Report by Template now runs reports and builds parameter choices with the read-only
+`carlos_report` account. CARLOS Debian packages provision this account during
+installation and upgrade. On other deployments, configure the account before
+using Report by Template. See [reporting account setup](query-by-example-least-privilege.md).
+
+Only users with `_admin` or `_admin.reporting` write access can save, upload or
+delete templates. If a template author previously relied on `_report` write,
+assign `_admin.reporting` write to that author. Users with report read access can
+still run permitted reports.
+Administrators can review templates that need SQL changes in **Template Library**.
+
 ### Report limits are settings
 
 Report by Template and the configured form, antenatal and clinical reports keep their
@@ -221,8 +490,35 @@ counts the rows that are shown, and a list that cannot be loaded says so
 
 ### Security and access
 
+- Managing eForm templates, shared assets and groups now requires `_admin.eform` write or
+  `_admin` write. Clinical staff can still fill and save patient forms. Letter templates on
+  clinic disk open without document scripts, and new and saved forms use the same browser
+  policy. Review grants, templates and shared assets before granting library access after
+  upgrading. [Upgrade audit](eform-library-privilege.md#6-upgrading) · [#6515](https://github.com/carlos-emr/carlos/issues/6515)
+
+- Document popups check access to the stored document's patient or queue before
+  showing it. Deleting requires document write access and a form submission.
+- Creating and updating providers requires write access to `_admin` or
+  `_admin.userAdmin`. Saving BC Billing Settings requires `_admin` write access.
+  Teleplan operations that save or submit data require billing read access plus
+  write access to `_billing` or `_admin.billing`. The configured
+  `BILLING_SUPERUSER` is the only account that can change the Teleplan password.
+  Eligibility lookups still require only billing read access. Review custom roles
+  that previously used read grants to save these settings.
+- Providers with `_lab` write access can view and change their own lab forwarding
+  rules. Accessing another provider's rules also requires `_admin` or
+  `_admin.misc` write access. Updates to forwarding rules, provider preferences,
+  program and staff management, demographic extensions and message restoration
+  require a form submission.
 - The note and issue history popup prints the patient name and the issue title as
   text. Markup stored in either was previously run in the reader's browser.
+- The eForm version list prints each saved form's name and subject as text, the
+  patient-independent eForm lists print the saving provider's name as text, and the
+  document pages print stored document sub-classes, queue names and provider names as
+  text. Markup stored in any of them was previously run in the reader's browser. The
+  document information shown by the Document Browser and Browse Notes leaves a missing
+  acknowledging provider's name or date, annotation or tickler message blank instead of
+  printing `null` ([#3057](https://github.com/carlos-emr/carlos/issues/3057)).
 - Hospital reports (HRM) follow the patient's own access rules. A provider who is
   locked out of a patient, or lacks `_demographic` or `_hrm` read for that patient,
   cannot list, open, print, download or change that patient's hospital reports from
@@ -357,6 +653,14 @@ published release before upgrading. The package now depends on `carlos-ctl` 1.3.
 which reads the format 3 OSCAR 19 schema manifest this release installs. The bundled
 stock eForm asset list records the current `editControl2.js`.
 
+Each library family now ships at one version (#5711). `httpclient5-cache` moves from 5.3.1
+to 5.6.5, beside `httpclient5` 5.6.5, and `jackson-datatype-jsr310` from 2.17.1 to 2.22.4,
+the version of the rest of Jackson. The text CDS import and export write is unchanged, and
+a negative fractional duration now reads back exactly. The build fails when a family splits
+again; see [dependency convergence](dependency-convergence.md). The jsr310 jar is part of
+the CDS ruleset fingerprint, so finish or cancel CDS imports before upgrading, as for any
+upgrade.
+
 ## Upgrade notes
 
 ### Startup configuration and mandatory modern chart
@@ -376,6 +680,9 @@ not subsequent chart changes. Messenger encounter attachments are labelled
 **Historical encounter** snapshots, consultation/form prefills use CPP, and
 legacy encounter-editor writes return HTTP 410. Historical chart print access
 remains read-only and patient-scoped.
+Messenger's Attach Patient window also offers **All current chart notes and CPP**:
+every current note and the CPP from the modern chart, as the chart prints them,
+without locked notes. Preview is audited like the chart print, and so is attaching.
 
 Keep the same external file, `AbandonOldChart=true` and the original encryption
 key on rollback. Restoring an older false/absent flag while retaining modern-only
@@ -385,10 +692,21 @@ and [modern chart cutover and rollback](modern-chart-cutover.md).
 
 ### JDBC and packaged installation
 
+The public `OscarTrackingBasicDataSource.debugMap` field has been removed.
+The packaged application has no extension that needs rebuilding for this change.
+Sites that added Java code or a JSP that accesses the field directly must update
+and rebuild that customization. Use `isConnectionTracked(connection)`
+for membership, `trackedConnectionCount()` for the current count, and
+`logDebugMapToError()` to log a snapshot of acquisition traces. Code that used
+`synchronized (debugMap)` for its own shared state must use its own lock.
+The data source owns tracking updates and shutdown cleanup.
+
 MariaDB Connector/J 3.5.11 replaces MySQL Connector/J. The compatibility adapter
 accepts legacy driver names and MySQL-style URLs, including those still produced
 by the pinned `carlos-ctl` 1.3.1 for **new** packaged installs. WAR/devcontainer
-defaults use the native MariaDB driver and URL. Configuration that requests
+defaults use the native MariaDB driver and URL. In MySQL-style configuration,
+Connector/J's `yes`/`no` values for Boolean options keep working; native
+`jdbc:mariadb:` URLs follow MariaDB's own Boolean values. Configuration that requests
 non-UTF-8 `characterEncoding`, non-utf8mb4 `connectionCollation`, DNS SRV (`dnsSrv`),
 or explicit FIPS/JSSE provider selection is refused rather than silently ignored.
 Review overrides and TLS requirements against the
@@ -436,6 +754,9 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
   when rendering is unavailable. Check that service in standalone deployments.
   Restored upstream Chart.js defaults also show gridlines on Dashboard, Growth
   Chart and Health Tracker charts.
+- Graphs use a third render browser of their own, so the packaged render-browser
+  unit's memory ceiling rises by one browser's peak, 300 MiB (`MemoryHigh=1324M`,
+  `MemoryMax=1836M`). Raise any local override of those limits to match.
 - displaytag, JFreeChart, production POI and Selenium are removed from the WAR.
   `/taglibs.jsp` no longer declares `display` or `display-el` prefixes.
   Table paging/sorting is client-side, so old displaytag `d-…-p/s/o` bookmarks
@@ -448,7 +769,16 @@ It also covers object diagnostics/equality, audit text and JavaScript encoding.
 
 ### HTTP responses, permissions and validation
 
-- REST list pagination rejects negative offsets with HTTP 400.
+- REST demographic and pharmacy lists reject negative offsets or limits, and
+  limits above 500 patients or 5000 pharmacies, with HTTP 400. Clients that used
+  `limit=-1` or `offset=-1` must send a supported page size and a nonnegative
+  offset instead. See the [REST list contract](api-collections-index.md#rest-list-pagination-and-demographic-validation).
+- REST demographic creation and update reject over-length values in fields
+  checked by `Demographic.validateFieldLengths()` with HTTP 400 and a `text/plain`
+  body naming the fields and limits. Checked fields include names, pronouns,
+  gender, title, addresses and contact details. JSON/XML clients
+  must handle this plain-text error response; submitted patient values are not
+  included.
 - Email-resolution requests distinguish invalid input (400), missing records
   (404) and conflicting identity (409). Manage Emails requires `_email` READ
   for viewing and WRITE for mutations; update custom role assignments.

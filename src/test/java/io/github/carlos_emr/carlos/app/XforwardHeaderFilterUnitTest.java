@@ -24,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -291,6 +292,84 @@ class XforwardHeaderFilterUnitTest {
 
         assertThat(wrapper.getScheme()).isEqualTo("https");
         assertThat(wrapper.isSecure()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should treat a resolvable host name in X-Forwarded-For as invalid without resolving it")
+    void shouldRejectResolvableHostName_withoutNameServiceLookup() {
+        // "localhost" resolves through the host's name service (no network needed), so a
+        // getByName-based check accepted it. Only literals may be accepted: a lookup per
+        // forwarded hop is a blocking DNS query an untrusted client can choose the name of.
+        assertThat(XforwardHeaderFilter.isValidIpAddress("localhost")).isFalse();
+        assertThat(XforwardHeaderFilter.extractClientIp("localhost", Set.of(), Set.of())).isNull();
+        assertThat(XforwardHeaderFilter.isValidIpAddress("198.51.100.20")).isTrue();
+        assertThat(XforwardHeaderFilter.isValidIpAddress("0:0:0:0:0:0:0:1")).isTrue();
+    }
+
+    @Test
+    @DisplayName("should fall back to the trusted peer when the only forwarded hop is a host name")
+    void shouldFallBackToPeer_whenForwardedHopIsHostName() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-For")).thenReturn("localhost");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getRemoteAddr()).isEqualTo("127.0.0.1");
+    }
+
+    @Test
+    @DisplayName("CIDR membership should not resolve a host name that would fall inside the range")
+    void shouldNotMatchCidr_whenCandidateIsHostName() {
+        XforwardHeaderFilter.CidrRange loopback = XforwardHeaderFilter.CidrRange.parse("127.0.0.0/8");
+
+        assertThat(loopback.contains("localhost")).isFalse();
+        assertThat(loopback.contains("127.0.0.9")).isTrue();
+        assertThat(loopback.contains("0:0:0:0:0:0:0:1")).isFalse();
+        assertThat(XforwardHeaderFilter.isTrustedProxy("localhost", Set.of(), Set.of(loopback))).isFalse();
+    }
+
+    @Test
+    @DisplayName("CIDR configuration should accept only address literals")
+    void shouldRejectCidrConfiguration_whenAddressIsHostName() {
+        assertThatThrownBy(() -> XforwardHeaderFilter.CidrRange.parse("localhost/8"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(XforwardHeaderFilter.parseCidrs("localhost/8, 10.0.0.0/24")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("literal parsing should treat missing or blank text as no address")
+    void shouldReturnNoAddress_forMissingOrBlankText() {
+        assertThat(XforwardHeaderFilter.parseLiteral(null)).isNull();
+        assertThat(XforwardHeaderFilter.parseLiteral("")).isNull();
+        assertThat(XforwardHeaderFilter.parseLiteral("   ")).isNull();
+        assertThat(XforwardHeaderFilter.isValidIpAddress(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("CIDR configuration should refuse a prefix outside the address width")
+    void shouldRejectCidrConfiguration_whenPrefixIsOutOfRange() {
+        assertThatThrownBy(() -> XforwardHeaderFilter.CidrRange.parse("10.0.0.0/33"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CIDR prefix out of range");
+        assertThatThrownBy(() -> XforwardHeaderFilter.CidrRange.parse("10.0.0.0/-1"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CIDR prefix out of range");
+        assertThatThrownBy(() -> XforwardHeaderFilter.CidrRange.parse("10.0.0.0/x"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid CIDR");
+    }
+
+    @Test
+    @DisplayName("CIDR membership should compare the partial byte of a prefix that is not a multiple of 8")
+    void shouldMatchPartialBytePrefix_forNonOctetCidr() {
+        XforwardHeaderFilter.CidrRange range = XforwardHeaderFilter.CidrRange.parse("10.0.0.0/12");
+
+        assertThat(range.contains("10.15.255.1")).isTrue();
+        assertThat(range.contains("10.16.0.1")).isFalse();
+        assertThat(range.contains("11.0.0.1")).isFalse();
     }
 
     @Test

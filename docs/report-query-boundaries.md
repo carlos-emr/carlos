@@ -24,8 +24,17 @@ The billed-provider reports use `BilledProviderReportDao` projections. Native
 bound SQL preserves creator restrictions, deleted header/detail exclusions,
 distinct patient/visit counts, service-date code selection, billing-date counts,
 and MariaDB's current-date age expressions. `DemographicExtDao.findReportValues`
-preserves the antenatal export's single latest extension across the selected
-cohort; it intentionally does not reinterpret that query as latest per patient.
+retains its legacy latest-first cohort mode for compatibility. Demographic CSV
+exports read all selected current extension values in one parameterized
+`ConfiguredReportQuery` read, so configured row, time and combined text budgets
+apply during JDBC retrieval before materialization. Uniqueness is not universal:
+`V1.0.54__allow_dashboard_exclusion_history.sql` permits `excludeIndicator`
+history and leaves legacy tables without a unique patient/key index unchanged.
+When duplicates exist, the CSV retains the last value in `(date_time, id)` order
+for each patient and requested key; NULL dates sort first and ID breaks date ties.
+This corrects #5927's missing CSV cells while preserving the DAO contract and
+leaving archive data unchanged. Cell lookup uses the stored extension key;
+display captions remain independent, including the default "Preferred Language".
 
 ## Configurable SQL exceptions
 
@@ -36,7 +45,7 @@ SQL through the clinical EntityManager:
 | --- | --- |
 | Query by Example | Unchanged `RptByExampleData` and `ReportingConnectionService`: separate least-privileged reporting account, `QueryByExampleSqlValidator` SQL-shape, schema and sensitive-table checks before execution (including favourites); column restrictions enforced by the reporting-account grant audit and database privileges, 15 second timeout, 1,000 rows, 1,000,000 output characters, cancellation and audit. It fails closed when that account is unavailable. |
 | Configured form/antenatal exports and clinical denominator/numerator SQL | `ConfiguredReportQuery`: validated report SELECT, bound values, managed legacy JDBC datasource, 30 seconds, 10,000 rows, 5 Mi characters per query. Results detach before returning; excess rows/output fail instead of returning partial results. Internal identifier sets use a separate 100,000-ID limit and the same 30 second timeout; the rendered row budget is applied only to result rows. The CSV servlet also rejects downloads exceeding 5 MiB in UTF-8. These five values are defaults: administrators can change them in `carlos.properties` (`configured_report.*`, see [Configured report limits](#configured-report-limits)). Existing form-table/column validation and configuration permissions remain in their callers. |
-| Report by Template | Template SQL is validated when saved and again before execution; `ReportObjectGeneric` parameterization and active-template checks remain. `SQLReporter` uses streaming `ReportResultBudget`: one shared deadline (30 seconds), row limit (10,000), 32 queries and HTML limit (10 MiB) per report, including all queries in a sequence. Each query result is limited to 256 columns and each cell to 64 Ki characters. Administrators can change the deadline, rows, HTML, columns and cell size in `carlos.properties` (`report_by_template.*`, up to 300 seconds, 100,000 rows, 50 MiB, 2,000 columns and 1 Mi characters; see [Report by Template budgets](test/report-template-budgets.md)). Each query's CSV download is limited to 5 MiB (`report_by_template.max_csv_mb`, up to 50 MiB); a larger CSV is held back and the result is still shown with a note. The CSV and XLSX downloads are built on the server from the CSV kept in the session for 30 minutes (the three most recent reports), and the result page carries only a token, never the CSV ([CSV and XLSX downloads](test/report-template-budgets.md#csv-and-xlsx-downloads)). Failed sequences discard earlier output. Resources are released on success, timeout, limit rejection and rendering failure. |
+| Report by Template | `ReportTemplateQueryService` executes both report statements and parameter-choice queries on the dedicated reporting account through `ReportingConnectionService`. It fails closed if that account is unavailable. `QueryByExampleSqlValidator.validateTemplateStatement` checks the schema, tables, columns and functions at save and at execution. Only template reports may use set operations. Template authoring requires `_admin` or `_admin.reporting` write. Parameter choice queries share one deadline, row limit and query-count budget per template open. Report parameters are bound separately from statement text. `SQLReporter` uses streaming `ReportResultBudget`: one shared deadline (30 seconds), row limit (10,000), 32 queries and HTML limit (10 MiB) per report, including all queries in a sequence. Each query result is limited to 256 columns and each cell to 64 Ki characters. Administrators can change the deadline, rows, HTML, columns and cell size in `carlos.properties` (`report_by_template.*`, up to 300 seconds, 100,000 rows, 50 MiB, 2,000 columns and 1 Mi characters; see [Report by Template budgets](test/report-template-budgets.md)). Each query's CSV download is limited to 5 MiB (`report_by_template.max_csv_mb`, up to 50 MiB); a larger CSV is held back and the result is still shown with a note. The CSV and XLSX downloads are built on the server from the CSV kept in the session for 30 minutes (the three most recent reports), and the result page carries only a token, never the CSV ([CSV and XLSX downloads](test/report-template-budgets.md#csv-and-xlsx-downloads)). Failed sequences discard earlier output. Resources are released on success, timeout, limit rejection and rendering failure. |
 | Form column discovery | The existing encounterForm table allowlist and bare-identifier validation remain; a zero-row metadata query returns column names without reading field values, including for empty tables. Query failures propagate instead of presenting empty fields. |
 
 Configured clinical and legacy form reports continue using their existing managed
@@ -174,5 +183,6 @@ continue to cover parameter ordering and spreadsheet formula protection.
 `npm run test:report-typed-queries-playwright` qualifies generated report IDs,
 configuration add/delete commits, empty-table field metadata, provider roles,
 native billed counts, and the gated CSV download on an Ontario demo install.
-The existing Report by Template and Query by Example least-privilege browser
-checks qualify the metadata export and restricted-account compatibility paths.
+The Report by Template and Query by Example browser checks qualify export and
+restricted-account compatibility. Run the focused template account and permission
+check with `npm run test:report-by-template-least-privilege-playwright`.

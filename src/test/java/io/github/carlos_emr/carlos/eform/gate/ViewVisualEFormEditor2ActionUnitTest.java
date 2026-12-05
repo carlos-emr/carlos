@@ -94,7 +94,7 @@ class ViewVisualEFormEditor2ActionUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getMethod()).thenReturn("GET");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(true);
         when(mockRequest.getRequestDispatcher(EDITOR_VIEW)).thenReturn(mockDispatcher);
 
@@ -184,8 +184,8 @@ class ViewVisualEFormEditor2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should refuse to pre-load a form for a user who cannot save eForms")
-    void shouldThrowSecurityException_whenPreloadingWithoutEFormWrite() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
+    void shouldThrowSecurityException_whenPreloadingWithoutEFormRead() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
         when(mockRequest.getParameter("fid")).thenReturn("42");
 
@@ -198,7 +198,7 @@ class ViewVisualEFormEditor2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should still open a blank editor for an eForm administrator without eForm write")
     void shouldForwardBlankEditor_withoutEFormWrite() throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
 
         action.execute();
@@ -239,7 +239,7 @@ class ViewVisualEFormEditor2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.eform)");
+                .hasMessage("missing required sec object (_admin.eform or _admin)");
         verifyNoInteractions(mockEFormDao, mockDispatcher);
     }
 

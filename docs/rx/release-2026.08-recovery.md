@@ -1,10 +1,31 @@
 # RX recovery and compatibility in release/2026.08
 
-The integrated change targets `release/2026.08`, including release head `1335e1b28ab` and published beta7 (`d40d2939afd`). Published migrations remain byte-for-byte unchanged: beta7 owns common `1.0.59.33`; the unpublished BC history migration is `.34`. The RX forward migrations are `.35` (provider-owned favourite groups and transactional engine qualification), `.36` (durable submission evidence) and `.37` (original versions).
+The medication changes target `release/2026.08`. The published beta 7 tag contains common migration `1.0.59.33`. Unpublished main migrations were assigned .34 and .35. The release line assigns the BC history migration to .36, followed by provider-owned favourite groups and transactional tables in common .37, durable submission evidence in .38, and original versions in .39.
 
-Before upgrading, finish and finalize any checkpointed CDS import. Adding `drugs.row_version` changes the physical target schema fingerprint and older import receipts require reconciliation if resumed across this upgrade. Do not discard the import ledger or reinterpret a changed fingerprint as proof of a failed import.
+| Common migration | Effect on existing clinics |
+| --- | --- |
+| `1.0.59.56` | Adds fields for the archive flag, date and reason observed before the first subsequent clinical archive. |
+| `1.0.59.57` | Widens the saved BPMH medication history to `MEDIUMBLOB`. |
+| `1.0.59.58` | Adds ordered medication components to prescriptions and favourites and a nullable over-the-counter review flag to BPMH. |
+| `1.0.59.59` | Widens undersized favourite fields, including dispensing quantity and unit. Existing wider definitions, column attributes and recorded values are preserved. |
+| `1.0.59.60` | Widens the BPMH reconciliation note to `MEDIUMTEXT` so it can be saved and printed in full. |
+| `1.0.59.61` | Widens an undersized administration method on issued prescriptions to 50 characters. Existing methods, SQL nulls and wider columns keep their values and attributes. |
 
-Migration `.35` converts adopted non-InnoDB `drugs`, `prescription`, `log` and `favorites` tables to InnoDB before creating the favourite membership foreign keys. Existing InnoDB tables are left alone. Schedule maintenance time and disk capacity for these table rebuilds on adopted databases; rollback/retry guarantees require these transactional engines. The adoption regression starts with MyISAM tables, verifies retained rows and the foreign keys, and proves that a later clinical rollback leaves the original rows intact.
+CARLOS stores the unit taken with each dose in `drugs.unit` and the unit supplied with the quantity in `drugs.unitName`. On new prescriptions and renewals a separately recorded dispensing unit can match the dose unit. A CDS order that says “take 5 mL, dispense 1” leaves the dispensing unit blank. An explicit “dispense 1 bottle” retains “bottle” on renewal and exchange. When a historical import has a recorded dispensing unit whose origin the evidence cannot establish, CARLOS retains the source and flags the unit for reconciliation. An edit to the amount or dispensing unit on an imported order is reflected in the next CDS export.
+
+On an eligible CDS 4 chart export, a numeric dose travels in the standard field only when its administration unit also fits. Raw bounds and unrepresentable units remain in the archive. When a product name exceeds 120 characters, the standard name refers readers to the full name at the start of Notes. Patient and pharmacy instructions appear together with a pharmacy label when both fit. The archive retains both original texts separately. A complete chart that includes retained CDS source records still requires CDS 5.2.
+
+The detailed medication REST list preserves an imported dose exactly as written and flags it for reconciliation when the legacy numeric fields cannot represent it. A legacy edit that replaces an ambiguous written dispensing quantity must use the exact medication details to state the intended unit. This preserves the existing order until the clinician supplies that information.
+
+For CDS imports with a nonblank dispensing unit, CARLOS checks the patient’s retained medication receipts in one lookup per patient, including when the units now differ. For example, changing only the dose from “tablet” to “mg” can leave an old copied “tablet” in the dispensing field. Native CARLOS and OSCAR orders and imports with a blank dispensing unit need no lookup. If the original independently recorded the dispensing unit, CARLOS keeps it. If the importer copied the administration unit, CARLOS leaves the dispensing unit blank when renewing or exchanging the prescription. If the original cannot establish which happened, the clinician must review dispensing before issuing a renewal. The original stored wording remains available in all three cases. These reads make no changes to historical database rows.
+
+The OSCAR 19 migration preserves its separate legacy `drugs.dispensingUnits` and `favorites.dispensingUnits` fields. Its preflight flags nonempty values, and the migration archives them. The two-field prescribing change adds no migration step for those clinics. [OSCAR 19 migration guide](../oscar19-to-carlos-migration-plan.md)
+
+Before upgrading, finish and finalize any checkpointed CDS import. The installed version column and the new medication columns change the fingerprint used to identify the target database schema. An import resumed across that change needs its existing evidence reconciled against the new schema. Retain the import ledger for that review.
+
+Staged prescription calculations (`updateDrug`) validate `draftRevision` and monotonically increasing `calculationSequence`, returning `409` with JSON `{"error":"STALE_RX_STASH"}` when a staged card's revision has moved on, and save endpoints enforce `calculationAck` so unconfirmed asynchronous calculations cannot be committed silently. BPMH retrieval and history PDF streaming require both `_demographic` read and `_form` read privileges (`_form` write on save or new-form print), returning `409` when reviewed chart medications or active allergies changed, `400` when an added patient-reported row omits its medication name, and `500` on unexpected persistence or PDF generation failures.
+
+Migration `.37` converts adopted non-InnoDB `drugs`, `prescription`, `log` and `favorites` tables to InnoDB before creating the favourite membership foreign keys. Existing InnoDB tables are left alone. Schedule maintenance time and disk capacity for these table rebuilds on adopted databases; rollback/retry guarantees require these transactional engines. The adoption regression starts with MyISAM tables, verifies retained rows and the foreign keys, and proves that a later clinical rollback leaves the original rows intact.
 
 The requested scope of this integrated maintenance PR retains #850 alongside the RX recovery work. Groups are optional presentation metadata, retain the existing shortened sidebar labels and ungrouped templates, and do not change a favourite's medication fields or prescribe a group as a set.
 
@@ -89,9 +110,33 @@ Static searches of the release and inspected develop snapshots found no active a
 | `/rx/ViewTopLinks` | Keep the banner gate and TopLinks.jsp, included throughout prescribing/allergy/favourite workflows. Preserve its field-level guards and encoding. |
 | `/rx/ViewUpdateInteractingDrugs` | Already absent from mapping, implementation and result assets on the pinned release and inspected develop heads. Do not recreate it or broaden aliases; preserve the active interaction UI. |
 
+Patient script history includes the selected chart and its merged charts. Each medication and its linked prescription must belong to the same chart. Lookup by script number requires both records to belong to the selected patient. An inconsistent historical link cannot supply print dates or signatures. The medication remains in its own patient’s medication history with its original wording. Reconcile the link against the original prescription before relying on print or signature details. A clinic checking an OSCAR database before conversion can count linked records that need this review. The query returns one count and leaves the source rows intact.
+
+```sql
+SELECT COUNT(*) AS prescription_links_to_review
+FROM drugs d JOIN prescription p ON p.script_no = d.script_no
+WHERE d.demographic_no IS NULL OR p.demographic_no IS NULL
+   OR d.demographic_no <> p.demographic_no;
+```
+
 The existing requested-patient gate tests cover the retained patient-scoped wrappers. Qualification must additionally exercise their effective Struts entry points and normal prescribing/allergy/favourite navigation, with two patient tabs and denied access.
 
 ## Validation surfaces
+
+The published `2026.08.0-beta8` medication and favourite REST readers throw
+when they encounter a stored fractional dispense amount. Its whole-number
+controls pass. Qualify a rollback package on an isolated clinic using a
+fractional order, a renewed or discontinued imported order, and a chart
+change made after the upgrade. Compare the patient profile and both REST
+lists with the database after each package transition. Preserve the live
+database through the rehearsal so the later clinical write stays available.
+
+When CARLOS archives a medication, the same transaction records the previous
+values in the medication's `archived_before_lifecycle`,
+`archived_date_before_lifecycle` and `archived_reason_before_lifecycle`
+columns. Those fields record the first transition observed after the
+migration. The operational archive fields still control whether the
+prescription is actionable.
 
 Meaningful regressions cover physical MariaDB COMMIT-then-throw recovery; strict audit rollback/retry; REST late-write rollback; concurrent detached entity edits; original form/note conflicts; provider isolation and atomic favourite copying. Both Ontario and BC physical schema contracts are generated from fresh complete Flyway installations. OSCAR19 target metadata is regenerated from pinned source `a7900d569d3faf741993e5e1da8c14021bbefede`.
 

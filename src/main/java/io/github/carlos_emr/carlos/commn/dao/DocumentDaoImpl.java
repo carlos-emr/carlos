@@ -118,6 +118,19 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
     }
 
     @Override
+    public java.util.List<io.github.carlos_emr.carlos.commn.model.DocumentReview> findCurrentReviewRows(Integer documentNo) {
+        return entityManager.createQuery("SELECT r FROM DocumentReview r WHERE r.documentNo = :id",
+                io.github.carlos_emr.carlos.commn.model.DocumentReview.class).setParameter("id", documentNo).getResultList();
+    }
+
+    @Override
+    public void retireCurrentReviewRows(Integer documentNo) {
+        for (var review : findCurrentReviewRows(documentNo)) entityManager.remove(review);
+        var document = entityManager.find(Document.class, documentNo);
+        if (document != null) document.getReviews().clear();
+    }
+
+    @Override
     public void updatePageCount(Integer documentNo, int pageCount) {
         if (documentNo == null || documentNo <= 0 || pageCount <= 0) throw new IllegalArgumentException("Invalid document page count");
         int changed = entityManager.createQuery("update Document d set d.numberofpages=:pages where d.documentNo=:id and d.status<>:deleted")
@@ -425,6 +438,20 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
      * @return results ordered by updatedatetime
      */
     @Override
+    public List<Document> findByUpdateDateAndId(Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select x from Document x
+                where x.updatedatetime > :after
+                  or (x.updatedatetime = :after and x.documentNo > :afterId)
+                order by x.updatedatetime, x.documentNo
+                """, Document.class);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
+    }
+
+    @Override
     public List<Document> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         // Exclude archive-backed eDocs before applying the result limit. Filtering in the manager
         // after this query can return a short page and cause a synchronization client to stop before
@@ -497,34 +524,29 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
     @Override
     public List<Document> findByProgramProviderDemographicUpdateDate(Integer programId, String providerNo,
                                                                      Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn) {
-        // As above, the exclusion belongs inside the limited query so archive rows cannot consume
-        // page slots in the SOAP synchronization API.
-        Query query = entityManager.createQuery("""
-                SELECT document FROM Document document, CtlDocument ctlDocument
-                WHERE ctlDocument.id.documentNo = document.documentNo
-                  AND ctlDocument.id.module = 'demographic'
-                  AND ctlDocument.id.moduleId = ?1
-                  AND (document.programId = ?2 OR document.programId IS NULL OR document.programId = -1)
-                  AND document.doccreator = ?3
-                  AND document.updatedatetime > ?4
-                  AND NOT EXISTS (SELECT archive.id FROM OutboundEmailArchive archive
-                                  WHERE archive.document = document
-                                     OR archive.fileName = document.docfilename
-                                     OR archive.document.docfilename = document.docfilename)
-                  AND NOT EXISTS (SELECT attachment.id FROM OutboundEmailArchiveAttachment attachment
-                                  WHERE attachment.document = document
-                                     OR attachment.document.docfilename = document.docfilename)
-                ORDER BY document.updatedatetime
-                """);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, programId);
-        query.setParameter(3, providerNo);
-        query.setParameter(4, updatedAfterThisDateExclusive);
-        setLimit(query, itemsToReturn);
+        return findByProgramProviderDemographicUpdateDateAndId(programId, providerNo, demographicId,
+                updatedAfterThisDateExclusive, Integer.MAX_VALUE, itemsToReturn);
+    }
 
-        @SuppressWarnings("unchecked")
-        List<Document> documents = query.getResultList();
-        return documents;
+    @Override
+    public List<Document> findByProgramProviderDemographicUpdateDateAndId(Integer programId, String providerNo,
+            Integer demographicId, Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select d from Document d, CtlDocument c
+                where c.id.documentNo = d.documentNo and c.id.module = 'demographic'
+                  and c.id.moduleId = :demographicId
+                  and (d.programId = :programId or d.programId is null or d.programId = -1)
+                  and d.doccreator = :providerNo
+                  and (d.updatedatetime > :after or (d.updatedatetime = :after and d.documentNo > :afterId))
+                order by d.updatedatetime, d.documentNo
+                """, Document.class);
+        query.setParameter("demographicId", demographicId);
+        query.setParameter("programId", programId);
+        query.setParameter("providerNo", providerNo);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
     }
 
     // for integrator

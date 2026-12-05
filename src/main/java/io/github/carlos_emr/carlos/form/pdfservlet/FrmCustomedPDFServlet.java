@@ -44,7 +44,9 @@ import org.openpdf.text.DocumentException;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -64,6 +66,12 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
     private static final Logger logger = MiscUtils.getLogger();
     private final PrescriptionPdfComposer prescriptionPdfComposer = SpringUtils.getBean(PrescriptionPdfComposer.class);
+
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    protected boolean refusesRenderInput(HttpServletRequest req, HttpServletResponse res) throws java.io.IOException {
+        return false;
+    }
 
     /**
      * Streams the prescription PDF described by the request parameters, inline.
@@ -91,6 +99,18 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
+        if (loggedInInfo == null) {
+            RefusalNotice.send(req, res, HttpServletResponse.SC_UNAUTHORIZED, "error.refusal.loginRequired", "Login required");
+            return;
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null)) {
+            RefusalNotice.send(req, res, HttpServletResponse.SC_FORBIDDEN,
+                    "error.refusal.prescriptionReadRequired", "Prescription read privilege required");
+            return;
+        }
+        if (refusesRenderInput(req, res)) {
+            return;
+        }
         // The prescription named by scriptId is loaded ONCE and shared by the signature gate and the QR code.
         Prescription prescription = prescriptionPdfComposer.requestedPrescription(req);
         byte[] signatureImage = prescriptionPdfComposer.resolveSignatureImage(req, loggedInInfo, prescription, false);

@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +75,13 @@ class MeasurementWsEndpointTest extends CarlosSoapTestBase {
     @Override
     protected Object getServiceBean() {
         ws = new MeasurementWs();
-        injectDependency(ws, "securityInfoManager", authorizeEndpoint("r", "_measurement"));
+        var security = authorizeEndpoint("r", "_measurement");
+        org.mockito.Mockito.lenient().when(security.hasPrivilegeOrThrow(mockLoggedInInfo, "_measurement", "r", "123"))
+                .thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_measurement", "r", "123"))
+                .thenReturn(true);
+        org.mockito.Mockito.lenient().when(security.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
+        injectDependency(ws, "securityInfoManager", security);
         injectDependency(ws,"projections",projections);
         return ws;
     }
@@ -178,8 +185,8 @@ class MeasurementWsEndpointTest extends CarlosSoapTestBase {
             m.setDemographicId(123);
             m.setType("BP");
             measurements.add(m);
-            when(measurementManager.getCreatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
-                .thenReturn(measurements);
+            when(measurementManager.getCreatedAfterDateForSync(any(LoggedInInfo.class), any(Date.class), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Measurement>, List<Measurement>>>getArgument(3).apply(measurements));
 
             MeasurementWs proxy = createClient(MeasurementWs.class);
             MeasurementTransfer[] result = proxy.getMeasurementsCreatedAfterDate(new Date(), 10);

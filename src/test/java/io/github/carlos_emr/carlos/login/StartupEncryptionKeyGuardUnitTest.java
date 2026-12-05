@@ -145,7 +145,8 @@ class StartupEncryptionKeyGuardUnitTest {
             assertThat(savedPropertiesFile()).exists();
             assertThat(Files.readString(savedPropertiesFile())).contains(KEY + "=" + generated);
             assertThat(EncryptionUtils.decrypt(EncryptionUtils.encrypt("round-trip"))).isEqualTo("round-trip");
-            assertThat(logs.startupMessages()).contains("New Secret Key generated...");
+            assertThat(logs.startupMessages()).anySatisfy(message -> assertThat(message)
+                    .contains("Secret Key initialized", savedPropertiesFile().toString(), "backups"));
             assertThat(logs.errors()).isEmpty();
             secretMaterial.add(generated);
             logs.assertNoSecretMaterial(secretMaterial);
@@ -175,7 +176,8 @@ class StartupEncryptionKeyGuardUnitTest {
 
             assertThat(props.getProperty(KEY)).isNotBlank();
             assertThat(savedPropertiesFile()).exists();
-            assertThat(logs.startupMessages()).contains("New Secret Key generated...");
+            assertThat(logs.startupMessages()).anySatisfy(message -> assertThat(message)
+                    .contains("Secret Key initialized", savedPropertiesFile().toString(), "backups"));
             assertThat(logs.errors()).isEmpty();
         }
     }

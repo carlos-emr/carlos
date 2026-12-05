@@ -11,6 +11,9 @@
 <c:if test="${emailStatusResult.status eq 'PENDING' and empty emailStatusDetail}">
     <fmt:message key="admin.manageEmails.pendingDetail" var="emailStatusDetail"/>
 </c:if>
+<c:if test="${emailStatusResult.status eq 'UNCONFIRMED' and empty emailStatusDetail}">
+    <fmt:message key="admin.manageEmails.deliveryUnconfirmed" var="emailStatusDetail"/>
+</c:if>
 <%-- The status tag is worded from the bundle (EmailStatus.getMessageKey), so RESOLVED reads the same
      here as after the page's own Resolve. The stored value, the filter value and the CSS classes stay
      keyed on the raw status, except that SUCCESS's tag uses status-tag-accepted. SUCCESS only records
@@ -136,7 +139,7 @@
                     <c:if test="${canResolveEmails and emailStatusResult.resolvable}">
                         <button type="button" class="btn btn-outline-secondary btnResolve" id="btnResolve${emailStatusResult.logId}" onclick="resolve('${emailStatusResult.logId}')"><i class="fa-solid fa-circle-check"></i> <fmt:message key="admin.manageEmails.card.resolve"/></button>
                     </c:if>
-                    <c:if test="${empty emailStatusResult.portalInviteDemographicNo and (emailStatusResult.status ne 'PENDING' or emailStatusResult.resolvable)}">
+                    <c:if test="${empty emailStatusResult.portalInviteDemographicNo and emailStatusResult.status ne 'UNCONFIRMED' and (emailStatusResult.status ne 'PENDING' or emailStatusResult.resolvable)}">
                         <button type="button" class="btn btn-success btnResend" id="btnResend${emailStatusResult.logId}" onclick="resend('${emailStatusResult.logId}')"><i class="fa-solid fa-envelope"></i> <fmt:message key="admin.manageEmails.card.copyAsNewEmail"/></button>
                     </c:if>
                 </td>

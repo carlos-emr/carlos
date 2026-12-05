@@ -39,7 +39,7 @@ class HtmlEditMethodUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
-        when(security.hasPrivilege(login, "_eform", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_admin.eform", "w", null)).thenReturn(true);
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
@@ -90,7 +90,7 @@ class HtmlEditMethodUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPreserveWriteAuthorization_whenPostIsDenied() {
         request.setMethod("POST");
-        when(security.hasPrivilege(login, "_eform", "w", null)).thenReturn(false);
+        when(security.hasPrivilege(login, "_admin.eform", "w", null)).thenReturn(false);
         try (var forms = mockStatic(EFormUtil.class)) {
             assertThatThrownBy(() -> new HtmlEdit2Action().execute()).isInstanceOf(SecurityException.class);
             forms.verifyNoInteractions();

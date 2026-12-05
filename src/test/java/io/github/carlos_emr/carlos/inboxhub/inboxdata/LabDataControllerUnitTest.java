@@ -137,6 +137,55 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         assertThat(boundsPassedToEachSource(new LabDataController(clock), query)).containsExactly(null, null, null);
     }
 
+    @Test
+    void shouldWrapSqlExceptionAsIllegalStateException_whenCategoryDataPopulationFails() {
+        InboxhubQuery query = new InboxhubQuery();
+        query.setSearchProviderNo("-1");
+        query.setDemographicNo("0");
+        query.setPatientFirstName("");
+        query.setPatientLastName("");
+        query.setPatientHealthNumber("");
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class,
+                (mock, context) -> org.mockito.Mockito.doThrow(new java.sql.SQLException("boom"))
+                        .when(mock).populateCountsAndPatients())) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new LabDataController().getCategoryData(query))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Could not read inbox category counts")
+                    .hasCauseInstanceOf(java.sql.SQLException.class);
+        }
+    }
+
+    @Test
+    void shouldMarkInboxDocumentsIncomplete_whenDocumentResultsOmitRows() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        InboxResultsDao documents = mock(InboxResultsDao.class);
+        LabResultData doc = report("99", "Patient A", "N");
+        when(documents.readDocumentResults(anyString(), any(), anyString(), anyString(), anyString(),
+                anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(), any(), any(), any(), any()))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(
+                        new ArrayList<>(List.of(doc)), 2));
+        springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(documents);
+
+        org.springframework.mock.web.MockHttpServletRequest request =
+                new org.springframework.mock.web.MockHttpServletRequest();
+        try (var servletContext = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class)) {
+            servletContext.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+
+            InboxhubQuery query = new InboxhubQuery();
+            query.setDoc(true);
+            query.setSearchProviderNo("999998");
+            query.setPage(1);
+            query.setPageSize(20);
+
+            ArrayList<LabResultData> result = new LabDataController().getLabData(null, query);
+            assertThat(result).containsExactly(doc);
+            assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.TRUE);
+        }
+    }
+
     private static InboxhubQuery allTypesQuery(String status) {
         InboxhubQuery query = new InboxhubQuery();
         query.setStatus(status);
@@ -155,6 +204,9 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(QueueDocumentLinkDao.class);
         createAndRegisterMock(SecurityInfoManager.class);
         InboxResultsDao documents = mock(InboxResultsDao.class);
+        org.mockito.Mockito.doCallRealMethod().when(documents).readDocumentResults(anyString(), any(), anyString(),
+                anyString(), anyString(), anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(),
+                any(), any(), any(), any());
         springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(documents);
         ArgumentCaptor<Date> documentBound = ArgumentCaptor.forClass(Date.class);
         ArgumentCaptor<Date> labBound = ArgumentCaptor.forClass(Date.class);

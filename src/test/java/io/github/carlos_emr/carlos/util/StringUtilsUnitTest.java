@@ -42,6 +42,13 @@ class StringUtilsUnitTest {
     class MaxLenString {
 
         @Test
+        void shouldCountAndTruncateWholeUnicodeCharacters_atDictionaryLimits() {
+            String twoCharacters = "A\uD83D\uDC8A";
+            assertThat(StringUtils.maxLenString(twoCharacters, 2, 1, "…")).isEqualTo(twoCharacters);
+            assertThat(StringUtils.maxLenString(twoCharacters + "BC", 3, 2, "…")).isEqualTo(twoCharacters + "…");
+        }
+
+        @Test
         @DisplayName("should truncate long string with added suffix")
         void shouldTruncate_withSuffix() {
             String result = StringUtils.maxLenString("BENZOICUM ACIDUM 1CH - 30CH", 13, 8, "...");

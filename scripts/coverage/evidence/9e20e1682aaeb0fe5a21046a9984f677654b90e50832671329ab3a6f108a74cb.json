@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "224c4dcab481386f9851040ae8f9ef29417031d0",
+  "baselineLane": "Java 25 prescribing, renewal, favourites, medication history, REST, CDS and DAO tests on these source versions. All 2669 cases across 34 suites passed. The two measured production classes and their nested classes matched a separate compilation. Release minimums are retained.",
+  "baselineReportSha256": "44c9eae4307e2700cca93b26c72a6c4904856814d705c4cf2151ca5f93a599c6",
+  "baselineSourceTree": "7d24c7b63eef4228306fc10bca69c7284256c08d",
+  "baselineTestSourceTree": "bfe98e3261d2301fbcbe6e029d3be6edf78a4dd1",
+  "comparisonSha256": "e08ca01d59acba03e2ec4d5cd1beb8ebf5364b61436ae77a62ae56433ac71047",
+  "exclusions": {},
+  "executionDataSha256": "c3adbeb49f347a9a8206b7d17f6ab4abcffacb21e453b5b3f7adf8c860638bb5",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 93.62101313320825,
+      "instructions": 99.02668759811617,
+      "lines": 98.91304347826087,
+      "sourceBlob": "757f0df51098c4fa6fd074f37223544efc492fd2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 85.42944785276073,
+      "instructions": 96.31562787841573,
+      "lines": 96.98681732580037,
+      "sourceBlob": "8d499605ce4a8dee28d6b96e3ba4cddf91b71ec3"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "previousEvidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31",
+      "previousSourceBlob": "916ca7e5e8e7236085ffa3d96f621449b769d59d",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previousEvidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31",
+      "previousSourceBlob": "8a5f9505d4e00ce0d93625c9811e1f8f86ee1be1",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "7d24c7b63eef4228306fc10bca69c7284256c08d",
+  "verificationInputs": [
+    {
+      "name": "Prescribing, renewal and medication exchange",
+      "selectedProductionClassCount": 20,
+      "selectedProductionClassSetSha256": "93c6890d2624993319ca6fb4aaf85095c30e0ce52791f8c39e62a90da6494a9c",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 2669
+      },
+      "surefireReportSetSha256": "6cff940d624271da4bf8735bffb95fe910a9fc089dbf6c00df788f0ef6e9ecc2",
+      "surefireXmlFiles": 34
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

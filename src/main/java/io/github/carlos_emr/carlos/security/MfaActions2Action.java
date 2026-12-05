@@ -51,9 +51,33 @@ public final class MfaActions2Action extends ActionSupport {
 
     public static final String METHOD_RESET_MFA = "resetMfa";
 
-    private final SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
-    private final MfaManager mfaManager = SpringUtils.getBean(MfaManager.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityManager securityManager;
+    private final transient MfaManager mfaManager;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MfaActions2Action() {
+        this(SpringUtils.getBean(SecurityManager.class),
+                SpringUtils.getBean(MfaManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityManager SecurityManager security account manager
+     * @param mfaManager MfaManager MFA credential manager
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     */
+    public MfaActions2Action(SecurityManager securityManager,
+            MfaManager mfaManager,
+            SecurityInfoManager securityInfoManager) {
+        this.securityManager = securityManager;
+        this.mfaManager = mfaManager;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     public String execute() {
         String method = request.getParameter("method");

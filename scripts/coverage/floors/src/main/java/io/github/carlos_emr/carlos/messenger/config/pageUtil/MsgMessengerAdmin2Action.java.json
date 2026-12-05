@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/config/pageUtil/MsgMessengerAdmin2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "a3cc60466e87cdda7323e80995bbd815a6752872",
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}

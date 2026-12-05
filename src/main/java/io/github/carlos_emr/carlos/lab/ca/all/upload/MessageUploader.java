@@ -461,10 +461,6 @@ public final class MessageUploader {
         if (result == null) {
             logger.info("Could not find patient for lab: " + labId);
         } else {
-            Hl7textResultsData.populateMeasurementsTable("" + labId, result.getDemographicNo().toString());
-        }
-
-        if (result != null) {
             PatientLabRouting patientLabRouting = new PatientLabRouting();
             PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
             String demographicNo = result.getDemographicNo() != null ? result.getDemographicNo().toString() : "0";
@@ -476,7 +472,7 @@ public final class MessageUploader {
             patientLabRouting.setCreated(new Date());
 
             patientLabRoutingDao.persist(patientLabRouting);
-
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(labId), demographicNo);
         }
 
         return (result != null) ? result.getProviderNo() : "0";
