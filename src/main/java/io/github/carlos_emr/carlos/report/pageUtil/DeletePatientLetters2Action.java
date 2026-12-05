@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.report.data.ManageLetters;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -99,12 +100,22 @@ public class DeletePatientLetters2Action extends ActionSupport {
             log.error("Letter template {} was not archived", LogSafe.sanitize(String.valueOf(id)), e);
             return deleteFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
+        populateLetterTokens();
         return SUCCESS;
     }
 
     private String deleteFailure(int status) {
         response.setStatus(status);
         request.setAttribute("letterDeleteFailed", Boolean.TRUE);
+        populateLetterTokens();
         return INPUT;
+    }
+
+    private void populateLetterTokens() {
+        request.setAttribute("letterTokens", SpringUtils.getBean(PatientLetterTokenLoader.class)
+                .knownTokens()
+                .stream()
+                .sorted()
+                .toList());
     }
 }

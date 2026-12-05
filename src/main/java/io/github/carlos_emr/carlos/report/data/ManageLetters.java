@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.LogLetters;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -87,6 +89,8 @@ public class ManageLetters {
     public ArrayList<Hashtable<String, Object>> getActiveReportList() {
 
         ArrayList<Hashtable<String, Object>> list = new ArrayList<Hashtable<String, Object>>();
+        PatientLetterTemplateParser parser = new PatientLetterTemplateParser(
+                SpringUtils.getBean(PatientLetterTokenLoader.class).knownTokens());
 
         for (ReportLetters l : reportLettersDao.findCurrent()) {
             Hashtable<String, Object> h = new Hashtable<String, Object>();
@@ -95,6 +99,7 @@ public class ManageLetters {
             h.put("report_name", l.getReportName());
             h.put("file_name", l.getFileName());
             h.put("date_time", l.getDateTime());
+            h.put("usable", Boolean.valueOf(parser.accepts(l.getReportFile())));
             list.add(h);
         }
         return list;

@@ -22,10 +22,13 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -45,8 +48,8 @@ public final class ViewManageLetters2Action extends ActionSupport {
 
     /**
      * Verifies the logged-in user has reporting administration write privileges
-     * ({@code _admin} write or {@code _admin.reporting} write), then forwards to
-     * the Manage Letters JSP.
+     * ({@code _admin} write or {@code _admin.reporting} write), populates the sorted
+     * {@code letterTokens} request attribute, and forwards to the Manage Letters JSP.
      *
      * @return String {@link ActionSupport#SUCCESS} on successful authorization
      * @throws SecurityException if the user lacks reporting administration write privilege
@@ -57,6 +60,13 @@ public final class ViewManageLetters2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         PatientLetterTemplateAccess.requireManage(securityInfoManager, loggedInInfo);
+
+        List<String> letterTokens = SpringUtils.getBean(PatientLetterTokenLoader.class)
+                .knownTokens()
+                .stream()
+                .sorted()
+                .toList();
+        request.setAttribute("letterTokens", letterTokens);
 
         return SUCCESS;
     }

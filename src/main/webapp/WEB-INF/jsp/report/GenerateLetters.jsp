@@ -241,14 +241,21 @@
                 <%
                     ManageLetters mLetter = new ManageLetters();
                     ArrayList list = mLetter.getActiveReportList();
+                    ArrayList usableList = new ArrayList();
+                    for (int i = 0; i < list.size(); i++) {
+                        Hashtable candidate = (Hashtable) list.get(i);
+                        if (Boolean.TRUE.equals(candidate.get("usable"))) {
+                            usableList.add(candidate);
+                        }
+                    }
 
-                    if (list.size() > 0) {%>
+                    if (usableList.size() > 0) {%>
 
 
                 <div><fmt:message key="report.GenerateLetters.selectLetter"/> <select name="reportLetter">
                     <%
-                        for (int i = 0; i < list.size(); i++) {
-                            Hashtable h = (Hashtable) list.get(i);
+                        for (int i = 0; i < usableList.size(); i++) {
+                            Hashtable h = (Hashtable) usableList.get(i);
                     %>
                     <option value="<carlos:encode value='<%= String.valueOf(h.get("ID")) %>' context="htmlAttribute"/>"><carlos:encode value='<%= String.valueOf(h.get("report_name")) %>' context="html"/>
                     </option>

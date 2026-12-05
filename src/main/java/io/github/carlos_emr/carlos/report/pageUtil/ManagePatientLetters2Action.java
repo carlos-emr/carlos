@@ -179,6 +179,11 @@ public class ManagePatientLetters2Action extends ActionSupport implements Upload
         if (problems != null && !problems.isEmpty()) {
             request.setAttribute("letterUploadProblems", problems);
         }
+        request.setAttribute("letterTokens", SpringUtils.getBean(PatientLetterTokenLoader.class)
+                .knownTokens()
+                .stream()
+                .sorted()
+                .toList());
         return INPUT;
     }
 

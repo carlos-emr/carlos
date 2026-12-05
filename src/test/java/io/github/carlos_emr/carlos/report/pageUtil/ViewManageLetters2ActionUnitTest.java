@@ -66,7 +66,10 @@ class ViewManageLetters2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         securityInfoManager = mock(SecurityInfoManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
+        var tokenLoader = mock(io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader.class);
+        when(tokenLoader.knownTokens()).thenReturn(java.util.Set.of("today", "clinic_name"));
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        registerMock(io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader.class, tokenLoader);
 
         request = new MockHttpServletRequest("GET", "/carlos/report/ViewManageLetters");
         servletActionContextMock = mockStatic(ServletActionContext.class);
@@ -93,6 +96,7 @@ class ViewManageLetters2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
 
         assertThat(new ViewManageLetters2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("letterTokens")).isEqualTo(java.util.List.of("clinic_name", "today"));
     }
 
     @Test

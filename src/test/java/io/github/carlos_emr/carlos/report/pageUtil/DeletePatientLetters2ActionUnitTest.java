@@ -77,9 +77,12 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         reportLettersDao = mock(ReportLettersDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
+        var tokenLoader = mock(io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader.class);
+        when(tokenLoader.knownTokens()).thenReturn(java.util.Set.of("today"));
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(ReportLettersDao.class, reportLettersDao);
         registerMock(LogLettersDao.class, mock(LogLettersDao.class));
+        registerMock(io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader.class, tokenLoader);
 
         request = new MockHttpServletRequest("POST", "/carlos/report/DeleteLetter");
         request.addParameter("reportID", "7");
