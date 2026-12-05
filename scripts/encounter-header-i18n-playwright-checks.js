@@ -113,8 +113,8 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
   },
   {
     tag: 'en-CA',
@@ -126,8 +126,8 @@ const LANGUAGES = [
     // encounter.Index.calculators  (JSP-rendered, same header)
     calculators: 'calculators',
     // encounter.templateSearch.legend / .namePlaceholder
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
   },
   {
     tag: 'fr-CA',
@@ -135,8 +135,8 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
   },
   {
     tag: 'de-AT',
@@ -144,8 +144,8 @@ const LANGUAGES = [
     expectedLanguage: 'en',
     javaLabels: ENGLISH_LABELS,
     calculators: 'calculators',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
   },
   {
     tag: 'de-DE',
@@ -153,8 +153,8 @@ const LANGUAGES = [
     expectedLanguage: 'fr',
     javaLabels: FRENCH_LABELS,
     calculators: 'calculatrices',
-    templateLegend: 'Template Search',
-    templatePlaceholder: 'template name',
+    templateLegend: 'Quick Open',
+    templatePlaceholder: 'template, form, eForm\u2026',
   },
 ];
 
