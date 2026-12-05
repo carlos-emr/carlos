@@ -63,6 +63,17 @@ public interface OneIdNotificationOutboxDao extends AbstractDao<OneIdNotificatio
     List<OneIdNotificationOutbox> findByDeploymentAndStatus(byte[] deploymentId, String status, int limit);
 
     /**
+     * Atomically claims a due outbox row for delivery with a bounded lease so overlapping workers
+     * cannot dispatch duplicate notices.
+     *
+     * @param id             Long outbox row primary key
+     * @param now            Instant current UTC timestamp
+     * @param leaseExpiresAt Instant delivery lease expiration timestamp
+     * @return int {@code 1} if this worker acquired the delivery claim, {@code 0} otherwise
+     */
+    int claimForDelivery(Long id, Instant now, Instant leaseExpiresAt);
+
+    /**
      * Counts outbox notifications in a given status for admin health telemetry.
      *
      * @param deploymentId byte[] UTF-8 deployment id

@@ -71,6 +71,17 @@ public interface OneIdTokenCleanupQueueDao extends AbstractDao<OneIdTokenCleanup
     int transitionHeldToPendingBySecurityNo(Integer securityNo, Instant now);
 
     /**
+     * Transitions all {@code HELD_BY_ACTIVE_GRANT} access tokens for a {@code security_no} within
+     * {@code deploymentId} to {@code PENDING_REVOKE}.
+     *
+     * @param deploymentId byte[] UTF-8 deployment id
+     * @param securityNo   Integer CARLOS {@code security.security_no}
+     * @param now          Instant transition timestamp
+     * @return int number of updated rows
+     */
+    int transitionHeldToPendingByDeploymentAndSecurityNo(byte[] deploymentId, Integer securityNo, Instant now);
+
+    /**
      * Transitions all {@code HELD_BY_ACTIVE_GRANT} access tokens for a deployment to {@code PENDING_REVOKE}.
      *
      * @param deploymentId byte[] UTF-8 deployment id
@@ -78,6 +89,37 @@ public interface OneIdTokenCleanupQueueDao extends AbstractDao<OneIdTokenCleanup
      * @return int number of updated rows
      */
     int transitionHeldToPendingByDeployment(byte[] deploymentId, Instant now);
+
+    /**
+     * Atomically updates ONLY {@code access_token_status} (plus attempt/retry metadata) while still
+     * in {@code expectedStatus}, preventing background cleanup from overwriting a concurrent
+     * {@code HELD_BY_ACTIVE_GRANT -> PENDING_REVOKE} transition.
+     *
+     * @param id             Long cleanup row id
+     * @param expectedStatus String required current {@code access_token_status}
+     * @param newStatus      String new {@code access_token_status}
+     * @param attemptCount   int updated attempt counter
+     * @param nextRetryAt    Instant next retry timestamp (nullable)
+     * @param updatedAt      Instant update timestamp
+     * @return int {@code 1} if updated, {@code 0} otherwise
+     */
+    int updateAccessTokenOutcomeConditionally(
+            Long id, String expectedStatus, String newStatus, int attemptCount, Instant nextRetryAt, Instant updatedAt);
+
+    /**
+     * Atomically updates ONLY {@code refresh_token_status} (plus attempt/retry metadata) while still
+     * in {@code expectedStatus}, leaving {@code access_token_status} untouched.
+     *
+     * @param id             Long cleanup row id
+     * @param expectedStatus String required current {@code refresh_token_status}
+     * @param newStatus      String new {@code refresh_token_status}
+     * @param attemptCount   int updated attempt counter
+     * @param nextRetryAt    Instant next retry timestamp (nullable)
+     * @param updatedAt      Instant update timestamp
+     * @return int {@code 1} if updated, {@code 0} otherwise
+     */
+    int updateRefreshTokenOutcomeConditionally(
+            Long id, String expectedStatus, String newStatus, int attemptCount, Instant nextRetryAt, Instant updatedAt);
 
     /**
      * Counts rows currently pending revocation (for admin health metrics).
@@ -88,7 +130,8 @@ public interface OneIdTokenCleanupQueueDao extends AbstractDao<OneIdTokenCleanup
     long countPendingRevocations(byte[] deploymentId);
 
     /**
-     * Purges rows whose {@code retain_until} has passed and all revocations are complete.
+     * Purges rows whose {@code retain_until} has passed and all revocations are acknowledged or
+     * absent (never purging {@code PENDING_REVOKE}, {@code HELD_BY_ACTIVE_GRANT}, or {@code EXHAUSTED}).
      *
      * @param cutoff Instant retention cutoff timestamp
      * @return int number of deleted rows

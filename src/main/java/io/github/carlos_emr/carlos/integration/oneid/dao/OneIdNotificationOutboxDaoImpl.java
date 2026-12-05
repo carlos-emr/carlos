@@ -61,6 +61,8 @@ public class OneIdNotificationOutboxDaoImpl extends AbstractDaoImpl<OneIdNotific
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
 
+    private static final String STATUS_DELIVERING = "DELIVERING";
+
     @Override
     public List<OneIdNotificationOutbox> findDueForDelivery(Instant now, int limit) {
         if (now == null || limit <= 0) {
@@ -68,14 +70,34 @@ public class OneIdNotificationOutboxDaoImpl extends AbstractDaoImpl<OneIdNotific
         }
         TypedQuery<OneIdNotificationOutbox> query = entityManager.createQuery(
                 "SELECT o FROM OneIdNotificationOutbox o "
-                        + "WHERE o.status = :status "
-                        + "AND (o.nextRetryAt IS NULL OR o.nextRetryAt <= :now) "
+                        + "WHERE (o.status = :pending AND (o.nextRetryAt IS NULL OR o.nextRetryAt <= :now)) "
+                        + "OR (o.status = :delivering AND o.nextRetryAt IS NOT NULL AND o.nextRetryAt <= :now) "
                         + "ORDER BY o.createdAt ASC, o.id ASC",
                 OneIdNotificationOutbox.class);
-        query.setParameter("status", STATUS_PENDING);
+        query.setParameter("pending", STATUS_PENDING);
+        query.setParameter("delivering", STATUS_DELIVERING);
         query.setParameter("now", now);
         query.setMaxResults(limit);
         return query.getResultList();
+    }
+
+    @Override
+    public int claimForDelivery(Long id, Instant now, Instant leaseExpiresAt) {
+        if (id == null || now == null || leaseExpiresAt == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdNotificationOutbox o "
+                                + "SET o.status = :delivering, o.nextRetryAt = :leaseExpiresAt, o.updatedAt = :now "
+                                + "WHERE o.id = :id "
+                                + "AND ((o.status = :pending AND (o.nextRetryAt IS NULL OR o.nextRetryAt <= :now)) "
+                                + "OR (o.status = :delivering AND o.nextRetryAt IS NOT NULL AND o.nextRetryAt <= :now))")
+                .setParameter("delivering", STATUS_DELIVERING)
+                .setParameter("leaseExpiresAt", leaseExpiresAt)
+                .setParameter("now", now)
+                .setParameter("id", id)
+                .setParameter("pending", STATUS_PENDING)
+                .executeUpdate();
     }
 
     @Override

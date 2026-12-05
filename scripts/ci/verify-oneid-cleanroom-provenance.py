@@ -138,12 +138,65 @@ def compute_rfc6962_root(leaf_hash: bytes, index: int, tree_size: int, hashes_he
     return cur
 
 
+def load_authorized_run_keys(
+    trust_dir: Path, manifest: dict, errors: list[str]
+) -> tuple[list[tuple[Path, str, set[str]]], list[Path]]:
+    """Load pinned primary and additive remediation-run trust keys without mutating prior trust roots."""
+    primary_pub = trust_dir / "cleanroom-run-pubkey.pem"
+    primary_sha = manifest["authorizedSealSigners"]["runPubkeySha256"]
+    run_keys: list[tuple[Path, str, set[str]]] = [(primary_pub, primary_sha, set(SLICE_ORDER))]
+    signer_files: list[Path] = [trust_dir / "allowed-commit-signers"]
+
+    for desc_path in sorted(trust_dir.glob("cleanroom-run-key-r*.json")):
+        try:
+            desc = json.loads(desc_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"Invalid key-rotation descriptor {desc_path.name}: {exc}")
+            continue
+        if desc.get("baseSha") != manifest.get("baseSha"):
+            errors.append(f"{desc_path.name}: baseSha mismatch against cleanroom-manifest.json")
+            continue
+        pub_name = str(desc.get("runPubkeyFile", ""))
+        if not pub_name or "/" in pub_name or ".." in pub_name:
+            errors.append(f"{desc_path.name}: invalid runPubkeyFile '{pub_name}'")
+            continue
+        pub_path = trust_dir / pub_name
+        if not pub_path.is_file():
+            errors.append(f"{desc_path.name}: missing runPubkeyFile {pub_name}")
+            continue
+        expected_sha = str(desc.get("runPubkeySha256", ""))
+        actual_sha = hashlib.sha256(pub_path.read_bytes()).hexdigest()
+        if actual_sha != expected_sha:
+            errors.append(f"{desc_path.name}: {pub_name} SHA-256 does not match descriptor")
+            continue
+        slices = desc.get("appliesToSlices", [])
+        if not isinstance(slices, list) or not slices or any(s not in SLICE_ORDER for s in slices):
+            errors.append(f"{desc_path.name}: invalid appliesToSlices")
+            continue
+        run_keys.append((pub_path, expected_sha, set(slices)))
+
+        signers_name = str(desc.get("allowedCommitSignersFile", ""))
+        if signers_name:
+            if "/" in signers_name or ".." in signers_name:
+                errors.append(f"{desc_path.name}: invalid allowedCommitSignersFile '{signers_name}'")
+                continue
+            sp = trust_dir / signers_name
+            if not sp.is_file():
+                errors.append(f"{desc_path.name}: missing allowedCommitSignersFile {signers_name}")
+                continue
+            signer_files.append(sp)
+
+    return run_keys, signer_files
+
+
 def verify_rekor_bundle(
     sigstore_path: Path,
     subject_path: Path,
     run_pubkey_path: Path,
     rekor_pubkey_path: Path,
     manifest: dict,
+    slice_id: str | None = None,
+    authorized_run_keys: list[tuple[Path, str, set[str]]] | None = None,
 ) -> tuple[int, int]:
     """Verify Sigstore Rekor hashedrekord v0.0.1 entry offline; returns (log_index, integrated_time)."""
     subject_bytes = subject_path.read_bytes()
@@ -218,13 +271,23 @@ def verify_rekor_bundle(
 
     pub_pem_bytes = base64.b64decode(spec["signature"]["publicKey"]["content"])
     art_sig = base64.b64decode(spec["signature"]["content"])
-    pinned_run_pub = run_pubkey_path.read_bytes()
-    pinned_run_sha = manifest["authorizedSealSigners"]["runPubkeySha256"]
-    if hashlib.sha256(pinned_run_pub).hexdigest() != pinned_run_sha:
-        raise ValueError("cleanroom-run-pubkey.pem SHA-256 does not match cleanroom-manifest.json")
 
-    if pub_pem_bytes.strip() == pinned_run_pub.strip():
-        verify_ecdsa_sha256(run_pubkey_path, subject_bytes, art_sig)
+    candidates = authorized_run_keys or [
+        (run_pubkey_path, manifest["authorizedSealSigners"]["runPubkeySha256"], set(SLICE_ORDER))
+    ]
+    matched_key_path: Path | None = None
+    for cand_path, cand_sha, cand_slices in candidates:
+        cand_bytes = cand_path.read_bytes()
+        if hashlib.sha256(cand_bytes).hexdigest() != cand_sha:
+            raise ValueError(f"{cand_path.name} SHA-256 does not match pinned manifest/descriptor")
+        if slice_id is not None and slice_id not in cand_slices:
+            continue
+        if pub_pem_bytes.strip() == cand_bytes.strip():
+            matched_key_path = cand_path
+            break
+
+    if matched_key_path is not None:
+        verify_ecdsa_sha256(matched_key_path, subject_bytes, art_sig)
     elif b"BEGIN CERTIFICATE" in pub_pem_bytes:
         # Fulcio X.509 keyless certificate binding check
         authorized_oidc = manifest["authorizedSealSigners"].get("authorizedOidcSigners", [])
@@ -252,7 +315,7 @@ def verify_rekor_bundle(
         finally:
             os.unlink(cert_path)
     else:
-        raise ValueError(f"{sigstore_path}: embedded public key does not match pinned run key")
+        raise ValueError(f"{sigstore_path}: embedded public key does not match any authorized pinned run key")
 
     return int(entry["logIndex"]), int(entry["integratedTime"])
 
@@ -445,39 +508,59 @@ def verify_commits(
     allowed_signers: Path,
     errors: list[str],
     skip_sig_check: bool = False,
+    allowed_signers_files: list[Path] | None = None,
 ) -> list[dict]:
-    rev_proc = run_cmd(["git", "rev-list", "--reverse", f"{base_sha}..{head_ref}"], cwd=repo_root)
+    rev_proc = run_cmd(["git", "rev-list", "--no-merges", "--reverse", f"{base_sha}..{head_ref}"], cwd=repo_root)
     if rev_proc.returncode != 0:
         errors.append(f"Failed to enumerate commits in {base_sha}..{head_ref}")
         return []
     commits = [c.strip() for c in rev_proc.stdout.decode("utf-8").splitlines() if c.strip()]
-    verified_commits: list[dict] = []
-    for sha in commits:
-        msg_proc = run_cmd(["git", "cat-file", "commit", sha], cwd=repo_root)
-        raw_commit = msg_proc.stdout.decode("utf-8", "replace")
-        msg = raw_commit.split("\n\n", 1)[1] if "\n\n" in raw_commit else raw_commit
-        has_dco = bool(re.search(r"^Signed-off-by:\s+.+<[^>]+>\s*$", msg, re.MULTILINE))
-        if not has_dco:
-            errors.append(f"Commit {sha[:12]} missing DCO Signed-off-by trailer")
-        sig_ok = True
-        if not skip_sig_check:
-            ver_proc = run_cmd(
-                [
-                    "git",
-                    "-c", "gpg.format=ssh",
-                    "-c", f"gpg.ssh.allowedSignersFile={allowed_signers}",
-                    "verify-commit",
-                    sha,
-                ],
-                cwd=repo_root,
-            )
-            if ver_proc.returncode != 0:
-                sig_ok = False
-                errors.append(
-                    f"Commit {sha[:12]} failed SSH signature verification against allowed-commit-signers: "
-                    f"{ver_proc.stderr.decode('utf-8', 'replace').strip()}"
+    signers_list = allowed_signers_files or [allowed_signers]
+    tmp_signers_path: Path | None = None
+    effective_signers = allowed_signers
+    if len(signers_list) > 1:
+        combined_lines: list[str] = []
+        for sf in signers_list:
+            if sf.is_file():
+                combined_lines.extend(
+                    ln for ln in sf.read_text(encoding="utf-8").splitlines() if ln.strip()
                 )
-        verified_commits.append({"sha": sha, "dco": has_dco, "signatureVerified": sig_ok})
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False, suffix=".signers") as tfh:
+            tfh.write("\n".join(combined_lines) + "\n")
+            tmp_signers_path = Path(tfh.name)
+        effective_signers = tmp_signers_path
+
+    verified_commits: list[dict] = []
+    try:
+        for sha in commits:
+            msg_proc = run_cmd(["git", "cat-file", "commit", sha], cwd=repo_root)
+            raw_commit = msg_proc.stdout.decode("utf-8", "replace")
+            msg = raw_commit.split("\n\n", 1)[1] if "\n\n" in raw_commit else raw_commit
+            has_dco = bool(re.search(r"^Signed-off-by:\s+.+<[^>]+>\s*$", msg, re.MULTILINE))
+            if not has_dco:
+                errors.append(f"Commit {sha[:12]} missing DCO Signed-off-by trailer")
+            sig_ok = True
+            if not skip_sig_check:
+                ver_proc = run_cmd(
+                    [
+                        "git",
+                        "-c", "gpg.format=ssh",
+                        "-c", f"gpg.ssh.allowedSignersFile={effective_signers}",
+                        "verify-commit",
+                        sha,
+                    ],
+                    cwd=repo_root,
+                )
+                if ver_proc.returncode != 0:
+                    sig_ok = False
+                    errors.append(
+                        f"Commit {sha[:12]} failed SSH signature verification against allowed-commit-signers: "
+                        f"{ver_proc.stderr.decode('utf-8', 'replace').strip()}"
+                    )
+            verified_commits.append({"sha": sha, "dco": has_dco, "signatureVerified": sig_ok})
+    finally:
+        if tmp_signers_path is not None and tmp_signers_path.exists():
+            os.unlink(tmp_signers_path)
     return verified_commits
 
 
@@ -571,6 +654,7 @@ def main() -> int:
     for req_file in (run_pubkey, rekor_pubkey, tsa_ca, allowed_signers):
         if not req_file.is_file():
             errors.append(f"Missing pinned trust root: {req_file}")
+    authorized_run_keys, allowed_signers_files = load_authorized_run_keys(trust_dir, manifest, errors)
 
     if args.pr_base_sha:
         verify_pr_base_immutability(repo_root, args.pr_base_sha, args.head_ref, errors)
@@ -591,7 +675,7 @@ def main() -> int:
         errors.append(f"Non-contiguous completed slices: found {completed_slices}, expected {expected_prefix}")
 
     # Build commit list after BASE_SHA to locate each slice's committed tree
-    rev_proc = run_cmd(["git", "rev-list", "--reverse", f"{args.base_sha}..{args.head_ref}"], cwd=repo_root)
+    rev_proc = run_cmd(["git", "rev-list", "--no-merges", "--reverse", f"{args.base_sha}..{args.head_ref}"], cwd=repo_root)
     post_base_commits = (
         [c.strip() for c in rev_proc.stdout.decode("utf-8").splitlines() if c.strip()]
         if rev_proc.returncode == 0
@@ -725,7 +809,10 @@ def main() -> int:
         t0_rekor_time = -1
         t0_tsa_time = -1
         try:
-            t0_log_idx, t0_rekor_time = verify_rekor_bundle(pre_sig, pre_subj, run_pubkey, rekor_pubkey, manifest)
+            t0_log_idx, t0_rekor_time = verify_rekor_bundle(
+                pre_sig, pre_subj, run_pubkey, rekor_pubkey, manifest,
+                slice_id=s, authorized_run_keys=authorized_run_keys,
+            )
         except Exception as exc:
             errors.append(f"Slice {s} T_0 Rekor verification failed: {exc}")
         try:
@@ -753,7 +840,10 @@ def main() -> int:
         t1_rekor_time = -1
         t1_tsa_time = -1
         try:
-            t1_log_idx, t1_rekor_time = verify_rekor_bundle(post_sig, post_subj, run_pubkey, rekor_pubkey, manifest)
+            t1_log_idx, t1_rekor_time = verify_rekor_bundle(
+                post_sig, post_subj, run_pubkey, rekor_pubkey, manifest,
+                slice_id=s, authorized_run_keys=authorized_run_keys,
+            )
         except Exception as exc:
             errors.append(f"Slice {s} T_1 Rekor verification failed: {exc}")
         try:
@@ -795,6 +885,7 @@ def main() -> int:
     commits_report = verify_commits(
         repo_root, args.base_sha, args.head_ref, allowed_signers, errors,
         skip_sig_check=args.skip_commit_sig_check,
+        allowed_signers_files=allowed_signers_files,
     )
 
     head_sha = run_cmd(["git", "rev-parse", args.head_ref], cwd=repo_root).stdout.decode("utf-8").strip()

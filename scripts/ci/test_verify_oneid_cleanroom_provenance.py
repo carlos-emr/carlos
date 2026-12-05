@@ -280,6 +280,63 @@ class TestCleanroomProvenanceVerifier(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("FAIL-CLOSED", proc.stderr)
 
+    def test_additive_run_key_rotation_respects_slice_scope_and_base_sha(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            keys1 = make_self_signed_tsa_and_rekor_keys(tmp)
+            r2_priv = tmp / "r2.key"
+            r2_pub = tmp / "cleanroom-run-pubkey-r2.pem"
+            run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(r2_priv)])
+            run(["openssl", "pkey", "-in", str(r2_priv), "-pubout", "-out", str(r2_pub)])
+            (tmp / "cleanroom-run-pubkey.pem").write_bytes(keys1["run_pub"].read_bytes())
+            (tmp / "allowed-commit-signers").write_text("", encoding="utf-8")
+            (tmp / "allowed-commit-signers-r2").write_text("", encoding="utf-8")
+            base_sha = "a" * 40
+            manifest = {
+                "baseSha": base_sha,
+                "authorizedSealSigners": {
+                    "runPubkeySha256": hashlib.sha256(keys1["run_pub"].read_bytes()).hexdigest(),
+                    "authorizedOidcSigners": [],
+                },
+            }
+            (tmp / "cleanroom-run-key-r2.json").write_text(
+                json.dumps({
+                    "baseSha": base_sha,
+                    "runPubkeyFile": "cleanroom-run-pubkey-r2.pem",
+                    "runPubkeySha256": hashlib.sha256(r2_pub.read_bytes()).hexdigest(),
+                    "allowedCommitSignersFile": "allowed-commit-signers-r2",
+                    "appliesToSlices": ["b", "c"],
+                }),
+                encoding="utf-8",
+            )
+            errs: list[str] = []
+            run_keys, signers = VERIFIER.load_authorized_run_keys(tmp, manifest, errs)
+            self.assertEqual(errs, [])
+            self.assertEqual(len(run_keys), 2)
+            self.assertEqual(len(signers), 2)
+
+            subj = tmp / "subject.sha256"
+            subj.write_text("oneid-6440-preflight-v1\nslice=b\n", encoding="utf-8")
+            bundle_path = tmp / "r2-bundle.sigstore.json"
+            bundle = make_synthetic_rekor_entry(
+                subj, r2_priv, r2_pub, keys1["rekor_priv"], keys1["rekor_pub"], 200, 1796000100
+            )
+            bundle_path.write_text(json.dumps(bundle), encoding="utf-8")
+
+            # Authorized for slice 'b'
+            idx, ts = VERIFIER.verify_rekor_bundle(
+                bundle_path, subj, tmp / "cleanroom-run-pubkey.pem",
+                keys1["rekor_pub"], manifest, slice_id="b", authorized_run_keys=run_keys,
+            )
+            self.assertEqual((idx, ts), (200, 1796000100))
+
+            # Refused for slice 'a' (r2 key only authorized for b..c)
+            with self.assertRaises(ValueError):
+                VERIFIER.verify_rekor_bundle(
+                    bundle_path, subj, tmp / "cleanroom-run-pubkey.pem",
+                    keys1["rekor_pub"], manifest, slice_id="a", authorized_run_keys=run_keys,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

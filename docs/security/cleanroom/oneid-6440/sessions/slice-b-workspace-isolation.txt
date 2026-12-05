@@ -1,0 +1,20 @@
+timestamp_utc=2026-12-05T14:23:03Z
+slice=b
+branch=feat/oneid-slice-b
+workspace_path=/home/antigravity/cleanroom/carlos
+slice_base_sha=d165f48bd52e1a7088e628876f636bdebca01128
+is_shallow_repository=true
+rev_list_count=1
+git_status_porcelain=empty (0 dirty files)
+carlos_ctl_src_commit=6525c85234c29f9c9e3fb599865b599ec32c373f
+carlos_ctl_src_tree=3cfde134c5c33eea80ca9dafe51c6784d4eb6201
+carlos_ctl_src_status=clean (0 dirty files)
+carlos_ctl_deb_sha256=8b77618dbe8a99a18165a73130d73b999aacb1f1099b791cc0185ef385867586
+drugref_src_commit=93775a045670d5d6b90238ce1dbc551d174ed788
+drugref_src_tree=54269954944ae01b4f97b1122c4f4b6a1e6fdd7e
+drugref_src_status=clean (0 dirty files)
+drugref_war_sha256=1b054207161b75a011aad5b0089be0e61dfd23ff8186da210f7de1da84230e96
+gh_wrapper=/home/antigravity/cleanroom/bin/gh
+git_wrapper=/home/antigravity/cleanroom/bin/git
+egress_isolation_probe=EXTERNAL_SOCKET_REFUSED errno=101 (ENETUNREACH)
+full_history_checkout_excluded=/home/antigravity/carlos-emr/carlos not accessed

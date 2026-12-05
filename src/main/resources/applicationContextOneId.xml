@@ -59,4 +59,107 @@
         <constructor-arg ref="dataSource"/>
     </bean>
 
+    <bean id="oneIdKeyring"
+          class="io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyringLoader"
+          factory-method="loadFromCarlosProperties"
+          lazy-init="true"
+          autowire-candidate="false">
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+    </bean>
+
+    <bean id="oneIdEnvelopeCipher"
+          class="io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher"
+          lazy-init="true"
+          autowire-candidate="false">
+        <constructor-arg ref="oneIdKeyring"/>
+    </bean>
+
+    <bean id="oneIdPinnedHttpsTransport"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdPinnedHttpsTransport"
+          destroy-method="close"
+          lazy-init="true"
+          autowire-candidate="false">
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+    </bean>
+
+    <bean id="oneIdKeystoreAccess"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess"
+          lazy-init="true">
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdClientAssertionSigner"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdClientAssertionSigner"
+          lazy-init="true">
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdDiscoveryClient"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdDiscoveryClient"
+          lazy-init="true">
+        <constructor-arg ref="oneIdPinnedHttpsTransport"/>
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+    </bean>
+
+    <bean id="oneIdTokenExchangeClient"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenExchangeClient"
+          lazy-init="true">
+        <constructor-arg ref="oneIdPinnedHttpsTransport"/>
+        <constructor-arg ref="oneIdClientAssertionSigner"/>
+    </bean>
+
+    <bean id="oneIdRevocationClient"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdRevocationClient"
+          lazy-init="true">
+        <constructor-arg ref="oneIdPinnedHttpsTransport"/>
+        <constructor-arg ref="oneIdClientAssertionSigner"/>
+    </bean>
+
+    <bean id="oneIdJwksCacheService"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdJwksCacheService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdPinnedHttpsTransport"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdTokenValidator"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator"
+          lazy-init="true">
+        <constructor-arg ref="oneIdJwksCacheService"/>
+        <constructor-arg ref="oneIdConsumedTokenJtiDaoImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdNotificationOutboxService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdNotificationOutboxService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdNotificationOutboxDaoImpl"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdTokenCleanupService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdTokenCleanupService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdRevocationClient"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdAccountLinkService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService"
+          lazy-init="true">
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkHistoryDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="oneIdNotificationOutboxService"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
 </beans>

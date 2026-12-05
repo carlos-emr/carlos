@@ -72,13 +72,99 @@ public interface OneIdBrowserGrantDao extends AbstractDao<OneIdBrowserGrant> {
             byte[] deploymentId, byte[] issuerExact, byte[] subjectExact);
 
     /**
-     * Revokes all active grants for {@code securityNo} and wipes their encrypted access tokens.
+     * Revokes all non-revoked grants (including {@code ACTIVE}, {@code PENDING_FACILITY},
+     * {@code PENDING_UAO}, and {@code PENDING_PROOF}) for {@code securityNo} and wipes their
+     * encrypted access tokens.
      *
      * @param securityNo Integer CARLOS {@code security.security_no}
      * @param now        Instant revocation timestamp
      * @return int number of revoked grants
      */
     int revokeActiveBySecurityNo(Integer securityNo, Instant now);
+
+    /**
+     * Revokes all non-revoked grants for {@code securityNo} strictly within {@code deploymentId}.
+     *
+     * @param deploymentId byte[] UTF-8 deployment id
+     * @param securityNo   Integer CARLOS {@code security.security_no}
+     * @param now          Instant revocation timestamp
+     * @return int number of revoked grants
+     */
+    int revokeByDeploymentAndSecurityNo(byte[] deploymentId, Integer securityNo, Instant now);
+
+    /**
+     * Revokes all non-revoked grants for a deployment (e.g., on profile rotation or mode disablement).
+     *
+     * @param deploymentId byte[] UTF-8 deployment id
+     * @param now          Instant revocation timestamp
+     * @return int number of revoked grants
+     */
+    int revokeAllNonRevokedByDeployment(byte[] deploymentId, Instant now);
+
+    /**
+     * Revokes all non-revoked grants bound to a deactivated UAO within {@code deploymentId}.
+     *
+     * @param deploymentId byte[] UTF-8 deployment id
+     * @param uaoUpi       String deactivated UAO UPI
+     * @param now          Instant revocation timestamp
+     * @return int number of revoked grants
+     */
+    int revokeByDeploymentAndUao(byte[] deploymentId, String uaoUpi, Instant now);
+
+    /**
+     * Atomically advances {@code idle_expires_at} ONLY if the grant is still {@code ACTIVE} and the
+     * proposed deadline strictly exceeds the stored deadline (never overwriting concurrent revocation
+     * or shortening idle time).
+     *
+     * @param grantId          Long grant primary key
+     * @param newIdleExpiresAt Instant proposed extended idle deadline
+     * @param now              Instant update timestamp
+     * @return int {@code 1} if updated, {@code 0} otherwise
+     */
+    int advanceIdleExpiryIfActive(Long grantId, Instant newIdleExpiresAt, Instant now);
+
+    /**
+     * Atomically promotes a {@code PENDING_FACILITY} grant to {@code ACTIVE} ONLY while still
+     * {@code PENDING_FACILITY} and unexpired across idle, absolute, and broker deadlines.
+     *
+     * @param grantId    Long grant primary key
+     * @param facilityId int confirmed CARLOS facility id
+     * @param now        Instant current UTC timestamp
+     * @return int {@code 1} if promoted, {@code 0} if already revoked/expired/active
+     */
+    int promotePendingFacilityIfValid(Long grantId, int facilityId, Instant now);
+
+    /**
+     * Atomically revokes a staged {@code PENDING_FACILITY} grant on facility-selection failure
+     * without affecting an already-{@code ACTIVE} grant.
+     *
+     * @param grantId Long grant primary key
+     * @param now     Instant revocation timestamp
+     * @return int {@code 1} if revoked, {@code 0} otherwise
+     */
+    int revokePendingFacilityGrant(Long grantId, Instant now);
+
+    /**
+     * Atomically transitions a grant from {@code expectedStatus} to {@code newStatus} without
+     * overwriting concurrent revocations or double-activating staged grants.
+     *
+     * @param grantId        Long grant primary key
+     * @param expectedStatus String required current status
+     * @param newStatus      String target status
+     * @param now            Instant update timestamp
+     * @return int {@code 1} if transitioned, {@code 0} otherwise
+     */
+    int transitionStatusConditionally(Long grantId, String expectedStatus, String newStatus, Instant now);
+
+    /**
+     * Clears ONLY {@code encrypted_access_token} and {@code access_token_expires_at} on HTTP 401
+     * without overwriting concurrent status changes such as logout revocation.
+     *
+     * @param grantId Long grant primary key
+     * @param now     Instant update timestamp
+     * @return int {@code 1} if updated, {@code 0} otherwise
+     */
+    int clearGatewayAccessTokenOn401(Long grantId, Instant now);
 
     /**
      * Clears encrypted access tokens on all grants for a deployment (e.g., when gateway is disabled).

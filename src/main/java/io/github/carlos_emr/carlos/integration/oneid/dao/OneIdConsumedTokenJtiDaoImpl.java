@@ -24,15 +24,11 @@ package io.github.carlos_emr.carlos.integration.oneid.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdConsumedTokenJti;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
-import jakarta.persistence.PersistenceException;
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.Instant;
 
 /**
@@ -61,22 +57,17 @@ public class OneIdConsumedTokenJtiDaoImpl extends AbstractDaoImpl<OneIdConsumedT
                 || consumedAt == null || expiresAt == null) {
             throw new IllegalArgumentException("Consumed JTI fields must not be null");
         }
-        OneIdConsumedTokenJti entity = new OneIdConsumedTokenJti();
-        entity.setIssuerExact(OneIdExactBytes.copy(issuerExact));
-        entity.setTokenUse(tokenUse);
-        entity.setJtiExact(OneIdExactBytes.copy(jtiExact));
-        entity.setConsumedAt(consumedAt);
-        entity.setExpiresAt(expiresAt);
-        try {
-            entityManager.persist(entity);
-            entityManager.flush();
-            return true;
-        } catch (DataIntegrityViolationException | PersistenceException e) {
-            if (isUniqueConstraintViolation(e)) {
-                return false;
-            }
-            throw e;
-        }
+        int inserted = entityManager.createNativeQuery(
+                        "INSERT IGNORE INTO oneid_consumed_token_jti "
+                                + "(issuer_exact, token_use, jti_exact, consumed_at, expires_at) "
+                                + "VALUES (:issuer, :tokenUse, :jti, :consumedAt, :expiresAt)")
+                .setParameter("issuer", OneIdExactBytes.copy(issuerExact))
+                .setParameter("tokenUse", tokenUse)
+                .setParameter("jti", OneIdExactBytes.copy(jtiExact))
+                .setParameter("consumedAt", java.sql.Timestamp.from(consumedAt))
+                .setParameter("expiresAt", java.sql.Timestamp.from(expiresAt))
+                .executeUpdate();
+        return inserted == 1;
     }
 
     @Override
@@ -87,17 +78,5 @@ public class OneIdConsumedTokenJtiDaoImpl extends AbstractDaoImpl<OneIdConsumedT
         return entityManager.createQuery("DELETE FROM OneIdConsumedTokenJti j WHERE j.expiresAt < :cutoff")
                 .setParameter("cutoff", cutoff)
                 .executeUpdate();
-    }
-
-    private static boolean isUniqueConstraintViolation(Throwable throwable) {
-        Throwable current = throwable;
-        while (current != null) {
-            if (current instanceof ConstraintViolationException
-                    || current instanceof SQLIntegrityConstraintViolationException) {
-                return true;
-            }
-            current = current.getCause();
-        }
-        return false;
     }
 }

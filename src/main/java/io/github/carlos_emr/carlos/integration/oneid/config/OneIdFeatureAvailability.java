@@ -66,7 +66,7 @@ public class OneIdFeatureAvailability {
      */
     public boolean isOntarioBillingRegion() {
         String region = billRegionSupplier.get();
-        return region != null && ONTARIO_BILL_REGION.equalsIgnoreCase(region.trim());
+        return region != null && ONTARIO_BILL_REGION.equals(region.trim().toUpperCase(java.util.Locale.ROOT));
     }
 
     /**

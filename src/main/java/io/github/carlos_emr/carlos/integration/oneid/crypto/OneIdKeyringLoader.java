@@ -65,6 +65,21 @@ public final class OneIdKeyringLoader {
      * @return OneIdKeyring validated immutable keyring
      * @throws OneIdEnvelopeException if the keyring file cannot be validated/parsed or no key source exists
      */
+    public static OneIdKeyring loadFromCarlosProperties(
+            io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots trustRoots) {
+        if (trustRoots == null) {
+            throw new OneIdEnvelopeException(
+                    OneIdEnvelopeException.Reason.KEY_UNAVAILABLE,
+                    "ONE ID deployment trust roots must not be null");
+        }
+        String secretKey = io.github.carlos_emr.CarlosProperties.getInstance()
+                .getProperty(io.github.carlos_emr.carlos.utility.EncryptionUtils.SECRET_KEY_ENV_VAR);
+        return load(
+                trustRoots.getKeyringFilePath().orElse(null),
+                trustRoots.getKeyringDir().orElse(null),
+                secretKey);
+    }
+
     public static OneIdKeyring load(
             String keyringFilePath,
             Path allowedKeyringDir,
