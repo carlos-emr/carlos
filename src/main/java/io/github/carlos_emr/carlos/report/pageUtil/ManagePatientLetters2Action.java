@@ -38,6 +38,7 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.action.UploadedFilesAware;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -53,14 +54,14 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Uploads a JasperReports letter template ({@code .jrxml}) for the Generate Letters workflow.
+ * Uploads a patient letter template for the Generate Letters workflow.
  *
  * <p>Implements {@link UploadedFilesAware}: under Struts 7 the {@code actionFileUpload}
  * interceptor delivers multipart files only through {@link #withUploadedFiles(List)}; it does not
  * call {@code setReportFile}/{@code setReportFileFileName} setters by naming convention.</p>
  *
- * <p>Requires {@code _report} read, matching the other letter actions, and POST (the upload
- * persists a template).</p>
+ * <p>Requires {@code _admin} write or {@code _admin.reporting} write via
+ * {@link PatientLetterTemplateAccess}, and POST (the upload persists a template).</p>
  *
  * @since 2026-02-03
  */
@@ -73,16 +74,15 @@ public class ManagePatientLetters2Action extends ActionSupport implements Upload
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     /**
-     * Creates a new instance of GeneratePatientLetters
+     * Creates a new instance of ManagePatientLetters2Action.
      */
     public ManagePatientLetters2Action() {
 
     }
 
     public String execute() {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
+        PatientLetterTemplateAccess.requireManage(
+                securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         // Saving a template is a mutation: refuse GET/HEAD before touching the upload or the DAO.
         if (!"POST".equals(request.getMethod())) {

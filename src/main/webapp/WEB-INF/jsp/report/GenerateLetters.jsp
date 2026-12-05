@@ -205,7 +205,7 @@
                 <table class="TopStatusBar">
                     <tr>
                         <td><fmt:message key="report.GenerateLetters.chooseLetter"/></td>
-                        <td>&nbsp; <a href="${pageContext.request.contextPath}/report/ViewManageLetters"><fmt:message key="report.GenerateLetters.manage"/></a></td>
+                        <td><security:oscarSec roleName="${ sessionScope.userrole },${ sessionScope.user }" objectName="_admin,_admin.reporting" rights="w">&nbsp; <a href="${pageContext.request.contextPath}/report/ViewManageLetters"><fmt:message key="report.GenerateLetters.manage"/></a></security:oscarSec></td>
                         <td style="text-align: right">
                             <a
                                     href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a

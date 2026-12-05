@@ -112,12 +112,31 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
 
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("r"), isNull()))
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.reporting"), eq("w"), isNull()))
                 .thenReturn(true);
 
         // Stand-in for the Struts multipart temp file: same upload_*.tmp shape, in java.io.tmpdir.
         uploadTemp = File.createTempFile("upload_", ".tmp");
         Files.write(uploadTemp.toPath(), MINIMAL_JRXML.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldThrowSecurityException_whenCallerHasOnlyReportRights() {
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.reporting"), eq("w"), isNull()))
+                .thenReturn(false);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("w"), isNull()))
+                .thenReturn(false);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("r"), isNull()))
+                .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull()))
+                .thenReturn(true);
+
+        var action = new ManagePatientLetters2Action();
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess.DENIED_MESSAGE);
+        verifyNoInteractions(reportLettersDao);
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @AfterEach

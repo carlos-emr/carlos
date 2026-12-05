@@ -462,21 +462,20 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.report.pageUtil.DbManageProvider2Action",
                         "_admin.reporting",
                         "w"),
-                // Letter generation files a document per patient and marks follow-ups; template
-                // upload
-                // persists a report_letters row. Both are _report r, POST-only (issue #3963).
+                // Letter generation files a document per patient and marks follow-ups (_report r, POST-only).
+                // Managing and deleting clinic-wide templates require reporting administration write.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2Action",
                         "_report",
                         "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action",
-                        "_report",
-                        "r"),
-                // Manage Letters' Delete archives a template for every user: _report w, POST-only.
+                        "_admin.reporting",
+                        "w"),
+                // Manage Letters' Delete archives a template for every user: _admin.reporting/_admin w, POST-only.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action",
-                        "_report",
+                        "_admin.reporting",
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSex2Action",

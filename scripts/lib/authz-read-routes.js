@@ -343,6 +343,8 @@ const DENIED = {
     'form/formXmlUpload',
     'getProfessionalSpecialist',
     'provider/ViewProviderDisplayMyGroup',
+    'report/DownloadLetter',
+    'report/ViewManageLetters',
     'schedule/TemplateSetting',
     'searchProfessionalSpecialist',
   ],
