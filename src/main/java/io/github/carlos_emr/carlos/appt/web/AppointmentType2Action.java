@@ -96,7 +96,23 @@ public class AppointmentType2Action extends ActionSupport {
     private static final String FLASH_MESSAGE_KEY =
             AppointmentType2Action.class.getName() + ".flashMessage";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public AppointmentType2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public AppointmentType2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
     private List<Site> activeSites;
 
     HttpServletRequest request = ServletActionContext.getRequest();

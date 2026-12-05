@@ -53,7 +53,36 @@ public class AppointmentStatus2Action extends ActionSupport {
     private static final String HEX_COLOR_PATTERN = "^#[0-9A-Fa-f]{6}$";
     private static final String DEFAULT_COLOR = "#FFFFFF";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient AppointmentStatusMgr appointmentStatusMgr;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public AppointmentStatus2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), resolveAppointmentStatusMgr());
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param appointmentStatusMgr AppointmentStatusMgr appointment status service
+     */
+    public AppointmentStatus2Action(SecurityInfoManager securityInfoManager,
+            AppointmentStatusMgr appointmentStatusMgr) {
+        this.securityInfoManager = securityInfoManager;
+        this.appointmentStatusMgr = appointmentStatusMgr;
+    }
+
+    private static AppointmentStatusMgr resolveAppointmentStatusMgr() {
+        try {
+            AppointmentStatusMgr bean = SpringUtils.getBean(AppointmentStatusMgr.class);
+            return bean != null ? bean : new AppointmentStatusMgrImpl();
+        } catch (org.springframework.beans.BeansException | IllegalStateException ignored) {
+            return new AppointmentStatusMgrImpl();
+        }
+    }
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -216,7 +245,7 @@ public class AppointmentStatus2Action extends ActionSupport {
     }
 
     public AppointmentStatusMgr getApptStatusMgr() {
-        return new AppointmentStatusMgrImpl();
+        return this.appointmentStatusMgr;
     }
 
     private void populateAllStatus(HttpServletRequest request) {
