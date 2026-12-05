@@ -253,7 +253,10 @@ class RepairTest(unittest.TestCase):
                       "Source 2: The point omits 'no' and now states wheeze is present.",
                       'Source 2: Omission of the dose leaves 50 mg where the source gives 5 mg.',
                       'Source 2: Missing the dose: 50 mg where the source gives 5 mg.',
-                      'Source 2: No omissions; the draft gives 50 mg.'):
+                      'Source 2: No omissions; the draft gives 50 mg.',
+                      'Source 2: Omission of the dose; the draft reports 50 mg.',
+                      "Source 2: Omission of 'no'; the summary says wheeze is present.",
+                      'Source 2: The summary omits the negation and shows wheeze as present.'):
             with self.subTest(issue=issue):
                 self.assertEqual('other', review_repair.kind(issue))
                 repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)

@@ -66,8 +66,11 @@ CONTRAST = re.compile(r"\b(?:instead|rather than|a different|differs?|different 
 # has a wheeze", "leaves 50 mg where the source gives 5 mg") reports a wrong statement too: showing the passage would
 # leave that statement in any point that cites another passage. "No omissions" is not an omission at all.
 DRAFT_SAYS = re.compile(
-    r"\b(?:draft|point)s? (?:now |instead |still |also )?(?:says|states|gives|lists|names|reads)\b|"
-    r"\bnow (?:says|states|gives|lists|names|reads)\b|\bwhere the source\b|\bno omissions?\b", re.I)
+    r"\b(?:draft|point|summary)s? (?:now |instead |still |also )?"
+    r"(?:says|states|gives|lists|names|reads|reports|describes|shows)\b|"
+    r"\b(?:now|and|but) (?:also |still |instead )?(?:says|states|gives|lists|names|reads|reports|describes|shows)\b|"
+    r"\bwhere the source\b|\bno omissions?\b",
+    re.I)
 # An issue that sets what the draft says against what the source says is about the draft, never only about style.
 DISCREPANCY = re.compile(r"\b(?:but|while|whereas|instead|rather|actually|conflicts?|conflicting|mismatch\w*|differs?|"
                          r"different|wrong|incorrect\w*)\b|\bsource (?:says|states|has|gives|reads|lists|names)\b|"
