@@ -75,6 +75,7 @@ public final class QueryByExampleSqlValidator {
      */
     static final Set<String> SECURITY_SENSITIVE_TABLES = Set.of(
             "appdefinition",
+            "appointment_reminder",
             "appuser",
             "casemgmt_note_lock",
             "consent_migration_audit",

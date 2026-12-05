@@ -64,6 +64,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('app_lookuptable_fields', 'reportable', NULL, NULL),
 ('AppDefinition', 'restricted', NULL, 'External application definitions; config holds integration consumer keys and secrets'),
 ('appointment', 'reportable', NULL, NULL),
+('appointment_reminder', 'restricted', NULL, 'Reminder delivery state: which patient a reminder was sent for and when, and the lease token a running job holds on a row; use the appointment screens'),
 ('appointment_status', 'reportable', NULL, NULL),
 ('appointmentArchive', 'reportable', NULL, NULL),
 ('appointmentType', 'reportable', NULL, NULL),
