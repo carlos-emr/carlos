@@ -215,4 +215,51 @@ class PatientLetterTemplateParserStructureUnitTest {
                     assertThat(ex.problems().get(1)).isEqualTo(new Problem(Reason.UNSUPPORTED_ELEMENT, ""));
                 });
     }
+
+    @Test
+    void shouldRefuseTemplate_whenCanonicalEntityExpansionExceedsMaxBytes() {
+        byte[] raw = ("<!DOCTYPE html><html><body><p>" + "\u00A0".repeat(190_000) + "</p></body></html>")
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(raw.length).isLessThan(PatientLetterTemplateParser.MAX_TEMPLATE_BYTES);
+        assertThatThrownBy(() -> parser.parse(raw))
+                .isInstanceOfSatisfying(PatientLetterTemplateException.class,
+                        ex -> assertThat(ex.problems()).containsExactly(new Problem(Reason.TOO_LARGE, "")));
+    }
+
+    @Test
+    void shouldDetectHtmlFormat_forValidAndStaleHtmlTemplates() {
+        byte[] staleHtml = "<!DOCTYPE html><html><body><p>${retired_token}</p></body></html>"
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] bareHtmlTag = "  <html><body><p>Hi</p></body></html>".getBytes(StandardCharsets.UTF_8);
+        byte[] jrxml = "<jasperReport name=\"FAKE\"/>".getBytes(StandardCharsets.UTF_8);
+        byte[] xmlJrxml = "<?xml version=\"1.0\"?><jasperReport name=\"FAKE\"/>".getBytes(StandardCharsets.UTF_8);
+
+        assertThat(PatientLetterTemplateParser.looksLikeHtml(staleHtml)).isTrue();
+        assertThat(PatientLetterTemplateParser.looksLikeHtml(bareHtmlTag)).isTrue();
+        assertThat(PatientLetterTemplateParser.looksLikeHtml(jrxml)).isFalse();
+        assertThat(PatientLetterTemplateParser.looksLikeHtml(xmlJrxml)).isFalse();
+        assertThat(PatientLetterTemplateParser.looksLikeHtml(null)).isFalse();
+        assertThat(PatientLetterTemplateParser.looksLikeHtml(new byte[0])).isFalse();
+        assertThat(PatientLetterTemplateParser.looksLikeHtml(new byte[]{(byte) 0xFF, 0x00})).isFalse();
+    }
+
+    @Test
+    void shouldRejectNonAsciiKelvinSign_inAttributeAndStyleNames() {
+        assertThat(PatientLetterTemplateVocabulary.asciiLowerCase("\u212AColor"))
+                .isEqualTo("\u212Acolor");
+
+        byte[] kelvinStyle = "<!DOCTYPE html><html><body><p style=\"\u212Aolor:red\">Hi</p></body></html>"
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(parser.accepts(kelvinStyle)).isFalse();
+        assertThatThrownBy(() -> parser.parse(kelvinStyle))
+                .isInstanceOfSatisfying(PatientLetterTemplateException.class,
+                        ex -> assertThat(ex.problems()).extracting(Problem::reason).contains(Reason.UNSUPPORTED_STYLE));
+
+        byte[] kelvinAttr = "<!DOCTYPE html><html><body><p class=\"\u212Acarlos-x\">Hi</p></body></html>"
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(parser.accepts(kelvinAttr)).isFalse();
+        assertThatThrownBy(() -> parser.parse(kelvinAttr))
+                .isInstanceOfSatisfying(PatientLetterTemplateException.class,
+                        ex -> assertThat(ex.problems()).extracting(Problem::reason).contains(Reason.UNSUPPORTED_VALUE));
+    }
 }

@@ -48,7 +48,8 @@ public class PatientLetterTokenLoader {
     private static final Pattern DIGITS_ONLY = Pattern.compile("[0-9]+");
 
     /**
-     * Returns every non-JSON {@code <ap-name>} configured in {@link EFormLoader}.
+     * Returns every non-JSON {@code <ap-name>} configured in {@link EFormLoader} whose SQL query
+     * requires only {@code ${demographic}} (or no parameters).
      *
      * @return Set&lt;String&gt; unmodifiable set of known placeholder token names
      */
@@ -64,11 +65,33 @@ public class PatientLetterTokenLoader {
                 continue;
             }
             DatabaseAP ap = EFormLoader.getAP(name);
-            if (ap != null && !ap.isJsonOutput()) {
+            if (ap != null && !ap.isJsonOutput() && usesOnlyDemographicSqlParameter(ap.getApSQL())) {
                 tokens.add(name);
             }
         }
         return Collections.unmodifiableSet(tokens);
+    }
+
+    static boolean usesOnlyDemographicSqlParameter(String apSql) {
+        if (apSql == null || apSql.isEmpty()) {
+            return true;
+        }
+        int cursor = 0;
+        while (cursor < apSql.length()) {
+            int open = apSql.indexOf("${", cursor);
+            if (open < 0) {
+                return true;
+            }
+            int close = apSql.indexOf('}', open + 2);
+            if (close < 0) {
+                return false;
+            }
+            if (!"demographic".equals(apSql.substring(open + 2, close))) {
+                return false;
+            }
+            cursor = close + 1;
+        }
+        return true;
     }
 
     /**

@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -123,9 +122,11 @@ public final class PatientLetterTemplateParser {
             throw new PatientLetterTemplateException(state.problems);
         }
 
-        return new PatientLetterTemplateDto(
-                "<!DOCTYPE html>" + canonicalHtmlEl.outerHtml(),
-                List.copyOf(state.tokens));
+        String canonicalHtml = "<!DOCTYPE html>" + canonicalHtmlEl.outerHtml();
+        if (canonicalHtml.getBytes(StandardCharsets.UTF_8).length > MAX_TEMPLATE_BYTES) {
+            throw singleProblem(Reason.TOO_LARGE, "");
+        }
+        return new PatientLetterTemplateDto(canonicalHtml, List.copyOf(state.tokens));
     }
 
     /**
@@ -146,7 +147,46 @@ public final class PatientLetterTemplateParser {
         }
     }
 
+    /**
+     * Returns whether stored bytes represent an HTML document rather than a legacy JasperReports
+     * XML design, even if a placeholder token in the HTML has since been retired.
+     *
+     * @param stored byte[] stored template bytes, may be {@code null}
+     * @return boolean {@code true} if valid UTF-8 starting with {@code <!DOCTYPE html} or {@code <html}
+     */
+    public static boolean looksLikeHtml(byte[] stored) {
+        String decoded;
+        try {
+            decoded = decodeUtf8Text(stored);
+        } catch (PatientLetterTemplateException _) {
+            return false;
+        }
+        String lower = PatientLetterTemplateVocabulary.asciiLowerCase(decoded.stripLeading());
+        if (lower.startsWith("<?xml")
+                || lower.startsWith("<!doctype jasperreport")
+                || lower.startsWith("<jasperreport")) {
+            return false;
+        }
+        return lower.startsWith("<!doctype html") || lower.startsWith("<html");
+    }
+
     private static String decodeAndPreflight(byte[] upload) throws PatientLetterTemplateException {
+        String decoded = decodeUtf8Text(upload);
+
+        String trimmed = decoded.stripLeading();
+        String lower = PatientLetterTemplateVocabulary.asciiLowerCase(trimmed);
+        if (lower.startsWith("<?xml")
+                || lower.startsWith("<!doctype jasperreport")
+                || lower.startsWith("<jasperreport")) {
+            throw singleProblem(Reason.LEGACY_FORMAT, "");
+        }
+        if (!decoded.contains("<")) {
+            throw singleProblem(Reason.NOT_HTML, "");
+        }
+        return decoded;
+    }
+
+    private static String decodeUtf8Text(byte[] upload) throws PatientLetterTemplateException {
         if (upload == null || upload.length == 0) {
             throw singleProblem(Reason.NOT_HTML, "");
         }
@@ -182,17 +222,6 @@ public final class PatientLetterTemplateParser {
             }
         }
         if (decoded.isBlank()) {
-            throw singleProblem(Reason.NOT_HTML, "");
-        }
-
-        String trimmed = decoded.stripLeading();
-        String lower = trimmed.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("<?xml")
-                || lower.startsWith("<!doctype jasperreport")
-                || lower.startsWith("<jasperreport")) {
-            throw singleProblem(Reason.LEGACY_FORMAT, "");
-        }
-        if (!decoded.contains("<")) {
             throw singleProblem(Reason.NOT_HTML, "");
         }
         return decoded;
@@ -282,11 +311,6 @@ public final class PatientLetterTemplateParser {
         }
 
         String tagName = el.normalName();
-        boolean inline = PatientLetterTemplateVocabulary.INLINE_ELEMENTS.contains(tagName);
-        if (!inline) {
-            state.trailingDollar = false;
-        }
-
         if (PatientLetterTemplateVocabulary.DROPPED_HEAD_ELEMENTS.contains(tagName)) {
             return;
         }
@@ -302,6 +326,10 @@ public final class PatientLetterTemplateParser {
                 state.addProblem(Reason.UNSUPPORTED_STYLE, ex.getMessage());
             }
             return;
+        }
+        boolean inline = PatientLetterTemplateVocabulary.INLINE_ELEMENTS.contains(tagName);
+        if (!inline) {
+            state.trailingDollar = false;
         }
         if (!PatientLetterTemplateVocabulary.isAllowedElement(tagName)
                 || "html".equals(tagName) || "head".equals(tagName) || "body".equals(tagName)
@@ -341,7 +369,7 @@ public final class PatientLetterTemplateParser {
             if (state.isFull()) {
                 return sawSrc;
             }
-            String attrKey = attr.getKey().toLowerCase(Locale.ROOT);
+            String attrKey = PatientLetterTemplateVocabulary.asciiLowerCase(attr.getKey());
             String rawValue = attr.getValue();
             boolean isImgSrc = "img".equals(elementName) && "src".equals(attrKey);
             if (!isImgSrc && rawValue.length() > PatientLetterTemplateVocabulary.MAX_ATTRIBUTE_CHARS) {

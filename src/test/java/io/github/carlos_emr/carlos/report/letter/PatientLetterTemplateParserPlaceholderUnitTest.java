@@ -137,4 +137,21 @@ class PatientLetterTemplateParserPlaceholderUnitTest {
         assertThat(second.canonicalHtml().getBytes(StandardCharsets.UTF_8)).isEqualTo(canonicalBytes);
         assertThat(second.tokens()).isEqualTo(first.tokens());
     }
+
+    @Test
+    void shouldRefuseTemplate_whenHoistedElementSplitsDollarPlaceholder() {
+        byte[] splitByStyle = "<!DOCTYPE html><html><body><p>Hello $<style>p { color: red; }</style>{not_a_token}</p></body></html>"
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(parser.accepts(splitByStyle)).isFalse();
+        assertThatThrownBy(() -> parser.parse(splitByStyle))
+                .isInstanceOfSatisfying(PatientLetterTemplateException.class,
+                        ex -> assertThat(ex.problems()).containsExactly(new Problem(Reason.MALFORMED_PLACEHOLDER, "")));
+
+        byte[] splitByComment = "<!DOCTYPE html><html><body><p>Hello $<!-- comment -->{not_a_token}</p></body></html>"
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(parser.accepts(splitByComment)).isFalse();
+        assertThatThrownBy(() -> parser.parse(splitByComment))
+                .isInstanceOfSatisfying(PatientLetterTemplateException.class,
+                        ex -> assertThat(ex.problems()).containsExactly(new Problem(Reason.MALFORMED_PLACEHOLDER, "")));
+    }
 }

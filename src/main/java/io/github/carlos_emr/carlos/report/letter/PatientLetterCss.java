@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.report.letter;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -201,7 +200,7 @@ public final class PatientLetterCss {
             if (!PROPERTY_NAME.matcher(rawProp).matches()) {
                 throw new IllegalArgumentException("style");
             }
-            String prop = rawProp.toLowerCase(Locale.ROOT);
+            String prop = PatientLetterTemplateVocabulary.asciiLowerCase(rawProp);
             if (!ALLOWED_PROPERTIES.contains(prop)) {
                 throw new IllegalArgumentException(prop);
             }
@@ -277,7 +276,7 @@ public final class PatientLetterCss {
                 if (!hex.lookingAt() || !isDelimiterAt(raw, hex.end())) {
                     throw new IllegalArgumentException(property);
                 }
-                tokens.add(hex.group().toLowerCase(Locale.ROOT));
+                tokens.add(PatientLetterTemplateVocabulary.asciiLowerCase(hex.group()));
                 i = hex.end();
                 continue;
             }
@@ -302,7 +301,7 @@ public final class PatientLetterCss {
                 if (!num.lookingAt() || !isDelimiterAt(raw, num.end())) {
                     throw new IllegalArgumentException(property);
                 }
-                tokens.add(num.group().toLowerCase(Locale.ROOT));
+                tokens.add(PatientLetterTemplateVocabulary.asciiLowerCase(num.group()));
                 i = num.end();
                 continue;
             }
@@ -311,7 +310,7 @@ public final class PatientLetterCss {
                 if (!ident.lookingAt() || !isDelimiterAt(raw, ident.end())) {
                     throw new IllegalArgumentException(property);
                 }
-                tokens.add(ident.group().toLowerCase(Locale.ROOT));
+                tokens.add(PatientLetterTemplateVocabulary.asciiLowerCase(ident.group()));
                 i = ident.end();
                 continue;
             }
@@ -335,7 +334,12 @@ public final class PatientLetterCss {
     }
 
     private static int parseChannel(String property, String digits) {
-        int val = Integer.parseInt(digits);
+        int val;
+        try {
+            val = Integer.parseInt(digits);
+        } catch (NumberFormatException _) {
+            throw new IllegalArgumentException(property);
+        }
         if (val < 0 || val > 255) {
             throw new IllegalArgumentException(property);
         }
@@ -416,7 +420,7 @@ public final class PatientLetterCss {
                 }
                 pos++;
             }
-            String tag = compound.substring(tagStart, pos).toLowerCase(Locale.ROOT);
+            String tag = PatientLetterTemplateVocabulary.asciiLowerCase(compound.substring(tagStart, pos));
             if (!PatientLetterTemplateVocabulary.isAllowedSelectorElement(tag)) {
                 throw new IllegalArgumentException(compound);
             }

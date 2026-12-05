@@ -43,9 +43,12 @@ async function workflow(s) {
         const headers = headerResponse.headers();
         const cd = headers['content-disposition'] || '';
         const nosniff = headers['x-content-type-options'] || '';
+        const csp = headers['content-security-policy'] || '';
         h.assert(/^attachment;/i.test(cd) && cd.includes(`filename="letter-template-${target.id}.html"`),
           `Unexpected Content-Disposition: ${cd}`);
         h.assert(nosniff.toLowerCase() === 'nosniff', `Expected X-Content-Type-Options: nosniff, got: ${nosniff}`);
+        h.assert(/sandbox/i.test(csp) && /default-src\s+'none'/i.test(csp),
+          `Expected sandbox Content-Security-Policy, got: ${csp}`);
       } finally {
         await headerResponse.dispose();
       }
@@ -101,6 +104,9 @@ async function workflow(s) {
           `Expected attachment Content-Disposition for starter, got: ${starterHeaders['content-disposition'] || ''}`);
         h.assert((starterHeaders['x-content-type-options'] || '').toLowerCase() === 'nosniff',
           `Expected nosniff for starter, got: ${starterHeaders['x-content-type-options'] || ''}`);
+        const starterCsp = starterHeaders['content-security-policy'] || '';
+        h.assert(/sandbox/i.test(starterCsp) && /default-src\s+'none'/i.test(starterCsp),
+          `Expected sandbox Content-Security-Policy for starter, got: ${starterCsp}`);
         starterBytes = await starterResp.body();
       } finally {
         await starterResp.dispose();

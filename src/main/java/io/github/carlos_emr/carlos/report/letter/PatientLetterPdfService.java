@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.letter;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +29,8 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderDegradation;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderRequest;
@@ -46,9 +49,10 @@ import org.springframework.stereotype.Service;
  * Isolated print boundary for HTML patient letters and template previews.
  *
  * <p>Hands each document to {@link HtmlPdfRenderService} with a fresh empty owner-only directory
- * as both {@code baseDirectory} and the only entry of {@code allowedDirectories}, refuses any
- * non-{@code INFO} degradation, retries transient {@code IMAGES_OMITTED_FOR_MEMORY} results up to
- * {@value #RENDER_ATTEMPTS} times, and rejects PDFs exceeding {@value #MAX_PAGES_PER_LETTER} pages.</p>
+ * as both {@code baseDirectory} and the only entry of {@code allowedDirectories}, bounds concurrent
+ * letter rendering, refuses any non-{@code INFO} degradation, retries transient
+ * {@code IMAGES_OMITTED_FOR_MEMORY} results up to {@value #RENDER_ATTEMPTS} times with short
+ * backoff, and rejects PDFs exceeding {@value #MAX_PAGES_PER_LETTER} pages.</p>
  *
  * @since 2026-12-04
  */
@@ -58,9 +62,16 @@ public class PatientLetterPdfService {
     /** Maximum number of pages permitted in a single rendered patient letter. */
     public static final int MAX_PAGES_PER_LETTER = 20;
 
+    static final int MAX_COMPOSED_CHARS = 4_000_000;
     static final int RENDER_ATTEMPTS = 3;
+    static final int MAX_CONCURRENT_RENDERS = 2;
+    static final long ACQUIRE_TIMEOUT_MS = 10_000L;
+    static final long RETRY_BACKOFF_MS = 50L;
 
     private final HtmlPdfRenderService renderer;
+    private final Semaphore renderSlots;
+    private final long acquireTimeoutMs;
+    private final long retryBackoffMs;
 
     /**
      * Creates a letter print service backed by the central HTML-to-PDF renderer.
@@ -69,7 +80,18 @@ public class PatientLetterPdfService {
      */
     @Autowired
     public PatientLetterPdfService(HtmlPdfRenderService renderer) {
+        this(renderer, MAX_CONCURRENT_RENDERS, ACQUIRE_TIMEOUT_MS, RETRY_BACKOFF_MS);
+    }
+
+    PatientLetterPdfService(HtmlPdfRenderService renderer, int maxConcurrentRenders,
+                            long acquireTimeoutMs, long retryBackoffMs) {
         this.renderer = Objects.requireNonNull(renderer, "renderer");
+        if (maxConcurrentRenders < 1) {
+            throw new IllegalArgumentException("maxConcurrentRenders must be >= 1");
+        }
+        this.renderSlots = new Semaphore(maxConcurrentRenders);
+        this.acquireTimeoutMs = Math.max(0L, acquireTimeoutMs);
+        this.retryBackoffMs = Math.max(0L, retryBackoffMs);
     }
 
     /**
@@ -80,41 +102,44 @@ public class PatientLetterPdfService {
      * @throws PatientLetterRenderException if rendering fails, degrades materially, stays busy, or exceeds page limits
      */
     public byte[] render(String letterHtml) throws PatientLetterRenderException {
-        if (letterHtml == null || letterHtml.isBlank()) {
+        if (letterHtml == null || letterHtml.length() > MAX_COMPOSED_CHARS || letterHtml.isBlank()) {
             throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
         }
-        Path emptyPrivateDir = createPrivateDirectory();
+        acquireRenderSlot();
         try {
-            for (int attempt = 1; attempt <= RENDER_ATTEMPTS; attempt++) {
-                HtmlPdfRenderResult result;
-                try {
-                    result = renderer.render(new HtmlPdfRenderRequest(
-                            letterHtml,
-                            emptyPrivateDir,
-                            List.of(emptyPrivateDir),
-                            HtmlPdfRenderSource.PATIENT_LETTER));
-                } catch (PDFGenerationException | RuntimeException _) {
-                    throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
-                }
-
-                Set<HtmlPdfRenderDegradation> degradations = result.degradations();
-                if (hasNonMemoryBlockingDegradation(degradations)) {
-                    throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
-                }
-                if (degradations.contains(HtmlPdfRenderDegradation.IMAGES_OMITTED_FOR_MEMORY)) {
-                    if (attempt < RENDER_ATTEMPTS) {
-                        continue;
+            Path emptyPrivateDir = createPrivateDirectory();
+            try {
+                for (int attempt = 1; attempt <= RENDER_ATTEMPTS; attempt++) {
+                    HtmlPdfRenderResult result;
+                    try {
+                        result = renderer.render(new HtmlPdfRenderRequest(
+                                letterHtml,
+                                emptyPrivateDir,
+                                List.of(emptyPrivateDir),
+                                HtmlPdfRenderSource.PATIENT_LETTER));
+                    } catch (PDFGenerationException | RuntimeException _) {
+                        throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
                     }
-                    throw new PatientLetterRenderException(Reason.BUSY);
-                }
 
-                byte[] pdf = result.pdf();
-                validatePdf(pdf);
-                return pdf;
+                    Set<HtmlPdfRenderDegradation> degradations = result.degradations();
+                    if (hasNonMemoryBlockingDegradation(degradations)) {
+                        throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
+                    }
+                    if (!degradations.contains(HtmlPdfRenderDegradation.IMAGES_OMITTED_FOR_MEMORY)) {
+                        byte[] pdf = result.pdf();
+                        validatePdf(pdf);
+                        return pdf;
+                    }
+                    if (attempt < RENDER_ATTEMPTS) {
+                        backoffBeforeRetry();
+                    }
+                }
+                throw new PatientLetterRenderException(Reason.BUSY);
+            } finally {
+                deleteQuietly(emptyPrivateDir);
             }
-            throw new PatientLetterRenderException(Reason.BUSY);
         } finally {
-            deleteQuietly(emptyPrivateDir);
+            renderSlots.release();
         }
     }
 
@@ -130,6 +155,29 @@ public class PatientLetterPdfService {
         Objects.requireNonNull(template, "template");
         String html = new PatientLetterHtmlComposer().composePreview(template);
         return render(html);
+    }
+
+    private void acquireRenderSlot() throws PatientLetterRenderException {
+        try {
+            if (!renderSlots.tryAcquire(acquireTimeoutMs, TimeUnit.MILLISECONDS)) {
+                throw new PatientLetterRenderException(Reason.BUSY);
+            }
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            throw new PatientLetterRenderException(Reason.BUSY);
+        }
+    }
+
+    private void backoffBeforeRetry() throws PatientLetterRenderException {
+        if (retryBackoffMs <= 0L) {
+            return;
+        }
+        try {
+            Thread.sleep(retryBackoffMs);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            throw new PatientLetterRenderException(Reason.BUSY);
+        }
     }
 
     private static boolean hasNonMemoryBlockingDegradation(Set<HtmlPdfRenderDegradation> degradations) {
@@ -168,7 +216,31 @@ public class PatientLetterPdfService {
                             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
                     .toAbsolutePath()
                     .normalize();
+        } catch (UnsupportedOperationException _) {
+            return createNonPosixPrivateDirectory();
         } catch (IOException _) {
+            throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
+        }
+    }
+
+    static Path createNonPosixPrivateDirectory() throws PatientLetterRenderException {
+        Path dir = null;
+        try {
+            dir = Files.createTempDirectory("patient-letter-").toAbsolutePath().normalize();
+            File dirFile = dir.toFile();
+            boolean tightened = dirFile.setReadable(false, false)
+                    && dirFile.setWritable(false, false)
+                    && dirFile.setExecutable(false, false)
+                    && dirFile.setReadable(true, true)
+                    && dirFile.setWritable(true, true)
+                    && dirFile.setExecutable(true, true);
+            if (!tightened) {
+                deleteQuietly(dir);
+                throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
+            }
+            return dir;
+        } catch (IOException _) {
+            deleteQuietly(dir);
             throw new PatientLetterRenderException(Reason.NOT_PRINTABLE);
         }
     }

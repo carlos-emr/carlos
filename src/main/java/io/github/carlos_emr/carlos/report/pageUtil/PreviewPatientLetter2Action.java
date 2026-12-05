@@ -90,9 +90,16 @@ public class PreviewPatientLetter2Action extends ActionSupport {
             return NONE;
         }
 
-        int id = Integer.parseInt(reportId);
+        int id;
+        try {
+            id = Integer.parseInt(reportId);
+        } catch (NumberFormatException _) {
+            sendErrorSafely(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
         ReportLetters letter = reportLettersDao.find(id);
-        if (letter == null || letter.getReportFile() == null) {
+        if (letter == null || "1".equals(letter.getArchive()) || letter.getReportFile() == null) {
             sendErrorSafely(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }

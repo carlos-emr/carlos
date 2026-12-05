@@ -28,6 +28,11 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderDegradation;
@@ -51,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -168,5 +174,62 @@ class PatientLetterPdfServiceUnitTest {
         assertThatThrownBy(() -> service.render("<!DOCTYPE html><html><body><p>Hi</p></body></html>"))
                 .isInstanceOfSatisfying(PatientLetterRenderException.class,
                         ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_PRINTABLE));
+    }
+
+    @Test
+    void shouldRefuseLetter_whenComposedHtmlExceedsMaxChars() {
+        HtmlPdfRenderService renderer = mock(HtmlPdfRenderService.class);
+        var service = new PatientLetterPdfService(renderer);
+        String oversized = "a".repeat(PatientLetterPdfService.MAX_COMPOSED_CHARS + 1);
+
+        assertThatThrownBy(() -> service.render(oversized))
+                .isInstanceOfSatisfying(PatientLetterRenderException.class,
+                        ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_PRINTABLE));
+        verifyNoInteractions(renderer);
+    }
+
+    @Test
+    void shouldReportBusy_whenRenderConcurrencyLimitTimesOut() throws Exception {
+        HtmlPdfRenderService renderer = mock(HtmlPdfRenderService.class);
+        byte[] pdf = minimalPdf();
+        CountDownLatch insideRenderer = new CountDownLatch(1);
+        CountDownLatch releaseRenderer = new CountDownLatch(1);
+        when(renderer.render(any())).thenAnswer(invocation -> {
+            insideRenderer.countDown();
+            releaseRenderer.await(5, TimeUnit.SECONDS);
+            return new HtmlPdfRenderResult(pdf, Set.of());
+        });
+
+        var service = new PatientLetterPdfService(renderer, 1, 10L, 0L);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<byte[]> inFlight = executor.submit(
+                    () -> service.render("<!DOCTYPE html><html><body><p>First</p></body></html>"));
+            assertThat(insideRenderer.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThatThrownBy(() -> service.render("<!DOCTYPE html><html><body><p>Second</p></body></html>"))
+                    .isInstanceOfSatisfying(PatientLetterRenderException.class,
+                            ex -> assertThat(ex.reason()).isEqualTo(Reason.BUSY));
+            releaseRenderer.countDown();
+            assertThat(inFlight.get(5, TimeUnit.SECONDS)).isEqualTo(pdf);
+        } finally {
+            releaseRenderer.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldRestrictOwnerPermissions_whenFallbackTempDirectoryCreated() throws Exception {
+        Path dir = PatientLetterPdfService.createNonPosixPrivateDirectory();
+        try {
+            assertThat(Files.isDirectory(dir)).isTrue();
+            Set<PosixFilePermission> perms = Files.getPosixFilePermissions(dir);
+            assertThat(perms).containsExactlyInAnyOrder(
+                    PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE,
+                    PosixFilePermission.OWNER_EXECUTE);
+        } finally {
+            Files.deleteIfExists(dir);
+        }
     }
 }

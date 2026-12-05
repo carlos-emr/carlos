@@ -26,7 +26,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -180,9 +179,26 @@ final class PatientLetterTemplateVocabulary {
         };
     }
 
+    static String asciiLowerCase(String value) {
+        int len = value.length();
+        for (int i = 0; i < len; i++) {
+            char ch = value.charAt(i);
+            if (ch >= 'A' && ch <= 'Z') {
+                StringBuilder out = new StringBuilder(len);
+                out.append(value, 0, i);
+                for (int j = i; j < len; j++) {
+                    char c = value.charAt(j);
+                    out.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+                }
+                return out.toString();
+            }
+        }
+        return value;
+    }
+
     static boolean isValidIdentifier(String name) {
         return IDENTIFIER_NAME.matcher(name).matches()
-                && !name.toLowerCase(Locale.ROOT).startsWith("carlos-");
+                && !asciiLowerCase(name).startsWith("carlos-");
     }
 
     static boolean isValidPlaceholderName(String name) {
@@ -206,7 +222,7 @@ final class PatientLetterTemplateVocabulary {
     }
 
     private static String matchLowercase(String value, Set<String> allowed) {
-        String lower = value.toLowerCase(Locale.ROOT);
+        String lower = asciiLowerCase(value);
         return allowed.contains(lower) ? lower : null;
     }
 
@@ -214,7 +230,12 @@ final class PatientLetterTemplateVocabulary {
         if (!DIGITS_ONLY.matcher(value).matches() || value.length() > 6) {
             return null;
         }
-        int parsed = Integer.parseInt(value);
+        int parsed;
+        try {
+            parsed = Integer.parseInt(value);
+        } catch (NumberFormatException _) {
+            return null;
+        }
         if (parsed < min || parsed > max) {
             return null;
         }

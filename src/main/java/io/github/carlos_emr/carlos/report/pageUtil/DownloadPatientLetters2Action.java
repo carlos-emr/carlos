@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
-import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -100,18 +99,22 @@ public class DownloadPatientLetters2Action extends ActionSupport {
             return NONE;
         }
 
-        int id = Integer.parseInt(reportId);
+        int id;
+        try {
+            id = Integer.parseInt(reportId);
+        } catch (NumberFormatException _) {
+            sendErrorSafely(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
         ReportLetters letter = reportLettersDao.find(id);
-        if (letter == null || letter.getReportFile() == null) {
+        if (letter == null || "1".equals(letter.getArchive()) || letter.getReportFile() == null) {
             sendErrorSafely(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 
         byte[] content = letter.getReportFile();
-        boolean htmlTemplate = new PatientLetterTemplateParser(
-                SpringUtils.getBean(PatientLetterTokenLoader.class).knownTokens())
-                .accepts(content);
-        String extension = htmlTemplate ? ".html" : ".jrxml";
+        String extension = PatientLetterTemplateParser.looksLikeHtml(content) ? ".html" : ".jrxml";
         sendAttachment("letter-template-" + id + extension, content);
         return NONE;
     }

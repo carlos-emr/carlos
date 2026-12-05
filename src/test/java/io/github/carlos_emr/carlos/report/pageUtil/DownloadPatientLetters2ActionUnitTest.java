@@ -225,4 +225,34 @@ class DownloadPatientLetters2ActionUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("attachment; filename=\"letter-template-8.html\"");
         assertThat(response.getContentAsByteArray()).isEqualTo(html);
     }
+
+    @Test
+    void shouldSendNotFound_whenTemplateIsArchived() {
+        ReportLetters archived = new ReportLetters();
+        archived.setId(7);
+        archived.setArchive("1");
+        archived.setReportFile("<!DOCTYPE html><html><body><p>Hello</p></body></html>".getBytes(StandardCharsets.UTF_8));
+        when(reportLettersDao.find(7)).thenReturn(archived);
+
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepHtmlExtension_whenStoredHtmlReferencesRetiredToken() {
+        byte[] staleHtml = "<!DOCTYPE html><html><body><p>Hello ${retired_token}</p></body></html>"
+                .getBytes(StandardCharsets.UTF_8);
+        ReportLetters row = new ReportLetters();
+        row.setId(7);
+        row.setArchive("0");
+        row.setReportFile(staleHtml);
+        when(reportLettersDao.find(7)).thenReturn(row);
+
+        assertThat(new DownloadPatientLetters2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getHeader("Content-Disposition"))
+                .isEqualTo("attachment; filename=\"letter-template-7.html\"");
+        assertThat(response.getContentAsByteArray()).isEqualTo(staleHtml);
+    }
 }

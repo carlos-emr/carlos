@@ -88,6 +88,34 @@ class PatientLetterTokenLoaderUnitTest {
     }
 
     @Test
+    void shouldExcludeNonDemographicSqlTokens_fromKnownTokens() {
+        EFormLoader loader = mock(EFormLoader.class);
+        when(loader.getNames()).thenReturn(List.of(
+                "patient_nameF",
+                "provider_name",
+                "appt_time",
+                "broken_param",
+                "today"));
+
+        DatabaseAP demoAp = new DatabaseAP("patient_nameF", "SELECT first_name FROM demographic WHERE demographic_no=${demographic}", "${first_name}");
+        DatabaseAP providerAp = new DatabaseAP("provider_name", "SELECT last_name FROM provider WHERE provider_no=${provider}", "${last_name}");
+        DatabaseAP apptAp = new DatabaseAP("appt_time", "SELECT start_time FROM appointment WHERE appointment_no=${appt_no}", "${start_time}");
+        DatabaseAP brokenAp = new DatabaseAP("broken_param", "SELECT first_name FROM demographic WHERE demographic_no=${demographic", "${first_name}");
+        DatabaseAP todayAp = new DatabaseAP("today", "", "");
+
+        eFormLoaderMock = mockStatic(EFormLoader.class);
+        eFormLoaderMock.when(EFormLoader::getInstance).thenReturn(loader);
+        eFormLoaderMock.when(() -> EFormLoader.getAP("patient_nameF")).thenReturn(demoAp);
+        eFormLoaderMock.when(() -> EFormLoader.getAP("provider_name")).thenReturn(providerAp);
+        eFormLoaderMock.when(() -> EFormLoader.getAP("appt_time")).thenReturn(apptAp);
+        eFormLoaderMock.when(() -> EFormLoader.getAP("broken_param")).thenReturn(brokenAp);
+        eFormLoaderMock.when(() -> EFormLoader.getAP("today")).thenReturn(todayAp);
+
+        assertThat(new PatientLetterTokenLoader().knownTokens())
+                .containsExactly("patient_nameF", "today");
+    }
+
+    @Test
     void shouldAskOncePerDistinctToken_forOnePatient() {
         apExecuteMock = mockConstruction(APExecute.class, (mock, context) -> {
             when(mock.execute("patient_nameF", "42")).thenReturn("FAKE-Jane");

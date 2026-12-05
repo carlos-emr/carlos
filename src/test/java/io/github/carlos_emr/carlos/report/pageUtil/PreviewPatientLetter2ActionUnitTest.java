@@ -219,4 +219,17 @@ class PreviewPatientLetter2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new PreviewPatientLetter2Action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
     }
+
+    @Test
+    void shouldSendNotFound_whenTemplateIsArchived() {
+        ReportLetters archived = new ReportLetters();
+        archived.setId(7);
+        archived.setArchive("1");
+        archived.setReportFile("<!DOCTYPE html><html><body><p>${today}</p></body></html>".getBytes(StandardCharsets.UTF_8));
+        when(reportLettersDao.find(7)).thenReturn(archived);
+
+        assertThat(new PreviewPatientLetter2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verifyNoInteractions(pdfService);
+    }
 }

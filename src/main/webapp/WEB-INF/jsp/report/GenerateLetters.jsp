@@ -274,14 +274,14 @@
                 </div>
 
                 <input type="submit" value="<fmt:message key='report.GenerateLetters.btnGenerateLetters'/>"/>
-                <input type="button" value="<fmt:message key='report.GenerateLetters.btnGenerateEnvelopes'/>"
-                       onclick="javascript:genEnvelopes('listDemographic')"/>
 
 
                 <%} else {%>
                 <div><fmt:message key="report.GenerateLetters.noReportsLoaded"/></div>
 
                 <%}%>
+                <input type="button" value="<fmt:message key='report.GenerateLetters.btnGenerateEnvelopes'/>"
+                       onclick="javascript:genEnvelopes('listDemographic')"/>
 
 
                 <%if (demos != null) {%>
