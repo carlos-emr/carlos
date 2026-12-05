@@ -1,0 +1,224 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+"""The DrugRef pin builds the release it names, from drugref2026's default branch.
+
+debian/drugref.pin carries tag= (the DrugRef release) and ref= (the commit that
+release names). debian/rules hands both to debian/fetch-drugref.sh, which refuses
+a published tag naming another commit and, before the tag is published, a commit
+the default branch does not hold; it then requires the built WAR's
+Implementation-Version to be the tag (debian/check-drugref-release.py). These
+tests run the script against a local bare repository standing in for
+drugref2026, so they need git but no network.
+"""
+import importlib.util
+import io
+from contextlib import redirect_stderr, redirect_stdout
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+FETCH = ROOT / "debian" / "fetch-drugref.sh"
+CHECK = ROOT / "debian" / "check-drugref-release.py"
+RULES = ROOT / "debian" / "rules"
+
+
+def load_check():
+    spec = importlib.util.spec_from_file_location("check_drugref_release", CHECK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@unittest.skipUnless(shutil.which("git"), "git is required")
+class TestFetchDrugrefRelease(unittest.TestCase):
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", HOME=str(self.root),
+                        GIT_AUTHOR_NAME="fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
+                        GIT_COMMITTER_NAME="fixture", GIT_COMMITTER_EMAIL="fixture@example.invalid")
+        self.upstream = self.root / "drugref2026.git"
+        work = self.root / "work"
+        self.git(self.root, "init", "--quiet", "--bare", "--initial-branch", "main", str(self.upstream))
+        self.git(self.root, "init", "--quiet", "--initial-branch", "main", str(work))
+        self.git(work, "config", "commit.gpgsign", "false")
+        self.git(work, "config", "tag.gpgsign", "false")
+        self.earlier = self.commit(work, "earlier")
+        self.released = self.commit(work, "release 1.0.0")
+        self.git(work, "tag", "-a", "1.0.0", "-m", "Release 1.0.0", self.released)
+        self.git(work, "tag", "-a", "0.9.0", "-m", "Release 0.9.0", self.earlier)
+        self.git(work, "checkout", "--quiet", "-b", "pull-request", self.earlier)
+        self.pull_request = self.commit(work, "only on a pull request branch")
+        self.git(work, "push", "--quiet", str(self.upstream), "main", "pull-request", "--tags")
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", *args], cwd=cwd, env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(self, work, message):
+        (work / "content.txt").write_text(message + "\n", encoding="utf-8")
+        self.git(work, "add", "content.txt")
+        self.git(work, "commit", "--quiet", "-m", message)
+        return self.git(work, "rev-parse", "HEAD")
+
+    def fetch(self, ref, tag=None, dest=None):
+        dest = dest or self.root / "drugref-src"
+        args = ["sh", str(FETCH), ref, str(dest)] + ([tag] if tag is not None else [])
+        result = subprocess.run(args, env=dict(self.env, DRUGREF_REPO=str(self.upstream)),
+                                capture_output=True, text=True)
+        return result, dest
+
+    def test_a_published_tag_naming_the_pinned_commit_builds(self):
+        result, dest = self.fetch(self.released, "1.0.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"DrugRef release 1.0.0 verified at {self.released}", result.stdout)
+        self.assertEqual(self.git(dest, "rev-parse", "HEAD"), self.released)
+
+    def test_a_published_tag_naming_another_commit_is_refused(self):
+        result, _ = self.fetch(self.earlier, "1.0.0")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"DrugRef release 1.0.0 is commit {self.released}", result.stderr)
+
+    def test_an_unpublished_tag_builds_a_default_branch_commit_with_a_warning(self):
+        result, dest = self.fetch(self.released, "1.0.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WARNING: DrugRef release 1.0.1 is not published yet", result.stderr)
+        self.assertEqual(self.git(dest, "rev-parse", "HEAD"), self.released)
+
+    def test_an_unpublished_tag_refuses_a_commit_only_a_pull_request_holds(self):
+        result, _ = self.fetch(self.pull_request, "1.0.1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is not on drugref2026's default branch", result.stderr)
+
+    def test_an_incremental_build_checks_the_release_again(self):
+        first, dest = self.fetch(self.earlier, "0.9.0")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        moved, _ = self.fetch(self.earlier, "1.0.0", dest)
+        self.assertEqual(moved.returncode, 1)
+        self.assertIn("updating existing DrugRef2 checkout", moved.stdout)
+        self.assertIn("DrugRef release 1.0.0 is commit", moved.stderr)
+        again, _ = self.fetch(self.released, "1.0.0", dest)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("DrugRef release 1.0.0 verified", again.stdout)
+
+    def test_without_a_tag_any_ref_builds_as_given(self):
+        result, dest = self.fetch(self.pull_request)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("DrugRef release", result.stdout + result.stderr)
+        self.assertEqual(self.git(dest, "rev-parse", "HEAD"), self.pull_request)
+
+    def test_a_failed_tag_lookup_fails_rather_than_skipping_the_tag_check(self):
+        # The checkout succeeds; only the lookup of the release tag fails, as a
+        # network error would. That must not read as "not published yet".
+        wrappers = self.root / "bin"
+        wrappers.mkdir()
+        real_git = shutil.which("git")
+        (wrappers / "git").write_text(
+            f'#!/bin/sh\n[ "$1" = ls-remote ] && exit 128\nexec "{real_git}" "$@"\n', encoding="utf-8")
+        (wrappers / "git").chmod(0o755)
+        result = subprocess.run(["sh", str(FETCH), self.released, str(self.root / "drugref-src"), "1.0.0"],
+                                env=dict(self.env, DRUGREF_REPO=str(self.upstream),
+                                         PATH=f"{wrappers}{os.pathsep}{os.environ['PATH']}"),
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("WARNING", result.stderr)
+        self.assertNotIn("verified", result.stdout)
+
+
+class TestCheckDrugrefRelease(unittest.TestCase):
+
+    def setUp(self):
+        self.check = load_check()
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def war(self, manifest):
+        path = self.root / "drugref2.war"
+        with zipfile.ZipFile(path, "w") as archive:
+            if manifest is not None:
+                archive.writestr("META-INF/MANIFEST.MF", manifest)
+            archive.writestr("WEB-INF/web.xml", "<web-app/>")
+        return str(path)
+
+    def run_check(self, war, release):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            code = self.check.main(["check-drugref-release.py", war, release])
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_a_war_stamped_with_the_release_passes(self):
+        war = self.war("Manifest-Version: 1.0\r\nImplementation-Version: 1.0.0\r\n\r\n")
+        self.assertEqual(self.run_check(war, "1.0.0")[0], 0)
+
+    def test_a_snapshot_war_is_not_the_release(self):
+        war = self.war("Manifest-Version: 1.0\r\nImplementation-Version: 1.0.1-SNAPSHOT\r\n\r\n")
+        code, _, stderr = self.run_check(war, "1.0.1")
+        self.assertEqual(code, 1)
+        self.assertIn("Implementation-Version 1.0.1-SNAPSHOT", stderr)
+
+    def test_a_war_without_a_version_is_refused(self):
+        for manifest in (None, "Manifest-Version: 1.0\r\n\r\n"):
+            with self.subTest(manifest=manifest):
+                code, _, stderr = self.run_check(self.war(manifest), "1.0.0")
+                self.assertEqual(code, 1)
+                self.assertIn("no Implementation-Version", stderr)
+
+    def test_a_wrapped_manifest_line_is_read_whole(self):
+        version = "1.0.0-" + "a" * 70
+        line = f"Implementation-Version: {version}"
+        wrapped = line[:72] + "\r\n " + line[72:]
+        war = self.war(f"Manifest-Version: 1.0\r\n{wrapped}\r\n\r\n")
+        self.assertEqual(self.check.implementation_version(war), version)
+
+
+@unittest.skipUnless(shutil.which("make"), "make is required")
+class TestRulesPassTheTagOnlyForThePinnedRef(unittest.TestCase):
+
+    PIN_REF = "0123456789abcdef0123456789abcdef01234567"
+
+    def evaluate(self, **overrides):
+        rules = RULES.read_text(encoding="utf-8").splitlines()
+        lines = [line for line in rules
+                 if line.startswith(("DRUGREF_REF ?=", "DRUGREF_TAG :="))]
+        self.assertEqual(len(lines), 2, "debian/rules must define DRUGREF_REF and DRUGREF_TAG")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "debian").mkdir()
+            (root / "debian" / "drugref.pin").write_text(
+                f"# fixture\ntag=1.0.0\nref={self.PIN_REF}\n", encoding="utf-8")
+            (root / "Makefile").write_text(
+                "\n".join(lines) + "\nprint:\n\t@echo 'ref=$(DRUGREF_REF) tag=$(DRUGREF_TAG)'\n",
+                encoding="utf-8")
+            env = {k: v for k, v in os.environ.items() if not k.startswith("DRUGREF_")}
+            args = ["make", "--no-print-directory", "-s", "print"]
+            args += [f"{key}={value}" for key, value in overrides.items()]
+            return subprocess.run(args, cwd=root, env=env, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+    def test_the_pinned_ref_is_built_as_the_pinned_release(self):
+        self.assertEqual(self.evaluate(), f"ref={self.PIN_REF} tag=1.0.0")
+
+    def test_naming_the_pinned_ref_explicitly_keeps_the_release_check(self):
+        self.assertEqual(self.evaluate(DRUGREF_REF=self.PIN_REF), f"ref={self.PIN_REF} tag=1.0.0")
+
+    def test_another_ref_is_built_as_given(self):
+        self.assertEqual(self.evaluate(DRUGREF_REF="some-branch"), "ref=some-branch tag=")
+
+    def test_the_recipe_hands_the_tag_to_both_checks(self):
+        rules = RULES.read_text(encoding="utf-8")
+        self.assertIn('debian/fetch-drugref.sh "$(DRUGREF_REF)" $(BUILDDIR)/drugref-src "$(DRUGREF_TAG)"', rules)
+        self.assertIn('python3 debian/check-drugref-release.py $(BUILDDIR)/drugref2.war "$$release"', rules)
+        # DRUGREF_SRC and DRUGREF_WAR builds never set release, so they skip the check
+        self.assertIn('release="$(DRUGREF_TAG)"', rules)
+
+
+if __name__ == "__main__":
+    unittest.main()
