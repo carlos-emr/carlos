@@ -92,7 +92,9 @@ public class AddEditHtml2Action extends ActionSupport {
         }
 
         if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST"); response.setStatus(405); return NONE;
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean creating = "addLink".equals(this.getMode()) || "addHtml".equals(this.getMode());

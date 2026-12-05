@@ -50,22 +50,16 @@ async function preparePatientLetters(s) {
   await ui.clickAndAwaitReload(manager, manager.locator('a[href$="/report/ViewManageLetters"]'), { label: 'Manage Letters' });
   for (const label of ['target', 'control']) {
     const name = `${s.marker}-${label}`;
-    const filename = `${name}.jrxml`;
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<jasperReport name="PwLetter${s.marker.slice(-16)}${label}" pageWidth="595" pageHeight="842" columnWidth="555"
-  leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" whenNoDataType="AllSectionsNoDetail">
-  <title height="40"><element kind="staticText" x="0" y="0" width="555" height="20">
-    <text><![CDATA[${name} patient letter]]></text>
-  </element></title>
-</jasperReport>`;
-    await manager.locator('input[name="reportFile"]').setInputFiles({ name: filename, mimeType: 'text/xml', buffer: Buffer.from(xml) });
+    const filename = `${name}.html`;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>${name} patient letter</p></body></html>`;
+    await manager.locator('input[name="reportFile"]').setInputFiles({ name: filename, mimeType: 'text/html', buffer: Buffer.from(html) });
     await manager.locator('input[name="reportName"]').fill(name);
     await ui.clickAndAwaitReload(manager, manager.locator('form[action$="/report/ManageLetters"] input[type="submit"]'),
       { label: 'Upload letter template' });
     await h.assertNotErrorPage(manager, 'letter template upload');
     const id = s.sql.value(`SELECT ID FROM report_letters WHERE ${owned} AND report_name=${h.sqlString(name)}`);
     h.assert(/^[1-9]\d*$/.test(id), 'Upload did not store one owned template');
-    templates.push({ id, name, filename, xml });
+    templates.push({ id, name, filename, html });
     // Upload returns to Generate Letters. Follow its real Manage Letters link
     // before uploading the control or operating the library row actions.
     if (await manager.locator('input[name="reportFile"]').count() === 0) {

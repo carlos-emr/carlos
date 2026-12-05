@@ -78,7 +78,7 @@ public class SplitDocument2Action extends ActionSupport {
     @Override public String execute() throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            return reject(405, false, false, "Document changes require POST");
+            return reject(HttpServletResponse.SC_METHOD_NOT_ALLOWED, false, false, "Document changes require POST");
         }
         String method = request.getParameter("method");
         if ("split".equals(method)) return split();
@@ -102,7 +102,7 @@ public class SplitDocument2Action extends ActionSupport {
     private String perform(SplitDocumentPdfWork.Operation operation) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
-            return reject(405, false, false, "Document changes require POST");
+            return reject(HttpServletResponse.SC_METHOD_NOT_ALLOWED, false, false, "Document changes require POST");
         }
         SplitDocumentPdfWork.Publication publication = null;
         try {
