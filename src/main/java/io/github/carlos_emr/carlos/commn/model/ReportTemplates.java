@@ -41,29 +41,36 @@ import jakarta.persistence.Table;
 @Table(name = "reportTemplates")
 public class ReportTemplates extends AbstractModel<Integer> {
 
+    public static final int TITLE_MAX_LENGTH = 80;
+    public static final int TYPE_MAX_LENGTH = 32;
+    public static final int UUID_MAX_LENGTH = 60;
+    public static final int TEMPLATE_TEXT_MAX_BYTES = 16_777_215;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "templateid")
     private Integer id;
 
-    @Column(name = "templatetitle")
+    @Column(name = "templatetitle", length = TITLE_MAX_LENGTH)
     private String templateTitle;
 
-    @Column(name = "templatedescription")
+    @Column(name = "templatedescription", columnDefinition = "MEDIUMTEXT")
     private String templateDescription;
 
-    @Column(name = "templatesql")
+    @Column(name = "templatesql", columnDefinition = "MEDIUMTEXT")
     private String templateSql;
 
-    @Column(name = "templatexml")
+    @Column(name = "templatexml", columnDefinition = "MEDIUMTEXT")
     private String templateXml;
 
     private int active;
 
+    @Column(length = TYPE_MAX_LENGTH)
     private String type;
 
     private Boolean sequence;
 
+    @Column(length = UUID_MAX_LENGTH)
     private String uuid;
 
     public Integer getId() {

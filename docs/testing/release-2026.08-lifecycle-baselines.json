@@ -112,15 +112,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.3.6",
-    "version": "1.3.6",
-    "name": "carlos-ctl_1.3.6_all.deb",
-    "bytes": 386616,
-    "sha256": "5cbf9d36b380558b3991f88529093cb87101ebf14a0676a93f0935177eca12a4",
+    "tag": "1.3.7",
+    "version": "1.3.7",
+    "name": "carlos-ctl_1.3.7_all.deb",
+    "bytes": 396560,
+    "sha256": "1c5b5d8b0a0a8f13a99bdfc89c4b7f10107a2f0ebcb3218f1fd4941a04be9129",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "c633932d73d134626f2af61a25e9eb078ca0ce12"
+    "sourceCommit": "1cceef2b960f93cebc278f46ccf54b3be9885696"
   },
   "candidateCliEvidence": {
-    "scope": "Two independent local dpkg-buildpackage builds from the pre-release candidate (0821d929978ea9f74a68dd108ec6015577692cd7) produced byte-identical packages in the Ubuntu 26.04 image pinned by CI. Each ran 2,100 tests with 216 explicit prerequisite skips. The 1.3.6 release merge has the same Git tree, and the published package matches the reviewed digest. CARLOS verifies that digest when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "An independent Ubuntu 26.04 source build of carlos-ctl 1cceef2b960f93cebc278f46ccf54b3be9885696 produced a 1.3.7 package byte-identical to the published GitHub release asset. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
   }
 }

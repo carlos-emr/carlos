@@ -71,14 +71,24 @@ public class CdsLegacyProjectionService {
                 org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT);
     }
 
+    /** A detailed native medication list names the protected source view when it contains additional original fields. */
+    @Transactional(readOnly=true)
+    public boolean hasMedicationSourceFields(int demographicNo) {
+        if (demographicNo < 1) throw new IllegalArgumentException("Invalid projection context");
+        try { return records.hasSourceFields(demographicNo, Set.of("MedicationsAndTreatments")); }
+        catch (CdsLegacyProjectionException unsupported) { throw restConflict(unsupported); }
+    }
+
     /** Existing REST resources use a fixed plain-text 409 rather than serializing a native subset. */
     @Transactional(readOnly=true)
     public void requireRestSupported(int demographicNo, Set<String> categories) {
         try { requireSupported(demographicNo, categories); }
-        catch (CdsLegacyProjectionException unsupported) {
-            throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                    .type(MediaType.TEXT_PLAIN_TYPE).entity(unsupported.getMessage())
-                    .header("Cache-Control", "no-store").build());
-        }
+        catch (CdsLegacyProjectionException unsupported) { throw restConflict(unsupported); }
+    }
+
+    private static WebApplicationException restConflict(CdsLegacyProjectionException unsupported) {
+        return new WebApplicationException(Response.status(Response.Status.CONFLICT)
+                .type(MediaType.TEXT_PLAIN_TYPE).entity(unsupported.getMessage())
+                .header("Cache-Control", "no-store").build());
     }
 }

@@ -1,0 +1,99 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "2b403dc9ea7b32f03813de426d93579687aa1409",
+  "baselineLane": "Focused Java 25 tests of CDS clinical normalization, medication field reconciliation and archived prescription round trips. All 120 cases in three suites passed without skips. The three production source families were compiled independently and matched the tested classes byte for byte. The full release coverage check uses 13 executions.",
+  "baselineReportSha256": "caafaab204fad4216cef54e718e7265c2f4f34f1225ff7b1ad8bd2435eb8f139",
+  "baselineSourceTree": "2b3e0d509e8bba008f1518bb1bc705a9859529d6",
+  "baselineTestSourceTree": "60cab3cac1bfc4bcf381ab929bd65ce1abe07d0a",
+  "comparisonSha256": "09d2f25d047634d1e71e2347857a8e3ea191c7536c99f8fa856f6c8044248d06",
+  "exclusions": {},
+  "executionDataSha256": "2b223c44ca2177210d99432cef47d12b7279e8a1c774b8d8edf0dcac4f67b274",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "branches": 40.50632911392405,
+      "instructions": 61.24694376528117,
+      "lines": 54.961832061068705,
+      "sourceBlob": "051bfaaa448138e5f7f45f456916f1438c7d36ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "branches": 86.66666666666667,
+      "instructions": 98.87218045112782,
+      "lines": 100.0,
+      "sourceBlob": "d75d8bb8e6a1719d522c8133516e1bb56d2f8eb6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "branches": 41.326530612244895,
+      "instructions": 66.78587393831023,
+      "lines": 65.53524804177546,
+      "sourceBlob": "5814de173fee09f3b5beef1e3c22cc757e752fd5"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "previousEvidenceCommit": "2802aeb00a9811942d95cae17253744a55bfc220",
+      "previousEvidenceSha256": "3d53c151eb628e62b49492870620c123a5162d55c42223895f16517cd0976239",
+      "previousSourceBlob": "9b656de5f4a43c061344eb4aee89f3ff7ff55da4",
+      "previouslyRequired": {
+        "branches": 72.80701754385964,
+        "instructions": 95.23809523809524,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "previousEvidenceCommit": "2802aeb00a9811942d95cae17253744a55bfc220",
+      "previousEvidenceSha256": "3d53c151eb628e62b49492870620c123a5162d55c42223895f16517cd0976239",
+      "previousSourceBlob": "7bb20e23fb6e891a853dc647ca2f33114206cc53",
+      "previouslyRequired": {
+        "branches": 94.73684210526316,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "previousEvidenceCommit": "2802aeb00a9811942d95cae17253744a55bfc220",
+      "previousEvidenceSha256": "3d53c151eb628e62b49492870620c123a5162d55c42223895f16517cd0976239",
+      "previousSourceBlob": "8363b360251d9930fd3cc2ec3c4d30741f40852a",
+      "previouslyRequired": {
+        "branches": 84.86238532110092,
+        "instructions": 95.66250742721331,
+        "lines": 95.60810810810811
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "retainedTargetsAboveMeasuredSelection": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "branches": 72.80701754385964,
+      "instructions": 95.23809523809524,
+      "lines": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "branches": 94.73684210526316,
+      "instructions": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "branches": 84.86238532110092,
+      "instructions": 95.66250742721331,
+      "lines": 95.60810810810811
+    }
+  },
+  "schemaVersion": 1,
+  "sourceTree": "2b3e0d509e8bba008f1518bb1bc705a9859529d6",
+  "verificationInputs": [
+    {
+      "name": "CDS quantity, schema comparison and archive strength",
+      "selectedProductionClassCount": 6,
+      "selectedProductionClassSetSha256": "0efdb07d9aa4c7f175620568e1513241281709f8eaf492fc15e4466d6497f960",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 120
+      },
+      "surefireReportSetSha256": "1c9225544a77cc2ca9bddf77e8bcfb45202b8e7dcc4d26c9e7ffb250253c853b",
+      "surefireXmlFiles": 3
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

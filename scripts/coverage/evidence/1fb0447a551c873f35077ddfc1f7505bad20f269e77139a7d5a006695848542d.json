@@ -1,0 +1,95 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "577b959a0d2caba59bfa825918752c4fa9a6f174",
+  "baselineLane": "Java 25 medication import, archive, REST, prescribing, pharmacy message, BPMH and persistence tests. All 3363 cases across 51 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "08fe79602e48f0cd804864b401dce10dc1086fa948a1b77161436d69fe12110c",
+  "baselineSourceTree": "c6b60220064d9d34702a1952cf0fa30c93510b02",
+  "baselineTestSourceTree": "32a349b8f4419ee374c605ee8d531b70824ec8d8",
+  "comparisonSha256": "19dccd3d918c62d55296d919a7a9ca9e3ded21ed7e82baca43cd06892392cd43",
+  "exclusions": {},
+  "executionDataSha256": "0ae7ed771ba9aa9cc22e824b968cb9a074f2dd7a54ddf2f4316963f20da2dbe2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "branches": 93.66197183098592,
+      "instructions": 95.565749235474,
+      "lines": 96.26865671641791,
+      "sourceBlob": "4a7a63822f354cd0a092429707601e03d9479834"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "branches": 72.23880597014926,
+      "instructions": 79.12545549193129,
+      "lines": 78.25484764542936,
+      "sourceBlob": "379acc3dad1da5176ba00c3026625b5bd7b59e22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 94.00749063670412,
+      "instructions": 99.29078014184397,
+      "lines": 99.73118279569893,
+      "sourceBlob": "e2d5b2f516b11594fe7cdd339f8bbb0dca17710d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 85.34743202416918,
+      "instructions": 96.39254050749007,
+      "lines": 97.00374531835206,
+      "sourceBlob": "d1d5fbc6cde7c0a9a7e5dd8509a7b2de953dc3c3"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "d9a6e8b6d5df85812902de213c3db0e23b16f9af",
+      "previouslyRequired": {
+        "branches": 93.87755102040816,
+        "instructions": 95.4356846473029,
+        "lines": 96.03960396039604
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "f0255f41506ad812258aebd5a12f341fa400ea42",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 92.73162939297124,
+        "lines": 93.37094499294781
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "dba022eac2b4493f009ee78ccccb929be39c512e",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "bd503286c9c1cb5bc3f1251dc5995e6863b51372",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "c6b60220064d9d34702a1952cf0fa30c93510b02",
+  "verificationInputs": [
+    {
+      "name": "Unicode status and dispensing-unit comparisons, custom names, archive, chart history, REST and XML compatibility",
+      "selectedProductionClassCount": 28,
+      "selectedProductionClassSetSha256": "6ff7c327170496adc1105d2ebfb2653738ee667dabf01f265a8ca9f21728b222",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3363
+      },
+      "surefireReportSetSha256": "d5b8e837bc89998f8035d836c98519c5e62f5cdc880e96d8559f177560764da2",
+      "surefireXmlFiles": 51
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

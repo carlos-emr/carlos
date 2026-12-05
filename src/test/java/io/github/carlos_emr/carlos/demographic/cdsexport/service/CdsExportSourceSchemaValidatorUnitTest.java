@@ -52,6 +52,15 @@ class CdsExportSourceSchemaValidatorUnitTest {
     }
 
     @Test
+    void shouldAcceptTheInstalledDrugTable_forEachProvincialSchema() throws Exception {
+        for (var profile : io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceCatalogue.current().profiles()) {
+            var drugs = profile.tables().get("drugs");
+            var columns = drugs.columns().stream().map(column -> column.name()).collect(java.util.stream.Collectors.toSet());
+            assertThat(validator.verify(drugs, columns)).matches("[0-9a-f]{64}");
+        }
+    }
+
+    @Test
     void shouldRefuseAScopeOutsideItsContract_onEveryRead() throws Exception {
         var columns = new HashSet<>(CdsExportDataSummaryReadDao.plan("tickler").columns());
         columns.add("not_a_column");

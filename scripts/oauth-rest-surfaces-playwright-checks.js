@@ -31,7 +31,8 @@
  *      returns a request token. The logged-in provider opens the consent page at
  *      /ws/oauth/authorize, as the integrator would send them there, and clicks
  *      Authorize, which shows the verifier. /token refuses a wrong verifier
- *      (401 invalid_verifier), exchanges the right one for an access token, and
+ *      (401 token_request_rejected, the one body every refused exchange gets),
+ *      exchanges the right one for an access token, and
  *      refuses a second exchange of the same request token.
  *   3. Signed data calls. /ws/services/oauth/info names the provider who
  *      authorized, and /ws/services/demographics/{id} returns that record. The same
@@ -395,8 +396,10 @@ async function main(state = {}) {
     if (probeExchange) {
       r = await exchange(`${verifier}x`);
       await expectStatus(r, 401, 'signed POST /ws/oauth/token with the wrong verifier');
-      assert((await r.text()).includes('invalid_verifier'),
-        '/ws/oauth/token did not name a wrong verifier as invalid_verifier');
+      // Every refused exchange answers the same body, so a wrong verifier is not told apart
+      // from a bad signature or another consumer's request token.
+      assert((await r.text()).trim() === 'token_request_rejected',
+        '/ws/oauth/token did not refuse a wrong verifier with the uniform token_request_rejected body');
     }
     r = await exchange(verifier);
     await expectStatus(r, 200, 'signed POST /ws/oauth/token');

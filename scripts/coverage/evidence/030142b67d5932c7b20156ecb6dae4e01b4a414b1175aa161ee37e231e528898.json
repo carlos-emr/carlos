@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a8eea67d2dc36043b50274c7ac93894312e6e2bc",
+  "comparisonSha256": "637a7565d04cf6d27aae81f0c6c94faf39a0959398e2ebf61c41866860f3b8d2",
+  "baselineCommit": "2fa41ef550da6d6d1e754dc2fe20fca6b6e1e0ba",
+  "baselineSourceTree": "a8eea67d2dc36043b50274c7ac93894312e6e2bc",
+  "baselineReportSha256": "bf8113f483460638d9ea8b887a9700a6d33069a328397b65711b2dd3fce7c0cf",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 verification of the confirmed review findings for PR #6443 using local unit and H2 integration suites.",
+  "baselineTestCounts": {
+    "tests": 347,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across hashed XML reports. Maven summarized 347 events, including 0 outside this report inventory.",
+  "baselineTestReportsSha256": "c9747b367d35cc03ec4670819de8157229f19211eb782c076d3dbf3834ae5144",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.deb.FlywayRunnerSelfTestUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportSourceCatalogueUnitTest",
+    "io.github.carlos_emr.carlos.lab.FileUploadCheckTransactionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.CmlCorrectedVersionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.CmlVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.GenericLabVersionFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.PatientLabMatchTransactionUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.PatientMatchMeasurementsUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabMeasurementFilingQueueDao.java": {
+      "lines": 100.0,
+      "instructions": 92.92035398230088,
+      "branches": 56.25,
+      "sourceBlob": "41b3fdf61f45c28561db0cad38a4e371a9cc3e36"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PendingLabMeasurementFiling.java": {
+      "lines": 100.0,
+      "instructions": 76.74418604651163,
+      "branches": 37.5,
+      "sourceBlob": "b14196cd848a04394b81143bdad6b9ca5b8a3c4f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "lines": 97.82608695652173,
+      "instructions": 97.41573033707866,
+      "branches": 90.19607843137256,
+      "sourceBlob": "8d87d2fc78233403e88b29181c5a1f6031691dfb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "afb92db03e76478ba7e79bb9f01ee3bfc6d310e5"
+    }
+  }
+}

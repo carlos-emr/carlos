@@ -36,7 +36,7 @@
 ## Core Context
 
 **Domain**: Canadian healthcare EMR system with multi-jurisdictional compliance (BC, ON, generic)
-**Stack**: Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+**Stack**: Java 25, Spring 7.0.11, Struts 7.5.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 
@@ -189,7 +189,7 @@ public class Example2Action extends ActionSupport {
 2. **Method-Based**: Route via `method` parameter (e.g., `SystemMessage2Action`)
 3. **Inheritance-Based**: Extend `EctDisplayAction` for encounter components
 
-### Struts 7.1.1 Notes
+### Struts 7.5.1 Notes
 
 All 458 *2Action files use `org.apache.struts2.ActionSupport` (the Struts 7 package location).
 The deprecated `com.opensymphony.xwork2.*` packages from Struts 6.x were migrated to
@@ -198,7 +198,17 @@ The deprecated `com.opensymphony.xwork2.*` packages from Struts 6.x were migrate
 **Migration History**:
 - Struts 2.5.33 → 6.8.0 (January 2026, PR #88) — security fix for CVE-2025-64775
 - Struts 6.8.0 → 7.1.1 (March 2026) — Jakarta EE namespace migration, `com.opensymphony.xwork2.*` → `org.apache.struts2.*`
-- Caffeine 3.2.4 cache dependency required by Struts for internal caching
+- Struts 7.4.0 → 7.5.1 (December 2026) — CVE-2026-133642 (S2-086) and CVE-2026-133637.
+  Struts picks the action from the container-decoded `servletPath + pathInfo`, not the raw request URI. That was
+  already true of 7.4, so `/tickler/%61ddTickler` runs `addTickler` on both. Struts 7.5 routes on that decoded path
+  alone, so `/tickler/addTickler;.ico` now runs `addTickler` too; 7.4 answered it with 404.
+  A filter that decides by path must therefore use `ContainerRequestPath.of(request)`. `HttpMethodGuardFilter`,
+  `LoginFilter`, `RateLimitFilter`, `UserActivityFilter`, `ResponseDefaultsFilter` and the CSRF validation in
+  `CarlosCsrfGuardFilter` do.
+  The CARLOS stacks carry the new `actionExtension` interceptor after `httpMethod`. Fetch Metadata refuses cross-site
+  POST navigations by returning the result `"403"`, which `carlos-default` maps to an HTTP 403. A blank field binds
+  `null` to a boxed type. 7.5.0 is skipped (String-trim regression WW-5871).
+- Caffeine 3.3.1 cache dependency required by Struts for internal caching
 
 ## Healthcare Domain Context
 
@@ -443,18 +453,19 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 
 ### Core Technologies
 - **Java 25** with modern language features and Jakarta XML Binding
-- **Spring Framework 7.0.6**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
-- **Spring Security 7.0.4**: Crypto module for password hashing
+- **Spring Framework 7.0.11**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
+- **Spring Security 7.1.3**: Crypto module for password hashing
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
 - **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
 
 ### Web Technologies
-- **Struts 7.1.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
-  - Upgraded from 6.8.0 (March 2026) - Jakarta EE namespace migration
+- **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
+  - Upgraded from 7.4.0 (December 2026) for CVE-2026-133642 (S2-086) and CVE-2026-133637; see the Struts 7.5.1 notes
+  - Jakarta EE namespace migration came with the 6.8.0 → 7.1.1 upgrade (March 2026)
   - All 458 *2Action files migrated from `com.opensymphony.xwork2.*` to `org.apache.struts2.*`
-  - Requires Caffeine 3.2.4 cache dependency for internal caching
+  - Requires Caffeine 3.3.1 cache dependency for internal caching
 - **Apache CXF 4.1.8**: Web services framework for healthcare integrations (Jakarta EE 10, upgrade to 4.2.x pending Jackson 3 migration)
 - **JSP/JSTL**: View layer with extensive medical form templates
 - **Bootstrap 5.3.0**: Modern UI framework loaded from CDN for responsive design

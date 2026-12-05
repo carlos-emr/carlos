@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
 
+import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -76,6 +77,14 @@ public final class EformViewForPdfGenerationServlet extends HttpServlet {
             logger.debug("EformViewForPdfGenerationServlet request from : {}", LogSafe.sanitize(remoteAddress));
             if (!isLocalRequest(remoteAddress)) {
                 logger.warn("Unauthorised request made to EformViewForPdfGenerationServlet from address : {}", LogSafe.sanitize(remoteAddress));
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+            // Behind a same-host proxy every request has a loopback peer, so the address check above
+            // cannot tell the renderer from a remote browser. The renderer connects to Tomcat directly
+            // and never sends forwarding headers.
+            if (EFormRendererRequestAuthorization.wasForwarded(request)) {
+                logger.warn("Refused a proxied request to EformViewForPdfGenerationServlet");
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }

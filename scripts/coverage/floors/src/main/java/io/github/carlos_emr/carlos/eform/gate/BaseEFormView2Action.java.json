@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/gate/BaseEFormView2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "a4e57276957d51d590426ea5542435be03784b6f"
+  },
+  "evidenceSha256": "d895b66a9b6071d2b5857394db1b20fcf3e4f5961b6b7505c44819375fc74b5e"
+}

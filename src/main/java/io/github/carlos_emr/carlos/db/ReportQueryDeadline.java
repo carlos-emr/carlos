@@ -55,7 +55,7 @@ final class ReportQueryDeadline implements AutoCloseable {
                     connection.abort(Runnable::run);
                     return true;
                 } catch (SQLException | RuntimeException e) {
-                    MiscUtils.getLogger().warn("Could not abort report connection", e);
+                    MiscUtils.getLogger().warn("Could not abort report connection ({})", e.getClass().getSimpleName());
                     return false;
                 }
             }, Thread::startVirtualThread);
@@ -126,9 +126,9 @@ final class ReportQueryDeadline implements AutoCloseable {
             // Connector/J can still try to read unread packets while closing the cursor after an abort.
             if (abortSucceeded && e instanceof SQLException sqlException && sqlException.getSQLState() != null
                     && sqlException.getSQLState().startsWith("08")) {
-                MiscUtils.getLogger().debug("Could not close aborted report resources", e);
+                MiscUtils.getLogger().debug("Could not close aborted report resources ({})", e.getClass().getSimpleName());
             } else {
-                MiscUtils.getLogger().warn("Could not close aborted report resources", e);
+                MiscUtils.getLogger().warn("Could not close aborted report resources ({})", e.getClass().getSimpleName());
             }
         }
     }

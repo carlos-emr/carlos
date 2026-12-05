@@ -213,6 +213,8 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
             List<Allergy> results = allergyDao.findByUpdateDate(cal.getTime(), 99);
             assertThat(results).hasSizeGreaterThanOrEqualTo(1);
             assertThat(results).allMatch(a -> a.getDemographicNo() == DEMO_1);
+            assertThat(allergyDao.findByUpdateDateAndId(cal.getTime(), 0, 99))
+                    .containsExactlyInAnyOrderElementsOf(results);
         }
 
         @Test

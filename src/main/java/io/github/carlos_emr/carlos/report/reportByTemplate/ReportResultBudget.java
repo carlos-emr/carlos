@@ -158,6 +158,7 @@ final class ReportResultBudget {
     private int rows;
     private int queries;
     private int htmlBytes;
+    private int choiceBytes;
 
     ReportResultBudget() {
         this(Limits.defaults(), System::nanoTime);
@@ -259,7 +260,22 @@ final class ReportResultBudget {
         }
     }
 
-    private String readCell(ResultSet rs, int column, int type) throws SQLException, IOException {
+    // The configuration page describes overflow in terms of parameter choices.
+    boolean takeChoiceRow() throws LimitExceededException {
+        checkDeadline();
+        return ++rows <= limits.maxRows();
+    }
+
+    void countChoiceText(String id, String label) throws LimitExceededException {
+        // Allow for the markup and indentation of list and checkbox choices in the JSP.
+        choiceBytes += 256 + Encode.forHtmlAttribute(id).getBytes(StandardCharsets.UTF_8).length
+                + Encode.forHtml(label).getBytes(StandardCharsets.UTF_8).length;
+        if (choiceBytes > limits.maxHtmlBytes()) {
+            throw new LimitExceededException(Limit.HTML, limits.maxHtmlBytes() / MIB);
+        }
+    }
+
+    String readCell(ResultSet rs, int column, int type) throws SQLException, IOException {
         // Connector/J cannot expose numeric/date values as character streams.
         // Only bounded Connector/J scalar types may use getString; unfamiliar/large types
         // must use the bounded reader or be refused by the driver.

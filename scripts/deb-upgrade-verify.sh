@@ -405,7 +405,7 @@ if [ "$EXPECT_SPLIT" = 1 ]; then
   [ ! -e /usr/lib/carlos-emr/carlos_ctl ] && [ ! -e /usr/lib/carlos-emr/carlos-ctl ] && ok "nothing of the pre-split CLI copy remains under /usr/lib/carlos-emr" || bad "pre-split CLI copy still present: $(ls -d /usr/lib/carlos-emr/carlos_ctl /usr/lib/carlos-emr/carlos-ctl 2>/dev/null | tr '\n' ' ')"
   [ ! -e /usr/lib/carlos-emr/carlos_ctl/__pycache__ ] && ok "no orphaned bytecode cache under /usr/lib/carlos-emr" || bad "orphaned /usr/lib/carlos-emr/carlos_ctl/__pycache__"
   if python3 "$HERE/ci/installed_o19_manifests.py" /usr/share/carlos-emr/o19-manifest; then
-    ok "OSCAR 19 manifests match schema format 2 and props/preflight format 1"
+    ok "OSCAR 19 manifests match the shipped CLI contract"
   else
     bad "installed OSCAR 19 manifest kinds or formats differ from the shipped CLI contract"
   fi

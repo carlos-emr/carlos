@@ -44,7 +44,7 @@ jobs:
           test "$RUNNER_OS" = Linux
           sudo rm -rf -- /usr/local/lib/android /opt/ghc /usr/share/dotnet
       - name: Set up Java25 for the external qualification helper
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v4.7.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
         with:
           distribution: temurin
           java-version: '25'
@@ -55,8 +55,11 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           maven-cache: restore
+      # Maven runs through the dev-container wrapper: it caps Maven Central's 429 backoff,
+      # and when a 429 fails the build before any test starts, it retries once through the
+      # Google Cloud mirror of Central.
       - name: Build the actual packaged application
-        run: docker exec --workdir /workspace carlos-tomcat-dev mvn -B -DskipTests package
+        run: docker exec --workdir /workspace carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests package
       - name: Qualify exact-WAR export resources with a bounded heap
         run: python3 scripts/ci/run-cds-export-resources.py --profile '${{ matrix.profile }}'
       - name: Preserve only synthetic counts, hashes and resource evidence

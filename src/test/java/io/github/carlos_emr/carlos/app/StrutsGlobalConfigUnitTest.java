@@ -27,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.xml.XMLConstants;
@@ -53,6 +54,25 @@ import org.xml.sax.SAXException;
 @Tag("unit")
 @Tag("fast")
 class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
+
+    /**
+     * {@code /loginResource/*} is a plain servlet serving the clinic's login-page images.
+     * Struts must leave every name under it alone: a {@code .webp} or extensionless logo matches
+     * no static extension, so without the prefix Struts claims it and answers 404 first.
+     */
+    @Test
+    void shouldLeaveLoginResourceServlet_toItsServlet() throws Exception {
+        String exclusion = collectConstants(parseXml(resolveProjectPath(STRUTS_XML)))
+                .get("struts.action.excludePattern");
+        for (String context : List.of("", "/carlos")) {
+            for (String asset : List.of("clinicLogo.png", "clinicLogo.webp", "supportLogo")) {
+                assertThat((context + "/loginResource/" + asset).matches(exclusion)).isTrue();
+            }
+            for (String action : List.of("/login", "/loginResourceAdmin", "/admin/loginResource")) {
+                assertThat((context + action).matches(exclusion)).isFalse();
+            }
+        }
+    }
 
     @Test
     void shouldServeMohStylesheets_withoutBypassingBillingActions() throws Exception {
@@ -114,6 +134,46 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
         assertThat(violations)
                 .as("Struts packages must explicitly enable strict-method-invocation")
                 .isEmpty();
+    }
+
+    /**
+     * Struts 7.5's fetchMetadata interceptor refuses a cross-site POST navigation by returning the
+     * bare result name {@code "403"} without setting a status. Without a mapping for that name the
+     * refusal fails as an unresolvable result instead of an HTTP 403, so carlos-default, which every
+     * module package extends, maps it to a real 403 error.
+     */
+    @Test
+    @DisplayName("carlos-default should map the fetchMetadata refusal to an HTTP 403")
+    void shouldMapFetchMetadataRefusal_toForbiddenStatus()
+            throws IOException, ParserConfigurationException, SAXException {
+        Document parent = parseXml(resolveProjectPath(STRUTS_XML));
+        Element forbidden = null;
+        NodeList packages = parent.getElementsByTagName("package");
+        for (int i = 0; i < packages.getLength(); i++) {
+            Element pkg = (Element) packages.item(i);
+            if (!"carlos-default".equals(pkg.getAttribute("name"))) {
+                continue;
+            }
+            NodeList globalResults = pkg.getElementsByTagName("global-results");
+            for (int g = 0; g < globalResults.getLength(); g++) {
+                NodeList results = ((Element) globalResults.item(g)).getElementsByTagName("result");
+                for (int r = 0; r < results.getLength(); r++) {
+                    Element result = (Element) results.item(r);
+                    if ("403".equals(result.getAttribute("name"))) {
+                        forbidden = result;
+                    }
+                }
+            }
+        }
+        Element declared = Objects.requireNonNull(forbidden, "carlos-default should declare a global \"403\" result");
+        assertThat(declared.getAttribute("type")).isEqualTo("httpheader");
+        Map<String, String> params = new LinkedHashMap<>();
+        NodeList paramNodes = declared.getElementsByTagName("param");
+        for (int i = 0; i < paramNodes.getLength(); i++) {
+            Element param = (Element) paramNodes.item(i);
+            params.put(param.getAttribute("name"), param.getTextContent().trim());
+        }
+        assertThat(params).containsEntry("error", "403");
     }
 
     /**

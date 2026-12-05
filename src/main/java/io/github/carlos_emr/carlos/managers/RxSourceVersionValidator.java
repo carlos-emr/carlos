@@ -32,6 +32,29 @@ public class RxSourceVersionValidator {
         }
     }
 
+    private record TermFlags(Boolean longTerm, Boolean shortTerm) { }
+
+    /** Keep the original CDS receipt attached to its medication when only its chart classification changes. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void updateImportedLongTerm(String provider, int patient, int drug, Long version, boolean longTerm) {
+        var previous = jdbc.query("SELECT long_term,short_term FROM drugs WHERE drugid=? AND demographic_no=? "
+                        + "AND row_version=? AND archived=false AND cds_currentness IS NOT NULL FOR UPDATE",
+                (rs, row) -> new TermFlags(rs.getObject(1, Boolean.class), rs.getObject(2, Boolean.class)),
+                drug, patient, version);
+        if (previous.size() != 1) throw new Conflict();
+        var before = previous.getFirst();
+        Boolean shortTerm = longTerm ? Boolean.FALSE : before.shortTerm();
+        if (Objects.equals(before.longTerm(), longTerm) && Objects.equals(before.shortTerm(), shortTerm)) return;
+        if (jdbc.update("UPDATE drugs SET long_term=?,short_term=?,row_version=row_version+1,lastUpdateDate=? "
+                        + "WHERE drugid=? AND demographic_no=? AND row_version=?",
+                longTerm, shortTerm, new java.sql.Timestamp(System.currentTimeMillis()), drug, patient, version) != 1) {
+            throw new Conflict();
+        }
+        LogAction.addLogStrict(provider, "update", LogConst.CON_MEDICATION, Integer.toString(drug), "",
+                Integer.toString(patient), "long_term=" + before.longTerm() + "->" + longTerm
+                        + ", short_term=" + before.shortTerm() + "->" + shortTerm);
+    }
+
     public record CurrentForm(String form, long version) { }
 
     @Transactional(readOnly = true)

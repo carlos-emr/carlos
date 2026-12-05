@@ -27,6 +27,8 @@ import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
+import java.util.concurrent.TimeUnit;
 import java.sql.Statement;
 import java.util.Locale;
 import java.util.Optional;
@@ -37,6 +39,7 @@ import java.util.regex.Pattern;
 import org.apache.logging.log4j.Logger;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -82,6 +85,8 @@ public class ReportingConnectionService {
     /** MariaDB/MySQL: access denied for the login (1045) or for the default schema (1044). */
     private static final int ER_ACCESS_DENIED = 1045;
     private static final int ER_DB_ACCESS_DENIED = 1044;
+    private static final int MARIADB_ACCOUNT_LOCKED = 4151;
+    private static final int MYSQL_ACCOUNT_LOCKED = 3118;
 
     // Every repetition over a group is possessive, and no quantified group sits inside another:
     // Java matches a backtracking repetition of a group by recursion, one frame per iteration, so
@@ -105,7 +110,7 @@ public class ReportingConnectionService {
      */
     @FunctionalInterface
     interface DriverConnector {
-        Connection connect(String url, Properties credentials) throws SQLException;
+        Connection connect(String url, Properties credentials, int timeoutMillis) throws SQLException;
     }
 
     /** Supplies the grant list the audit checks against; tests substitute their own. */
@@ -180,21 +185,48 @@ public class ReportingConnectionService {
      * @throws SQLException if the database cannot be reached for another reason
      */
     public Connection openConnection(Properties properties) throws SQLException {
+        return openConnection(properties, null);
+    }
+
+    /** Includes the physical connection and grant audit in a template's absolute deadline. */
+    public Connection openConnection(Properties properties, long deadlineNanos) throws SQLException {
+        return openConnection(properties, Long.valueOf(deadlineNanos));
+    }
+
+    private Connection openConnection(Properties properties, Long deadlineNanos) throws SQLException {
         Settings settings = settings(properties);
         ReportingGrantList grantList = grantList();
-        Connection connection = connect(settings);
+        int timeoutMillis = deadlineNanos == null ? 0 : remainingMillis(deadlineNanos);
+        Connection connection = connect(settings, timeoutMillis);
         try {
-            verifyGrants(connection, settings, grantList);
+            if (deadlineNanos == null) {
+                verifyGrants(connection, settings, grantList);
+            } else {
+                LegacyJdbcQuery.configureBoundedReportConnection(connection, deadlineNanos,
+                        opened -> verifyGrants(opened, settings, grantList));
+            }
         } catch (ReportingAccountUnavailableException refused) {
             closeAfterRefusal(connection, refused);
             throw refused;
         } catch (SQLException | RuntimeException failure) {
+            if (deadlineNanos != null && failure instanceof SQLTimeoutException timeout) {
+                closeAfterRefusal(connection, timeout);
+                throw timeout;
+            }
             ReportingAccountUnavailableException refused = new ReportingAccountUnavailableException(
                     "The reporting account's privileges could not be verified", failure);
             closeAfterRefusal(connection, refused);
             throw refused;
         }
         return connection;
+    }
+
+    private static int remainingMillis(long deadlineNanos) throws SQLTimeoutException {
+        long remaining = deadlineNanos - System.nanoTime();
+        if (remaining <= 0) {
+            throw new SQLTimeoutException("Report query deadline exceeded");
+        }
+        return (int) Math.clamp(TimeUnit.NANOSECONDS.toMillis(remaining), 1, Integer.MAX_VALUE);
     }
 
     private static Settings settings(Properties properties) throws ReportingAccountUnavailableException {
@@ -251,21 +283,27 @@ public class ReportingConnectionService {
         return !account.isEmpty() && candidate.equalsIgnoreCase(account);
     }
 
-    private Connection connect(Settings settings) throws SQLException {
+    private Connection connect(Settings settings, int timeoutMillis) throws SQLException {
         Properties credentials = new Properties();
         credentials.setProperty("user", settings.username());
         credentials.setProperty("password", settings.password());
         Connection connection;
         try {
-            connection = connector.connect(settings.url(), credentials);
+            connection = connector.connect(settings.url(), credentials, timeoutMillis);
         } catch (ReportingAccountUnavailableException e) {
             throw e;
         } catch (SQLException e) {
-            if (e.getErrorCode() == ER_ACCESS_DENIED || e.getErrorCode() == ER_DB_ACCESS_DENIED) {
+            int code = e.getErrorCode();
+            if (code == MARIADB_ACCOUNT_LOCKED || code == MYSQL_ACCOUNT_LOCKED) {
+                logger.warn("The reporting database account is locked (errorCode={}). Check the account's "
+                        + "lock status and restore access before running reports.", code);
+                throw new ReportingAccountUnavailableException("The reporting database account is locked", e);
+            }
+            if (code == ER_ACCESS_DENIED || code == ER_DB_ACCESS_DENIED) {
                 if (logger.isWarnEnabled()) {
-                    logger.warn("Query-by-Example reporting account login refused errorCode={} sqlState={}; "
+                    logger.warn("Reporting account login refused errorCode={} sqlState={}; "
                             + "provision it with carlos-ctl db-users (see docs/query-by-example-least-privilege.md)",
-                            e.getErrorCode(), LogSafe.sanitize(e.getSQLState()));
+                            code, LogSafe.sanitize(e.getSQLState()));
                 }
                 throw new ReportingAccountUnavailableException("MariaDB refused the reporting account", e);
             }
@@ -279,9 +317,10 @@ public class ReportingConnectionService {
 
     // MariaDB and legacy MySQL URLs use the same compatibility adapter as the application datasource.
     // Other JDBC URLs use a driver registered with DriverManager under this webapp's class loader.
-    private static Connection connectWithRegisteredDriver(String url, Properties credentials) throws SQLException {
+    private static Connection connectWithRegisteredDriver(String url, Properties credentials, int timeoutMillis)
+            throws SQLException {
         if (io.github.carlos_emr.carlos.utility.MariaDbJdbcCompatibility.isMariaDbUrl(url)) {
-            return new io.github.carlos_emr.carlos.utility.MariaDbCompatibilityDriver().connect(url, credentials);
+            return new io.github.carlos_emr.carlos.utility.MariaDbCompatibilityDriver().connect(url, credentials, timeoutMillis);
         }
         Driver driver;
         try {

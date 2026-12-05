@@ -134,6 +134,20 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
      * @return results ordered by createDate
      */
     @Override
+    public List<Measurement> findByCreateDateAndId(Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select x from Measurement x
+                where x.createDate > :after
+                  or (x.createDate = :after and x.id > :afterId)
+                order by x.createDate, x.id
+                """, Measurement.class);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
+    }
+
+    @Override
     public List<Measurement> findByCreateDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         // Entity name hardcoded to break CodeQL taint flow from modelClass.getSimpleName().
         // Update this literal if the Measurement entity is ever renamed.
