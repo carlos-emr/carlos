@@ -326,7 +326,7 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
     void shouldRefuseUnauthorizedConsentDiscovery_beforeReadingConsentRecords() {
         when(visibility.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"),
                 org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
-        var proxy = createClient(DemographicWs.class);
+        var proxy = unpublishedConsentHelper();
         org.assertj.core.api.Assertions.assertThatThrownBy(
                 () -> proxy.getConsentedDemographicIdsAfter(java.util.Calendar.getInstance()))
                 .isInstanceOf(SecurityException.class);

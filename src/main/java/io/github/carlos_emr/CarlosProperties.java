@@ -265,14 +265,14 @@ public class CarlosProperties extends Properties {
         }
         String overrideProperties = System.getProperty("carlos_override_properties");
         if (overrideProperties != null && !overrideProperties.isBlank()) {
-            File file = PathValidationUtils.resolveConfiguredFile(overrideProperties, "carlos override properties");
-            try (InputStream input = java.nio.file.Files.newInputStream(file.toPath())) {
-                deploymentOverrideProperties.load(input);
+            try {
+                File file = PathValidationUtils.resolveConfiguredFile(overrideProperties, "carlos override properties");
+                loadExternalProperties(deploymentOverrideProperties, file);
                 applyExternalConfiguration(deploymentOverrideProperties, overrideProperties);
-            } catch (java.nio.file.NoSuchFileException e) {
-                MiscUtils.getLogger().info("Override properties file not found");
-            } catch (IOException e) {
-                throw new IllegalStateException("Configured override properties could not be read", e);
+            } catch (IOException | IllegalArgumentException | SecurityException e) {
+                throw new IllegalStateException("Unable to read configured override "
+                        + LogSafe.sanitize(overrideProperties) + " (" + e.getClass().getSimpleName()
+                        + "); check file permissions and POSIX lock support; refusing to start", e);
             }
         }
     }
@@ -346,13 +346,7 @@ public class CarlosProperties extends Properties {
                 } catch (SecurityException e) {
                     throw new IOException("Unable to resolve carlos properties file", e);
                 }
-                // FileInputStream retains the FileNotFoundException contract used by Startup.
-                // Release the lock before closing either owner of the same file descriptor.
-                try (FileInputStream input = new FileInputStream(propertyFile);
-                     FileChannel channel = input.getChannel();
-                     FileLock _ = channel.lock(0, Long.MAX_VALUE, true)) {
-                    incoming.load(input);
-                }
+                loadExternalProperties(incoming, propertyFile);
             }
             // A failed/malformed read must not partially replace the current key
             // or settings before its source can be recorded.
@@ -360,6 +354,17 @@ public class CarlosProperties extends Properties {
             // Bundled resources are not operator-writable configuration files.
             loadedPropertiesFile = propertyFile;
             loadedPropertiesLocation = url;
+        }
+    }
+
+    private static void loadExternalProperties(Properties incoming, File propertyFile) throws IOException {
+        synchronized (CONFIGURATION_FILE_LOCK) {
+            // FileInputStream retains the FileNotFoundException contract used by Startup.
+            try (FileInputStream input = new FileInputStream(propertyFile);
+                 FileChannel channel = input.getChannel();
+                 FileLock _ = channel.lock(0, Long.MAX_VALUE, true)) {
+                incoming.load(input);
+            }
         }
     }
 

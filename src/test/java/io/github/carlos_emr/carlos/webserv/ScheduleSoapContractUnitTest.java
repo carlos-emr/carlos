@@ -108,7 +108,7 @@ class ScheduleSoapContractUnitTest extends CarlosUnitTestBase {
         };
         injectDependency(service, "scheduleManager", scheduleManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), DEMOGRAPHIC_ID))
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_ID)))
                 .thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilege(
                         any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))

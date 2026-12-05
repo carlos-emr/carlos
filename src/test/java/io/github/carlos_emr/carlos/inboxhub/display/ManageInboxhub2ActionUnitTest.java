@@ -45,7 +45,9 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
         if (omitted) request.setAttribute("inboxDocumentsIncomplete", true);
         var items = new ArrayList<LabResultData>();
         if (hasVisibleItem) items.add(mock(LabResultData.class));
-        LoggedInInfo info = mock(LoggedInInfo.class); LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_appointment.doctorLink", SecurityInfoManager.READ, null)).thenReturn(true);
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);

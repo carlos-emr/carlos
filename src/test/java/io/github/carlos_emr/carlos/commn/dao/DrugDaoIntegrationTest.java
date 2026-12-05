@@ -123,8 +123,12 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
             String oldGcn, String newGcn, String oldForm, String newForm, String din, boolean copy) {
         Drug source = createAndPersist(DEMO_NO, "Recorded product", "", false);
         Drug renewal = createAndPersist(DEMO_NO, "Recorded product", "", false);
-        source.setGcnSeqNo(oldGcn); source.setDrugForm(oldForm); source.setRegionalIdentifier(din);
-        renewal.setGcnSeqNo(newGcn); renewal.setDrugForm(newForm); renewal.setRegionalIdentifier(din);
+        source.setGcnSeqNo(oldGcn);
+        source.setDrugForm(oldForm);
+        source.setRegionalIdentifier(din);
+        renewal.setGcnSeqNo(newGcn);
+        renewal.setDrugForm(newForm);
+        renewal.setRegionalIdentifier(din);
         DrugReason reason = new DrugReason();
         reason.setDrugId(source.getId());
         reason.setDemographicNo(DEMO_NO);

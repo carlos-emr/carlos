@@ -49,7 +49,8 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
 
     /** A stored document whose file cannot be read; the failure message stands in for a private filename. */
     private Document row(int id) throws IOException {
-        Document result = spy(new Document(id)); result.setDocdesc("Retained metadata");
+        Document result = spy(new Document(id));
+        result.setDocdesc("Retained metadata");
         when(metadata.find(id)).thenReturn(result);
         doThrow(new IOException("PRIVATE_patient_report.pdf")).when(result).getDocumentFileContentsAsBytes();
         return result;

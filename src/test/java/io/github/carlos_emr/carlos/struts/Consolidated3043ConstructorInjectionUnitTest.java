@@ -130,6 +130,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
     @Test
     @SuppressWarnings("unchecked")
     void shouldBindExplicitCollaborators_whenConstructedWithArguments() throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.OutboundEmailArchiveDao.class);
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class)) {

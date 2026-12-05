@@ -1069,18 +1069,19 @@ class EctConsultationFormRequestPrintAction22ActionUnitTest extends CarlosUnitTe
     /** A DOCUMENT_DIR configured without a trailing separator still resolves the stored name inside it. */
     @Test
     @DisplayName("should resolve the stored image inside a document directory configured without a trailing separator")
-    void shouldResolveStoredImageInsideDocumentDir_whenConfiguredWithoutTrailingSeparator() {
-        String documentDir = Path.of(System.getProperty("java.io.tmpdir"), "synthetic-consult-documents").toString();
+    void shouldResolveStoredImageInsideDocumentDir_whenConfiguredWithoutTrailingSeparator(@TempDir Path documentDir)
+            throws IOException {
         String storedName = "synthetic-scan.png";
+        Path stored = Files.write(documentDir.resolve(storedName), new byte[]{1, 2, 3});
         listOwnedStoredDocument(true, storedName);
 
-        try (var _ = withDocumentDir(documentDir);
+        try (var _ = withDocumentDir(documentDir.toString());
              var _ = mockStatic(ConcatPDF.class);
              MockedConstruction<ImagePDFCreator> images = mockConstruction(ImagePDFCreator.class)) {
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
             assertThat(images.constructed()).hasSize(1);
-            assertThat(request.getAttribute("imagePath")).isEqualTo(Path.of(documentDir, storedName).toString());
+            assertThat(request.getAttribute("imagePath")).isEqualTo(stored.toFile().getCanonicalPath());
         }
     }
 

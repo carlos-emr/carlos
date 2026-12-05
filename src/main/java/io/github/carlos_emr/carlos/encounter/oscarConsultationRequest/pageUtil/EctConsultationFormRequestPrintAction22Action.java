@@ -411,45 +411,37 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
      * helpers were extracted.
      */
     private void appendDocumentAttachments(ArrayList<Object> alist, ArrayList<InputStream> streams, List<EDoc> docs)
-            throws PDFGenerationException {
+            throws IOException, PDFGenerationException {
+        var directory = new StoredDocumentDirectory();
         for (EDoc doc : emptyIfNull(docs)) {
             if (doc == null) {
                 throw unavailableAttachment(ATTACHMENT_TYPE_DOC, null, MISSING_ATTACHMENT_METADATA);
             }
+            if (!doc.isPrintable()) {
+                continue;
+            }
+            boolean image = doc.isImage();
+            if (!image && !doc.isPDF()) {
+                logger.error("EctConsultationFormRequestPrintAction: {} is marked as printable but no means have been established to print it.",
+                        LogSafe.sanitize(doc.getType()));
+                continue;
+            }
+            String documentDirectory = directory.path();
             try {
-                appendDocumentAttachment(alist, streams, doc);
+                File file = resolveReadableDocumentAttachmentFile(documentDirectory, doc);
+                if (image) {
+                    InputStream rendered = renderImageAttachment(file, doc);
+                    streams.add(rendered);
+                    alist.add(rendered);
+                } else {
+                    alist.add(file.getPath());
+                }
             } catch (SecurityException e) {
                 throw e;
             } catch (DocumentException e) {
                 throw unavailableAttachment(ATTACHMENT_TYPE_DOC, documentId(doc), "document PDF conversion failed", e);
             } catch (IOException | RuntimeException e) {
                 throw unavailableAttachment(ATTACHMENT_TYPE_DOC, documentId(doc), e);
-            }
-        }
-    }
-
-    private void appendDocumentAttachment(ArrayList<Object> alist, ArrayList<InputStream> streams, EDoc doc)
-            throws IOException, DocumentException, PDFGenerationException {
-        if (!doc.isPrintable()) {
-            return;
-        }
-
-        String documentDirectory = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        if (documentDirectory == null || documentDirectory.isBlank()) {
-            throw new IOException("DOCUMENT_DIR is not configured; stored consultation documents cannot be printed");
-        }
-        File validatedFile = resolveReadableDocumentAttachmentFile(documentDirectory, doc);
-
-        if (doc.isImage()) {
-            InputStream rendered = renderImageAttachment(validatedFile, doc);
-            streams.add(rendered);
-            alist.add(rendered);
-        } else if (doc.isPDF()) {
-            alist.add(validatedFile.getPath());
-        } else {
-            if (logger.isErrorEnabled()) {
-                logger.error("EctConsultationFormRequestPrintAction: {} is marked as printable but no means have been established to print it.",
-                        LogSafe.sanitize(doc.getType()));
             }
         }
     }
