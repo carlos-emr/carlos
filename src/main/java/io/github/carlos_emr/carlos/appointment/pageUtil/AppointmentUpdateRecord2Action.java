@@ -70,14 +70,35 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class AppointmentUpdateRecord2Action extends ActionSupport {
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-    private final EventService eventService = SpringUtils.getBean(EventService.class);
-    private final ScheduleManager scheduleManager;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient OscarAppointmentDao appointmentDao;
+    private final transient EventService eventService;
+    private final transient ScheduleManager scheduleManager;
 
     /** Struts creates this action through its no-argument constructor. */
     public AppointmentUpdateRecord2Action() {
-        this.scheduleManager = SpringUtils.getBean(ScheduleManager.class);
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(OscarAppointmentDao.class),
+                SpringUtils.getBean(EventService.class),
+                SpringUtils.getBean(ScheduleManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param appointmentDao OscarAppointmentDao appointment DAO
+     * @param eventService EventService application event service
+     * @param scheduleManager ScheduleManager schedule manager
+     */
+    public AppointmentUpdateRecord2Action(SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao appointmentDao,
+            EventService eventService,
+            ScheduleManager scheduleManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.appointmentDao = appointmentDao;
+        this.eventService = eventService;
+        this.scheduleManager = scheduleManager;
     }
 
     /** A text field the locked row no longer accepts; unwinds the manager's transaction. */
