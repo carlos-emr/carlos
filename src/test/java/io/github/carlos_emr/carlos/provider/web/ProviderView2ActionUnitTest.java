@@ -104,10 +104,12 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenPreferenceWritePrivilegeMissing() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ProviderView2Action().execute())
+        ProviderView2Action executeAction = new ProviderView2Action();
+        assertThatThrownBy(executeAction::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
-        assertThatThrownBy(() -> new ProviderView2Action().save())
+        ProviderView2Action saveAction = new ProviderView2Action();
+        assertThatThrownBy(saveAction::save)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(viewDao);
@@ -187,7 +189,8 @@ class ProviderView2ActionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContext.when(ServletActionContext::getRequest).thenReturn(statelessRequest);
         servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
-        assertThatThrownBy(() -> new ProviderView2Action().save())
+        ProviderView2Action statelessAction = new ProviderView2Action();
+        assertThatThrownBy(statelessAction::save)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
 

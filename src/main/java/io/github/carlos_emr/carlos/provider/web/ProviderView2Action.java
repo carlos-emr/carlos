@@ -102,7 +102,7 @@ public class ProviderView2Action extends ActionSupport {
         }
 
         HttpServletResponse response = ServletActionContext.getResponse();
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+        if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -124,13 +124,29 @@ public class ProviderView2Action extends ActionSupport {
         }
 
         Map<String, View> currentView = this.userViewDAO.getView(viewName, role, providerNo);
-        if (currentView == null) {
-            currentView = new HashMap<>();
-        }
+        persistAllowedParameters(
+                viewName,
+                role,
+                providerNo,
+                allowedKeys,
+                currentView != null ? currentView : new HashMap<>(),
+                request.getParameterMap());
 
-        Map<String, String[]> parameterMap = request.getParameterMap();
+        return NONE;
+    }
+
+    private void persistAllowedParameters(
+            String viewName,
+            String role,
+            String providerNo,
+            Set<String> allowedKeys,
+            Map<String, View> currentView,
+            Map<String, String[]> parameterMap) {
+        if (parameterMap == null) {
+            return;
+        }
         for (String key : allowedKeys) {
-            String[] values = parameterMap != null ? parameterMap.get(key) : null;
+            String[] values = parameterMap.get(key);
             if (values == null || values.length == 0 || values[0] == null) {
                 continue;
             }
@@ -145,7 +161,5 @@ public class ProviderView2Action extends ActionSupport {
             view.setValue(values[0]);
             userViewDAO.saveView(view);
         }
-
-        return NONE;
     }
 }

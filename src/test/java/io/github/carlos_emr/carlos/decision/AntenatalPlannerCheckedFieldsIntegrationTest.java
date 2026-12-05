@@ -64,15 +64,15 @@ class AntenatalPlannerCheckedFieldsIntegrationTest extends CarlosTestBase {
         request.addParameter("risk_55", "\";window.__xss3056=1;//");
         request.addParameter("checklist_01d", "</script><img src=x onerror=alert(1)>");
 
-        Desaprisk record = new Desaprisk();
-        record.setDesapriskDate(new Date());
-        record.setDesapriskTime(new Date());
-        record.setProviderNo("990305");
-        record.setDemographicNo(993056);
-        record.setFormNo(12);
-        record.setRiskContent(SxmlMisc.createXmlDataString(request, "risk_"));
-        record.setChecklistContent(SxmlMisc.createXmlDataString(request, "checklist_"));
-        desapriskDao.persist(record);
+        Desaprisk desaprisk = new Desaprisk();
+        desaprisk.setDesapriskDate(new Date());
+        desaprisk.setDesapriskTime(new Date());
+        desaprisk.setProviderNo("990305");
+        desaprisk.setDemographicNo(993056);
+        desaprisk.setFormNo(12);
+        desaprisk.setRiskContent(SxmlMisc.createXmlDataString(request, "risk_"));
+        desaprisk.setChecklistContent(SxmlMisc.createXmlDataString(request, "checklist_"));
+        desapriskDao.persist(desaprisk);
 
         entityManager.flush();
         entityManager.clear();

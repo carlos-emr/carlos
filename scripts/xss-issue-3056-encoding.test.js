@@ -54,7 +54,7 @@ test('#2778 ProviderView2Action isolates request state, enforces auth and POST i
   assert.doesNotMatch(action, /\bprivate\s+HttpServlet(?:Request|Response)\b/);
   assert.match(action, /public String execute\(\)[^}]*\{\s*return save\(\);\s*\}/);
   assert.match(action, /public String save\(\)[\s\S]*securityInfoManager\.hasPrivilege\(loggedInInfo,\s*"_pref",\s*"w",\s*null\)/);
-  assert.match(action, /!"POST"\.equalsIgnoreCase\(request\.getMethod\(\)\)/);
+  assert.match(action, /!"POST"\.equals\(request\.getMethod\(\)\)/);
   assert.match(action, /response\.setHeader\("Allow",\s*"POST"\)/);
   assert.match(action, /SC_METHOD_NOT_ALLOWED/);
   assert.match(action, /View\.TICKLER_VIEW,\s*Set\.of\("ticklerview",\s*"providerview",\s*"assignedTo",\s*"mrpview"\)/);

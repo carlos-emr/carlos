@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.decision;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -80,6 +81,8 @@ public final class AntenatalPlannerCheckedFields {
         }
     }
 
+    // FindSecBugs XXE_DOCUMENT: production callers pass XmlUtils.createSecureDocumentBuilderFactory(), which disables DOCTYPE declarations and external entities.
+    @SuppressFBWarnings(value = "XXE_DOCUMENT", justification = "DocumentBuilderFactory is created by XmlUtils.createSecureDocumentBuilderFactory(), which fails closed unless DOCTYPE declarations are disabled and disables external entities")
     static List<String> extractCheckedFieldIds(String riskContent, String checklistContent, DocumentBuilderFactory dbFactory) {
         String combinedXml = "<planner>"
                 + (riskContent != null ? riskContent : "")

@@ -195,16 +195,16 @@
 
 
                     <label for="address"><fmt:message key="provider.providerAddress.address"/></label>
-                    <input type="text" name="address" value="<carlos:encode value='<%= address %>' context="htmlAttribute"/>" />
+                    <input type="text" id="address" name="address" value="<carlos:encode value='<%= address %>' context="htmlAttribute"/>" />
                     <br/>
                     <label for="city"><fmt:message key="provider.providerAddress.city"/></label>
-                    <input type="text" name="city" value="<carlos:encode value='<%= city %>' context="htmlAttribute"/>" />
+                    <input type="text" id="city" name="city" value="<carlos:encode value='<%= city %>' context="htmlAttribute"/>" />
                     <br/>
                     <label for="province"><fmt:message key="provider.providerAddress.province"/></label>
-                    <input type="text" name="province" value="<carlos:encode value='<%= province %>' context="htmlAttribute"/>" />
+                    <input type="text" id="province" name="province" value="<carlos:encode value='<%= province %>' context="htmlAttribute"/>" />
                     <br/>
                     <label for="postal"><fmt:message key="provider.providerAddress.postal"/></label>
-                    <input type="text" name="postal" value="<carlos:encode value='<%= postal %>' context="htmlAttribute"/>" />
+                    <input type="text" id="postal" name="postal" value="<carlos:encode value='<%= postal %>' context="htmlAttribute"/>" />
                     <br/>
 
                     <input type="submit" onclick="return validate();"

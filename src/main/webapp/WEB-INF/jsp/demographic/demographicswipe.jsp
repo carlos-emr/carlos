@@ -158,13 +158,11 @@
 
     <tr>
         <td align="left"><font size="-1"><b><fmt:message key="demographic.demographicswipe.validationResult"/> </b></font></td>
-        <td><font size="-1"><carlos:encode value='<%= responseDescription %>' context="html"/>
-        </font></td>
+        <td style="font-size: smaller;"><carlos:encode value='<%= responseDescription %>' context="html"/></td>
     </tr>
     <tr>
         <td align="left"><font size="-1"><b><fmt:message key="demographic.demographicswipe.responseAction"/> </b></font></td>
-        <td><font size="-1">(<carlos:encode value='<%= responseCode %>' context="html"/>) <carlos:encode value='<%= responseAction %>' context="html"/>
-        </font></td>
+        <td style="font-size: smaller;">(<carlos:encode value='<%= responseCode %>' context="html"/>) <carlos:encode value='<%= responseAction %>' context="html"/></td>
     </tr>
 
     <tr>
@@ -192,13 +190,13 @@
                 </tr>
             </table>
         </td>
-        <td align="right"><b> Sex:</b></td>
-        <td align="left"><input type="text" name="sex" value="<carlos:encode value='<%= gender %>' context="htmlAttribute"/>">
+        <td style="text-align: right;"><label for="sex"><b> Sex:</b></label></td>
+        <td style="text-align: left;"><input type="text" id="sex" name="sex" value="<carlos:encode value='<%= gender %>' context="htmlAttribute"/>">
         </td>
     </tr>
     <tr valign="top">
-        <td align="right"><b><fmt:message key="demographic.demographicswipe.hin"/> </b></td>
-        <td align="left"><input type="text" name="hin" value="<carlos:encode value='<%= healthNumber %>' context="htmlAttribute"/>"></td>
+        <td style="text-align: right;"><label for="hin"><b><fmt:message key="demographic.demographicswipe.hin"/> </b></label></td>
+        <td style="text-align: left;"><input type="text" id="hin" name="hin" value="<carlos:encode value='<%= healthNumber %>' context="htmlAttribute"/>"></td>
         <td align="right"><b>Ver.</b></td>
         <td align="left"><input type="text" name="ver"
                                 value="<carlos:encode value='<%= cardVersion %>' context="htmlAttribute"/>"></td>
