@@ -2247,7 +2247,7 @@ public class ProviderProperty2Action extends ActionSupport {
     }
 
     public String viewDisplayDocumentAs() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty fmt = this.userPropertyDAO.getProp(providerNo, UserProperty.DISPLAY_DOCUMENT_AS);
 
@@ -2494,7 +2494,7 @@ public class ProviderProperty2Action extends ActionSupport {
         String phone = p != null ? p.getValue() : "";
         String fax = f != null ? f.getValue() : "";
 
-        String provider = (String) request.getSession().getAttribute("user");
+        String provider = LoggedInInfo.requireLoggedInInfoFromSession(request).getLoggedInProviderNo();
 
         UserProperty wProperty = this.userPropertyDAO.getProp(provider, "appointmentCardName");
         if (wProperty == null) {
