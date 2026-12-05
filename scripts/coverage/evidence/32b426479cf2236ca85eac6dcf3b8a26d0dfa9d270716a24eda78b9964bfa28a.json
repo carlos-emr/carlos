@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1bfe39acf7ad9521f053ca8730c8016d89772fd1",
+  "comparisonSha256": "bedd3cea8d41734561b6a01dbf8afc0e28f8ffcb44a4839cdbec75472493e8cc",
+  "baselineCommit": "31fe179632a3939e5f9551114202a58fdec8923f",
+  "baselineSourceTree": "1bfe39acf7ad9521f053ca8730c8016d89772fd1",
+  "baselineReportSha256": "ee3fffc5b8bcc75c17f0320f80acf4f2008b73071ecaf40d1b11bb7c2a03ab0d",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, fresh JaCoCo execution of three focused laboratory test classes",
+  "baselineTestCounts": {
+    "tests": 30,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.FactoryUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.FactoryIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateSourceUnitTest"
+  ],
+  "baselineTestReportsSha256": "30cd3c2be10bd7da39ce6f8366624e0105077948efc7983deaa99805a78d6a4d",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "lines": 88.33,
+      "sourceBlob": "520938806266c22c3890a643360905b6d337a2c7",
+      "instructions": 92.16,
+      "branches": 84.21
+    }
+  }
+}
