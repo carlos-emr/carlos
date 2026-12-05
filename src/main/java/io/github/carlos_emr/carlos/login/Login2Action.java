@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.login;
 
-import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.*;
@@ -54,8 +53,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.util.AlertTimer;
-import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -66,17 +66,12 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Calendar;
 import java.util.Date;
-import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.Objects;
-import java.util.Properties;
 import java.util.ResourceBundle;
 import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -1031,76 +1026,6 @@ public final class Login2Action extends ActionSupport {
         return loggedInInfo;
     }
 
-    /**
-     * Returns the servlet-context CAISI user list, tolerating a missing startup attribute.
-     *
-     * <p>Older startup paths are expected to seed {@code CaseMgmtUsers}, but login must not fail if
-     * that context attribute is absent after a partial startup or test container bootstrap. Mixed
-     * legacy lists are copied defensively: only provider-number {@link String} entries are retained,
-     * and only the class name for non-String entries is logged at WARN, never the value itself.
-     * A non-list context value is logged at WARN because it means shared CAISI state was seeded with
-     * an incompatible type and will be rebuilt.</p>
-     *
-     * @return mutable provider-number list safe to store back into servlet context/session
-     */
-    private List<String> caseManagementUsers() {
-        Object caseMgmtUsersAttr = request.getSession().getServletContext().getAttribute("CaseMgmtUsers");
-        List<String> caseMgmtUsers = new ArrayList<String>();
-        if (caseMgmtUsersAttr instanceof List<?>) {
-            for (Object providerNo : (List<?>) caseMgmtUsersAttr) {
-                if (providerNo instanceof String) {
-                    caseMgmtUsers.add((String) providerNo);
-                } else {
-                    logger.warn("Ignoring non-String CaseMgmtUsers entry during login session setup: type={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                            providerNo == null ? "null" : LogSafe.sanitize(providerNo.getClass().getName()));
-                }
-            }
-        } else if (caseMgmtUsersAttr != null) {
-            logger.warn("CaseMgmtUsers context attribute is not a List: type={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(caseMgmtUsersAttr.getClass().getName()));
-        }
-        return caseMgmtUsers;
-    }
-
-    /**
-     * Starts the BC alert timer when configured without blocking successful login.
-     *
-     * <p>BC alert polling is a post-login convenience subsystem. Malformed polling frequency or
-     * missing alert-code configuration should be operator-visible in logs, but should not prevent
-     * a user who has already authenticated from reaching the application.</p>
-     *
-     * @param properties CARLOS runtime properties
-     */
-    private void startBcAlertTimerIfConfigured(Properties properties) {
-        if (!"BC".equals(properties.getProperty("billregion"))) {
-            return;
-        }
-
-        String alertFreq = properties.getProperty("ALERT_POLL_FREQUENCY");
-        if (alertFreq == null || alertFreq.trim().isEmpty()) {
-            logger.info("Skipping BC alert timer setup because ALERT_POLL_FREQUENCY is not configured");
-            return;
-        }
-
-        String configuredAlerts = CarlosProperties.getInstance().getProperty("CDM_ALERTS");
-        if (configuredAlerts == null || configuredAlerts.trim().isEmpty()) {
-            logger.warn("Skipping BC alert timer setup because CDM_ALERTS is not configured");
-            return;
-        }
-
-        try {
-            Long longFreq = Long.valueOf(alertFreq);
-            AlertTimer.getInstance(configuredAlerts.split(","), longFreq.longValue());
-        } catch (NumberFormatException e) {
-            logger.warn("Skipping BC alert timer setup because ALERT_POLL_FREQUENCY is invalid: value={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(alertFreq), e);
-        } catch (RuntimeException e) {
-            // The alert timer is post-login convenience work; startup defects must be visible but
-            // cannot strand an otherwise authenticated BC user at the login boundary.
-            logger.warn("Skipping BC alert timer setup because AlertTimer startup failed", e);
-        }
-    }
-
     /** Whether this request has written the "log in" audit row of its accepted sign-in. */
     private boolean signInAudited;
 
@@ -1108,10 +1033,10 @@ public final class Login2Action extends ActionSupport {
      * Completes an accepted sign-in and keeps it on the audit trail when completing it fails.
      *
      * <p>The one "log in" row is written when the facility is known, so that it can name it.
-     * The credentials have been accepted and a session assigned well before that point. A
-     * failure in between (a provider, preference or facility lookup) would otherwise leave a
-     * session that no audit row accounts for, so the row is written here before the failure is
-     * passed on.</p>
+     * Pre-load and facility lookups run before {@code HttpSession} rotation and
+     * {@link UserSessionManager} registration inside {@link PrimarySessionCompletionService}; any
+     * pre-activation failure cleans up the failed session while preserving the accepted-credential
+     * audit row and suppressed-exception semantics here.</p>
      *
      * @param security authenticated security row
      * @param strAuth authentication result fields returned by {@link LoginCheckLogin#auth}
@@ -1152,13 +1077,8 @@ public final class Login2Action extends ActionSupport {
     }
 
     /**
-     * Completes session setup after password/PIN authentication and any required MFA have succeeded.
-     *
-     * <p>This is the only path that creates the canonical authenticated session marker
-     * ({@code user}). Callers must complete forced password reset and MFA checks before invoking it,
-     * because {@link io.github.carlos_emr.carlos.sec.LoginFilter} treats that marker as logged-in
-     * state. If the provider row cannot be loaded after authentication, the new session is
-     * invalidated and the method returns {@code error} rather than leaving a partial session.</p>
+     * Completes session setup after password/PIN authentication and any required MFA have succeeded
+     * via the guarded shared {@link PrimarySessionCompletionService}.
      *
      * @param security authenticated security row
      * @param strAuth authentication result fields returned by {@link LoginCheckLogin#auth}
@@ -1169,156 +1089,45 @@ public final class Login2Action extends ActionSupport {
      * @return Struts result name, {@link #NONE} after redirect, {@code error}, or null for AJAX
      * @throws IOException if redirecting or writing the response fails
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String populateAuthenticatedSession(Security security, String[] strAuth, String ip,
-                                              boolean isMobileOptimized, String submitType,
-                                              boolean ajaxResponse, Runnable deferredPinUpgrade) throws IOException {
-        HttpSession session = request.getSession(false);
-        Map<String, String> oauthAuthorizationNonces =
-                OAuthAuthorizationSessionState.snapshotNonces(session);
-        if (session != null) {
-            session.invalidate();
-        }
-        session = request.getSession();
-        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
-        session.setMaxInactiveInterval(7200);
+                                                boolean isMobileOptimized, String submitType,
+                                                boolean ajaxResponse, Runnable deferredPinUpgrade) throws IOException {
+        PrimarySessionCompletionService completionService = new PrimarySessionCompletionService(
+                providerManager,
+                facilityDao,
+                providerPreferenceDao,
+                providerDao,
+                propDao,
+                userSessionManager);
 
-        if (security != null) {
-            this.userSessionManager.registerUserSession(security.getSecurityNo(), session);
-        }
+        PrimarySessionCompletionRequest completionRequest = PrimarySessionCompletionRequest
+                .builder(request, response, security, strAuth)
+                .remoteIp(ip)
+                .mobileOptimized(isMobileOptimized)
+                .submitType(submitType)
+                .ajaxResponse(ajaxResponse)
+                .nativeAuditRecorder(data -> auditSignIn(strAuth[0], data, ip))
+                .diagnosticLogger(logger)
+                .build();
 
-        logger.debug("Assigned new session for: {} : {} : {}", LogSafe.sanitize(strAuth[0]), LogSafe.sanitize(strAuth[3]), LogSafe.sanitize(strAuth[4])); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-        // The sign-in is audited once, below, when its facility is known: a second bare
-        // "log in" row here made every sign-in read as two audit events.
-
-        Properties pvar = CarlosProperties.getInstance();
-
-        String providerNo = strAuth[0] != null ? strAuth[0].trim() : "";
-        // Session values stay as raw domain data. JSP, JSON, and redirect sinks must apply the
-        // correct context-specific encoding when these values are rendered.
-        session.setAttribute("user", providerNo); // nosemgrep: tainted-session-from-http-request -- provider number is the authenticated LoginCheckLogin result
-        session.setAttribute("userfirstname", strAuth[1] != null ? strAuth[1].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
-        session.setAttribute("userlastname", strAuth[2] != null ? strAuth[2].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
-        session.setAttribute("userrole", strAuth[4] != null ? strAuth[4].trim() : ""); // nosemgrep: tainted-session-from-http-request -- role comes from authenticated LoginCheckLogin result
-        session.setAttribute("oscar_context_path", request.getContextPath()); // nosemgrep: tainted-session-from-http-request -- servlet context path is container-provided routing state
-        session.setAttribute("expired_days", strAuth[5] != null ? strAuth[5].trim() : ""); // nosemgrep: tainted-session-from-http-request -- password-expiry metadata comes from authenticated LoginCheckLogin result
-        if (isMobileOptimized) {
-            if ("Full".equalsIgnoreCase(submitType)) {
-                session.setAttribute("fullSite", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker selected by validated mobile flow
-            } else {
-                session.setAttribute("mobileOptimized", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker selected by validated mobile flow
-            }
-        }
-
-        String default_pmm = null;
-        ProviderPreference providerPreference = providerPreferenceDao.find(providerNo);
-
-        if (providerPreference == null) {
-            providerPreference = new ProviderPreference();
-        }
-
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference); // nosemgrep: tainted-session-from-http-request -- provider preferences are DAO-loaded server-side state
-
-        if (IsPropertiesOn.isCaisiEnable()) {
-            String tklerProviderNo;
-            UserProperty prop = propDao.getProp(providerNo, UserProperty.PROVIDER_FOR_TICKLER_WARNING);
-            if (prop == null) {
-                tklerProviderNo = providerNo;
-            } else {
-                tklerProviderNo = prop.getValue();
-            }
-            session.setAttribute("tklerProviderNo", tklerProviderNo); // nosemgrep: tainted-session-from-http-request -- tickler provider comes from DAO-loaded provider preference
-
-            session.setAttribute("newticklerwarningwindow", providerPreference.getNewTicklerWarningWindow()); // nosemgrep: tainted-session-from-http-request -- CAISI value comes from DAO-loaded provider preference
-            session.setAttribute("default_pmm", providerPreference.getDefaultCaisiPmm()); // nosemgrep: tainted-session-from-http-request -- CAISI value comes from DAO-loaded provider preference
-            session.setAttribute("caisiBillingPreferenceNotDelete", // nosemgrep: tainted-session-from-http-request -- CAISI billing preference is DAO-loaded server-side state
-                    String.valueOf(providerPreference.getDefaultDoNotDeleteBilling()));
-
-            default_pmm = providerPreference.getDefaultCaisiPmm();
-            if ("enabled".equals(providerPreference.getDefaultNewOscarCme())) {
-                List<String> sessionCaseMgmtUsers;
-                // CaseMgmtUsers is servlet-context state shared by every CAISI session. Hold the
-                // context lock across read-modify-write so concurrent first logins do not lose a
-                // provider number, then store a session snapshot so later context changes cannot
-                // mutate this user's view.
-                synchronized (request.getSession().getServletContext()) {
-                    List<String> contextCaseMgmtUsers = caseManagementUsers();
-                    if (!contextCaseMgmtUsers.contains(providerNo)) {
-                        contextCaseMgmtUsers.add(providerNo);
-                    }
-                    List<String> contextSnapshot = new ArrayList<String>(contextCaseMgmtUsers);
-                    request.getSession().getServletContext().setAttribute("CaseMgmtUsers", contextSnapshot); // nosemgrep: tainted-session-from-http-request -- context snapshot contains DAO/auth-derived provider numbers, not raw request values
-                    sessionCaseMgmtUsers = new ArrayList<String>(contextSnapshot);
-                }
-                session.setAttribute("CaseMgmtUsers", sessionCaseMgmtUsers); // nosemgrep: tainted-session-from-http-request -- defensive copy of servlet-context provider-number list
-            }
-        }
-        session.setAttribute("starthour", providerPreference.getStartHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("endhour", providerPreference.getEndHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("everymin", providerPreference.getEveryMin().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("groupno", providerPreference.getMyGroupNo()); // nosemgrep: tainted-session-from-http-request -- group preference is DAO-loaded server-side state
-
-        String where = "provider";
-
-        if (where.equals("provider") && default_pmm != null && "enabled".equals(default_pmm)) {
-            where = "caisiPMM";
-        }
-
-        if (where.equals("provider")
-                && CarlosProperties.getInstance().getProperty("useProgramLocation", "false").equals("true")) {
-            where = "programLocation";
-        }
-
-        startBcAlertTimerIfConfigured(pvar);
-
-        Provider provider = providerManager.getProvider(providerNo);
-        if (provider == null) {
-            logger.error("Authenticated login could not load provider record: providerNo={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(providerNo), LogSafe.sanitize(ip));
-            // The credentials were accepted: keep that on the audit trail although the session ends here.
-            auditSignIn(strAuth[0], "", ip);
-            session.invalidate();
+        PrimarySessionCompletionOutcome outcome = completionService.completePrimarySession(completionRequest);
+        if (outcome.getStatus() == PrimarySessionCompletionOutcome.Status.MISSING_PROVIDER) {
             return loginFailureResult(message("login.errorUnableToProcess"));
         }
-        session.setAttribute("provider", provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER, provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
-        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
 
-        List<Integer> facilityIds = providerDao.getFacilityIds(provider.getProviderNo());
-        if (facilityIds.size() > 1) {
-            // The authentication is audited now; SelectFacility2Action audits the facility then chosen.
-            auditSignIn(strAuth[0], "", ip);
-            session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            String facilityPath = "/select_facility?nextPage=";
-            String newURL = request.getContextPath() + facilityPath + SafeEncode.forUriComponent(where);
-
-            response.sendRedirect(newURL);
+        String where = outcome.getLandingTarget();
+        if (outcome.getStatus() == PrimarySessionCompletionOutcome.Status.PENDING_FACILITY) {
+            String newURL = request.getContextPath() + "/select_facility?nextPage="
+                    + SafeEncode.forUriComponent(where);
+            completionService.deliverPostCommitRedirect(response, newURL, logger);
             runDeferredPinUpgrade(deferredPinUpgrade);
             return NONE;
-        } else if (facilityIds.size() == 1) {
-            Facility facility = facilityDao.find(facilityIds.get(0));
-            request.getSession().setAttribute("currentFacility", facility); // nosemgrep: tainted-session-from-http-request -- facility entity is DAO-loaded by authorized facility id
-            session.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-            auditSignIn(strAuth[0], "facilityId=" + facilityIds.get(0), ip);
-        } else {
-            List<Facility> facilities = facilityDao.findAll(true);
-            if (facilities != null && facilities.size() >= 1) {
-                Facility fac = facilities.get(0);
-                int first_id = fac.getId();
-                providerDao.addProviderToFacility(providerNo, first_id);
-                Facility facility = facilityDao.find(first_id);
-                request.getSession().setAttribute("currentFacility", facility); // nosemgrep: tainted-session-from-http-request -- fallback facility entity is DAO-loaded from active facility list
-                session.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-                auditSignIn(strAuth[0], "facilityId=" + first_id, ip);
-            } else {
-                auditSignIn(strAuth[0], "", ip);
-            }
         }
 
-        LoggedInInfo loggedInInfo = LoggedInUserFilter.generateLoggedInInfoFromSession(request);
-        LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
+        Provider provider = outcome.getProvider();
+        String providerNo = strAuth[0] != null ? strAuth[0].trim() : "";
 
         String oauthBindingResult = bindOauthTokenForAuthenticatedSession(provider, ajaxResponse, where, providerNo, ip,
                 deferredPinUpgrade);
@@ -1332,7 +1141,8 @@ public final class Login2Action extends ActionSupport {
         }
 
         if ("provider".equals(where)) {
-            response.sendRedirect(buildDefaultProviderSchedulePath());
+            completionService.deliverPostCommitRedirect(
+                    response, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(request), logger);
             runDeferredPinUpgrade(deferredPinUpgrade);
             return NONE;
         }
@@ -1396,29 +1206,6 @@ public final class Login2Action extends ActionSupport {
 
     private static boolean isValidOauthTokenId(String token) {
         return token != null && OAUTH_TOKEN_ID_PATTERN.matcher(token).matches();
-    }
-
-    /**
-     * Builds the canonical post-login schedule landing path.
-     *
-     * <p>This sends authenticated users to the provider-control router with
-     * today's day-view parameters. Provider-control performs the active
-     * in-page schedule checks before including the day-view JSP.</p>
-     *
-     * @return internal application path for the default provider schedule view
-     */
-    private String buildDefaultProviderSchedulePath() {
-        GregorianCalendar now = new GregorianCalendar();
-        String viewAll = "1";
-        if (CarlosProperties.getInstance().getProperty("default_schedule_viewall", "").startsWith("false")) {
-            viewAll = "0";
-        }
-
-        return request.getContextPath()
-                + "/provider/providercontrol?year=" + now.get(Calendar.YEAR)
-                + "&month=" + (now.get(Calendar.MONTH) + 1)
-                + "&day=" + now.get(Calendar.DAY_OF_MONTH)
-                + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewAll;
     }
 
     /**

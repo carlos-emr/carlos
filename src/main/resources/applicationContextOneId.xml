@@ -162,4 +162,21 @@
         <constructor-arg ref="oneIdClock"/>
     </bean>
 
+    <bean id="primarySessionCompletionService"
+          class="io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService"
+          lazy-init="true">
+        <constructor-arg ref="providerManager"/>
+        <constructor-arg ref="facilityDaoImpl"/>
+        <constructor-arg ref="providerPreferenceDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="UserPropertyDAO"/>
+        <constructor-arg ref="userSessionManagerImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
 </beans>
