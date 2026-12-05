@@ -82,6 +82,15 @@ jobs:
           fi
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
+      - name: Verify the reviewed 2026.08 Node case inventory
+        if: github.base_ref == 'release/2026.08' || github.ref == 'refs/heads/release/2026.08'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/node-inventory-venv"
+          python="$RUNNER_TEMP/node-inventory-venv/bin/python"
+          "$python" -m pip install --require-hashes -r scripts/ci/requirements.txt
+          "$python" scripts/ci/generate-node-case-inventory.py \
+            --report target/node-ci-results.json --output "$RUNNER_TEMP/node-cases.json"
+          diff -u docs/testing/release-2026.08-node-cases.json "$RUNNER_TEMP/node-cases.json"
       - name: Preserve strict Node outcomes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
