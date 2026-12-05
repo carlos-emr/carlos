@@ -351,4 +351,28 @@
         <constructor-arg ref="oneIdClock"/>
     </bean>
 
+    <bean id="oneAccessGatewayTransactionLogService"
+          class="io.github.carlos_emr.carlos.integration.oneid.audit.OneAccessGatewayTransactionLogService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdGatewayTransactionLogDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+    </bean>
+
+    <bean id="oneAccessGatewayClient"
+          class="io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayClient"
+          lazy-init="true"
+          destroy-method="close">
+        <constructor-arg ref="oneIdFeatureAvailability"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdGrantEnforcementService"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneAccessGatewayTransactionLogService"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
 </beans>

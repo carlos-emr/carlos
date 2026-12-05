@@ -934,6 +934,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 				</security:oscarSec>
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.audit" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/audit"><fmt:message key="oneid.admin.nav.audit"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/gatewayLog"><fmt:message key="oneid.admin.nav.gatewayLog"/></a></li>
 				</security:oscarSec>
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.recovery" rights="w" reverse="<%=false%>">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/recovery"><fmt:message key="oneid.admin.nav.recovery"/></a></li>
