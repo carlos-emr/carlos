@@ -181,42 +181,47 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {0, 16_777_216})
-    @DisplayName("should reject empty or oversized uploads before compilation or persistence")
+    @DisplayName("should reject empty or oversized uploads before persisting")
     void shouldRejectInvalidUploadSize_beforeCompilingOrPersisting(int size) throws Exception {
         try (var file = new java.io.RandomAccessFile(uploadTemp, "rw")) {
             file.setLength(size);
         }
         var action = new ManagePatientLetters2Action();
         action.withUploadedFiles(List.of(upload("reportFile", "letter.jrxml")));
-        try (var compiler = mockStatic(net.sf.jasperreports.engine.JasperCompileManager.class)) {
+        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
+        verifyNoInteractions(reportLettersDao);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "legacy/java-expression.jrxml",
+            "legacy/pre-jr7-dtd.jrxml"
+    })
+    void shouldRefuseUpload_whenFileIsAJasperTemplate(String fixturePath) throws Exception {
+        System.clearProperty("carlos.test.letter.marker");
+        try {
+            try (var stream = getClass().getResourceAsStream("/patient-letter-templates/" + fixturePath)) {
+                assertThat(stream).isNotNull();
+                Files.write(uploadTemp.toPath(), stream.readAllBytes());
+            }
+            var action = new ManagePatientLetters2Action();
+            action.withUploadedFiles(List.of(upload("reportFile", "legacy.jrxml")));
+
             assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
-            compiler.verifyNoInteractions();
             verifyNoInteractions(reportLettersDao);
+            assertThat(System.getProperty("carlos.test.letter.marker")).isNull();
+        } finally {
+            System.clearProperty("carlos.test.letter.marker");
         }
     }
 
     @Nested
     @DisplayName("upload")
     class Upload {
-
-        @Test
-        @DisplayName("should store the original file name instead of the Struts temp name")
-        void shouldSaveOriginalFileName_whenTemplateUploaded() {
-            ManagePatientLetters2Action action = new ManagePatientLetters2Action();
-            action.withUploadedFiles(List.of(upload("reportFile", "Flu Reminder.jrxml")));
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            ArgumentCaptor<ReportLetters> saved = ArgumentCaptor.forClass(ReportLetters.class);
-            verify(reportLettersDao).persist(saved.capture());
-            assertThat(saved.getValue().getFileName()).isEqualTo("Flu_Reminder.jrxml");
-            assertThat(saved.getValue().getFileName()).doesNotStartWith("upload_");
-            assertThat(saved.getValue().getReportName()).isEqualTo("FAKE reminder letter");
-            assertThat(saved.getValue().getProviderNo()).isEqualTo("999998");
-        }
 
         @Test
         @DisplayName("should bind only the reportFile input")
@@ -243,16 +248,6 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verifyNoInteractions(reportLettersDao);
         }
-
-        @Test
-        @DisplayName("should keep the prevention-report return target")
-        void shouldReturnPreventionResult_whenGotoRequested() {
-            request.addParameter("goto", "success_manage_from_prevention");
-            ManagePatientLetters2Action action = new ManagePatientLetters2Action();
-            action.withUploadedFiles(List.of(upload("reportFile", "letter.jrxml")));
-
-            assertThat(action.execute()).isEqualTo("success_manage_from_prevention");
-        }
     }
 
     @Test
@@ -276,16 +271,6 @@ class ManagePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         verifyNoInteractions(reportLettersDao);
-    }
-
-    @Test
-    void shouldShowFailure_whenTemplatePersistenceFails() {
-        doThrow(new IllegalStateException("injected failure")).when(reportLettersDao).persist(any());
-        ManagePatientLetters2Action action = new ManagePatientLetters2Action();
-        action.withUploadedFiles(List.of(upload("reportFile", "letter.jrxml")));
-        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
     }
 
     @Nested

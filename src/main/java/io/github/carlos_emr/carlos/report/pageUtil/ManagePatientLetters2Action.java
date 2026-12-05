@@ -31,8 +31,6 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import org.apache.struts2.ActionSupport;
-import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JasperCompileManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.action.UploadedFilesAware;
@@ -44,11 +42,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.report.data.ManageLetters;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
@@ -99,23 +95,19 @@ public class ManagePatientLetters2Action extends ActionSupport implements Upload
             log.trace("Start of ManagePatientLetters Action");
         }
 
-        configureJasperCompileClasspath(request);
-
         String reportName = request.getParameter("reportName");
         if (reportName == null || reportName.isBlank() || reportName.length() > 255 || reportFile == null) {
             return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
         }
         try (var input = PathValidationUtils.openValidatedUploadInputStream(reportFile)) {
-            // Bound the actual read, not a separately checked size that can change before reading.
             byte[] fileData = input.readNBytes(16_777_216);
             if (fileData.length == 0 || fileData.length > 16_777_215) {
                 return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
             }
-            // Compile before persistence so invalid templates never appear in the list.
-            JasperCompileManager.compileReport(new ByteArrayInputStream(fileData));
-            new ManageLetters().saveReport(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
-                    reportName.strip(), resolveStoredFileName(), fileData);
-        } catch (FileValidationException | JRException ex) {
+            // Stage 1: JasperReports templates are no longer compiled or stored; HTML templates arrive in Stage 2.
+            log.warn("Letter template upload refused (template uploads temporarily disabled)");
+            return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
+        } catch (FileValidationException ex) {
             log.warn("Letter template upload rejected ({})", ex.getClass().getSimpleName());
             return uploadFailure(HttpServletResponse.SC_BAD_REQUEST);
         } catch (IOException ex) {
@@ -129,38 +121,12 @@ public class ManagePatientLetters2Action extends ActionSupport implements Upload
             log.error("Letter template upload failed ({})", ex.getClass().getSimpleName());
             return uploadFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
-
-        if (log.isTraceEnabled()) {
-            log.trace("End of ManagePatientLetters Action");
-        }
-
-        if ("success_manage_from_prevention".equals(request.getParameter("goto"))) {
-            return "success_manage_from_prevention";
-        }
-        return SUCCESS;
     }
 
     private String uploadFailure(int status) {
         response.setStatus(status);
         request.setAttribute("letterUploadFailed", Boolean.TRUE);
         return INPUT;
-    }
-
-    /**
-     * Passes the JSP compiler classpath to JasperReports when the container publishes one.
-     *
-     * <p>Tomcat publishes it as the {@code org.apache.catalina.jsp_classpath} context attribute.
-     * Other containers (and unit tests) may not, and {@link System#setProperty(String, String)}
-     * rejects a {@code null} value with a {@code NullPointerException}; in that case the property
-     * is left alone and JasperReports uses its own classpath.</p>
-     *
-     * @param request HttpServletRequest the current request
-     */
-    static void configureJasperCompileClasspath(HttpServletRequest request) {
-        Object classpath = request.getServletContext().getAttribute("org.apache.catalina.jsp_classpath");
-        if (classpath instanceof String value && !value.isEmpty()) {
-            System.setProperty("jasper.reports.compile.class.path", value);
-        }
     }
 
     /**

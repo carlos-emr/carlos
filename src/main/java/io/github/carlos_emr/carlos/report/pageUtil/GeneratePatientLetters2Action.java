@@ -65,7 +65,6 @@ public class GeneratePatientLetters2Action extends ActionSupport {
         }
         byte[] pdf;
         try {
-            ManagePatientLetters2Action.configureJasperCompileClasspath(request);
             pdf = SpringUtils.getBean(PatientLetterBatchService.class).generate(info,
                     request.getParameter("reportLetter"), demos, "ON".equals(request.getParameter("addFollowUp")),
                     request.getParameter("followupType"), request.getParameter("followupValue"),
@@ -80,7 +79,6 @@ public class GeneratePatientLetters2Action extends ActionSupport {
         } catch (IllegalArgumentException _) {
             return generationFailure(HttpServletResponse.SC_BAD_REQUEST);
         } catch (Exception failure) {
-            // Jasper exceptions can contain template expressions or patient values.
             log.error("Patient letter batch failed ({})", failure.getClass().getSimpleName());
             return generationFailure(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
