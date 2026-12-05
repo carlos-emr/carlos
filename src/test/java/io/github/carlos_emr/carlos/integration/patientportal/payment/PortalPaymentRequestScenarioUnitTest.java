@@ -289,10 +289,17 @@ class PortalPaymentRequestScenarioUnitTest {
 
     @Test
     void shouldOfferTheControlExactlyWhenSendWouldAccept_forEveryRefusalSendMakes() {
-        // Each case: how the invoice stands, the patient asked about, and send()'s own answer, which
-        // sendRefusal must give before anything is sent (null: send accepts).
-        record Case(String name, Runnable arrange, int patient, PortalPaymentRequestException.Reason expected) {}
+        // Each case: how the invoice stands, the patient and invoice asked about, and send()'s own
+        // answer, which sendRefusal must give before anything is sent (null: send accepts). Every
+        // branch of sendRefusal has a case, so dropping any one of them fails here.
+        record Case(String name, Runnable arrange, int patient, int billing, PortalPaymentRequestException.Reason expected) {
+            Case(String name, Runnable arrange, int patient, PortalPaymentRequestException.Reason expected) {
+                this(name, arrange, patient, INVOICE, expected);
+            }
+        }
         List<Case> cases = List.of(
+                new Case("an invoice CARLOS has no record of", () -> { }, PATIENT, INVOICE + 7,
+                        PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND),
                 new Case("another patient's invoice", () -> { }, PATIENT + 1,
                         PortalPaymentRequestException.Reason.INVOICE_NOT_FOUND),
                 new Case("an OHIP claim", () -> invoice.setPayProgram("HCP"), PATIENT,
@@ -303,8 +310,12 @@ class PortalPaymentRequestScenarioUnitTest {
                         PortalPaymentRequestException.Reason.NOTHING_OWING),
                 new Case("overpaid", () -> payment("120.00", "0.00", "0.00", "0.00"), PATIENT,
                         PortalPaymentRequestException.Reason.NOTHING_OWING),
-                new Case("cleared by a credit", () -> payment("60.00", "0.00", "40.00", "0.00"), PATIENT,
+                // A discount lowers what is owing; a credit adds to it (shouldAddACredit_toWhatIsOwing).
+                new Case("cleared by a discount", () -> payment("60.00", "40.00", "0.00", "0.00"), PATIENT,
                         PortalPaymentRequestException.Reason.NOTHING_OWING),
+                // Owing 0.004: something is owing, but it rounds to 0 cents, below the portal's least.
+                new Case("less than a cent owing", () -> payment("99.996", "0.00", "0.00", "0.00"), PATIENT,
+                        PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE),
                 new Case("more than the portal takes", () -> invoice.setTotal(new BigDecimal("100000.01")), PATIENT,
                         PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE),
                 new Case("part paid", () -> payment("40.00", "0.00", "0.00", "0.00"), PATIENT, null));
@@ -316,13 +327,13 @@ class PortalPaymentRequestScenarioUnitTest {
             ledger.clear();
             c.arrange().run();
 
-            assertThat(service.sendRefusal(c.patient(), INVOICE)).as(c.name()).isEqualTo(Optional.ofNullable(c.expected()));
-            assertThat(service.canRequestPayment(c.patient(), INVOICE)).as(c.name()).isEqualTo(c.expected() == null);
+            assertThat(service.sendRefusal(c.patient(), c.billing())).as(c.name()).isEqualTo(Optional.ofNullable(c.expected()));
+            assertThat(service.canRequestPayment(c.patient(), c.billing())).as(c.name()).isEqualTo(c.expected() == null);
             if (c.expected() == null) {
-                assertThat(service.send(STAFF, "999998", c.patient(), INVOICE, "uninsured_service", DUE).created())
+                assertThat(service.send(STAFF, "999998", c.patient(), c.billing(), "uninsured_service", DUE).created())
                         .as(c.name()).isTrue();
             } else {
-                assertThatThrownBy(() -> service.send(STAFF, "999998", c.patient(), INVOICE, "uninsured_service", DUE))
+                assertThatThrownBy(() -> service.send(STAFF, "999998", c.patient(), c.billing(), "uninsured_service", DUE))
                         .as(c.name()).isInstanceOfSatisfying(PortalPaymentRequestException.class,
                                 ex -> assertThat(ex.reason()).isEqualTo(c.expected()));
             }
