@@ -80,12 +80,15 @@ public final class RxSearchDrug2Action extends ActionSupport {
     public String execute()
             throws IOException, ServletException {
 
+        String method = request.getParameter("method");
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null)) {
+            if ("searchAllCategories".equals(method)) {
+                return writeSearchError(HttpServletResponse.SC_FORBIDDEN, "search_forbidden");
+            }
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (_rx)");
             return NONE;
         }
 
-        String method = request.getParameter("method");
         if ("searchAllCategories".equals(method)) {
             return searchAllCategories();
         } else if ("searchBrandName".equals(method)) {
@@ -130,24 +133,35 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    public String searchAllCategories() {
+    public String searchAllCategories() throws IOException {
         logger.debug("Calling searchAllCategories");
         Parameter parameter = Parameter.from(request.getParameterMap());
-        Vector<Hashtable<String, Object>> results = null;
-
-
+        Vector<Hashtable<String, Object>> results;
         try {
             results = drugref.list_drug_element3(parameter.searchString(), wildCardRight(parameter.wildcard()));
-            jsonify(results, response);
-        } catch (IOException e) {
-            logger.error("Exception while attempting to contact DrugRef", e);
-            return "error";
         } catch (Exception e) {
-            logger.error("Unknown Error", e);
-            return "error";
+            logger.error("DrugRef search failed ({})", e.getClass().getSimpleName());
+            return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
         }
+        // A successful search with no matches has a sentinel row with id 0. The XML-RPC
+        // adapter returns an empty vector when DrugRef faults without supplying a result.
+        if (results == null || results.isEmpty()) {
+            logger.error("DrugRef search returned no result envelope");
+            return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
+        }
+        response.setHeader("Cache-Control", "no-store");
+        response.setCharacterEncoding("UTF-8");
+        jsonify(results, response);
+        return NONE;
+    }
 
-        return null;
+    private String writeSearchError(int status, String code) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.getWriter().write(OBJECT_MAPPER.createObjectNode().put("error", code).toString());
+        return NONE;
     }
 
     @SuppressWarnings({"unused", "rawtypes", "unchecked"})
