@@ -101,7 +101,7 @@ class DemographicSetEdit2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should ask for the set with no name, as the current behaviour, when no set is named")
-    void shouldAskForTheUnnamedSet_asTheCurrentBehaviour_whenNoSetIsNamed() {
+    void shouldAskForTheUnnamedSet_asTheCurrentBehaviourWhenNoSetIsNamed() {
         try (var created = mockConstruction(DemographicSets.class,
                 (sets, context) -> when(sets.getDemographicSetExt(isNull())).thenReturn(SET_ROWS))) {
             assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);

@@ -153,7 +153,7 @@ class DemographicSetEligibility2ActionUnitTest extends CarlosUnitTestBase {
      */
     @Test
     @DisplayName("should throw a null pointer error, as the current behaviour, when Delete is sent with no patient")
-    void shouldThrowNullPointerException_asTheCurrentBehaviour_whenDeleteComesWithNoPatient() {
+    void shouldThrowNullPointerException_asTheCurrentBehaviourWhenDeleteComesWithNoPatient() {
         request.setParameter("delete", "Delete");
 
         try (var created = mockConstruction(DemographicSets.class)) {

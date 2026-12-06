@@ -141,7 +141,7 @@ class RptCreateDemographicSet2ActionUnitTest extends CarlosUnitTestBase {
      */
     @Test
     @DisplayName("should pass a null entry on, as the current behaviour, when a numbered patient field is missing")
-    void shouldPassANullEntryOn_asTheCurrentBehaviour_whenAPatientFieldIsMissing() throws Exception {
+    void shouldPassANullEntryOn_asTheCurrentBehaviourWhenAPatientFieldIsMissing() throws Exception {
         request.setParameter("size", "2");
         request.setParameter("demoNo0", "1001");
 
@@ -160,7 +160,7 @@ class RptCreateDemographicSet2ActionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "size \"{0}\"")
     @ValueSource(strings = {"abc", "", "2.5", " 2"})
     @DisplayName("should throw a number format error, as the current behaviour, when the size is not a whole number")
-    void shouldThrowNumberFormatException_asTheCurrentBehaviour_whenTheSizeIsNotANumber(String size) {
+    void shouldThrowNumberFormatException_asTheCurrentBehaviourWhenTheSizeIsNotANumber(String size) {
         request.setParameter("size", size);
 
         try (var created = mockConstruction(DemographicSets.class)) {
@@ -171,7 +171,7 @@ class RptCreateDemographicSet2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should throw a number format error, as the current behaviour, when no size is sent")
-    void shouldThrowNumberFormatException_asTheCurrentBehaviour_whenNoSizeIsSent() {
+    void shouldThrowNumberFormatException_asTheCurrentBehaviourWhenNoSizeIsSent() {
         try (var created = mockConstruction(DemographicSets.class)) {
             assertThatThrownBy(() -> execute()).isInstanceOf(NumberFormatException.class);
             assertThat(created.constructed()).isEmpty();
