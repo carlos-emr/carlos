@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
@@ -19,6 +21,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +33,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -124,12 +129,28 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should fail when template is inactive or missing")
+    @DisplayName("should fail when template is inactive, missing, malformed, or unsupported")
     void shouldFail_whenTemplateIsInactiveOrMissing() throws Exception {
         activeTemplate.setActive(0);
-
         assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
         assertThat(request.getAttribute("errormsg")).isEqualTo("Report template not found or inactive.");
+
+        request.setParameter("templateId", "   ");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+
+        request.setParameter("templateId", "abc");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+
+        request.setParameter("templateId", "-1");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+
+        activeTemplate.setActive(1);
+        activeTemplate.setType("unknown");
+        request.setParameter("templateId", "42");
+        reportFactoryMock.when(() -> ReportFactory.getReporter("unknown")).thenReturn(null);
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+        assertThat(request.getAttribute("errormsg")).isEqualTo("Unsupported report template type.");
+
         verify(reporter, never()).generateReport(any());
     }
 
@@ -145,5 +166,45 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
         assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void shouldRequireAnExistingSessionToRunTheReport() {
+        request.getSession(false).invalidate();
+        assertThatThrownBy(() -> new GenerateReport2Action().execute()).isInstanceOf(SecurityException.class);
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void shouldRecognizeLogoutWhileReadingTheSignedInProvider() {
+        HttpSession original = request.getSession(false);
+        original.invalidate();
+        GenerateReport2Action action = new GenerateReport2Action();
+        action.request = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(action.request.getSession(false)).thenReturn(original);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                .hasCauseInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDiscardTheCsvWhenTheOriginalSessionEndsDuringGeneration(boolean signInAgain) {
+        HttpSession original = request.getSession(false);
+        when(reporter.generateReport(any())).thenAnswer(invocation -> {
+            original.invalidate();
+            if (signInAgain) request.getSession(true);
+            request.setAttribute("csv", "synthetic\r\n");
+            return true;
+        });
+        assertThat(new GenerateReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("csv")).isNull();
+        assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isEqualTo(List.of(false));
+        if (signInAgain) {
+            assertThat(request.getSession(false)).isNotNull().isNotSameAs(original);
+            assertThat(request.getSession(false).getAttributeNames().hasMoreElements()).isFalse();
+        } else {
+            assertThat(request.getSession(false)).isNull();
+        }
     }
 }

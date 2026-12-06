@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
@@ -81,7 +82,13 @@ public class GenerateReport2Action extends ActionSupport {
     @Override
     public String execute() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        HttpSession session = request.getSession(false);
+        LoggedInInfo loggedInInfo;
+        try {
+            loggedInInfo = session == null ? null : LoggedInInfo.getLoggedInInfoFromSession(session);
+        } catch (IllegalStateException ended) {
+            throw new SecurityException("The report session has ended", ended);
+        }
         if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_admin or _report)");
         }
@@ -104,7 +111,7 @@ public class GenerateReport2Action extends ActionSupport {
 
         if (reporter.generateReport(request)) {
             // Keep the CSV on the server for the export buttons; the result page carries only a token.
-            ReportCsvDownloads.offer(request, loggedInInfo.getLoggedInProviderNo());
+            ReportCsvDownloads.offer(request, loggedInInfo.getLoggedInProviderNo(), session);
             return SUCCESS;
         }
 
