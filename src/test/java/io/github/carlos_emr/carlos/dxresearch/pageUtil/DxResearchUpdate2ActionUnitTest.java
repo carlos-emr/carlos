@@ -389,6 +389,24 @@ class DxResearchUpdate2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should call the partial-date store with an empty start date when only the status changes")
+    void shouldCallThePartialDateStore_withAnEmptyStartDate_whenOnlyTheStatusChanges() throws Exception {
+        // Pins the call as it is: the Resolve and Delete links post an empty start date, and the action still
+        // hands it to the partial-date store before it looks the entry up. With the real DAO an empty date has
+        // no format, so a row that records a year-only or year-month precision is cleared. This class mocks the
+        // DAO, so it pins the call, not that effect.
+        Dxresearch entry = registryEntry(5, 'A');
+        when(DXRESEARCH_DAO.find((Object) 5)).thenReturn(entry);
+        request.setParameter("status", "C");
+        request.setParameter("startdate", "");
+
+        new dxResearchUpdate2Action().execute();
+
+        verify(PARTIAL_DATE_DAO).setPartialDate("", PartialDate.DXRESEARCH, 5, PartialDate.DXRESEARCH_STARTDATE);
+        assertThat(entry.getStatus()).isEqualTo('C');
+    }
+
+    @Test
     @DisplayName("should merge nothing and still redirect when no entry has that did")
     void shouldMergeNothingAndStillRedirect_whenNoEntryHasThatDid() throws Exception {
         when(DXRESEARCH_DAO.find((Object) 5)).thenReturn(null);
@@ -420,6 +438,8 @@ class DxResearchUpdate2ActionUnitTest {
 
         new dxResearchUpdate2Action().execute();
 
+        // The last argument of this LogAction overload is the demographic number: the action passes an empty
+        // one, so the audit row carries no patient. Pinned as it is.
         logAction.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "5", "10.1.2.3", ""));
         logAction.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString(), anyString()));
     }
@@ -431,6 +451,7 @@ class DxResearchUpdate2ActionUnitTest {
 
         new dxResearchUpdate2Action().execute();
 
+        // Empty demographic number, as in the test above: pinned as it is.
         logAction.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "5", "10.1.2.3", ""));
     }
 }
