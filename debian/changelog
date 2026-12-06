@@ -6,6 +6,9 @@ carlos-emr (2026.09.0~snapshot33) resolute; urgency=medium
   * Protect existing Tomcat mounts on upgrade and verify release assets before
     publishing the Debian packages.
 
+  * Preserve longer OSCAR billing identifiers, lab disciplines and measurement
+    mapping types on import. Include the companion preflight and recovery changes.
+
  -- CARLOS EMR Maintainers <michael@maplecreekmedical.ca>  Sun, 06 Dec 2026 11:56:35 -0500
 
 carlos-emr (2026.09.0~snapshot32) resolute; urgency=medium
