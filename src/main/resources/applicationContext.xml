@@ -436,6 +436,12 @@
 			<task:scheduled ref="labMeasurementFilingService" method="recoverPendingFilings"
 							initial-delay="10000" fixed-delay="60000" />
 		</task:scheduled-tasks>
+		<bean id="reportCsvExpiry" class="io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads"
+			  factory-method="idleExpiryTask"/>
+		<!-- An in-flight lab recovery or Oscar job must not hold expired report payloads in memory. -->
+		<task:scheduled-tasks>
+			<task:scheduled ref="reportCsvExpiry" method="run" initial-delay="60000" fixed-delay="60000"/>
+		</task:scheduled-tasks>
 		
 		
 </beans>
