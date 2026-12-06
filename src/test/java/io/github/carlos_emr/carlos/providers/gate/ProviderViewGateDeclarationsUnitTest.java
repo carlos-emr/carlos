@@ -77,8 +77,8 @@ class ProviderViewGateDeclarationsUnitTest {
                 Arguments.of(ViewProviderChangePassword2Action.class, "_appointment", "r"),
                 Arguments.of(ViewProviderDisplayMyGroup2Action.class, "_admin", "r"),
                 Arguments.of(ViewProviderNewGroup2Action.class, "_admin", "w"),
-                // The gate asks _admin.billing w; the only action behind the page asks _billing w.
-                // This row pins the gate as it is.
+                // The gate asks _admin.billing w; the action the page's form posts to asks _billing w
+                // (its "outside" chain target asks _admin.billing w). This row pins the gate as it is.
                 Arguments.of(ViewBillingOBECEA2Action.class, "_admin.billing", "w"));
     }
 
