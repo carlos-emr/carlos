@@ -622,6 +622,17 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     finally:
                         report.write_text(original)
 
+    def test_legacy_url_requires_every_timeline_case(self):
+        self.seed()
+        report = self.reports / f"TEST-{MODULE.TIMELINE_CLASS}.xml"
+        MODULE.verify_timeline_legacy(self.reports)
+        method = "shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup"
+        original = report.read_text()
+        self.assertIn(method, original)
+        report.write_text(original.replace(method, "unrelatedPassingCase"))
+        with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC timeline cases"):
+            MODULE.verify_timeline_legacy(self.reports)
+
     def test_foreign_suite_cannot_supply_physical_case_identities(self):
         self.seed()
         for family, names in MODULE.BC_PHYSICAL_CASES.items():

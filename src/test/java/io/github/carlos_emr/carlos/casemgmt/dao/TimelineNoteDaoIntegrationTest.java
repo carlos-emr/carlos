@@ -1,0 +1,181 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.casemgmt.dao;
+
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import org.hibernate.SessionFactory;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegrationTest {
+    private static final String PATIENT = "967911";
+    private static final String FIRST = "t67A01";
+    private static final String SECOND = "t67B02";
+    @Autowired private CaseManagementIssueNotesDao issueReader;
+
+    @BeforeEach
+    void addEditors() {
+        for (String number : List.of(FIRST, SECOND)) {
+            entityManager.createNativeQuery("insert into provider (provider_no, first_name, last_name, provider_type, sex, specialty, status) "
+                    + "values (:number, 'Synthetic', 'Timeline', 'doctor', 'M', 'GP', '1')").setParameter("number", number).executeUpdate();
+        }
+    }
+
+    private CaseManagementNote note(String uuid, String provider) {
+        var note = new CaseManagementNote();
+        note.setDemographic_no(PATIENT);
+        note.setProviderNo(provider);
+        note.setNote("Synthetic timeline note");
+        note.setHistory("");
+        note.setSigning_provider_no("");
+        note.setProgram_no("0");
+        note.setReporter_caisi_role("0");
+        note.setReporter_program_team("");
+        note.setObservation_date(new Date());
+        note.setUuid(uuid);
+        caseManagementNoteDAO.saveNote(note);
+        if (uuid == null) {
+            // Model an existing legacy row. New notes receive a UUID on first save.
+            note.setUuid(null);
+        }
+        return note;
+    }
+
+    private static List<String> editors(List<Provider> providers) {
+        return providers.stream().map(Provider::getProviderNo).toList();
+    }
+
+    @Test
+    void shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries() {
+        var definition = createIssue("TL67", "Synthetic timeline issue");
+        var issue = new CaseManagementIssue();
+        issue.setDemographic_no(Integer.valueOf(PATIENT));
+        issue.setIssue_id(definition.getId());
+        issue.setType("system");
+        issue.setProgram_id(0);
+        issue.setUpdate_date(new Date());
+        entityManager.persist(issue);
+        var page = new ArrayList<CaseManagementNote>();
+        for (int index = 0; index < 20; index++) {
+            var current = note("tl-revision-" + index, FIRST);
+            note(current.getUuid(), SECOND);
+            if (index % 2 == 0) current.getIssues().add(issue);
+            page.add(current);
+        }
+        var outside = note("not-selected", SECOND);
+        entityManager.flush();
+        var ids = page.stream().map(CaseManagementNote::getId).toList();
+        var expectedEditors = new HashMap<Long, List<String>>();
+        var expectedIssues = new HashMap<Long, List<Long>>();
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            for (var current : page) {
+                expectedEditors.put(current.getId(), editors(caseManagementNoteDAO.getEditors(current)));
+                expectedIssues.put(current.getId(), issueReader.getNoteIssues(current.getId().intValue()).stream()
+                        .map(CaseManagementIssue::getId).toList());
+            }
+            assertThat(stats.getPrepareStatementCount()).isGreaterThanOrEqualTo(40);
+            stats.clear();
+            var actualEditors = caseManagementNoteDAO.getTimelineEditors(page);
+            var actualIssues = caseManagementNoteDAO.getTimelineIssues(ids);
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(2);
+            for (var id : ids) {
+                assertThat(editors(actualEditors.get(id))).containsExactlyElementsOf(expectedEditors.get(id));
+                assertThat(actualIssues.getOrDefault(id, List.of())).extracting(CaseManagementIssue::getId)
+                        .containsExactlyElementsOf(expectedIssues.get(id));
+            }
+            assertThat(actualEditors).doesNotContainKey(outside.getId());
+            assertThat(actualIssues).doesNotContainKey(outside.getId());
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
+    }
+
+    @Test
+    void shouldUseTheRecordedAuthorAndDatabaseCollation_forLegacyAndMixedCaseKeys() {
+        var upper = note("TL-AbC", FIRST);
+        var lower = note("tl-abc", SECOND);
+        var legacy = note(null, FIRST.toLowerCase(java.util.Locale.ROOT));
+        var blanks = note("   ", SECOND);
+        var missing = note("", "t67x99");
+        entityManager.flush();
+        var page = List.of(upper, lower, legacy, blanks, missing);
+        var grouped = caseManagementNoteDAO.getTimelineEditors(page);
+        for (var current : page) {
+            assertThat(editors(grouped.get(current.getId()))).containsExactlyElementsOf(editors(caseManagementNoteDAO.getEditors(current)));
+        }
+        assertThat(grouped.get(missing.getId())).isEmpty();
+        var association = caseManagementNoteDAO.getTimelineIssues(List.of(upper.getId(), upper.getId()));
+        assertThat(association).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup() {
+        var revised = note("tl-original", FIRST);
+        note("tl-original", SECOND);
+        var legacy = note(null, FIRST);
+        entityManager.flush();
+        entityManager.clear();
+        entityManager.createQuery("update CaseManagementNote n set n.uuid = :newKey where n.id = :id")
+                .setParameter("newKey", "tl-replacement").setParameter("id", revised.getId()).executeUpdate();
+        entityManager.createQuery("update CaseManagementNote n set n.providerNo = :provider where n.id = :id")
+                .setParameter("provider", SECOND).setParameter("id", legacy.getId()).executeUpdate();
+        Map<Long, List<Provider>> actual = caseManagementNoteDAO.getTimelineEditors(List.of(revised, legacy));
+        assertThat(editors(actual.get(revised.getId()))).containsExactly(SECOND);
+        assertThat(editors(actual.get(legacy.getId()))).containsExactly(FIRST);
+    }
+
+    @Test
+    void shouldAvoidAllQueries_whenThePageHasNoLocalOrGroupNotes() {
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            assertThat(caseManagementNoteDAO.getTimelineEditors(List.of())).isEmpty();
+            assertThat(caseManagementNoteDAO.getTimelineIssues(List.of())).isEmpty();
+            assertThat(stats.getPrepareStatementCount()).isZero();
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
+    }
+
+    @Test
+    void shouldBoundLargePageQueriesAndKeepEditorListsIndependent_acrossTheBatchBoundary() {
+        var page = new ArrayList<CaseManagementNote>();
+        for (int i = 0; i < 501; i++) page.add(note("tl-page-" + i, FIRST));
+        entityManager.flush();
+        page.add(page.getFirst());
+        caseManagementNoteDAO.getEditors(page.getFirst());
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            var result = caseManagementNoteDAO.getTimelineEditors(page);
+            assertThat(caseManagementNoteDAO.getTimelineIssues(page.stream().map(CaseManagementNote::getId).toList())).isEmpty();
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(4);
+            assertThat(result).hasSize(501);
+            assertThat(editors(result.get(page.getFirst().getId()))).containsExactly(FIRST);
+            assertThat(editors(result.get(page.get(500).getId()))).containsExactly(FIRST);
+            assertThat(result.get(page.getFirst().getId())).isNotSameAs(result.get(page.get(500).getId()));
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
+    }
+
+}

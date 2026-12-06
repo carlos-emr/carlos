@@ -39,6 +39,7 @@ import java.util.Map;
 
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteListDTO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementSearchBean;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -70,6 +71,22 @@ public interface CaseManagementNoteDAO extends io.github.carlos_emr.carlos.commn
      * @return a list of Provider objects representing the editors
      */
     public List<Provider> getEditors(CaseManagementNote note);
+
+    /**
+     * Load revision editors for the already authorized local timeline notes. Legacy notes
+     * with a blank UUID use their recorded author.
+     *
+     * @param notes authorized, persisted local notes in the selected page
+     * @return an independent editor list for every selected note ID, including notes with no editor
+     */
+    Map<Long, List<Provider>> getTimelineEditors(List<CaseManagementNote> notes);
+
+    /**
+     * Load issue associations for local and group notes in the selected timeline page.
+     *
+     * @return issue lists by note ID, omitting IDs that have no issue association
+     */
+    Map<Long, List<CaseManagementIssue>> getTimelineIssues(List<Long> noteIds);
 
     /**
      * Retrieves a list of all editors associated with the given demographic number.

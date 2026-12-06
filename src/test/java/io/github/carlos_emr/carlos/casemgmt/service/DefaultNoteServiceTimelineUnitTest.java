@@ -5,7 +5,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.common.EChartNoteEntry;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.impl.DefaultNoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote;
@@ -15,6 +17,7 @@ import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
@@ -81,6 +84,11 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         when(notes.getNotes(anyList())).thenAnswer(call -> {
             List<Long> ids = call.getArgument(0);
             return new ArrayList<>(ids.stream().map(bodies::get).toList());
+        });
+        when(notes.getTimelineEditors(anyList())).thenAnswer(call -> {
+            Map<Long, List<Provider>> result = new HashMap<>();
+            for (var selected : call.<List<CaseManagementNote>>getArgument(0)) result.put(selected.getId(), List.of());
+            return result;
         });
         ReflectionTestUtils.setField(service, "caseManagementNoteDao", notes);
         ReflectionTestUtils.setField(service, "groupNoteDao", groups);
@@ -270,6 +278,35 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         var result = select().getNotes();
         assertThat(result).extracting(NoteDisplay::getNote).containsExactly("Synthetic note 11");
         assertThat(result.get(0).isReadOnly()).isTrue();
+    }
+
+    @Test
+    void shouldRenderTheSelectedEditorsAndIssueFlags_withoutReadingAnInaccessibleProgramsNotes() {
+        var selected = addLocal(8, "visible", TIE, PROVIDER, 1);
+        addLocal(9, "hidden", TIE, PROVIDER, 99);
+        var author = new Provider();
+        author.setFirstName("Synthetic");
+        author.setLastName("Editor");
+        var definition = new Issue();
+        definition.setCode("MedHistory");
+        var link = new CaseManagementIssue();
+        link.setIssue(definition);
+        List<Long> editorNoteIds = new ArrayList<>();
+        when(notes.getTimelineEditors(anyList())).thenAnswer(call -> {
+            for (var note : call.<List<CaseManagementNote>>getArgument(0)) editorNoteIds.add(note.getId());
+            return Map.of(selected.getId(), List.of(author));
+        });
+        when(notes.getTimelineIssues(List.of(8L))).thenReturn(Map.of(8L, List.of(link)));
+        var page = select().getNotes();
+        assertThat(page).hasSize(1);
+        assertThat(page.get(0).getEditorNames()).containsExactly(author.getFormattedName());
+        assertThat(page.get(0).containsIssue("MedHistory")).isTrue();
+        assertThat(page.get(0).containsIssue("OMeds")).isFalse();
+        assertThat(page.get(0).isCpp()).isTrue();
+        assertThat(editorNoteIds).containsExactly(8L);
+        verify(notes).getTimelineEditors(anyList());
+        verify(notes).getTimelineIssues(List.of(8L));
+        verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
     }
 
 }
