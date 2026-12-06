@@ -103,6 +103,11 @@
                 <interceptor-ref name="httpMethod"/>
                 <interceptor-ref name="actionExtension"/>
                 <interceptor-ref name="i18n"/>
+                <!-- Enforcing baseline CSP (frame-ancestors, base-uri, object-src, form-action)
+                     is owned by ResponseDefaultsFilter for carlosDefaultStack, carlosBasicStack,
+                     non-Struts servlets, and standalone deployments, matching packaged nginx.
+                     Struts' csp interceptor remains report-only here to stage nonce-based
+                     script-src enforcement across legacy JSP views (see docs/security/content-security-policy.md). -->
                 <interceptor-ref name="csp">
                     <param name="disabled">false</param>
                     <param name="enforcingMode">false</param>

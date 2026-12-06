@@ -85,8 +85,39 @@ if [ ! -d "${CATALINA_HOME}/lib" ]; then
     echo "carlos-emr: ${CATALINA_HOME} is not a Tomcat installation (is tomcat11-common installed?)." >&2
     exit 1
 fi
+if [ -L "${CATALINA_BASE}" ]; then
+    echo "carlos-emr: refusing to start: ${CATALINA_BASE} must be a real directory, not a symlink." >&2
+    exit 1
+fi
+expected_conf="$(realpath -e "${CONF_DIR}/tomcat" 2>/dev/null || true)"
+actual_conf="$(realpath -e "${CATALINA_BASE}/conf" 2>/dev/null || true)"
+if [ ! -L "${CATALINA_BASE}/conf" ] || [ -z "${expected_conf}" ] || [ "${actual_conf}" != "${expected_conf}" ]; then
+    echo "carlos-emr: refusing to start: ${CATALINA_BASE}/conf must be a symlink resolving to ${CONF_DIR}/tomcat." >&2
+    exit 1
+fi
 if [ ! -e "${CATALINA_BASE}/conf/server.xml" ]; then
     echo "carlos-emr: ${CATALINA_BASE}/conf is not populated; expected a symlink to ${CONF_DIR}/tomcat." >&2
+    exit 1
+fi
+if [ -L "${CATALINA_BASE}/webapps" ]; then
+    echo "carlos-emr: refusing to start: ${CATALINA_BASE}/webapps must be a real directory, not a symlink." >&2
+    exit 1
+fi
+if [ -d "${CATALINA_BASE}/webapps" ] \
+    && [ -n "$(find -P "${CATALINA_BASE}/webapps" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+    echo "carlos-emr: refusing to start: unexpected entries exist in ${CATALINA_BASE}/webapps (appBase must stay empty)." >&2
+    exit 1
+fi
+if [ -L "${CATALINA_BASE}/lib" ]; then
+    echo "carlos-emr: refusing to start: ${CATALINA_BASE}/lib must be a real directory, not a symlink." >&2
+    exit 1
+fi
+if [ -e "${CATALINA_BASE}/bin/setenv.sh" ] || [ -L "${CATALINA_BASE}/bin/setenv.sh" ]; then
+    echo "carlos-emr: refusing to start: unexpected pre-JVM hook ${CATALINA_BASE}/bin/setenv.sh exists; configure site JVM options in ${CONF_DIR}/carlos-emr.env instead." >&2
+    exit 1
+fi
+if [ -e "${CATALINA_BASE}/bin" ] || [ -L "${CATALINA_BASE}/bin" ]; then
+    echo "carlos-emr: refusing to start: unexpected ${CATALINA_BASE}/bin exists; configure site JVM options in ${CONF_DIR}/carlos-emr.env instead." >&2
     exit 1
 fi
 

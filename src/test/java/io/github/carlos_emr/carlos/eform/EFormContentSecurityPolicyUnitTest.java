@@ -32,7 +32,7 @@ class EFormContentSecurityPolicyUnitTest {
         assertThat(EFormContentSecurityPolicy.RENDERED_FORM).isEqualTo(
                 "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                 + "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
-                + "frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'");
+                + "frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
 
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform", page + ".jsp"));
         assertThat(jsp)
