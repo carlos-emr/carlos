@@ -50,6 +50,7 @@ import org.apache.cxf.jaxrs.utils.JAXRSUtils;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OAuthData; // model used by 3rdpartyLogin.jsp
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
@@ -92,7 +93,7 @@ public class AuthorizeResource {
         Client c = rt.getClient();
         OAuthData od = new OAuthData();
         od.setOauthToken(tokenId);
-        od.setReplyTo(request.getContextPath() + "/ws/oauth/authorize");
+        od.setReplyTo(ContainerRequestPath.localPath(request, "/ws/oauth/authorize"));
         od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
         if (c != null) {
             od.setApplicationName(c.getName());
