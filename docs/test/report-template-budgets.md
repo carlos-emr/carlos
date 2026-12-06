@@ -126,7 +126,7 @@ result is always kept whole, so one sequence whose queries' CSVs add up to more 
 bound is kept by itself (its size is bounded by the shared HTML limit, as above). A query
 over the CSV limit is measured without being encoded and held back. A run with nothing to
 download keeps nothing and drops nothing: older results stay downloadable from their own
-pages. A report run or download drops expired results across sessions. Spring also sweeps
+pages. Storing a downloadable result or looking up a result in an existing store drops expired results across sessions. Spring also sweeps
 the store every minute while the web application is running, including periods with no
 report traffic. Downloads acquired before expiry can finish. A session's results are
 released when the user signs out or the session times out, and are
@@ -149,7 +149,7 @@ synthetic rows without patient fixtures. Set `REPORT_PROBE_JDBC_URL`,
 repository root:
 
 ```sh
-mvn -DskipTests package dependency:build-classpath -Dmdep.outputFile=/tmp/report-budget.classpath
+mvn -DskipTests package dependency:build-classpath -DincludeScope=test -Dmdep.outputFile=/tmp/report-budget.classpath
 probe_cp="target/classes:$(cat /tmp/report-budget.classpath)"
 mkdir -p /tmp/report-budget-probe
 javac -cp "$probe_cp" -d /tmp/report-budget-probe scripts/report-budget-probe/ReportTemplateBudgetProbe.java

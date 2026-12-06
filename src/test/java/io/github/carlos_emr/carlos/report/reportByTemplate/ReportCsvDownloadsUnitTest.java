@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -411,6 +412,23 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
     class Offer {
 
         private final MockHttpServletRequest request = new MockHttpServletRequest();
+
+        @BeforeEach
+        void useExistingSession() {
+            request.setSession(session);
+        }
+
+        @Test
+        void shouldClearRawCsvAndPriorToken_whenNoSessionRemains() {
+            session.invalidate();
+            request.setAttribute("csv", "synthetic\r\n");
+            request.setAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE, "previous");
+            ReportCsvDownloads.offer(request, PROVIDER);
+            assertThat(request.getSession(false)).isNull();
+            assertThat(request.getAttribute("csv")).isNull();
+            assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
+            assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isEqualTo(List.of(false));
+        }
 
         private ReportObject report(boolean sequence) {
             ReportObject report = mock(ReportObject.class);

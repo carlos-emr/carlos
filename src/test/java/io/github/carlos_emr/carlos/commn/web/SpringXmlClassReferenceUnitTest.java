@@ -26,6 +26,10 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -61,6 +65,7 @@ import org.w3c.dom.NodeList;
  */
 @Tag("unit")
 @Tag("config")
+@Isolated("Observes idle expiry in the scheduled process-wide CSV store")
 @DisplayName("Spring XML class references and removed dead code")
 class SpringXmlClassReferenceUnitTest {
 
@@ -227,7 +232,16 @@ class SpringXmlClassReferenceUnitTest {
         var oscarJobRan = new CountDownLatch(1);
         var csvSwept = new CountDownLatch(1);
         List<ScheduledTask> registered = new ArrayList<>();
+        var idleSession = new MockHttpSession();
         try (var context = new GenericApplicationContext()) {
+            // Seed the real factory's store before starting Spring. Reading the token would itself purge it.
+            Object store = ReflectionTestUtils.getField(ReportCsvDownloads.class, "PROCESS");
+            long expiredAtStart = System.nanoTime() - TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
+            ReflectionTestUtils.invokeMethod(ReportCsvDownloads.class, "keep", store, idleSession,
+                    "synthetic", List.of("abc"), 3, expiredAtStart);
+            Object sessionResults = idleSession.getAttribute("carlos.reportByTemplate.csvDownloads");
+            assertThat(sessionResults).isNotNull();
+            assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).isEqualTo(3L);
             context.getBeanFactory().registerSingleton("labMeasurementFilingService", new Object() {
                 public void recoverPendingFilings() throws InterruptedException {
                     started.countDown();
@@ -252,11 +266,14 @@ class SpringXmlClassReferenceUnitTest {
                 context.getBean(TaskScheduler.class).schedule(oscarJobRan::countDown, Instant.now());
                 assertThat(oscarJobRan.await(5, TimeUnit.SECONDS)).as("Oscar job ran during recovery").isTrue();
                 assertThat(csvSwept.await(5, TimeUnit.SECONDS)).as("real report store swept during recovery").isTrue();
+                assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).as("scheduled removal of idle bytes").isEqualTo(0L);
                 context.getBeansOfType(ScheduledTaskRegistrar.class).values()
                         .forEach(registrar -> registered.addAll(registrar.getScheduledTasks()));
             } finally {
                 release.countDown();
             }
+        } finally {
+            idleSession.invalidate();
         }
         assertThat(registered).hasSize(2).allMatch(scheduled -> scheduled.nextExecution() == null);
     }

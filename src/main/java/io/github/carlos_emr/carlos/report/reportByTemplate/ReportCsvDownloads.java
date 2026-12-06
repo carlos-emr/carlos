@@ -91,7 +91,7 @@ public final class ReportCsvDownloads {
     private ReportCsvDownloads() {
     }
 
-    /** The web context schedules this task while its report store is active. */
+    /** Returns the web context's scheduled task. Each run releases expired CSV results from the process store. */
     public static Runnable idleExpiryTask() {
         return idleExpiryTask(PROCESS, System::nanoTime);
     }
@@ -112,6 +112,18 @@ public final class ReportCsvDownloads {
      * @param providerNo the signed-in provider who ran the report; only that provider can download the result
      */
     public static void offer(HttpServletRequest request, String providerNo) {
+        offer(request, providerNo, request.getSession(false));
+    }
+
+    /**
+     * Offers the generated CSVs to the session that authorized this report. A missing or invalidated session
+     * receives no download token. The raw CSV attributes are removed in either case.
+     *
+     * @param request the completed report request
+     * @param providerNo the provider who ran the report
+     * @param session the original authenticated session, or null if it has ended
+     */
+    public static void offer(HttpServletRequest request, String providerNo, HttpSession session) {
         boolean sequence = request.getAttribute("reportobject") instanceof ReportObject report && report.isSequence();
         List<String> names = new ArrayList<>();
         if (sequence) {
@@ -128,12 +140,9 @@ public final class ReportCsvDownloads {
             request.removeAttribute(name);
         }
         int maxCsvBytes = ReportResultBudget.Limits.configured().maxCsvBytes();
-        HttpSession session = request.getSession();
         Kept kept = keep(PROCESS, session, providerNo, csvs, maxCsvBytes, System.nanoTime());
         request.setAttribute(DOWNLOADS_ATTRIBUTE, kept.downloadable());
-        if (kept.token() != null) {
-            request.setAttribute(TOKEN_ATTRIBUTE, kept.token());
-        }
+        request.setAttribute(TOKEN_ATTRIBUTE, kept.token());
         for (int query = 0; query < csvs.size(); query++) {
             if (kept.withheld().get(query)) {
                 markWithheld(request, sequence ? "csvWithheld-" + query : "csvWithheld", maxCsvBytes);
@@ -200,7 +209,7 @@ public final class ReportCsvDownloads {
             String csv = csvs.get(query);
             boolean present = csv != null && !csv.isEmpty();
             boolean over = present && utf8Length(csv, maxCsvBytes) < 0;
-            if (present && !over) {
+            if (present && !over && session != null) {
                 kept[query] = csv.getBytes(StandardCharsets.UTF_8);
                 bytes += kept[query].length;
             }
