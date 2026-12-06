@@ -660,7 +660,32 @@ class OscarOAuthDataProviderUnitTest {
         RequestToken rtMissing = new RequestToken(
                 new Client("consumer", "secret", "App", "https://trusted.example"),
                 "tok-missing", "tok-secret");
-        assertThat(provider.finalizeAuthorization(rtMissing)).isNotBlank();
+        assertThatThrownBy(() -> provider.finalizeAuthorization(rtMissing))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("invalid_request_token")
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(400));
+        assertThat(rtMissing.getVerifier()).isNull();
+        verify(dao, never()).setVerifierIfUnset(
+                org.mockito.ArgumentMatchers.eq("tok-missing"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any());
+
+        ServiceRequestToken vanished = new ServiceRequestToken();
+        vanished.setTokenId("tok-vanished");
+        when(dao.findByTokenId("tok-vanished")).thenReturn(vanished, (ServiceRequestToken) null);
+        when(dao.setVerifierIfUnset(
+                org.mockito.ArgumentMatchers.eq("tok-vanished"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq("999")))
+                .thenReturn(0);
+        RequestToken rtVanished = new RequestToken(
+                new Client("consumer", "secret", "App", "https://trusted.example"),
+                "tok-vanished", "tok-secret");
+        assertThatThrownBy(() -> provider.finalizeAuthorization(rtVanished, "999"))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("invalid_request_token")
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(400));
+        assertThat(rtVanished.getVerifier()).isNull();
     }
 
     private static RequestTokenRegistration registration(String registeredCallback, String requestedCallback) {

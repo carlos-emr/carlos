@@ -229,21 +229,22 @@ public class OscarOAuthDataProvider {
     public String finalizeAuthorization(RequestToken requestToken, String providerNo) throws OAuth1Exception {
         logger.debug("finalizeAuthorization() called");
         ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey());
-        if (srt != null) {
-            if (srt.getVerifier() != null && !srt.getVerifier().isBlank()) {
-                throw new OAuth1Exception(409, "request_token_already_authorized");
-            }
-            String verifier = UUID.randomUUID().toString();
-            String normalizedProviderNo = (providerNo != null && !providerNo.isBlank()) ? providerNo : null;
-            int updated = serviceRequestTokenDao.setVerifierIfUnset(
-                    requestToken.getTokenKey(), verifier, normalizedProviderNo);
-            if (updated == 0) {
-                throw new OAuth1Exception(409, "request_token_already_authorized");
-            }
-            requestToken.setVerifier(verifier);
-            return verifier;
+        if (srt == null) {
+            throw new OAuth1Exception(400, "invalid_request_token");
+        }
+        if (srt.getVerifier() != null && !srt.getVerifier().isBlank()) {
+            throw new OAuth1Exception(409, "request_token_already_authorized");
         }
         String verifier = UUID.randomUUID().toString();
+        String normalizedProviderNo = (providerNo != null && !providerNo.isBlank()) ? providerNo : null;
+        int updated = serviceRequestTokenDao.setVerifierIfUnset(
+                requestToken.getTokenKey(), verifier, normalizedProviderNo);
+        if (updated == 0) {
+            if (serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey()) == null) {
+                throw new OAuth1Exception(400, "invalid_request_token");
+            }
+            throw new OAuth1Exception(409, "request_token_already_authorized");
+        }
         requestToken.setVerifier(verifier);
         return verifier;
     }
