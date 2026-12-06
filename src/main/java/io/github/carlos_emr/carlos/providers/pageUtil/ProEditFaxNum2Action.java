@@ -56,7 +56,7 @@ public class ProEditFaxNum2Action extends ActionSupport {
         // Saving the provider's fax number is a state change. The only caller (providerFax.jsp) posts
         // its form, and CSRFGuard does not validate GET, so any other method is refused before the
         // privilege check and before anything is stored.
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+        if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

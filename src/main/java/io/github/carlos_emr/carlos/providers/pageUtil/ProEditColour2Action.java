@@ -84,6 +84,7 @@ public class ProEditColour2Action extends ActionSupport {
      * <li>colour - String hexadecimal colour code (e.g., "#FF5733")</li>
      * </ul>
      *
+     * <p>
      * Only a POST is accepted: any other method answers 405 with {@code Allow: POST} before the
      * privilege check and before anything is stored. A request without a {@code colour} parameter
      * answers "error" and stores nothing.
@@ -96,7 +97,7 @@ public class ProEditColour2Action extends ActionSupport {
             throws Exception {
         // Saving the display colour is a state change. The only caller (providerColourPicker.jsp)
         // posts its form, and CSRFGuard does not validate GET, so any other method is refused.
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+        if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
