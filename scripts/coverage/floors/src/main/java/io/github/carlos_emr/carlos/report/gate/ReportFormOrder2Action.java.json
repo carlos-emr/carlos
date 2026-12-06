@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormOrder2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.24,
+    "sourceBlob": "34746b2927a31ccbadb57e76147f3647532a3983",
+    "instructions": 86.91,
+    "branches": 72.22
+  },
+  "evidenceSha256": "ae329f6b7503098b8629e04f31649d0fc33fd699aed5f175b1057963271d6d3e"
+}
