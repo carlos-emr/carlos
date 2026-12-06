@@ -70,7 +70,11 @@ public class AuthorizeResource {
     private String getLoggedInProviderNo() {
         HttpSession session = request.getSession(false);
         Object u = session == null ? null : session.getAttribute("user");
-        return u != null ? u.toString() : null;
+        if (u == null) {
+            return null;
+        }
+        String providerNo = u.toString();
+        return providerNo.isBlank() ? null : providerNo;
     }
 
     /** GET /ws/oauth/authorize?oauth_token=... — show consent UI */
@@ -154,6 +158,11 @@ public class AuthorizeResource {
     public Response approve(@FormParam("oauth_token") String tokenId,
                             @FormParam("session_authenticity_token") String submittedNonce,
                             @FormParam("oauthDecision") String oauthDecision) {
+        String providerNo = getLoggedInProviderNo();
+        if (providerNo == null) {
+            return textResponse(401, "login_required");
+        }
+
         if (tokenId == null || tokenId.isEmpty()) {
             return textResponse(400, "missing oauth_token");
         }
@@ -168,10 +177,8 @@ public class AuthorizeResource {
         if (!OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), tokenId, submittedNonce)) {
             return textResponse(403, "invalid_authorization_nonce");
         }
-
-        String providerNo = getLoggedInProviderNo();
-        if (providerNo == null || providerNo.isEmpty()) {
-            return textResponse(401, "login_required");
+        if (rt.getVerifier() != null && !rt.getVerifier().isBlank()) {
+            return textResponse(409, "request_token_already_authorized");
         }
 
         URI callbackUri;
@@ -181,7 +188,12 @@ public class AuthorizeResource {
             return textResponse(e.getHttpCode(), e.getMessage());
         }
 
-        String verifier = provider.finalizeAuthorization(rt, providerNo);
+        String verifier;
+        try {
+            verifier = provider.finalizeAuthorization(rt, providerNo);
+        } catch (OAuth1Exception e) {
+            return textResponse(e.getHttpCode(), e.getMessage());
+        }
 
         if (callbackUri != null) {
             return redirectToCallback(callbackUri, tokenId, verifier);

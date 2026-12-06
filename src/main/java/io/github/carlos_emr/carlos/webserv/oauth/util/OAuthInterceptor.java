@@ -159,6 +159,13 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     public void handleMessage(Message message) throws Fault {
         HttpServletRequest req =
             (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
+        if (req != null) {
+            req = OAuthRequestGuardInInterceptor.bindBoundedFormParameters(
+                    message,
+                    req,
+                    OAuthRequestGuardInInterceptor.MAX_REST_FORM_BODY_BYTES,
+                    OAuthRequestGuardInInterceptor.MAX_REST_FORM_PARAMETERS);
+        }
 
         // 1) Fail closed: this interceptor guards the OAuth-only REST surface
         // (/ws/services). A request that carries no OAuth credentials cannot be
@@ -172,6 +179,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
         if (req == null || !OAuthRequestParser.isOAuth1Request(req)) {
             String remoteAddr = (req != null) ? req.getRemoteAddr() : null;
             auditAuthFailure(remoteAddr, null, false, false);
+            OAuthRequestGuardInInterceptor.prepareEarlyRejection(message);
             throw toFault(new OAuth1Exception(401, "authentication_required"));
         }
 

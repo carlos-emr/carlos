@@ -436,6 +436,21 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
         when(dao.findByTokenId(anyString())).thenAnswer(call -> requestTokens.get(call.<String>getArgument(0)));
         when(dao.deleteByTokenId(anyString()))
                 .thenAnswer(call -> requestTokens.remove(call.<String>getArgument(0)) == null ? 0 : 1);
+        when(dao.setVerifierIfUnset(anyString(), anyString(), any()))
+                .thenAnswer(call -> {
+                    String tokenId = call.getArgument(0);
+                    String verifier = call.getArgument(1);
+                    String providerNo = call.getArgument(2);
+                    ServiceRequestToken token = requestTokens.get(tokenId);
+                    if (token == null || (token.getVerifier() != null && !token.getVerifier().isBlank())) {
+                        return 0;
+                    }
+                    token.setVerifier(verifier);
+                    if (providerNo != null && !providerNo.isBlank()) {
+                        token.setProviderNo(providerNo);
+                    }
+                    return 1;
+                });
         doAnswer(call -> {
             ServiceRequestToken token = call.getArgument(0);
             requestTokens.put(token.getTokenId(), token);

@@ -53,31 +53,45 @@ public class OscarSessionListener implements HttpSessionListener {
 
     @Override
     public void sessionDestroyed(HttpSessionEvent se) {
-        String id = se.getSession().getId();
+        HttpSession session = se.getSession();
+        String id = session.getId();
         MiscUtils.getLogger().info("session is being destroyed - {}", getSessionLogReference(id));
-        PendingMfaChallenges.clearFromSession(se.getSession());
+        PendingMfaChallenges.clearFromSession(session);
         SpringUtils.getBean(EFormRenderApprovalService.class)
                 .invalidateStagedFaxPreviewsForSession(id);
         Fax2Action.clearClaimedFaxFilePathsLockForSession(id);
 
-        CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
+        if (hasAuthenticatedProvider(session)) {
+            CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
 
-        // A takeover may occur while a session expires. Check ownership in the
-        // DELETE itself, rather than deleting IDs from an earlier snapshot.
-        int removedLocks = casemgmtNoteLockDao.removeAllForSession(id);
-        // Lock.toString() includes the raw session token and patient details.
-        MiscUtils.getLogger().info("Removed {} note locks for destroyed session", removedLocks);
+            // A takeover may occur while a session expires. Check ownership in the
+            // DELETE itself, rather than deleting IDs from an earlier snapshot.
+            int removedLocks = casemgmtNoteLockDao.removeAllForSession(id);
+            // Lock.toString() includes the raw session token and patient details.
+            MiscUtils.getLogger().info("Removed {} note locks for destroyed session", removedLocks);
+        }
 
-		HttpSession session = se.getSession();
-		Integer userSecurityCode = (Integer) session.getAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE);
-		if (userSecurityCode != null) {
-			try {
-				UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
-				userSessionManager.unregisterUserSession(userSecurityCode, session);
-			} catch (UserSessionNotFoundException e) {
-				MiscUtils.getLogger().warn("Failed to unregister session on destroy: {}", e.getMessage());
-			}
-		}
+        Integer userSecurityCode = (Integer) session.getAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE);
+        if (userSecurityCode != null) {
+            try {
+                UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
+                userSessionManager.unregisterUserSession(userSecurityCode, session);
+            } catch (UserSessionNotFoundException e) {
+                MiscUtils.getLogger().warn("Failed to unregister session on destroy: {}", e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Reports whether the session ever held an authenticated provider identity and could
+     * therefore own database-backed chart note locks.
+     *
+     * @param session HttpSession the session being destroyed
+     * @return boolean {@code true} when a non-blank {@code user} attribute is present
+     */
+    private static boolean hasAuthenticatedProvider(HttpSession session) {
+        Object user = session.getAttribute("user");
+        return user instanceof String providerNo ? !providerNo.isBlank() : user != null;
     }
 
     /**
