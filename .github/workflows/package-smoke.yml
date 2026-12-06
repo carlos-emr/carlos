@@ -129,6 +129,7 @@ jobs:
         province: [on, bc]
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
+      FAX_TRANSPORT_STUB: 'on'
       APT_FORCE_HTTPS: 'true'
       CARLOS_PROVINCE: ${{ matrix.province }}
       CONTAINER: carlos-pr-smoke
@@ -181,7 +182,8 @@ jobs:
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read \
             --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report
+            --only report-cdm --only cdm-measurement-report \
+            --only consultation-fax-account --only consultation-fax-account-transport
       - name: Capture server errors after an installed browser failure
         if: failure() && steps.installed_browser.outcome == 'failure'
         run: |

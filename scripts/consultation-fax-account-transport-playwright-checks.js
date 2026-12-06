@@ -132,6 +132,7 @@ async function workflow(s) {
   s.cleanup(() => stub.close());
   const jobs = ownedJobs(s, [patient]);
   const reason = `${marker} relay referral`;
+  const coverNote = `${marker} relay cover`;
   const requestId = referrals.seed({ reason });
   const sendsFor = user => stub.calls.filter(call => call.method === 'POST' && call.path === `/fax/send/${encodeURIComponent(user)}`);
 
@@ -149,6 +150,8 @@ async function workflow(s) {
     await form.waitForFunction(() => !document.getElementById('fax_button').disabled, null, { timeout: 20000 });
     await clickAndAwaitReload(form, form.locator('#fax_button'), { label: 'Update And Fax' });
     h.assert(await form.locator('#senderFaxAccount').inputValue() === sender.number, 'The cover page did not carry the chosen sender');
+    await form.locator('#coverpageyes').check();
+    await form.locator('#commentsTextArea').fill(coverNote);
     await clickAndAwaitReload(form, form.locator('#btnSend'), { label: 'Send' });
     await form.locator('#closeButton').waitFor({ state: 'attached', timeout: TIMEOUT });
     await form.close();
@@ -212,7 +215,13 @@ async function workflow(s) {
     const filed = jobs.pdf(job);
     h.assert(crypto.createHash('sha256').update(sent).digest('hex') === crypto.createHash('sha256').update(filed).digest('hex'),
       'The document the relay received is not the PDF the job names');
-    h.assert(pdfTextBuffer(sent).replace(/\s+/g, ' ').includes(reason), 'The document the relay received is not this referral');
+    const pages = pdfTextBuffer(sent).trimEnd().split('\f').map(page => page.replace(/\s+/g, ' ').trim());
+    h.assert(pages.length >= 2 && pages[0].includes(coverNote) && !pages[0].includes(reason),
+      'The first fax page must contain the owned cover note');
+    h.assert(pages.slice(1).some(page => page.includes(reason)) && pages.slice(1).every(page => !page.includes(coverNote)),
+      'The fax must contain the owned referral after the cover');
+    h.assert(Number(sql.value(`SELECT numPages FROM faxes WHERE id=${job.id}`)) === pages.length,
+      'The queued page count differs from the complete PDF delivered to the relay');
     const [stored] = jobs.rows().filter(row => row.id === job.id);
     h.assert(stored.jobId === call.jobId, `The job stored the provider id ${stored.jobId}, not the relay's ${call.jobId}`);
   });
