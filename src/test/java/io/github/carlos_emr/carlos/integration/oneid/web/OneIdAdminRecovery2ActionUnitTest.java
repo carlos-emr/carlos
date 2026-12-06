@@ -1,0 +1,431 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.web;
+
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService.UnlinkRequest;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.ReconciliationSummary;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import org.apache.struts2.ActionSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Pins the OneId administrator recovery action ({@code OneIdAdminRecovery2Action}): the single
+ * privilege it asks for whatever the method, which methods it answers and what a GET may carry,
+ * the reason-code rule, and what the two recovery operations hand to their services.
+ *
+ * <p>This class pins the action as it is. Both recovery operations act on every identity link of
+ * the deployment or on one named account, so the checks that come before them are the point.</p>
+ */
+@Tag("unit")
+@Tag("security")
+@DisplayName("OneId administrator recovery action: privilege, method, reason code and operations")
+class OneIdAdminRecovery2ActionUnitTest {
+
+    private static final String RECOVERY = "_admin.oneid.recovery";
+    private static final String DEPLOYMENT = "fake-deployment";
+
+    private final OneIdProfileRuntimeLoader runtimeLoader = mock(OneIdProfileRuntimeLoader.class);
+    private final OneIdAccountLinkDao linkDao = mock(OneIdAccountLinkDao.class);
+    private final OneIdAccountLinkService linkService = mock(OneIdAccountLinkService.class);
+    private final OneIdLifecycleInvalidationService lifecycleService = mock(OneIdLifecycleInvalidationService.class);
+    private final List<OneIdAccountLink> links = List.of(mock(OneIdAccountLink.class));
+
+    @BeforeEach
+    void setUp() {
+        OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
+        when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
+        when(runtimeLoader.getTrustRoots()).thenReturn(roots);
+        when(linkDao.findAllByDeploymentId(any(byte[].class))).thenReturn(links);
+    }
+
+    private OneIdAdminRecovery2Action action(OneIdActionScenario scenario) {
+        return new OneIdAdminRecovery2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager,
+                runtimeLoader, linkDao, linkService, lifecycleService);
+    }
+
+    private void verifyNoRecoveryWork() {
+        verifyNoInteractions(linkService, lifecycleService);
+    }
+
+    @ParameterizedTest(name = "a {0} needs write, so everything but {1} write refuses it")
+    @ValueSource(strings = {"GET", "HEAD", "POST"})
+    @DisplayName("should refuse naming the recovery object when only its read right is granted, whatever the method")
+    void shouldRefuseNamingTheObject_whenOnlyReadIsGrantedForAnyMethod(String method) {
+        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+            scenario.grantEverythingBut(RECOVERY, "w");
+
+            assertThatThrownBy(() -> action(scenario).execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.oneid.recovery)");
+            verifyNoInteractions(linkDao);
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @Test
+    @DisplayName("should show the active links when only the recovery object with write is granted")
+    void shouldShowTheLinks_whenOnlyTheRecoveryWriteRightIsGranted() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(RECOVERY, "w");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, RECOVERY, "w", null);
+            verify(scenario.securityInfoManager, never())
+                    .hasPrivilege(any(LoggedInInfo.class), anyString(), eq("r"), isNull());
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse naming the recovery object when the session holds no signed-in user")
+    void shouldRefuseNamingTheObject_whenThereIsNoSignedInUser() {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.withNoSignedInUser();
+            scenario.grantOnly(RECOVERY, "w");
+
+            assertThatThrownBy(() -> action(scenario).execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.oneid.recovery)");
+        }
+    }
+
+    @ParameterizedTest(name = "a {0} request is answered 405 with Allow GET, HEAD, POST")
+    @ValueSource(strings = {"PUT", "DELETE", "PATCH"})
+    @DisplayName("should answer 405 with Allow GET, HEAD, POST when the method is not GET, HEAD or POST")
+    void shouldAnswer405_whenTheMethodIsNotGetHeadOrPost(String method) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+            scenario.grantOnly(RECOVERY, "w");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
+            verifyNoInteractions(linkDao);
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @ParameterizedTest(name = "a {0} carrying {1}={2} is answered 405 with Allow POST")
+    @CsvSource({
+            "GET,operation,disableAndReconcile",
+            "HEAD,operation,emergencyUnlink",
+            "GET,targetSecurityNo,17",
+            "HEAD,targetSecurityNo,17"})
+    @DisplayName("should answer 405 with Allow POST when a GET or HEAD carries an operation or a target")
+    void shouldAnswer405WithAllowPost_whenAGetCarriesAnOperationOrATarget(String method, String name, String value)
+            throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter(name, value);
+            scenario.request.setParameter("reason", "CREDENTIAL_LOST");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(linkDao);
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @ParameterizedTest(name = "a plain {0} shows the deployment's links and does nothing else")
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("should show the deployment's active links and run no operation on a plain GET or HEAD")
+    void shouldShowTheLinksAndRunNothing_whenTheRequestIsAPlainGetOrHead(String method) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+            scenario.grantOnly(RECOVERY, "w");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            ArgumentCaptor<byte[]> deployment = ArgumentCaptor.forClass(byte[].class);
+            verify(linkDao).findAllByDeploymentId(deployment.capture());
+            assertThat(new String(deployment.getValue(), StandardCharsets.UTF_8)).isEqualTo(DEPLOYMENT);
+            assertThat(scenario.request.getAttribute("oneIdActiveLinks")).isSameAs(links);
+            assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isNull();
+            assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @Test
+    @DisplayName("should answer 404 and touch nothing when the deployment is not in the Ontario billing region")
+    void shouldAnswerNotFound_whenTheDeploymentIsNotOntario() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "disableAndReconcile");
+            scenario.request.setParameter("reason", "CREDENTIAL_LOST");
+
+            String result = new OneIdAdminRecovery2Action(OneIdActionScenario.notOntario(),
+                    scenario.securityInfoManager, runtimeLoader, linkDao, linkService, lifecycleService).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            verifyNoInteractions(runtimeLoader, linkDao);
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @ParameterizedTest(name = "reason=\"{0}\" is refused with the reason-code message")
+    @ValueSource(strings = {"", "BOGUS", "CREDENTIAL", "CREDENTIAL_LOST_", "ADMIN-RECOVERY"})
+    @DisplayName("should refuse the operation with the reason-code message when the reason is not one of the five")
+    void shouldRefuseWithTheReasonMessage_whenTheReasonIsNotAllowed(String reason) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "disableAndReconcile");
+            scenario.request.setParameter("reason", reason);
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.request.getAttribute("oneIdRecoveryError"))
+                    .isEqualTo("A valid operational recovery reason code must be selected.");
+            assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isNull();
+            verifyNoRecoveryWork();
+            verify(linkDao).findAllByDeploymentId(any(byte[].class));
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse the operation with the reason-code message when no reason is sent")
+    void shouldRefuseWithTheReasonMessage_whenNoReasonIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "emergencyUnlink");
+            scenario.request.setParameter("targetSecurityNo", "17");
+
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdRecoveryError"))
+                    .isEqualTo("A valid operational recovery reason code must be selected.");
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @ParameterizedTest(name = "reason {0} is accepted")
+    @ValueSource(strings = {"CREDENTIAL_LOST", "ACCOUNT_COMPROMISE", "STAFF_DEPARTURE", "POST_CDS_RECONCILE",
+            "ADMIN_RECOVERY"})
+    @DisplayName("should hand each of the five reason codes to the reconcile service")
+    void shouldReconcileWithTheReason_whenTheReasonIsOneOfTheFive(String reason) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "disableAndReconcile");
+            scenario.request.setParameter("reason", reason);
+            when(lifecycleService.disableAndReconcileLinks(any(), anyString(), anyString()))
+                    .thenReturn(new ReconciliationSummary(1, 2, 3, "REF-9"));
+
+            action(scenario).execute();
+
+            verify(lifecycleService).disableAndReconcileLinks(OneIdActionScenario.SECURITY_NO, reason,
+                    OneIdActionScenario.REMOTE_ADDR);
+        }
+    }
+
+    @Test
+    @DisplayName("should trim and upper-case the reason before it is checked and handed on")
+    void shouldNormaliseTheReason_whenItHasSpacesAndLowerCase() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "disableAndReconcile");
+            scenario.request.setParameter("reason", "  staff_departure ");
+            when(lifecycleService.disableAndReconcileLinks(any(), anyString(), anyString()))
+                    .thenReturn(new ReconciliationSummary(0, 0, 0, "REF-9"));
+
+            action(scenario).execute();
+
+            verify(lifecycleService).disableAndReconcileLinks(OneIdActionScenario.SECURITY_NO, "STAFF_DEPARTURE",
+                    OneIdActionScenario.REMOTE_ADDR);
+        }
+    }
+
+    @Test
+    @DisplayName("should show the summary and support reference when the reconcile succeeds")
+    void shouldShowTheSummaryAndReference_whenTheReconcileSucceeds() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "disableAndReconcile");
+            scenario.request.setParameter("reason", "ACCOUNT_COMPROMISE");
+            ReconciliationSummary summary = new ReconciliationSummary(1, 2, 3, "REF-9");
+            when(lifecycleService.disableAndReconcileLinks(any(), anyString(), anyString())).thenReturn(summary);
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isEqualTo(Boolean.TRUE);
+            assertThat(scenario.request.getAttribute("oneIdReconcileSummary")).isSameAs(summary);
+            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-9");
+            assertThat(scenario.request.getAttribute("oneIdActiveLinks")).isSameAs(links);
+            verifyNoInteractions(linkService);
+        }
+    }
+
+    @Test
+    @DisplayName("should unlink the named account once as an emergency with the reason carried in the request")
+    void shouldUnlinkTheNamedAccountOnce_whenTheEmergencyUnlinkIsAskedFor() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "emergencyUnlink");
+            scenario.request.setParameter("reason", "STAFF_DEPARTURE");
+            scenario.request.setParameter("targetSecurityNo", "17");
+            when(linkService.unlinkAccount(any(UnlinkRequest.class))).thenReturn("REF-7");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            verify(linkService).unlinkAccount(new UnlinkRequest(DEPLOYMENT, 17, OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.PROVIDER_NO, true, null, "ADMIN_EMERGENCY_UNLINK:STAFF_DEPARTURE", null,
+                    OneIdActionScenario.REMOTE_ADDR));
+            assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isEqualTo(Boolean.TRUE);
+            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-7");
+            verifyNoInteractions(lifecycleService);
+        }
+    }
+
+    @Test
+    @DisplayName("should read a padded target security number as the number")
+    void shouldReadAPaddedTargetAsTheNumber_whenTheEmergencyUnlinkIsAskedFor() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "emergencyUnlink");
+            scenario.request.setParameter("reason", "CREDENTIAL_LOST");
+            scenario.request.setParameter("targetSecurityNo", " 17 ");
+            when(linkService.unlinkAccount(any(UnlinkRequest.class))).thenReturn("REF-7");
+
+            action(scenario).execute();
+
+            ArgumentCaptor<UnlinkRequest> sent = ArgumentCaptor.forClass(UnlinkRequest.class);
+            verify(linkService).unlinkAccount(sent.capture());
+            assertThat(sent.getValue().targetSecurityNo()).isEqualTo(17);
+        }
+    }
+
+    @ParameterizedTest(name = "targetSecurityNo=\"{0}\" is refused with the target message")
+    @ValueSource(strings = {"", " ", "0", "-4", "abc", "1.5", "99999999999"})
+    @DisplayName("should refuse the emergency unlink with the target message when the target is not a positive whole number")
+    void shouldRefuseWithTheTargetMessage_whenTheTargetIsNotAPositiveNumber(String target) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "emergencyUnlink");
+            scenario.request.setParameter("reason", "CREDENTIAL_LOST");
+            scenario.request.setParameter("targetSecurityNo", target);
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.request.getAttribute("oneIdRecoveryError"))
+                    .isEqualTo("Valid target security_no is required.");
+            assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isNull();
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse the emergency unlink with the target message when no target is sent")
+    void shouldRefuseWithTheTargetMessage_whenNoTargetIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "emergencyUnlink");
+            scenario.request.setParameter("reason", "CREDENTIAL_LOST");
+
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdRecoveryError"))
+                    .isEqualTo("Valid target security_no is required.");
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @ParameterizedTest(name = "operation=\"{0}\" runs nothing")
+    @ValueSource(strings = {"", "unlink", "DisableAndReconcile", "emergencyunlink", "disableAndReconcile "})
+    @DisplayName("should run nothing and report nothing when the operation is not exactly one of the two")
+    void shouldRunNothing_whenTheOperationIsNotExactlyOneOfTheTwo(String operation) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", operation);
+            scenario.request.setParameter("reason", "CREDENTIAL_LOST");
+            scenario.request.setParameter("targetSecurityNo", "17");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isNull();
+            assertThat(scenario.request.getAttribute("oneIdRecoveryError")).isNull();
+            verifyNoRecoveryWork();
+            assertThat(scenario.request.getAttribute("oneIdActiveLinks")).isSameAs(links);
+        }
+    }
+
+    @Test
+    @DisplayName("should list the links after an operation, not before it")
+    void shouldListTheLinksAfterTheOperation_whenAnEmergencyUnlinkRuns() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "emergencyUnlink");
+            scenario.request.setParameter("reason", "CREDENTIAL_LOST");
+            scenario.request.setParameter("targetSecurityNo", "17");
+            when(linkService.unlinkAccount(any(UnlinkRequest.class))).thenReturn("REF-7");
+
+            action(scenario).execute();
+
+            InOrder order = inOrder(linkService, linkDao);
+            order.verify(linkService).unlinkAccount(any(UnlinkRequest.class));
+            order.verify(linkDao).findAllByDeploymentId(any(byte[].class));
+        }
+    }
+}
