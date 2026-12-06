@@ -71,10 +71,14 @@ public class ProviderRole2Action extends ActionSupport {
      * Creates the action with Spring-managed collaborators for Struts instantiation.
      */
     public ProviderRole2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class), SpringUtils.getBean(SecuserroleDao.class));
     }
 
-    /** Creates the action for callers that supply the privilege checker directly. */
+    /**
+     * @deprecated Supply the target validator and role DAO as well when constructing the action explicitly.
+     */
+    @Deprecated(since = "2026.08", forRemoval = false)
     public ProviderRole2Action(SecurityInfoManager securityInfoManager) {
         this(securityInfoManager, SpringUtils.getBean(UserAdminTargetValidator.class),
                 SpringUtils.getBean(SecuserroleDao.class));
@@ -87,9 +91,9 @@ public class ProviderRole2Action extends ActionSupport {
      * @param targetValidator     UserAdminTargetValidator target-scope and assignable-role validator
      * @param secuserroleDao      SecuserroleDao role-assignment lookup for {@code roleId} ownership binding
      */
-    ProviderRole2Action(SecurityInfoManager securityInfoManager,
-                        UserAdminTargetValidator targetValidator,
-                        SecuserroleDao secuserroleDao) {
+    public ProviderRole2Action(SecurityInfoManager securityInfoManager,
+                               UserAdminTargetValidator targetValidator,
+                               SecuserroleDao secuserroleDao) {
         this.securityInfoManager = securityInfoManager;
         this.targetValidator = targetValidator;
         this.secuserroleDao = secuserroleDao;

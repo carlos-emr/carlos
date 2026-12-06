@@ -159,6 +159,19 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @SuppressWarnings("deprecation")
+        void shouldProtectTheSameStaffAccount_whenUsingTheOriginalPublicConstructor() {
+            request.setParameter("submit", "Add");
+            request.setParameter("providerId", "protected");
+            request.setParameter("roleNew", "doctor");
+            when(targetValidator.mayAdministerProvider(actor, "protected")).thenReturn(false);
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager);
+
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
         void shouldAcceptFullWidthAssignmentIdAndRefuseOverflow_whenEditingAnOwnedRole() throws Exception {
             request.setParameter("buttonUpdate", "Update");
             request.setParameter("providerId", "200");
