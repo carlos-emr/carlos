@@ -189,6 +189,7 @@ jobs:
             --only eform-visual-widgets --only audit-log-chart-read \
             --only lab-version-ingestion --only lab-qualified-results \
             --only report-cdm --only cdm-measurement-report \
+            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege \
             --only echart-notes-pagination-retry --only gap-clinical-chart-notes-pagination \
             --only echart-two-patient-isolation --only echart-note-lifecycle
       - name: Capture server errors after an installed browser failure

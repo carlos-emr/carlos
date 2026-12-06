@@ -302,6 +302,11 @@ public final class ReportCsvDownloads {
             output.write(utf8);
         }
 
+        /** The exact UTF-8 byte length advertised to download clients. */
+        public int byteLength() {
+            return utf8.length;
+        }
+
         /** Reads the CSV as text. */
         public Reader reader() {
             return new InputStreamReader(new ByteArrayInputStream(utf8), StandardCharsets.UTF_8);
