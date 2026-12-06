@@ -34,6 +34,7 @@ import java.util.ArrayList;
 
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * When implementing this class a global variable 'msg' should be created as
@@ -144,6 +145,8 @@ public interface MessageHandler {
     }
 
     /** HL7 OBX-8 numeric and qualitative abnormal or critical flags used by these feeds. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     static boolean isAbnormalFlag(String value) {
         return switch (org.apache.commons.lang3.StringUtils.trimToEmpty(value).toUpperCase(java.util.Locale.ROOT)) {
             case "A", "AA", "C", "H", "HH", "L", "LL", ">", "<" -> true;

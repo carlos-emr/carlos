@@ -44,6 +44,7 @@ import java.util.stream.Collectors;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.jsp.JspException;
 import jakarta.servlet.jsp.JspWriter;
 import jakarta.servlet.jsp.PageContext;
@@ -73,6 +74,8 @@ public class SecurityTag implements Tag {
     private record RequestRoles(String provider, Set<String> names) {}
 
     /** A new HTTP request observes role revocation even while the same session remains open. */
+    // FindSecBugs IMPROPER_UNICODE: role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496")
     private static String currentRoles(HttpServletRequest request, String requested, LoggedInInfo actor) {
         String provider = actor.getLoggedInProviderNo();
         String key = SecurityTag.class.getName() + ".roles";

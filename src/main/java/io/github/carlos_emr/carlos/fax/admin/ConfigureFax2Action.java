@@ -381,6 +381,13 @@ public class ConfigureFax2Action extends ActionSupport {
             probe.setProviderType(resolveProviderType(providerTypes, 0, configId));
             probe.setFaxUser(faxUser);
 
+            if (probe.getProviderType() == FaxConfig.ProviderType.MIDDLEWARE) {
+                String faxUrl = request.getParameter("faxUrl");
+                if (StringUtils.isNotBlank(faxUrl)) {
+                    validateMiddlewareRelayUrl(faxUrl);
+                }
+            }
+
             // The classic mistake is the login email in the account-number field: say so
             // immediately instead of forwarding it to SRFax for a bare HTTP 403.
             if (probe.getProviderType() == FaxConfig.ProviderType.SRFAX && !isSrfaxAccountNumber(faxUser)) {
@@ -644,11 +651,7 @@ public class ConfigureFax2Action extends ActionSupport {
             if (StringUtils.isBlank(faxUrl)) {
                 throw new ConfigurationValidationException("Middleware relay URL is required for Middleware mode.");
             }
-            try {
-                MiddlewareFaxProviderClient.resolveRelay(faxUrl);
-            } catch (FaxProviderException invalid) {
-                throw new ConfigurationValidationException("Choose an approved HTTPS middleware relay before saving.");
-            }
+            validateMiddlewareRelayUrl(faxUrl);
             if (StringUtils.isBlank(siteUser)) {
                 throw new ConfigurationValidationException("Middleware server username is required for Middleware mode.");
             }
@@ -693,6 +696,14 @@ public class ConfigureFax2Action extends ActionSupport {
             if (isNewConfigRow && missingPassword) {
                 throw new ConfigurationValidationException("SRFax password is required for a new SRFax account.");
             }
+        }
+    }
+
+    private static void validateMiddlewareRelayUrl(String faxUrl) {
+        try {
+            MiddlewareFaxProviderClient.resolveRelay(faxUrl);
+        } catch (FaxProviderException invalid) {
+            throw new ConfigurationValidationException("Choose an approved HTTPS middleware relay before saving.");
         }
     }
 

@@ -37,6 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
@@ -509,6 +510,8 @@ public class UserAdminTargetValidator {
      * @param objectName String the {@code secObjPrivilege.objectName} value
      * @return boolean {@code true} when modifying this security object requires super-admin authority
      */
+    // FindSecBugs IMPROPER_UNICODE: security object names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "security object names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496")
     public boolean isProtectedSecurityObject(String objectName) {
         String base = baseObjectName(objectName);
         if (base == null) {
@@ -530,6 +533,8 @@ public class UserAdminTargetValidator {
      * @param privilege  String the requested privilege characters (e.g. {@code r}, {@code w}, {@code x}, {@code o})
      * @return boolean {@code true} when the actor dominates the requested privilege
      */
+    // FindSecBugs IMPROPER_UNICODE: privilege strings are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "privilege strings are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496")
     public boolean hasPrivilegeCeilingFor(LoggedInInfo actor, String objectName, String privilege) {
         if (isSuperAdmin(actor)) {
             return true;
@@ -612,6 +617,8 @@ public class UserAdminTargetValidator {
         return groups;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496")
     private static boolean isBuiltInAdminRole(String roleName) {
         return ADMIN_ROLE_NAME.equals(roleName.toLowerCase(Locale.ROOT));
     }

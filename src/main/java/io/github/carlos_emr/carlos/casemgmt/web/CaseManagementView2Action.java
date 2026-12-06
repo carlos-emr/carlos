@@ -1142,6 +1142,8 @@ public class CaseManagementView2Action extends ActionSupport {
      * @throws SecurityException if patient, record or chart-program access is refused
      * @throws IOException if an invalid or missing note response cannot be written
      */
+    // FindSecBugs XSS_SERVLET: JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink")
     public String viewNote() throws IOException {
         String patient = requestPatientOrBadRequest();
         if (patient == null) return NONE;

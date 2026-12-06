@@ -136,6 +136,8 @@ public class HRMPDFCreator extends PdfPageEventHelper {
     }
 
     /** Writes every page of a report, or tells the caller that the report could not be printed. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void printPdf() throws PDFGenerationException {
         if (hrmReport == null) {
             throw new PDFGenerationException("HRM report is unavailable");

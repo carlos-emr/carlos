@@ -180,6 +180,8 @@ public class OscarRoleObjectPrivilege {
         return checkPrivilege(roleName, propPrivilege, roleInObj, null, rightCustom);
     }
 
+    // FindSecBugs IMPROPER_UNICODE: role names are case-folded with Locale.ROOT and right checks match ASCII sentinel 'o'; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "role names are case-folded with Locale.ROOT and right checks match ASCII sentinel 'o'; locale-safe hardening tracked in #2496")
     public static boolean checkPrivilege(String roleName, Properties propPrivilege, List<String> roleInObj, List<String> priority, String rightCustom) {
         if (roleName == null || rightCustom == null) return false;
         java.util.Set<String> held = new java.util.HashSet<>();

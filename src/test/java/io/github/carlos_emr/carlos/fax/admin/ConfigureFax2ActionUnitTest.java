@@ -509,6 +509,45 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should require HTTPS for a new middleware account with fresh passwords and save HTTPS once")
+    void shouldRequireHttpsRelay_whenConfiguringNewMiddlewareAccount() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of());
+        when(faxConfigDao.getCountAll()).thenReturn(1);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("-1", "4165550100", "fresh-fax-password");
+        request.setParameter("providerType", "MIDDLEWARE");
+        request.setParameter("siteUser", "SyntheticSite");
+        request.setParameter("sitePasswd", "fresh-site-password");
+        request.setParameter("faxUser", "123456");
+        request.setParameter("faxUrl", "http://203.0.113.10/relay");
+
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+
+            var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(httpJson.get("success").asBoolean()).isFalse();
+            assertThat(httpJson.get("message").asText()).contains("HTTPS");
+            verify(faxConfigDao, never()).saveEntity(any());
+
+            response = new org.springframework.mock.web.MockHttpServletResponse();
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            request.setParameter("faxUrl", "https://203.0.113.10/relay");
+            new ConfigureFax2Action().execute();
+
+            var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(httpsJson.get("success").asBoolean()).isTrue();
+            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+            verify(faxConfigDao, org.mockito.Mockito.times(1)).saveEntity(savedCaptor.capture());
+            assertThat(savedCaptor.getValue().getUrl()).isEqualTo("https://203.0.113.10/relay");
+        }
+    }
+
+    @Test
     @DisplayName("should never echo a submitted fax password in the configure success response")
     void shouldNotEchoSubmittedPassword_inConfigureSuccessResponse() throws Exception {
         setUpCommonMocks();
@@ -927,6 +966,43 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
                     .contains("\"success\":false")
                     .contains("Connection test is not supported for provider MIDDLEWARE");
             assertThat(body).doesNotContain("test-secret-pw");
+            verifyNoInteractions(providerClientFactory, providerClient);
+        }
+    }
+
+    @Test
+    @DisplayName("should validate submitted middleware relay URL during testConnection before unsupported-provider response")
+    void shouldValidateMiddlewareRelayUrl_whenTestingConnection() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        stubProviderClient();
+
+        request.setMethod("POST");
+        setTestConnectionParams("", "relay-user", "fresh-fax-password");
+        request.setParameter("providerType", "MIDDLEWARE");
+        request.setParameter("faxUrl", "http://203.0.113.10/relay");
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(httpJson.get("success").asBoolean()).isFalse();
+            assertThat(httpJson.get("message").asText()).contains("HTTPS");
+            verifyNoInteractions(providerClientFactory, providerClient);
+
+            response = new org.springframework.mock.web.MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            request.setParameter("faxUrl", "https://203.0.113.10/relay");
+
+            new ConfigureFax2Action().execute();
+
+            var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(httpsJson.get("success").asBoolean()).isFalse();
+            assertThat(httpsJson.get("message").asText())
+                    .contains("Connection test is not supported for provider MIDDLEWARE");
             verifyNoInteractions(providerClientFactory, providerClient);
         }
     }
