@@ -22,7 +22,10 @@ messages = {
 }
 active = False
 events = frames = 0
+observed_journal = False
 for line in sys.stdin:
+    if line.strip() and not line.startswith("--"):
+        observed_journal = True
     if "Uncaught exception escaped filter chain" in line:
         active = "uri=/carlos/index " in line
         if active:
@@ -40,3 +43,7 @@ for line in sys.stdin:
         print("Login source", events, entry[1].split("$")[0], "line", entry[2])
         frames += 1
 print("Login exception records", events)
+if not observed_journal:
+    print("The observed journal contained no service records", file=sys.stderr)
+    raise SystemExit(2)
+raise SystemExit(1 if events else 0)
