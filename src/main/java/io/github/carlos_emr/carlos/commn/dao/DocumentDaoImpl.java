@@ -55,6 +55,17 @@ import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 @Repository
 public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements DocumentDao {
 
+    // Sync feeds must exclude archive-backed records and aliases before applying their page limit.
+    private static final String EXCLUDE_OUTBOUND_EMAIL_ARCHIVE_DOCUMENTS = """
+            and not exists (select archive.id from OutboundEmailArchive archive
+                            where archive.document = d
+                               or archive.fileName = d.docfilename
+                               or archive.document.docfilename = d.docfilename)
+            and not exists (select attachment.id from OutboundEmailArchiveAttachment attachment
+                            where attachment.document = d
+                               or attachment.document.docfilename = d.docfilename)
+            """;
+
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {
@@ -440,10 +451,10 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
     @Override
     public List<Document> findByUpdateDateAndId(Date after, int afterId, int limit) {
         var query = entityManager.createQuery("""
-                select x from Document x
-                where x.updatedatetime > :after
-                  or (x.updatedatetime = :after and x.documentNo > :afterId)
-                order by x.updatedatetime, x.documentNo
+                select d from Document d
+                where (d.updatedatetime > :after or (d.updatedatetime = :after and d.documentNo > :afterId))
+                """ + EXCLUDE_OUTBOUND_EMAIL_ARCHIVE_DOCUMENTS + """
+                order by d.updatedatetime, d.documentNo
                 """, Document.class);
         query.setParameter("after", after);
         query.setParameter("afterId", afterId);
@@ -453,20 +464,11 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
 
     @Override
     public List<Document> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
-        // Exclude archive-backed eDocs before applying the result limit. Filtering in the manager
-        // after this query can return a short page and cause a synchronization client to stop before
-        // it reaches later ordinary documents.
         Query query = entityManager.createQuery("""
-                SELECT document FROM Document document
-                WHERE document.updatedatetime > ?1
-                  AND NOT EXISTS (SELECT archive.id FROM OutboundEmailArchive archive
-                                  WHERE archive.document = document
-                                     OR archive.fileName = document.docfilename
-                                     OR archive.document.docfilename = document.docfilename)
-                  AND NOT EXISTS (SELECT attachment.id FROM OutboundEmailArchiveAttachment attachment
-                                  WHERE attachment.document = document
-                                     OR attachment.document.docfilename = document.docfilename)
-                ORDER BY document.updatedatetime
+                select d from Document d
+                where d.updatedatetime > ?1
+                """ + EXCLUDE_OUTBOUND_EMAIL_ARCHIVE_DOCUMENTS + """
+                order by d.updatedatetime
                 """);
         query.setParameter(1, updatedAfterThisDateExclusive);
         setLimit(query, itemsToReturn);
@@ -538,6 +540,7 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
                   and (d.programId = :programId or d.programId is null or d.programId = -1)
                   and d.doccreator = :providerNo
                   and (d.updatedatetime > :after or (d.updatedatetime = :after and d.documentNo > :afterId))
+                """ + EXCLUDE_OUTBOUND_EMAIL_ARCHIVE_DOCUMENTS + """
                 order by d.updatedatetime, d.documentNo
                 """, Document.class);
         query.setParameter("demographicId", demographicId);
