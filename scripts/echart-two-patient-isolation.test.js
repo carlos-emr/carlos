@@ -326,6 +326,33 @@ test('chart re-entry verifies the returned patient and releases every response w
   assert.equal(disposed, 5);
 });
 
+test('chart entry reads exactly one identity banner in a detached document', async () => {
+  const base = new URL('https://fixture.invalid/carlos');
+  const html = '<main><header id="header-top-row">PatientAlpha</header></main>';
+  const response = { status: () => 200, url: () => base.href + '/view?demographicNo=1',
+    text: async () => html, dispose: async () => {} };
+  let banners = [{ textContent: 'PatientAlpha' }];
+  class DetachedParser {
+    parseFromString(source, type) {
+      assert.equal(source, html);
+      assert.equal(type, 'text/html');
+      return { querySelectorAll(selector) { assert.equal(selector, '#header-top-row'); return banners; } };
+    }
+  }
+  const chart = {
+    context: () => ({ request: { get: async () => response } }),
+    evaluate: async (read, source) => vm.runInNewContext('(' + read.toString() + ')(source)', {
+      source, DOMParser: DetachedParser,
+    }),
+  };
+  const enter = () => enterChartInSession(chart, base, '1', '9', 'PatientAlpha', 'PatientBravo');
+  await enter();
+  banners = [];
+  await assert.rejects(enter(), /identity banner/);
+  banners = [{ textContent: 'PatientAlpha' }, { textContent: 'PatientBravo' }];
+  await assert.rejects(enter(), /identity banner/);
+});
+
 function lockRelease(overrides = {}) {
   return {url: () => 'https://fixture.invalid/carlos/CaseManagementEntry', method: () => 'POST', resourceType: () => 'ping',
     postData: () => 'method=releaseNoteLock&demographicNo=123&noteId=0&providerNo=999',

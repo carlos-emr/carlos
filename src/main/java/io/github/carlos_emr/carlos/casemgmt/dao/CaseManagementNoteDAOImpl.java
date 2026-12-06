@@ -306,7 +306,10 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     public List<CaseManagementNote> getNotes(List<Long> ids) {
         if (ids.size() == 0)
             return new ArrayList<CaseManagementNote>();
-        String hql = "SELECT n FROM CaseManagementNote n WHERE n.id IN (:ids)";
+        // A single collection join avoids multiplying extensions by issue links. Hibernate
+        // fetches the eager issue collections together for the selected body query.
+        String hql = "select n from CaseManagementNote n left join fetch n.provider "
+                + "left join fetch n.extend where n.id in (:ids)";
         Map<String, Object> params = new HashMap<>();
         params.put("ids", ids);
         @SuppressWarnings("unchecked")

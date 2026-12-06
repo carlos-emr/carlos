@@ -339,7 +339,7 @@ function noteLockEndpoint(baseUrl, chartContext) {
 }
 
 // Enter through the actual clinician controller with the editor's authenticated cookies.
-// Reading its returned banner in a template cannot start another editor or its polling timers.
+// Read the identity from a separate document without inserting response markup into the open editor.
 async function enterChartInSession(chart, baseUrl, patient, entryProvider, ownName, otherName) {
   const path = '/encounter/IncomingEncounter?demographicNo=' + encodeURIComponent(patient)
     + '&providerNo=' + encodeURIComponent(entryProvider);
@@ -350,9 +350,9 @@ async function enterChartInSession(chart, baseUrl, patient, entryProvider, ownNa
     h.assert(location.origin === baseUrl.origin && location.searchParams.get('demographicNo') === String(patient),
       'Entering the chart returned a different patient or application');
     const banner = await chart.evaluate(html => {
-      const template = document.createElement('template');
-      template.innerHTML = html;
-      return template.content.querySelector('#header-top-row')?.textContent || '';
+      const document = new DOMParser().parseFromString(html, 'text/html');
+      const banners = document.querySelectorAll('#header-top-row');
+      return banners.length === 1 ? banners[0].textContent : '';
     }, await response.text());
     h.assert(banner.includes(ownName) && !banner.includes(otherName), 'The entered chart names another patient in its identity banner');
   } finally {

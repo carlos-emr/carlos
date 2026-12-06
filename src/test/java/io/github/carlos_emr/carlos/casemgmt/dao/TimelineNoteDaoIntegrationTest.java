@@ -3,11 +3,13 @@ package io.github.carlos_emr.carlos.casemgmt.dao;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestReporter;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.ArrayList;
@@ -131,6 +133,74 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
             expectedCodes.forEach((id, code) -> assertThat(results.get(id))
                     .singleElement().satisfies(issue -> assertThat(issue.getIssue().getCode()).isEqualTo(code)));
             assertThat(stats.getPrepareStatementCount()).isEqualTo(1);
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
+    }
+
+    @Test
+    void shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter reporter) {
+        var expected = new HashMap<Long, String>();
+        for (int index = 0; index < 20; index++) {
+            var current = note("tl-body-" + index, FIRST);
+            String code = "TLB" + index;
+            current.getIssues().add(linkedIssue(code));
+            expected.put(current.getId(), code);
+            var extension = new CaseManagementNoteExt();
+            extension.setNoteId(current.getId());
+            extension.setKeyVal("timeline-test");
+            extension.setValue("Synthetic extension");
+            entityManager.persist(extension);
+        }
+        var extra = new CaseManagementNoteExt();
+        var doubleExtensionId = expected.keySet().iterator().next();
+        extra.setNoteId(doubleExtensionId);
+        extra.setKeyVal("second-timeline-test");
+        extra.setValue("Additional extension");
+        entityManager.persist(extra);
+        var empty = note("tl-empty", SECOND);
+        var unrelated = note("tl-unrelated", FIRST);
+        var ids = new ArrayList<>(expected.keySet());
+        ids.add(empty.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            var bodies = caseManagementNoteDAO.getNotes(ids);
+            var editors = caseManagementNoteDAO.getTimelineEditors(bodies);
+            var pageIssues = caseManagementNoteDAO.getTimelineIssues(ids);
+            assertThat(bodies).extracting(CaseManagementNote::getId).containsExactlyInAnyOrderElementsOf(ids);
+            assertThat(editors).doesNotContainKey(unrelated.getId());
+            assertThat(pageIssues).containsOnlyKeys(expected.keySet());
+            for (var body : bodies) {
+                assertThat(body.getProvider().getProviderNo()).isEqualTo(body.getProviderNo());
+                assertThat(editors(editors.get(body.getId()))).containsExactly(body.getProviderNo());
+                if (body.getId().equals(empty.getId())) {
+                    assertThat(body.getIssues()).isEmpty();
+                    assertThat(body.getExtend()).isEmpty();
+                } else {
+                    var values = body.getExtend().stream().map(CaseManagementNoteExt::getValue).toList();
+                    if (body.getId().equals(doubleExtensionId)) {
+                        assertThat(values).containsExactlyInAnyOrder("Synthetic extension", "Additional extension");
+                    } else {
+                        assertThat(values).containsExactly("Synthetic extension");
+                    }
+                    assertThat(body.getIssues()).singleElement().satisfies(issue ->
+                            assertThat(issue.getIssue().getCode()).isEqualTo(expected.get(body.getId())));
+                    assertThat(pageIssues.get(body.getId())).singleElement().satisfies(issue ->
+                            assertThat(issue.getIssue().getCode()).isEqualTo(expected.get(body.getId())));
+                }
+            }
+            long issueFetches = stats.getCollectionStatistics(CaseManagementNote.class.getName() + ".issues").getFetchCount();
+            reporter.publishEntry("Cold timeline statements", Long.toString(stats.getPrepareStatementCount()));
+            reporter.publishEntry("Cold timeline issue collection fetches", Long.toString(issueFetches));
+            assertThat(issueFetches).as("Cold issue collection fetches; %d total statements", stats.getPrepareStatementCount())
+                    .isLessThanOrEqualTo(1);
+            assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(4);
         } finally {
             stats.setStatisticsEnabled(wasEnabled);
         }
