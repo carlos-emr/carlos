@@ -385,9 +385,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should allow createNewFlowSheet when caller holds _admin.flowsheet write privilege")
+    @DisplayName("should allow createNewFlowSheet when caller holds _admin.flowsheet write privilege without _flowsheet")
     void shouldPersistNewFlowSheet_whenAdminFlowsheetWriteGranted() throws Exception {
-        allowPrivilege("_flowsheet", "w");
         allowPrivilege("_admin.flowsheet", "w");
         addRequestParameter("method", "createNewFlowSheet");
         addRequestParameter("displayName", "Clinic Diabetes Flow");
@@ -395,16 +394,17 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameter("warningColour", "yellow");
         addRequestParameter("recommendationColour", "green");
 
-        String result = executeAction(new TestableCreateNewFlowSheetAction());
+        TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
+        String result = executeAction(action);
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.registeredName).isEqualTo("clinic_diabetes_flow");
         verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
     }
 
     @Test
-    @DisplayName("should allow createNewFlowSheet when caller holds _admin write privilege")
+    @DisplayName("should allow createNewFlowSheet when caller holds _admin write privilege without _flowsheet")
     void shouldPersistNewFlowSheet_whenAdminWriteGranted() throws Exception {
-        allowPrivilege("_flowsheet", "w");
         allowPrivilege("_admin", "w");
         addRequestParameter("method", "createNewFlowSheet");
         addRequestParameter("displayName", "Admin Diabetes Flow");
@@ -412,10 +412,66 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameter("warningColour", "yellow");
         addRequestParameter("recommendationColour", "green");
 
-        String result = executeAction(new TestableCreateNewFlowSheetAction());
+        TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
+        String result = executeAction(action);
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.registeredName).isEqualTo("clinic_diabetes_flow");
         verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
+    }
+
+    @Test
+    @DisplayName("should not register flowsheet in runtime config when database persist fails")
+    void shouldNotRegisterRuntimeFlowSheet_whenDatabasePersistFails() {
+        allowPrivilege("_admin.flowsheet", "w");
+        addRequestParameter("method", "createNewFlowSheet");
+        addRequestParameter("displayName", "Failing Flow");
+        addRequestParameter("dxcodeTriggers", "250");
+        addRequestParameter("warningColour", "yellow");
+        addRequestParameter("recommendationColour", "green");
+        org.mockito.Mockito.doThrow(new RuntimeException("db failure"))
+                .when(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
+
+        TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("db failure");
+
+        assertThat(action.registeredName).isNull();
+    }
+
+    @Test
+    @DisplayName("should skip existing generated flowsheet names and register after persist")
+    void shouldAllocateUniqueFlowSheetName_whenExistingNameCollides() throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+        addRequestParameter("method", "createNewFlowSheet");
+        addRequestParameter("displayName", "Collision Safe Flow");
+        addRequestParameter("dxcodeTriggers", "icd9:250");
+        addRequestParameter("warningColour", "yellow");
+        addRequestParameter("recommendationColour", "green");
+
+        var config = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
+        var existingNames = new java.util.Hashtable<String, String>();
+        existingNames.put("U1", "Existing 1");
+        existingNames.put("U3", "Existing 3");
+        when(config.getFlowsheetDisplayNames()).thenReturn(existingNames);
+
+        try (var templates = org.mockito.Mockito.mockStatic(
+                io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
+             var constructed = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class)) {
+            templates.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
+                    .thenReturn(config);
+
+            String result = executeAction(new FlowSheetCustom2Action());
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("flowsheet")).isEqualTo("U4");
+            verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
+            verify(config).addFlowsheet(any(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class));
+            assertThat(constructed.constructed()).hasSize(1);
+            verify(constructed.constructed().get(0)).setName("U4");
+        }
     }
 
     private static final class TestableFlowSheetCustom2Action extends FlowSheetCustom2Action {
@@ -429,13 +485,21 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     }
 
     private static final class TestableCreateNewFlowSheetAction extends FlowSheetCustom2Action {
+        private String registeredName;
+
         @Override
-        protected String addFlowSheetToTemplateConfig(
+        protected String allocateNewFlowSheetName() {
+            return "clinic_diabetes_flow";
+        }
+
+        @Override
+        protected void registerFlowSheetInTemplateConfig(
+                String name,
                 String dxcodeTriggers,
                 String displayName,
                 String warningColour,
                 String recommendationColour) {
-            return "clinic_diabetes_flow";
+            this.registeredName = name;
         }
     }
 }

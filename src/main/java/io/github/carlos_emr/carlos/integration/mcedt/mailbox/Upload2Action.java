@@ -179,7 +179,7 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
                     return "failure";
                 }
 
-                String submittedFileName = resolveOutboxFileName();
+                String submittedFileName = validatedStrictOutboxName(resolveOutboxFileName());
                 if (result.getResponse().get(0).getResult().getCode().equals("IEDTS0001")) {
                     ActionUtils.setUploadResourceId(request, result.getResponse().get(0).getResourceID());
                     CarlosProperties props = CarlosProperties.getInstance();
@@ -214,7 +214,7 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
             List<BigInteger> ids = new ArrayList<BigInteger>();
             ids.add(this.getResourceId());
             try {
-                String submittedFileName = resolveOutboxFileName();
+                String submittedFileName = validatedStrictOutboxName(resolveOutboxFileName());
                 EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(submittedFileName));
                 ResourceResult result;
 
@@ -341,6 +341,9 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
     public String deleteUpload() {
         try {
             String submittedFileName = resolveOutboxFileName();
+            if (submittedFileName == null || submittedFileName.isBlank()) {
+                throw new IllegalArgumentException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+            }
             List<String> fileNames = Arrays.asList(submittedFileName.trim().split(","));
             CarlosProperties props = CarlosProperties.getInstance();
             File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
@@ -429,16 +432,22 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
 
     public List<UploadData> toUploadMultipe() {
         List<UploadData> results = new ArrayList<UploadData>();
-        List<String> fileNames = Arrays.asList(resolveOutboxFileName().trim().split(","));
-        List<String> resourceTypes = Arrays.asList(this.getResourceType().trim().split(","));
+        String rawFileNames = resolveOutboxFileName();
+        String rawResourceTypes = this.getResourceType();
+        if (rawFileNames == null || rawFileNames.isBlank() || rawResourceTypes == null || rawResourceTypes.isBlank()) {
+            throw new IllegalArgumentException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+        }
+        List<String> fileNames = Arrays.asList(rawFileNames.trim().split(","));
+        List<String> resourceTypes = Arrays.asList(rawResourceTypes.trim().split(","));
         if (fileNames.size() == resourceTypes.size()) {
             CarlosProperties props = CarlosProperties.getInstance();
             File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
             for (int i = 0; i < fileNames.size(); i++) {
                 UploadData result = new UploadData();
-                result.setDescription(fileNames.get(i));
+                String safeName = validatedStrictOutboxName(fileNames.get(i));
+                result.setDescription(safeName);
                 result.setResourceType(resourceTypes.get(i));
-                File file = validatedOutboxFile(fileNames.get(i), outboxDir);
+                File file = PathValidationUtils.validatePath(safeName, outboxDir);
                 try (FileInputStream fis = new FileInputStream(file);) {
                     // Whole file, not an available()-sized single read (#3027).
                     byte[] data = fis.readAllBytes();
@@ -454,8 +463,12 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
         return results;
     }
 
+    private String validatedStrictOutboxName(String rawFileName) {
+        return PathValidationUtils.validateStrictFileName(rawFileName == null ? null : rawFileName.trim());
+    }
+
     private File validatedOutboxFile(String rawFileName, File outboxDir) {
-        String safeFileName = PathValidationUtils.validateStrictFileName(rawFileName == null ? null : rawFileName.trim());
+        String safeFileName = validatedStrictOutboxName(rawFileName);
         return PathValidationUtils.validatePath(safeFileName, outboxDir);
     }
 

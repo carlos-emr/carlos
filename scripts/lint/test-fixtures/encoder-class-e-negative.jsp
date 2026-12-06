@@ -4,4 +4,5 @@
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <a href="javascript:void(0)" onclick="removeItem('${carlos:forJavaScriptAttribute(item.id)}')">Delete</a>
-<script>var id = '${carlos:forJavaScriptBlock(item.id)}';</script>
+<a href="javascript:void(0)" onClick='openItem("${carlos:forJavaScriptAttribute(item.name)}")'>Open</a>
+<script>var id = '${carlos:forJavaScriptBlock(item.id)}'; const ongoingConcernsPosition = '${carlos:forJavaScript(pos)}';</script>

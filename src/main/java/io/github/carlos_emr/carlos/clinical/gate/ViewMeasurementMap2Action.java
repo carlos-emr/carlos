@@ -39,10 +39,26 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public final class ViewMeasurementMap2Action extends ActionSupport {
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
     /**
-     * Verifies HTTP method and measurement-mapping administrative read privilege
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ViewMeasurementMap2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with an explicit {@link SecurityInfoManager} for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected security manager
+     */
+    public ViewMeasurementMap2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
+
+    /**
+     * Verifies measurement-mapping administrative read privilege and HTTP method
      * before forwarding to the configured JSP view.
      *
      * @return String {@link #SUCCESS} when authorized, or {@link #NONE} when rejecting an unsafe HTTP method
@@ -53,17 +69,17 @@ public final class ViewMeasurementMap2Action extends ActionSupport {
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null
                 || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
                         && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "r", null))) {
             throw new SecurityException("missing required sec object (_admin.measurements)");
+        }
+        String method = request.getMethod();
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            response.setHeader("Allow", "GET, HEAD");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
         return SUCCESS;
     }

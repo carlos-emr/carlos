@@ -53,8 +53,28 @@ public final class EctSetupDisplayHistory2Action extends ActionSupport {
 
     private EctMeasurementsDataBeanHandler measurementsData;
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private MeasurementTypeDao measurementTypeDao = SpringUtils.getBean(MeasurementTypeDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient MeasurementTypeDao measurementTypeDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public EctSetupDisplayHistory2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(MeasurementTypeDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected security manager
+     * @param measurementTypeDao MeasurementTypeDao the injected measurement type DAO
+     */
+    public EctSetupDisplayHistory2Action(
+            SecurityInfoManager securityInfoManager,
+            MeasurementTypeDao measurementTypeDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.measurementTypeDao = measurementTypeDao;
+    }
 
     public String execute()
             throws Exception {

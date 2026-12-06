@@ -368,7 +368,7 @@
         <style>
             <% for (int i = 0; i < allStatus.size(); i++) {
                 AppointmentStatus apptStatus = (AppointmentStatus) allStatus.get(i);
-                if (apptStatus.getStatus().equals(statusCode)) { curSelect=i;}
+                if (java.util.Objects.equals(apptStatus.getStatus(), statusCode)) { curSelect=i;}
                 String safeStatusClass = apptStatus.getStatus() != null ? apptStatus.getStatus().trim() : "";
                 String safeStatusColor = SiteChoice.cssColor(apptStatus.getColor(), "");
                 if (safeStatusClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeStatusColor.isEmpty()) {

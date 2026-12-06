@@ -19,6 +19,7 @@ package io.github.carlos_emr.carlos.form;
 
 import java.util.Properties;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 /**
@@ -159,6 +160,8 @@ public final class FormPropertyEncoder {
      * @param key String the property key (may be {@code null})
      * @return String {@code "checked"} or {@code ""}
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String propChecked(Properties props, String key) {
         String raw = rawProperty(props, key, "").trim();
         if ("checked".equalsIgnoreCase(raw)

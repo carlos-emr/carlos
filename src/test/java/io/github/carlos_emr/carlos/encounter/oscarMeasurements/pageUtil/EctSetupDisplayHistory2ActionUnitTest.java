@@ -152,4 +152,12 @@ class EctSetupDisplayHistory2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
+
+    @Test
+    void shouldSupportExplicitConstructorInjection_whenCollaboratorsProvided() throws Exception {
+        EctSetupDisplayHistory2Action action = new EctSetupDisplayHistory2Action(securityInfoManager, measurementTypeDao);
+
+        assertThat(action.execute()).isEqualTo("continue");
+        assertThat(request.getAttribute("demographicNo")).isEqualTo(42);
+    }
 }

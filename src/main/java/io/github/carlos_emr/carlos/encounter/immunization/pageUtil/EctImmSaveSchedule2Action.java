@@ -119,6 +119,10 @@ public final class EctImmSaveSchedule2Action extends ActionSupport {
             }
 
             Document doc = UtilXML.parseXML(currentSchedule.getImmunizations());
+            if (doc == null) {
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to parse immunization schedule.");
+                return NONE;
+            }
             NodeList sets = doc.getElementsByTagName("immunizationSet");
             for (int i = 0; i < sets.getLength(); i++) {
                 Element set = (Element) sets.item(i);
@@ -137,27 +141,39 @@ public final class EctImmSaveSchedule2Action extends ActionSupport {
                         Element cell = (Element) cells.item(k);
                         String index = cell.getAttribute("index");
                         String sCell = sRow + "_Col" + index;
-                        String givenDate = nonNullParam(sCell + "_givenDate");
-                        String refusedDate = nonNullParam(sCell + "_refusedDate");
-                        String lot = nonNullParam(sCell + "_lot");
-                        String provider = nonNullParam(sCell + "_provider");
-                        String comments = nonNullParam(sCell + "_comments");
-                        cell.setAttribute("givenDate", givenDate);
-                        cell.setAttribute("refusedDate", refusedDate);
-                        cell.setAttribute("lot", lot);
-                        // "provider" is the attribute schedules were saved with; a namespace rename wrote
-                        // "providers" for a while, which the readers still accept. Keep one attribute.
-                        cell.setAttribute("provider", provider);
-                        cell.removeAttribute("providers");
-                        cell.setAttribute("comments", comments);
+                        String givenDate = request.getParameter(sCell + "_givenDate");
+                        String refusedDate = request.getParameter(sCell + "_refusedDate");
+                        String lot = request.getParameter(sCell + "_lot");
+                        String provider = request.getParameter(sCell + "_provider");
+                        String comments = request.getParameter(sCell + "_comments");
+                        if (givenDate != null) {
+                            cell.setAttribute("givenDate", givenDate);
+                        }
+                        if (refusedDate != null) {
+                            cell.setAttribute("refusedDate", refusedDate);
+                        }
+                        if (lot != null) {
+                            cell.setAttribute("lot", lot);
+                        }
+                        if (provider != null) {
+                            // "provider" is the attribute schedules were saved with; a namespace rename wrote
+                            // "providers" for a while, which the readers still accept. Keep one attribute.
+                            cell.setAttribute("provider", provider);
+                            cell.removeAttribute("providers");
+                        }
+                        if (comments != null) {
+                            cell.setAttribute("comments", comments);
+                        }
                     }
 
-                    String comments = nonNullParam(sRow + "_comments_text");
-                    NodeList cmnts = row.getElementsByTagName("comments");
-                    if (cmnts.getLength() > 0)
-                        cmnts.item(0).setTextContent(comments);
-                    else
-                        UtilXML.addNode(row, "comments", comments);
+                    String comments = request.getParameter(sRow + "_comments_text");
+                    if (comments != null) {
+                        NodeList cmnts = row.getElementsByTagName("comments");
+                        if (cmnts.getLength() > 0)
+                            cmnts.item(0).setTextContent(comments);
+                        else
+                            UtilXML.addNode(row, "comments", comments);
+                    }
                 }
 
             }
@@ -173,10 +189,5 @@ public final class EctImmSaveSchedule2Action extends ActionSupport {
         }
 
         return "reload";
-    }
-
-    private String nonNullParam(String name) {
-        String value = request.getParameter(name);
-        return value == null ? "" : value;
     }
 }

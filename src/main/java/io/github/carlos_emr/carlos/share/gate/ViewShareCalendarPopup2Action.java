@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.share.gate;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -67,9 +68,15 @@ public final class ViewShareCalendarPopup2Action extends ActionSupport {
     private static final Pattern FORM_DATE_BOX_PATTERN =
             Pattern.compile("^document\\.forms\\[([0-9]{1,3})\\]\\.([A-Za-z_][A-Za-z0-9_]{0,63})\\.value$");
 
-    /** Restricts non-formdatebox query suffixes appended to {@code urlfrom}. */
-    private static final Pattern SAFE_QUERY_TAIL_PATTERN =
-            Pattern.compile("^(?:&[A-Za-z0-9_.-]+=[A-Za-z0-9_.,:+/%-]*)*$");
+    /** Reserved JS prototype and HTMLFormControlsCollection property names rejected as target fields. */
+    private static final Set<String> FORBIDDEN_FIELD_NAMES = Set.of(
+            "__proto__", "constructor", "prototype", "item", "namedItem", "length", "toString", "valueOf");
+
+    /** Allowed query parameter key characters for non-formdatebox tails (non-nested, linear time). */
+    private static final Pattern SAFE_QUERY_KEY_PATTERN = Pattern.compile("^[A-Za-z0-9_.-]+$");
+
+    /** Allowed query parameter value characters for non-formdatebox tails (non-nested, linear time). */
+    private static final Pattern SAFE_QUERY_VALUE_PATTERN = Pattern.compile("^[A-Za-z0-9_.,:+/%-]*$");
 
     /**
      * Parsed, validated form-field target inside {@code opener.document.forms}.
@@ -98,7 +105,11 @@ public final class ViewShareCalendarPopup2Action extends ActionSupport {
         if (!matcher.matches()) {
             return Optional.empty();
         }
-        return Optional.of(new FormDateBoxTarget(Integer.parseInt(matcher.group(1)), matcher.group(2)));
+        String fieldName = matcher.group(2);
+        if (FORBIDDEN_FIELD_NAMES.contains(fieldName)) {
+            return Optional.empty();
+        }
+        return Optional.of(new FormDateBoxTarget(Integer.parseInt(matcher.group(1)), fieldName));
     }
 
     /**
@@ -118,7 +129,8 @@ public final class ViewShareCalendarPopup2Action extends ActionSupport {
 
     /**
      * Validates that a non-{@code formdatebox} {@code param} tail contains only
-     * safe query key/value pairs (or is empty).
+     * safe {@code &key=value} query pairs (or is empty), scanning linearly without
+     * nested regex quantifiers.
      *
      * @param param String candidate query tail (may be {@code null})
      * @return boolean {@code true} when safe to append to a same-origin URL
@@ -127,7 +139,30 @@ public final class ViewShareCalendarPopup2Action extends ActionSupport {
         if (param == null || param.isEmpty()) {
             return true;
         }
-        return SAFE_QUERY_TAIL_PATTERN.matcher(param).matches();
+        if (param.charAt(0) != '&') {
+            return false;
+        }
+        int start = 1;
+        int len = param.length();
+        while (true) {
+            int amp = param.indexOf('&', start);
+            int end = amp < 0 ? len : amp;
+            int eq = param.indexOf('=', start);
+            if (eq <= start || eq >= end) {
+                return false;
+            }
+            String key = param.substring(start, eq);
+            String value = param.substring(eq + 1, end);
+            if (!SAFE_QUERY_KEY_PATTERN.matcher(key).matches()
+                    || !SAFE_QUERY_VALUE_PATTERN.matcher(value).matches()) {
+                return false;
+            }
+            if (amp < 0) {
+                break;
+            }
+            start = amp + 1;
+        }
+        return true;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

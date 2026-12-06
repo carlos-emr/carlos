@@ -2245,8 +2245,24 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"image/svg+xml", "image/svg+xml; charset=UTF-8", "application/xhtml+xml", "text/xml", "application/xml"})
-    @DisplayName("should emit sandbox CSP, nosniff, and attachment disposition for SVG/XML eDocs")
+    @ValueSource(strings = {
+            "image/svg+xml",
+            "image/svg+xml; charset=UTF-8",
+            "application/xhtml+xml",
+            "application/mathml+xml",
+            "application/rdf+xml",
+            "application/atom+xml",
+            "text/xml",
+            "application/xml",
+            "text/xsl",
+            "multipart/related",
+            "message/rfc822",
+            "application/html",
+            "text/javascript",
+            "application/javascript",
+            "application/ecmascript"
+    })
+    @DisplayName("should emit sandbox CSP, nosniff, and attachment disposition for SVG/XML and active markup eDocs")
     void shouldSandboxAndAttachActiveMarkup_whenDisplayingSvgOrXmlDocument(String contentType) throws Exception {
         Files.writeString(tempDir.resolve("payload.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
         prepareDisplayDocument("payload.svg", contentType, "");
@@ -2256,6 +2272,51 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;");
+    }
+
+    @Test
+    @DisplayName("should emit sandbox CSP and skip script injection when text/html has leading whitespace")
+    void shouldSandboxHtmlFileResponse_whenContentTypeHasLeadingWhitespace() throws Exception {
+        Files.writeString(tempDir.resolve("padded.html"), "<html><body><script>alert(1)</script></body></html>");
+        prepareDisplayDocument("padded.html", "  text/html; charset=UTF-8  ", "");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"   ", ""})
+    @DisplayName("should normalize blank contentType to application/octet-stream")
+    void shouldDefaultToOctetStream_whenContentTypeIsBlank(String blankType) throws Exception {
+        Files.write(tempDir.resolve("blob.bin"), new byte[]{1, 2, 3});
+        prepareDisplayDocument("blob.bin", blankType, "");
+
+        action.display();
+
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+    }
+
+    @Test
+    @DisplayName("should normalize null contentType cleanly for both binary and docxml documents")
+    void shouldHandleNullContentType_whenDisplayingBinaryOrDocxml() throws Exception {
+        Files.write(tempDir.resolve("nulltype.bin"), new byte[]{4, 5});
+        prepareDisplayDocument("nulltype.bin", null, "");
+        action.display();
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+
+        response = spy(new MockHttpServletResponse());
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        action = new TestManageDocument2Action();
+        prepareDisplayDocument("legacy.html", null, "<html><body>Passive</body></html>");
+        action.display();
+        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
+        assertThat(response.getContentType()).startsWith("text/html");
     }
 
     @Test

@@ -210,6 +210,43 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         assertThat(victim).doesNotExist();
     }
 
+    @Test
+    @DisplayName("should record an action error instead of throwing NPE when deleteUpload omits fileName")
+    void shouldRecordActionError_whenDeleteUploadOmitsFileName() {
+        Upload2Action action = newTestableUploadAction();
+
+        assertThat(action.deleteUpload()).isEqualTo("success");
+        assertThat(action.getActionErrors()).isNotEmpty();
+
+        Upload2Action blankAction = newTestableUploadAction();
+        blankAction.setFileName("   ");
+        assertThat(blankAction.deleteUpload()).isEqualTo("success");
+        assertThat(blankAction.getActionErrors()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("should reject toUploadMultipe with IllegalArgumentException when fileName or resourceType is missing")
+    void shouldRejectMultipleUpload_whenFileNameOrResourceTypeMissing() {
+        Upload2Action missingFile = new Upload2Action();
+        assertThatThrownBy(missingFile::toUpload).isInstanceOf(SecurityException.class);
+        missingFile.setResourceType("CL");
+        assertThatThrownBy(missingFile::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+
+        Upload2Action blankFile = new Upload2Action();
+        blankFile.setFileName("   ");
+        blankFile.setResourceType("CL");
+        assertThatThrownBy(blankFile::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+
+        Upload2Action missingType = new Upload2Action();
+        missingType.setFileName("FAKE-A.txt");
+        assertThatThrownBy(missingType::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+
+        Upload2Action blankType = new Upload2Action();
+        blankType.setFileName("FAKE-A.txt");
+        blankType.setResourceType("   ");
+        assertThatThrownBy(blankType::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+    }
+
     /** Non-zero bytes, so a zero-filled tail cannot pass for the real content. */
     private static byte[] pattern(int length, int seed) {
         byte[] bytes = new byte[length];

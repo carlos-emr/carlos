@@ -130,7 +130,7 @@
                     <td width="12%" height="16"><input type="checkbox"
                                                        name="inrbilling${carlos:forHtmlAttribute(row.billingInrNo)}"></td>
                     <td width="22%" height="16"><a href="#"
-                                                   onClick='rs("billinginrupdate","${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/InrUpdateINRbilling?demono=${carlos:forJavaScript(row.demoNo)}&billinginr_no=${carlos:forJavaScript(row.billingInrNo)}&servicecode=${carlos:forJavaScript(row.serviceCode)}&billingamount=${carlos:forJavaScript(row.billingAmount)}&dxcode=${carlos:forJavaScript(row.diagnosticCode)}&demo_name=${carlos:forJavaScript(row.demoNameUrlEncoded)}&provider_name=${carlos:forJavaScript(row.providerNameUrlEncoded)}","380","300","0")'><carlos:encode value="${row.demoName}"/>
+                                                   onClick='rs("billinginrupdate","${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/billing/CA/ON/InrUpdateINRbilling?demono=${carlos:forJavaScriptAttribute(row.demoNo)}&billinginr_no=${carlos:forJavaScriptAttribute(row.billingInrNo)}&servicecode=${carlos:forJavaScriptAttribute(row.serviceCode)}&billingamount=${carlos:forJavaScriptAttribute(row.billingAmount)}&dxcode=${carlos:forJavaScriptAttribute(row.diagnosticCode)}&demo_name=${carlos:forJavaScriptAttribute(row.demoNameUrlEncoded)}&provider_name=${carlos:forJavaScriptAttribute(row.providerNameUrlEncoded)}","380","300","0")'><carlos:encode value="${row.demoName}"/>
                     </a></td>
                     <td width="22%" height="16"><carlos:encode value="${row.providerName}"/>
                     </td>
@@ -154,7 +154,7 @@
                     <tr>
                         <td>
                             <a href="#"
-                               onClick='rs("billingcalendar","${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forJavaScript(reportInrModel.curYear)}&month=${carlos:forJavaScript(reportInrModel.curMonth)}&type=service","380","300","0")'>Service
+                               onClick='rs("billingcalendar","${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forJavaScriptAttribute(reportInrModel.curYear)}&month=${carlos:forJavaScriptAttribute(reportInrModel.curMonth)}&type=service","380","300","0")'>Service
                                 Date:</a>
                             <input type="text" name="xml_appointment_date"
                                    value="${carlos:forHtmlAttribute(reportInrModel.defaultServiceDate)}"

@@ -224,6 +224,16 @@ public class FlowSheetCustom2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String method = request.getParameter("method");
+        if ("createNewFlowSheet".equals(method)) {
+            if (!hasCreateFlowSheetPrivilege(loggedInInfo)) {
+                logger.warn("Denied flowsheet creation request with method {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(String.valueOf(request.getMethod())),
+                        LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
+                throw new SecurityException("missing required sec object (_admin.flowsheet)");
+            }
+            return createNewFlowSheet();
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_flowsheet", "w", null)) {
             logger.warn("Denied flowsheet customization request with method {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(String.valueOf(request.getMethod())),
@@ -231,7 +241,6 @@ public class FlowSheetCustom2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_flowsheet)");
         }
 
-        String method = request.getParameter("method");
         if ("save".equals(method)) {
             return save();
         } else if ("update".equals(method)) {
@@ -242,8 +251,6 @@ public class FlowSheetCustom2Action extends ActionSupport {
             return restore();
         } else if ("archiveMod".equals(method)) {
             return archiveMod();
-        } else if ("createNewFlowSheet".equals(method)) {
-            return createNewFlowSheet();
         } else if ("revertUpdate".equals(method)) {
             return revertUpdate();
         }
@@ -658,47 +665,67 @@ public class FlowSheetCustom2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    /*first add it as a flowsheet into the current system.  The save it to the database so that it will be there on reboot */
+    private static final Object CREATE_FLOWSHEET_LOCK = new Object();
+
+    private boolean hasCreateFlowSheetPrivilege(LoggedInInfo loggedInInfo) {
+        return loggedInInfo != null
+                && (securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                        || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.flowsheet", "w", null));
+    }
+
+    /* Persist the new flowsheet to the database before registering it in the runtime template config. */
     public String createNewFlowSheet() {
         logger.debug("IN create new flowsheet");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                        && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.flowsheet", "w", null))) {
+        if (!hasCreateFlowSheetPrivilege(loggedInInfo)) {
             throw new SecurityException("missing required sec object (_admin.flowsheet)");
         }
-        //String name let oscar create the name
         String dxcodeTriggers = request.getParameter("dxcodeTriggers");
         String displayName = request.getParameter("displayName");
         String warningColour = request.getParameter("warningColour");
         String recommendationColour = request.getParameter("recommendationColour");
-        //String topHTML 				= request.getParameter("topHTML");  // Not supported yet
-
-
-        String name = addFlowSheetToTemplateConfig(
-            dxcodeTriggers, displayName, warningColour, recommendationColour);
 
         FlowSheetUserCreated fsuc = new FlowSheetUserCreated();
-        fsuc.setName(name);
-        fsuc.setDisplayName(displayName);
-        fsuc.setDxcodeTriggers(dxcodeTriggers);
-        fsuc.setWarningColour(warningColour);
-        fsuc.setRecommendationColour(recommendationColour);
-        fsuc.setArchived(false);
-        fsuc.setCreatedDate(new Date());
-        flowSheetUserCreatedDao.persist(fsuc);
+        synchronized (CREATE_FLOWSHEET_LOCK) {
+            String name = allocateNewFlowSheetName();
+            fsuc.setName(name);
+            fsuc.setDisplayName(displayName);
+            fsuc.setDxcodeTriggers(dxcodeTriggers);
+            fsuc.setWarningColour(warningColour);
+            fsuc.setRecommendationColour(recommendationColour);
+            fsuc.setArchived(false);
+            fsuc.setCreatedDate(new Date());
+            flowSheetUserCreatedDao.persist(fsuc);
+
+            registerFlowSheetInTemplateConfig(
+                name, dxcodeTriggers, displayName, warningColour, recommendationColour);
+        }
 
         request.setAttribute("flowsheet", fsuc.getName());
         request.setAttribute("displayName", fsuc.getDisplayName());
         return SUCCESS;
     }
 
-    protected String addFlowSheetToTemplateConfig(
+    protected String allocateNewFlowSheetName() {
+        MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+        Map<String, String> existingNames = templateConfig.getFlowsheetDisplayNames();
+        int nextIndex = existingNames.size() + 1;
+        String candidate = "U" + nextIndex;
+        while (existingNames.containsKey(candidate)) {
+            nextIndex++;
+            candidate = "U" + nextIndex;
+        }
+        return candidate;
+    }
+
+    protected void registerFlowSheetInTemplateConfig(
+            String name,
             String dxcodeTriggers,
             String displayName,
             String warningColour,
             String recommendationColour) {
         MeasurementFlowSheet m = new MeasurementFlowSheet();
+        m.setName(name);
         m.parseDxTriggers(dxcodeTriggers);
         m.setDisplayName(displayName);
         m.setWarningColour(warningColour);
@@ -706,8 +733,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
         MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
         templateConfig.addIndicatorsInCustomFlowsheet(m);
-        String name = templateConfig.addFlowsheet(m);
+        templateConfig.addFlowsheet(m);
         m.loadRuleBase();
-        return name;
     }
 }

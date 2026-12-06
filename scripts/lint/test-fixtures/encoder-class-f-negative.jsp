@@ -7,3 +7,4 @@
 <textarea name="comments"><%= FormPropertyEncoder.propHtml(props, "comments") %></textarea>
 <script>var dob = "<%= FormPropertyEncoder.propJs(props, "dateOfBirth") %>";</script>
 <input type="hidden" name="legacy" value="<carlos:encode value='<%= props.getProperty("legacy", "") %>' context="htmlAttribute"/>"/>
+<input type="hidden" name="reordered" value="<carlos:encode context="htmlAttribute" value='<%= props.getProperty("reordered", "") %>'/>"/>

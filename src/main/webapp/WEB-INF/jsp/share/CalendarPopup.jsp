@@ -49,8 +49,11 @@
     String rawUrlfrom = request.getParameter("urlfrom") == null ? "" : request.getParameter("urlfrom");
     String urlfrom = ViewShareCalendarPopup2Action.isValidUrlFrom(rawUrlfrom) ? rawUrlfrom : "";
     String rawParam = request.getParameter("param") == null ? "" : request.getParameter("param");
+    Object targetAttr = request.getAttribute("calendarFormDateBoxTarget");
     Optional<ViewShareCalendarPopup2Action.FormDateBoxTarget> formDateBoxTarget =
-            ViewShareCalendarPopup2Action.parseFormDateBoxTarget(rawParam);
+            targetAttr instanceof ViewShareCalendarPopup2Action.FormDateBoxTarget
+                    ? Optional.of((ViewShareCalendarPopup2Action.FormDateBoxTarget) targetAttr)
+                    : ViewShareCalendarPopup2Action.parseFormDateBoxTarget(rawParam);
     String param = formDateBoxTarget.isPresent() || ViewShareCalendarPopup2Action.isValidQueryTail(rawParam)
             ? rawParam : "";
 //to prepare calendar display
@@ -106,9 +109,9 @@
             %>
             if (opener && opener.document && opener.document.forms) {
                 var targetForm = opener.document.forms[<%= target.formIndex() %>];
-                if (targetForm && targetForm.elements) {
-                    var targetField = targetForm.elements["<carlos:encode value='<%= target.fieldName() %>' context="javaScriptBlock"/>"];
-                    if (targetField) {
+                if (targetForm && targetForm.elements && typeof targetForm.elements.namedItem === 'function') {
+                    var targetField = targetForm.elements.namedItem("<carlos:encode value='<%= target.fieldName() %>' context="javaScriptBlock"/>");
+                    if (targetField && typeof targetField === 'object' && 'value' in targetField) {
                         targetField.value = formattedDate;
                     }
                 }

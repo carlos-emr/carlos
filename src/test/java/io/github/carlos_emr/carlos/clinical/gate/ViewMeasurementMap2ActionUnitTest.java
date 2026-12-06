@@ -122,11 +122,30 @@ class ViewMeasurementMap2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturn405_whenMethodIsPost() throws Exception {
+    void shouldReturn405_whenMethodIsPostAndAuthorized() throws Exception {
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("POST");
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
+    }
+
+    @Test
+    void shouldThrowSecurityException_whenUnauthenticatedPostSubmitted() {
+        request.setMethod("POST");
+
+        assertThatThrownBy(() -> action.execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.measurements)");
+    }
+
+    @Test
+    void shouldSupportExplicitConstructorInjection_whenSecurityManagerProvided() throws Exception {
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.measurements"), eq("r"), isNull()))
+                .thenReturn(true);
+        ViewMeasurementMap2Action injected = new ViewMeasurementMap2Action(securityInfoManager);
+
+        assertThat(injected.execute()).isEqualTo(ActionSupport.SUCCESS);
     }
 }

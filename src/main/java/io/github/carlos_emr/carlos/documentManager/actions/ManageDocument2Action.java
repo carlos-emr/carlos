@@ -1301,16 +1301,19 @@ public class ManageDocument2Action extends ActionSupport {
             response.setHeader("Content-Security-Policy",
                     isVerifiedLinkRedirect ? DocumentLink.LINK_REDIRECT_CSP : "sandbox");
             request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
-            String renderContentType = RequestNegotiation.isHtmlContentType(contentType)
-                    ? contentType
+            String trimmedDocXmlContentType = contentType == null ? null : contentType.trim();
+            String renderContentType = RequestNegotiation.isHtmlContentType(trimmedDocXmlContentType)
+                    ? trimmedDocXmlContentType
                     : HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET;
             HtmlResponse.writeStoredHtml(response, renderContentType, docxml);
             return;
         }
 
         // TODO: Right now this assumes it's a pdf which it shouldn't
-        if (contentType == null) {
+        if (contentType == null || contentType.isBlank()) {
             contentType = "application/octet-stream";
+        } else {
+            contentType = contentType.trim();
         }
 
         // The view is already audited above as read/document, keyed by the document id and filed
@@ -1318,8 +1321,9 @@ public class ManageDocument2Action extends ActionSupport {
         // with no contentId and the request's demoNo (usually absent): one view counted twice, under
         // two spellings of the content type, the second not findable from the patient.
 
-        boolean isHtml = RequestNegotiation.isHtmlContentType(contentType);
-        boolean isActiveMarkup = isActiveMarkupContentType(contentType);
+        String mediaType = extractMediaType(contentType);
+        boolean isHtml = "text/html".equals(mediaType);
+        boolean isActiveMarkup = isActiveMarkupMediaType(mediaType);
         if (isHtml || isActiveMarkup) {
             response.setHeader("Content-Security-Policy", "sandbox");
         }
@@ -1345,22 +1349,39 @@ public class ManageDocument2Action extends ActionSupport {
     }
 
     /**
-     * Identifies non-HTML active markup MIME types (such as SVG, XHTML, and XML)
-     * that can execute script when rendered inline in an authenticated origin.
+     * Extracts and lowercases the bare MIME media type without parameters or surrounding whitespace.
      *
-     * @param contentType String stored MIME type, optionally with parameters
-     * @return boolean {@code true} if the MIME type requires sandbox CSP and attachment disposition
+     * @param contentType String non-null stored MIME type, optionally with parameters
+     * @return String normalized lowercase media type (e.g. {@code "text/html"})
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static boolean isActiveMarkupContentType(String contentType) {
+    private static String extractMediaType(String contentType) {
         int semicolon = contentType.indexOf(';');
-        String mediaType = (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType)
+        return (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType)
                 .trim().toLowerCase(Locale.ROOT);
-        return "image/svg+xml".equals(mediaType)
-                || "application/xhtml+xml".equals(mediaType)
+    }
+
+    /**
+     * Identifies non-{@code text/html} active markup and scriptable MIME types (including all
+     * {@code *+xml} structured types such as SVG, XHTML, MathML, RDF, Atom, RSS, and XSLT, as well
+     * as raw XML/XSL, MHTML/RFC822 archives, and JavaScript) that can execute active content when
+     * rendered inline in an authenticated origin.
+     *
+     * @param mediaType String normalized lowercase MIME media type (without parameters)
+     * @return boolean {@code true} if the MIME type requires sandbox CSP and attachment disposition
+     */
+    private static boolean isActiveMarkupMediaType(String mediaType) {
+        return mediaType.endsWith("+xml")
                 || "text/xml".equals(mediaType)
-                || "application/xml".equals(mediaType);
+                || "application/xml".equals(mediaType)
+                || "text/xsl".equals(mediaType)
+                || "multipart/related".equals(mediaType)
+                || "message/rfc822".equals(mediaType)
+                || "application/html".equals(mediaType)
+                || "text/javascript".equals(mediaType)
+                || "application/javascript".equals(mediaType)
+                || "application/ecmascript".equals(mediaType);
     }
 
     /**

@@ -133,8 +133,8 @@
                                     boolean isChecked = specialistInField.contains(specId);
                             %>
                             <tr>
-                                <td><input type="checkbox" name="specialists" value="<carlos:encode value='<%= specId %>' context="htmlAttribute"/>" <%=isChecked ? "checked" : ""%>></td>
-                                <td><carlos:encode value='<%= lName + " " + fName + (proLetters == null ? "" : " " + proLetters) %>' context="html"/></td>
+                                <td><input type="checkbox" id="specialist_<carlos:encode value='<%= String.valueOf(i) %>' context="htmlAttribute"/>" name="specialists" value="<carlos:encode value='<%= specId %>' context="htmlAttribute"/>" <%=isChecked ? "checked" : ""%>></td>
+                                <td><label for="specialist_<carlos:encode value='<%= String.valueOf(i) %>' context="htmlAttribute"/>" class="mb-0"><carlos:encode value='<%= lName + " " + fName + (proLetters == null ? "" : " " + proLetters) %>' context="html"/></label></td>
                                 <td><carlos:encode value='<%= address %>' context="html"/></td>
                                 <td><carlos:encode value='<%= phone %>' context="html"/></td>
                                 <td><carlos:encode value='<%= fax %>' context="html"/></td>

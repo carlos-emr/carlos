@@ -190,4 +190,30 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
         mockRequest.setParameter("param", "");
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
     }
+
+    @Test
+    void shouldRejectReservedPropertyNames_inFormDateBoxTarget() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        for (String reserved : new String[]{"__proto__", "constructor", "prototype", "item", "namedItem"}) {
+            assertThat(ViewShareCalendarPopup2Action.parseFormDateBoxTarget(
+                    "&formdatebox=document.forms[0]." + reserved + ".value")).isEmpty();
+        }
+        mockRequest.setParameter("param", "&formdatebox=document.forms[0].__proto__.value");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+    }
+
+    @Test
+    void shouldValidateQueryTailEdgeCases_inLinearTime() {
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("view=0")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&novalue")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&=val")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&bad key=1")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&k=bad\"val")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&a=1&")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&a&b=1")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&k=")).isTrue();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&a=1&b=2%203")).isTrue();
+    }
 }

@@ -403,7 +403,7 @@
                     var docno = selected[k].value.substring(0, docnoindexend);
                     var doctype = selected[k].value.substring(docnoindexend + 1, selected[k].value.length);
                     if (doctype == "text/html") combinePdf = false;
-                    docList = docList + '&docNo=' + docno;
+                    docList = docList + '&docNo=' + encodeURIComponent(docno);
                 }
 
                 if (combinePdf == true) {

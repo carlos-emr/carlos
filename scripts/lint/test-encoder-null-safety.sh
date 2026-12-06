@@ -302,8 +302,8 @@ fi
 stage_and_run \
   "encoder-class-e-positive.jsp" \
   "1" \
-  "Class E" \
-  "Class E positive fixture (forJavaScript in double-quoted event attr) is flagged" \
+  "Class E — forJavaScript in HTML event attribute]: src/main/webapp/WEB-INF/jsp/PMmodule/fixture.jsp (3 site(s))" \
+  "Class E positive fixture (double-quoted EL/tag and single-quoted event attr) flags all 3 sites" \
   "WEB-INF/jsp/PMmodule/fixture.jsp"
 
 stage_and_run \

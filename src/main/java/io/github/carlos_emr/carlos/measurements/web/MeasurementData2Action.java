@@ -100,8 +100,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class MeasurementData2Action extends ActionSupport {
     private static final String JSON_CONTENT_TYPE = "application/json; charset=UTF-8";
-    /** Strict allowlist for measurement type identifiers (alphanumeric, underscore, dot, hyphen). */
-    private static final Pattern VALID_MEASUREMENT_TYPE_PATTERN = Pattern.compile("^[A-Za-z0-9_.-]{1,50}$");
+    /**
+     * Strict allowlist for measurement type identifiers, aligned with the characters
+     * accepted by {@code EctAddMeasurementType2Action} (alphanumeric, underscore, space,
+     * dot, comma, question mark, and hyphen) while rejecting quotes, brackets, backslashes,
+     * and control characters.
+     */
+    private static final Pattern VALID_MEASUREMENT_TYPE_PATTERN = Pattern.compile("^[A-Za-z0-9_.,? -]{1,50}$");
 
     /**
      * Validates that a measurement type code conforms to the strict identifier allowlist.
@@ -110,7 +115,7 @@ public class MeasurementData2Action extends ActionSupport {
      * @return boolean {@code true} if safe and well-formed, {@code false} otherwise
      */
     public static boolean isValidMeasurementType(String type) {
-        return type != null && VALID_MEASUREMENT_TYPE_PATTERN.matcher(type).matches();
+        return type != null && !type.isBlank() && VALID_MEASUREMENT_TYPE_PATTERN.matcher(type).matches();
     }
 
     HttpServletRequest request = ServletActionContext.getRequest();

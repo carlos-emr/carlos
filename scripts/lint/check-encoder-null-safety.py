@@ -112,13 +112,35 @@ XMLNS_RE = re.compile(r"""\bxmlns:[\w.-]+\s*=\s*(["'])(?P<uri>.*?)\1""", re.DOTA
 OWASP_TAGLIB_URI_RE = re.compile(
     r"""owasp\.encoder\.jakarta|OWASP_Java_Encoder_Project""", re.IGNORECASE
 )
-# Class E — forJavaScript used inside a double-quoted HTML event attribute
-# (on*="..."). forJavaScript escapes quotes with backslashes rather than HTML
-# entities, allowing a payload containing `"` to close the HTML attribute.
+# Class E — forJavaScript used inside a quoted HTML event attribute
+# (on*="..." or on*='...'). forJavaScript escapes quotes with backslashes rather
+# than HTML entities, allowing a payload containing the enclosing quote to close
+# the HTML attribute before JavaScript parsing.
 # Use forJavaScriptAttribute (EL/SafeEncode) or context="javaScriptAttribute".
+HTML_EVENT_ATTR_NAMES = (
+    r"on(?:abort|afterprint|animationend|animationiteration|animationstart|auxclick|"
+    r"beforeprint|beforeunload|blur|canplay|canplaythrough|change|click|close|"
+    r"contextmenu|copy|cuechange|cut|dblclick|drag|dragend|dragenter|dragleave|"
+    r"dragover|dragstart|drop|durationchange|emptied|ended|error|focus|focusin|"
+    r"focusout|formdata|hashchange|input|invalid|keydown|keypress|keyup|load|"
+    r"loadeddata|loadedmetadata|loadstart|message|mousedown|mouseenter|mouseleave|"
+    r"mousemove|mouseout|mouseover|mouseup|mousewheel|offline|online|pagehide|"
+    r"pageshow|paste|pause|play|playing|pointercancel|pointerdown|pointerenter|"
+    r"pointerleave|pointermove|pointerout|pointerover|pointerup|popstate|progress|"
+    r"ratechange|reset|resize|scroll|search|seeked|seeking|select|show|stalled|"
+    r"storage|submit|suspend|timeupdate|toggle|touchcancel|touchend|touchmove|"
+    r"touchstart|transitionend|unload|volumechange|waiting|wheel)"
+)
 EVENT_ATTR_DOUBLE_QUOTED_RE = re.compile(
-    r"""\bon[a-z]+\s*=\s*"((?:<%.*?%>|[^"])*)" """,
+    rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*"((?:<%.*?%>|<carlos:encode\b[^>]*/>|[^"])*)" """,
     re.IGNORECASE | re.DOTALL | re.VERBOSE,
+)
+EVENT_ATTR_SINGLE_QUOTED_RE = re.compile(
+    rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*'((?:<%.*?%>|<carlos:encode\b[^>]*/>|[^'])*)' """,
+    re.IGNORECASE | re.DOTALL | re.VERBOSE,
+)
+SCRIPT_BLOCK_RE = re.compile(
+    r"""<script\b(?:<%.*?%>|[^>])*>.*?</script>""", re.IGNORECASE | re.DOTALL
 )
 JS_IN_EVENT_ATTR_RE = re.compile(
     r"""carlos:forJavaScript\s*\(|SafeEncode\.forJavaScript\s*\(|<carlos:encode\b[^>]*\bcontext\s*=\s*["']javaScript["']"""
@@ -127,7 +149,7 @@ JS_IN_EVENT_ATTR_RE = re.compile(
 # (src/main/webapp/WEB-INF/jsp/form/). Use FormPropertyEncoder.propHtml /
 # propAttr / propJs / propJsAttr / propChecked (or SafeEncode / <carlos:encode>).
 ENCODE_PROP_VALUE_RE = re.compile(
-    r"""<carlos:encode\s+value\s*=\s*["']\s*<%=\s*props\.getProperty\b"""
+    r"""<carlos:encode\b[^>]*\bvalue\s*=\s*["']\s*<%=\s*props\.getProperty\b"""
 )
 RAW_FORM_PROPERTY_RE = re.compile(r"""<%=\s*props\.getProperty\s*\(""")
 
@@ -227,8 +249,13 @@ def count_html_context_tag_attr_misuse(text: str) -> int:
 
 
 def count_js_in_event_attr_misuse(text: str) -> int:
+    # Strip <script> bodies so JS variable assignments like `const ongoingConcernsPosition = '...'`
+    # are not mistaken for HTML on*='...' event attributes.
+    html_only = SCRIPT_BLOCK_RE.sub("", text)
     hits = 0
-    for match in EVENT_ATTR_DOUBLE_QUOTED_RE.finditer(text):
+    for match in EVENT_ATTR_DOUBLE_QUOTED_RE.finditer(html_only):
+        hits += len(JS_IN_EVENT_ATTR_RE.findall(match.group(1)))
+    for match in EVENT_ATTR_SINGLE_QUOTED_RE.finditer(html_only):
         hits += len(JS_IN_EVENT_ATTR_RE.findall(match.group(1)))
     return hits
 

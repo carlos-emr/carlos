@@ -634,6 +634,10 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(body).contains("jQuery(\"[measurement='HR']\").attr('prev_appt','true')");
         assertThat(body).doesNotContain("measurement='BP'");
         assertThat(MeasurementData2Action.isValidMeasurementType(null)).isFalse();
+        assertThat(MeasurementData2Action.isValidMeasurementType("   ")).isFalse();
+        assertThat(MeasurementData2Action.isValidMeasurementType("BP 1")).isTrue();
+        assertThat(MeasurementData2Action.isValidMeasurementType("A,B?")).isTrue();
+        assertThat(MeasurementData2Action.isValidMeasurementType("BP'];alert(1)//")).isFalse();
     }
 
     @Test
