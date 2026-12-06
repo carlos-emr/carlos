@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "44dfaf926152703df2dbe8f8bedecd030e5673eea67508ebe6cbd826bd8130d4",
+ "migration_sha256": "9845aa97a66896fff7227709333609b8d538850a73735779974dd635f925eb2f",
  "province": "on",
  "schema": {
   "checks": [
