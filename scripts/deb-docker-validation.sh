@@ -271,10 +271,15 @@ cmd_up() {
   fi
   [ -n "${DEBS_DIR:-}" ] && [ -d "$DEBS_DIR" ] || die "DEBS_DIR must name the directory holding the .debs"
   DEBS_DIR="$(cd "$DEBS_DIR" && pwd)"
-  local emr drugref ctl port
+  local emr drugref ctl labpull="" port
   emr=$(find_one_deb 'carlos-emr_*_amd64.deb')
   drugref=$(find_one_deb 'carlos-emr-drugref_*_all.deb')
   ctl=$(find_one_deb 'carlos-ctl_*_all.deb')
+  local packages=("/debs/$emr" "/debs/$drugref" "/debs/$ctl")
+  if compgen -G "$DEBS_DIR/carlos-labpull_*_all.deb" >/dev/null; then
+    labpull=$(find_one_deb 'carlos-labpull_*_all.deb')
+    packages+=("/debs/$labpull")
+  fi
   mkdir -p "$LOG_DIR"
   docker inspect "$CONTAINER" >/dev/null 2>&1 && die "container $CONTAINER already exists; run 'down' first"
   local extra=() cgroup_args
@@ -316,7 +321,7 @@ cmd_up() {
     bash /root/carlos/scripts/ci/prepare-container-securityfs.sh
 
   preseed | docker exec -i "$CONTAINER" debconf-set-selections
-  say "installing $emr, $drugref and $ctl (log: $LOG_DIR/install.log)"
+  say "installing ${packages[*]} (log: $LOG_DIR/install.log)"
   # The proxy is exported only for apt here; the running EMR never sees it.
   if ! docker exec -e DEBIAN_FRONTEND=noninteractive "$CONTAINER" bash -c "
       set -e
@@ -325,8 +330,12 @@ cmd_up() {
       fi
       printf 'Acquire::https::CaInfo \"/run/carlos-validation-ca.pem\";\\n' > /etc/apt/apt.conf.d/98carlos-validation-ca
       apt-get -o APT::Update::Error-Mode=any update
-      apt-get install -y --no-remove /debs/$emr /debs/$drugref /debs/$ctl" >"$LOG_DIR/install.log" 2>&1; then
+      apt-get install -y --no-remove \"\$@\"" bash "${packages[@]}" >"$LOG_DIR/install.log" 2>&1; then
     die "apt-get install failed; see $LOG_DIR/install.log"
+  fi
+  if [ -n "$labpull" ]; then
+    in_container 'carlos-labpull --version && test "$(systemctl is-enabled carlos-labpull.timer)" = disabled' \
+      || die "Lab Pull did not install with its timer disabled"
   fi
   # A transaction can finish with exit 0 and still leave provisioning pending;
   # the marker is the package's own record of that.

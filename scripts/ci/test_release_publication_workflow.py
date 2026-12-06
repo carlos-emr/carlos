@@ -13,6 +13,8 @@ import textwrap
 import unittest
 import zipfile
 
+import candidate_labpull_package as labpull
+
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "test/release"
 PUBLISH = "Publish the release"
@@ -65,7 +67,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
         version = tag.replace("-", ".")
         pin = next(line[4:] for line in (ROOT / "debian/carlos-ctl.pin").read_text().splitlines() if line.startswith("tag="))
         names = [f"carlos-{tag}.war", f"carlos-{tag}-cyclonedx.json", f"carlos-emr_{version}_amd64.deb",
-                 f"carlos-emr-drugref_{version}_all.deb", f"carlos-ctl_{pin.replace('-', '.')}_all.deb"]
+                 f"carlos-emr-drugref_{version}_all.deb", f"carlos-ctl_{pin.replace('-', '.')}_all.deb",
+                 labpull.package_name(labpull.pinned_version(ROOT))]
         remote = []
         for name in names:
             contents = f"synthetic {name}\n".encode()
@@ -133,7 +136,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertNotIn("qualification_run_id=", upstream[dispatch])
 
         stages = ["Download and verify the release WAR", "Build the packages", "Lintian gate", "Attest package provenance",
-                  "Add the pinned carlos-ctl package to the release assets", "Upload and verify the release assets",
+                  "Add the pinned carlos-ctl package to the release assets",
+                  "Add the pinned carlos-labpull package to the release assets", "Upload and verify the release assets",
                   "Verify every completed draft asset before publication"]
         qualified = "Verify readiness before final publication (also on direct dispatch and retries)"
         self.assertEqual([name for name in self.workflow if name in (*stages, PUBLISH)], [*stages, PUBLISH])
@@ -158,6 +162,17 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.envfile.read_text().strip(), "SKIP=true")
         self.assertEqual(json.loads(self.state.read_text())["edits"], state["edits"])
+
+    def test_published_release_with_missing_labpull_checksum_is_incomplete(self):
+        tag = "2030.08.0-beta1"
+        state = self.draft(tag)
+        state["draft"] = False
+        name = labpull.package_name(labpull.pinned_version(ROOT)) + ".sha256"
+        state["assets"] = [asset for asset in state["assets"] if asset["name"] != name]
+        self.state.write_text(json.dumps(state))
+        result = self.run_step(SKIP, tag)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(name, result.stdout)
 
     def test_late_missing_or_changed_draft_asset_prevents_publication_until_a_valid_retry(self):
         tag = "2030.08.0-rc1"

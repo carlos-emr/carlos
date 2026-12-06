@@ -163,6 +163,13 @@ Then:
    the required release asset exists. Publish the CLI release first, then
    repeat this check. Then merge the preparation PR with a merge commit into
    the publication target selected above.
+   Verify the published Lab Pull release named by `debian/carlos-labpull.pin`
+   before tagging CARLOS. The same check runs when attaching the package.
+
+   ```bash
+   labpull_candidate_dir=$(mktemp -d)
+   python3 scripts/ci/candidate_labpull_package.py --destination "$labpull_candidate_dir"
+   ```
 4. Fetch the merged target and confirm that its head commit, `pom.xml` version,
    and SCM tag are the exact values intended for publication.
 5. Create and push an annotated tag on that exact commit. For example:
@@ -177,8 +184,8 @@ Then:
 
 6. The tag workflow runs the full build and tests, creates a draft release with the
    WAR and CycloneDX SBOM, and dispatches the Debian build on the same tag.
-7. The Debian workflow builds and attaches the application, DrugRef and pinned
-   CLI packages, with checksums and attestations. It verifies the complete remote
+7. The Debian workflow builds and attaches the application and DrugRef packages
+   and the pinned CLI and Lab Pull packages, with checksums and attestations. It verifies the complete remote
    asset set against the tagged source and publishes that same release as its
    final step. The release stays a draft until every required asset is present.
    A build or verification failure leaves the draft available for a retry.
@@ -263,6 +270,11 @@ Each GitHub release contains:
   pin is the version a release SHIPS; `carlos-emr`'s `Depends: carlos-ctl
   (>= ...)` in `debian/control` is the oldest CLI its maintainer scripts can
   run with, and is raised only when they start using a new verb or flag.
+- `carlos-labpull_<labpull-version>_all.deb` and its `.sha256` come from the
+  published release in `debian/carlos-labpull.pin`. The Debian workflow checks
+  the package metadata and checksum and verifies provenance from
+  `carlos-emr/carlos-labpull` at the pinned tag. Operators verify provenance
+  against the Lab Pull repository.
 
 GitHub source archives supplement but do not replace the compiled WAR. Verify a
 download before deployment:
