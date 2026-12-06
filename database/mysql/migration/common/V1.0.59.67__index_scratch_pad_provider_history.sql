@@ -8,9 +8,8 @@
 -- the secondary index without scanning unrelated providers or reading scratch_text.
 -- Nonunique index only: no row is changed and nothing accepted before is refused.
 -- A same-name index of another shape is an explicit upgrade blocker, never silently replaced.
-DROP PROCEDURE IF EXISTS carlos_scratch_pad_index_1_0_59_63;
 DELIMITER $$
-CREATE PROCEDURE carlos_scratch_pad_index_1_0_59_63(
+CREATE OR REPLACE PROCEDURE carlos_scratch_pad_index_1_0_59_67(
     IN expected_index VARCHAR(64), IN required_columns TEXT, IN expected_signature TEXT,
     IN index_definition TEXT, IN apply_change BOOLEAN)
 SQL SECURITY INVOKER
@@ -44,7 +43,7 @@ END$$
 DELIMITER ;
 
 -- Check index signature before applying DDL.
-CALL carlos_scratch_pad_index_1_0_59_63(
+CALL carlos_scratch_pad_index_1_0_59_67(
     'idx_scratch_pad_provider_status_date_id',
     'provider_no,status,date_time,id',
     '1:BTREE:NO:70726F76696465725F6E6F:0:A,737461747573:0:A,646174655F74696D65:0:A,6964:0:A',
@@ -52,12 +51,12 @@ CALL carlos_scratch_pad_index_1_0_59_63(
     0);
 
 -- Covering index for provider-scoped active scratchpad history (id and date_time without touching scratch_text).
-CALL carlos_scratch_pad_index_1_0_59_63(
+CALL carlos_scratch_pad_index_1_0_59_67(
     'idx_scratch_pad_provider_status_date_id',
     'provider_no,status,date_time,id',
     '1:BTREE:NO:70726F76696465725F6E6F:0:A,737461747573:0:A,646174655F74696D65:0:A,6964:0:A',
     '(`provider_no`,`status`,`date_time`,`id`) USING BTREE',
     1);
 
-DROP PROCEDURE carlos_scratch_pad_index_1_0_59_63;
+DROP PROCEDURE carlos_scratch_pad_index_1_0_59_67;
 SET @carlos_scratch_pad_index_ddl=NULL;
