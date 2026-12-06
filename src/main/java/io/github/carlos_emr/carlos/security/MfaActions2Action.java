@@ -54,6 +54,7 @@ public final class MfaActions2Action extends ActionSupport {
     private final transient SecurityManager securityManager;
     private final transient MfaManager mfaManager;
     private final transient SecurityInfoManager securityInfoManager;
+    private final transient AccountAccessRevocationService accountAccessRevocationService;
 
     /**
      * Creates the action with Spring-managed collaborators for Struts instantiation.
@@ -61,7 +62,8 @@ public final class MfaActions2Action extends ActionSupport {
     public MfaActions2Action() {
         this(SpringUtils.getBean(SecurityManager.class),
                 SpringUtils.getBean(MfaManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(AccountAccessRevocationService.class));
     }
 
     /**
@@ -70,13 +72,16 @@ public final class MfaActions2Action extends ActionSupport {
      * @param securityManager SecurityManager security account manager
      * @param mfaManager MfaManager MFA credential manager
      * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param accountAccessRevocationService AccountAccessRevocationService active access revocation service
      */
     public MfaActions2Action(SecurityManager securityManager,
             MfaManager mfaManager,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager,
+            AccountAccessRevocationService accountAccessRevocationService) {
         this.securityManager = securityManager;
         this.mfaManager = mfaManager;
         this.securityInfoManager = securityInfoManager;
+        this.accountAccessRevocationService = accountAccessRevocationService;
     }
 
     public String execute() {
@@ -134,6 +139,19 @@ public final class MfaActions2Action extends ActionSupport {
             return NONE;
         }
         this.mfaManager.resetMfaSecret(loggedInInfo, security);
+        jakarta.servlet.http.HttpSession currentSession = request.getSession(false);
+        Object actingSecurityCode = currentSession != null
+                ? currentSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE)
+                : null;
+        jakarta.servlet.http.HttpSession keepSession = Integer.valueOf(securityIdValue).equals(actingSecurityCode)
+                ? null
+                : currentSession;
+        this.accountAccessRevocationService.revokeLogin(
+                loggedInInfo,
+                securityIdValue,
+                security.getProviderNo(),
+                AccountAccessRevocationService.Reason.MFA_RESET,
+                keepSession);
         return NONE;
     }
 }

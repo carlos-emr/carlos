@@ -163,6 +163,11 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should use configured ServletContext context path for LoginFilter redirects")
     void shouldUseConfiguredContext_inLoginFilter() throws Exception {
+        io.github.carlos_emr.carlos.security.AccountLivenessResolver liveness =
+                mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
+        when(liveness.isLoginLive(42)).thenReturn(true);
+        registerMock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class, liveness);
+
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
         LoginFilter filter = new LoginFilter();
@@ -173,6 +178,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         request.setServletPath("/provider/providercontrol");
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("user", "999998");
+        session.setAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
         session.setAttribute("last_request_time", new Date());
         request.setSession(session);

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,14 +38,18 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
     private static final String EXPECTED_SESSION_LOG_REFERENCE = "abcdefgh...";
 
     private CasemgmtNoteLockDao casemgmtNoteLockDao;
+    private UserSessionManager userSessionManager;
+    private EFormRenderApprovalService approvalService;
     private LogCapture logs;
 
     @BeforeEach
     void setUp() {
         casemgmtNoteLockDao = mock(CasemgmtNoteLockDao.class);
+        userSessionManager = mock(UserSessionManager.class);
+        approvalService = mock(EFormRenderApprovalService.class);
         registerMock(CasemgmtNoteLockDao.class, casemgmtNoteLockDao);
-        registerMock(UserSessionManager.class, mock(UserSessionManager.class));
-        registerMock(EFormRenderApprovalService.class, mock(EFormRenderApprovalService.class));
+        registerMock(UserSessionManager.class, userSessionManager);
+        registerMock(EFormRenderApprovalService.class, approvalService);
         // Session destruction also initializes Fax2Action. Mocking MiscUtils.getLogger()
         // here would permanently replace that class's static logger with the test mock.
         logs = LogCapture.forLogger(OscarSessionListener.class);
@@ -118,5 +123,39 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
             assertThat(faxLogs.messages().toString()).doesNotContain("PRIVATE_CLINICAL_PATH");
             assertThat(faxLogs.events()).allMatch(event -> event.getThrown() == null);
         }
+    }
+
+    @Test
+    @DisplayName("should still unregister session from registry when note-lock database cleanup throws")
+    void shouldUnregisterSession_whenDatabaseCleanupFails() throws Exception {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenReturn(42);
+        when(casemgmtNoteLockDao.removeAllForSession(RAW_SESSION_ID))
+                .thenThrow(new RuntimeException("FAKE-database-unavailable"));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        verify(userSessionManager).unregisterUserSession(42, session);
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
+        assertThat(logs.messages().toString()).doesNotContain(RAW_SESSION_ID);
+    }
+
+    @Test
+    @DisplayName("should run independent cleanup steps when preview invalidation throws")
+    void shouldRunRemainingCleanup_whenFaxPreviewInvalidationFails() throws Exception {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenReturn(42);
+        doThrow(new RuntimeException("FAKE-preview-failure"))
+                .when(approvalService).invalidateStagedFaxPreviewsForSession(RAW_SESSION_ID);
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        verify(userSessionManager).unregisterUserSession(42, session);
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
+        assertThat(logs.messages().toString()).doesNotContain(RAW_SESSION_ID);
     }
 }

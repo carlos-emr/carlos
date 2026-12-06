@@ -7,79 +7,161 @@ package io.github.carlos_emr.carlos.webserv.oauth;
 
 import jakarta.servlet.http.HttpSession;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
  * Owns the short-lived OAuth authorization nonce session state used by the consent page.
  *
- * <p>Login rotates the servlet session after credentials are accepted. The OAuth consent page is
- * rendered before that rotation for unauthenticated users, so this helper provides a narrow copy
- * operation for only the authorization nonce attributes. It must not become a general-purpose
- * session-preservation mechanism.</p>
+ * <p>Login rotates the servlet session after credentials are accepted (both for standard login
+ * and for the pending-MFA challenge transition). The OAuth consent page is rendered before that
+ * rotation for unauthenticated users, so this helper provides a narrow copy operation for only
+ * the authorization nonce attributes. It must not become a general-purpose session-preservation
+ * mechanism.</p>
+ *
+ * <p>Staged nonces are strictly capped at {@value #MAX_STAGED_NONCES} entries per session,
+ * evicting the oldest staged entries first so repeated consent-page loads cannot grow session
+ * state without bound.</p>
  *
  * @since 2026-05-18
  */
 public final class OAuthAuthorizationSessionState {
 
+    /** Strict per-session upper bound on simultaneously staged OAuth consent nonces. */
+    public static final int MAX_STAGED_NONCES = 8;
+
     private static final String AUTHORIZATION_NONCE_PREFIX = "oauth.authorize.nonce.";
+    private static final String NONCE_ORDER_ATTRIBUTE = "oauth.authorize.nonceOrder";
+    private static final Object NONCE_MONITOR = new Object();
 
     private OAuthAuthorizationSessionState() {
     }
 
     /**
-     * Stages a one-time nonce for the request token and returns the nonce value for the consent form.
+     * Stages a one-time nonce for the request token and returns the nonce value for the consent
+     * form, evicting the oldest staged nonce(s) if the session exceeds {@value #MAX_STAGED_NONCES}
+     * entries.
+     *
+     * @param session HttpSession the user's HTTP session
+     * @param tokenId String the OAuth request token identifier
+     * @return String the newly staged nonce value
      */
     public static String stageNonce(HttpSession session, String tokenId) {
+        if (session == null || tokenId == null || tokenId.isBlank()) {
+            throw new IllegalArgumentException("session and tokenId are required");
+        }
+        String attribute = nonceAttribute(tokenId);
         String nonce = UUID.randomUUID().toString();
-        session.setAttribute(nonceAttribute(tokenId), nonce);
+        synchronized (NONCE_MONITOR) {
+            List<String> order = loadOrderedNonceAttributes(session);
+            order.remove(attribute);
+            order.add(attribute);
+            evictExcess(session, order);
+            session.setAttribute(attribute, nonce);
+            session.setAttribute(NONCE_ORDER_ATTRIBUTE, new ArrayList<>(order));
+        }
         return nonce;
     }
 
     /**
-     * Consumes the staged nonce exactly once, returning {@code true} only for a matching value.
+     * Consumes the staged nonce exactly once, returning {@code true} only for a constant-time
+     * matching value.
+     *
+     * @param session HttpSession the user's HTTP session, or {@code null}
+     * @param tokenId String the OAuth request token identifier
+     * @param submittedNonce String the nonce submitted by the consent form
+     * @return boolean {@code true} only when a matching staged nonce was present and consumed
      */
     public static boolean consumeNonce(HttpSession session, String tokenId, String submittedNonce) {
-        if (session == null || submittedNonce == null || submittedNonce.isBlank()) {
+        if (session == null || tokenId == null || tokenId.isBlank()
+                || submittedNonce == null || submittedNonce.isBlank()) {
             return false;
         }
         String attribute = nonceAttribute(tokenId);
-        Object expected = session.getAttribute(attribute);
-        session.removeAttribute(attribute);
-        return submittedNonce.equals(expected);
+        Object expected;
+        synchronized (NONCE_MONITOR) {
+            expected = session.getAttribute(attribute);
+            session.removeAttribute(attribute);
+            List<String> order = loadOrderedNonceAttributes(session);
+            order.remove(attribute);
+            if (order.isEmpty()) {
+                session.removeAttribute(NONCE_ORDER_ATTRIBUTE);
+            } else {
+                session.setAttribute(NONCE_ORDER_ATTRIBUTE, new ArrayList<>(order));
+            }
+        }
+        if (!(expected instanceof String expectedNonce)) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                submittedNonce.getBytes(StandardCharsets.UTF_8),
+                expectedNonce.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
-     * Captures staged authorization nonces before the login session is invalidated.
+     * Captures staged authorization nonces before the login or pending-MFA session is invalidated,
+     * preserving staging order and enforcing {@value #MAX_STAGED_NONCES} entries at most.
+     *
+     * @param session HttpSession the pre-rotation session, or {@code null}
+     * @return Map ordered map of attribute name to nonce value, capped at {@value #MAX_STAGED_NONCES}
      */
     public static Map<String, String> snapshotNonces(HttpSession session) {
         if (session == null) {
             return Collections.emptyMap();
         }
         Map<String, String> nonces = new LinkedHashMap<>();
-        Enumeration<String> names = session.getAttributeNames();
-        while (names.hasMoreElements()) {
-            String name = names.nextElement();
-            Object value = session.getAttribute(name);
-            if (name.startsWith(AUTHORIZATION_NONCE_PREFIX) && value instanceof String nonce) {
-                nonces.put(name, nonce);
+        synchronized (NONCE_MONITOR) {
+            List<String> order = loadOrderedNonceAttributes(session);
+            int start = Math.max(0, order.size() - MAX_STAGED_NONCES);
+            for (int i = start; i < order.size(); i++) {
+                String name = order.get(i);
+                Object value = session.getAttribute(name);
+                if (value instanceof String nonce && !nonce.isBlank()) {
+                    nonces.put(name, nonce);
+                }
             }
         }
         return nonces;
     }
 
     /**
-     * Restores authorization nonces onto the freshly rotated login session.
+     * Restores authorization nonces onto the freshly rotated session, enforcing the
+     * {@value #MAX_STAGED_NONCES}-entry cap and retaining only the most recent valid entries.
+     *
+     * @param session HttpSession the newly created session, or {@code null}
+     * @param nonces Map snapshot captured via {@link #snapshotNonces(HttpSession)}
      */
     public static void restoreNonces(HttpSession session, Map<String, String> nonces) {
         if (session == null || nonces == null || nonces.isEmpty()) {
             return;
         }
-        for (Map.Entry<String, String> entry : nonces.entrySet()) {
-            session.setAttribute(entry.getKey(), entry.getValue());
+        synchronized (NONCE_MONITOR) {
+            List<String> order = loadOrderedNonceAttributes(session);
+            for (Map.Entry<String, String> entry : nonces.entrySet()) {
+                String name = entry.getKey();
+                String nonce = entry.getValue();
+                if (name == null || !name.startsWith(AUTHORIZATION_NONCE_PREFIX)
+                        || name.length() <= AUTHORIZATION_NONCE_PREFIX.length()
+                        || nonce == null || nonce.isBlank()) {
+                    continue;
+                }
+                order.remove(name);
+                order.add(name);
+                session.setAttribute(name, nonce);
+            }
+            evictExcess(session, order);
+            if (order.isEmpty()) {
+                session.removeAttribute(NONCE_ORDER_ATTRIBUTE);
+            } else {
+                session.setAttribute(NONCE_ORDER_ATTRIBUTE, new ArrayList<>(order));
+            }
         }
     }
 
@@ -88,5 +170,38 @@ public final class OAuthAuthorizationSessionState {
      */
     static String nonceAttribute(String tokenId) {
         return AUTHORIZATION_NONCE_PREFIX + tokenId;
+    }
+
+    private static List<String> loadOrderedNonceAttributes(HttpSession session) {
+        List<String> ordered = new ArrayList<>();
+        Object rawOrder = session.getAttribute(NONCE_ORDER_ATTRIBUTE);
+        if (rawOrder instanceof List<?> stored) {
+            for (Object item : stored) {
+                if (item instanceof String name
+                        && name.startsWith(AUTHORIZATION_NONCE_PREFIX)
+                        && session.getAttribute(name) instanceof String
+                        && !ordered.contains(name)) {
+                    ordered.add(name);
+                }
+            }
+        }
+        // Reconcile any directly-set nonce attributes (e.g. from legacy paths or tests).
+        Enumeration<String> names = session.getAttributeNames();
+        while (names.hasMoreElements()) {
+            String name = names.nextElement();
+            if (name.startsWith(AUTHORIZATION_NONCE_PREFIX)
+                    && session.getAttribute(name) instanceof String
+                    && !ordered.contains(name)) {
+                ordered.add(name);
+            }
+        }
+        return ordered;
+    }
+
+    private static void evictExcess(HttpSession session, List<String> order) {
+        while (order.size() > MAX_STAGED_NONCES) {
+            String evicted = order.remove(0);
+            session.removeAttribute(evicted);
+        }
     }
 }

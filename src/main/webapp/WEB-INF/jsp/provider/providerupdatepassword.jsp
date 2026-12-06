@@ -122,6 +122,13 @@
                 errorMsg = errorMsg + " Password Update Error: Password cannot be one of your previous records";
             } else {
                 securityManager.updateSecurityRecord(loggedInInfo, s);
+                try {
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class)
+                            .rotateAfterOwnPasswordChange(loggedInInfo, request);
+                } catch (RuntimeException revocationFailure) {
+                    io.github.carlos_emr.carlos.utility.MiscUtils.getLogger()
+                            .error("Password/PIN updated, but active access revocation failed", revocationFailure);
+                }
 
                 //Log the action
                 String ip = request.getRemoteAddr();

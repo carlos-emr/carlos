@@ -31,6 +31,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Date;
 import java.util.List;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
@@ -158,5 +159,31 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
         // again under the lock so MariaDB REPEATABLE READ also returns the committed state.
         entityManager.refresh(security, LockModeType.PESSIMISTIC_WRITE);
         return security;
+    }
+
+    /**
+     * Runs in an isolated {@link Propagation#REQUIRES_NEW} transaction so the JPQL bulk update
+     * neither flushes unrelated dirty managed entities in a caller's persistence context nor
+     * leaves a stale managed {@link Security} snapshot behind.
+     *
+     * <p>Note: MariaDB's {@code utf8mb4_general_ci} collation on {@code security.password} is
+     * case-insensitive; legacy plaintext values differing only in letter case match identically,
+     * whereas BCrypt and SHA-1 digests differ in structure/digits.</p>
+     */
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int upgradePasswordHashIfUnchanged(Integer securityNo, String expectedCurrentPassword,
+            String newPasswordHash, Date updatedAt) {
+        if (securityNo == null || expectedCurrentPassword == null || newPasswordHash == null) {
+            return 0;
+        }
+        Query query = entityManager.createQuery(
+                "UPDATE Security s SET s.password = :newHash, s.passwordUpdateDate = :now "
+                        + "WHERE s.id = :id AND s.password = :oldHash");
+        query.setParameter("newHash", newPasswordHash);
+        query.setParameter("now", updatedAt != null ? updatedAt : new Date());
+        query.setParameter("id", securityNo);
+        query.setParameter("oldHash", expectedCurrentPassword);
+        return query.executeUpdate();
     }
 }

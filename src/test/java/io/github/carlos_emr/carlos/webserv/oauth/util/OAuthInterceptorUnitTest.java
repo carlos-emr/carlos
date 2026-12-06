@@ -12,6 +12,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.commn.model.ServiceClient;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.webserv.oauth.Client;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
@@ -239,12 +240,108 @@ class OAuthInterceptorUnitTest {
         assertThat(request.getAttributeNames().hasMoreElements()).isFalse();
     }
 
+    @Test
+    @DisplayName("should refuse with HTTP 401 when authorizing provider has no live login")
+    void shouldRaiseFault_withHttp401WhenProviderIsNotLive() {
+        OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
+        when(dataProvider.getClient(TEST_CONSUMER_KEY))
+                .thenReturn(new Client(TEST_CONSUMER_KEY, "consumer-secret", "test-app", "http://localhost"));
+        ServiceAccessToken token = new ServiceAccessToken();
+        token.setProviderNo("999998");
+        when(dataProvider.findUnexpiredAccessToken("some-token", TEST_CONSUMER_KEY)).thenReturn(token);
+        OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
+        when(verifier.verifySignature(any(), any(), eq(OAuth1Leg.RESOURCE))).thenReturn("some-token");
+        ProviderDao providerDao = mock(ProviderDao.class);
+        Provider active = new Provider();
+        active.setStatus("1");
+        when(providerDao.getProvider("999998")).thenReturn(active);
+        AccountLivenessResolver liveness = mock(AccountLivenessResolver.class);
+        when(liveness.isProviderLive("999998")).thenReturn(false);
+
+        OAuthInterceptor interceptor = interceptor(dataProvider, verifier, providerDao, liveness);
+        MockHttpServletRequest request = oauthRequestWithoutCredentials();
+        request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
+        request.addParameter("oauth_token", "some-token");
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(fault.getCause()).hasMessage("unknown_provider");
+        assertThat(request.getAttributeNames().hasMoreElements()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should raise fault with HTTP 500 when liveness lookup throws unexpected database error")
+    void shouldRaiseFault_withHttp500WhenLivenessLookupThrows() {
+        OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
+        when(dataProvider.getClient(TEST_CONSUMER_KEY))
+                .thenReturn(new Client(TEST_CONSUMER_KEY, "consumer-secret", "test-app", "http://localhost"));
+        ServiceAccessToken token = new ServiceAccessToken();
+        token.setProviderNo("999998");
+        when(dataProvider.findUnexpiredAccessToken("some-token", TEST_CONSUMER_KEY)).thenReturn(token);
+        OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
+        when(verifier.verifySignature(any(), any(), eq(OAuth1Leg.RESOURCE))).thenReturn("some-token");
+        ProviderDao providerDao = mock(ProviderDao.class);
+        Provider active = new Provider();
+        active.setStatus("1");
+        when(providerDao.getProvider("999998")).thenReturn(active);
+        AccountLivenessResolver liveness = mock(AccountLivenessResolver.class);
+        when(liveness.isProviderLive("999998")).thenThrow(new RuntimeException("FAKE-db-unavailable"));
+
+        OAuthInterceptor interceptor = interceptor(dataProvider, verifier, providerDao, liveness);
+        MockHttpServletRequest request = oauthRequestWithoutCredentials();
+        request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
+        request.addParameter("oauth_token", "some-token");
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("should fail closed with 401 when accountLivenessResolver is not wired")
+    void shouldFailClosedWith401_whenAccountLivenessResolverIsNull() {
+        OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
+        when(dataProvider.getClient(TEST_CONSUMER_KEY))
+                .thenReturn(new Client(TEST_CONSUMER_KEY, "consumer-secret", "test-app", "http://localhost"));
+        ServiceAccessToken token = new ServiceAccessToken();
+        token.setProviderNo("999998");
+        when(dataProvider.findUnexpiredAccessToken("some-token", TEST_CONSUMER_KEY)).thenReturn(token);
+        OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
+        when(verifier.verifySignature(any(), any(), eq(OAuth1Leg.RESOURCE))).thenReturn("some-token");
+        ProviderDao providerDao = mock(ProviderDao.class);
+        Provider active = new Provider();
+        active.setStatus("1");
+        when(providerDao.getProvider("999998")).thenReturn(active);
+
+        OAuthInterceptor interceptor = interceptor(dataProvider, verifier, providerDao, null);
+        MockHttpServletRequest request = oauthRequestWithoutCredentials();
+        request.addParameter("oauth_consumer_key", TEST_CONSUMER_KEY);
+        request.addParameter("oauth_token", "some-token");
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(fault.getCause()).hasMessage("unknown_provider");
+    }
+
     private static OAuthInterceptor interceptor(OscarOAuthDataProvider dataProvider, OAuth1SignatureVerifier verifier,
                                                 ProviderDao providerDao) {
+        AccountLivenessResolver liveness = mock(AccountLivenessResolver.class);
+        when(liveness.isProviderLive(any())).thenReturn(true);
+        return interceptor(dataProvider, verifier, providerDao, liveness);
+    }
+
+    private static OAuthInterceptor interceptor(OscarOAuthDataProvider dataProvider, OAuth1SignatureVerifier verifier,
+                                                ProviderDao providerDao, AccountLivenessResolver liveness) {
         OAuthInterceptor interceptor = new OAuthInterceptor();
         ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
         ReflectionTestUtils.setField(interceptor, "verifier", verifier);
         ReflectionTestUtils.setField(interceptor, "providerDao", providerDao);
+        ReflectionTestUtils.setField(interceptor, "accountLivenessResolver", liveness);
         return interceptor;
     }
 

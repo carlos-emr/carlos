@@ -53,31 +53,74 @@ public class OscarSessionListener implements HttpSessionListener {
 
     @Override
     public void sessionDestroyed(HttpSessionEvent se) {
-        String id = se.getSession().getId();
-        MiscUtils.getLogger().info("session is being destroyed - {}", getSessionLogReference(id));
-        PendingMfaChallenges.clearFromSession(se.getSession());
-        SpringUtils.getBean(EFormRenderApprovalService.class)
-                .invalidateStagedFaxPreviewsForSession(id);
-        Fax2Action.clearClaimedFaxFilePathsLockForSession(id);
+        HttpSession session = se.getSession();
+        String id = session.getId();
+        String sessionRef = getSessionLogReference(id);
+        MiscUtils.getLogger().info("session is being destroyed - {}", sessionRef);
 
-        CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
+        // Capture the security code upfront while session attributes are guaranteed accessible
+        // before any downstream cleanup runs.
+        Integer userSecurityCode = readUserSecurityCode(session, sessionRef);
 
-        // A takeover may occur while a session expires. Check ownership in the
-        // DELETE itself, rather than deleting IDs from an earlier snapshot.
-        int removedLocks = casemgmtNoteLockDao.removeAllForSession(id);
-        // Lock.toString() includes the raw session token and patient details.
-        MiscUtils.getLogger().info("Removed {} note locks for destroyed session", removedLocks);
+        try {
+            PendingMfaChallenges.clearFromSession(session);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Failed to clear pending MFA challenge state for destroyed session {}",
+                    sessionRef, e);
+        }
 
-		HttpSession session = se.getSession();
-		Integer userSecurityCode = (Integer) session.getAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE);
-		if (userSecurityCode != null) {
-			try {
-				UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
-				userSessionManager.unregisterUserSession(userSecurityCode, session);
-			} catch (UserSessionNotFoundException e) {
-				MiscUtils.getLogger().warn("Failed to unregister session on destroy: {}", e.getMessage());
-			}
-		}
+        try {
+            SpringUtils.getBean(EFormRenderApprovalService.class)
+                    .invalidateStagedFaxPreviewsForSession(id);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Failed to invalidate staged fax previews for destroyed session {}",
+                    sessionRef, e);
+        }
+
+        try {
+            Fax2Action.clearClaimedFaxFilePathsLockForSession(id);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Failed to clear claimed fax file path locks for destroyed session {}",
+                    sessionRef, e);
+        }
+
+        // Keep in-process session registry removal independent of database-backed cleanup below:
+        // a transient database error releasing note locks must never leave a dead HttpSession
+        // referenced in UserSessionManager.
+        if (userSecurityCode != null) {
+            try {
+                UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
+                userSessionManager.unregisterUserSession(userSecurityCode, session);
+            } catch (UserSessionNotFoundException e) {
+                MiscUtils.getLogger().warn("Failed to unregister session on destroy: {}", e.getMessage());
+            } catch (RuntimeException e) {
+                MiscUtils.getLogger().error("Unexpected error unregistering destroyed session {}",
+                        sessionRef, e);
+            }
+        }
+
+        try {
+            CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
+            // A takeover may occur while a session expires. Check ownership in the
+            // DELETE itself, rather than deleting IDs from an earlier snapshot.
+            int removedLocks = casemgmtNoteLockDao.removeAllForSession(id);
+            // Lock.toString() includes the raw session token and patient details.
+            MiscUtils.getLogger().info("Removed {} note locks for destroyed session", removedLocks);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Failed to remove note locks for destroyed session {}",
+                    sessionRef, e);
+        }
+    }
+
+    private static Integer readUserSecurityCode(HttpSession session, String sessionRef) {
+        try {
+            Object value = session.getAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE);
+            return value instanceof Integer code ? code : null;
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().warn("Unable to read security code attribute for destroyed session {}",
+                    sessionRef, e);
+            return null;
+        }
     }
 
     /**

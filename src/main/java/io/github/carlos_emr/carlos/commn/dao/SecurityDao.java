@@ -31,6 +31,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -70,4 +71,22 @@ public interface SecurityDao extends AbstractDao<Security> {
      * @since 2026-11-13
      */
     Security findForUpdate(Integer securityNo);
+
+    /**
+     * Atomically updates only {@code password} and {@code passwordUpdateDate} for the given
+     * security row when its stored password still equals {@code expectedCurrentPassword}.
+     *
+     * <p>Used during transparent password-hash migration so a slow BCrypt hash cannot overwrite
+     * concurrent administrative changes (MFA, forced reset, expiry, or password rotation) via a
+     * full-entity {@code merge()}.</p>
+     *
+     * @param securityNo Integer the {@code security_no} primary key
+     * @param expectedCurrentPassword String the password hash/value matched before the upgrade
+     * @param newPasswordHash String the newly encoded BCrypt password hash
+     * @param updatedAt Date timestamp recorded in {@code passwordUpdateDate}
+     * @return int number of updated rows (1 if applied, 0 if missing or concurrently changed)
+     * @since 2026-12-06
+     */
+    int upgradePasswordHashIfUnchanged(Integer securityNo, String expectedCurrentPassword,
+            String newPasswordHash, Date updatedAt);
 }

@@ -159,24 +159,52 @@ public class SecurityManager {
 	}
 
 	/**
-	 * Upgrades the password hash and saves the updated Security object.
+	 * Upgrades the password hash using a conditional targeted {@code UPDATE} so concurrent
+	 * administrative edits (MFA, forced reset, expiration, or password rotation) cannot be
+	 * overwritten by a stale detached {@link Security} snapshot.
 	 *
 	 * @param rawPassword The raw password to hash.
 	 * @param security    The Security object to update.
 	 * @return True if the password hash was successfully upgraded and saved, false otherwise.
 	 */
 	public boolean upgradeSavePasswordHash(CharSequence rawPassword, Security security) {
+		return upgradeSavePasswordHash(rawPassword, security, security != null ? security.getPassword() : null);
+	}
+
+	/**
+	 * Upgrades the password hash using an explicit {@code expectedCurrentPassword} precondition
+	 * captured at authentication time, preventing a reload between primary authentication and
+	 * upgrade from overwriting a concurrent password rotation.
+	 *
+	 * @param rawPassword             The raw password to hash.
+	 * @param security                The Security object to update.
+	 * @param expectedCurrentPassword The exact stored password value verified during authentication.
+	 * @return True if the password hash was successfully upgraded and saved, false otherwise.
+	 */
+	public boolean upgradeSavePasswordHash(CharSequence rawPassword, Security security, String expectedCurrentPassword) {
+		if (security == null || security.getId() == null || expectedCurrentPassword == null) {
+			return false;
+		}
 		String hash = this.encodePassword(rawPassword);
 		boolean matched = this.matchesPassword(rawPassword, hash);
 
-		if (!matched) // should never happen, but if password upgrade fails.
+		if (!matched) { // should never happen, but if password upgrade fails.
 			return false;
+		}
+
+		Date now = new Date();
+		int updated = this.securityDao.upgradePasswordHashIfUnchanged(
+				security.getId(), expectedCurrentPassword, hash, now);
+		if (updated != 1) {
+			logger.info("Skipped password hash upgrade for securityId={}: row missing or password concurrently changed",
+					security.getId());
+			return false;
+		}
 
 		security.setPassword(hash);
-		security.setPasswordUpdateDate(new Date());
-		this.securityDao.merge(security);
-                return true;
-            }
+		security.setPasswordUpdateDate(now);
+		return true;
+	}
 
     public Security findByProviderNo(LoggedInInfo loggedInInfo, String providerNo) {
 

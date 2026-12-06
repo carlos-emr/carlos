@@ -1,0 +1,351 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.security;
+
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.login.PendingMfaChallengeCache;
+import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.SoapTokenService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Coordinates immediate revocation of browser sessions, SOAP bearer tokens, OAuth 1.0a grants,
+ * pending MFA challenges, and cached liveness entries whenever a login or provider undergoes a
+ * security-relevant change.
+ *
+ * <p>Every credential or account lifecycle transition (password change, administrative login edit,
+ * MFA reset, provider deactivation/reactivation, or login deletion) must invoke this service so
+ * stale sessions and integration tokens cannot outlive the change.</p>
+ *
+ * @since 2026-12-06
+ */
+@Service
+public class AccountAccessRevocationService {
+
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final String AUDIT_ACTION = "AccountAccess.revoke";
+    private static final String INACTIVE_PROVIDER_STATUS = "0";
+
+    /** Lifecycle reason recorded in the audit log for an access revocation event. */
+    public enum Reason {
+        PASSWORD_CHANGED,
+        ADMIN_EDIT,
+        MFA_RESET,
+        PROVIDER_DEACTIVATED,
+        PROVIDER_REACTIVATED,
+        LOGIN_DELETED
+    }
+
+    /**
+     * Counts of credentials and sessions terminated by a revocation call.
+     *
+     * @param sessions int number of HTTP sessions invalidated
+     * @param soapTokens int number of SOAP bearer token records deleted
+     * @param oauthTokens int number of OAuth access token records deleted
+     */
+    public record Revoked(int sessions, int soapTokens, int oauthTokens) {
+    }
+
+    private final UserSessionManager sessions;
+    private final SoapTokenService soapTokens;
+    private final ServiceAccessTokenDao accessTokens;
+    private final ServiceRequestTokenDao requestTokens;
+    private final SecurityDao securityDao;
+    private final AccountLivenessResolver liveness;
+
+    /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
+    private final AtomicLong revocationSequence = new AtomicLong(0L);
+    private final ConcurrentHashMap<Integer, Long> loginRevocationEpoch = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Long> providerRevocationEpoch = new ConcurrentHashMap<>();
+
+    /**
+     * Constructs the revocation service with all required revocation collaborators.
+     *
+     * @param sessions UserSessionManager in-process browser session registry
+     * @param soapTokens SoapTokenService SOAP token revocation service
+     * @param accessTokens ServiceAccessTokenDao OAuth access token DAO
+     * @param requestTokens ServiceRequestTokenDao OAuth request token DAO
+     * @param securityDao SecurityDao login record DAO
+     * @param liveness AccountLivenessResolver cached liveness resolver to evict
+     */
+    @Autowired
+    public AccountAccessRevocationService(UserSessionManager sessions,
+                                          SoapTokenService soapTokens,
+                                          ServiceAccessTokenDao accessTokens,
+                                          ServiceRequestTokenDao requestTokens,
+                                          SecurityDao securityDao,
+                                          AccountLivenessResolver liveness) {
+        this.sessions = Objects.requireNonNull(sessions, "sessions must not be null");
+        this.soapTokens = Objects.requireNonNull(soapTokens, "soapTokens must not be null");
+        this.accessTokens = Objects.requireNonNull(accessTokens, "accessTokens must not be null");
+        this.requestTokens = Objects.requireNonNull(requestTokens, "requestTokens must not be null");
+        this.securityDao = Objects.requireNonNull(securityDao, "securityDao must not be null");
+        this.liveness = Objects.requireNonNull(liveness, "liveness must not be null");
+    }
+
+    /**
+     * Captures the current global revocation sequence before an authentication check begins so
+     * {@link #wasRevokedSince(Integer, String, long)} can reject in-flight logins that raced with
+     * a concurrent revocation.
+     *
+     * @return long monotonic sequence snapshot
+     */
+    public long currentRevocationEpoch() {
+        return revocationSequence.get();
+    }
+
+    /**
+     * Reports whether a revocation ran for {@code securityNo} or {@code providerNo} after
+     * {@code authStartEpoch} was captured.
+     *
+     * @param securityNo Integer the login being authenticated
+     * @param providerNo String the provider number being authenticated
+     * @param authStartEpoch long snapshot captured via {@link #currentRevocationEpoch()}
+     * @return boolean {@code true} if a concurrent revocation occurred after {@code authStartEpoch}
+     */
+    public boolean wasRevokedSince(Integer securityNo, String providerNo, long authStartEpoch) {
+        if (securityNo != null) {
+            Long loginEpoch = loginRevocationEpoch.get(securityNo);
+            if (loginEpoch != null && loginEpoch > authStartEpoch) {
+                return true;
+            }
+        }
+        if (providerNo != null && !providerNo.isBlank()) {
+            Long providerEpoch = providerRevocationEpoch.get(providerNo);
+            if (providerEpoch != null && providerEpoch > authStartEpoch) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Evicts cached liveness answers directly (for example, when rebinding a login to a
+     * destination provider that previously held a negative liveness entry).
+     *
+     * @param securityNo Integer optional login identifier to evict
+     * @param providerNo String optional provider number to evict
+     */
+    public void evictLiveness(Integer securityNo, String providerNo) {
+        liveness.evict(securityNo, providerNo);
+    }
+
+    /**
+     * Revokes active sessions, pending MFA challenges, SOAP tokens, and OAuth grants for a single
+     * login, evicts cached liveness entries in {@code finally}, and writes one synchronous audit row
+     * (isolated from transaction rollback).
+     *
+     * @param actor LoggedInInfo the acting user, or {@code null} for unauthenticated forced reset
+     * @param securityNo Integer the target {@code security_no}
+     * @param providerNo String the target provider number (may be blank to skip OAuth revocation)
+     * @param reason Reason lifecycle cause for revocation
+     * @param keep HttpSession the caller's own current session to keep alive while the response
+     *             renders, or {@code null} to invalidate every session
+     * @return Revoked counts of invalidated sessions, deleted SOAP tokens, and deleted OAuth tokens
+     */
+    @Transactional
+    public Revoked revokeLogin(LoggedInInfo actor, Integer securityNo, String providerNo,
+                               Reason reason, HttpSession keep) {
+        return doRevokeLogin(actor, securityNo, providerNo, reason, keep);
+    }
+
+    private Revoked doRevokeLogin(LoggedInInfo actor, Integer securityNo, String providerNo,
+                                  Reason reason, HttpSession keep) {
+        Objects.requireNonNull(reason, "reason must not be null");
+        markRevoked(securityNo, providerNo);
+        if (securityNo != null) {
+            PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
+        }
+        int revokedSoap;
+        int revokedOAuth = 0;
+        int revokedSessions;
+        try {
+            // Delete persisted bearer/OAuth grants before irreversible HTTP session invalidation
+            // so a DB failure cannot tear down sessions while leaving bearer tokens committed.
+            revokedSoap = (securityNo != null && securityNo > 0)
+                    ? soapTokens.revokeAllForAccountChange(securityNo)
+                    : 0;
+            if (providerNo != null && !providerNo.isBlank()) {
+                revokedOAuth = accessTokens.deleteByProviderNo(providerNo);
+                requestTokens.deleteByProviderNo(providerNo);
+            }
+            revokedSessions = securityNo != null ? sessions.invalidateUserSessions(securityNo, keep) : 0;
+        } finally {
+            liveness.evict(securityNo, providerNo);
+        }
+
+        String actorProviderNo = resolveAuditProviderNo(actor, providerNo);
+        String detail = "securityNo=" + securityNo
+                + " sessions=" + revokedSessions
+                + " soap=" + revokedSoap
+                + " oauth=" + revokedOAuth;
+        auditRevocationSafely(actorProviderNo, reason, detail);
+        return new Revoked(revokedSessions, revokedSoap, revokedOAuth);
+    }
+
+    /**
+     * Revokes every login row belonging to {@code providerNo}, deletes the provider's OAuth grants
+     * once, evicts pending MFA challenges and liveness caches in {@code finally}, and writes one
+     * synchronous audit row (isolated from transaction rollback).
+     *
+     * @param actor LoggedInInfo the acting administrator
+     * @param providerNo String the target provider number
+     * @param reason Reason lifecycle cause for revocation
+     * @param keep HttpSession the caller's own current session to keep alive while rendering, or {@code null}
+     * @return Revoked aggregate counts across all logins of the provider
+     */
+    @Transactional
+    public Revoked revokeProvider(LoggedInInfo actor, String providerNo, Reason reason, HttpSession keep) {
+        return doRevokeProvider(actor, providerNo, reason, keep);
+    }
+
+    private Revoked doRevokeProvider(LoggedInInfo actor, String providerNo, Reason reason, HttpSession keep) {
+        Objects.requireNonNull(reason, "reason must not be null");
+        if (providerNo == null || providerNo.isBlank()) {
+            return new Revoked(0, 0, 0);
+        }
+        markRevoked(null, providerNo);
+        int totalSessions = 0;
+        int totalSoap = 0;
+        int revokedOAuth;
+        List<Security> logins = null;
+        try {
+            logins = securityDao.findByProviderNo(providerNo);
+            if (logins != null) {
+                for (Security login : logins) {
+                    if (login == null || login.getId() == null) {
+                        continue;
+                    }
+                    Integer securityNo = login.getId();
+                    markRevoked(securityNo, null);
+                    PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
+                    if (securityNo > 0) {
+                        totalSoap += soapTokens.revokeAllForAccountChange(securityNo);
+                    }
+                }
+            }
+            revokedOAuth = accessTokens.deleteByProviderNo(providerNo);
+            requestTokens.deleteByProviderNo(providerNo);
+            if (logins != null) {
+                for (Security login : logins) {
+                    if (login == null || login.getId() == null) {
+                        continue;
+                    }
+                    totalSessions += sessions.invalidateUserSessions(login.getId(), keep);
+                }
+            }
+        } finally {
+            if (logins != null) {
+                for (Security login : logins) {
+                    if (login != null && login.getId() != null) {
+                        liveness.evict(login.getId(), providerNo);
+                    }
+                }
+            }
+            liveness.evict(null, providerNo);
+        }
+
+        String actorProviderNo = resolveAuditProviderNo(actor, providerNo);
+        String detail = "providerNo=" + LogSafe.sanitize(providerNo)
+                + " sessions=" + totalSessions
+                + " soap=" + totalSoap
+                + " oauth=" + revokedOAuth;
+        auditRevocationSafely(actorProviderNo, reason, detail);
+        return new Revoked(totalSessions, totalSoap, revokedOAuth);
+    }
+
+    /**
+     * Handles provider status transitions: revokes all active access when transitioning to
+     * inactive ({@code "0"}), and invalidates any stale sessions while evicting negative liveness
+     * cache entries when transitioning back from inactive ({@code "0"}) to active.
+     *
+     * @param actor LoggedInInfo the acting administrator
+     * @param providerNo String the provider number being edited
+     * @param statusBefore String the status value before the edit
+     * @param statusAfter String the status value after the edit
+     * @param keep HttpSession the caller's own current session, or {@code null}
+     * @return Revoked counts of terminated sessions and tokens, or zeros when status did not toggle
+     */
+    @Transactional
+    public Revoked revokeIfDeactivated(LoggedInInfo actor, String providerNo, String statusBefore,
+                                       String statusAfter, HttpSession keep) {
+        if (INACTIVE_PROVIDER_STATUS.equals(statusAfter) && !INACTIVE_PROVIDER_STATUS.equals(statusBefore)) {
+            return doRevokeProvider(actor, providerNo, Reason.PROVIDER_DEACTIVATED, keep);
+        }
+        if (INACTIVE_PROVIDER_STATUS.equals(statusBefore) && !INACTIVE_PROVIDER_STATUS.equals(statusAfter)) {
+            return doRevokeProvider(actor, providerNo, Reason.PROVIDER_REACTIVATED, keep);
+        }
+        return new Revoked(0, 0, 0);
+    }
+
+    /**
+     * Ends every other session, SOAP token, and OAuth grant owned by the acting user after a
+     * self-service password change, then rotates the current HTTP session identifier.
+     *
+     * @param actor LoggedInInfo the authenticated user whose password changed
+     * @param request HttpServletRequest the current HTTP request carrying the session to keep and rotate
+     * @return Revoked counts of terminated sibling sessions and tokens
+     */
+    @Transactional
+    public Revoked rotateAfterOwnPasswordChange(LoggedInInfo actor, HttpServletRequest request) {
+        if (actor == null || actor.getLoggedInSecurity() == null) {
+            return new Revoked(0, 0, 0);
+        }
+        Integer securityNo = actor.getLoggedInSecurity().getId();
+        String providerNo = actor.getLoggedInProviderNo();
+        if (providerNo == null || providerNo.isBlank()) {
+            providerNo = actor.getLoggedInSecurity().getProviderNo();
+        }
+        HttpSession currentSession = request != null ? request.getSession(false) : null;
+        Revoked revoked = doRevokeLogin(actor, securityNo, providerNo, Reason.PASSWORD_CHANGED, currentSession);
+        if (request != null && currentSession != null) {
+            request.changeSessionId();
+        }
+        return revoked;
+    }
+
+    private void markRevoked(Integer securityNo, String providerNo) {
+        long epoch = revocationSequence.incrementAndGet();
+        if (securityNo != null) {
+            loginRevocationEpoch.put(securityNo, epoch);
+        }
+        if (providerNo != null && !providerNo.isBlank()) {
+            providerRevocationEpoch.put(providerNo, epoch);
+        }
+    }
+
+    private static void auditRevocationSafely(String actorProviderNo, Reason reason, String detail) {
+        try {
+            LogAction.addLogSynchronous(actorProviderNo, AUDIT_ACTION, reason.name(), detail, null);
+        } catch (RuntimeException e) {
+            // Never let an audit-table failure roll back committed SOAP/OAuth token deletions.
+            logger.error("Audit log failed after account access revocation (reason={})", reason, e);
+        }
+    }
+
+    private static String resolveAuditProviderNo(LoggedInInfo actor, String targetProviderNo) {
+        if (actor != null && actor.getLoggedInProviderNo() != null && !actor.getLoggedInProviderNo().isBlank()) {
+            return actor.getLoggedInProviderNo();
+        }
+        return targetProviderNo != null ? targetProviderNo : "";
+    }
+}

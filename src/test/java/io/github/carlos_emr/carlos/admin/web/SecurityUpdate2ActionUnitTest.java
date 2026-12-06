@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
@@ -60,6 +61,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     private final SecurityDao securityDao = mock(SecurityDao.class);
     private final SecurityManager securityManager = mock(SecurityManager.class);
     private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
+    private final AccountAccessRevocationService revocationService = mock(AccountAccessRevocationService.class);
     private MockedStatic<ServletActionContext> servletActionContext;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -118,7 +120,10 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return new SecurityUpdate2Action(methodSecurity, new SecurityRecordUpdateService(securityDao, securityManager)).execute();
+        return new SecurityUpdate2Action(
+                methodSecurity,
+                new SecurityRecordUpdateService(securityDao, securityManager),
+                revocationService).execute();
     }
 
     @Test
@@ -224,5 +229,86 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         execute();
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
         verify(securityDao, never()).saveEntity(any());
+        verifyNoInteractions(revocationService);
+    }
+
+    @Test
+    void shouldRevokeUnderPreviousProvider_whenLoginIsRepointed() throws Exception {
+        request.setParameter("provider_no", "700999");
+
+        String result = execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
+        verify(revocationService).revokeLogin(
+                any(),
+                org.mockito.ArgumentMatchers.eq(41),
+                org.mockito.ArgumentMatchers.eq("700123"),
+                org.mockito.ArgumentMatchers.eq(AccountAccessRevocationService.Reason.ADMIN_EDIT),
+                org.mockito.ArgumentMatchers.same(request.getSession(false)));
+        verify(revocationService).evictLiveness(41, "700999");
+    }
+
+    @Test
+    void shouldNotPreserveActingSession_whenAdminEditsOwnLogin() throws Exception {
+        request.getSession(true).setAttribute(
+                io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 41);
+        request.setParameter("enableMfa", "1");
+
+        String result = execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        verify(revocationService).revokeLogin(
+                any(),
+                org.mockito.ArgumentMatchers.eq(41),
+                org.mockito.ArgumentMatchers.eq("700123"),
+                org.mockito.ArgumentMatchers.eq(AccountAccessRevocationService.Reason.ADMIN_EDIT),
+                org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void shouldStillAuditAndReportSaved_whenRevocationThrowsAfterCommit() throws Exception {
+        request.setParameter("enableMfa", "1");
+        org.mockito.Mockito.when(revocationService.revokeLogin(any(), any(), any(), any(), any()))
+                .thenThrow(new RuntimeException("FAKE-revocation-failure"));
+
+        String result = execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(any(), any(), any(), any(), any()));
+    }
+
+    @Test
+    void shouldHandleNullExpireSetNullProviderNoAndInvalidSecurityNo_whenSaving() throws Exception {
+        request.setParameter("security_no", "not-a-number");
+        execute();
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE))
+                .isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
+
+        request.setParameter("security_no", "41");
+        request.removeParameter("b_ExpireSet");
+        request.removeParameter("provider_no");
+        request.setParameter("enableMfa", "1");
+
+        String result = execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        verify(revocationService).revokeLogin(
+                any(),
+                org.mockito.ArgumentMatchers.eq(41),
+                org.mockito.ArgumentMatchers.eq("700123"),
+                org.mockito.ArgumentMatchers.eq(AccountAccessRevocationService.Reason.ADMIN_EDIT),
+                org.mockito.ArgumentMatchers.same(request.getSession(false)));
+        verify(revocationService, never()).evictLiveness(any(), any());
+    }
+
+    @Test
+    void shouldNotRevokeAccess_whenSavedEditDoesNotChangeAccessAffectingFields() throws Exception {
+        // Default fixture only sets future expiry (2100-01-01) with b_ExpireSet=1; login remains live.
+        String result = execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        verifyNoInteractions(revocationService);
     }
 }

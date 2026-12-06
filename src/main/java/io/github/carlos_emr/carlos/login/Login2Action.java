@@ -48,6 +48,8 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import org.springframework.context.ApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.CarlosProperties;
@@ -255,6 +257,12 @@ public final class Login2Action extends ActionSupport {
     /** MFA manager for multi-factor authentication operations */
     private final transient MfaManager mfaManager;
 
+    /** Service coordinating session, SOAP token, and OAuth revocation on credential events */
+    private final transient AccountAccessRevocationService accountAccessRevocationService;
+
+    /** Monotonic revocation epoch captured immediately before credential verification begins. */
+    private transient long authStartEpoch;
+
     /** Jackson ObjectMapper for JSON response serialization */
     private ObjectMapper objectMapper = new ObjectMapper();
 
@@ -271,7 +279,8 @@ public final class Login2Action extends ActionSupport {
                 SpringUtils.getBean(SecurityManager.class),
                 SpringUtils.getBean(SecurityDao.class),
                 SpringUtils.getBean(UserSessionManager.class),
-                SpringUtils.getBean(MfaManager.class));
+                SpringUtils.getBean(MfaManager.class),
+                SpringUtils.getBean(AccountAccessRevocationService.class));
     }
 
     /**
@@ -287,6 +296,7 @@ public final class Login2Action extends ActionSupport {
      * @param securityDao SecurityDao for user credentials and security records
      * @param userSessionManager UserSessionManager for active session tracking
      * @param mfaManager MfaManager for multi-factor authentication checks
+     * @param accountAccessRevocationService AccountAccessRevocationService for revoking access on password changes
      */
     @SuppressWarnings("java:S107")
     public Login2Action(ProviderManager providerManager,
@@ -298,7 +308,8 @@ public final class Login2Action extends ActionSupport {
             SecurityManager securityManager,
             SecurityDao securityDao,
             UserSessionManager userSessionManager,
-            MfaManager mfaManager) {
+            MfaManager mfaManager,
+            AccountAccessRevocationService accountAccessRevocationService) {
         this.providerManager = providerManager;
         this.facilityDao = facilityDao;
         this.providerPreferenceDao = providerPreferenceDao;
@@ -309,6 +320,7 @@ public final class Login2Action extends ActionSupport {
         this.securityDao = securityDao;
         this.userSessionManager = userSessionManager;
         this.mfaManager = mfaManager;
+        this.accountAccessRevocationService = accountAccessRevocationService;
     }
 
     /**
@@ -594,7 +606,7 @@ public final class Login2Action extends ActionSupport {
                 return NONE;
             }
 
-            if (cl.isBlock(ip, userName)) {
+            if (cl.isBlockAndReserve(ip, userName)) {
                 logger.info("{} Blocked: {}", LOG_PRE, LogSafe.sanitize(userName)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 String lockedMessage = message("login.errorAccountLocked");
                 String newURL = loginFailedRedirectUrl(lockedMessage);
@@ -615,7 +627,24 @@ public final class Login2Action extends ActionSupport {
             logger.debug("ip was not blocked: {}", LogSafe.sanitize(ip)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
         }
 
+        try {
+            return authenticateCredentials(cl, userName, password, pin, ip, nextPage,
+                    forcedpasswordchange, isMobileOptimized, submitType, ajaxResponse);
+        } finally {
+            cl.releaseReservedAttempt();
+        }
+    }
+
+    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
+    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
+    @SuppressFBWarnings(value = {"XSS_SERVLET", "UNVALIDATED_REDIRECT"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    @SuppressWarnings("java:S107")
+    private String authenticateCredentials(LoginCheckLogin cl, String userName, String password, String pin,
+                                           String ip, String nextPage, boolean forcedpasswordchange,
+                                           boolean isMobileOptimized, String submitType,
+                                           boolean ajaxResponse) throws ServletException, IOException {
         // Credential provider authentication boundary.
+        this.authStartEpoch = accountAccessRevocationService.currentRevocationEpoch();
         String[] strAuth;
         try {
             strAuth = cl.auth(userName, password, pin, ip);
@@ -687,8 +716,29 @@ public final class Login2Action extends ActionSupport {
                 return NONE;
             }
 
+            String verifiedHash = cl.getVerifiedStoredPassword();
+            if (verifiedHash != null && !verifiedHash.equals(security.getPassword())) {
+                logger.warn("Rejected login because password changed concurrently after verification: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(userName));
+                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+                return NONE;
+            }
+
             if (MfaManager.isOscarMfaEnabled() && security.isUsingMfa()) {
-                return beginPendingMfaChallenge(strAuth, security, ip);
+                String pendingExpectedHash = null;
+                String pendingNewHash = null;
+                if (cl.isPasswordHashUpgradeNeeded() && verifiedHash != null) {
+                    pendingExpectedHash = verifiedHash;
+                    pendingNewHash = securityManager.encodePassword(password);
+                }
+                return beginPendingMfaChallenge(strAuth, security, ip, verifiedHash, pendingExpectedHash, pendingNewHash);
+            }
+
+            // Upgrade legacy/lower-cost hashes only AFTER active provider, forced reset,
+            // and MFA eligibility checks succeed (#6779), using the exact hash verified by cl.auth().
+            if (cl.isPasswordHashUpgradeNeeded()
+                    && !securityManager.upgradeSavePasswordHash(password, security, verifiedHash)) {
+                logger.warn("Skipped or failed password hash upgrade for securityId={}", security.getId());
             }
 
             return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse);
@@ -742,22 +792,30 @@ public final class Login2Action extends ActionSupport {
     /**
      * Starts an MFA challenge without granting an authenticated application session.
      *
-     * <p>The HTTP session receives only a marker, provider number, retry counter, and opaque cache
-     * token. The canonical {@code user} session attribute is set by
-     * {@link #completeAuthenticatedLogin} after the OTP validates.</p>
+     * <p>The HTTP session receives only a marker, provider number, retry counter, opaque cache
+     * token, and any staged OAuth authorization nonces preserved across the session rotation so
+     * MFA-enabled users can complete inline OAuth consent. The canonical {@code user} session
+     * attribute is set by {@link #completeAuthenticatedLogin} after the OTP validates.</p>
      *
      * @param strAuth authentication result fields returned by {@link LoginCheckLogin#auth}
      * @param security security row for the authenticated provider
      * @param ip remote address used for audit logging
+     * @param pendingUpgradeExpectedHash optional prior stored password hash for post-MFA conditional upgrade
+     * @param pendingUpgradeNewHash optional pre-computed BCrypt hash for post-MFA conditional upgrade
      * @return {@code mfaHandler} when the challenge view is ready, or {@code error} when
      *         registration setup cannot safely continue
      */
-    private String beginPendingMfaChallenge(String[] strAuth, Security security, String ip) {
+    private String beginPendingMfaChallenge(String[] strAuth, Security security, String ip,
+                                            String verifiedPasswordHash,
+                                            String pendingUpgradeExpectedHash, String pendingUpgradeNewHash) {
         HttpSession session = request.getSession(false);
+        Map<String, String> oauthAuthorizationNonces =
+                OAuthAuthorizationSessionState.snapshotNonces(session);
         if (session != null) {
             session.invalidate();
         }
         session = request.getSession();
+        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
         session.setMaxInactiveInterval(300);
         String registrationSecret = null;
         try {
@@ -779,7 +837,8 @@ public final class Login2Action extends ActionSupport {
 
         PendingMfaChallengeCache.PendingMfaChallenge challenge =
                 new PendingMfaChallengeCache.PendingMfaChallenge(
-                        security.getSecurityNo(), security.getProviderNo(), strAuth, registrationSecret);
+                        security.getSecurityNo(), security.getProviderNo(), strAuth, registrationSecret,
+                        verifiedPasswordHash, pendingUpgradeExpectedHash, pendingUpgradeNewHash);
         String challengeToken = PendingMfaChallengeCache.getInstance().store(challenge);
         PendingMfaChallenges.stage(session, security.getProviderNo(), challengeToken, 0);
         request.setAttribute("securityId", String.valueOf(security.getSecurityNo()));
@@ -849,6 +908,16 @@ public final class Login2Action extends ActionSupport {
                     LogSafe.sanitize(ip));
             clearPendingMfaSession(session);
             response.sendRedirect(loginFailedRedirectUrl(message("login.errorSecurityRecordMissing")));
+            return NONE;
+        }
+        if (!isPendingMfaAccountEligible(security, challenge)) {
+            logger.warn("Rejected MFA verification because account state or credentials changed during challenge: providerNo={}, securityId={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(challenge.providerNo()),
+                    LogSafe.sanitize(String.valueOf(challenge.securityNo())),
+                    LogSafe.sanitize(ip));
+            PendingMfaChallengeCache.getInstance().invalidate(challengeToken);
+            clearPendingMfaSession(session);
+            response.sendRedirect(loginFailedRedirectUrl(message("login.errorAccountInactive")));
             return NONE;
         }
 
@@ -929,6 +998,25 @@ public final class Login2Action extends ActionSupport {
             mfaSecret = terminalChallenge.registrationSecret();
         }
 
+        if (terminalChallenge.pendingUpgradeExpectedHash() != null
+                && terminalChallenge.pendingUpgradeNewHash() != null) {
+            Date upgradedAt = new Date();
+            int updated = securityDao.upgradePasswordHashIfUnchanged(
+                    security.getId(),
+                    terminalChallenge.pendingUpgradeExpectedHash(),
+                    terminalChallenge.pendingUpgradeNewHash(),
+                    upgradedAt);
+            if (updated != 1) {
+                logger.warn("Aborted MFA completion because password changed concurrently before upgrade: securityId={}",
+                        security.getId());
+                clearPendingMfaSession(session);
+                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+                return NONE;
+            }
+            security.setPassword(terminalChallenge.pendingUpgradeNewHash());
+            security.setPasswordUpdateDate(upgradedAt);
+        }
+
         if (registrationChallenge) {
             try {
                 this.mfaManager.saveMfaSecret(buildLoggedInInfoForPendingMfa(session, strAuth, security), security, mfaSecret);
@@ -948,6 +1036,29 @@ public final class Login2Action extends ActionSupport {
         // when the OTP was correct but the new secret could not be stored.
         LogAction.addLog(security.getProviderNo(), "login", "mfa_success", "mfa", ip);
         return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse);
+    }
+
+    /**
+     * Re-verifies persisted login, provider, MFA, and password continuity state before completing
+     * a pending MFA challenge.
+     */
+    private boolean isPendingMfaAccountEligible(Security security,
+                                                PendingMfaChallengeCache.PendingMfaChallenge challenge) {
+        if (!AccountLivenessResolver.isSecurityLive(security)) {
+            return false;
+        }
+        if (!challenge.providerNo().equals(security.getProviderNo())) {
+            return false;
+        }
+        if (!security.isUsingMfa()) {
+            return false;
+        }
+        if (challenge.verifiedPasswordHash() != null
+                && !challenge.verifiedPasswordHash().equals(security.getPassword())) {
+            return false;
+        }
+        Provider provider = providerDao.getProvider(security.getProviderNo());
+        return provider != null && !"0".equals(provider.getStatus());
     }
 
     /**
@@ -1219,6 +1330,15 @@ public final class Login2Action extends ActionSupport {
 
         if (security != null) {
             this.userSessionManager.registerUserSession(security.getSecurityNo(), session);
+            if (accountAccessRevocationService.wasRevokedSince(
+                    security.getSecurityNo(), security.getProviderNo(), this.authStartEpoch)) {
+                this.userSessionManager.unregisterUserSession(security.getSecurityNo(), session);
+                session.invalidate();
+                logger.warn("Rejected in-flight login invalidated by concurrent revocation: securityId={}",
+                        security.getSecurityNo());
+                response.sendRedirect(loginFailedRedirectUrl(message("login.errorAccountInactive")));
+                return NONE;
+            }
         }
 
         logger.debug("Assigned new session for: {} : {} : {}", LogSafe.sanitize(strAuth[0]), LogSafe.sanitize(strAuth[3]), LogSafe.sanitize(strAuth[4])); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -1920,6 +2040,18 @@ public final class Login2Action extends ActionSupport {
         security.setForcePasswordReset(Boolean.FALSE);
         security.setPasswordUpdateDate(new Date());
         securityDao.saveEntity(security);
+        try {
+            accountAccessRevocationService.revokeLogin(
+                    null,
+                    security.getId(),
+                    security.getProviderNo(),
+                    AccountAccessRevocationService.Reason.PASSWORD_CHANGED,
+                    null);
+        } catch (RuntimeException e) {
+            // Password persistence already committed; do not misreport persistence_failure to the user.
+            logger.error("Forced password reset committed, but active access revocation failed for securityId={}",
+                    security.getId(), e);
+        }
 
     }
 

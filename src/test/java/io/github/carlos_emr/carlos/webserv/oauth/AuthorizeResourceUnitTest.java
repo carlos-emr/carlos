@@ -6,11 +6,17 @@
 package io.github.carlos_emr.carlos.webserv.oauth;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
+import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 
 import jakarta.ws.rs.core.Response;
 
+import java.util.Date;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -202,6 +208,7 @@ class AuthorizeResourceUnitTest {
         RequestToken token = requestToken("request-token");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(provider.getRequestToken("request-token")).thenReturn(token);
@@ -224,6 +231,7 @@ class AuthorizeResourceUnitTest {
         token.setCallback("HTTPS://APP.EXAMPLE/callback");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(provider.getRequestToken("request-token")).thenReturn(token);
@@ -246,6 +254,7 @@ class AuthorizeResourceUnitTest {
         token.setCallback("http://app.example/callback");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(provider.getRequestToken("request-token")).thenReturn(token);
@@ -268,6 +277,7 @@ class AuthorizeResourceUnitTest {
         token.setCallback("https://app.example/callback?existing=1");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(provider.getRequestToken("request-token")).thenReturn(token);
@@ -291,6 +301,7 @@ class AuthorizeResourceUnitTest {
         token.setCallback("https://app.example/callback?next=1#done");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(provider.getRequestToken("request-token")).thenReturn(token);
@@ -319,6 +330,7 @@ class AuthorizeResourceUnitTest {
         token.setCallback(callback);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(provider.getRequestToken("request-token")).thenReturn(token);
@@ -350,6 +362,7 @@ class AuthorizeResourceUnitTest {
         oldSession.invalidate();
         MockHttpSession rotatedSession = new MockHttpSession();
         rotatedSession.setAttribute("user", "999");
+        rotatedSession.setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         OAuthAuthorizationSessionState.restoreNonces(rotatedSession, nonces);
         request.setSession(rotatedSession);
         request.setMethod("POST");
@@ -369,6 +382,7 @@ class AuthorizeResourceUnitTest {
         RequestToken token = requestToken("request-token");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(provider.getRequestToken("request-token")).thenReturn(token);
         AuthorizeResource resource = resource(request, response, provider);
@@ -378,6 +392,172 @@ class AuthorizeResourceUnitTest {
         assertThat(result.getStatus()).isEqualTo(403);
         assertThat(result.getEntity()).isEqualTo("authorization_denied");
         verify(provider, never()).finalizeAuthorization(token, "999");
+    }
+
+    @Test
+    @DisplayName("should refuse approve when provider is inactive or status is not 1")
+    void shouldRefuseApprove_whenProviderIsInactive() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        ProviderDao providerDao = mock(ProviderDao.class);
+        Provider inactive = new Provider();
+        inactive.setProviderNo("999");
+        inactive.setStatus("0");
+        when(providerDao.getProvider("999")).thenReturn(inactive);
+        SecurityDao securityDao = activeSecurityDao();
+        MockHttpServletRequest request = approveRequest();
+        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider, providerDao, securityDao);
+
+        Response result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatus()).isEqualTo(403);
+        assertThat(result.getEntity()).isEqualTo("account_inactive");
+        verify(provider, never()).finalizeAuthorization(token, "999");
+    }
+
+    @Test
+    @DisplayName("should refuse approve when security record was deleted")
+    void shouldRefuseApprove_whenSecurityRecordDeleted() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        SecurityDao securityDao = mock(SecurityDao.class);
+        when(securityDao.find(Integer.valueOf(42))).thenReturn(null);
+        MockHttpServletRequest request = approveRequest();
+        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider, activeProviderDao(), securityDao);
+
+        Response result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatus()).isEqualTo(403);
+        assertThat(result.getEntity()).isEqualTo("account_inactive");
+        verify(provider, never()).finalizeAuthorization(token, "999");
+    }
+
+    @Test
+    @DisplayName("should refuse approve when security record is expired")
+    void shouldRefuseApprove_whenSecurityRecordExpired() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        Security expired = activeSecurity();
+        expired.setBExpireset(1);
+        expired.setDateExpiredate(new Date(0));
+        SecurityDao securityDao = mock(SecurityDao.class);
+        when(securityDao.find(Integer.valueOf(42))).thenReturn(expired);
+        MockHttpServletRequest request = approveRequest();
+        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider, activeProviderDao(), securityDao);
+
+        Response result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatus()).isEqualTo(403);
+        assertThat(result.getEntity()).isEqualTo("account_inactive");
+        verify(provider, never()).finalizeAuthorization(token, "999");
+    }
+
+    @Test
+    @DisplayName("should refuse approve when security record requires forced password reset")
+    void shouldRefuseApprove_whenSecurityRequiresForcedPasswordReset() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        Security forcedReset = activeSecurity();
+        forcedReset.setForcePasswordReset(Boolean.TRUE);
+        SecurityDao securityDao = mock(SecurityDao.class);
+        when(securityDao.find(Integer.valueOf(42))).thenReturn(forcedReset);
+        MockHttpServletRequest request = approveRequest();
+        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider, activeProviderDao(), securityDao);
+
+        Response result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatus()).isEqualTo(403);
+        assertThat(result.getEntity()).isEqualTo("account_inactive");
+        verify(provider, never()).finalizeAuthorization(token, "999");
+    }
+
+    @Test
+    @DisplayName("should refuse approve when session lacks UserSecurityCode attribute")
+    void shouldRefuseApprove_whenSessionLacksSecurityCode() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
+        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider);
+
+        Response result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatus()).isEqualTo(403);
+        assertThat(result.getEntity()).isEqualTo("account_inactive");
+        verify(provider, never()).finalizeAuthorization(token, "999");
+    }
+
+    @Test
+    @DisplayName("should refuse approve when DAOs are unwired, security code non-positive, provider missing, or security bound to another provider")
+    void shouldRefuseApprove_forAdditionalInactiveAccountEdgeCases() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+
+        // Unwired ProviderDao / SecurityDao fail closed
+        assertThat(resource(approveRequest(), new MockHttpServletResponse(), provider, null, activeSecurityDao())
+                .approve("request-token", "nonce-123", "allow").getStatus()).isEqualTo(403);
+        assertThat(resource(approveRequest(), new MockHttpServletResponse(), provider, activeProviderDao(), null)
+                .approve("request-token", "nonce-123", "allow").getStatus()).isEqualTo(403);
+
+        // Non-positive security code
+        MockHttpServletRequest zeroCodeReq = approveRequest();
+        zeroCodeReq.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 0);
+        assertThat(resource(zeroCodeReq, new MockHttpServletResponse(), provider)
+                .approve("request-token", "nonce-123", "allow").getStatus()).isEqualTo(403);
+
+        // Missing provider row
+        ProviderDao missingProviderDao = mock(ProviderDao.class);
+        when(missingProviderDao.getProvider("999")).thenReturn(null);
+        assertThat(resource(approveRequest(), new MockHttpServletResponse(), provider, missingProviderDao, activeSecurityDao())
+                .approve("request-token", "nonce-123", "allow").getStatus()).isEqualTo(403);
+
+        // Security record rebound to a different providerNo
+        Security rebound = activeSecurity();
+        rebound.setProviderNo("888");
+        SecurityDao reboundDao = mock(SecurityDao.class);
+        when(reboundDao.find(Integer.valueOf(42))).thenReturn(rebound);
+        assertThat(resource(approveRequest(), new MockHttpServletResponse(), provider, activeProviderDao(), reboundDao)
+                .approve("request-token", "nonce-123", "allow").getStatus()).isEqualTo(403);
+
+        verify(provider, never()).finalizeAuthorization(token, "999");
+    }
+
+    @Test
+    @DisplayName("should allow approve for forced-reset security row when mandatory_password_reset is disabled")
+    void shouldAllowApprove_whenMandatoryPasswordResetDisabled() {
+        CarlosProperties props = CarlosProperties.getInstance();
+        String previous = props.getProperty("mandatory_password_reset", null);
+        try {
+            props.setProperty("mandatory_password_reset", "false");
+            OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+            RequestToken token = requestToken("request-token");
+            when(provider.getRequestToken("request-token")).thenReturn(token);
+            when(provider.finalizeAuthorization(token, "999")).thenReturn("verifier-123");
+            Security forcedReset = activeSecurity();
+            forcedReset.setForcePasswordReset(Boolean.TRUE);
+            SecurityDao securityDao = mock(SecurityDao.class);
+            when(securityDao.find(Integer.valueOf(42))).thenReturn(forcedReset);
+            AuthorizeResource resource = resource(approveRequest(), new MockHttpServletResponse(),
+                    provider, activeProviderDao(), securityDao);
+
+            Response result = resource.approve("request-token", "nonce-123", "allow");
+
+            assertThat(result.getStatus()).isEqualTo(200);
+            assertThat(result.getEntity()).isEqualTo("oauth_verifier=verifier-123");
+        } finally {
+            if (previous == null) {
+                props.remove("mandatory_password_reset");
+            } else {
+                props.setProperty("mandatory_password_reset", previous);
+            }
+        }
     }
 
     @Test
@@ -445,6 +625,7 @@ class AuthorizeResourceUnitTest {
         token.setCallback("http://[::1]:8080/cb?mode=test");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
         request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(provider.getRequestToken("request-token")).thenReturn(token);
@@ -463,13 +644,55 @@ class AuthorizeResourceUnitTest {
         verify(provider).finalizeAuthorization(token, "999");
     }
 
+    private static MockHttpServletRequest approveRequest() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
+        request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
+        return request;
+    }
+
+    private static ProviderDao activeProviderDao() {
+        ProviderDao dao = mock(ProviderDao.class);
+        Provider active = new Provider();
+        active.setProviderNo("999");
+        active.setStatus("1");
+        when(dao.getProvider("999")).thenReturn(active);
+        return dao;
+    }
+
+    private static Security activeSecurity() {
+        Security security = new Security();
+        security.setId(42);
+        security.setProviderNo("999");
+        security.setBExpireset(0);
+        security.setForcePasswordReset(Boolean.FALSE);
+        return security;
+    }
+
+    private static SecurityDao activeSecurityDao() {
+        SecurityDao dao = mock(SecurityDao.class);
+        when(dao.find(Integer.valueOf(42))).thenReturn(activeSecurity());
+        return dao;
+    }
+
     private static AuthorizeResource resource(MockHttpServletRequest request,
                                               MockHttpServletResponse response,
                                               OscarOAuthDataProvider provider) {
+        return resource(request, response, provider, activeProviderDao(), activeSecurityDao());
+    }
+
+    private static AuthorizeResource resource(MockHttpServletRequest request,
+                                              MockHttpServletResponse response,
+                                              OscarOAuthDataProvider provider,
+                                              ProviderDao providerDao,
+                                              SecurityDao securityDao) {
         AuthorizeResource resource = new AuthorizeResource();
         ReflectionTestUtils.setField(resource, "request", request);
         ReflectionTestUtils.setField(resource, "response", response);
         ReflectionTestUtils.setField(resource, "provider", provider);
+        ReflectionTestUtils.setField(resource, "providerDao", providerDao);
+        ReflectionTestUtils.setField(resource, "securityDao", securityDao);
         return resource;
     }
 

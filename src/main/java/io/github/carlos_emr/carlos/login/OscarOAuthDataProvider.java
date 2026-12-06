@@ -117,9 +117,14 @@ public class OscarOAuthDataProvider {
         rt.setScopes(perms);
         rt.setCallback(reg.getCallback());
 
+        Client client = rt.getClient();
+        ServiceClient sc = client != null ? serviceClientDao.findByKey(client.getConsumerKey()) : null;
+        if (sc == null) {
+            throw new OAuth1Exception(401, "Invalid client");
+        }
         ServiceRequestToken srt = new ServiceRequestToken();
         srt.setCallback(rt.getCallback());
-        srt.setClientId(serviceClientDao.findByKey(rt.getClient().getConsumerKey()).getId());
+        srt.setClientId(sc.getId());
         srt.setDateCreated(new Date());
         srt.setTokenId(rt.getTokenKey());
         srt.setTokenSecret(rt.getTokenSecret());
@@ -139,14 +144,24 @@ public class OscarOAuthDataProvider {
             return null;
         }
 
-        ServiceClient sc = serviceClientDao.find(srt.getClientId());
+        ServiceClient sc = srt.getClientId() == null ? null : serviceClientDao.find(srt.getClientId());
+        if (sc == null) {
+            logger.warn("Removing orphaned OAuth request token id={} with missing clientId={}",
+                    srt.getId(), srt.getClientId());
+            serviceRequestTokenDao.remove(srt);
+            return null;
+        }
         Client client = new Client(sc.getKey(), sc.getSecret(), sc.getName(), sc.getUri());
         client.setCallbackUri(sc.getUri());
 
         RequestToken rt = new RequestToken(client, srt.getTokenId(), srt.getTokenSecret());
         List<OAuth1Permission> perms = new ArrayList<>();
-        for (String scope : srt.getScopes().split(" ")) {
-            perms.add(new OAuth1Permission(scope, scope));
+        if (srt.getScopes() != null && !srt.getScopes().isBlank()) {
+            for (String scope : srt.getScopes().split(" ")) {
+                if (!scope.isEmpty()) {
+                    perms.add(new OAuth1Permission(scope, scope));
+                }
+            }
         }
         rt.setScopes(perms);
         rt.setCallback(srt.getCallback());
@@ -192,6 +207,9 @@ public class OscarOAuthDataProvider {
         // The client is looked up only AFTER the atomic consume above, so a lost race never reads the client.
         // The lifetime is computed once so the in-memory and the persisted token always agree.
         ServiceClient sc = serviceClientDao.findByKey(requestToken.getClient().getConsumerKey());
+        if (sc == null) {
+            throw new OAuth1Exception(401, "Invalid client");
+        }
         long lifetime = OAuthAccessTokenLifetime.forClient(sc);
 
         AccessToken at = new AccessToken(requestToken.getClient(), accessTokenId, tokenSecret, lifetime, issuedAt);
@@ -312,6 +330,9 @@ public class OscarOAuthDataProvider {
 
     /** Request tokens live for one hour from creation. */
     private static boolean isRequestTokenExpired(ServiceRequestToken srt) {
+        if (srt.getDateCreated() == null) {
+            return true;
+        }
         Calendar cal = Calendar.getInstance();
         cal.add(Calendar.HOUR, -1);
         return srt.getDateCreated().before(cal.getTime());

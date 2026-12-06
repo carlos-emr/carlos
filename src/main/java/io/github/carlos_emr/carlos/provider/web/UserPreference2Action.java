@@ -241,6 +241,12 @@ public class UserPreference2Action extends ActionSupport {
         if (Objects.nonNull(secRecord) && this.securityManager.matchesPassword(currentPassword, secRecord.getPassword())) {
             secRecord.setPassword(this.securityManager.encodePassword(newPassword));
             securityDao.merge(secRecord);
+            try {
+                SpringUtils.getBean(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class)
+                        .rotateAfterOwnPasswordChange(loggedInInfo, request);
+            } catch (RuntimeException e) {
+                logger.error("Password changed for provider, but active access revocation failed", e);
+            }
 
             logger.info("password changed for providers");
         } else {					

@@ -1461,7 +1461,7 @@ class MutatorActionGetRejectionContractUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"add", "delete"})
+    @ValueSource(strings = {"add", "delete", "revokeToken"})
     @DisplayName("ClientManage2Action should reject GET for mutation dispatches")
     void shouldRejectGet_forClientManageMutationDispatch(String method) throws Exception {
         assertRejectsUnsafeMethod(
@@ -2064,7 +2064,12 @@ class MutatorActionGetRejectionContractUnitTest {
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
             SecurityDao securityDao =
                     (SecurityDao) autoMocks.computeIfAbsent(SecurityDao.class, Mockito::mock);
-            return new SecurityDelete2Action(securityDao, methodSecurity);
+            io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
+                    (io.github.carlos_emr.carlos.security.AccountAccessRevocationService)
+                            autoMocks.computeIfAbsent(
+                                    io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
+                                    Mockito::mock);
+            return new SecurityDelete2Action(securityDao, methodSecurity, revocations);
         }
         if (actionClass.equals(SecurityAddSecurity2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
@@ -2090,7 +2095,12 @@ class MutatorActionGetRejectionContractUnitTest {
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
             SecurityRecordUpdateService securityRecords = (SecurityRecordUpdateService)
                     autoMocks.computeIfAbsent(SecurityRecordUpdateService.class, Mockito::mock);
-            return new SecurityUpdate2Action(methodSecurity, securityRecords);
+            io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
+                    (io.github.carlos_emr.carlos.security.AccountAccessRevocationService)
+                            autoMocks.computeIfAbsent(
+                                    io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
+                                    Mockito::mock);
+            return new SecurityUpdate2Action(methodSecurity, securityRecords, revocations);
         }
         if (actionClass.equals(DemographicMergeRecord2Action.class)) {
             return new DemographicMergeRecord2Action(

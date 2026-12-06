@@ -85,6 +85,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private ServiceClientDao serviceClientDao;
     private ServiceAccessTokenDao serviceAccessTokenDao;
+    private io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService oauthClientRevocationService;
     private CarlosMethodSecurity methodSecurity;
     private SecurityInfoManager securityInfoManager;
     private PublicKeyDao publicKeyDao;
@@ -94,16 +95,18 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     void setUp() {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-
         serviceClientDao = mock(ServiceClientDao.class);
         serviceAccessTokenDao = mock(ServiceAccessTokenDao.class);
+        oauthClientRevocationService = mock(io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService.class);
         methodSecurity = mock(CarlosMethodSecurity.class);
         securityInfoManager = mock(SecurityInfoManager.class);
         publicKeyDao = mock(PublicKeyDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
         registerMock(ServiceClientDao.class, serviceClientDao);
         registerMock(ServiceAccessTokenDao.class, serviceAccessTokenDao);
+        registerMock(io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService.class, oauthClientRevocationService);
         registerMock(CarlosMethodSecurity.class, methodSecurity);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(PublicKeyDao.class, publicKeyDao);
@@ -222,6 +225,118 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         JsonNode json = MAPPER.readTree(response.getContentAsString());
         assertThat(json.get("success").asBoolean()).isFalse();
         assertThat(json.get("error").asText()).startsWith("Delete Failure:");
+    }
+
+    @Test
+    @DisplayName("should cascade delete client access and request tokens and audit when deleting client")
+    void shouldCascadeDeleteTokensAndAudit_whenDeletingClient() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "delete");
+        request.addParameter("id", "7");
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(oauthClientRevocationService.deleteClient(7))
+                .thenReturn(new io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService.DeletionResult(true, 2, 1));
+
+        new ClientManage2Action().execute();
+
+        JsonNode json = MAPPER.readTree(response.getContentAsString());
+        assertThat(json.get("success").asBoolean()).isTrue();
+        verify(oauthClientRevocationService).deleteClient(7);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq("999998"),
+                eq(io.github.carlos_emr.carlos.log.LogConst.DELETE),
+                eq("OAuthClient.delete"),
+                eq("clientId=7 accessTokens=2 requestTokens=1"),
+                any()));
+    }
+
+    @Test
+    @DisplayName("should report delete failure without audit when client does not exist")
+    void shouldReportDeleteFailureWithoutAudit_whenClientNotFound() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "delete");
+        request.addParameter("id", "999");
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(oauthClientRevocationService.deleteClient(999))
+                .thenReturn(io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService.DeletionResult.notFound());
+
+        new ClientManage2Action().execute();
+
+        JsonNode json = MAPPER.readTree(response.getContentAsString());
+        assertThat(json.get("success").asBoolean()).isFalse();
+        assertThat(json.get("error").asText()).contains("Client not found");
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should revoke standalone OAuth access token and audit without logging secrets")
+    void shouldRevokeAccessTokenAndAudit_whenPostRevokeToken() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "revokeToken");
+        request.addParameter("id", "42");
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        ServiceAccessToken token = accessToken();
+        when(serviceAccessTokenDao.find(42)).thenReturn(token);
+
+        String result = new ClientManage2Action().execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        JsonNode json = MAPPER.readTree(response.getContentAsString());
+        assertThat(json.get("success").asBoolean()).isTrue();
+        verify(serviceAccessTokenDao).remove(token);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq("999998"),
+                eq(io.github.carlos_emr.carlos.log.LogConst.DELETE),
+                eq("OAuthAccessToken.revoke"),
+                eq("tokenDbId=42 clientId=1 providerNo=999999"),
+                any()));
+    }
+
+    @Test
+    @DisplayName("should return revoke failure when token is missing or id is invalid")
+    void shouldReturnRevokeFailure_whenTokenNotFoundOrIdInvalid() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "revokeToken");
+        request.addParameter("id", "999");
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(serviceAccessTokenDao.find(999)).thenReturn(null);
+
+        new ClientManage2Action().execute();
+
+        JsonNode json = MAPPER.readTree(response.getContentAsString());
+        assertThat(json.get("success").asBoolean()).isFalse();
+        assertThat(json.get("error").asText()).contains("not found");
+        verify(serviceAccessTokenDao, never()).remove(any(ServiceAccessToken.class));
+    }
+
+    @Test
+    @DisplayName("should reject GET for standalone revokeToken dispatch")
+    void shouldRejectGet_forRevokeTokenDispatch() throws Exception {
+        request.setMethod("GET");
+        request.addParameter("method", "revokeToken");
+        request.addParameter("id", "42");
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+
+        String result = new ClientManage2Action().execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(serviceAccessTokenDao);
+    }
+
+    @Test
+    @DisplayName("should require admin write privilege for standalone revokeToken dispatch")
+    void shouldRequireAdminWrite_forRevokeTokenDispatch() {
+        request.setMethod("POST");
+        request.addParameter("method", "revokeToken");
+        request.addParameter("id", "42");
+        when(methodSecurity.hasAdminWrite()).thenReturn(false);
+
+        ClientManage2Action action = new ClientManage2Action();
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("(_admin or _admin.userAdmin)");
+        verifyNoInteractions(serviceAccessTokenDao);
     }
 
     @Test

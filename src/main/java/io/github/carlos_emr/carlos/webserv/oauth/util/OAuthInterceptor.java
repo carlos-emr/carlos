@@ -103,6 +103,7 @@ import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopeEnforcement;
@@ -131,6 +132,9 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
 
     @Autowired
     private ProviderDao providerDao;
+
+    @Autowired
+    private AccountLivenessResolver accountLivenessResolver;
 
     @Resource
     private OAuth1SignatureVerifier verifier;
@@ -242,6 +246,11 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             if (provider == null || INACTIVE_PROVIDER_STATUS.equals(provider.getStatus())) {
                 logger.warn("OAuth access token refused for consumer {}: authorizing provider is missing or "
                         + "inactive", safeConsumerKey(consumerKey));
+                throw new OAuth1Exception(401, "unknown_provider");
+            }
+            if (accountLivenessResolver == null || !accountLivenessResolver.isProviderLive(providerNo)) {
+                logger.warn("OAuth access token refused for consumer {}: authorizing provider is not live",
+                        safeConsumerKey(consumerKey));
                 throw new OAuth1Exception(401, "unknown_provider");
             }
 

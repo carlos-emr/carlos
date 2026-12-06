@@ -491,4 +491,61 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
             assertThat(result).hasSize(1);
         }
     }
+
+    @Nested
+    @DisplayName("upgradeSavePasswordHash")
+    class UpgradeSavePasswordHash {
+
+        @Test
+        @DisplayName("should apply conditional update without full-entity merge when stored hash matches")
+        void shouldApplyConditionalUpdateWithoutMerge_whenStoredHashMatches() {
+            Security sec = createValidSecurity(41, "111", "user1", "LEGACY-SHA-VALUE");
+            when(mockSecurityDao.upgradePasswordHashIfUnchanged(
+                    eq(41), eq("LEGACY-SHA-VALUE"), anyString(), any(Date.class))).thenReturn(1);
+
+            boolean upgraded = manager.upgradeSavePasswordHash("ValidPass123!", sec);
+
+            assertThat(upgraded).isTrue();
+            assertThat(sec.getPassword()).startsWith("{bcrypt}");
+            assertThat(sec.getPasswordUpdateDate()).isNotNull();
+            verify(mockSecurityDao).upgradePasswordHashIfUnchanged(
+                    eq(41), eq("LEGACY-SHA-VALUE"), eq(sec.getPassword()), any(Date.class));
+            verify(mockSecurityDao, never()).merge(any(Security.class));
+        }
+
+        @Test
+        @DisplayName("should skip mutation and return false when password changed concurrently")
+        void shouldSkipMutationAndReturnFalse_whenConditionalUpdateMatchesZeroRows() {
+            Security sec = createValidSecurity(41, "111", "user1", "LEGACY-SHA-VALUE");
+            when(mockSecurityDao.upgradePasswordHashIfUnchanged(
+                    eq(41), eq("LEGACY-SHA-VALUE"), anyString(), any(Date.class))).thenReturn(0);
+
+            boolean upgraded = manager.upgradeSavePasswordHash("ValidPass123!", sec);
+
+            assertThat(upgraded).isFalse();
+            assertThat(sec.getPassword()).isEqualTo("LEGACY-SHA-VALUE");
+            assertThat(sec.getPasswordUpdateDate()).isNull();
+            verify(mockSecurityDao, never()).merge(any(Security.class));
+        }
+
+        @Test
+        @DisplayName("should return false without touching DAO when security, id, or stored password is missing")
+        void shouldReturnFalseWithoutDaoCall_whenSecurityOrIdIsNull() {
+            assertThat(manager.upgradeSavePasswordHash("ValidPass123!", null)).isFalse();
+            assertThat(manager.upgradeSavePasswordHash("ValidPass123!", createValidSecurity(null, "111", "user1", "old"))).isFalse();
+            assertThat(manager.upgradeSavePasswordHash("ValidPass123!", createValidSecurity(41, "111", "user1", null))).isFalse();
+            verifyNoInteractions(mockSecurityDao);
+        }
+
+        @Test
+        @DisplayName("should return false without updating DAO when encoded hash self-check fails")
+        void shouldReturnFalseWithoutDaoUpdate_whenEncodedHashSelfCheckFails() {
+            SecurityManager spied = org.mockito.Mockito.spy(manager);
+            Security sec = createValidSecurity(41, "111", "user1", "LEGACY-SHA-VALUE");
+            org.mockito.Mockito.doReturn(false).when(spied).matchesPassword(eq("ValidPass123!"), anyString());
+
+            assertThat(spied.upgradeSavePasswordHash("ValidPass123!", sec)).isFalse();
+            verifyNoInteractions(mockSecurityDao);
+        }
+    }
 }

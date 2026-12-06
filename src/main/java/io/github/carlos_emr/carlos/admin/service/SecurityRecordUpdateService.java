@@ -67,6 +67,23 @@ public class SecurityRecordUpdateService {
         STALE
     }
 
+    /**
+     * Result of one Security Records edit attempt.
+     *
+     * @param outcome Outcome whether the edit was saved, already stored, stale, or not found
+     * @param revokesAccess boolean {@code true} only when {@code outcome == Outcome.SAVED} and the
+     *                      edit changed credentials, identity binding, MFA, forced password reset,
+     *                      or left the login expired
+     * @param providerNoBefore String the login's {@code provider_no} prior to the edit (used to
+     *                         revoke the previous provider's OAuth grants when re-pointed)
+     */
+    public record UpdateResult(Outcome outcome, boolean revokesAccess,
+                               String providerNoBefore, String providerNoAfter) {
+        public UpdateResult(Outcome outcome, boolean revokesAccess, String providerNoBefore) {
+            this(outcome, revokesAccess, providerNoBefore, providerNoBefore);
+        }
+    }
+
     private final SecurityDao securityDao;
     private final SecurityManager securityManager;
 
@@ -79,30 +96,53 @@ public class SecurityRecordUpdateService {
      * Writes the submitted form to the login under its row lock, or refuses a stale form.
      *
      * @param edit the validated submission
-     * @return the outcome; only {@link Outcome#SAVED} wrote anything
+     * @return UpdateResult the outcome, whether active access must be revoked, and the prior provider number
      * @throws NumberFormatException when a submitted lock flag is not a number (nothing is written)
      */
-    public Outcome update(SecurityRecordUpdateCommand edit) {
+    public UpdateResult update(SecurityRecordUpdateCommand edit) {
         // Locked even without a version, so an unversioned save cannot land between another
         // request's comparison and its write.
         Security security = securityDao.findForUpdate(edit.securityNo());
         if (security == null) {
-            return Outcome.NOT_FOUND;
+            return new UpdateResult(Outcome.NOT_FOUND, false, null);
         }
+        String providerNoBefore = security.getProviderNo();
         if (SecurityEditVersion.isPresent(edit.renderedVersion())
                 && !SecurityEditVersion.matches(edit.renderedVersion(), security)) {
             // Nothing has been changed on the managed row, so the transaction writes nothing.
-            return alreadyStored(security, edit) ? Outcome.ALREADY_STORED : Outcome.STALE;
+            Outcome outcome = alreadyStored(security, edit) ? Outcome.ALREADY_STORED : Outcome.STALE;
+            return new UpdateResult(outcome, false, providerNoBefore);
         }
+
+        String loginNameBefore = security.getUserName();
+        boolean usingMfaBefore = security.isUsingMfa();
+        Boolean forceResetBefore = security.isForcePasswordReset();
+        boolean expiredBefore = !io.github.carlos_emr.carlos.security.AccountLivenessResolver.isSecurityUnexpired(security);
+
         applyFormFields(security, edit);
-        if (!keepsStoredPassword(edit)) {
+        boolean secretRotated = !keepsStoredPassword(edit);
+        if (secretRotated) {
             security.setPassword(securityManager.encodePassword(edit.password()));
             security.setPasswordUpdateDate(new Date());
         }
+        boolean pinRotated = !SecurityUpdatePinHandler.keepsStoredPin(edit.pin());
         SecurityUpdatePinHandler.apply(security, edit.pin(), CarlosProperties.getInstance().isPINEncripted());
-        security.setLastUpdateDate(new Date());
+        Date now = new Date();
+        security.setLastUpdateDate(now);
         securityDao.saveEntity(security);
-        return Outcome.SAVED;
+
+        boolean loginNameChanged = !Objects.equals(loginNameBefore, security.getUserName());
+        boolean providerNoChanged = !Objects.equals(providerNoBefore, security.getProviderNo());
+        boolean mfaChanged = usingMfaBefore != security.isUsingMfa();
+        boolean forceResetChanged = Boolean.TRUE.equals(forceResetBefore)
+                != Boolean.TRUE.equals(security.isForcePasswordReset());
+        boolean expiredAfterSave = Integer.valueOf(1).equals(security.getBExpireset())
+                && (security.getDateExpiredate() == null || security.getDateExpiredate().before(now));
+        boolean expiryStateChanged = expiredAfterSave || expiredBefore;
+        boolean revokesAccess = secretRotated || pinRotated || loginNameChanged || providerNoChanged
+                || mfaChanged || forceResetChanged || expiryStateChanged;
+
+        return new UpdateResult(Outcome.SAVED, revokesAccess, providerNoBefore, security.getProviderNo());
     }
 
     /** Copies the non-credential controls onto {@code security}, as the save always has. */

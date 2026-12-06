@@ -50,9 +50,16 @@ import org.apache.cxf.jaxrs.utils.JAXRSUtils;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OAuthData; // model used by 3rdpartyLogin.jsp
+import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.util.regex.Pattern;
@@ -60,18 +67,49 @@ import java.util.regex.Pattern;
 @Produces(MediaType.TEXT_HTML)
 public class AuthorizeResource {
 
+    private static final String ACTIVE_PROVIDER_STATUS = "1";
+
     @Context private HttpServletRequest  request;
     @Context private HttpServletResponse response;
 
     @Inject  private OscarOAuthDataProvider provider;
+    @Inject  private ProviderDao providerDao;
+    @Inject  private SecurityDao securityDao;
 
     /** The CXF message being served. A field so a unit test can supply one outside a CXF chain. */
     private Supplier<Message> currentMessage = JAXRSUtils::getCurrentMessage;
 
-    private String getLoggedInProviderNo() {
-        HttpSession session = request.getSession(false);
+    private String getLoggedInProviderNo(HttpSession session) {
         Object u = session == null ? null : session.getAttribute("user");
         return u != null ? u.toString() : null;
+    }
+
+    /**
+     * Re-verifies against persisted state that the authorizing session belongs to an active
+     * provider ({@code status == "1"}) backed by an existing, unexpired, matching {@link Security}
+     * record that does not have a mandatory forced password reset pending.
+     */
+    private boolean isAuthorizingAccountActive(HttpSession session, String providerNo) {
+        if (providerDao == null || securityDao == null) {
+            return false;
+        }
+        Object securityCodeAttr = session.getAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE);
+        if (!(securityCodeAttr instanceof Integer securityNo) || securityNo <= 0) {
+            return false;
+        }
+        Provider persistedProvider = providerDao.getProvider(providerNo);
+        if (persistedProvider == null || !ACTIVE_PROVIDER_STATUS.equals(persistedProvider.getStatus())) {
+            return false;
+        }
+        Security persistedSecurity = securityDao.find(securityNo);
+        if (!AccountLivenessResolver.isSecurityUnexpired(persistedSecurity)) {
+            return false;
+        }
+        if (!providerNo.equals(persistedSecurity.getProviderNo())) {
+            return false;
+        }
+        return !(Login2Action.isMandatoryPasswordResetEnabled()
+                && Boolean.TRUE.equals(persistedSecurity.isForcePasswordReset()));
     }
 
     /** GET /ws/oauth/authorize?oauth_token=... — show consent UI */
@@ -166,13 +204,17 @@ public class AuthorizeResource {
         if (!"allow".equals(oauthDecision)) {
             return textResponse(403, "authorization_denied");
         }
-        if (!OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), tokenId, submittedNonce)) {
+        HttpSession session = request.getSession(false);
+        if (!OAuthAuthorizationSessionState.consumeNonce(session, tokenId, submittedNonce)) {
             return textResponse(403, "invalid_authorization_nonce");
         }
 
-        String providerNo = getLoggedInProviderNo();
+        String providerNo = getLoggedInProviderNo(session);
         if (providerNo == null || providerNo.isEmpty()) {
             return textResponse(401, "login_required");
+        }
+        if (!isAuthorizingAccountActive(session, providerNo)) {
+            return textResponse(403, "account_inactive");
         }
 
         URI callbackUri;

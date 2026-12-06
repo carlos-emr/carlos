@@ -74,6 +74,8 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
     private final SecurityManager securityManager = mock(SecurityManager.class);
     private final SecurityDao securityDao = mock(SecurityDao.class);
     private final UserPropertyDAO userPropertyDao = mock(UserPropertyDAO.class);
+    private final io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocationService =
+            mock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class);
     private final Security stored = new Security();
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockHttpServletRequest request;
@@ -86,6 +88,7 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityManager.class, securityManager);
         registerMock(SecurityDao.class, securityDao);
         registerMock(UserPropertyDAO.class, userPropertyDao);
+        registerMock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class, revocationService);
 
         stored.setPassword("{bcrypt}FAKE-stored-hash");
         when(securityDao.getByProviderNo("999998")).thenReturn(stored);
@@ -112,7 +115,7 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should store a new password that meets the policy")
+    @DisplayName("should store a new password that meets the policy and revoke sibling access")
     void shouldStorePassword_whenNewPasswordMeetsPolicy() {
         request.setParameter("new_password", COMPLIANT);
 
@@ -121,8 +124,23 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(stored.getPassword()).isEqualTo("{bcrypt}FAKE-new-hash");
         verify(securityDao).merge(stored);
+        verify(revocationService).rotateAfterOwnPasswordChange(any(LoggedInInfo.class), any());
         verify(userPropertyDao).saveProp(any(UserProperty.class));
         assertThat(request.getAttribute("preferenceValidationError")).isNull();
+    }
+
+    @Test
+    @DisplayName("should still complete preferences save if post-password-change revocation fails")
+    void shouldStillSavePreferences_whenRevocationThrowsAfterPasswordChange() {
+        request.setParameter("new_password", COMPLIANT);
+        when(revocationService.rotateAfterOwnPasswordChange(any(LoggedInInfo.class), any()))
+                .thenThrow(new RuntimeException("FAKE-revocation-failure"));
+
+        assertThat(save()).isEqualTo("form");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(securityDao).merge(stored);
+        verify(userPropertyDao).saveProp(any(UserProperty.class));
     }
 
     @Test

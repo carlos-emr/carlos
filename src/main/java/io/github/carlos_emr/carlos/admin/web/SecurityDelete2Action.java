@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -60,6 +61,7 @@ public class SecurityDelete2Action extends ActionSupport {
 
     private final transient SecurityDao securityDao;
     private final transient CarlosMethodSecurity methodSecurity;
+    private final transient AccountAccessRevocationService accountAccessRevocationService;
 
     /**
      * Creates the Spring-managed action.
@@ -70,10 +72,14 @@ public class SecurityDelete2Action extends ActionSupport {
      *
      * @param securityDao the DAO used to find and remove security records
      * @param methodSecurity the helper that evaluates the shared admin write policy
+     * @param accountAccessRevocationService service that revokes active sessions and API tokens for deleted logins
      */
-    public SecurityDelete2Action(SecurityDao securityDao, CarlosMethodSecurity methodSecurity) {
+    public SecurityDelete2Action(SecurityDao securityDao,
+                                 CarlosMethodSecurity methodSecurity,
+                                 AccountAccessRevocationService accountAccessRevocationService) {
         this.securityDao = securityDao;
         this.methodSecurity = methodSecurity;
+        this.accountAccessRevocationService = accountAccessRevocationService;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -119,6 +125,7 @@ public class SecurityDelete2Action extends ActionSupport {
             Security entity = securityDao.find(securityNo);
             if (entity != null) {
                 String userName = entity.getUserName();
+                String providerNo = entity.getProviderNo();
                 try {
                     securityDao.remove(entity);
                 } catch (RuntimeException e) {
@@ -126,6 +133,19 @@ public class SecurityDelete2Action extends ActionSupport {
                     request.setAttribute("msg", "Failed to delete security entry.");
                     return;
                 }
+                boolean revocationFailed = false;
+                try {
+                    accountAccessRevocationService.revokeLogin(
+                            loggedInInfo,
+                            securityNo,
+                            providerNo,
+                            AccountAccessRevocationService.Reason.LOGIN_DELETED,
+                            request.getSession(false));
+                } catch (RuntimeException e) {
+                    revocationFailed = true;
+                    logger.error("Active access revocation failed after security entry deletion", e);
+                }
+                boolean auditFailed = false;
                 try {
                     LogAction.addLog(
                         loggedInInfo.getLoggedInProviderNo(),
@@ -135,11 +155,18 @@ public class SecurityDelete2Action extends ActionSupport {
                         request.getRemoteAddr()
                     );
                 } catch (RuntimeException e) {
+                    auditFailed = true;
                     logger.error("Audit log failed after security entry deletion", e);
-                    request.setAttribute("msg", "Security entry was deleted, but audit logging failed. Escalate for review.");
-                    return;
                 }
-                request.setAttribute("msg", "Security entry deleted for user: ".concat(userName));
+                if (revocationFailed && auditFailed) {
+                    request.setAttribute("msg", "Security entry was deleted, but access revocation and audit logging failed. Escalate for review.");
+                } else if (auditFailed) {
+                    request.setAttribute("msg", "Security entry was deleted, but audit logging failed. Escalate for review.");
+                } else if (revocationFailed) {
+                    request.setAttribute("msg", "Security entry was deleted, but active access revocation failed. Escalate for review.");
+                } else {
+                    request.setAttribute("msg", "Security entry deleted for user: ".concat(userName));
+                }
             } else {
                 request.setAttribute("msg", "Security entry not found.");
             }

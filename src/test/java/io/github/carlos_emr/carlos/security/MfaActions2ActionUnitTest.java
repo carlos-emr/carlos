@@ -53,6 +53,7 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityManager securityManager;
     private MfaManager mfaManager;
     private SecurityInfoManager securityInfoManager;
+    private AccountAccessRevocationService accountAccessRevocationService;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -62,10 +63,12 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
         securityManager = mock(SecurityManager.class);
         mfaManager = mock(MfaManager.class);
         securityInfoManager = mock(SecurityInfoManager.class);
+        accountAccessRevocationService = mock(AccountAccessRevocationService.class);
         loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityManager.class, securityManager);
         registerMock(MfaManager.class, mfaManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        registerMock(AccountAccessRevocationService.class, accountAccessRevocationService);
 
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
@@ -109,10 +112,11 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should reset MFA when POST and caller has security-admin write")
+    @DisplayName("should reset MFA and revoke active access when POST and caller has security-admin write")
     void shouldResetMfa_whenPostAndAdmin() {
         request.setMethod("POST");
         Security security = mock(Security.class);
+        when(security.getProviderNo()).thenReturn("200");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(securityManager.find(any(), any())).thenReturn(security);
         try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
@@ -123,6 +127,53 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
             action.execute();
 
             verify(mfaManager).resetMfaSecret(loggedInInfo, security);
+            verify(accountAccessRevocationService).revokeLogin(
+                    loggedInInfo,
+                    42,
+                    "200",
+                    AccountAccessRevocationService.Reason.MFA_RESET,
+                    request.getSession(false));
+        }
+    }
+
+    @Test
+    @DisplayName("should not preserve acting session when admin resets their own MFA")
+    void shouldInvalidateOwnSession_whenAdminResetsOwnMfa() {
+        request.setMethod("POST");
+        request.getSession(true).setAttribute(
+                io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
+        Security security = mock(Security.class);
+        when(security.getProviderNo()).thenReturn("200");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(securityManager.find(any(), any())).thenReturn(security);
+        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+            sac.when(ServletActionContext::getRequest).thenReturn(request);
+            sac.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new MfaActions2Action().execute();
+
+            verify(accountAccessRevocationService).revokeLogin(
+                    loggedInInfo,
+                    42,
+                    "200",
+                    AccountAccessRevocationService.Reason.MFA_RESET,
+                    null);
+
+            // Also cover request without an existing HTTP session
+            MockHttpServletRequest noSessionReq = new MockHttpServletRequest("POST", "/mfa/resetMfa");
+            noSessionReq.setParameter("method", "resetMfa");
+            noSessionReq.setParameter("securityId", "42");
+            sac.when(ServletActionContext::getRequest).thenReturn(noSessionReq);
+            try (MockedStatic<LoggedInInfo> lii = mockStatic(LoggedInInfo.class)) {
+                lii.when(() -> LoggedInInfo.getLoggedInInfoFromSession(noSessionReq)).thenReturn(loggedInInfo);
+                new MfaActions2Action().execute();
+            }
+            verify(accountAccessRevocationService, org.mockito.Mockito.times(2)).revokeLogin(
+                    loggedInInfo,
+                    42,
+                    "200",
+                    AccountAccessRevocationService.Reason.MFA_RESET,
+                    null);
         }
     }
 }

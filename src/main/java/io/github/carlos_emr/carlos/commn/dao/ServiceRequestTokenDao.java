@@ -99,4 +99,20 @@ public interface ServiceRequestTokenDao extends AbstractDao<ServiceRequestToken>
      * 1) may mint an access token — race-free regardless of the caller's transaction commit timing.
      */
     int deleteByTokenId(String token);
+
+    /**
+     * Deletes all OAuth request tokens bound to the given provider.
+     *
+     * @param providerNo String the authorizing provider number
+     * @return int number of deleted request token rows
+     */
+    int deleteByProviderNo(String providerNo);
+
+    /**
+     * Deletes all OAuth request tokens belonging to the given registered service client.
+     *
+     * @param clientId Integer the service client identifier
+     * @return int number of deleted request token rows
+     */
+    int deleteByClientId(Integer clientId);
 }
