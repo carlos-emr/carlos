@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "254d325d48e5b496f0ea24abd1fdf40b9949317e",
+    "instructions": 98.4375,
+    "branches": 88.84
+  },
+  "evidenceSha256": "7d6792fc7d1fdf59a39ac33b11f8fc57c897675d85560d68004aa13e74f04e3f"
+}

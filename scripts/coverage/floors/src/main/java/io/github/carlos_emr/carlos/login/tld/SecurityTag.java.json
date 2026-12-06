@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.71,
+    "sourceBlob": "9f1e523e7a44a100cb27838f2bbeed425b5265e5",
+    "instructions": 97.05,
+    "branches": 71.21
+  },
+  "evidenceSha256": "7d6792fc7d1fdf59a39ac33b11f8fc57c897675d85560d68004aa13e74f04e3f"
+}
