@@ -21,14 +21,19 @@
  */
 package io.github.carlos_emr.carlos.www;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
+import jakarta.el.ELManager;
+import jakarta.el.ELProcessor;
 import jakarta.persistence.Entity;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +69,7 @@ import io.github.carlos_emr.carlos.services.LookupManager;
 import io.github.carlos_emr.carlos.services.OrganizationMessageManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -369,6 +375,58 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         postAction.setClinic(dto);
         assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(managed.getStatus()).isEqualTo("I");
+    }
+
+    @Test
+    @DisplayName("should save the edited facility message under the ID supplied by the form")
+    void shouldPreserveFacilityMessageId_whenPostingAnEdit() throws Exception {
+        var message = new FacilityMessage();
+        message.setId(10);
+        message.setFacilityId(1);
+        message.setMessage("Before editing");
+        when(organizationMessageManager.getMessage("10")).thenReturn(message);
+        when(organizationMessageManager.getMessagesByFacilityIdOrNull(1)).thenReturn(List.of(message));
+
+        request.setMethod("GET");
+        request.setParameter("method", "edit");
+        request.setParameter("id", "10");
+        var edit = new OrganizationMessage2Action();
+        assertThat(edit.execute()).isEqualTo("edit");
+        var form = edit.getFacility_message();
+        assertThat(form.getId()).isEqualTo(10);
+        assertThat(form.getMessage()).isEqualTo("Before editing");
+        var jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/caisicore/FacilityMessageForm.jsp"));
+        assertThat(jsp).contains("<s:set var=\"messageForm\" scope=\"page\" value=\"facility_message\"/>");
+        var hiddenId = Jsoup.parse(jsp).selectFirst("form[name=facilityMessageForm] input[type=hidden][name=id]");
+        assertThat(hiddenId).isNotNull();
+        var el = new ELProcessor();
+        el.defineBean("messageForm", form);
+        el.defineFunction("carlos", "forHtmlAttribute", SafeEncode.class.getMethod("forHtmlAttribute", String.class));
+        var context = el.getELManager().getELContext();
+        String renderedId = ELManager.getExpressionFactory()
+                .createValueExpression(context, hiddenId.attr("value"), String.class).getValue(context);
+        assertThat(renderedId).isEqualTo("10");
+
+        var post = new MockHttpServletRequest("POST", "/FacilityMessage");
+        post.setSession(request.getSession(false));
+        post.setParameter("method", "save");
+        post.setParameter(hiddenId.attr("name"), renderedId);
+        servletCtx.when(ServletActionContext::getRequest).thenReturn(post);
+        var save = new OrganizationMessage2Action() {
+            @Override
+            public String getText(String key) {
+                return key;
+            }
+        };
+        var submitted = new FacilityMessageFormDto();
+        submitted.setMessage("After editing");
+        save.setFacility_message(submitted);
+
+        assertThat(save.execute()).isEqualTo("list");
+        verify(organizationMessageManager).saveFacilityMessage(org.mockito.ArgumentMatchers.same(message));
+        assertThat(message.getId()).isEqualTo(10);
+        assertThat(message.getMessage()).isEqualTo("After editing");
+        assertThat((List<?>) post.getAttribute("ActiveFacilityMessages")).hasSize(1);
     }
 
     @Test
