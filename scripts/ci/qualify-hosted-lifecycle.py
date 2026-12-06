@@ -207,6 +207,9 @@ def summarize(private_dir, temp_dir, source):
                 result["phase"] = reason.removeprefix("Lifecycle phase failed: ")
                 if result["phase"] == "unchanged-upgrade-client":
                     result["canary"] = canary_diagnostics(cell_path.parent)
+                    report = private_dir / "health-source-lines.json"
+                    if report.is_file():
+                        result["nativeHealth"] = gate.read_json(report)
         receipt = gate.read_json(evidence / "receipt.json")
         if receipt["assertions"]["complete-lifecycle-core"] is not True:
             raise ValueError("The release lifecycle controller rejected this cell")
