@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clinic letter</title>
+<style>
+body { font-size: 12pt; line-height: 1.4; }
+.letterhead { border-bottom: 1px solid #444444; padding-bottom: 8px; margin-bottom: 24px; }
+.address { margin-bottom: 24px; }
+.signature { margin-top: 48px; }
+</style>
+</head>
+<body>
+<div class="letterhead"><strong>${clinic_name}</strong><br>${clinic_addressLineFull}<br>${clinic_phone}</div>
+<p>${today}</p>
+<div class="address">${first_last_name}<br>${addressline}</div>
+<p>Dear ${patient_nameF},</p>
+<p>Our records show that it is time to book your next visit. Please call the clinic at ${clinic_phone}.</p>
+<p data-carlos-if="next_appt_date">Your next appointment is on ${next_appt_date}.</p>
+<p data-carlos-unless="next_appt_date">You have no appointment booked.</p>
+<p class="signature">Sincerely,<br>${doctor}</p>
+</body>
+</html>

@@ -63,6 +63,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest();
+        request.setMethod("POST");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         MockHttpServletResponse response = new MockHttpServletResponse();
         servletActionContextMock = mockStatic(ServletActionContext.class);

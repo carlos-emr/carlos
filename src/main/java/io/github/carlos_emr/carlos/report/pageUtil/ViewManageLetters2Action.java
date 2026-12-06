@@ -22,9 +22,13 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -43,20 +47,26 @@ public final class ViewManageLetters2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     /**
-     * Verifies the logged-in user has report read privileges,
-     * then forwards to the Manage Letters JSP.
+     * Verifies the logged-in user has reporting administration write privileges
+     * ({@code _admin} write or {@code _admin.reporting} write), populates the sorted
+     * {@code letterTokens} request attribute, and forwards to the Manage Letters JSP.
      *
      * @return String {@link ActionSupport#SUCCESS} on successful authorization
-     * @throws SecurityException if the user lacks {@code _report} read privilege
+     * @throws SecurityException if the user lacks reporting administration write privilege
      */
     @Override
     public String execute() {
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required security object (_report)");
-        }
+        PatientLetterTemplateAccess.requireManage(securityInfoManager, loggedInInfo);
+
+        List<String> letterTokens = SpringUtils.getBean(PatientLetterTokenLoader.class)
+                .knownTokens()
+                .stream()
+                .sorted()
+                .toList();
+        request.setAttribute("letterTokens", letterTokens);
 
         return SUCCESS;
     }
