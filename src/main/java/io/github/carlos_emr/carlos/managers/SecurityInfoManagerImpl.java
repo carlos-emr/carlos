@@ -219,7 +219,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         if (StringUtils.isBlank(objectName) || StringUtils.isBlank(privilege)) {
             return false;
         }
-        String normalizedPrivilege = privilege.trim().toLowerCase(Locale.ROOT);
+        String trimmedObjectName = objectName.trim();
+        String normalizedPrivilege = OscarRoleObjectPrivilege.asciiLowerCase(privilege.trim());
         boolean requestingNoRights = NORIGHTS.equals(normalizedPrivilege);
 
         String canonicalDemoNo = null;
@@ -232,8 +233,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
             }
         }
 
-        if (canonicalDemoNo != null && objectName.indexOf(',') >= 0) {
-            for (String singleObject : objectName.split(",")) {
+        if (canonicalDemoNo != null && trimmedObjectName.indexOf(',') >= 0) {
+            for (String singleObject : trimmedObjectName.split(",")) {
                 String trimmed = singleObject.trim();
                 if (!trimmed.isEmpty() && evaluatePrivilege(loggedInInfo, trimmed, privilege,
                         canonicalDemoNo, markAccountLocked, identity, privilegeLookup)) {
@@ -244,8 +245,10 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         }
 
         if (canonicalDemoNo != null) {
-            String patientObjectName = objectName + "$" + canonicalDemoNo;
+            String patientObjectName = trimmedObjectName + "$" + canonicalDemoNo;
             List<Object> patientVec = privilegeLookup.apply(patientObjectName);
+            // getPrivilegeProp() always returns a 4-element structural vector even when zero DB rows exist;
+            // null or <2 elements indicates a malformed lookup response and fails closed.
             if (patientVec == null || patientVec.size() < 2) {
                 return false;
             }
@@ -283,12 +286,12 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
             return false;
         }
 
-        List<Object> generalVec = privilegeLookup.apply(objectName);
+        List<Object> generalVec = privilegeLookup.apply(trimmedObjectName);
         if (generalVec == null || generalVec.size() < 2) {
             return false;
         }
-        List<PrivilegeRow> generalRows = OscarRoleObjectPrivilege.extractRows(generalVec, objectName);
-        return OscarRoleObjectPrivilege.evaluateRows(generalRows, objectName,
+        List<PrivilegeRow> generalRows = OscarRoleObjectPrivilege.extractRows(generalVec, trimmedObjectName);
+        return OscarRoleObjectPrivilege.evaluateRows(generalRows, trimmedObjectName,
                 identity.providerNo(), identity.activeRoles(), false, normalizedPrivilege);
     }
 
@@ -329,6 +332,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
     private static boolean isPatientObjectLockedOut(ResolvedIdentity identity,
             Function<String, ? extends List<Object>> privilegeLookup, String patientObjectName) {
         List<Object> v = privilegeLookup.apply(patientObjectName);
+        // getPrivilegeProp() always returns a 4-element structural vector even when zero DB rows exist;
+        // null or <2 elements indicates a malformed lookup response and fails closed as locked out.
         if (v == null || v.size() < 2) {
             return true;
         }

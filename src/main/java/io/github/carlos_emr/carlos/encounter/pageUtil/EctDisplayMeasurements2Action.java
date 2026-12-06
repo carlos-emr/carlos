@@ -90,7 +90,6 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
         } else {
 
             String menuId = "3"; //div id for popup menu
-            String roleName$ = getRoleNames(request);
 
             //set text for lefthand module title
             Dao.setLeftHeading(getText("encounter.Index.measurements"));

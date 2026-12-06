@@ -1336,11 +1336,15 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
                     createPrivilege(ROLE_DOCTOR, TEST_OBJECT_NAME, "x", 0),
                     createPrivilege("_all", TEST_OBJECT_NAME, "o", 0),
                     createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_eChart$42", "x", 0),
                     createPrivilege("_all", "_demographic$42", "o", 0));
 
             assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, TEST_OBJECT_NAME, "r", (String) null)).isFalse();
             assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "42")).isFalse();
             assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).isFalse();
+            // Ordinary chart with zero _demographic$N and zero _eChart$N rows must remain ALLOWED when general grant exists.
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_demographic", "r", "999")).isTrue();
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 999)).isTrue();
         }
 
         @Test
@@ -1413,6 +1417,7 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
             when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO))
                     .thenReturn(List.of(createRole(TEST_PROVIDER_NO, "   "), createRole(TEST_PROVIDER_NO, ROLE_DOCTOR)));
             try (var policy = mockStatic(OscarRoleObjectPrivilege.class)) {
+                policy.when(() -> OscarRoleObjectPrivilege.asciiLowerCase(any())).thenCallRealMethod();
                 policy.when(() -> OscarRoleObjectPrivilege.normalizeRole(any())).thenCallRealMethod();
                 policy.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(any())).thenCallRealMethod();
                 policy.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_demographic")).thenReturn(null).thenReturn(new Vector<>());
@@ -1439,6 +1444,17 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
 
             assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "w", "44")).isFalse();
             verify(mockSession).setAttribute("accountLocked", true);
+        }
+
+        @Test
+        @DisplayName("should trim objectName before patient suffix lookup so whitespace-padded object names enforce lockouts")
+        void shouldEnforcePatientLockout_whenObjectNameHasSurroundingWhitespace() {
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_demographic$42", "o", 0));
+
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, " _demographic ", "r", "42")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, " _demographic ", "r", "999")).isTrue();
         }
     }
 }

@@ -166,7 +166,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should audit the refused attempt, naming the patient and the refused login")
         void shouldAuditRefusedAttempt_whenPatientRecordAclDeniesRead() {
-            addRequestParameter("demographic_no", " 12345 ");
+            addRequestParameter("demographic_no", "12345");
             when(mockSecurityInfoManager.hasPrivilege(
                     any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull(String.class)))
                     .thenReturn(true);
@@ -328,7 +328,7 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should return ERROR when demographic_no is non-canonical numeric alias or comma-injected")
         void shouldReturnError_whenDemographicNoIsNonCanonicalAlias() throws Exception {
-            for (String candidate : List.of("00123", "+123", "0", "-1", "42,_demographic")) {
+            for (String candidate : List.of("00123", "+123", " 123", "123 ", "0", "-1", "42,_demographic")) {
                 addRequestParameter("demographic_no", candidate);
                 assertThat(executeAction(action)).as("candidate %s", candidate).isEqualTo(ActionSupport.ERROR);
             }

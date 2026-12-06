@@ -166,6 +166,8 @@ public class InboxManagerImpl implements InboxManager {
         ArrayList<LabResultData> validlabdocs = new ArrayList<LabResultData>();
 
         DocumentResultsDao documentResultsDao = (DocumentResultsDao) SpringUtils.getBean(DocumentResultsDao.class);
+        final String effectiveProviderNo = searchProviderNo;
+        HashMap<String, Boolean> queueReadCache = new HashMap<>();
         // check privilege for documents only
         for (LabResultData data : labdocs) {
             if (data.isDocument()) {
@@ -188,10 +190,12 @@ public class InboxManagerImpl implements InboxManager {
                     // if doc sent to non-default queue and valid providers, check if provider is in the queue or equal to the providers
                     else if (queueIdInt != Queue.DEFAULT_QUEUE_ID && documentResultsDao.isSentToValidProvider(docid)) {
                         String queueObject = "_queue." + queueid;
-                        Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(queueObject);
-                        boolean queueAllowed = OscarRoleObjectPrivilege.evaluateRows(
-                                OscarRoleObjectPrivilege.extractRows(vec, queueObject), queueObject,
-                                searchProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
+                        boolean queueAllowed = queueReadCache.computeIfAbsent(queueObject, key -> {
+                            Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(key);
+                            return OscarRoleObjectPrivilege.evaluateRows(
+                                    OscarRoleObjectPrivilege.extractRows(vec, key), key,
+                                    effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
+                        });
                         if (queueAllowed || documentResultsDao.isSentToProvider(docid, searchProviderNo)) {
                             // labs is in providers's queue, do nothing
                             if (isSegmentIDUnique(validlabdocs, data)) {
@@ -202,10 +206,12 @@ public class InboxManagerImpl implements InboxManager {
                     // if doc sent to non default queue and no valid providers (isSentToValidProvider already checked above), check if provider is in the non default queue
                     else if (queueIdInt != Queue.DEFAULT_QUEUE_ID) {
                         String queueObject = "_queue." + queueid;
-                        Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(queueObject);
-                        boolean queueAllowed = OscarRoleObjectPrivilege.evaluateRows(
-                                OscarRoleObjectPrivilege.extractRows(vec, queueObject), queueObject,
-                                searchProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
+                        boolean queueAllowed = queueReadCache.computeIfAbsent(queueObject, key -> {
+                            Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(key);
+                            return OscarRoleObjectPrivilege.evaluateRows(
+                                    OscarRoleObjectPrivilege.extractRows(vec, key), key,
+                                    effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
+                        });
                         if (queueAllowed) {
                             // labs is in providers's queue, do nothing
                             if (isSegmentIDUnique(validlabdocs, data)) {
@@ -214,6 +220,11 @@ public class InboxManagerImpl implements InboxManager {
 
                         }
                     }
+                } else if (documentResultsDao.isSentToProvider(docid, searchProviderNo)
+                        && isSegmentIDUnique(validlabdocs, data)) {
+                    // Preserve directly-routed documents that have no QueueDocumentLink row
+                    // (e.g., faxed, imported, or DocumentManagerImpl.createDocument reports).
+                    validlabdocs.add(data);
                 }
             } else {// add lab
                 if (isSegmentIDUnique(validlabdocs, data)) {

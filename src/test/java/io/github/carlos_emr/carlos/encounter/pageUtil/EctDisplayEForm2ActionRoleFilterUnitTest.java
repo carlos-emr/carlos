@@ -104,4 +104,53 @@ class EctDisplayEForm2ActionRoleFilterUnitTest extends CarlosUnitTestBase {
             }
         }
     }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("should enforce per-provider NORIGHTS override for alphanumeric providerNo via explicit identity filtering")
+    void shouldEnforceProviderNoRightsOverride_forAlphanumericProviderNo() {
+        var security = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class);
+        var privDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        var doctorGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        doctorGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_eform.SECRET"));
+        doctorGrant.setPrivilege("x");
+        doctorGrant.setPriority(0);
+        var alphaDeny = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        alphaDeny.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("HAR100", "_eform.SECRET"));
+        alphaDeny.setPrivilege("o");
+        alphaDeny.setPriority(0);
+        when(privDao.findByObjectNames(List.of("_eform.SECRET"))).thenReturn(List.of(doctorGrant, alphaDeny));
+
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("HAR100");
+        var doctorRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        doctorRole.setRoleName("doctor");
+        when(security.hasPrivilege(eq(user), eq("_eform"), eq("r"), isNull())).thenReturn(true);
+        when(security.getRoles(user)).thenReturn(List.of(doctorRole));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+
+        var action = spy(new EctDisplayEForm2Action());
+        doReturn("eForms").when(action).getText(anyString());
+        var open = storedForm(201, "FAKE open form", null);
+        var secret = storedForm(202, "FAKE secret form", "SECRET");
+        try (var forms = mockStatic(EFormUtil.class)) {
+            forms.when(() -> EFormUtil.listEForms(eq(EFormUtil.DATE), eq(EFormUtil.CURRENT), anyString()))
+                    .thenReturn(new ArrayList<>());
+            forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100)).thenReturn(List.of(open, secret));
+            var panel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(panel.numItems()).isEqualTo(1);
+            assertThat(panel.getItem(0).getURL()).contains("fdid=201");
+
+            // Allowed alphanumeric provider dr001 retains both open and secret forms.
+            assertThat(EctDisplayEForm2Action.filterRoles(List.of(open, secret), "dr001", List.of("doctor")))
+                    .hasSize(2);
+
+            // Null LoggedInInfo falls back cleanly through getRoleNames when _eform privilege allows it.
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), null);
+            when(security.hasPrivilege(isNull(), eq("_eform"), eq("r"), isNull())).thenReturn(true);
+            var fallbackPanel = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, fallbackPanel)).isTrue();
+            assertThat(fallbackPanel.numItems()).isEqualTo(2);
+        }
+    }
 }

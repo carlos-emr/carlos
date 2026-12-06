@@ -103,4 +103,25 @@ class PatientRecordAccessUnitTest {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Patient record access denied");
     }
+
+    @Test
+    @DisplayName("should enforce canonical patient access or general privilege in requireCanonicalOrGeneral")
+    void shouldEnforceRequireCanonicalOrGeneral_forCanonicalAliasAndGeneralPaths() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(login, "_form", "r", "123")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 123)).thenReturn(true);
+        when(security.hasPrivilege(login, "_form", "r", null)).thenReturn(false).thenReturn(true);
+
+        assertThatCode(() -> PatientRecordAccess.requireCanonicalOrGeneral(security, login, "123", "_form", "r"))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> PatientRecordAccess.requireCanonicalOrGeneral(security, login, "00123", "_form", "r"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
+        assertThatThrownBy(() -> PatientRecordAccess.requireCanonicalOrGeneral(security, login, null, "_form", "r"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
+        assertThatCode(() -> PatientRecordAccess.requireCanonicalOrGeneral(security, login, "", "_form", "r"))
+                .doesNotThrowAnyException();
+    }
 }

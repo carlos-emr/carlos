@@ -180,12 +180,33 @@ class InboxManagerImplUnitTest {
             doc65.setLabPatientId("18");
             doc65.patientName = "Synthetic patient 6";
             doc65.labType = "DOC";
+            var doc66UnqueuedDirect = new LabResultData();
+            doc66UnqueuedDirect.setSegmentID("66");
+            doc66UnqueuedDirect.setAcknowledgedStatus("N");
+            doc66UnqueuedDirect.setLabPatientId("19");
+            doc66UnqueuedDirect.patientName = "Synthetic unqueued direct";
+            doc66UnqueuedDirect.labType = "DOC";
+            var doc67UnqueuedOtherProvider = new LabResultData();
+            doc67UnqueuedOtherProvider.setSegmentID("67");
+            doc67UnqueuedOtherProvider.setAcknowledgedStatus("N");
+            doc67UnqueuedOtherProvider.setLabPatientId("20");
+            doc67UnqueuedOtherProvider.patientName = "Synthetic unqueued other";
+            doc67UnqueuedOtherProvider.labType = "DOC";
+            when(documents.isSentToProvider("66", "74")).thenReturn(true);
+            when(documents.isSentToProvider("67", "74")).thenReturn(false);
             when(inbox.readDocumentResults("74", null, null, null, null, "N", true, 0, 20,
-                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(doc60, doc61, doc62, doc63, doc64, doc65), 0));
+                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(
+                    List.of(doc60, doc61, doc62, doc63, doc64, doc65,
+                            doc66UnqueuedDirect, doc66UnqueuedDirect, doc67UnqueuedOtherProvider), 0));
 
             var response = manager.getInboxResults(user, query);
 
-            assertThat(response.getLabdocs()).containsExactlyInAnyOrder(doc60, doc62, doc64);
+            assertThat(response.getLabdocs()).containsExactlyInAnyOrder(doc60, doc62, doc64, doc66UnqueuedDirect);
+            // Queue privileges must be queried at most once per distinct queue ID across the inbox loop.
+            org.mockito.Mockito.verify(secObjPrivilegeDao, org.mockito.Mockito.times(1))
+                    .findByObjectNames(List.of("_queue.5"));
+            org.mockito.Mockito.verify(secObjPrivilegeDao, org.mockito.Mockito.times(1))
+                    .findByObjectNames(List.of("_queue.6"));
         }
     }
 }

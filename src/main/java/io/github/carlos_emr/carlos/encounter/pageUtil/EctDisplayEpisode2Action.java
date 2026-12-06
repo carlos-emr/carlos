@@ -32,24 +32,18 @@ import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-import java.util.Vector;
 
 public class EctDisplayEpisode2Action extends EctDisplayAction {
 
     private static final String cmd = "episode";
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
-        boolean a = true;
-        Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.episode");
-        String roleName = getRoleNames(request);
-        a = OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
-                io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
-        if (!a) {
+        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(request), "_newCasemgmt.episode",
+                io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ, bean.demographicNo)) {
             return true;
         } else {
             try {

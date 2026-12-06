@@ -439,13 +439,13 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
         when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
-        doReturn(false).when(action).hasPrivilege(privilege, "doctor,4249");
+        when(security.hasPrivilege(user, privilege, "r", "101")).thenReturn(false);
 
         assertThat(action.execute()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(request.getAttribute("Notes")).isNull();
-        verify(action).hasPrivilege(privilege, "doctor,4249");
+        verify(security).hasPrivilege(user, privilege, "r", "101");
         verifyNoInteractions(manager);
     }
 
@@ -459,7 +459,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         var issue = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
         issue.setCode("MedHistory");
         when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of(issue));
-        doReturn(false).when(action).hasPrivilege("_newCasemgmt.medicalHistory", "doctor,4249");
+        when(security.hasPrivilege(user, "_newCasemgmt.medicalHistory", "r", "101")).thenReturn(false);
 
         assertThat(action.listNotes()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -486,7 +486,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of(first, second));
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
 
-        doReturn(true).when(action).hasPrivilege("_newCasemgmt.medicalHistory", "doctor,4249");
+        when(security.hasPrivilege(user, "_newCasemgmt.medicalHistory", "r", "101")).thenReturn(true);
         assertThat(action.listNotes()).isEqualTo("listNotes");
 
         assertThat(request.getAttribute("cppIssue")).isEqualTo(
@@ -557,5 +557,17 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of());
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
         assertThat(action.listNotes()).isEqualTo("listNotes");
+
+        // Cover null login, null/blank providerNo, and empty/non-empty active roles in resolveLiveRoleNamesWithProvider.
+        when(security.getRoles(null)).thenReturn(List.of());
+        assertThat(action.resolveLiveRoleNamesWithProvider(null)).isEmpty();
+        var noProvUser = mock(LoggedInInfo.class);
+        when(noProvUser.getLoggedInProviderNo()).thenReturn(null).thenReturn("   ").thenReturn("4249");
+        var docRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        docRole.setRoleName("doctor");
+        when(security.getRoles(noProvUser)).thenReturn(List.of(docRole)).thenReturn(List.of(docRole)).thenReturn(List.of());
+        assertThat(action.resolveLiveRoleNamesWithProvider(noProvUser)).isEqualTo("doctor");
+        assertThat(action.resolveLiveRoleNamesWithProvider(noProvUser)).isEqualTo("doctor");
+        assertThat(action.resolveLiveRoleNamesWithProvider(noProvUser)).isEqualTo("4249");
     }
 }

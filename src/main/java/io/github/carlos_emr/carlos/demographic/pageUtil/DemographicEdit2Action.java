@@ -158,11 +158,10 @@ public class DemographicEdit2Action extends ActionSupport {
             addActionError("demographic_no is required");
             return ERROR;
         }
-        String trimmedDemographicNo = demographic_no.trim();
-        String canonicalDemographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(trimmedDemographicNo);
+        String canonicalDemographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(demographic_no);
         if (canonicalDemographicNo == null) {
             logger.warn("DemographicEdit2Action: non-canonical demographic_no='{}'",
-                    LogSafe.sanitize(trimmedDemographicNo)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                    LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             addActionError("Invalid demographic_no: must be a canonical positive integer");
             return ERROR;
         }

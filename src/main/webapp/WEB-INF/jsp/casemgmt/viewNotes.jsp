@@ -102,8 +102,12 @@
 	LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoFromSession(request);
 	String issueCodeParam = request.getParameter("issue_code");
 	String issueOverride = issueCodeParam != null && !issueCodeParam.isBlank() ? "_" + issueCodeParam : "";
-	if(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-			loggedInInfo, roleName$, "_casemgmt.notes", issueOverride, SecurityInfoManager.WRITE, null)) {
+	String canonicalParamDemoNo = paramDemoNo.isEmpty()
+			? null
+			: OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(paramDemoNo);
+	boolean validDemoParam = paramDemoNo.isEmpty() || canonicalParamDemoNo != null;
+	if(validDemoParam && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+			loggedInInfo, roleName$, "_casemgmt.notes", issueOverride, SecurityInfoManager.WRITE, canonicalParamDemoNo)) {
 %>
 <a href="javascript:void(0)" title='Add Item' onclick="return showEdit(event,'${carlos:forJavaScriptAttribute(cppTitle)}','',0,'','','','<carlos:encode value='<%= (String) request.getAttribute("addUrl") %>' context="javaScriptAttribute"/>0', '<carlos:encode value='<%= paramCmd %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("identUrl") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("cppIssue") %>' context="javaScriptAttribute"/>','','<carlos:encode value='<%= paramDemoNo %>' context="javaScriptAttribute"/>');">+</a>
 <% } else { %>

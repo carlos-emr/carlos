@@ -1011,7 +1011,19 @@
                     </ul>
 <%
     String groupToView = temp.toLowerCase(Locale.ROOT);
-    String eformRoleName = session.getAttribute("userrole") + "," + session.getAttribute("user");
+    StringJoiner htRoleJoiner = new StringJoiner(",");
+    List<io.github.carlos_emr.carlos.model.security.Secuserrole> htRoles = securityInfoManager.getRoles(loggedInInfo);
+    if (htRoles != null) {
+        for (io.github.carlos_emr.carlos.model.security.Secuserrole r : htRoles) {
+            if (r != null && r.getRoleName() != null && !r.getRoleName().isBlank()) {
+                htRoleJoiner.add(r.getRoleName().trim());
+            }
+        }
+    }
+    String htProviderNo = loggedInInfo.getLoggedInProviderNo() != null ? loggedInInfo.getLoggedInProviderNo().trim() : "";
+    String eformRoleName = htRoleJoiner.length() > 0 && !htProviderNo.isEmpty()
+            ? htRoleJoiner + "," + htProviderNo
+            : (htRoleJoiner.length() > 0 ? htRoleJoiner.toString() : htProviderNo);
 %>
                     <div class="tab-content" style="max-height:260px; overflow-y:auto;">
                         <div id="completed" class="tab-pane fade show active" role="tabpanel">
@@ -1027,7 +1039,7 @@
                                 <%
                                     List<HashMap<String, ? extends Object>> eFormsCompleted =
                                             EFormUtil.listPatientEForms(EFormUtil.DATE, EFormUtil.CURRENT,
-                                                    demographic_no, groupToView, eformRoleName);
+                                                    canonicalDemoNo, groupToView, eformRoleName);
                                     for (int i = 0; i < eFormsCompleted.size(); i++) {
                                         HashMap<String, ? extends Object> curForm = eFormsCompleted.get(i);
                                 %>

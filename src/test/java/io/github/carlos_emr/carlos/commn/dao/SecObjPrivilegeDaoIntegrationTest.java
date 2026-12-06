@@ -91,6 +91,7 @@ class SecObjPrivilegeDaoIntegrationTest extends CarlosTestBase {
         createPrivilege("998801", "_itTickler", "o", 0);
         // Patient-specific priority-0 provider lockout overrides priority-1 role grant.
         createPrivilege("itDoc", "_demographic", "x", 0);
+        createPrivilege("itDoc", "_eChart$7701", "x", 0);
         createPrivilege("itDoc", "_demographic$7701", "x", 1);
         createPrivilege("998801", "_demographic$7701", "o", 0);
         // Equal positive-priority role tie deterministically denies.
@@ -99,8 +100,10 @@ class SecObjPrivilegeDaoIntegrationTest extends CarlosTestBase {
         // _all NORIGHTS denies general and patient access.
         createPrivilege("itDoc", "_itAllDenied", "x", 0);
         createPrivilege("_all", "_itAllDenied", "o", 0);
+        createPrivilege("itDoc", "_demographic$7702", "x", 0);
         createPrivilege("_all", "_eChart$7702", "o", 0);
         // Mixed-case / padded roleUserGroup still enforces lockout.
+        createPrivilege("itDoc", "_eChart$7703", "x", 0);
         createPrivilege("  ITDOC  ", "_demographic$7703", "o", 0);
         // Inactive role must never grant.
         createPrivilege("itInactiveAdmin", "_itAdminOnly", "x", 0);
@@ -112,6 +115,9 @@ class SecObjPrivilegeDaoIntegrationTest extends CarlosTestBase {
         provider.setProviderNo("998801");
         login.setLoggedInProvider(provider);
 
+        // Ordinary patient 7700 has zero _demographic$7700 / _eChart$7700 rows and must remain allowed.
+        assertThat(realSecurityInfoManager.hasPrivilegeReadOnly(login, "_demographic", "r", "7700")).isTrue();
+        assertThat(realSecurityInfoManager.isAllowedAccessToPatientRecord(login, 7700)).isTrue();
         assertThat(realSecurityInfoManager.hasPrivilegeReadOnly(login, "_itTickler", "r", null)).isFalse();
         assertThat(realSecurityInfoManager.hasPrivilegeReadOnly(login, "_demographic", "r", "7701")).isFalse();
         assertThat(realSecurityInfoManager.isAllowedAccessToPatientRecord(login, 7701)).isFalse();

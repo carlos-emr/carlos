@@ -222,11 +222,12 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
-        @DisplayName("should return empty notes without querying roles when provider number is null or blank")
+        @DisplayName("should return empty notes without querying roles when provider number is null or blank, or when role list is null")
         void shouldReturnEmptyNotes_whenLoggedInProviderNoIsNullOrBlank() {
-            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(null).thenReturn("   ");
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(null).thenReturn("   ").thenReturn("100");
+            when(mockSecUserRoleDao.getUserRoles("100")).thenReturn(null);
 
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 3; i++) {
                 Response response = request().path("/notes/456/all")
                     .query("numToReturn", 20)
                     .query("offset", 0)
@@ -236,7 +237,7 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
                 NoteSelectionTo1 result = response.readEntity(NoteSelectionTo1.class);
                 assertThat(result.getNotelist()).isEmpty();
             }
-            org.mockito.Mockito.verifyNoInteractions(mockSecUserRoleDao, mockNoteService);
+            org.mockito.Mockito.verifyNoInteractions(mockNoteService);
         }
 
         @Test

@@ -184,7 +184,7 @@ public class NotesService extends AbstractServiceImpl {
         String userName = loggedInInfo.getLoggedInProviderNo();
         if (userName != null && !userName.isBlank()) {
             List<SecUserRole> userRoles = secUserRoleDao.getUserRoles(userName);
-            if (!userRoles.isEmpty()) {
+            if (userRoles != null && !userRoles.isEmpty()) {
                 userRole = SecUserRole.getRoleNameAsCsv(userRoles);
             }
         }

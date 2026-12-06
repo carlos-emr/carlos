@@ -117,6 +117,8 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
         rolePrivilegeMock = mockStatic(OscarRoleObjectPrivilege.class);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.asciiLowerCase(org.mockito.ArgumentMatchers.any()))
+                .thenCallRealMethod();
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode"))
                 .thenReturn(List.of());
     }
@@ -222,7 +224,8 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should skip episode panel population when privilege is denied")
     void shouldSkipPanelPopulation_whenEpisodePrivilegeDenied() {
-        PrivilegeStub privilegeStub = stubPrivilege("_newCasemgmt.episode", false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.episode", SecurityInfoManager.READ, "123"))
+                .thenReturn(false);
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
         boolean result = new EctDisplayEpisode2Action().getInfo(encounterSession(), request, dao);
@@ -235,9 +238,40 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         assertThat(dao.numItems()).isZero();
         assertThat(dao.numPopUpMenuItems()).isZero();
         verifyNoInteractions(episodeDao);
-        rolePrivilegeMock.verify(() -> OscarRoleObjectPrivilege.getPrivilegeProp(privilegeStub.objectName()));
-        rolePrivilegeMock.verify(() -> OscarRoleObjectPrivilege.checkPrivilege(
-                ROLE_NAME, privilegeStub.privilegeConfig(), SecurityInfoManager.READ));
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_newCasemgmt.episode", SecurityInfoManager.READ, "123");
+        rolePrivilegeMock.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should populate episode panel heading when episode privilege is granted")
+    void shouldPopulateEpisodePanel_whenEpisodePrivilegeGranted() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.episode", SecurityInfoManager.READ, "123"))
+                .thenReturn(true);
+        when(episodeDao.findAll(123)).thenReturn(List.of());
+        NavBarDisplayDAO dao = new NavBarDisplayDAO();
+        EctDisplayEpisode2Action action = org.mockito.Mockito.spy(new EctDisplayEpisode2Action());
+        org.mockito.Mockito.doReturn("Episode").when(action).getText(org.mockito.ArgumentMatchers.anyString());
+
+        assertThat(action.getInfo(encounterSession(), request, dao)).isTrue();
+        assertThat(dao.getLeftHeading()).isEqualTo("Episode");
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_newCasemgmt.episode", SecurityInfoManager.READ, "123");
+    }
+
+    @Test
+    @DisplayName("should skip decision support alerts panel population when privilege is denied")
+    void shouldSkipPanelPopulation_whenDecisionSupportAlertsPrivilegeDenied() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.decisionSupportAlerts",
+                SecurityInfoManager.READ, "123")).thenReturn(false);
+        NavBarDisplayDAO dao = new NavBarDisplayDAO();
+
+        boolean result = new EctDisplayDecisionSupportAlerts2Action().getInfo(encounterSession(), request, dao);
+
+        assertThat(result).isTrue();
+        assertThat(dao.getLeftHeading()).isEmpty();
+        assertThat(dao.numItems()).isZero();
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_newCasemgmt.decisionSupportAlerts",
+                SecurityInfoManager.READ, "123");
+        rolePrivilegeMock.verifyNoInteractions();
     }
 
     @ParameterizedTest
@@ -286,31 +320,12 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         rolePrivilegeMock.verifyNoInteractions();
     }
 
-    private PrivilegeStub stubPrivilege(String objectName, boolean allowed) {
-        Properties properties = new Properties();
-        Vector<String> roles = new Vector<>();
-        Vector<Object> privilegeConfig = new Vector<>();
-        privilegeConfig.add(properties);
-        privilegeConfig.add(roles);
-
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp(objectName))
-                .thenReturn(privilegeConfig);
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.checkPrivilege(
-                ROLE_NAME, privilegeConfig, SecurityInfoManager.READ))
-                .thenReturn(allowed);
-
-        return new PrivilegeStub(objectName, privilegeConfig);
-    }
-
     @SuppressWarnings("deprecation")
     private EctSessionBean encounterSession() {
         EctSessionBean bean = new EctSessionBean();
         bean.demographicNo = "123";
         bean.appointmentNo = "456";
         return bean;
-    }
-
-    private record PrivilegeStub(String objectName, Vector<Object> privilegeConfig) {
     }
 
     @ParameterizedTest
@@ -330,14 +345,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         doReturn(ROLE_NAME).when(panel).getRoleNames(request);
         when(securityInfoManager.hasPrivilege(org.mockito.ArgumentMatchers.eq(loggedInInfo),
                 org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("r"),
-                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
-        var privilege = new Vector<Object>();
-        privilege.add(new Properties()); privilege.add(new Vector<>());
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.decisionSupportAlerts"))
-                .thenReturn(privilege);
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.checkPrivilege(
-                org.mockito.ArgumentMatchers.eq(ROLE_NAME), org.mockito.ArgumentMatchers.same(privilege),
-                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.READ))).thenReturn(true);
+                org.mockito.ArgumentMatchers.nullable(String.class))).thenReturn(true);
         // Stop at the real translation boundary, before unrelated database population.
         var observed = new HeadingObserved();
         doThrow(observed).when(panel).getText(key);

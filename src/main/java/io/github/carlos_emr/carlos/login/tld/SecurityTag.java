@@ -31,9 +31,11 @@
 package io.github.carlos_emr.carlos.login.tld;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Vector;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.jsp.JspException;
 import jakarta.servlet.jsp.JspWriter;
@@ -62,6 +64,11 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  * query those policy markers directly (e.g. legacy merged-chart read-only checks).</p>
  */
 public class SecurityTag implements Tag {
+    private static final String REQUEST_ACTIVE_ROLES_ATTR = SecurityTag.class.getName() + ".REQUEST_ACTIVE_ROLES";
+
+    private record CachedRequestRoles(String providerNo, List<String> activeRoles) {
+    }
+
     private PageContext pageContext;
     private Tag parentTag;
     private String roleName;
@@ -109,7 +116,7 @@ public class SecurityTag implements Tag {
     }
 
     private boolean evaluateTag() {
-        boolean checkingNoRights = "o".equalsIgnoreCase(rights.trim());
+        boolean checkingNoRights = "o".equals(OscarRoleObjectPrivilege.asciiLowerCase(rights.trim()));
         String normalizedObjectExpression = validateAndNormalizeObjectExpression(objectName);
         if (normalizedObjectExpression == null) {
             return checkingNoRights;
@@ -133,29 +140,62 @@ public class SecurityTag implements Tag {
                 return checkingNoRights;
             }
             String providerNo = loggedInInfo.getLoggedInProviderNo();
-            List<String> activeRoles = new ArrayList<>();
-            List<Secuserrole> roleRows = securityInfoManager.getRoles(loggedInInfo);
-            if (roleRows != null) {
-                for (Secuserrole role : roleRows) {
-                    if (role != null && role.getRoleName() != null) {
-                        activeRoles.add(role.getRoleName());
-                    }
-                }
-            }
+            List<String> activeRoles = resolveActiveRolesForRequest(securityInfoManager, loggedInInfo, providerNo);
             Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(normalizedObjectExpression);
             List<PrivilegeRow> rows = OscarRoleObjectPrivilege.extractRows(vec, normalizedObjectExpression);
             return OscarRoleObjectPrivilege.evaluateRows(rows, normalizedObjectExpression,
                     providerNo, activeRoles, isPatientSpecific, rights);
         }
 
-        // Fallback for minimal standalone JSP test fixtures that only register SecObjPrivilegeDao.
+        // In any deployed Spring ApplicationContext (or when securityInfoManager is registered),
+        // failing to obtain SecurityInfoManager must fail closed rather than falling back to
+        // login-frozen session["userrole"]. Minimal standalone JSP test harnesses without Spring
+        // security continue to fall back to roleName.
+        ServletContext servletContext = pageContext != null ? pageContext.getServletContext() : null;
+        if (OscarRoleObjectPrivilege.isLiveRoleResolutionRequired(servletContext)) {
+            return checkingNoRights;
+        }
+
         Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(normalizedObjectExpression);
         return OscarRoleObjectPrivilege.checkPrivilege(roleName, vec, rights);
     }
 
     /**
+     * Resolves active DB roles once per HTTP request (cached on {@link HttpServletRequest}, never
+     * in {@link jakarta.servlet.http.HttpSession}, and keyed by {@code providerNo}) so pages with
+     * dozens of {@code <security:oscarSec>} tags avoid N+1 {@code secUserRole} queries while still
+     * enforcing mid-session role revocations immediately on the next HTTP request.
+     */
+    private List<String> resolveActiveRolesForRequest(SecurityInfoManager securityInfoManager,
+                                                      LoggedInInfo loggedInInfo,
+                                                      String providerNo) {
+        HttpServletRequest httpRequest = (pageContext != null
+                && pageContext.getRequest() instanceof HttpServletRequest req) ? req : null;
+        if (httpRequest != null) {
+            Object existing = httpRequest.getAttribute(REQUEST_ACTIVE_ROLES_ATTR);
+            if (existing instanceof CachedRequestRoles cached && providerNo.equals(cached.providerNo())) {
+                return cached.activeRoles();
+            }
+        }
+        List<String> activeRoles = new ArrayList<>();
+        List<Secuserrole> roleRows = securityInfoManager.getRoles(loggedInInfo);
+        if (roleRows != null) {
+            for (Secuserrole role : roleRows) {
+                if (role != null && role.getRoleName() != null) {
+                    activeRoles.add(role.getRoleName());
+                }
+            }
+        }
+        List<String> immutable = Collections.unmodifiableList(activeRoles);
+        if (httpRequest != null) {
+            httpRequest.setAttribute(REQUEST_ACTIVE_ROLES_ATTR, new CachedRequestRoles(providerNo, immutable));
+        }
+        return immutable;
+    }
+
+    /**
      * Validates any patient-scoped {@code object$N} suffix so non-canonical IDs (e.g. {@code 00123},
-     * {@code +123}) or malformed expressions cannot miss patient lockouts.
+     * {@code +123}, {@code " 123"}, {@code "123 "}) or malformed expressions cannot miss patient lockouts.
      *
      * @param rawObjectExpression String raw {@code objectName} tag attribute
      * @return String validated expression, or {@code null} if malformed
@@ -167,21 +207,21 @@ public class SecurityTag implements Tag {
         String[] parts = rawObjectExpression.split(",", -1);
         List<String> validated = new ArrayList<>(parts.length);
         for (String part : parts) {
-            String trimmed = part.trim();
-            if (trimmed.isEmpty()) {
-                continue;
-            }
-            int dollarIdx = trimmed.indexOf('$');
+            int dollarIdx = part.indexOf('$');
             if (dollarIdx >= 0) {
-                String prefix = trimmed.substring(0, dollarIdx);
-                String patientSuffix = trimmed.substring(dollarIdx + 1);
-                String canonical = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(patientSuffix);
+                String prefix = part.substring(0, dollarIdx).trim();
+                // Inspect the untrimmed patient suffix so trailing/leading whitespace on $N is rejected.
+                String rawPatientSuffix = part.substring(dollarIdx + 1);
+                String canonical = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawPatientSuffix);
                 if (prefix.isEmpty() || canonical == null) {
                     return null;
                 }
                 validated.add(prefix + "$" + canonical);
             } else {
-                validated.add(trimmed);
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    validated.add(trimmed);
+                }
             }
         }
         return validated.isEmpty() ? null : String.join(",", validated);

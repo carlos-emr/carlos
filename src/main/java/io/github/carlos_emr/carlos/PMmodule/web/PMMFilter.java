@@ -128,16 +128,8 @@ public class PMMFilter implements Filter {
         logger.debug("refreshing session variable: pmm_admin");
         session.setAttribute("pmm_admin", Boolean.valueOf(secUserRoleDao.hasAdminRole(oscarUser))); // nosemgrep: tainted-session-from-http-request -- boolean derived from DAO-sourced role check on authenticated provider
 		
-/* If the providers didn't have the role 'admin', he can still have the access to the administration links(eg. Add Program) on PMM.
- * Each link should be separately configurable under the role rights object screen.
- *
-
-		if (request.getRequestURI().indexOf("ProgramManager") != -1 && ((String) session.getAttribute("userrole")).indexOf("admin") == -1) {
-			RequestDispatcher rd = baseRequest.getRequestDispatcher("/commons/auth.jsp");
-			rd.forward(baseRequest, baseResponse);
-			return;
-		}
-*/
+        // Non-admin providers may still be granted specific PMM administration links (e.g., Add Program)
+        // via fine-grained role-object privileges rather than a blanket admin-role filter.
         // set local agency
         if (request.getSession().getServletContext().getAttribute("agency") == null) {
             Agency agency = agencyManager.getLocalAgency();

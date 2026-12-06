@@ -247,6 +247,11 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(info, 23)).thenReturn(true);
         injectDependency(service, "securityInfoManager", security);
         injectDependency(service, "caseManagementMgr", manager);
+        var userRoleDao = mock(io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao.class);
+        var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        doctorRole.setRoleName("doctor");
+        when(userRoleDao.getUserRoles("999998")).thenReturn(List.of(doctorRole));
+        injectDependency(service, "secUserRoleDao", userRoleDao);
         var ticklers = mock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
         when(ticklers.getTicklerDemographicNo(info,31)).thenReturn(23);
         injectDependency(service,"noteTicklerManager",ticklers);

@@ -634,7 +634,7 @@ public class EctDisplayAction extends ActionSupport {
         if (cmd.isBlank()) {
             return true;
         }
-        String moduleObject = "_" + cmd.toLowerCase(java.util.Locale.ROOT);
+        String moduleObject = "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd);
         if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
             return true;
         }

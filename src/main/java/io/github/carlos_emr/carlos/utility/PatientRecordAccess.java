@@ -91,4 +91,29 @@ public final class PatientRecordAccess {
             throw new SecurityException("Patient record access denied");
         }
     }
+
+    /**
+     * Enforces canonical patient-record access when {@code rawDemoNo} is non-empty, or general
+     * object privilege when {@code rawDemoNo} is {@code null}/empty, throwing
+     * {@link SecurityException} on non-canonical patient aliases, missing privileges, or lockouts.
+     *
+     * @param security  SecurityInfoManager the authorization service
+     * @param login     LoggedInInfo the authenticated provider; {@code null} is refused
+     * @param rawDemoNo String optional raw {@code demographic_no} parameter
+     * @param object    String the security object required for the operation
+     * @param right     String the required privilege, such as {@code r} or {@code w}
+     * @throws SecurityException if {@code rawDemoNo} is non-canonical or authorization fails
+     */
+    public static void requireCanonicalOrGeneral(SecurityInfoManager security, LoggedInInfo login,
+                                                 String rawDemoNo, String object, String right) {
+        if (rawDemoNo != null && !rawDemoNo.isEmpty()) {
+            String canonicalDemoNo = canonicalizePositiveDemographicNo(rawDemoNo);
+            if (canonicalDemoNo == null) {
+                throw new SecurityException("missing required sec object (" + object + ")");
+            }
+            require(security, login, canonicalDemoNo, object, right);
+        } else if (!security.hasPrivilege(login, object, right, null)) {
+            throw new SecurityException("missing required sec object (" + object + ")");
+        }
+    }
 }

@@ -333,6 +333,19 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(resp.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
     }
 
+    @Test
+    @DisplayName("should fail cleanly when a valid template name does not exist in the image directory")
+    void shouldFailCleanly_whenTemplateFileIsMissing() throws Exception {
+        imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(templateRequest("missing_template"), response);
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
     /** The real servlet, with a servlet context so it can run outside a container. */
     private static final class ContextEFormPDFServlet extends EFormPDFServlet {
         @Override

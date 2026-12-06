@@ -39,25 +39,38 @@ async function workflow(s) {
   const ownedPrivileges = [];
 
   const cleanupOwnedPrivileges = () => {
-    for (const entry of ownedPrivileges.splice(0).reverse()) {
-      sql.execute(
-        `DELETE FROM secObjPrivilege WHERE roleUserGroup=${h.sqlString(entry.role)}`
-        + ` AND objectName=${h.sqlString(entry.object)} AND provider_no=${h.sqlString(provider)}`,
-      );
+    const errors = [];
+    for (let i = ownedPrivileges.length - 1; i >= 0; i -= 1) {
+      const entry = ownedPrivileges[i];
+      try {
+        sql.execute(
+          'DELETE FROM secObjPrivilege WHERE roleUserGroup=? AND objectName=? AND provider_no=?',
+          [entry.role, entry.object, provider],
+        );
+        ownedPrivileges.splice(i, 1);
+      } catch (err) {
+        errors.push(err);
+      }
+    }
+    if (errors.length > 0) {
+      throw errors[0];
     }
   };
 
   s.cleanup(() => {
-    cleanupOwnedPrivileges();
-    fixture.cleanup();
+    try {
+      cleanupOwnedPrivileges();
+    } finally {
+      fixture.cleanup();
+    }
   });
 
   const insertPrivilege = (role, objectName, privilege, priority) => {
-    ownedPrivileges.push({ role, object: objectName });
     sql.execute(
-      `INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege, priority, provider_no) VALUES (`
-      + `${h.sqlString(role)}, ${h.sqlString(objectName)}, ${h.sqlString(privilege)}, ${Number(priority)}, ${h.sqlString(provider)})`,
+      'INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege, priority, provider_no) VALUES (?, ?, ?, ?, ?)',
+      [role, objectName, privilege, Number(priority), provider],
     );
+    ownedPrivileges.push({ role, object: objectName });
   };
 
   const patientId = String(s.patient);
@@ -133,7 +146,8 @@ async function workflow(s) {
 
     // Revoke admin role in DB while the browser session still carries stale session["userrole"]="admin".
     sql.execute(
-      `UPDATE secUserRole SET activeyn=0 WHERE provider_no=${h.sqlString(adminLogin.providerNo)} AND role_name='admin'`,
+      "UPDATE secUserRole SET activeyn=0 WHERE provider_no=? AND role_name='admin'",
+      [adminLogin.providerNo],
     );
 
     const afterIndex = await probe(adminSession.context, adminUrl);
@@ -146,11 +160,14 @@ async function workflow(s) {
   await s.step('owned temporary privilege rows and throwaway logins are cleaned up completely', async () => {
     if (docSession) await docSession.context.close();
     if (adminSession) await adminSession.context.close();
-    cleanupOwnedPrivileges();
-    fixture.cleanup();
-    h.assert(sql.value(`SELECT COUNT(*) FROM secObjPrivilege WHERE objectName=${h.sqlString(`_demographic$${patientId}`)}`) === '0',
+    try {
+      cleanupOwnedPrivileges();
+    } finally {
+      fixture.cleanup();
+    }
+    h.assert(sql.value('SELECT COUNT(*) FROM secObjPrivilege WHERE objectName=?', [`_demographic$${patientId}`]) === '0',
       'owned patient secObjPrivilege rows remain');
-    h.assert(sql.value(`SELECT COUNT(*) FROM provider WHERE last_name=${h.sqlString(marker)}`) === '0',
+    h.assert(sql.value('SELECT COUNT(*) FROM provider WHERE last_name=?', [marker]) === '0',
       'authz-rbac-precedence throwaway provider rows remain');
   });
 }

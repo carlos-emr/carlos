@@ -31,18 +31,17 @@ package io.github.carlos_emr.carlos.util;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.Vector;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.jsp.PageContext;
 
 import org.apache.commons.lang3.StringUtils;
@@ -145,23 +144,51 @@ public class OscarRoleObjectPrivilege {
     }
 
     /**
+     * Converts ASCII uppercase letters ({@code 'A'..'Z'}) to lowercase without performing
+     * Unicode case-folding, avoiding non-ASCII confusables (e.g. Kelvin {@code U+212A} or
+     * Turkish {@code U+0130}) folding onto ASCII authorization tokens or role names.
+     *
+     * @param value String raw input, may be {@code null}
+     * @return String ASCII-lowercased value, or empty string when {@code null}
+     */
+    public static String asciiLowerCase(String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = null;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                if (sb == null) {
+                    sb = new StringBuilder(value.length());
+                    sb.append(value, 0, i);
+                }
+                sb.append((char) (c + ('a' - 'A')));
+            } else if (sb != null) {
+                sb.append(c);
+            }
+        }
+        return sb == null ? value : sb.toString();
+    }
+
+    /**
      * Normalizes a role name, provider number, or group identifier consistently across reads and writes.
      *
      * @param role String the raw role or provider identifier
-     * @return String trimmed lowercase value using {@link Locale#ROOT}, or empty string when {@code null}
+     * @return String trimmed ASCII-lowercased value, or empty string when {@code null}
      */
     public static String normalizeRole(String role) {
-        return role == null ? "" : role.trim().toLowerCase(Locale.ROOT);
+        return role == null ? "" : asciiLowerCase(role.trim());
     }
 
     /**
      * Normalizes a security object name for case-insensitive and trailing-whitespace-tolerant grouping.
      *
      * @param objectName String the raw security object name
-     * @return String trailing-trimmed lowercase object name, or empty string when {@code null}
+     * @return String trailing-trimmed ASCII-lowercased object name, or empty string when {@code null}
      */
     private static String normalizeObjectName(String objectName) {
-        return objectName == null ? "" : objectName.stripTrailing().toLowerCase(Locale.ROOT);
+        return objectName == null ? "" : asciiLowerCase(objectName.stripTrailing());
     }
 
     /**
@@ -229,6 +256,31 @@ public class OscarRoleObjectPrivilege {
     }
 
     /**
+     * Resolves non-null active role names for {@code loggedInInfo} via {@link SecurityInfoManager}.
+     *
+     * @param securityInfoManager SecurityInfoManager service resolving live active roles
+     * @param loggedInInfo        LoggedInInfo authenticated session context
+     * @return List of active role names (empty when none or unavailable)
+     */
+    public static List<String> resolveActiveRoleNames(SecurityInfoManager securityInfoManager,
+                                                      LoggedInInfo loggedInInfo) {
+        if (securityInfoManager == null || loggedInInfo == null) {
+            return Collections.emptyList();
+        }
+        List<Secuserrole> roleRows = securityInfoManager.getRoles(loggedInInfo);
+        if (roleRows == null || roleRows.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> names = new ArrayList<>(roleRows.size());
+        for (Secuserrole role : roleRows) {
+            if (role != null && role.getRoleName() != null) {
+                names.add(role.getRoleName());
+            }
+        }
+        return names;
+    }
+
+    /**
      * Evaluates a required base security object (fail-closed) plus an optional sub-object override.
      *
      * <p>The caller must always hold {@code privilege} on {@code baseObjectName}. If
@@ -255,26 +307,36 @@ public class OscarRoleObjectPrivilege {
                 || StringUtils.isBlank(baseObjectName) || StringUtils.isBlank(privilege)) {
             return false;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, baseObjectName, privilege, demographicNo)) {
+        String canonicalDemoNo = null;
+        if (demographicNo != null && !demographicNo.isEmpty()) {
+            canonicalDemoNo = canonicalizePositiveDemographicNo(demographicNo);
+            if (canonicalDemoNo == null) {
+                return false;
+            }
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, baseObjectName, privilege, canonicalDemoNo)) {
             return false;
         }
         if (StringUtils.isBlank(overrideObjectName)) {
             return true;
         }
-        List<PrivilegeRow> overrideRows = getPrivilegeRows(overrideObjectName);
-        if (overrideRows.isEmpty()) {
+        String trimmedOverride = overrideObjectName.trim();
+        boolean hasOverrideRows = !getPrivilegeRows(trimmedOverride).isEmpty()
+                || (canonicalDemoNo != null && !getPrivilegeRows(trimmedOverride + "$" + canonicalDemoNo).isEmpty());
+        if (!hasOverrideRows) {
             return true;
         }
-        return securityInfoManager.hasPrivilege(loggedInInfo, overrideObjectName, privilege, demographicNo);
+        return securityInfoManager.hasPrivilege(loggedInInfo, trimmedOverride, privilege, canonicalDemoNo);
     }
 
     /**
      * Convenience overload for JSPs that resolves {@link SecurityInfoManager} from {@link SpringUtils}
-     * when available, falling back to {@link #checkPrivilegeForRoleString(String, String, String)}
-     * only in standalone JSP test fixtures where no {@link SecurityInfoManager} bean is registered.
+     * when available. Fails closed whenever a deployed Spring {@link ApplicationContext} is active (or
+     * {@code securityInfoManager} is registered) and fails to resolve, restricting legacy
+     * {@code fallbackRoleCsv} evaluation strictly to minimal standalone test harnesses without Spring security.
      *
      * @param loggedInInfo       LoggedInInfo authenticated session context
-     * @param fallbackRoleCsv    String legacy role CSV used only when {@link SecurityInfoManager} is unregistered
+     * @param fallbackRoleCsv    String legacy role CSV used only in standalone non-ApplicationContext test fixtures
      * @param baseObjectName     String mandatory base security object
      * @param overrideObjectName String optional fine-grained override object
      * @param privilege          String required privilege level
@@ -292,25 +354,83 @@ public class OscarRoleObjectPrivilege {
             return hasPrivilegeWithOptionalOverride(sim, loggedInInfo, baseObjectName,
                     overrideObjectName, privilege, demographicNo);
         }
+        if (isLiveRoleResolutionRequired(null)) {
+            return false;
+        }
         if (StringUtils.isBlank(fallbackRoleCsv) || StringUtils.isBlank(baseObjectName) || StringUtils.isBlank(privilege)) {
             return false;
         }
-        if (!checkPrivilegeForRoleString(baseObjectName, fallbackRoleCsv, privilege)) {
+        String canonicalDemoNo = null;
+        if (demographicNo != null && !demographicNo.isEmpty()) {
+            canonicalDemoNo = canonicalizePositiveDemographicNo(demographicNo);
+            if (canonicalDemoNo == null) {
+                return false;
+            }
+        }
+        if (!checkStandaloneWithOptionalPatient(baseObjectName.trim(), fallbackRoleCsv, privilege, canonicalDemoNo)) {
             return false;
         }
         if (StringUtils.isBlank(overrideObjectName)) {
             return true;
         }
-        List<PrivilegeRow> overrideRows = getPrivilegeRows(overrideObjectName);
-        if (overrideRows.isEmpty()) {
+        String trimmedOverride = overrideObjectName.trim();
+        List<PrivilegeRow> overrideRows = getPrivilegeRows(trimmedOverride);
+        List<PrivilegeRow> patientOverrideRows = canonicalDemoNo != null
+                ? getPrivilegeRows(trimmedOverride + "$" + canonicalDemoNo) : Collections.emptyList();
+        if (overrideRows.isEmpty() && patientOverrideRows.isEmpty()) {
             return true;
         }
-        return evaluateRoleCsv(overrideRows, overrideObjectName, fallbackRoleCsv, false, privilege);
+        return checkStandaloneWithOptionalPatient(trimmedOverride, fallbackRoleCsv, privilege, canonicalDemoNo);
+    }
+
+    private static boolean checkStandaloneWithOptionalPatient(String objectName, String roleCsv,
+                                                              String privilege, String canonicalDemoNo) {
+        if (canonicalDemoNo != null) {
+            String patientObj = objectName + "$" + canonicalDemoNo;
+            List<PrivilegeRow> patientRows = getPrivilegeRows(patientObj);
+            if (hasEveryoneNoRights(patientRows)) {
+                return false;
+            }
+            if (!"r".equals(asciiLowerCase(privilege.trim())) && isReadOnlyForEveryone(patientRows)) {
+                return false;
+            }
+            Set<String> callerTokens = parseRoleSet(roleCsv);
+            boolean matchedCaller = false;
+            for (PrivilegeRow row : patientRows) {
+                if (!EVERYONE.equals(row.normalizedRole()) && callerTokens.contains(row.normalizedRole())) {
+                    matchedCaller = true;
+                    break;
+                }
+            }
+            if (matchedCaller) {
+                return evaluateRoleCsv(patientRows, patientObj, roleCsv, true, privilege);
+            }
+        }
+        return checkPrivilegeForRoleString(objectName, roleCsv, privilege);
+    }
+
+    /**
+     * Returns whether the current runtime represents a deployed Spring web/application context
+     * (or explicitly defines {@code securityInfoManager}), where failing to resolve
+     * {@link SecurityInfoManager} must fail closed rather than falling back to session-derived CSV roles.
+     *
+     * @param servletContext ServletContext optional servlet context from a JSP {@link PageContext}
+     * @return boolean {@code true} when live DB role resolution is mandatory
+     */
+    public static boolean isLiveRoleResolutionRequired(ServletContext servletContext) {
+        org.springframework.beans.factory.BeanFactory factory = SpringUtils.getBeanFactory();
+        if (factory instanceof ApplicationContext) {
+            return true;
+        }
+        if (factory != null && factory.containsBean("securityInfoManager")) {
+            return true;
+        }
+        return servletContext != null && WebApplicationContextUtils.getWebApplicationContext(servletContext) != null;
     }
 
     /**
      * Resolves {@link SecurityInfoManager} from {@link SpringUtils} if a bean factory is active and
-     * registers it; returns {@code null} only in minimal standalone test contexts without Spring security.
+     * registers it; returns {@code null} only when absent or resolution throws.
      *
      * @return SecurityInfoManager the Spring bean, or {@code null} when absent
      */
@@ -585,7 +705,7 @@ public class OscarRoleObjectPrivilege {
      */
     static boolean hasBareNoRights(String privilege) {
         for (String token : getPrivilege(privilege)) {
-            if ("o".equals(token.toLowerCase(Locale.ROOT))) {
+            if ("o".equals(asciiLowerCase(token))) {
                 return true;
             }
         }
@@ -594,7 +714,7 @@ public class OscarRoleObjectPrivilege {
 
     private static boolean hasOnlyToken(String privilege) {
         for (String token : getPrivilege(privilege)) {
-            String lower = token.toLowerCase(Locale.ROOT);
+            String lower = asciiLowerCase(token);
             if (lower.length() > 1 && lower.charAt(0) == 'o') {
                 return true;
             }
@@ -603,13 +723,7 @@ public class OscarRoleObjectPrivilege {
     }
 
     private static boolean hasGrantToken(String privilege) {
-        for (String token : getPrivilege(privilege)) {
-            String lower = token.toLowerCase(Locale.ROOT);
-            if (!"o".equals(lower)) {
-                return true;
-            }
-        }
-        return false;
+        return !hasBareNoRights(privilege) && !getPrivilege(privilege).isEmpty();
     }
 
     /**
@@ -684,7 +798,7 @@ public class OscarRoleObjectPrivilege {
                 }
             }
         }
-        String normRight = rightCustom.trim().toLowerCase(Locale.ROOT);
+        String normRight = asciiLowerCase(rightCustom.trim());
         if (objectExpression == null || objectExpression.indexOf(',') < 0) {
             return evaluateSingleObject(rows, normProvider, normRoles, isPatientSpecific, normRight);
         }
@@ -718,7 +832,7 @@ public class OscarRoleObjectPrivilege {
             return false;
         }
         String normPseudo = normalizeRole(pseudoRole);
-        String normRight = rightCustom.trim().toLowerCase(Locale.ROOT);
+        String normRight = asciiLowerCase(rightCustom.trim());
         if (objectExpression == null || objectExpression.indexOf(',') < 0) {
             return evaluatePseudoRoleSingleObject(rows, normPseudo, normRight);
         }
@@ -805,33 +919,24 @@ public class OscarRoleObjectPrivilege {
             if (checkingNoRights) {
                 return false;
             }
-            if (!topProvider.isEmpty()) {
-                RowOutcome providerOutcome = evaluateRowsForRight(topProvider, normRight);
-                if (providerOutcome == RowOutcome.ALLOW) {
-                    return true;
-                }
-                if (providerOutcome == RowOutcome.STOP_DENY) {
-                    return false;
-                }
+            if (anyGrantToken(topProvider)) {
+                // Provider-specific row at the highest priority authoritatively sets this provider's
+                // rights (e.g., provider-level "r" limits write/delete even if an active role holds "x").
+                return evaluateRowsForRight(topProvider, normRight) == RowOutcome.ALLOW;
             }
             return evaluateRowsForRight(topRoles, normRight) == RowOutcome.ALLOW;
         }
 
         // 5. Default priority == 0:
-        //    Per-provider rows have higher specificity than role rows at equal priority 0
-        //    (e.g., an explicit provider grant overrides a role's default-0 "o" on _episode).
-        if (!providerRows.isEmpty()) {
+        //    Non-blank per-provider rows have higher specificity than role rows at equal priority 0:
+        //    they authoritatively set this provider's rights (so a provider-level "r" caps write/delete,
+        //    an explicit provider grant overrides a role-level "o", and a blank provider row cannot lift
+        //    a role-level patient lockout).
+        if (anyGrantToken(providerRows)) {
             if (checkingNoRights) {
-                // Provider has an explicit non-"o" row (per-provider "o" was handled in step 3).
                 return false;
             }
-            RowOutcome providerOutcome = evaluateRowsForRight(providerRows, normRight);
-            if (providerOutcome == RowOutcome.ALLOW) {
-                return true;
-            }
-            if (providerOutcome == RowOutcome.STOP_DENY) {
-                return false;
-            }
+            return evaluateRowsForRight(providerRows, normRight) == RowOutcome.ALLOW;
         }
 
         if (isPatientSpecific) {
@@ -856,21 +961,42 @@ public class OscarRoleObjectPrivilege {
         if (rows.isEmpty()) {
             return RowOutcome.NO_MATCH;
         }
-        // Deterministic ordering within a priority/specificity tier: restrictive "only" tokens
-        // (e.g. |or|) are checked before plain grants, with canonical role-name tie-breaking.
-        List<PrivilegeRow> ordered = new ArrayList<>(rows);
-        ordered.sort(Comparator
-                .comparing((PrivilegeRow r) -> !hasOnlyToken(r.privilege()))
-                .thenComparing(PrivilegeRow::normalizedRole));
-
-        for (PrivilegeRow row : ordered) {
+        // Evaluate restrictive "only" tokens across the entire tier first so any STOP_DENY
+        // deterministically beats an ALLOW regardless of role-name ordering, and never let a
+        // single row mixing bare "o" with grant tokens grant access.
+        boolean anyOnlyAllow = false;
+        for (PrivilegeRow row : rows) {
+            if (hasBareNoRights(row.privilege()) || !hasOnlyToken(row.privilege())) {
+                continue;
+            }
+            boolean rowAllow = false;
+            boolean rowStop = false;
             for (String token : getPrivilege(row.privilege())) {
                 boolean[] check = checkRights(token, normRight);
                 if (check[0]) {
-                    return RowOutcome.ALLOW;
+                    rowAllow = true;
+                } else if (check[1]) {
+                    rowStop = true;
                 }
-                if (check[1]) {
-                    return RowOutcome.STOP_DENY;
+            }
+            if (rowStop && !rowAllow) {
+                return RowOutcome.STOP_DENY;
+            }
+            if (rowAllow) {
+                anyOnlyAllow = true;
+            }
+        }
+        if (anyOnlyAllow) {
+            return RowOutcome.ALLOW;
+        }
+
+        for (PrivilegeRow row : rows) {
+            if (!hasBareNoRights(row.privilege())) {
+                for (String token : getPrivilege(row.privilege())) {
+                    boolean[] check = checkRights(token, normRight);
+                    if (check[0]) {
+                        return RowOutcome.ALLOW;
+                    }
                 }
             }
         }
@@ -975,6 +1101,31 @@ public class OscarRoleObjectPrivilege {
      * @param rightCustom  String required privilege ({@code r}, {@code u}, {@code w}, {@code d}, {@code x}, {@code o})
      * @return boolean {@code true} if the right is satisfied
      */
+    /**
+     * Explicit-identity priority-aware privilege check for callers that hold a provider number
+     * (including alphanumeric {@code provider_no} values such as {@code dr001} or {@code HAR100})
+     * and active role list separately, avoiding CSV heuristics.
+     *
+     * @param providerNo   String authenticated provider number
+     * @param activeRoles  Collection of active role names
+     * @param privilegeVec List returned by {@link #getPrivilegeProp(String)}
+     * @param rightCustom  String required privilege ({@code r}, {@code u}, {@code w}, {@code d}, {@code x}, {@code o})
+     * @return boolean {@code true} if the right is satisfied
+     */
+    public static boolean checkPrivilege(String providerNo, Collection<String> activeRoles,
+                                         List<Object> privilegeVec, String rightCustom) {
+        if (privilegeVec == null || privilegeVec.size() < 2 || StringUtils.isBlank(rightCustom)) {
+            return false;
+        }
+        List<PrivilegeRow> rows = extractRows(privilegeVec, "");
+        if (rows.isEmpty()) {
+            return false;
+        }
+        String expression = buildObjectExpressionFromRows(rows);
+        boolean isPatientSpecific = expression.indexOf(',') < 0 && expression.indexOf('$') >= 0;
+        return evaluateRows(rows, expression, providerNo, activeRoles, isPatientSpecific, rightCustom);
+    }
+
     public static boolean checkPrivilege(String roleName, List<Object> privilegeVec, String rightCustom) {
         if (privilegeVec == null || privilegeVec.size() < 2 || StringUtils.isBlank(roleName)
                 || StringUtils.isBlank(rightCustom)) {
@@ -1074,7 +1225,7 @@ public class OscarRoleObjectPrivilege {
             return evaluatePseudoRole(rows, "", roleName, rightCustom);
         }
         // Preserve legacy patient-lockout contract when callers directly invoke 5-arg checkPrivilege(..., "o").
-        boolean treatAsPatientSpecific = "o".equals(rightCustom.trim().toLowerCase(Locale.ROOT));
+        boolean treatAsPatientSpecific = "o".equals(asciiLowerCase(rightCustom.trim()));
         return evaluateRoleCsv(rows, "", roleName, treatAsPatientSpecific, rightCustom);
     }
 
@@ -1093,8 +1244,8 @@ public class OscarRoleObjectPrivilege {
             return ret;
         }
 
-        String rightsLower = rights1.trim().toLowerCase(Locale.ROOT);
-        String privilegeLower = privilege.trim().toLowerCase(Locale.ROOT);
+        String rightsLower = asciiLowerCase(rights1.trim());
+        String privilegeLower = asciiLowerCase(privilege.trim());
 
         // Handle legacy "o<right>" tokens (e.g., "or", "ou", "ow") — the "only" prefix.
         // DemographicMerged stores "|or|" for patient-specific read-only eChart access;

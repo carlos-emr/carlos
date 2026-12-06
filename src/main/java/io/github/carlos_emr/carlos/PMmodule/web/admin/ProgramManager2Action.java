@@ -1356,7 +1356,10 @@ public class ProgramManager2Action extends ActionSupport {
 
         if (StringUtils.isNotEmpty(programId)) {
             request.setAttribute("id", programId);
-            request.setAttribute("programName", programManager.getProgram(programId).getName());
+            Program editProgram = programManager.getProgram(programId);
+            if (editProgram != null) {
+                request.setAttribute("programName", editProgram.getName());
+            }
             request.setAttribute("providers", programManager.getProgramProviders(programId));
             if ("Staff".equals(request.getParameter("view.tab"))) {
                 request.setAttribute("availableProviders", providerManager.getActiveProviders());
@@ -1528,7 +1531,8 @@ public class ProgramManager2Action extends ActionSupport {
     }
 
     public String saveVacancyStatus() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = java.util.Objects.requireNonNull(
+                LoggedInInfo.getLoggedInInfoFromSession(request), "LoggedInInfo is required");
         String vacancyId = request.getParameter("vacancyId");
         String status = request.getParameter("status");
         boolean success = true;

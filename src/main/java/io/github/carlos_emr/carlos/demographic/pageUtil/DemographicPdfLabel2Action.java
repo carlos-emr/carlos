@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -56,7 +55,7 @@ public class DemographicPdfLabel2Action extends ActionSupport {
      * (including {@code _demographic$N} and {@code _eChart$N} lockouts when {@code demographic_no}
      * is supplied), then forwards to the print-oriented demographic label JSP.
      *
-     * @return {@link #SUCCESS} on successful authorization, or {@link #NONE} on invalid patient ID
+     * @return {@link #SUCCESS} on successful authorization
      * @throws SecurityException if the session is missing or the user lacks
      *         {@code _demographic} read privilege or patient record access
      */
@@ -67,18 +66,8 @@ public class DemographicPdfLabel2Action extends ActionSupport {
             logger.warn("DemographicPdfLabel2Action: missing session");
             throw new SecurityException("missing required session");
         }
-        String rawDemoNo = request.getParameter("demographic_no");
-        if (rawDemoNo != null && !rawDemoNo.isEmpty()) {
-            String canonicalDemoNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemoNo);
-            if (canonicalDemoNo == null) {
-                throw new SecurityException("missing required sec object (_demographic)");
-            }
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalDemoNo, "_demographic", "r");
-        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            logger.warn("DemographicPdfLabel2Action: provider {} lacks _demographic read privilege",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+        PatientRecordAccess.requireCanonicalOrGeneral(
+                securityInfoManager, loggedInInfo, request.getParameter("demographic_no"), "_demographic", "r");
         return SUCCESS;
     }
 }

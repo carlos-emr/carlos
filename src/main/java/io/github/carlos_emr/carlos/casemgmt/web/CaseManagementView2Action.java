@@ -666,7 +666,8 @@ public class CaseManagementView2Action extends ActionSupport {
     private void viewCurrentIssuesTab_oldCme(String demoNo, String programId) throws Exception {
         long startTime = System.currentTimeMillis();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = java.util.Objects.requireNonNull(
+                LoggedInInfo.getLoggedInInfoFromSession(request), "LoggedInInfo is required");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicNo = Integer.parseInt(demoNo);
@@ -926,7 +927,8 @@ public class CaseManagementView2Action extends ActionSupport {
      * New CME
      */
     private void viewCurrentIssuesTab_newCme(String demoNo, String programId) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = java.util.Objects.requireNonNull(
+                LoggedInInfo.getLoggedInInfoFromSession(request), "LoggedInInfo is required");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicId = Integer.parseInt(demoNo);
@@ -1238,14 +1240,13 @@ public class CaseManagementView2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        String roleName = resolveLiveRoleNamesWithProvider(loggedInInfo);
         Set<String> checkedCodes = new HashSet<>();
         for (String code : codes) {
             if (StringUtils.isBlank(code)) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code, roleName)) {
+            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
@@ -1265,7 +1266,7 @@ public class CaseManagementView2Action extends ActionSupport {
             // The issue lookup uses the database collation. Authorize the stored code as well
             // when its spelling differs from the request before using its ID to read any notes.
             String code = issue.getCode();
-            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code, roleName)) {
+            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
@@ -1357,12 +1358,13 @@ public class CaseManagementView2Action extends ActionSupport {
         return "listNotes";
     }
 
-    private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code, String roleName) {
-        String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(code.toLowerCase(Locale.ROOT));
+    private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {
+        String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(OscarRoleObjectPrivilege.asciiLowerCase(code));
         boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 securityInfoManager(), loggedInInfo, "_casemgmt.notes", "_" + code,
                 SecurityInfoManager.READ, demoNo);
-        return issueAllowed && (sectionPrivilege == null || hasPrivilege(sectionPrivilege, roleName));
+        return issueAllowed && (sectionPrivilege == null
+                || securityInfoManager().hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
     }
 
     private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
@@ -1375,14 +1377,19 @@ public class CaseManagementView2Action extends ActionSupport {
         return joiner.toString();
     }
 
-    private String resolveLiveRoleNamesWithProvider(LoggedInInfo loggedInInfo) {
+    String resolveLiveRoleNamesWithProvider(LoggedInInfo loggedInInfo) {
         String roleCsv = resolveLiveRoleCsv(loggedInInfo);
-        String providerNo = loggedInInfo.getLoggedInProviderNo().trim();
+        String rawProviderNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        String providerNo = rawProviderNo != null ? rawProviderNo.trim() : "";
+        if (providerNo.isEmpty()) {
+            return roleCsv;
+        }
         return roleCsv.isEmpty() ? providerNo : roleCsv + "," + providerNo;
     }
 
     public String search() throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = java.util.Objects.requireNonNull(
+                LoggedInInfo.getLoggedInInfoFromSession(request), "LoggedInInfo is required");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String programId = ChartProgramContext.resolve(request);

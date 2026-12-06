@@ -190,7 +190,7 @@ class SecurityTagUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"_demographic$00123", "_demographic$+123", "_demographic$0", "_demographic$-1", "_demographic$ 123"})
+    @ValueSource(strings = {"_demographic$00123", "_demographic$+123", "_demographic$0", "_demographic$-1", "_demographic$ 123", "_demographic$123 "})
     @DisplayName("should reject non-canonical patient suffixes in patient-scoped object names")
     void shouldRejectNonCanonicalPatientSuffix_inObjectName(String objectName) throws Exception {
         when(mockSecurityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(activeRole("doctor")));
@@ -239,5 +239,47 @@ class SecurityTagUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(EVAL_BODY_INCLUDE);
         assertThat(createTag("doctor," + PROVIDER_NO, "_formMentalHealth", "o", true).doStartTag())
                 .isEqualTo(SKIP_BODY);
+    }
+
+    @Test
+    @DisplayName("should cache active roles per HTTP request and re-query on the next request")
+    void shouldCacheActiveRolesPerHttpRequest_andRequeryOnNextRequest() throws Exception {
+        when(mockPrivilegeDao.findByObjectNames(any()))
+                .thenReturn(List.of(privilege("admin", "_admin", "x", 0)));
+        when(mockSecurityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(activeRole("admin")));
+
+        // Three tags within the same HTTP request should only issue ONE SecurityInfoManager.getRoles() call.
+        assertThat(createTag("admin," + PROVIDER_NO, "_admin", "r", false).doStartTag()).isEqualTo(EVAL_BODY_INCLUDE);
+        assertThat(createTag("admin," + PROVIDER_NO, "_admin", "w", false).doStartTag()).isEqualTo(EVAL_BODY_INCLUDE);
+        assertThat(createTag("admin," + PROVIDER_NO, "_admin", "r", false).doStartTag()).isEqualTo(EVAL_BODY_INCLUDE);
+        org.mockito.Mockito.verify(mockSecurityInfoManager, org.mockito.Mockito.times(1)).getRoles(loggedInInfo);
+
+        // Next HTTP request (sharing the same HttpSession) immediately picks up mid-session role revocation.
+        when(mockSecurityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of());
+        org.springframework.mock.web.MockHttpServletRequest nextRequest = new org.springframework.mock.web.MockHttpServletRequest();
+        nextRequest.setSession(request.getSession());
+        org.springframework.mock.web.MockPageContext nextPageContext =
+                new org.springframework.mock.web.MockPageContext(new org.springframework.mock.web.MockServletContext(), nextRequest);
+        SecurityTag nextTag = new SecurityTag();
+        nextTag.setPageContext(nextPageContext);
+        nextTag.setRoleName("admin," + PROVIDER_NO);
+        nextTag.setObjectName("_admin");
+        nextTag.setRights("r");
+        assertThat(nextTag.doStartTag()).isEqualTo(SKIP_BODY);
+        org.mockito.Mockito.verify(mockSecurityInfoManager, org.mockito.Mockito.times(2)).getRoles(loggedInInfo);
+    }
+
+    @Test
+    @DisplayName("should fail closed when Spring ApplicationContext is active and SecurityInfoManager cannot be resolved")
+    void shouldFailClosed_whenSpringApplicationContextActiveAndSecurityInfoManagerUnavailable() throws Exception {
+        when(mockPrivilegeDao.findByObjectNames(any()))
+                .thenReturn(List.of(privilege("admin", "_admin", "x", 0)));
+        org.springframework.context.ApplicationContext appCtx = org.mockito.Mockito.mock(org.springframework.context.ApplicationContext.class);
+        springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(appCtx);
+        springUtilsMock.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
+                .thenThrow(new org.springframework.beans.factory.NoSuchBeanDefinitionException(SecurityInfoManager.class));
+
+        assertThat(createTag("admin," + PROVIDER_NO, "_admin", "r", false).doStartTag()).isEqualTo(SKIP_BODY);
+        assertThat(createTag("admin," + PROVIDER_NO, "_admin", "o", false).doStartTag()).isEqualTo(EVAL_BODY_INCLUDE);
     }
 }

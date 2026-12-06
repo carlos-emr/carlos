@@ -583,5 +583,139 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
             // Explicit o<right> mismatch where stored privilege is "or" and requested right is "ow".
             assertThat(OscarRoleObjectPrivilege.checkRights("or", "ow")).containsExactly(false, true);
         }
+
+        @Test
+        @DisplayName("should enforce provider write limits, reject mixed bare-o rows, ignore blank provider rows, and evaluate competing only-tokens independently of role spelling")
+        void shouldEnforceProviderLimitsMixedOBlankRowsAndOrderIndependentOnlyTokens_whenEvaluatingRows() {
+            // Provider-specific "r" caps write/delete even when active role holds "x" (priority 0 & elevated priority 1).
+            List<PrivilegeRow> prio0Limit = List.of(
+                    new PrivilegeRow("_tickler", "doctor", "x", 0),
+                    new PrivilegeRow("_tickler", "999998", "r", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(prio0Limit, "_tickler", "999998", List.of("doctor"), false, "r")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(prio0Limit, "_tickler", "999998", List.of("doctor"), false, "w")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(prio0Limit, "_tickler", "999998", List.of("doctor"), false, "d")).isFalse();
+
+            List<PrivilegeRow> prio1Limit = List.of(
+                    new PrivilegeRow("_tickler", "doctor", "x", 1),
+                    new PrivilegeRow("_tickler", "999998", "r", 1));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(prio1Limit, "_tickler", "999998", List.of("doctor"), false, "r")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(prio1Limit, "_tickler", "999998", List.of("doctor"), false, "w")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(prio1Limit, "_tickler", "999998", List.of("doctor"), false, "d")).isFalse();
+
+            // Single row mixing bare "o" with a grant token ("|r||o|", "|x||o|") never grants access.
+            List<PrivilegeRow> mixedSingleRow = List.of(new PrivilegeRow("_admin.reporting", "doctor", "|r||o|", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(mixedSingleRow, "_admin.reporting", "999998", List.of("doctor"), false, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(mixedSingleRow, "_admin.reporting", "999998", List.of("doctor"), false, "o")).isTrue();
+            // Distinct-row additive grant (doctor:o + admin:x) remains preserved.
+            List<PrivilegeRow> distinctRows = List.of(
+                    new PrivilegeRow("_admin.reporting", "doctor", "|r||o|", 0),
+                    new PrivilegeRow("_admin.reporting", "admin", "x", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(distinctRows, "_admin.reporting", "999998", List.of("doctor", "admin"), false, "w")).isTrue();
+
+            // Competing only-tokens across roles: STOP_DENY deterministically wins regardless of alphabetical role spelling.
+            List<PrivilegeRow> alphaOwBetaOr = List.of(
+                    new PrivilegeRow("_obj", "alpha", "|ow|", 0),
+                    new PrivilegeRow("_obj", "beta", "|or|", 0));
+            List<PrivilegeRow> alphaOrBetaOw = List.of(
+                    new PrivilegeRow("_obj", "alpha", "|or|", 0),
+                    new PrivilegeRow("_obj", "beta", "|ow|", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(alphaOwBetaOr, "_obj", "999998", List.of("alpha", "beta"), false, "w")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(alphaOrBetaOw, "_obj", "999998", List.of("alpha", "beta"), false, "w")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(alphaOwBetaOr, "_obj", "999998", List.of("alpha", "beta"), false, "r")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(alphaOrBetaOw, "_obj", "999998", List.of("alpha", "beta"), false, "r")).isTrue();
+
+            // Blank/empty per-provider row ("", "|") must NOT lift a role-level patient "o" lockout.
+            List<PrivilegeRow> blankProviderOnPatient = List.of(
+                    new PrivilegeRow("_demographic$42", "doctor", "o", 0),
+                    new PrivilegeRow("_demographic$42", "999998", "|", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(blankProviderOnPatient, "_demographic$42", "999998", List.of("doctor"), true, "o")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(blankProviderOnPatient, "_demographic$42", "999998", List.of("doctor"), true, "r")).isFalse();
+
+            // Alphanumeric provider_no ("HAR100", "dr001") enforces per-provider "o" override and explicit provider grant.
+            when(mockPrivilegeDao.findByObjectNames(List.of("_eform.secret"))).thenReturn(List.of(
+                    row("doctor", "_eform.secret", "x", 0),
+                    row("HAR100", "_eform.secret", "o", 0)));
+            Vector<Object> alphaVec = OscarRoleObjectPrivilege.getPrivilegeProp("_eform.secret");
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("HAR100", List.of("doctor"), alphaVec, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("dr001", List.of("doctor"), alphaVec, "r")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("HAR100", List.of("doctor"), null, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("HAR100", List.of("doctor"), List.of(new Properties(), List.of()), "r")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should check patient-scoped overrides, fail closed in Spring contexts, and avoid non-ASCII Unicode folding")
+        void shouldCheckPatientOverridesFailClosedInSpringAndAvoidUnicodeFolding_whenEvaluatingHelpers() {
+            // Non-ASCII case-folding confusables (Kelvin U+212A, Turkish dotted I U+0130) must NOT fold to ASCII.
+            assertThat(OscarRoleObjectPrivilege.asciiLowerCase(null)).isEmpty();
+            assertThat(OscarRoleObjectPrivilege.asciiLowerCase("ABC_xyz")).isEqualTo("abc_xyz");
+            assertThat(OscarRoleObjectPrivilege.asciiLowerCase("\u212A")).isEqualTo("\u212A");
+            assertThat(OscarRoleObjectPrivilege.asciiLowerCase("\u0130")).isEqualTo("\u0130");
+
+            // Patient-scoped override (_flowsheet.diab2$42) must be consulted even when general _flowsheet.diab2 has no rows.
+            SecurityInfoManager sim = mock(SecurityInfoManager.class);
+            LoggedInInfo info = mock(LoggedInInfo.class);
+            when(sim.hasPrivilege(info, "_flowsheet", "w", "42")).thenReturn(true);
+            when(sim.hasPrivilege(info, "_flowsheet.diab2", "w", "42")).thenReturn(false);
+            when(mockPrivilegeDao.findByObjectNames(List.of("_flowsheet.diab2"))).thenReturn(List.of());
+            when(mockPrivilegeDao.findByObjectNames(List.of("_flowsheet.diab2$42")))
+                    .thenReturn(List.of(row("_all", "_flowsheet.diab2$42", "|or|", 0)));
+
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    sim, info, "_flowsheet", "_flowsheet.diab2", "w", "42")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    sim, info, "_flowsheet", "_flowsheet.diab2", "w", "0042")).isFalse();
+
+            // Standalone fallback (no ApplicationContext and no SecurityInfoManager bean) checks patient locks & rejects aliases.
+            when(mockPrivilegeDao.findByObjectNames(List.of("_flowsheet"))).thenReturn(List.of(row("doctor", "_flowsheet", "x", 0)));
+            when(mockPrivilegeDao.findByObjectNames(List.of("_flowsheet$42"))).thenReturn(List.of());
+            when(mockPrivilegeDao.findByObjectNames(List.of("_flowsheet$43"))).thenReturn(List.of(row("_all", "_flowsheet$43", "o", 0)));
+            when(mockPrivilegeDao.findByObjectNames(List.of("_flowsheet$44"))).thenReturn(List.of(row("_all", "_flowsheet$44", "|or|", 0)));
+            when(mockPrivilegeDao.findByObjectNames(List.of("_flowsheet$45"))).thenReturn(List.of(row("doctor", "_flowsheet$45", "o", 0)));
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    null, "doctor,999998", "_flowsheet", "_flowsheet.diab2", "w", "42")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    null, "doctor,999998", "_flowsheet", null, "r", "43")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    null, "doctor,999998", "_flowsheet", null, "w", "44")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    null, "doctor,999998", "_flowsheet", null, "r", "44")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    null, "doctor,999998", "_flowsheet", null, "r", "45")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    null, "doctor,999998", "_flowsheet", null, "r", "0042")).isFalse();
+
+            // Blank provider row + empty active roles hits evaluateRowsForRight(empty).
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(
+                    List.of(new PrivilegeRow("_obj", "999998", "|", 0)), "_obj", "999998", List.of(), false, "r")).isFalse();
+
+            // resolveActiveRoleNames covers null/empty/valid roles.
+            assertThat(OscarRoleObjectPrivilege.resolveActiveRoleNames(null, info)).isEmpty();
+            assertThat(OscarRoleObjectPrivilege.resolveActiveRoleNames(sim, null)).isEmpty();
+            when(sim.getRoles(info)).thenReturn(null).thenReturn(List.of());
+            assertThat(OscarRoleObjectPrivilege.resolveActiveRoleNames(sim, info)).isEmpty();
+            assertThat(OscarRoleObjectPrivilege.resolveActiveRoleNames(sim, info)).isEmpty();
+            Secuserrole validRole = new Secuserrole();
+            validRole.setRoleName("doctor");
+            Secuserrole nullName = new Secuserrole();
+            java.util.List<Secuserrole> roleList = new java.util.ArrayList<>();
+            roleList.add(null);
+            roleList.add(nullName);
+            roleList.add(validRole);
+            when(sim.getRoles(info)).thenReturn(roleList);
+            assertThat(OscarRoleObjectPrivilege.resolveActiveRoleNames(sim, info)).containsExactly("doctor");
+
+            // Plain BeanFactory declaring securityInfoManager also requires live role resolution.
+            org.springframework.beans.factory.BeanFactory plainFactory = mock(org.springframework.beans.factory.BeanFactory.class);
+            when(plainFactory.containsBean("securityInfoManager")).thenReturn(true);
+            springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(plainFactory);
+            assertThat(OscarRoleObjectPrivilege.isLiveRoleResolutionRequired(null)).isTrue();
+
+            // When SpringUtils holds an ApplicationContext and SecurityInfoManager cannot be resolved, fail closed.
+            org.springframework.context.ApplicationContext appCtx = mock(org.springframework.context.ApplicationContext.class);
+            springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(appCtx);
+            assertThat(OscarRoleObjectPrivilege.isLiveRoleResolutionRequired(null)).isTrue();
+            assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    info, "doctor,999998", "_flowsheet", null, "r", null)).isFalse();
+        }
     }
 }
