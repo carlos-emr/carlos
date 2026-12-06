@@ -59,7 +59,7 @@
 <body>
 
 <%@ page
-        import="java.util.*, java.sql.*, io.github.carlos_emr.*, io.github.carlos_emr.carlos.util.DateUtils" %>
+        import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.util.DateUtils" %>
 <%
     if (session.getAttribute("user") == null)
         response.sendRedirect(request.getContextPath() + "/logoutPage");
