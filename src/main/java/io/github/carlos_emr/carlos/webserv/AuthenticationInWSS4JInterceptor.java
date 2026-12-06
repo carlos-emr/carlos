@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import java.util.HashMap;
-import java.util.Map;
 import java.util.Set;
 
 import javax.security.auth.callback.Callback;
@@ -85,8 +84,10 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
     private static final String WS_LOGIN_FAILURES_SUPPRESSED = "WS_LOGIN_FAILURES_SUPPRESSED";
 
     /**
-     * All default WSS4J security-header processors disabled on CARLOS SOAP endpoints. Only
+     * All default WSS4J 4.0.2 security-header processors disabled on CARLOS SOAP endpoints. Only
      * {@link WSConstants#USERNAME_TOKEN} is permitted by the CARLOS SOAP authentication contract.
+     * Note: Kerberos tokens in WS-Security arrive as {@code wsse:BinarySecurityToken}
+     * ({@link WSConstants#BINARY_TOKEN}), which is explicitly disabled below.
      */
     static final Set<QName> DISABLED_PROCESSORS = Set.of(
             WSConstants.SAML_TOKEN,
@@ -109,6 +110,19 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
             WSConstants.SAML2_TOKEN,
             WSConstants.SIGNATURE,
             WSConstants.TIMESTAMP);
+
+    /**
+     * Lazily initializes and caches the two immutable-in-use restricted {@link WSSConfig}
+     * instances once per JVM so concurrent SOAP requests do not serialize on
+     * {@code synchronized WSSConfig.init()} inside {@link WSSConfig#getNewInstance()}.
+     */
+    private static final class RestrictedWssConfigHolder {
+        static final WSSConfig WITH_CALLBACKS = buildRestrictedWssConfig(true);
+        static final WSSConfig WITHOUT_CALLBACKS = buildRestrictedWssConfig(false);
+
+        private RestrictedWssConfigHolder() {
+        }
+    }
 
     private final FailureAuditBudget failureAuditBudget;
 
@@ -136,24 +150,23 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
         properties.put(WSHandlerConstants.ACTION, WSHandlerConstants.USERNAME_TOKEN);
         properties.put(WSHandlerConstants.PASSWORD_TYPE, WSS4JConstants.PW_TEXT);
         properties.put(WSHandlerConstants.PW_CALLBACK_REF, this);
-        properties.put(WSS4JInInterceptor.PROCESSOR_MAP, restrictedProcessorMap());
 
         setProperties(properties);
     }
 
     /**
-     * Returns a {@link WSSecurityEngine} backed by a restricted {@link WSSConfig} that enables
-     * only {@link UsernameTokenProcessor} and disables all other default WS-Security processors.
+     * Returns a {@link WSSecurityEngine} backed by a cached restricted {@link WSSConfig} that
+     * enables only {@link UsernameTokenProcessor} and disables all other default WS-Security
+     * processors.
      *
      * @param utWithCallbacks boolean whether UsernameToken validation runs with callbacks enabled
-     * @return WSSecurityEngine engine configured with the restricted {@link WSSConfig}
+     * @return WSSecurityEngine engine configured with the cached restricted {@link WSSConfig}
      */
     @Override
     protected WSSecurityEngine getSecurityEngine(boolean utWithCallbacks) {
-        WSSConfig wssConfig = createRestrictedWssConfig();
-        if (!utWithCallbacks) {
-            wssConfig.setValidator(WSConstants.USERNAME_TOKEN, new NoOpValidator());
-        }
+        WSSConfig wssConfig = utWithCallbacks
+                ? RestrictedWssConfigHolder.WITH_CALLBACKS
+                : RestrictedWssConfigHolder.WITHOUT_CALLBACKS;
         WSSecurityEngine engine = new WSSecurityEngine();
         engine.setWssConfig(wssConfig);
         return engine;
@@ -167,6 +180,10 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
      * @return WSSConfig restricted configuration for pre-auth SOAP security processing
      */
     static WSSConfig createRestrictedWssConfig() {
+        return buildRestrictedWssConfig(true);
+    }
+
+    private static WSSConfig buildRestrictedWssConfig(boolean utWithCallbacks) {
         WSSConfig wssConfig = WSSConfig.getNewInstance();
         for (QName disabled : DISABLED_PROCESSORS) {
             wssConfig.setProcessor(disabled, (Class<?>) null);
@@ -175,16 +192,10 @@ public class AuthenticationInWSS4JInterceptor extends WSS4JInInterceptor impleme
             wssConfig.setValidator(disabledValidator, (Class<?>) null);
         }
         wssConfig.setProcessor(WSConstants.USERNAME_TOKEN, UsernameTokenProcessor.class);
-        return wssConfig;
-    }
-
-    private static Map<QName, Object> restrictedProcessorMap() {
-        Map<QName, Object> processors = new HashMap<>();
-        for (QName disabled : DISABLED_PROCESSORS) {
-            processors.put(disabled, null);
+        if (!utWithCallbacks) {
+            wssConfig.setValidator(WSConstants.USERNAME_TOKEN, new NoOpValidator());
         }
-        processors.put(WSConstants.USERNAME_TOKEN, UsernameTokenProcessor.class);
-        return processors;
+        return wssConfig;
     }
 
     @Override

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.CsrfValidator;
 import org.owasp.csrfguard.http.InterceptRedirectResponse;
@@ -137,7 +138,7 @@ public class CarlosCsrfGuardFilter implements Filter {
                 httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }
-            if (!MultiReadHttpServletRequest.hasValidBoundary(httpRequest.getContentType())) {
+            if (!MultiReadHttpServletRequest.hasValidBoundary(requestContentType(httpRequest))) {
                 LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
                         + "RFC 2046 boundary", httpRequest.getMethod());
                 httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -267,8 +268,17 @@ public class CarlosCsrfGuardFilter implements Filter {
      * @return {@code true} if the request content type starts with "multipart/"
      */
     private static boolean isMultipartContent(HttpServletRequest request) {
-        String contentType = request.getContentType();
+        String contentType = requestContentType(request);
         return contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
+    }
+
+    // FindSecBugs SERVLET_CONTENT_TYPE: client Content-Type is inspected only to detect
+    // multipart/* requests and enforce strict RFC 2046 boundary + authenticated-session + size
+    // guards; it is never trusted to bypass CSRF protection or echoed back.
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
+            justification = "client Content-Type is inspected only to enforce multipart boundary, session, and size guards; never trusted to bypass CSRF or echoed")
+    private static String requestContentType(HttpServletRequest request) {
+        return request.getContentType();
     }
 
     @Override

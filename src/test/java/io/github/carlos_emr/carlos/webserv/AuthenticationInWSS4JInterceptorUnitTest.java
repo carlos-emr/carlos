@@ -6,7 +6,6 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.xml.namespace.QName;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,7 +15,6 @@ import org.apache.cxf.binding.soap.SoapFault;
 import org.apache.cxf.binding.soap.SoapMessage;
 import org.apache.cxf.message.MessageImpl;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
-import org.apache.cxf.ws.security.wss4j.WSS4JInInterceptor;
 import org.apache.wss4j.common.ext.WSSecurityException;
 import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.engine.WSSConfig;
@@ -218,14 +216,16 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(NoOpValidator.class);
         assertThat(engineWithoutCallbacks.getWssConfig().getProcessor(WSConstants.SIGNATURE)).isNull();
 
-        @SuppressWarnings("unchecked")
-        Map<QName, Object> processorMap =
-                (Map<QName, Object>) interceptor.getProperties().get(WSS4JInInterceptor.PROCESSOR_MAP);
-        assertThat(processorMap).containsEntry(WSConstants.USERNAME_TOKEN, UsernameTokenProcessor.class);
-        assertThat(processorMap).containsEntry(WSConstants.SAML2_TOKEN, null);
-        assertThat(processorMap).containsEntry(WSConstants.SIGNATURE, null);
-        assertThat(processorMap).containsEntry(WSConstants.ENCRYPTED_KEY, null);
-        assertThat(processorMap).containsEntry(WSConstants.BINARY_TOKEN, null);
+        // Repeated calls must reuse the cached restricted WSSConfig instances instead of calling
+        // synchronized WSSConfig.getNewInstance() on every SOAP request.
+        assertThat(interceptor.getSecurityEngine(true).getWssConfig()).isSameAs(config);
+        assertThat(interceptor.getSecurityEngine(false).getWssConfig())
+                .isSameAs(engineWithoutCallbacks.getWssConfig())
+                .isNotSameAs(config);
+
+        WSSConfig fresh = AuthenticationInWSS4JInterceptor.createRestrictedWssConfig();
+        assertThat(fresh.getProcessor(WSConstants.USERNAME_TOKEN)).isInstanceOf(UsernameTokenProcessor.class);
+        assertThat(fresh.getProcessor(WSConstants.BINARY_TOKEN)).isNull();
     }
 
     @Test

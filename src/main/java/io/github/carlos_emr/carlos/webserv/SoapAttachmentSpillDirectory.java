@@ -26,10 +26,16 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.nio.file.attribute.UserPrincipalNotFoundException;
 import java.util.Set;
 
 /**
@@ -38,15 +44,17 @@ import java.util.Set;
  *
  * <p>CXF's {@code FileUtils.createTempFile} requires the configured {@code attachment-directory}
  * to exist before any temporary spill file can be created. Creating an owner-only subdirectory
- * under {@code java.io.tmpdir} isolates any CXF spill artifacts from shared temporary files
- * while refusing symbolic links.</p>
+ * under {@code java.io.tmpdir} isolates any CXF spill artifacts from shared temporary files,
+ * refuses symbolic links or non-directory targets without following symlinks, verifies ownership
+ * against the running service account on POSIX filesystems, and enforces {@code 0700} permissions
+ * even when the directory already exists.</p>
  *
  * @since 2026-12-06
  */
 public final class SoapAttachmentSpillDirectory {
 
     static final String SUBDIRECTORY_NAME = "carlos-cxf-attachments";
-    private static final Set<PosixFilePermission> OWNER_ONLY_DIR_PERMS =
+    static final Set<PosixFilePermission> OWNER_ONLY_DIR_PERMS =
             PosixFilePermissions.fromString("rwx------");
 
     private SoapAttachmentSpillDirectory() {
@@ -72,35 +80,91 @@ public final class SoapAttachmentSpillDirectory {
 
     /**
      * Resolves or creates the dedicated CXF attachment spill subdirectory under the given base
-     * directory.
+     * directory, verifying ownership against the current JVM user on POSIX filesystems.
      *
      * @param baseDir Path the parent temporary directory
      * @return File the verified spill directory
-     * @throws UncheckedIOException if the directory cannot be created or resolves to a symlink
+     * @throws UncheckedIOException if the directory cannot be created, is owned by another user,
+     *                              or resolves to a symlink/non-directory
      */
     static File resolveOrCreate(Path baseDir) {
+        return resolveOrCreate(baseDir, System.getProperty("user.name"));
+    }
+
+    /**
+     * Package-private overload allowing unit tests to verify ownership checks deterministically.
+     *
+     * @param baseDir Path the parent temporary directory
+     * @param expectedOwnerName String the expected POSIX owner username
+     * @return File the verified, owner-restricted spill directory
+     * @throws UncheckedIOException if the directory is unsafe or cannot be secured
+     */
+    static File resolveOrCreate(Path baseDir, String expectedOwnerName) {
         Path normalizedBase = baseDir.toAbsolutePath().normalize();
         Path target = normalizedBase.resolve(SUBDIRECTORY_NAME).normalize();
         if (!target.startsWith(normalizedBase)) {
             throw new SecurityException("Resolved CXF attachment directory escaped base directory");
         }
         try {
-            if (Files.isSymbolicLink(target)) {
-                throw new IOException("Refusing to use symbolic link as CXF attachment directory");
-            }
-            if (!Files.exists(target)) {
+            Files.createDirectories(normalizedBase);
+            try {
+                Files.createDirectory(target, PosixFilePermissions.asFileAttribute(OWNER_ONLY_DIR_PERMS));
+            } catch (FileAlreadyExistsException alreadyExists) {
+                // Existing entry will be validated atomically without following symlinks below.
+            } catch (UnsupportedOperationException nonPosix) {
                 try {
-                    Files.createDirectories(target, PosixFilePermissions.asFileAttribute(OWNER_ONLY_DIR_PERMS));
-                } catch (UnsupportedOperationException nonPosix) {
-                    Files.createDirectories(target);
+                    Files.createDirectory(target);
+                } catch (FileAlreadyExistsException alreadyExists) {
+                    // Existing entry will be validated below.
                 }
             }
-            if (!Files.isDirectory(target) || Files.isSymbolicLink(target)) {
-                throw new IOException("CXF attachment spill path is not a regular directory");
-            }
+            verifyAndSecureDirectory(target, expectedOwnerName);
             return target.toFile();
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to initialize CXF attachment spill directory", e);
+        }
+    }
+
+    private static void verifyAndSecureDirectory(Path target, String expectedOwnerName) throws IOException {
+        try {
+            PosixFileAttributes attrs =
+                    Files.readAttributes(target, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (attrs.isSymbolicLink() || !attrs.isDirectory()) {
+                throw new IOException("CXF attachment spill path is not a regular directory");
+            }
+            verifyOwner(target, attrs.owner(), expectedOwnerName);
+            if (!OWNER_ONLY_DIR_PERMS.equals(attrs.permissions())) {
+                Files.setPosixFilePermissions(target, OWNER_ONLY_DIR_PERMS);
+                PosixFileAttributes rechecked =
+                        Files.readAttributes(target, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (rechecked.isSymbolicLink() || !rechecked.isDirectory()
+                        || !OWNER_ONLY_DIR_PERMS.equals(rechecked.permissions())) {
+                    throw new IOException("CXF attachment spill directory failed 0700 permission verification");
+                }
+            }
+        } catch (UnsupportedOperationException nonPosix) {
+            BasicFileAttributes basic =
+                    Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (basic.isSymbolicLink() || !basic.isDirectory()) {
+                throw new IOException("CXF attachment spill path is not a regular directory");
+            }
+        }
+    }
+
+    private static void verifyOwner(Path target, UserPrincipal actualOwner, String expectedOwnerName)
+            throws IOException {
+        if (actualOwner == null || expectedOwnerName == null || expectedOwnerName.isBlank()) {
+            throw new IOException("Cannot verify owner of CXF attachment spill directory");
+        }
+        try {
+            UserPrincipal expected = target.getFileSystem()
+                    .getUserPrincipalLookupService()
+                    .lookupPrincipalByName(expectedOwnerName);
+            if (!expected.equals(actualOwner)) {
+                throw new IOException("CXF attachment spill directory is not owned by the current service account");
+            }
+        } catch (UserPrincipalNotFoundException e) {
+            throw new IOException("CXF attachment spill directory owner does not match expected service account", e);
         }
     }
 }

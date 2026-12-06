@@ -71,7 +71,16 @@ class AnonymousLocaleNoSessionIntegrationTest {
     private static int port;
     private static final AtomicInteger sessionsCreated = new AtomicInteger();
 
+    /**
+     * Servlet session listener that increments the test-wide counter whenever Tomcat creates an
+     * {@link jakarta.servlet.http.HttpSession}.
+     */
     public static final class SessionCounterListener implements HttpSessionListener {
+        /**
+         * Records each newly created container session.
+         *
+         * @param se HttpSessionEvent the session creation event fired by Tomcat
+         */
         @Override
         public void sessionCreated(HttpSessionEvent se) {
             sessionsCreated.incrementAndGet();

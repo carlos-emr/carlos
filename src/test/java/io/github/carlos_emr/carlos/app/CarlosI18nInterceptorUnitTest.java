@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionInvocation;
@@ -55,7 +56,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("security")
 @DisplayName("CarlosI18nInterceptor session-creation guard")
-class CarlosI18nInterceptorUnitTest {
+class CarlosI18nInterceptorUnitTest extends CarlosUnitTestBase {
 
     private CarlosI18nInterceptor interceptor;
 

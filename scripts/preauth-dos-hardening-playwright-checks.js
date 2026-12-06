@@ -96,6 +96,31 @@ async function main(state = {}) {
     [401, 403, 413, 429].includes(oauthAnon.status()),
     `expected 401/403/413/429 for anonymous POST /ws/oauth/authorize, got ${oauthAnon.status()}`,
   );
+  const oauthAnonCookies = oauthAnon.headersArray()
+    .filter((h) => h.name.toLowerCase() === 'set-cookie')
+    .map((h) => h.value);
+  assert(
+    !oauthAnonCookies.some((c) => /JSESSIONID/i.test(c)),
+    `anonymous POST /ws/oauth/authorize minted a session cookie: ${JSON.stringify(oauthAnonCookies)}`,
+  );
+
+  // #6677: oversized (>16 KiB) POST /ws/oauth/authorize must be rejected with 401/413/429 without a session.
+  const oauthOversized = await anon.post(app('/ws/oauth/authorize'), {
+    failOnStatusCode: false,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    data: `oauth_token=synthetic&pad=${'A'.repeat(20_000)}`,
+  });
+  assert(
+    [401, 403, 413, 429].includes(oauthOversized.status()),
+    `expected 401/403/413/429 for oversized POST /ws/oauth/authorize, got ${oauthOversized.status()}`,
+  );
+  const oauthOversizedCookies = oauthOversized.headersArray()
+    .filter((h) => h.name.toLowerCase() === 'set-cookie')
+    .map((h) => h.value);
+  assert(
+    !oauthOversizedCookies.some((c) => /JSESSIONID/i.test(c)),
+    `oversized POST /ws/oauth/authorize minted a session cookie: ${JSON.stringify(oauthOversizedCookies)}`,
+  );
 
   // #6676: inbound multipart SOAP POST must be rejected with 415 (or WAF 400/403), never 200/500.
   const soapMultipart = await anon.post(app('/ws/LoginService'), {

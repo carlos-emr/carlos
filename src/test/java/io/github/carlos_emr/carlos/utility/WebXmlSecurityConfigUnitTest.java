@@ -90,12 +90,19 @@ class WebXmlSecurityConfigUnitTest {
     }
 
     @Test
-    @DisplayName("should map XforwardHeader, RateLimitFilter, and CanonicalRequestPath ahead of monitoring")
+    @DisplayName("should map ResponseDefaultsFilter ahead of XforwardHeader, RateLimitFilter, CanonicalRequestPath, and monitoring")
     void shouldMapEdgeGuards_beforeMonitoringFilter() {
         List<WebXmlFilterMappings.Mapping> mappings = WebXmlFilterMappings.production();
         int monitoringIndex = WebXmlFilterMappings.indexOf(mappings, "monitoring");
+        int responseDefaultsIndex = WebXmlFilterMappings.indexOf(mappings, "ResponseDefaultsFilter");
 
         assertThat(monitoringIndex).isGreaterThan(-1);
+        assertThat(responseDefaultsIndex)
+                .isGreaterThan(-1)
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "XforwardHeader"))
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "RateLimitFilter"))
+                .isLessThan(WebXmlFilterMappings.indexOf(mappings, "CanonicalRequestPath"))
+                .isLessThan(monitoringIndex);
         assertThat(WebXmlFilterMappings.indexOf(mappings, "XforwardHeader"))
                 .isGreaterThan(-1)
                 .isLessThan(WebXmlFilterMappings.indexOf(mappings, "RateLimitFilter"))

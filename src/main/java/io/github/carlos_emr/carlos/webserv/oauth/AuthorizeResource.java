@@ -163,6 +163,9 @@ public class AuthorizeResource {
         if (!OAuthAuthorizationSessionState.consumeNonce(request.getSession(false), tokenId, submittedNonce)) {
             return textResponse(403, "invalid_authorization_nonce");
         }
+        if (rt.getVerifier() != null && !rt.getVerifier().isBlank()) {
+            return textResponse(409, "request_token_already_authorized");
+        }
 
         URI callbackUri;
         try {
@@ -171,7 +174,12 @@ public class AuthorizeResource {
             return textResponse(e.getHttpCode(), e.getMessage());
         }
 
-        String verifier = provider.finalizeAuthorization(rt, providerNo);
+        String verifier;
+        try {
+            verifier = provider.finalizeAuthorization(rt, providerNo);
+        } catch (OAuth1Exception e) {
+            return textResponse(e.getHttpCode(), e.getMessage());
+        }
 
         if (callbackUri != null) {
             return redirectToCallback(callbackUri, tokenId, verifier);

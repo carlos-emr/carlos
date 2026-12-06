@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.activation.DataHandler;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,6 +30,7 @@ import org.apache.cxf.attachment.LazyAttachmentCollection;
 import org.apache.cxf.interceptor.AttachmentInInterceptor;
 import org.apache.cxf.interceptor.Fault;
 import org.apache.cxf.interceptor.StaxInInterceptor;
+import org.apache.cxf.io.DelegatingInputStream;
 import org.apache.cxf.message.Attachment;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.message.MessageUtils;
@@ -46,7 +48,6 @@ import java.io.InputStream;
 import java.util.Collection;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -67,8 +68,10 @@ import java.util.Map;
  *   <li>Enforces a strict byte ceiling ({@link #MAX_INBOUND_BODY_BYTES}, 64 MiB) on both
  *       declared {@code Content-Length} and chunked/streamed request bodies, returning HTTP
  *       {@code 413 Content Too Large} before XML/SAAJ DOM parsing can consume unbounded
- *       memory.</li>
- *   <li>Closes any cached {@link AttachmentDataSource} streams immediately in
+ *       memory, and clears {@link DelegatingInputStream} with {@code Connection: close} on
+ *       rejections so CXF's {@code AbstractHTTPDestination.cacheInput()} does not drain up to
+ *       16 MiB of rejected payloads off the socket.</li>
+ *   <li>Releases and closes any cached {@link AttachmentDataSource} streams immediately in
  *       {@link #handleFault(Message)} as defense in depth so fault paths never leak spill files
  *       or open file descriptors.</li>
  * </ol>
@@ -123,31 +126,31 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
         HttpServletRequest request = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
 
         if (isMultipartRequest(message, request)) {
-            throw clientFault(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
+            throw earlyClientFault(message, HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
                     "Multipart SOAP requests are not supported");
         }
 
         if (hasCompressedContentEncoding(message, request)) {
-            throw clientFault(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
+            throw earlyClientFault(message, HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
                     "Compressed SOAP requests are not supported");
         }
 
         long declaredLength = resolveDeclaredContentLength(message, request);
         if (declaredLength > maxInboundBodyBytes) {
-            throw clientFault(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+            throw earlyClientFault(message, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
                     "SOAP request body exceeds maximum permitted size");
         }
 
         InputStream input = message.getContent(InputStream.class);
         if (input != null) {
-            message.setContent(InputStream.class, new BoundedSoapInputStream(input, maxInboundBodyBytes));
+            wrapMessageInputStream(message, input, maxInboundBodyBytes);
         }
     }
 
     /**
-     * Promptly closes any cached attachment spill streams attached to a faulted message so
-     * temporary files and file descriptors are released immediately rather than waiting for the
-     * delayed cleaner.
+     * Promptly releases and closes any cached attachment spill streams attached to a faulted
+     * message so temporary files and file descriptors are released immediately rather than waiting
+     * for the delayed cleaner.
      *
      * @param message Message the faulted CXF message
      */
@@ -157,8 +160,8 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
     }
 
     /**
-     * Closes cached {@link AttachmentDataSource} streams on any already-loaded attachments of
-     * {@code message} without triggering lazy deserialization of unread MIME parts.
+     * Releases and closes cached {@link AttachmentDataSource} streams on any already-loaded
+     * attachments of {@code message} without triggering lazy deserialization of unread MIME parts.
      *
      * @param message Message the CXF message to clean up
      */
@@ -182,6 +185,9 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
                 if (handler != null
                         && handler.getDataSource() instanceof AttachmentDataSource cache
                         && cache.isCached()) {
+                    // Release any temp-file hold before closing the stream so CachedOutputStream
+                    // deletes the spill file immediately when the last reader closes.
+                    cache.release();
                     InputStream reader = cache.getInputStream();
                     if (reader != null) {
                         reader.close();
@@ -193,18 +199,45 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
         }
     }
 
+    private static void wrapMessageInputStream(Message message, InputStream input, long limit) {
+        DelegatingInputStream delegating = message.getContent(DelegatingInputStream.class);
+        if (delegating != null && input == delegating) {
+            InputStream underlying = delegating.getInputStream();
+            if (underlying != null) {
+                delegating.setInputStream(new BoundedSoapInputStream(underlying, limit, message));
+            }
+            return;
+        }
+        InputStream bounded = new BoundedSoapInputStream(input, limit, message);
+        message.setContent(InputStream.class, bounded);
+        if (delegating != null) {
+            delegating.setInputStream(bounded);
+        }
+    }
+
+    private static void prepareEarlyRejection(Message message) {
+        if (message == null) {
+            return;
+        }
+        message.setContent(DelegatingInputStream.class, null);
+        Object rawResponse = message.get(AbstractHTTPDestination.HTTP_RESPONSE);
+        if (rawResponse instanceof HttpServletResponse response && !response.isCommitted()) {
+            response.setHeader("Connection", "close");
+        }
+    }
+
     private static boolean isMultipartRequest(Message message, HttpServletRequest request) {
         Object msgContentType = message.get(Message.CONTENT_TYPE);
         if (msgContentType instanceof String ct && isMultipartMediaType(ct)) {
             return true;
         }
-        if (request != null && isMultipartMediaType(request.getContentType())) {
+        if (request != null && isMultipartMediaType(requestContentType(request))) {
             return true;
         }
         Map<String, List<String>> headers = protocolHeaders(message);
         if (headers != null) {
             for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
-                if ("content-type".equalsIgnoreCase(entry.getKey()) && entry.getValue() != null) {
+                if (asciiEqualsIgnoreCase(entry.getKey(), "content-type") && entry.getValue() != null) {
                     for (String value : entry.getValue()) {
                         if (isMultipartMediaType(value)) {
                             return true;
@@ -216,15 +249,23 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
         return false;
     }
 
+    // FindSecBugs SERVLET_CONTENT_TYPE: client Content-Type is inspected only to refuse multipart/*
+    // SOAP requests with HTTP 415; it is never trusted to bypass validation or echoed back.
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
+            justification = "client Content-Type is inspected only to refuse multipart/* SOAP requests with HTTP 415; never trusted to bypass validation or echoed")
+    private static String requestContentType(HttpServletRequest request) {
+        return request.getContentType();
+    }
+
     private static boolean isMultipartMediaType(String contentType) {
-        return contentType != null && contentType.trim().toLowerCase(Locale.ROOT).startsWith("multipart/");
+        return contentType != null && asciiStartsWithIgnoreCase(contentType.trim(), "multipart/");
     }
 
     private static boolean hasCompressedContentEncoding(Message message, HttpServletRequest request) {
         Map<String, List<String>> headers = protocolHeaders(message);
         if (headers != null) {
             for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
-                if ("content-encoding".equalsIgnoreCase(entry.getKey()) && entry.getValue() != null) {
+                if (asciiEqualsIgnoreCase(entry.getKey(), "content-encoding") && entry.getValue() != null) {
                     for (String value : entry.getValue()) {
                         if (isNonIdentityEncoding(value)) {
                             return true;
@@ -251,8 +292,8 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
             return false;
         }
         for (String token : headerValue.split(",")) {
-            String normalized = token.trim().toLowerCase(Locale.ROOT);
-            if (!normalized.isEmpty() && !"identity".equals(normalized)) {
+            String trimmed = token.trim();
+            if (!trimmed.isEmpty() && !asciiEqualsIgnoreCase(trimmed, "identity")) {
                 return true;
             }
         }
@@ -267,7 +308,7 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
         Map<String, List<String>> headers = protocolHeaders(message);
         if (headers != null) {
             for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
-                if ("content-length".equalsIgnoreCase(entry.getKey()) && entry.getValue() != null) {
+                if (asciiEqualsIgnoreCase(entry.getKey(), "content-length") && entry.getValue() != null) {
                     for (String value : entry.getValue()) {
                         if (value == null || value.isBlank()) {
                             continue;
@@ -284,9 +325,42 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
         return maxDeclared;
     }
 
+    private static boolean asciiEqualsIgnoreCase(String actual, String expected) {
+        if (actual == null || actual.length() != expected.length()) {
+            return false;
+        }
+        for (int i = 0; i < actual.length(); i++) {
+            if (toAsciiLower(actual.charAt(i)) != toAsciiLower(expected.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean asciiStartsWithIgnoreCase(String value, String prefix) {
+        if (value == null || value.length() < prefix.length()) {
+            return false;
+        }
+        for (int i = 0; i < prefix.length(); i++) {
+            if (toAsciiLower(value.charAt(i)) != toAsciiLower(prefix.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static char toAsciiLower(char c) {
+        return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, List<String>> protocolHeaders(Message message) {
         return (Map<String, List<String>>) message.get(Message.PROTOCOL_HEADERS);
+    }
+
+    private static Fault earlyClientFault(Message message, int statusCode, String text) {
+        prepareEarlyRejection(message);
+        return clientFault(statusCode, text);
     }
 
     private static Fault clientFault(int statusCode, String message) {
@@ -301,11 +375,28 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
      */
     private static final class BoundedSoapInputStream extends FilterInputStream {
         private final long maxBytes;
+        private final Message message;
         private long bytesRead;
 
-        private BoundedSoapInputStream(InputStream in, long maxBytes) {
+        private BoundedSoapInputStream(InputStream in, long maxBytes, Message message) {
             super(in);
             this.maxBytes = maxBytes;
+            this.message = message;
+        }
+
+        @Override
+        public boolean markSupported() {
+            return false;
+        }
+
+        @Override
+        public synchronized void mark(int readlimit) {
+            // Mark/reset disabled so downstream callers cannot desync bytesRead.
+        }
+
+        @Override
+        public synchronized void reset() throws IOException {
+            throw new IOException("mark/reset not supported");
         }
 
         @Override
@@ -330,7 +421,8 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
                 return -1;
             }
             // Read at most remaining + 1 bytes so we detect overflow without allocating extra buffers.
-            int toRead = (int) Math.min(len, remaining + 1L);
+            long limit = remaining == Long.MAX_VALUE ? Long.MAX_VALUE : remaining + 1L;
+            int toRead = (int) Math.min(len, limit);
             int n = super.read(b, off, toRead);
             if (n > 0) {
                 recordBytes(n);
@@ -344,7 +436,8 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
                 return 0;
             }
             long remaining = maxBytes - bytesRead;
-            long toSkip = Math.min(n, remaining + 1L);
+            long limit = remaining == Long.MAX_VALUE ? Long.MAX_VALUE : remaining + 1L;
+            long toSkip = Math.min(n, limit);
             long skipped = super.skip(toSkip);
             if (skipped > 0) {
                 recordBytes(skipped);
@@ -359,7 +452,8 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
             }
         }
 
-        private static Fault tooLargeFault() {
+        private Fault tooLargeFault() {
+            prepareEarlyRejection(message);
             return clientFault(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
                     "SOAP request body exceeds maximum permitted size");
         }

@@ -94,9 +94,20 @@ class SoapInboundHardeningIntegrationTest {
     private static int port;
     private static Bus serverBus;
     private static Server server;
+    private static Server smallLimitServer;
 
+    /**
+     * Minimal SOAP service exposed in the embedded Tomcat test container to verify inbound
+     * transport hardening end-to-end.
+     */
     @WebService(targetNamespace = "urn:test:hardening")
     public static class PingService {
+        /**
+         * Echoes the supplied value with a {@code pong:} prefix.
+         *
+         * @param value String the caller-supplied input token
+         * @return String the echoed response payload
+         */
         @WebMethod
         public String ping(String value) {
             return "pong:" + value;
@@ -133,6 +144,13 @@ class SoapInboundHardeningIntegrationTest {
                 factory.setServiceBean(new PingService());
                 factory.setInInterceptors(List.of(new SoapRequestGuardInInterceptor()));
                 server = factory.create();
+
+                JaxWsServerFactoryBean smallFactory = new JaxWsServerFactoryBean();
+                smallFactory.setBus(serverBus);
+                smallFactory.setAddress("/SmallPingService");
+                smallFactory.setServiceBean(new PingService());
+                smallFactory.setInInterceptors(List.of(new SoapRequestGuardInInterceptor(256L)));
+                smallLimitServer = smallFactory.create();
             }
         };
         Tomcat.addServlet(context, "cxf", cxfServlet).setLoadOnStartup(1);
@@ -144,6 +162,9 @@ class SoapInboundHardeningIntegrationTest {
 
     @AfterAll
     static void stopServer() throws Exception {
+        if (smallLimitServer != null) {
+            smallLimitServer.destroy();
+        }
         if (server != null) {
             server.destroy();
         }
@@ -213,7 +234,27 @@ class SoapInboundHardeningIntegrationTest {
     }
 
     @Test
-    @DisplayName("should ignore SAML, Signature, and EncryptedKey elements in restricted WSSecurityEngine")
+    @DisplayName("should reject oversized fixed-length SOAP POST with HTTP 413 over live HTTP")
+    void shouldRejectOversizedFixedLengthSoap_withHttp413OverHttp() throws Exception {
+        byte[] oversized = soapEnvelope("X".repeat(600)).getBytes(StandardCharsets.UTF_8);
+
+        HttpResponse<String> response = postTo("/carlos/ws/SmallPingService", "text/xml; charset=UTF-8", null, oversized, false);
+
+        assertThat(response.statusCode()).isEqualTo(413);
+    }
+
+    @Test
+    @DisplayName("should reject oversized chunked SOAP POST with HTTP 413 over live HTTP")
+    void shouldRejectOversizedChunkedSoap_withHttp413OverHttp() throws Exception {
+        byte[] oversized = soapEnvelope("Y".repeat(600)).getBytes(StandardCharsets.UTF_8);
+
+        HttpResponse<String> response = postTo("/carlos/ws/SmallPingService", "text/xml; charset=UTF-8", null, oversized, true);
+
+        assertThat(response.statusCode()).isEqualTo(413);
+    }
+
+    @Test
+    @DisplayName("should ignore SAML, Signature, EncryptedKey, and Kerberos BST elements in restricted WSSecurityEngine")
     void shouldIgnoreUnsupportedSecurityHeaders_inRestrictedWssEngine() throws Exception {
         String xml = """
                 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
@@ -227,6 +268,7 @@ class SoapInboundHardeningIntegrationTest {
                       <ds:Signature><ds:SignedInfo/><ds:SignatureValue>AAAA</ds:SignatureValue></ds:Signature>
                       <xenc:EncryptedKey><xenc:CipherData><xenc:CipherValue>BBBB</xenc:CipherValue></xenc:CipherData></xenc:EncryptedKey>
                       <wsse:BinarySecurityToken>CCCC</wsse:BinarySecurityToken>
+                      <wsse:BinarySecurityToken ValueType="http://docs.oasis-open.org/wss/oasis-wss-kerberos-token-profile-1.1#GSS_Kerberosv5_AP_REQ">DDDD</wsse:BinarySecurityToken>
                     </wsse:Security>
                   </soap:Header>
                   <soap:Body/>
@@ -284,12 +326,23 @@ class SoapInboundHardeningIntegrationTest {
     }
 
     private static HttpResponse<String> post(String contentType, String contentEncoding, byte[] body) throws Exception {
-        try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()) {
+        return postTo("/carlos/ws/PingService", contentType, contentEncoding, body, false);
+    }
+
+    private static HttpResponse<String> postTo(
+            String path, String contentType, String contentEncoding, byte[] body, boolean chunked) throws Exception {
+        try (HttpClient client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(10))
+                .build()) {
+            HttpRequest.BodyPublisher publisher = chunked
+                    ? HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(body))
+                    : HttpRequest.BodyPublishers.ofByteArray(body);
             HttpRequest.Builder req = HttpRequest.newBuilder(
-                            URI.create("http://127.0.0.1:" + port + "/carlos/ws/PingService"))
+                            URI.create("http://127.0.0.1:" + port + path))
                     .timeout(Duration.ofSeconds(20))
                     .header("Content-Type", contentType)
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(body));
+                    .POST(publisher);
             if (contentEncoding != null) {
                 req.header("Content-Encoding", contentEncoding);
             }
