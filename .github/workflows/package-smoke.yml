@@ -1,22 +1,27 @@
 name: Debian build and installed smoke
-run-name: Identify the published reliability gate on the landed timeline
-on: workflow_dispatch
+run-name: Read release gate findings and verify the full Java checkout
+'on': workflow_dispatch
 permissions:
   actions: read
   contents: read
 jobs:
   release-evidence:
-    name: Read the release reliability findings from the published analysis
+    name: Read the branch findings independently and verify the completed Java checkout
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout: /scripts/ci/read-6668-release-sonar.py
-          sparse-checkout-cone-mode: false
-      - name: Bind the public findings to the completed release analysis
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci/read-6668-release-sonar.py
-
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        sparse-checkout: /scripts/ci/read-6668-release-sonar.py
+        sparse-checkout-cone-mode: false
+    - name: Verify the native checkout that produced the Java archive
+      if: always()
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 scripts/ci/read-6668-release-sonar.py java-checkout
+    - name: Read the public release gate and scoped reliability findings
+      if: always()
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 scripts/ci/read-6668-release-sonar.py branch-findings
