@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
+import java.util.Locale;
 import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,8 +58,8 @@ public final class ReportFormOrder2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
 
         String method = request.getMethod();
-        boolean isGetOrHead = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        boolean isPost = "POST".equalsIgnoreCase(method);
+        boolean isGetOrHead = "GET".equals(method) || "HEAD".equals(method);
+        boolean isPost = "POST".equals(method);
         if (!isGetOrHead && !isPost) {
             response.setHeader("Allow", "GET, HEAD, POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET, HEAD, or POST required");
@@ -80,10 +81,20 @@ public final class ReportFormOrder2Action extends ActionSupport {
 
         if (isPost) {
             String submit = request.getParameter("submit");
-            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+            Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
             String submitMoveHere = bundle.getString("report.reportFormOrder.button.moveHere");
             if (submitMoveHere.equals(submit)) {
-                String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
+                String reportId = request.getParameter("id") != null ? request.getParameter("id").trim() : "0";
+                try {
+                    if (Integer.parseInt(reportId) < 0) {
+                        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid order parameters");
+                        return NONE;
+                    }
+                } catch (NumberFormatException _) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid order parameters");
+                    return NONE;
+                }
                 String saveAs = request.getParameter("save") != null ? request.getParameter("save") : "default";
                 String itemId = request.getParameter("nameSelected") != null ? request.getParameter("nameSelected") : "";
                 String newPos = request.getParameter("position") != null ? request.getParameter("position") : "";

@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,8 +64,8 @@ public final class ReportFormDemoConfig2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
 
         String method = request.getMethod();
-        boolean isGetOrHead = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        boolean isPost = "POST".equalsIgnoreCase(method);
+        boolean isGetOrHead = "GET".equals(method) || "HEAD".equals(method);
+        boolean isPost = "POST".equals(method);
         if (!isGetOrHead && !isPost) {
             response.setHeader("Allow", "GET, HEAD, POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET, HEAD, or POST required");
@@ -84,7 +87,8 @@ public final class ReportFormDemoConfig2Action extends ActionSupport {
 
         if (isPost) {
             String submit = request.getParameter("submit");
-            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+            Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
             String submitAdd = bundle.getString("global.btnAdd");
             String submitDelete = bundle.getString("global.btnDelete");
 
@@ -97,8 +101,12 @@ public final class ReportFormDemoConfig2Action extends ActionSupport {
                 }
                 int parsedReportId;
                 try {
-                    parsedReportId = Integer.parseInt(reportId);
+                    parsedReportId = Integer.parseInt(reportId.trim());
                 } catch (NumberFormatException _) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report id");
+                    return NONE;
+                }
+                if (parsedReportId < 0) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report id");
                     return NONE;
                 }
@@ -107,7 +115,7 @@ public final class ReportFormDemoConfig2Action extends ActionSupport {
                         ? request.getParameterValues("selField")
                         : request.getParameterValues("selConfig");
                 if (selected != null) {
-                    RptReportConfigData configData = new RptReportConfigData();
+                    List<String[]> validatedItems = new ArrayList<>(selected.length);
                     for (String item : selected) {
                         if (item == null) {
                             continue;
@@ -122,10 +130,14 @@ public final class ReportFormDemoConfig2Action extends ActionSupport {
                             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report column");
                             return NONE;
                         }
+                        validatedItems.add(new String[]{caption, columnName});
+                    }
+                    RptReportConfigData configData = new RptReportConfigData();
+                    for (String[] pair : validatedItems) {
                         configData.setReport_id(parsedReportId);
                         configData.setTable_name(tableName);
-                        configData.setName(columnName);
-                        configData.setCaption(caption);
+                        configData.setName(pair[1]);
+                        configData.setCaption(pair[0]);
                         configData.setSave(SAVE_AS);
                         if (submitAdd.equals(submit)) {
                             configData.insertRecordWithOrder();

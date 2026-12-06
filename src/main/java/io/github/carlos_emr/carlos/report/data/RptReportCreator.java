@@ -64,13 +64,30 @@ public final class RptReportCreator {
         return SpringUtils.getBean(ReportConfigDao.class);
     }
 
+    @FunctionalInterface
+    interface ColumnNamesLoader {
+        List<String> load(String sql) throws SQLException;
+    }
+
+    private final EncounterFormDao encounterFormDaoOverride;
+    private final ColumnNamesLoader columnNamesLoader;
+
+    public RptReportCreator() {
+        this(null, ConfiguredReportQuery::columnNames);
+    }
+
+    RptReportCreator(EncounterFormDao encounterFormDaoOverride, ColumnNamesLoader columnNamesLoader) {
+        this.encounterFormDaoOverride = encounterFormDaoOverride;
+        this.columnNamesLoader = columnNamesLoader != null ? columnNamesLoader : ConfiguredReportQuery::columnNames;
+    }
+
     // select formBCAR.pg1_ethOrig as Ethnic Origin, ...
     public String getSelectField(String recordId) throws SQLException {
         StringBuilder ret = new StringBuilder();
         Map<String, Set<String>> allowedColumnsByTable = new HashMap<>();
         for (var r : configurationDao().findByReportId(RptReportConfigData.parseReportId(recordId))) {
             String caption = RptReportConfigData.text(r.getCaption());
-            String table = requireValidReportIdentifier(RptReportConfigData.text(r.getTableName()));
+            String table = validateAllowedReportTable(RptReportConfigData.text(r.getTableName()));
             String column = requireValidReportColumnIdentifier(RptReportConfigData.text(r.getName()));
             validateReportTableAndColumn(table, column, allowedColumnsByTable);
             ret.append(ret.isEmpty() ? " " : ", ");
@@ -83,40 +100,63 @@ public final class RptReportCreator {
     private void validateReportTableAndColumn(String table, String column,
                                               Map<String, Set<String>> allowedColumnsByTable) {
         Set<String> columns = allowedColumnsByTable.computeIfAbsent(table, this::loadAllowedColumnsForTable);
-        if (columns != null && !columns.contains(column)) {
+        if (!columns.contains(column)) {
             MiscUtils.getLogger().error("Unlisted report column SQL identifier rejected");
             throw new SecurityException("Invalid report column SQL identifier");
         }
     }
 
-    private Set<String> loadAllowedColumnsForTable(String table) {
-        if (!"demographic".equals(table)) {
-            EncounterFormDao encounterFormDao = SpringUtils.getBean(EncounterFormDao.class);
-            if (encounterFormDao != null) {
-                boolean allowlisted = false;
-                for (EncounterForm form : encounterFormDao.findAll()) {
-                    if (table.equals(form.getFormTable())) {
-                        allowlisted = true;
-                        break;
-                    }
-                }
-                if (!allowlisted) {
-                    MiscUtils.getLogger().error("Unlisted report table SQL identifier rejected");
-                    throw new SecurityException("Invalid report SQL identifier");
+    private String validateAllowedReportTable(String rawTable) {
+        String table = requireValidReportIdentifier(rawTable);
+        if ("demographic".equals(table)) {
+            return table;
+        }
+        EncounterFormDao encounterFormDao;
+        try {
+            encounterFormDao = encounterFormDaoOverride != null
+                    ? encounterFormDaoOverride
+                    : SpringUtils.getBean(EncounterFormDao.class);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("EncounterFormDao lookup failed for report table allowlist validation");
+            throw new SecurityException("Invalid report SQL identifier", e);
+        }
+        if (encounterFormDao == null) {
+            MiscUtils.getLogger().error("EncounterFormDao unavailable for report table allowlist validation");
+            throw new SecurityException("Invalid report SQL identifier");
+        }
+        List<EncounterForm> forms = encounterFormDao.findAll();
+        if (forms != null) {
+            for (EncounterForm form : forms) {
+                if (form != null && table.equals(form.getFormTable())) {
+                    return table;
                 }
             }
         }
+        MiscUtils.getLogger().error("Unlisted report table SQL identifier rejected");
+        throw new SecurityException("Invalid report SQL identifier");
+    }
+
+    private Set<String> loadAllowedColumnsForTable(String table) {
+        validateAllowedReportTable(table);
         try {
-            return new HashSet<>(ConfiguredReportQuery.columnNames("select * from " + table + " where 1=0"));
-        } catch (SQLException | RuntimeException _) {
-            return null;
+            List<String> loaded = columnNamesLoader.load("select * from " + table + " where 1=0");
+            if (loaded == null || loaded.isEmpty()) {
+                MiscUtils.getLogger().error("No column metadata returned for report table");
+                throw new SecurityException("Invalid report column SQL identifier");
+            }
+            return new HashSet<>(loaded);
+        } catch (SecurityException e) {
+            throw e;
+        } catch (SQLException | RuntimeException e) {
+            MiscUtils.getLogger().error("Unable to verify report column metadata ({})", e.getClass().getSimpleName());
+            throw new SecurityException("Unable to verify report column metadata", e);
         }
     }
 
     // from formBCAR
     public String getFromTableFirst(String recordId) throws SQLException {
         List<String> tables = configurationDao().findTableNames(RptReportConfigData.parseReportId(recordId));
-        return tables.isEmpty() ? "  " : requireValidReportIdentifier(RptReportConfigData.text(tables.get(0)));
+        return tables.isEmpty() ? "  " : validateAllowedReportTable(RptReportConfigData.text(tables.get(0)));
     }
 
     // from formBCAR, demographic
@@ -124,7 +164,7 @@ public final class RptReportCreator {
         List<String> tables = configurationDao().findTableNames(RptReportConfigData.parseReportId(recordId));
         return "  " + String.join(",", tables.stream()
                 .map(RptReportConfigData::text)
-                .map(RptReportCreator::requireValidReportIdentifier)
+                .map(this::validateAllowedReportTable)
                 .toList());
     }
 
@@ -132,7 +172,7 @@ public final class RptReportCreator {
     public String getWhereJoinClause(String tableName, boolean bDemo) {
         String ret = "";
         if (bDemo)
-            ret = requireValidReportIdentifier(tableName) + ".demographic_no=demographic.demographic_no";
+            ret = validateAllowedReportTable(tableName) + ".demographic_no=demographic.demographic_no";
         return ret;
     }
 

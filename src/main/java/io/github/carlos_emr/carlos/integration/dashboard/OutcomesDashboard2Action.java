@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -112,7 +113,7 @@ public class OutcomesDashboard2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDisplay", "r", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDisplay", "r", null)) {
             throw new SecurityException("missing required sec object (_dashboardDisplay)");
         }
 
@@ -124,11 +125,14 @@ public class OutcomesDashboard2Action extends ActionSupport {
 
         String actorProviderNo = loggedInInfo.getLoggedInProviderNo();
         String targetProviderNo = payload.username();
-        if (!targetProviderNo.equals(actorProviderNo)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null)) {
-            writeError(HttpServletResponse.SC_FORBIDDEN, "forbidden");
-            return NONE;
+        if (!targetProviderNo.equals(actorProviderNo)) {
+            boolean canDelegate = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
+                    || securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null);
+            if (!canDelegate || !ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                    .isProviderInScope(loggedInInfo, targetProviderNo)) {
+                writeError(HttpServletResponse.SC_FORBIDDEN, "forbidden");
+                return NONE;
+            }
         }
 
         if (!OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, targetProviderNo)) {
@@ -228,11 +232,14 @@ public class OutcomesDashboard2Action extends ActionSupport {
     }
 
     private void writeJson(int status, JsonNode body) throws IOException {
+        byte[] payload = JSON.writeValueAsBytes(body);
         response.setStatus(status);
         response.setContentType("application/json; charset=UTF-8");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Cache-Control", "no-store");
-        response.getWriter().write(JSON.writeValueAsString(body)); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON response with application/json content type and nosniff header
+        response.setContentLength(payload.length);
+        response.getOutputStream().write(payload);
     }
 
     /**

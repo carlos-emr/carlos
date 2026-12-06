@@ -179,6 +179,7 @@ public class Scratch2Action extends JSONAction {
         if (providerNo == null) return rejectRequest(HttpServletResponse.SC_UNAUTHORIZED, SESSION_PROVIDER_REQUIRED);
         String httpMethod = request.getMethod();
         if (!"GET".equals(httpMethod) && !"HEAD".equals(httpMethod)) {
+            response.setHeader("Allow", "GET, HEAD");
             return rejectRequest(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET or HEAD required");
         }
         int offset = 0;

@@ -863,6 +863,10 @@ public class DashboardManagerImpl implements DashboardManager {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null)) {
                 throw new SecurityException("missing required sec object (_dashboardChgUser)");
             }
+            if (ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                    .resolveAllowedProviderNos(loggedInInfo).isPresent()) {
+                throw new SecurityException("missing required sec object (_site_access_privacy)");
+            }
             return provider;
         }
         IndicatorTemplateXML.validateProviderNo(provider, false);

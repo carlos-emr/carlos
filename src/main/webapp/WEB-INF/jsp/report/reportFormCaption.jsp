@@ -25,7 +25,7 @@
     String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
     ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
     String submitAdd = bundle.getString("global.btnAdd");
-    String submitUpdate = bundle.getString("global.btnUpdate");
+    String submitUpdate = bundle.getString("report.reportFormCaption.button.update");
     String tableName = request.getParameter("tableName") != null ? request.getParameter("tableName") : "";
     String formTableName = request.getParameter("formTableName") != null ? request.getParameter("formTableName") : tableName;
     String configTableName = request.getParameter("configTableName") != null ? request.getParameter("configTableName") : formTableName;

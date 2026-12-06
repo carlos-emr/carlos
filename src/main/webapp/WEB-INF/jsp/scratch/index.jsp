@@ -81,22 +81,36 @@
         let conflictBlocked = false;
         let saveUnconfirmed = false;
         let lastSavedText = "";
-        let nextVersionsOffset = <%= dateIdList.size() %>;
-        const maxScratchUtf8Bytes = <%= ScratchPad.MAX_TEXT_UTF8_BYTES %>;
-        const versionsPageSize = <%= pageSize %>;
+        let nextVersionsOffset = null;
         const scratchSaveUrl = "${carlos:forJavaScript(scratchUrl)}";
         const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 
+        function scratchDatasetValue(key, fallback) {
+            const form = document.getElementById('scratch');
+            const raw = form && form.dataset ? Number(form.dataset[key]) : NaN;
+            return Number.isFinite(raw) && raw >= 0 ? raw : fallback;
+        }
+
+        function currentVersionsOffset() {
+            if (nextVersionsOffset === null) {
+                nextVersionsOffset = scratchDatasetValue('versionsOffset', 0);
+            }
+            return nextVersionsOffset;
+        }
+
         function measureUtf8Bytes(value) {
             if (!value) return 0;
-            return utf8Encoder ? utf8Encoder.encode(value).length : value.length;
+            const wireValue = value.replace(/\r?\n/g, '\r\n');
+            return utf8Encoder ? utf8Encoder.encode(wireValue).length : wireValue.length;
         }
 
         function setDirty() {
             const currentValue = document.getElementById('thetext').value;
             const byteLen = measureUtf8Bytes(currentValue);
-            const byteCounter = document.getElementById('byteCounter');
+            const byteCounter = typeof document.querySelector === 'function'
+                ? document.querySelector('#byteCounter') : null;
             if (byteCounter) {
+                const maxScratchUtf8Bytes = scratchDatasetValue('maxBytes', 65535);
                 byteCounter.textContent = byteLen.toLocaleString() + ' / ' + maxScratchUtf8Bytes.toLocaleString() + ' bytes';
                 byteCounter.style.color = byteLen > maxScratchUtf8Bytes ? '#b02a37' : '#666';
             }
@@ -159,6 +173,7 @@
                     const versions = document.getElementById('scratchVersions');
                     if (!Array.from(versions.options).some(option => option.value === String(result.id))) {
                         versions.add(new Option(new Date().toLocaleString(), result.id), 1);
+                        nextVersionsOffset = currentVersionsOffset() + 1;
                     }
                     try {
                         if (window.opener && !window.opener.closed
@@ -216,13 +231,16 @@
         }
 
         function loadOlderVersions() {
-            const btn = document.getElementById('loadMoreVersions');
+            const btn = typeof document.querySelector === 'function'
+                ? document.querySelector('#loadMoreVersions') : null;
             if (!btn || btn.disabled) return;
             btn.disabled = true;
+            const offset = currentVersionsOffset();
+            const versionsPageSize = scratchDatasetValue('versionsPageSize', 50);
             $.ajax({
                 url: scratchSaveUrl,
                 type: 'GET',
-                data: { method: 'listVersions', offset: nextVersionsOffset, limit: versionsPageSize },
+                data: { method: 'listVersions', offset: offset, limit: versionsPageSize },
                 dataType: 'json',
                 success: function(result) {
                     if (result && result.success === true && Array.isArray(result.versions)) {
@@ -236,7 +254,7 @@
                         });
                         nextVersionsOffset = typeof result.nextOffset === 'number'
                             ? result.nextOffset
-                            : nextVersionsOffset + result.versions.length;
+                            : offset + result.versions.length;
                         btn.hidden = !result.hasMore;
                     }
                     btn.disabled = false;
@@ -371,7 +389,10 @@
             <button type="button" id="retryScratch" onclick="checkScratch()">Retry save</button>
             <button type="button" id="openCurrentScratch" onclick="openCurrentScratch()" hidden>Open current scratchpad</button>
         </div>
-        <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post">
+        <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post"
+              data-max-bytes="<%= ScratchPad.MAX_TEXT_UTF8_BYTES %>"
+              data-versions-offset="<%= dateIdList.size() %>"
+              data-versions-page-size="<%= pageSize %>">
             <input type="hidden" name="id" id="curr_id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>" />
             <input type="hidden" name="windowId" id="windowId" value="<%=String.valueOf(System.nanoTime())%>" />
             <input type="hidden" name="dirty" value=false id="dirty" />

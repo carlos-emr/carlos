@@ -74,6 +74,15 @@ function verifyShippedSources() {
   assert.ok(!configJsp.includes('captionName.matches('), 'reportFormConfig.jsp must use literal Set exclusion, not regex');
   assert.ok(configJsp.includes('configuredFields.contains(captionName)'), 'reportFormConfig.jsp must check configuredFields.contains');
 
+  assert.ok(scratchJsp.includes("replace(/\\r?\\n/g, '\\r\\n')"), 'scratch/index.jsp must normalize LF to CRLF to match form serialization');
+  assert.ok(scratchJsp.includes('currentVersionsOffset() + 1'), 'scratch/index.jsp must increment nextVersionsOffset when inserting saved version');
+
+  const captionJsp = fs.readFileSync(path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'report', 'reportFormCaption.jsp'), 'utf8');
+  assert.ok(captionJsp.includes('report.reportFormCaption.button.update'), 'reportFormCaption.jsp must use report.reportFormCaption.button.update');
+  assert.ok(!captionJsp.includes('global.btnUpdate'), 'reportFormCaption.jsp must not reference nonexistent global.btnUpdate');
+  const enBundle = fs.readFileSync(path.join(ROOT, 'src', 'main', 'resources', 'oscarResources_en.properties'), 'utf8');
+  assert.ok(enBundle.includes('report.reportFormCaption.button.update='), 'oscarResources_en.properties must define report.reportFormCaption.button.update');
+
   assert.ok(inrJava.includes('SafeEncode.forHtmlContent('), 'INRReporter.java must HTML-encode cells via SafeEncode');
   assert.ok(inrJava.includes('SpreadsheetCsv.sanitizeCell('), 'INRReporter.java must neutralize CSV formulas');
   assert.ok(thirdApptJava.includes('SafeEncode.forHtmlContent('), 'ThirdApptTimeReporter.java must HTML-encode cells');
@@ -148,7 +157,11 @@ h.runCheck({
           'const versionsPageSize = 2;',
           'let nextVersionsOffset = 2;',
           'const utf8Encoder = new TextEncoder();',
-          'function measureUtf8Bytes(value) { return value ? utf8Encoder.encode(value).length : 0; }',
+          'function measureUtf8Bytes(value) {',
+          '  if (!value) return 0;',
+          '  const wireValue = value.replace(/\\r?\\n/g, "\\r\\n");',
+          '  return utf8Encoder.encode(wireValue).length;',
+          '}',
           'function setDirty() {',
           '  const currentValue = document.getElementById("thetext").value;',
           '  const byteLen = measureUtf8Bytes(currentValue);',

@@ -45,6 +45,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.List;
 import java.util.function.IntPredicate;
 
 public class RptResultStruct {
@@ -149,6 +150,163 @@ public class RptResultStruct {
         }
         html.appendClosingMarkup(TABLE_END);
         return new StructuredResult(html.toString(), rowCount, html.isTruncated(), rowLimitReached);
+    }
+
+    /**
+     * Bounded detached buffer of ResultSet headers and string cell rows used to close the
+     * ResultSet before running a single batch patient-access check.
+     */
+    record BufferedResult(List<String> headers, List<List<String>> rows, boolean extraRowsExist, boolean cellTruncated) {
+    }
+
+    /**
+     * Reads up to {@code maxRows + 1} rows from {@code rs} into a bounded memory buffer so the
+     * caller can close the ResultSet before invoking a single batch authorization check.
+     */
+    static BufferedResult bufferRows(ResultSet rs, int maxOutputCharacters, int maxRows) throws SQLException {
+        validateLimits(maxOutputCharacters, maxRows);
+        ResultSetMetaData rsmd = rs.getMetaData();
+        int columns = rsmd.getColumnCount();
+        int[] columnTypes = getColumnTypes(rsmd, columns);
+        List<String> headers = new java.util.ArrayList<>(columns);
+        for (int i = 1; i <= columns; i++) {
+            headers.add(rsmd.getColumnLabel(i));
+        }
+        List<List<String>> rows = new java.util.ArrayList<>();
+        boolean extraRowsExist = false;
+        boolean cellTruncated = false;
+        int bufferedChars = 0;
+        int maxBufferChars = Math.max(maxOutputCharacters, MAX_BUFFER_FALLBACK_CHARS);
+        while (rs.next()) {
+            if (rows.size() >= maxRows) {
+                extraRowsExist = true;
+                break;
+            }
+            List<String> row = new java.util.ArrayList<>(columns);
+            for (int i = 1; i <= columns; i++) {
+                String value = readCellValue(rs, i, columnTypes[i - 1]);
+                bufferedChars += value.length();
+                row.add(value);
+            }
+            rows.add(row);
+            if (bufferedChars > maxBufferChars) {
+                cellTruncated = true;
+                break;
+            }
+        }
+        return new BufferedResult(headers, rows, extraRowsExist, cellTruncated);
+    }
+
+    private static final int MAX_BUFFER_FALLBACK_CHARS = 1_048_576;
+
+    private static String readCellValue(ResultSet rs, int column, int columnType) throws SQLException {
+        if (supportsCharacterStream(columnType)) {
+            try (Reader reader = rs.getCharacterStream(column)) {
+                if (reader == null) {
+                    return "";
+                }
+                StringBuilder sb = new StringBuilder();
+                char[] buf = new char[2_048];
+                int read;
+                while ((read = reader.read(buf)) != -1) {
+                    sb.append(buf, 0, read);
+                    if (sb.length() > MAX_BUFFER_FALLBACK_CHARS) {
+                        break;
+                    }
+                }
+                return sb.toString();
+            } catch (IOException e) {
+                throw new SQLException("Could not render query result", e);
+            }
+        }
+        String value = rs.getString(column);
+        return value == null ? "" : value;
+    }
+
+    /**
+     * Renders a {@link BufferedResult} into an HTML table after filtering rows against a
+     * precomputed batch {@code allowedDemographic} predicate.
+     */
+    static StructuredResult renderBufferedRows(BufferedResult buffered, int maxOutputCharacters, int maxRows,
+                                               int demographicColumn, IntPredicate allowedDemographic) {
+        validateLimits(maxOutputCharacters, maxRows);
+        LimitedHtmlBuilder html = new LimitedHtmlBuilder(maxOutputCharacters);
+        html.appendMarkup("<table id='results'>");
+        if (!appendBufferedHeaders(html, buffered.headers())) {
+            html.appendClosingMarkup(TABLE_END);
+            return new StructuredResult(html.toString(), 0, true, false);
+        }
+        int rowCount = 0;
+        boolean stopRendering = false;
+        boolean rowLimitReached = false;
+        String rowColor = "rowColor1";
+        for (List<String> row : buffered.rows()) {
+            if (!isBufferedRowPermitted(row, demographicColumn, allowedDemographic)) {
+                continue;
+            }
+            if (rowCount >= maxRows) {
+                rowLimitReached = true;
+                break;
+            }
+            rowCount++;
+            stopRendering = !appendBufferedRow(html, row, rowColor);
+            if (stopRendering) {
+                break;
+            }
+            rowColor = rowColor.equals("rowColor1") ? "rowColor2" : "rowColor1";
+        }
+        if (!stopRendering && rowCount == maxRows && buffered.extraRowsExist()) {
+            rowLimitReached = true;
+        }
+        html.appendClosingMarkup(TABLE_END);
+        return new StructuredResult(html.toString(), rowCount, html.isTruncated() || buffered.cellTruncated(), rowLimitReached);
+    }
+
+    private static boolean appendBufferedHeaders(LimitedHtmlBuilder html, List<String> headers) {
+        if (!html.appendMarkup("<tr>")) {
+            return false;
+        }
+        for (String header : headers) {
+            if (!html.appendMarkup("<th class='headerColor'>")
+                    || !html.appendEncoded(header)
+                    || !html.appendMarkup("</th>")) {
+                return false;
+            }
+        }
+        return html.appendMarkup("</tr>");
+    }
+
+    private static boolean appendBufferedRow(LimitedHtmlBuilder html, List<String> row, String rowColor) {
+        if (!html.appendMarkup("<tr class='" + rowColor + "'>")) {
+            return false;
+        }
+        for (String cell : row) {
+            if (!html.appendMarkup("<td>")
+                    || !html.appendEncoded(cell)
+                    || !html.appendMarkup("</td>")) {
+                return false;
+            }
+        }
+        return html.appendMarkup("</tr>");
+    }
+
+    private static boolean isBufferedRowPermitted(List<String> row, int demographicColumn, IntPredicate allowedDemographic) {
+        if (demographicColumn <= 0 || allowedDemographic == null) {
+            return true;
+        }
+        if (demographicColumn > row.size()) {
+            return false;
+        }
+        String raw = row.get(demographicColumn - 1);
+        if (raw == null) {
+            return false;
+        }
+        try {
+            int id = Integer.parseInt(raw.trim());
+            return id > 0 && allowedDemographic.test(id);
+        } catch (NumberFormatException _) {
+            return false;
+        }
     }
 
     private static boolean isRowPermitted(ResultSet rs, int demographicColumn, IntPredicate allowedDemographic)

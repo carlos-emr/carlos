@@ -114,8 +114,8 @@ public class OutcomesDashboardUtils {
         if (property == null || property.getValue() == null) {
             return false;
         }
-        String normalized = property.getValue().trim();
-        return "yes".equalsIgnoreCase(normalized) || "true".equalsIgnoreCase(normalized);
+        String normalized = asciiLower(property.getValue().trim());
+        return "yes".equals(normalized) || "true".equals(normalized);
     }
 
     /**
@@ -130,13 +130,25 @@ public class OutcomesDashboardUtils {
         }
         try {
             URI uri = URI.create(configuredUrl.trim());
-            if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isBlank()) {
+            if ("https".equals(asciiLower(uri.getScheme())) && uri.getHost() != null && !uri.getHost().isBlank()) {
                 return uri;
             }
         } catch (IllegalArgumentException _) {
             return null;
         }
         return null;
+    }
+
+    private static String asciiLower(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return sb.toString();
     }
 
     /**

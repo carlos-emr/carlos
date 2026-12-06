@@ -68,6 +68,15 @@ import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.select.AllColumns;
+import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.ParenthesedSelect;
+import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.springframework.stereotype.Repository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -90,6 +99,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     private static final Pattern INTERVAL_PREFIX = Pattern.compile("(?i).*\\binterval\\s+$");
     private static final Pattern PLAIN_POSITIVE_INT = Pattern.compile("^\\d{1,5}$");
     private static final Pattern FROM_KEYWORD = Pattern.compile("(?i)\\bfrom\\b");
+    private static final Pattern BLOCK_COMMENT = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL);
     private static final Set<String> DEMOGRAPHIC_COLUMN_NAMES = Set.of(
             "demographic_no", "demographicno", "demographic", "patient id", "patient_id", "patientid");
 
@@ -274,7 +284,8 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
         ReportCohortAccessResolver resolver = cohortAccessSupplier.get();
         if (demographicKey == null) {
             SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-            boolean restricted = resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()
+            boolean restricted = !security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+                    || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()
                     || !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
             if (restricted) {
                 throw new SecurityException("Dashboard drilldown/export cannot verify patient access without a demographic identifier column");
@@ -380,23 +391,29 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             BoundQuery bound, Properties properties, StatementValidator validator)
             throws QueryByExampleValidationException {
         try {
-            for (String expr : bound.inlinedExpressions()) {
-                validator.validate("SELECT (" + expr + ")", properties);
-            }
             try {
                 return validator.validate(bound.sql(), properties);
             } catch (QueryByExampleValidationException e) {
+                // Only fall back on genuine JSqlParser syntax/lookahead failures (e.g., BETWEEN DATE_SUB/STR_TO_DATE),
+                // NEVER on policy violations such as hidden-column exclusions, denied tables, or unsafe functions.
+                if (!(e.getCause() instanceof JSQLParserException)) {
+                    throw e;
+                }
+                for (String expr : bound.inlinedExpressions()) {
+                    if (!isPureScalarExpression(expr)) {
+                        throw e;
+                    }
+                    validator.validate("SELECT (" + expr + ")", properties);
+                }
                 String candidate = bound.validationSql();
                 List<String> extractedDateCalls = new ArrayList<>();
-                String normalized = extractStrToDateCalls(candidate, extractedDateCalls);
+                String normalized = extractPureStrToDateCalls(candidate, extractedDateCalls);
                 if (bound.inlinedExpressions().isEmpty() && extractedDateCalls.isEmpty()) {
                     throw e;
                 }
                 for (String expr : extractedDateCalls) {
                     validator.validate("SELECT (" + expr + ")", properties);
                 }
-                // JSqlParser 5.x fails to backtrack BETWEEN DATE_SUB/STR_TO_DATE(fn(a,b), ...) AND ...,
-                // even though every extracted expression (already validated above) and the outer query are safe SELECTs.
                 validator.validate(normalized, properties);
                 return LegacyJdbcQuery.trustedReportSelectSql(bound.sql());
             }
@@ -408,56 +425,77 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     }
 
     /**
-     * Extracts balanced {@code STR_TO_DATE(...)} function calls outside string literals so each
-     * expression can be individually validated while normalizing the outer statement for
-     * JSqlParser's {@code BETWEEN} lookahead.
+     * Verifies that {@code expr} parses as a standalone scalar expression containing no column
+     * references, table references, wildcards, or subqueries so normalizing it to {@code ?}
+     * cannot hide column or table reads from {@link QueryByExampleSqlValidator}.
      */
-    private static String extractStrToDateCalls(String sql, List<String> extracted) {
-        String lower = sql.toLowerCase(Locale.ROOT);
+    private static boolean isPureScalarExpression(String expr) {
+        if (expr == null || expr.isBlank()) {
+            return false;
+        }
+        try {
+            Statement parsed = CCJSqlParserUtil.parse("SELECT (" + expr + ")");
+            if (!(parsed instanceof Select select)) {
+                return false;
+            }
+            final boolean[] referencesData = {false};
+            TablesNamesFinder<Void> inspector = new TablesNamesFinder<>() {
+                @Override
+                public <S> Void visit(net.sf.jsqlparser.schema.Column column, S context) {
+                    referencesData[0] = true;
+                    return null;
+                }
+
+                @Override
+                public <S> Void visit(Table table, S context) {
+                    referencesData[0] = true;
+                    return null;
+                }
+
+                @Override
+                public <S> Void visit(AllColumns allColumns, S context) {
+                    referencesData[0] = true;
+                    return null;
+                }
+
+                @Override
+                public <S> Void visit(AllTableColumns allTableColumns, S context) {
+                    referencesData[0] = true;
+                    return null;
+                }
+
+                @Override
+                public <S> Void visit(ParenthesedSelect subSelect, S context) {
+                    referencesData[0] = true;
+                    return null;
+                }
+            };
+            inspector.getTables((Statement) select);
+            return !referencesData[0];
+        } catch (JSQLParserException | RuntimeException _) {
+            return false;
+        }
+    }
+
+    /**
+     * Extracts balanced {@code STR_TO_DATE(...)} calls outside quoted strings, backtick identifiers,
+     * and SQL comments, replacing only pure scalar (column-free, subquery-free) calls with {@code ?}
+     * so JSqlParser's {@code BETWEEN} lookahead can parse the outer query without hiding any column read.
+     */
+    private static String extractPureStrToDateCalls(String sql, List<String> extracted) {
+        String lower = asciiLower(sql);
         StringBuilder out = new StringBuilder(sql.length());
         int i = 0;
-        boolean inSingle = false;
-        boolean inDouble = false;
         while (i < sql.length()) {
             char c = sql.charAt(i);
-            if (inSingle) {
-                out.append(c);
-                if (c == '\\' && i + 1 < sql.length()) {
-                    out.append(sql.charAt(++i));
-                } else if (c == '\'') {
-                    if (i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
-                        out.append(sql.charAt(++i));
-                    } else {
-                        inSingle = false;
-                    }
-                }
-                i++;
-                continue;
-            }
-            if (inDouble) {
-                out.append(c);
-                if (c == '\\' && i + 1 < sql.length()) {
-                    out.append(sql.charAt(++i));
-                } else if (c == '"') {
-                    inDouble = false;
-                }
-                i++;
-                continue;
-            }
-            if (c == '\'') {
-                inSingle = true;
-                out.append(c);
-                i++;
-                continue;
-            }
-            if (c == '"') {
-                inDouble = true;
-                out.append(c);
-                i++;
+            int skip = skipQuotedOrComment(sql, i);
+            if (skip > i) {
+                out.append(sql, i, skip);
+                i = skip;
                 continue;
             }
             if (lower.startsWith("str_to_date", i)
-                    && (i == 0 || !Character.isLetterOrDigit(sql.charAt(i - 1)) && sql.charAt(i - 1) != '_')) {
+                    && (i == 0 || (!Character.isLetterOrDigit(sql.charAt(i - 1)) && sql.charAt(i - 1) != '_'))) {
                 int p = i + "str_to_date".length();
                 while (p < sql.length() && Character.isWhitespace(sql.charAt(p))) {
                     p++;
@@ -465,10 +503,13 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
                 if (p < sql.length() && sql.charAt(p) == '(') {
                     int end = findBalancedParenEnd(sql, p);
                     if (end > p) {
-                        extracted.add(sql.substring(i, end + 1));
-                        out.append('?');
-                        i = end + 1;
-                        continue;
+                        String call = sql.substring(i, end + 1);
+                        if (isPureScalarExpression(call)) {
+                            extracted.add(call);
+                            out.append('?');
+                            i = end + 1;
+                            continue;
+                        }
                     }
                 }
             }
@@ -480,35 +521,15 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
 
     private static int findBalancedParenEnd(String sql, int openParenIndex) {
         int depth = 0;
-        boolean inSingle = false;
-        boolean inDouble = false;
-        for (int i = openParenIndex; i < sql.length(); i++) {
+        int i = openParenIndex;
+        while (i < sql.length()) {
+            int skip = skipQuotedOrComment(sql, i);
+            if (skip > i) {
+                i = skip;
+                continue;
+            }
             char c = sql.charAt(i);
-            if (inSingle) {
-                if (c == '\\' && i + 1 < sql.length()) {
-                    i++;
-                } else if (c == '\'') {
-                    if (i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
-                        i++;
-                    } else {
-                        inSingle = false;
-                    }
-                }
-                continue;
-            }
-            if (inDouble) {
-                if (c == '\\' && i + 1 < sql.length()) {
-                    i++;
-                } else if (c == '"') {
-                    inDouble = false;
-                }
-                continue;
-            }
-            if (c == '\'') {
-                inSingle = true;
-            } else if (c == '"') {
-                inDouble = true;
-            } else if (c == '(') {
+            if (c == '(') {
                 depth++;
             } else if (c == ')') {
                 depth--;
@@ -516,8 +537,59 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
                     return i;
                 }
             }
+            i++;
         }
         return -1;
+    }
+
+    /**
+     * Advances past a single-quoted string, double-quoted string/identifier, backtick identifier,
+     * or SQL comment starting at {@code pos}, returning the index immediately after it (or {@code pos}
+     * if none starts there).
+     */
+    private static int skipQuotedOrComment(String sql, int pos) {
+        int len = sql.length();
+        char c = sql.charAt(pos);
+        if (c == '\'' || c == '"' || c == '`') {
+            int i = pos + 1;
+            while (i < len) {
+                char cur = sql.charAt(i);
+                if (cur == '\\' && c != '`' && i + 1 < len) {
+                    i += 2;
+                    continue;
+                }
+                if (cur == c) {
+                    if (i + 1 < len && sql.charAt(i + 1) == c) {
+                        i += 2;
+                        continue;
+                    }
+                    return i + 1;
+                }
+                i++;
+            }
+            return len;
+        }
+        if (c == '/' && pos + 1 < len && sql.charAt(pos + 1) == '*') {
+            int close = sql.indexOf("*/", pos + 2);
+            return close >= 0 ? close + 2 : len;
+        }
+        if ((c == '-' && pos + 1 < len && sql.charAt(pos + 1) == '-') || c == '#') {
+            int nl = sql.indexOf('\n', pos + 1);
+            return nl >= 0 ? nl + 1 : len;
+        }
+        return pos;
+    }
+
+    private static String asciiLower(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return sb.toString();
     }
 
     /**
@@ -549,7 +621,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
                 continue;
             }
             String key = matcher.group(1);
-            String keyLower = key.toLowerCase(Locale.ROOT);
+            String keyLower = asciiLower(key);
             Parameter parameter = paramLookup.get(keyLower);
             RangeInterface range = parameter == null ? rangeLookup.get(keyLower) : null;
             if (parameter == null && range == null) {
@@ -729,7 +801,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
         Map<String, Parameter> map = new HashMap<>();
         for (Parameter parameter : params) {
             if (parameter != null && parameter.getId() != null) {
-                map.putIfAbsent(parameter.getId().trim().toLowerCase(Locale.ROOT), parameter);
+                map.putIfAbsent(asciiLower(parameter.getId().trim()), parameter);
             }
         }
         return map;
@@ -746,7 +818,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
                 String prefix = RangeInterface.Limit.RangeUpperLimit.name().equals(className)
                         ? IndicatorTemplateXML.RangeType.upperLimit.name()
                         : IndicatorTemplateXML.RangeType.lowerLimit.name();
-                String key = (prefix + "." + range.getId().trim()).toLowerCase(Locale.ROOT);
+                String key = asciiLower(prefix + "." + range.getId().trim());
                 map.putIfAbsent(key, range);
             }
         }
@@ -793,20 +865,21 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     }
 
     private static boolean isInsideSingleQuotes(String sql, int index) {
-        boolean inQuotes = false;
-        for (int i = 0; i < index; i++) {
+        int i = 0;
+        while (i < index && i < sql.length()) {
             char c = sql.charAt(i);
-            if (inQuotes && c == '\\' && i + 1 < index) {
-                i++;
-            } else if (c == '\'') {
-                if (inQuotes && i + 1 < index && sql.charAt(i + 1) == '\'') {
-                    i++;
-                } else {
-                    inQuotes = !inQuotes;
+            if (c == '\'') {
+                int next = skipQuotedOrComment(sql, i);
+                if (index < next) {
+                    return true;
                 }
+                i = next;
+                continue;
             }
+            int skip = skipQuotedOrComment(sql, i);
+            i = skip > i ? skip : i + 1;
         }
-        return inQuotes;
+        return false;
     }
 
     private static int findClosingQuote(String sql, int fromIndex) {
@@ -849,7 +922,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     }
 
     protected String filterQueryString(String queryString) {
-        queryString = queryString.replaceAll("/\\*(?:.|[\\n\\r])*?\\*/", "");
+        queryString = BLOCK_COMMENT.matcher(queryString).replaceAll("");
         StringBuilder stringBuilder = new StringBuilder();
         String[] lines = queryString.split("\\r?\\n");
         for (String rawLine : lines) {

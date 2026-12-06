@@ -139,26 +139,59 @@ public class ReportCohortAccessResolver {
         }
         boolean restrictToTeam = securityInfoManager.hasPrivilegeReadOnly(
                 loggedInInfo, "_team_access_privacy", SecurityInfoManager.READ, null);
-        boolean restrictToSite = !restrictToTeam && multisitesEnabled.getAsBoolean()
+        boolean restrictToSite = multisitesEnabled.getAsBoolean()
                 && securityInfoManager.hasPrivilegeReadOnly(
                         loggedInInfo, "_site_access_privacy", SecurityInfoManager.READ, null);
         if (!restrictToTeam && !restrictToSite) {
             return Optional.empty();
         }
         String actor = loggedInInfo.getLoggedInProviderNo();
-        List<ProviderData> scoped = restrictToTeam
-                ? providerDataDaoSupplier.get().findByProviderTeam(actor)
-                : providerDataDaoSupplier.get().findByProviderSite(actor);
-        Set<String> allowed = new LinkedHashSet<>();
-        allowed.add(actor);
-        if (scoped != null) {
-            for (ProviderData provider : scoped) {
-                if (provider != null && provider.getId() != null) {
-                    allowed.add(provider.getId());
+        Set<String> allowed = null;
+        if (restrictToTeam) {
+            Set<String> teamAllowed = new LinkedHashSet<>();
+            teamAllowed.add(actor);
+            List<ProviderData> teamMembers = providerDataDaoSupplier.get().findByProviderTeam(actor);
+            if (teamMembers != null) {
+                for (ProviderData provider : teamMembers) {
+                    if (provider != null && provider.getId() != null) {
+                        teamAllowed.add(provider.getId());
+                    }
                 }
+            }
+            allowed = teamAllowed;
+        }
+        if (restrictToSite) {
+            Set<String> siteAllowed = resolveActiveSiteProviderNos(actor);
+            if (allowed == null) {
+                allowed = siteAllowed;
+            } else {
+                allowed.retainAll(siteAllowed);
             }
         }
         return Optional.of(Collections.unmodifiableSet(allowed));
+    }
+
+    private Set<String> resolveActiveSiteProviderNos(String actor) {
+        Set<String> siteAllowed = new LinkedHashSet<>();
+        siteAllowed.add(actor);
+        SiteDao siteDao = siteDaoSupplier.get();
+        List<Site> activeSites = siteDao.getActiveSitesByProviderNo(actor);
+        if (activeSites != null) {
+            for (Site site : activeSites) {
+                if (site == null || site.getName() == null || site.getName().isBlank()) {
+                    continue;
+                }
+                List<String> siteProviders = siteDao.getProviderNoBySiteLocation(site.getName());
+                if (siteProviders != null) {
+                    for (String providerNo : siteProviders) {
+                        if (providerNo != null && !providerNo.isBlank()) {
+                            siteAllowed.add(providerNo);
+                        }
+                    }
+                }
+            }
+        }
+        return siteAllowed;
     }
 
     /**

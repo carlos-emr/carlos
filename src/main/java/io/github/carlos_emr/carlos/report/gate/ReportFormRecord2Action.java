@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
+import java.util.Locale;
 import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,8 +58,8 @@ public final class ReportFormRecord2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
 
         String method = request.getMethod();
-        boolean isGetOrHead = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        boolean isPost = "POST".equalsIgnoreCase(method);
+        boolean isGetOrHead = "GET".equals(method) || "HEAD".equals(method);
+        boolean isPost = "POST".equals(method);
         if (!isGetOrHead && !isPost) {
             response.setHeader("Allow", "GET, HEAD, POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET, HEAD, or POST required");
@@ -80,7 +81,8 @@ public final class ReportFormRecord2Action extends ActionSupport {
 
         if (isPost) {
             String submit = request.getParameter("submit");
-            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+            Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
             String submitAdd = bundle.getString("report.reportList.btnAdd");
             String submitDelete = bundle.getString("report.reportList.btnDelete");
             String submitRestore = bundle.getString("report.reportList.btnRestore");
@@ -93,11 +95,15 @@ public final class ReportFormRecord2Action extends ActionSupport {
                     msg = bundle.getString("report.reportList.msgReportNotAdded");
                 }
             } else if (submitDelete.equals(submit) || submitRestore.equals(submit)) {
-                String strReportId = request.getParameter("id") != null ? request.getParameter("id") : "";
+                String strReportId = request.getParameter("id") != null ? request.getParameter("id").trim() : "";
                 int reportId;
                 try {
                     reportId = Integer.parseInt(strReportId);
                 } catch (NumberFormatException _) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report id");
+                    return NONE;
+                }
+                if (reportId < 0) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report id");
                     return NONE;
                 }

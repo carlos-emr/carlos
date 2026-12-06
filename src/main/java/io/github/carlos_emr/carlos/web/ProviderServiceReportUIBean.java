@@ -27,11 +27,15 @@
 package io.github.carlos_emr.carlos.web;
 
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Date;
-import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
 
@@ -83,13 +87,11 @@ public class ProviderServiceReportUIBean {
         if (startDate.after(endDate)) {
             throw new IllegalArgumentException("Start date must not be after end date");
         }
-        GregorianCalendar startCal = new GregorianCalendar();
-        startCal.setTime(startDate);
-        GregorianCalendar endCal = new GregorianCalendar();
-        endCal.setTime(endDate);
-        int inclusiveMonths = (endCal.get(Calendar.YEAR) - startCal.get(Calendar.YEAR)) * 12
-                + (endCal.get(Calendar.MONTH) - startCal.get(Calendar.MONTH)) + 1;
-        if (inclusiveMonths > MAX_MONTH_SPAN) {
+        ZoneId zone = ZoneId.systemDefault();
+        YearMonth startYm = YearMonth.from(LocalDate.ofInstant(Instant.ofEpochMilli(startDate.getTime()), zone));
+        YearMonth endYm = YearMonth.from(LocalDate.ofInstant(Instant.ofEpochMilli(endDate.getTime()), zone));
+        long inclusiveMonths = ChronoUnit.MONTHS.between(startYm, endYm) + 1L;
+        if (inclusiveMonths < 1L || inclusiveMonths > MAX_MONTH_SPAN) {
             throw new IllegalArgumentException("Report range cannot exceed " + MAX_MONTH_SPAN + " months");
         }
     }

@@ -102,4 +102,29 @@ class RptReportCreatorUnitTest {
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid report SQL alias");
     }
+
+    @Test
+    @DisplayName("should fail closed in FROM/JOIN and SELECT when table is unlisted or metadata cannot be loaded")
+    void shouldFailClosed_whenTableUnlistedOrColumnMetadataUnavailable() {
+        io.github.carlos_emr.carlos.commn.dao.EncounterFormDao encounterFormDao =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EncounterFormDao.class);
+        io.github.carlos_emr.carlos.commn.model.EncounterForm bcar =
+                new io.github.carlos_emr.carlos.commn.model.EncounterForm();
+        bcar.setFormTable("formBCAR");
+        org.mockito.Mockito.when(encounterFormDao.findAll()).thenReturn(java.util.List.of(bcar));
+
+        RptReportCreator creator = new RptReportCreator(encounterFormDao, sql -> {
+            throw new java.sql.SQLException("metadata unavailable");
+        });
+
+        assertThat(creator.getWhereJoinClause("formBCAR", true))
+                .isEqualTo("formBCAR.demographic_no=demographic.demographic_no");
+        assertThatThrownBy(() -> creator.getWhereJoinClause("security", true))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Invalid report SQL identifier");
+
+        RptReportCreator noDaoCreator = new RptReportCreator(null, sql -> java.util.List.of("pg1_age"));
+        assertThatThrownBy(() -> noDaoCreator.getWhereJoinClause("formBCAR", true))
+                .isInstanceOf(SecurityException.class);
+    }
 }

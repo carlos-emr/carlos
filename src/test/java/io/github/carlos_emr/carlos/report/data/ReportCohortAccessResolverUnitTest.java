@@ -120,20 +120,17 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should enforce multisite _site_access_privacy on patient MRPs and provider scope")
+    @DisplayName("should enforce multisite _site_access_privacy using active sites only and exclude inactive sites")
     void shouldRestrictToSiteProviders_whenSiteAccessPrivacyIsActive() {
         when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
-        ProviderData teammate = new ProviderData();
-        teammate.set("999991");
-        when(providerDataDao.findByProviderSite("999998")).thenReturn(List.of(teammate));
 
         Demographic inSite = new Demographic();
         inSite.setDemographicNo(101);
         inSite.setProviderNo("999991");
-        Demographic outOfSite = new Demographic();
-        outOfSite.setDemographicNo(102);
-        outOfSite.setProviderNo("888888");
-        when(demographicDao.getDemographics(List.of(101, 102))).thenReturn(List.of(inSite, outOfSite));
+        Demographic inactiveSiteOnly = new Demographic();
+        inactiveSiteOnly.setDemographicNo(102);
+        inactiveSiteOnly.setProviderNo("888888");
+        when(demographicDao.getDemographics(List.of(101, 102))).thenReturn(List.of(inSite, inactiveSiteOnly));
 
         when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
         when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(true);
@@ -143,6 +140,7 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         Site northSite = new Site();
         northSite.setName("North Clinic");
         when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite));
+        when(siteDao.getProviderNoBySiteLocation("North Clinic")).thenReturn(List.of("999998", "999991"));
 
         ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
                 securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
@@ -151,6 +149,33 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         assertThat(resolver.isProviderInScope(loggedInInfo, "999991")).isTrue();
         assertThat(resolver.isProviderInScope(loggedInInfo, "888888")).isFalse();
         assertThat(resolver.resolveAllowedSiteNames(loggedInInfo)).contains(Set.of("North Clinic"));
+        org.mockito.Mockito.verifyNoInteractions(providerDataDao);
+    }
+
+    @Test
+    @DisplayName("should intersect team and active site scopes when caller holds both _team_access_privacy and _site_access_privacy")
+    void shouldIntersectTeamAndSiteProviders_whenBothPrivacyFlagsApply() {
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_team_access_privacy", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+
+        ProviderData sameTeamSameSite = new ProviderData();
+        sameTeamSameSite.set("999991");
+        ProviderData sameTeamOtherSite = new ProviderData();
+        sameTeamOtherSite.set("999992");
+        when(providerDataDao.findByProviderTeam("999998")).thenReturn(List.of(sameTeamSameSite, sameTeamOtherSite));
+
+        Site northSite = new Site();
+        northSite.setName("North Clinic");
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite));
+        when(siteDao.getProviderNoBySiteLocation("North Clinic")).thenReturn(List.of("999998", "999991", "999993"));
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999998")).isTrue();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999991")).isTrue();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999992")).isFalse();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999993")).isFalse();
     }
 
     @Test
@@ -246,7 +271,42 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should filter locked patient rows out of RptByExampleData HTML output")
+    @DisplayName("should instantiate FixedDaySheetReportService cleanly through Spring @Autowired constructor")
+    void shouldAutowireFixedDaySheetReportService_inSpringContext() {
+        try (var ctx = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            FixedJasperReportDao dao = mock(FixedJasperReportDao.class);
+            ctx.getBeanFactory().registerSingleton("fixedJasperReportDao", dao);
+            ctx.register(FixedDaySheetReportService.class);
+            ctx.refresh();
+            assertThat(ctx.getBean(FixedDaySheetReportService.class)).isNotNull();
+        }
+    }
+
+    @Test
+    @ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    @DisplayName("should reject custom Addresslabel.xml day-sheet override when caller lacks general _demographic read")
+    void shouldRejectCustomDaySheetOverride_whenCallerLacksDemographicRead(@TempDir Path tempHome) throws Exception {
+        String previous = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tempHome.toString());
+            Files.writeString(tempHome.resolve("Addresslabel.xml"), "<jasperReport/>");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(false);
+
+            ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                    securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+            FixedDaySheetReportService service = createDaySheetService(mock(FixedJasperReportDao.class), resolver);
+
+            assertThatThrownBy(() -> service.writePdf(loggedInInfo, new MockHttpServletResponse(), "2026-08-01",
+                    FixedDaySheetReportService.Style.LAB))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("override is not permitted");
+        } finally {
+            System.setProperty("user.home", previous);
+        }
+    }
+
+    @Test
+    @DisplayName("should batch-filter locked patient rows once and reject column-aliasing or self-join bypasses in RptByExampleData")
     void shouldFilterLockedPatients_inRptByExampleDataResults() throws Exception {
         String url = "jdbc:h2:mem:qbe_cohort_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
         try (Connection setup = DriverManager.getConnection(url, "sa", "");
@@ -254,13 +314,20 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             stmt.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, last_name VARCHAR(64))");
             stmt.execute("INSERT INTO demographic VALUES (101, 'AllowedPatient'), (102, 'LockedPatient')");
 
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
+            io.github.carlos_emr.carlos.model.security.Secobjprivilege deny102 =
+                    new io.github.carlos_emr.carlos.model.security.Secobjprivilege();
+            deny102.setObjectname_code("_demographic$102");
+            when(securityInfoManager.getSecurityObjects(loggedInInfo)).thenReturn(List.of(deny102));
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 102)).thenReturn(false);
+
             when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
             when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(false);
             when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
             when(snapshot.hasPrivilege("_demographic", "r", "102")).thenReturn(true);
 
-            ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
-                    securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+            ReportCohortAccessResolver resolver = org.mockito.Mockito.spy(new ReportCohortAccessResolver(
+                    securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false));
 
             RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
             data.setLoggedInInfo(loggedInInfo);
@@ -273,19 +340,34 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
             assertThat(result.rowCount()).isEqualTo(1);
             assertThat(result.html()).contains("AllowedPatient").doesNotContain("LockedPatient");
+            // Verified single batch authorization call (no N+1 per-row storm)
+            org.mockito.Mockito.verify(resolver, org.mockito.Mockito.times(1))
+                    .filterAllowedDemographics(eq(loggedInInfo), any());
+
+            // Synthetic literal alias bypass attempt must be rejected
+            assertThatThrownBy(() -> data.execute(
+                    "SELECT 101 AS demographic_no, last_name FROM demographic", props, "999998"))
+                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+
+            // Multi-demographic self-join bypass attempt must be rejected
+            assertThatThrownBy(() -> data.execute(
+                    "SELECT d1.demographic_no, d2.last_name FROM demographic d1 JOIN demographic d2 ON d1.demographic_no = 101",
+                    props, "999998"))
+                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
         }
     }
 
     @Test
-    @DisplayName("should deny site-restricted QBE query that omits demographic_no column")
+    @DisplayName("should deny site-restricted QBE query")
     void shouldDenyRestrictedQbeQuery_whenDemographicColumnOmitted() throws Exception {
         String url = "jdbc:h2:mem:qbe_nodemo_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
         try (Connection setup = DriverManager.getConnection(url, "sa", "");
              var stmt = setup.createStatement()) {
             stmt.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, last_name VARCHAR(64))");
             stmt.execute("INSERT INTO demographic VALUES (101, 'HiddenName')");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
-            when(providerDataDao.findByProviderSite("999998")).thenReturn(List.of());
+            when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of());
 
             ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
                     securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
@@ -295,7 +377,7 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
             Properties props = new Properties();
             props.setProperty("db_name", "testdb");
-            assertThatThrownBy(() -> data.execute("SELECT last_name FROM demographic", props, "999998"))
+            assertThatThrownBy(() -> data.execute("SELECT demographic_no, last_name FROM demographic", props, "999998"))
                     .isInstanceOf(QueryByExampleAccessDeniedException.class);
         }
     }

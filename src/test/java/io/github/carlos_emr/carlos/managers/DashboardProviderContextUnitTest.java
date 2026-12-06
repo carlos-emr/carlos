@@ -159,6 +159,13 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         request(request);
         assertEquals("%", manager.getRequestedProviderNo(actor));
 
+        when(security.hasPrivilegeReadOnly(actor, "_team_access_privacy", SecurityInfoManager.READ, null)).thenReturn(true);
+        var providerDataDao = mock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class, providerDataDao);
+        when(providerDataDao.findByProviderTeam(LOGIN_PROVIDER)).thenReturn(java.util.List.of());
+        assertThrows(SecurityException.class, () -> manager.getRequestedProviderNo(actor));
+
+        when(security.hasPrivilegeReadOnly(actor, "_team_access_privacy", SecurityInfoManager.READ, null)).thenReturn(false);
         when(security.hasPrivilege(any(), eq("_dashboardChgUser"), eq(SecurityInfoManager.READ), isNull())).thenReturn(false);
         assertThrows(SecurityException.class, () -> manager.getRequestedProviderNo(actor));
     }

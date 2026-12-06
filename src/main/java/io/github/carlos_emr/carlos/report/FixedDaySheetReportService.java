@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class FixedDaySheetReportService {
     private final FixedJasperReportDao reports;
     private final ReportCohortAccessResolver cohortAccessResolver;
 
+    @Autowired
     public FixedDaySheetReportService(FixedJasperReportDao reports) {
         this(reports, null);
     }
@@ -153,7 +155,8 @@ public class FixedDaySheetReportService {
             return true;
         }
         SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-        return !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
+        return !security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+                || !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
     }
 
     private List<FixedJasperReportDao.DaySheetRow> filterDaySheetRows(

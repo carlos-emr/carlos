@@ -328,4 +328,46 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         assertThat(validator.isAllowedColumn("security", "pg1_age")).isFalse();
         assertThat(validator.isAllowedColumn("formBCAR", "pg1_age;DROP")).isFalse();
     }
+
+    @Test
+    @DisplayName("ReportFormConfig2Action validates all batch items before writing any and rejects negative report ids")
+    void shouldAvoidPartialWritesAndRejectNegativeId_inReportFormConfig2Action() throws Exception {
+        java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
+        assertThat(bundle.getString("global.btnAdd")).isNotBlank();
+        assertThat(bundle.getString("report.reportFormCaption.button.update")).isNotBlank();
+
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("submit", bundle.getString("global.btnAdd"));
+        request.setParameter("id", "7");
+        request.setParameter("tableName", "formBCAR");
+        request.setParameter("selField", new String[]{"Good | pg1_age", "Evil | bad_col"});
+
+        try (MockedConstruction<RptTableFieldNameCaption> validatorMock = mockConstruction(
+                RptTableFieldNameCaption.class, (mock, ctx) -> {
+                    when(mock.isAllowedTable("formBCAR")).thenReturn(true);
+                    when(mock.isAllowedColumn("formBCAR", "pg1_age")).thenReturn(true);
+                    when(mock.isAllowedColumn("formBCAR", "bad_col")).thenReturn(false);
+                });
+             MockedConstruction<RptReportConfigData> configMock = mockConstruction(RptReportConfigData.class)) {
+            assertThat(new ReportFormConfig2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            // Must NOT have constructed or persisted any record for earlier valid item
+            assertThat(configMock.constructed()).isEmpty();
+        }
+
+        MockHttpServletResponse negResp = new MockHttpServletResponse();
+        MockHttpServletRequest negReq = new MockHttpServletRequest("POST", "/report/ViewReportFormConfig");
+        LoggedInInfo.setLoggedInInfoIntoSession(negReq.getSession(), loggedInInfo);
+        negReq.setParameter("submit", bundle.getString("global.btnAdd"));
+        negReq.setParameter("id", "-5");
+        negReq.setParameter("tableName", "formBCAR");
+        servletContextMock.when(ServletActionContext::getRequest).thenReturn(negReq);
+        servletContextMock.when(ServletActionContext::getResponse).thenReturn(negResp);
+        try (MockedConstruction<RptTableFieldNameCaption> validatorMock = mockConstruction(
+                RptTableFieldNameCaption.class, (mock, ctx) -> when(mock.isAllowedTable("formBCAR")).thenReturn(true))) {
+            assertThat(new ReportFormConfig2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(negResp.getStatus()).isEqualTo(400);
+        }
+    }
 }

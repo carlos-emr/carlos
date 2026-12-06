@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
+import java.util.Locale;
 import java.util.ResourceBundle;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,8 +58,8 @@ public final class ReportFormCaption2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
 
         String method = request.getMethod();
-        boolean isGetOrHead = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        boolean isPost = "POST".equalsIgnoreCase(method);
+        boolean isGetOrHead = "GET".equals(method) || "HEAD".equals(method);
+        boolean isPost = "POST".equals(method);
         if (!isGetOrHead && !isPost) {
             response.setHeader("Allow", "GET, HEAD, POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET, HEAD, or POST required");
@@ -80,7 +81,8 @@ public final class ReportFormCaption2Action extends ActionSupport {
 
         if (isPost) {
             String submit = request.getParameter("submit");
-            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+            Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
             String submitAdd = bundle.getString("global.btnAdd");
             String submitUpdate = bundle.getString("report.reportFormCaption.button.update");
             if (submitAdd.equals(submit) || submitUpdate.equals(submit)) {

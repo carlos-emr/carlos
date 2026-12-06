@@ -268,4 +268,65 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
 
         assertThat(resp.getStatus()).isEqualTo(413);
     }
+
+    @Test
+    @DisplayName("ProviderServiceReportUIBean rejects cross-era extreme date spans without 32-bit int overflow")
+    void shouldRejectExtremeDateRangeWithoutIntOverflow_inProviderServiceReportUIBean() {
+        java.util.GregorianCalendar bc = new java.util.GregorianCalendar();
+        bc.set(java.util.Calendar.ERA, java.util.GregorianCalendar.BC);
+        bc.set(2000, java.util.Calendar.JANUARY, 1);
+        java.util.Date end = Date.valueOf("2026-08-01");
+
+        assertThatThrownBy(() -> ProviderServiceReportUIBean.validateDateRange(bc.getTime(), end))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("60 months");
+    }
+
+    @Test
+    @DisplayName("PatientListByAppt aborts with HTTP 413 when MAX_SPOOL_BYTES (10 MiB) exceeded and deletes temp spool file")
+    void shouldAbortWithPayloadTooLargeAndDeleteSpool_whenMaxSpoolBytesExceeded() throws Exception {
+        assertThat(PatientListByAppt.MAX_SPOOL_BYTES).isEqualTo(10L * 1024 * 1024);
+        OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report,_admin.reporting", "r", null)).thenReturn(true);
+        String wideText = "X".repeat(2048);
+        doAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            Consumer<PatientAppointmentExportRow> consumer = invocation.getArgument(3);
+            PatientAppointmentExportRow row = new PatientAppointmentExportRow(
+                    wideText, wideText, "555-0100", "", java.sql.Time.valueOf("09:00:00"),
+                    Date.valueOf("2026-08-01"), wideText, "Provider", "One", "Main Clinic");
+            for (int i = 0; i < 3000; i++) {
+                consumer.accept(row);
+            }
+            return null;
+        }).when(apptDao).streamPatientAppointments(any(), any(), any(), any());
+
+        PatientListByAppt servlet = new PatientListByAppt() {
+            @Override protected SecurityInfoManager getSecurityInfoManager() { return securityInfoManager; }
+            @Override protected OscarAppointmentDao getAppointmentDao() { return apptDao; }
+            @Override protected void persistExportAudit(OscarLog auditLog) {}
+        };
+
+        java.nio.file.Path tmpDir = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"));
+        long beforeCount;
+        try (var stream = java.nio.file.Files.list(tmpDir)) {
+            beforeCount = stream.filter(p -> p.getFileName().toString().startsWith("carlos-appt-export-")).count();
+        }
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/patientlistbyappt");
+        LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
+        req.setParameter("provider_no", "999998");
+        req.setParameter("date_from", "2026-08-01");
+        req.setParameter("date_to", "2026-08-02");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        servlet.service(req, resp);
+
+        assertThat(resp.getStatus()).isEqualTo(413);
+        long afterCount;
+        try (var stream = java.nio.file.Files.list(tmpDir)) {
+            afterCount = stream.filter(p -> p.getFileName().toString().startsWith("carlos-appt-export-")).count();
+        }
+        assertThat(afterCount).isEqualTo(beforeCount);
+    }
 }

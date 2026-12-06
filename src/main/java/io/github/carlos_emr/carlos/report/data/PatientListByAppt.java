@@ -65,8 +65,8 @@ public class PatientListByAppt extends HttpServlet {
     public static final int MAX_DATE_RANGE_DAYS = 366;
     /** Maximum number of appointment rows written to one export file. */
     public static final int MAX_EXPORT_ROWS = 50_000;
-    /** Maximum UTF-8 spool file size in bytes (25 MiB) before aborting the export. */
-    public static final long MAX_SPOOL_BYTES = 25L * 1024 * 1024;
+    /** Maximum UTF-8 spool file size in bytes (10 MiB) before aborting the export. */
+    public static final long MAX_SPOOL_BYTES = 10L * 1024 * 1024;
 
     private static final class ExportLimitExceededException extends RuntimeException {
         private static final long serialVersionUID = 1L;

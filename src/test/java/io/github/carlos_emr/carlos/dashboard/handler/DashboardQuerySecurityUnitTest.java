@@ -360,4 +360,112 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         assertThat(beanFactory.getIndicatorBean()).isNotNull();
         assertThat(beanFactory.getIndicatorBean().getName()).isNotBlank();
     }
+
+    @Test
+    @DisplayName("should reject hidden column reads even via XML parameter, STR_TO_DATE, or BETWEEN fallback")
+    void shouldRejectHiddenColumnBypass_viaParameterOrStrToDateFallback() throws Exception {
+        createAndRegisterMock(DashboardManager.class);
+        createAndRegisterMock(DemographicExtDao.class);
+        Properties props = new Properties();
+        props.setProperty("db_name", "oscar_test");
+
+        String paramBypassXml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <indicatorTemplateXML>
+                  <heading><category>Test</category><subCategory>Test</subCategory><name>HiddenColParam</name></heading>
+                  <indicatorQuery>
+                    <version>1</version>
+                    <params>
+                      <parameter id="provider" name="provider_no" value="loggedInProvider" />
+                      <parameter id="c" name="col" value="password" />
+                    </params>
+                    <query>SELECT ${c} FROM casemgmt_note WHERE provider_no = ${provider}</query>
+                  </indicatorQuery>
+                </indicatorTemplateXML>
+                """;
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        Document doc1 = factory.newDocumentBuilder().parse(
+                new java.io.ByteArrayInputStream(paramBypassXml.getBytes(StandardCharsets.UTF_8)));
+        IndicatorTemplateXML xml1 = new IndicatorTemplateXML(doc1);
+        assertThatThrownBy(() -> AbstractQueryHandler.validateIndicatorTemplateSql(xml1, props))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessageContaining("hidden columns");
+
+        String strToDateBypassXml = paramBypassXml.replace(
+                "SELECT ${c} FROM casemgmt_note WHERE provider_no = ${provider}",
+                "SELECT STR_TO_DATE(password, '%Y') FROM casemgmt_note WHERE provider_no = ${provider}");
+        Document doc2 = factory.newDocumentBuilder().parse(
+                new java.io.ByteArrayInputStream(strToDateBypassXml.getBytes(StandardCharsets.UTF_8)));
+        IndicatorTemplateXML xml2 = new IndicatorTemplateXML(doc2);
+        assertThatThrownBy(() -> AbstractQueryHandler.validateIndicatorTemplateSql(xml2, props))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessageContaining("hidden columns");
+
+        String betweenBypassXml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <indicatorTemplateXML>
+                  <heading><category>Test</category><subCategory>Test</subCategory><name>HiddenColBetween</name></heading>
+                  <indicatorQuery>
+                    <version>1</version>
+                    <params>
+                      <parameter id="provider" name="provider_no" value="loggedInProvider" />
+                      <parameter id="c" name="col" value="password" />
+                    </params>
+                    <range>
+                      <upperLimit id="date" label="Date" name="Date" value="STR_TO_DATE(CONCAT('31,','01,',YEAR(NOW())),'%d,%m,%Y')" />
+                      <lowerLimit id="date" label="Months" name="Months" value="6" />
+                    </range>
+                    <query>SELECT ${c} FROM casemgmt_note WHERE provider_no = ${provider} AND DATE(observation_date) BETWEEN DATE_SUB(${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH) AND ${upperLimit.date}</query>
+                  </indicatorQuery>
+                </indicatorTemplateXML>
+                """;
+        Document doc3 = factory.newDocumentBuilder().parse(
+                new java.io.ByteArrayInputStream(betweenBypassXml.getBytes(StandardCharsets.UTF_8)));
+        IndicatorTemplateXML xml3 = new IndicatorTemplateXML(doc3);
+        assertThatThrownBy(() -> AbstractQueryHandler.validateIndicatorTemplateSql(xml3, props))
+                .isInstanceOf(QueryByExampleValidationException.class);
+    }
+
+    @Test
+    @DisplayName("should fail closed on drilldown without demographic column when caller lacks general _demographic read")
+    void shouldFailClosedOnDrilldown_whenMissingDemographicReadPrivilegeAndNoDemoColumn() throws Exception {
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(false);
+
+        String url = "jdbc:h2:mem:dash_nodemo_" + java.util.UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        try (Connection setup = DriverManager.getConnection(url, "sa", "");
+             var stmt = setup.createStatement()) {
+            stmt.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, last_name VARCHAR(64))");
+            stmt.execute("INSERT INTO demographic VALUES (101, 'SecretPatient')");
+
+            Properties props = new Properties();
+            props.setProperty("db_name", "testdb");
+            ReportCohortAccessResolver resolver = mock(ReportCohortAccessResolver.class);
+            when(resolver.resolveAllowedProviderNos(loggedInInfo)).thenReturn(java.util.Optional.empty());
+
+            DrilldownQueryHandler handler = new DrilldownQueryHandler();
+            handler.setLoggedInInfo(loggedInInfo);
+            handler.configureExecutionSeams(
+                    (p, d) -> DriverManager.getConnection(url, "sa", ""),
+                    QueryByExampleSqlValidator::validateTemplateStatement,
+                    () -> props,
+                    () -> resolver);
+            handler.setQuery("SELECT last_name AS custom_col FROM demographic");
+
+            assertThatThrownBy(handler::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("demographic identifier column");
+        }
+    }
+
+    @Test
+    @DisplayName("should strip large multi-kilobyte block comments cleanly without regex backtracking overflow")
+    void shouldStripLargeBlockComment_withoutStackOverflow() {
+        IndicatorQueryHandler handler = new IndicatorQueryHandler();
+        String largeComment = "/*" + "a\n".repeat(12_000) + "*/\nSELECT 1 FROM demographic";
+        assertThat(handler.filterQueryString(largeComment)).isEqualTo("SELECT 1 FROM demographic");
+    }
 }

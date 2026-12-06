@@ -244,6 +244,24 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         verifyNothingPublished();
     }
 
+    @Test
+    @DisplayName("refuses publishing an out-of-scope provider's metrics even with _dashboardChgUser under team privacy")
+    void shouldRefuseDelegatedPublish_whenTargetProviderOutOfScope() throws Exception {
+        when(security.hasPrivilege(login, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(login, "_team_access_privacy", SecurityInfoManager.READ, null)).thenReturn(true);
+        var providerDataDao = mock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class, providerDataDao);
+        when(providerDataDao.findByProviderTeam("999998")).thenReturn(List.of());
+        postQueriesFor("100001", "Metric A");
+
+        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(body().get("error").asText()).isEqualTo("forbidden");
+        verifyNoInteractions(dashboards, providers);
+        verifyNothingPublished();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"_admin", "_dashboardChgUser"})
     @DisplayName("permits publishing another opted-in provider's metrics when holding _admin or _dashboardChgUser")

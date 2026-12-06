@@ -486,6 +486,9 @@ class Scratch2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(createAction(request, response).execute()).isEqualTo("none");
         verify(response).setStatus(expectedStatus);
+        if (expectedStatus == 405) {
+            verify(response).setHeader("Allow", "GET, HEAD");
+        }
         verifyNoInteractions(scratchPadDao);
     }
 
