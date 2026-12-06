@@ -72,6 +72,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-06
  */
 @Tag("unit")
+@Tag("service")
 @Tag("security")
 @Tag("admin")
 @DisplayName("ProviderPrivilegeService and ProviderPrivilege2Action security")
@@ -343,6 +344,26 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                 Locale.ENGLISH);
 
         assertThat(result).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");
+    }
+
+    @Test
+    @DisplayName("should return safe failure message without persisting when privilege row already exists")
+    void shouldReturnSafeFailureMessage_whenPrivilegeRowAlreadyExists() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+        SecObjPrivilege existing = new SecObjPrivilege();
+        existing.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
+        when(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("doctor", "_demographic"))).thenReturn(existing);
+
+        String result = service.addPrivileges(
+                actor,
+                "doctor",
+                List.of(new PrivilegeGrant("_demographic", "r", "0")),
+                "192.0.2.50",
+                Locale.ENGLISH);
+
+        assertThat(result).contains("doctor").contains("_demographic");
+        verify(secObjPrivilegeDao, never()).persist(any());
     }
 
     @Test

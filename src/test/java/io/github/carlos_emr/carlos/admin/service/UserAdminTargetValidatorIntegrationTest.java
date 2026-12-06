@@ -75,6 +75,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @since 2026-12-06
  */
 @Tag("integration")
+@Tag("service")
 @Tag("security")
 @Tag("admin")
 @Transactional

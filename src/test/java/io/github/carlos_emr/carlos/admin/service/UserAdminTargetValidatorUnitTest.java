@@ -60,6 +60,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-06
  */
 @Tag("unit")
+@Tag("service")
 @Tag("security")
 @Tag("admin")
 @DisplayName("UserAdminTargetValidator")
@@ -263,7 +264,16 @@ class UserAdminTargetValidatorUnitTest {
 
             when(securityInfoManager.hasPrivilege(actor, "_demographic", "r", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(actor, "_demographic", "w", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "42")).thenReturn(false);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "99")).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "u", "99")).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "w", "99")).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "d", "99")).thenReturn(true);
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).isTrue();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$42", "r")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$99", "r")).isTrue();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$99", "x")).isTrue();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$", "r")).isTrue();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_admin", "r")).isFalse();

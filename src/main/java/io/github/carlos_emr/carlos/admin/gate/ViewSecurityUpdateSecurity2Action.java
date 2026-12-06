@@ -67,13 +67,21 @@ public final class ViewSecurityUpdateSecurity2Action extends ActionSupport {
         }
 
         String keyword = request.getParameter("keyword");
-        if (keyword != null && keyword.trim().matches("\\d{1,9}")) {
-            Integer securityNo = Integer.valueOf(keyword.trim());
-            if (!targetValidator.mayAdministerLogin(loggedInInfo, securityNo)) {
+        if (keyword != null && !keyword.isBlank()) {
+            Integer securityNo = parseSecurityNo(keyword.trim());
+            if (securityNo != null && !targetValidator.mayAdministerLogin(loggedInInfo, securityNo)) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
         }
 
         return SUCCESS;
+    }
+
+    private static Integer parseSecurityNo(String raw) {
+        try {
+            return Integer.valueOf(raw);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

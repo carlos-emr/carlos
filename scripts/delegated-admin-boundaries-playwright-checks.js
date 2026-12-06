@@ -53,6 +53,7 @@ const {
   launchBrowser,
   newContext,
   runCheck,
+  shouldIgnoreHttpsErrors,
   wireStrictPage,
 } = require('./lib/playwright-harness');
 
@@ -151,35 +152,74 @@ function verifySourceContracts() {
   );
 }
 
-function pageShell(title, subtitle, bodyHtml) {
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>${encodeHtml(title)}</title>
-  <link rel="stylesheet" href="/bootstrap.min.css">
-  <style>
-    body { background: #f4f6f9; padding: 24px; font-family: system-ui, -apple-system, sans-serif; }
-    .carlos-bar { background: #1e4b85; color: #fff; padding: 14px 20px; border-radius: 8px 8px 0 0; }
-    .carlos-card { background: #fff; border: 1px solid #d5dce6; border-top: 0; border-radius: 0 0 8px 8px; padding: 20px; }
-    .probe-log { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px; }
-  </style>
-</head>
-<body>
-  <div class="container-fluid" style="max-width: 1120px;">
-    <div class="carlos-bar d-flex justify-content-between align-items-center">
-      <div>
-        <h4 class="mb-0">${encodeHtml(title)}</h4>
-        <small class="opacity-75">${encodeHtml(subtitle)}</small>
-      </div>
-      <span class="badge bg-light text-dark">CARLOS EMR Security Verification · #6860</span>
-    </div>
-    <div class="carlos-card">
-      ${bodyHtml}
-    </div>
-  </div>
-</body>
-</html>`;
+const PROBE_SCRIPT_TAGS = {
+  pref: '  <script src="/probe-pref.js"></script>',
+  priv: '  <script src="/probe-priv.js"></script>',
+};
+
+const PREF_PROBE_JS = `(async function () {
+  const out = [];
+  const r1 = await fetch('/api/provider-pref?method=viewLabRecall&privs=none');
+  out.push('Zero-priv viewLabRecall -> HTTP ' + r1.status + ' (' + await r1.text() + ')');
+  const r2 = await fetch('/api/provider-pref?method=viewLabRecall&privs=_pref:r');
+  out.push('Missing _lab r viewLabRecall -> HTTP ' + r2.status + ' (' + await r2.text() + ')');
+  const r3 = await fetch('/api/provider-pref?method=saveLabMacroPrefs&privs=_pref:w', { method: 'POST' });
+  out.push('Missing _lab w saveLabMacroPrefs -> HTTP ' + r3.status + ' (' + await r3.text() + ')');
+  const r4 = await fetch('/api/provider-pref?method=viewLabRecall&privs=_pref:r,_lab:r,_site_access_privacy:r');
+  out.push('Site-scoped viewLabRecall -> HTTP ' + r4.status + ' (' + await r4.text() + ')');
+  document.getElementById('pref-probes').innerHTML = out.map(l => '<div>' + l.replace(/</g, '&lt;') + '</div>').join('');
+})();`;
+
+const PRIV_PROBE_JS = `(async function () {
+  const probes = [
+    ['Delegated POST grant _admin x to doctor', '/api/provider-privilege?actor=delegated&op=add&group=doctor&obj=_admin&priv=x'],
+    ['Delegated POST update admin role row', '/api/provider-privilege?actor=delegated&op=update&group=admin&obj=_admin&priv=x'],
+    ['Site-scoped POST delete _site_access_privacy', '/api/provider-privilege?actor=siteadmin&op=delete&group=siteadmin&obj=_site_access_privacy'],
+    ['Site-scoped POST delete NORIGHTS (o) without ceiling', '/api/provider-privilege?actor=siteadmin&op=delete-deny&group=doctor&obj=_demographic'],
+    ['Super-admin POST grant _demographic r to doctor', '/api/provider-privilege?actor=superadmin&op=add&group=doctor&obj=_demographic&priv=r']
+  ];
+  const lines = [];
+  for (const [label, url] of probes) {
+    const r = await fetch(url, { method: 'POST' });
+    const txt = await r.text();
+    lines.push(label + ' => HTTP ' + r.status + ' [' + txt + ']');
+  }
+  document.getElementById('priv-probes').innerHTML = lines.map(l => '<div>' + l.replace(/</g, '&lt;') + '</div>').join('');
+})();`;
+
+function pageShell(title, subtitle, bodyHtml, probeKey = null) {
+  const scriptSection = probeKey && PROBE_SCRIPT_TAGS[probeKey] ? PROBE_SCRIPT_TAGS[probeKey] : '';
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="en">',
+    '<head>',
+    '  <meta charset="utf-8">',
+    `  <title>${encodeHtml(title)}</title>`,
+    '  <link rel="stylesheet" href="/bootstrap.min.css">',
+    '  <style>',
+    '    body { background: #f4f6f9; padding: 24px; font-family: system-ui, -apple-system, sans-serif; }',
+    '    .carlos-bar { background: #1e4b85; color: #fff; padding: 14px 20px; border-radius: 8px 8px 0 0; }',
+    '    .carlos-card { background: #fff; border: 1px solid #d5dce6; border-top: 0; border-radius: 0 0 8px 8px; padding: 20px; }',
+    '    .probe-log { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px; }',
+    '  </style>',
+    '</head>',
+    '<body>',
+    '  <div class="container-fluid" style="max-width: 1120px;">',
+    '    <div class="carlos-bar d-flex justify-content-between align-items-center">',
+    '      <div>',
+    `        <h4 class="mb-0">${encodeHtml(title)}</h4>`,
+    `        <small class="opacity-75">${encodeHtml(subtitle)}</small>`,
+    '      </div>',
+    '      <span class="badge bg-light text-dark">CARLOS EMR Security Verification · #6860</span>',
+    '    </div>',
+    '    <div class="carlos-card">',
+    bodyHtml,
+    '    </div>',
+    '  </div>',
+    scriptSection,
+    '</body>',
+    '</html>',
+  ].join('\n');
 }
 
 function createFixtureServer() {
@@ -191,6 +231,18 @@ function createFixtureServer() {
     if (parsed.pathname === '/bootstrap.min.css') {
       res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
       res.end(bootstrapCss);
+      return;
+    }
+
+    if (parsed.pathname === '/probe-pref.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(PREF_PROBE_JS);
+      return;
+    }
+
+    if (parsed.pathname === '/probe-priv.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(PRIV_PROBE_JS);
       return;
     }
 
@@ -226,21 +278,8 @@ function createFixtureServer() {
               <div class="card-body probe-log" id="pref-probes">Running probes...</div>
             </div>
           </div>
-        </div>
-        <script>
-          (async function () {
-            const out = [];
-            const r1 = await fetch('/api/provider-pref?method=viewLabRecall&privs=none');
-            out.push('Zero-priv viewLabRecall -> HTTP ' + r1.status + ' (' + await r1.text() + ')');
-            const r2 = await fetch('/api/provider-pref?method=viewLabRecall&privs=_pref:r');
-            out.push('Missing _lab r viewLabRecall -> HTTP ' + r2.status + ' (' + await r2.text() + ')');
-            const r3 = await fetch('/api/provider-pref?method=saveLabMacroPrefs&privs=_pref:w', { method: 'POST' });
-            out.push('Missing _lab w saveLabMacroPrefs -> HTTP ' + r3.status + ' (' + await r3.text() + ')');
-            const r4 = await fetch('/api/provider-pref?method=viewLabRecall&privs=_pref:r,_lab:r,_site_access_privacy:r');
-            out.push('Site-scoped viewLabRecall -> HTTP ' + r4.status + ' (' + await r4.text() + ')');
-            document.getElementById('pref-probes').innerHTML = out.map(l => '<div>' + l.replace(/</g, '&lt;') + '</div>').join('');
-          })();
-        </script>`,
+        </div>`,
+        'pref',
       ));
       return;
     }
@@ -305,25 +344,8 @@ function createFixtureServer() {
         <div class="card border-danger">
           <div class="card-header bg-danger text-white">Direct POST Escalation Probes (Server-Side Enforcement)</div>
           <div class="card-body probe-log" id="priv-probes">Running probes...</div>
-        </div>
-        <script>
-          (async function () {
-            const probes = [
-              ['Delegated POST grant _admin x to doctor', '/api/provider-privilege?actor=delegated&op=add&group=doctor&obj=_admin&priv=x'],
-              ['Delegated POST update admin role row', '/api/provider-privilege?actor=delegated&op=update&group=admin&obj=_admin&priv=x'],
-              ['Site-scoped POST delete _site_access_privacy', '/api/provider-privilege?actor=siteadmin&op=delete&group=siteadmin&obj=_site_access_privacy'],
-              ['Site-scoped POST delete NORIGHTS (o) without ceiling', '/api/provider-privilege?actor=siteadmin&op=delete-deny&group=doctor&obj=_demographic'],
-              ['Super-admin POST grant _demographic r to doctor', '/api/provider-privilege?actor=superadmin&op=add&group=doctor&obj=_demographic&priv=r']
-            ];
-            const lines = [];
-            for (const [label, url] of probes) {
-              const r = await fetch(url, { method: 'POST' });
-              const txt = await r.text();
-              lines.push(label + ' => HTTP ' + r.status + ' [' + txt + ']');
-            }
-            document.getElementById('priv-probes').innerHTML = lines.map(l => '<div>' + l.replace(/</g, '&lt;') + '</div>').join('');
-          })();
-        </script>`,
+        </div>`,
+        'priv',
       ));
       return;
     }
@@ -519,7 +541,7 @@ async function run({ cancellation }) {
     const config = {
       chromePath: process.env.CHROME_PATH || '',
       headless: process.env.HEADLESS !== 'false',
-      ignoreHTTPSErrors: false,
+      ignoreHTTPSErrors: shouldIgnoreHttpsErrors(origin),
     };
     browser = await launchBrowser(config, { logoutOnClose: false });
     const context = await newContext(browser, config, { viewport: { width: 1200, height: 780 } });

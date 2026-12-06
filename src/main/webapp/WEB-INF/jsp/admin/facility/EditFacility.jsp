@@ -79,6 +79,9 @@
     <form action="${pageContext.request.contextPath}/FacilityManager" method="post"
                onsubmit="return validateForm();">
         <input type="hidden" name="method" value="save"/>
+        <c:if test="${not empty requestScope.id}">
+            <input type="hidden" name="facility.id" value="${carlos:forHtmlAttribute(requestScope.id)}"/>
+        </c:if>
         <input type="hidden" name="orgId" id="orgId"/>
         <input type="hidden" name="sectorId" id="sectorId"/>
         <table width="100%" border="1" cellspacing="2" cellpadding="3">

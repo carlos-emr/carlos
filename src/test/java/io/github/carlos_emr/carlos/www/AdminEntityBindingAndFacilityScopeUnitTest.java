@@ -88,6 +88,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-06
  */
 @Tag("unit")
+@Tag("web")
 @Tag("security")
 @Tag("admin")
 @DisplayName("Admin DTO binding, cross-facility message scoping, and ClinicManage POST guard (#6649)")
@@ -415,11 +416,13 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
 
         // save() with targetId <= 0 creates new; targetId not found throws SecurityException
         request.removeParameter("id");
+        org.mockito.Mockito.clearInvocations(organizationMessageManager);
         FacilityMessageFormDto zeroIdDto = new FacilityMessageFormDto();
         zeroIdDto.setId(0);
         zeroIdDto.setMessage("New msg");
         action.setFacility_message(zeroIdDto);
         assertThat(action.execute()).isEqualTo("list");
+        verify(organizationMessageManager).saveFacilityMessage(any(FacilityMessage.class));
 
         FacilityMessageFormDto missingIdDto = new FacilityMessageFormDto();
         missingIdDto.setId(404);
@@ -515,12 +518,14 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
 
         // save() with id <= 0 and null issueAdmins / null code
         request.removeParameter("id");
+        org.mockito.Mockito.clearInvocations(issueAdminManager);
         IssueAdminFormDto zeroDto = new IssueAdminFormDto();
         zeroDto.setId(0L);
         zeroDto.setCode(null);
         action.setIssueAdmin(zeroDto);
         when(issueAdminManager.getIssueAdmins()).thenReturn(null);
         assertThat(action.execute()).isEqualTo("list");
+        verify(issueAdminManager).saveIssueAdmin(any(Issue.class));
 
         // save() duplicate code conflict -> returns "edit"
         Issue other = new Issue();
@@ -565,7 +570,9 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
             f.setId(100);
             return null;
         }).when(facilityDao).persist(any(Facility.class));
+        org.mockito.Mockito.clearInvocations(facilityDao);
         assertThat(pmAction.execute()).isEqualTo("list");
+        verify(facilityDao).persist(any(Facility.class));
 
         FacilityFormDto missingDto = new FacilityFormDto();
         missingDto.setId(404);
@@ -601,7 +608,9 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "save");
         facAction.setFacility(null);
         when(loggedInInfo.getCurrentFacility()).thenReturn(null);
+        org.mockito.Mockito.clearInvocations(facilityDao);
         assertThat(facAction.execute()).isEqualTo("list");
+        verify(facilityDao).persist(any(Facility.class));
 
         FacilityFormDto facZero = new FacilityFormDto();
         facZero.setId(0);

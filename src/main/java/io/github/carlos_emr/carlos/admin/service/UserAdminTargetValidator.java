@@ -494,6 +494,7 @@ public class UserAdminTargetValidator {
             return false;
         }
         String base = baseObjectName(objectName);
+        String scope = objectScopeSuffix(objectName);
         String normalized = StringUtils.trimToEmpty(privilege).toLowerCase(Locale.ROOT).replace("|", "");
         if (normalized.isEmpty()) {
             return false;
@@ -505,15 +506,15 @@ public class UserAdminTargetValidator {
                     // Explicit deny (NORIGHTS) on a non-protected object does not escalate privileges.
                 }
                 case 'r', 'u', 'w', 'd' -> {
-                    if (!securityInfoManager.hasPrivilege(actor, base, String.valueOf(c), null)) {
+                    if (!actorHasObjectRight(actor, base, String.valueOf(c), scope)) {
                         return false;
                     }
                 }
                 case 'x' -> {
-                    if (!securityInfoManager.hasPrivilege(actor, base, SecurityInfoManager.READ, null)
-                            || !securityInfoManager.hasPrivilege(actor, base, SecurityInfoManager.UPDATE, null)
-                            || !securityInfoManager.hasPrivilege(actor, base, SecurityInfoManager.WRITE, null)
-                            || !securityInfoManager.hasPrivilege(actor, base, SecurityInfoManager.DELETE, null)) {
+                    if (!actorHasObjectRight(actor, base, SecurityInfoManager.READ, scope)
+                            || !actorHasObjectRight(actor, base, SecurityInfoManager.UPDATE, scope)
+                            || !actorHasObjectRight(actor, base, SecurityInfoManager.WRITE, scope)
+                            || !actorHasObjectRight(actor, base, SecurityInfoManager.DELETE, scope)) {
                         return false;
                     }
                 }
@@ -523,6 +524,13 @@ public class UserAdminTargetValidator {
             }
         }
         return true;
+    }
+
+    private boolean actorHasObjectRight(LoggedInInfo actor, String baseObject, String right, String scope) {
+        if (scope != null) {
+            return securityInfoManager.hasPrivilegeReadOnly(actor, baseObject, right, scope);
+        }
+        return securityInfoManager.hasPrivilege(actor, baseObject, right, null);
     }
 
     /**
@@ -565,7 +573,19 @@ public class UserAdminTargetValidator {
     }
 
     private static boolean isBuiltInAdminRole(String roleName) {
-        return ADMIN_ROLE_NAME.equals(roleName.toLowerCase(Locale.ROOT));
+        if (roleName.length() != ADMIN_ROLE_NAME.length()) {
+            return false;
+        }
+        for (int i = 0; i < ADMIN_ROLE_NAME.length(); i++) {
+            char c = roleName.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                c = (char) (c + ('a' - 'A'));
+            }
+            if (c != ADMIN_ROLE_NAME.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String superRootRoleName() {
@@ -581,5 +601,14 @@ public class UserAdminTargetValidator {
         int dollarIdx = trimmed.indexOf('$');
         String base = dollarIdx >= 0 ? trimmed.substring(0, dollarIdx).trim() : trimmed;
         return base.isEmpty() ? null : base;
+    }
+
+    private static String objectScopeSuffix(String objectName) {
+        int dollarIdx = objectName.indexOf('$');
+        if (dollarIdx < 0) {
+            return null;
+        }
+        String suffix = objectName.substring(dollarIdx + 1).trim();
+        return suffix.isEmpty() ? null : suffix;
     }
 }

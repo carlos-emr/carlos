@@ -75,6 +75,9 @@
 <form action="${pageContext.request.contextPath}/PMmodule/FacilityManager" method="post"
            onsubmit="return validateForm();">
     <input type="hidden" name="method" value="save"/>
+    <c:if test="${not empty requestScope.id}">
+        <input type="hidden" name="facility.id" value="${carlos:forHtmlAttribute(requestScope.id)}"/>
+    </c:if>
     <table width="100%" border="1" cellspacing="2" cellpadding="3">
         <tr class="b">
             <td width="20%">Facility Id:</td>

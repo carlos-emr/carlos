@@ -86,6 +86,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-06
  */
 @Tag("unit")
+@Tag("web")
 @Tag("security")
 @Tag("admin")
 @DisplayName("Admin privilege ceiling, multisite scope, and preference security")
@@ -351,7 +352,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldRefuseOutOfScopeProvider_inViewGatesAndMfaReset() {
+        void shouldRefuseOutOfScopeProvider_inViewGatesAndMfaReset() throws Exception {
             when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "r", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
             when(targetValidator.mayAdministerLogin(actor, 42)).thenReturn(false);
@@ -362,6 +363,23 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> new ViewSecurityUpdateSecurity2Action().execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            when(targetValidator.mayAdministerLogin(actor, 1000000001)).thenReturn(false);
+            request.setParameter("keyword", "1000000001");
+            assertThatThrownBy(() -> new ViewSecurityUpdateSecurity2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            request.setParameter("keyword", "+42");
+            assertThatThrownBy(() -> new ViewSecurityUpdateSecurity2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            request.setParameter("keyword", "not-a-number");
+            assertThat(new ViewSecurityUpdateSecurity2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            request.setParameter("keyword", "   ");
+            assertThat(new ViewSecurityUpdateSecurity2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
 
             request.setParameter("keyword", "999998");
             assertThatThrownBy(() -> new ViewProviderUpdateProvider2Action().execute())

@@ -263,6 +263,8 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAcceptExpireFlagAndRejectNullProviderNo_whenUpdatingLogin() throws Exception {
+        io.github.carlos_emr.carlos.utility.LoggedInInfo actor = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        request.getSession().setAttribute(actor.LOGGED_IN_INFO_KEY, actor);
         request.setParameter("b_ExpireSet", "1");
         request.setParameter("date_ExpireDate", "2027-01-01");
         when(securityDao.findForUpdate(41)).thenReturn(login);
@@ -270,6 +272,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(execute()).isEqualTo("success");
         assertThat(login.getBExpireset()).isEqualTo(1);
 
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(false);
         request.removeParameter("provider_no");
         assertThatThrownBy(this::execute)
                 .isInstanceOf(SecurityException.class)

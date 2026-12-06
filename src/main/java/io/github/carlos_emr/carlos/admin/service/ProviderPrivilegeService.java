@@ -151,18 +151,21 @@ public class ProviderPrivilegeService {
             String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
             String encodedObject = SafeEncode.forHtmlContent(objectName);
 
-            SecObjPrivilege sop = new SecObjPrivilege();
-            sop.setId(new SecObjPrivilegePrimaryKey(targetGroup, objectName));
-            sop.setPrivilege(privilege);
-            sop.setPriority(priority);
-            sop.setProviderNo(actorProviderNo);
+            SecObjPrivilegePrimaryKey pk = new SecObjPrivilegePrimaryKey(targetGroup, objectName);
+            boolean failed = secObjPrivilegeDao.find(pk) != null;
+            if (!failed) {
+                SecObjPrivilege sop = new SecObjPrivilege();
+                sop.setId(pk);
+                sop.setPrivilege(privilege);
+                sop.setPriority(priority);
+                sop.setProviderNo(actorProviderNo);
 
-            boolean failed = false;
-            try {
-                secObjPrivilegeDao.persist(sop);
-            } catch (DataIntegrityViolationException divEx) {
-                failed = true;
-                logger.warn("Duplicate or invalid secObjPrivilege grant rejected for object {}", objectName);
+                try {
+                    secObjPrivilegeDao.persist(sop);
+                } catch (DataIntegrityViolationException divEx) {
+                    failed = true;
+                    logger.warn("Duplicate or invalid secObjPrivilege grant rejected for object {}", objectName);
+                }
             }
             if (failed) {
                 msg.append(MessageFormat.format(
