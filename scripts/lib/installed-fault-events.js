@@ -19,6 +19,7 @@ const types = {
   'pageUtil.InsideLabUpload2Action': {role: 'invalid-lab-upload', message: 'Error occurred while processing uploaded lab file:',
     causes: ['java.lang.RuntimeException', ...labCauses]},
   'app.CarlosExceptionMappingInterceptor': {role: 'cpp-rollback', causes: cppCauses},
+  'core.FaxSender': {role: 'fax-relay-refusal', causes: ['io.github.carlos_emr.carlos.fax.provider.FaxProviderException']},
 };
 const cmlRules = [
   {role: 'invalid-cml-parser', logger: 'parsers.Factory', frame: 'parsers.CMLHandler.init',
@@ -51,7 +52,8 @@ function recognizedEvent(event) {
   const prefix = uploadPrefix.exec(body);
   const reference = prefix?.[1];
   const message = prefix ? body.slice(prefix[0].length) : body;
-  if (event.logger !== 'app.CarlosExceptionMappingInterceptor' && !uploadReference.test(reference)) return null;
+  if (event.logger !== 'app.CarlosExceptionMappingInterceptor' && event.logger !== 'core.FaxSender'
+      && !uploadReference.test(reference)) return null;
   if (cmlLoggers.has(event.logger)) {
     const record = recognizedCmlEvent(event, message, rest);
     return record && {...record, reference};
@@ -60,16 +62,21 @@ function recognizedEvent(event) {
   const rule = types[event.logger];
   const causes = rest.map(line => /^(?:Caused by: |Suppressed: )?([\w.$]+(?:Exception|Error|Throwable))$/.exec(line)?.[1]).filter(Boolean);
   if (causes.length !== rule.causes.length || causes.some((name, i) => name !== rule.causes[i])) return null;
-  let incident;
+  let incident, faxId;
   if (rule.role === 'cpp-rollback') {
     incident = incidentInLog.exec(message)?.[1];
     if (!incident || !message.startsWith('Unhandled ' + cppCauses[0] + ' ') || !message.includes(' (POST) provider=')) return null;
+  } else if (rule.role === 'fax-relay-refusal') {
+    faxId = /^Fax send failed for fax id ([1-9]\d*) using provider MIDDLEWARE$/.exec(body)?.[1];
+    if (!faxId || !/^  at io\.github\.carlos_emr\.carlos\.fax\.provider\.MiddlewareFaxProviderClient\.sendFax:\d+$/.test(rest[1])
+        || !rest.some(line => /^  at io\.github\.carlos_emr\.carlos\.fax\.core\.FaxSender\.send:\d+$/.test(line))
+        || rest.some(line => /^(?:Caused by:|Suppressed:|\[repeated or truncated exception)/.test(line))) return null;
   } else if (message !== rule.message) return null;
   // Include the timestamp, source location, message and redacted stack. A
   // second occurrence with the same identity is ambiguous and fails the audit.
   const trace = rest.filter(line => /^(?:  at |Caused by: |Suppressed: |[\w.$]+(?:Exception|Error|Throwable)$)/.test(line));
   const digest = createHash('sha256').update([first, ...trace].join('\n')).digest('hex');
-  return {role: rule.role, digest, incident, reference};
+  return {role: rule.role, digest, incident, reference, faxId};
 }
 
 function startFaultObservation(scenario, env = process.env, timing = {}) {
@@ -77,7 +84,7 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
   if (!directory) return null;
   const log = serverLogFromEnvironment(env);
   if (!log.configured) throw new Error('Installed fault observation requires a readable application log');
-  if (scenario !== 'invalid-lab' && scenario !== 'cpp-rollback') throw new Error('Unknown installed fault scenario');
+  if (!['invalid-lab', 'cpp-rollback', 'fax-relay-refusal'].includes(scenario)) throw new Error('Unknown installed fault scenario');
   const mark = log.mark();
   const {timeoutMs = 15000, intervalMs = 500, settleMs = 1000} = timing;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -85,13 +92,17 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
     const incident = scenario === 'cpp-rollback' && incidentOnPage.exec(evidence)?.[1].toLowerCase();
     if (scenario === 'cpp-rollback' && !incident) throw new Error('The rejected CPP response did not identify its incident');
     if (scenario === 'invalid-lab' && !uploadReference.test(reference)) throw new Error('The rejected lab response did not identify its upload');
+    if (scenario === 'fax-relay-refusal' && (typeof evidence !== 'string' || !/^[1-9]\d*$/.test(evidence))) {
+      throw new Error('The refused relay send did not identify its owned fax job');
+    }
     function read() {
       const records = splitLogEvents(log.since(mark)).map(recognizedEvent).filter(Boolean);
+      if (scenario === 'fax-relay-refusal') return records.filter(record => record.role === scenario && record.faxId === evidence);
       return scenario === 'invalid-lab' ? records.filter(record => record.role.startsWith('invalid-') && record.reference === reference)
         : records.filter(record => record.role === 'cpp-rollback' && record.incident === incident);
     }
     const deadline = Date.now() + timeoutMs;
-    const minimumEvents = scenario === 'cpp-rollback' ? 1 : 2;
+    const minimumEvents = scenario === 'invalid-lab' ? 2 : 1;
     let selected = read();
     let sawEvent = selected.length > 0;
     while (true) {
@@ -109,6 +120,9 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
       sawEvent ||= selected.length > 0;
     }
     if (sawEvent && !selected.length) throw new Error('The application log lost a previously observed fault');
+    if (scenario === 'fax-relay-refusal' && !selected.length) {
+      throw new Error('No matching middleware refusal was observed for the owned fax job');
+    }
     if (selected.some(record => record.role.startsWith('invalid-cml-'))) {
       if (!/^SYNTHETIC INVALID LAB [A-F0-9]{8}$/.test(evidence) || selected[0].marker !== evidence
           || selected.length !== cmlRules.length || selected.some((record, index) => record.role !== cmlRules[index].role)) {
