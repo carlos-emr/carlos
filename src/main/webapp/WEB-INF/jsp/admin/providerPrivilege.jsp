@@ -92,7 +92,6 @@
     for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
         allRoleNamesSet.add(secRole.getName());
     }
-    boolean isSiteScoped = targetValidator.isSiteScoped(loggedInInfo);
     Vector<String> vecRoleName = new Vector<String>();
     if (isSuperAdmin) {
         for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
