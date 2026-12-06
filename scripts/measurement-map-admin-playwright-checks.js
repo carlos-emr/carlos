@@ -293,8 +293,8 @@ async function workflow(s) {
   await s.step('an imported lab type is readable through its final character in mapping administration', async () => {
     const labType = 'OSCAR19-'.padEnd(252, 'X') + 'END';
     const name = `${marker} imported mapping`;
-    sql.execute(`INSERT INTO measurementMap (loinc_code, ident_code, name, lab_type)
-      VALUES (${q(first.loinc)}, ${q(first.loinc)}, ${q(name)}, ${q(labType)})`);
+    sql.execute('INSERT INTO measurementMap (loinc_code, ident_code, name, lab_type) VALUES (?, ?, ?, ?)',
+      [first.loinc, first.loinc, name, labType]);
     const page = await open('Remove/Remap Measurement Mapping', 'imported-measurement-mapping');
     await page.locator('input[name="searchstring"]').fill(name);
     await landOn(page, 'RemoveMeasurementMap', () => page.getByRole('button', {name: 'Search', exact: true}).click());

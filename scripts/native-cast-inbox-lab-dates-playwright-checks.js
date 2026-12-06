@@ -80,10 +80,12 @@ async function workflow(s) {
   h.assert(/^[1-9]\d*$/.test(labNo), 'Lab fixture message was not inserted');
   sql.execute(`INSERT INTO hl7TextInfo (lab_no, sex, health_no, result_status, final_result_count, obr_date, priority,
       requesting_client, discipline, last_name, first_name, report_status, accessionNum, filler_order_num, sending_facility)
-    VALUES (${labNo}, 'F', '9999999999', 'A', 1, ${h.sqlString(OBSERVED)}, 'R', 'FAKE-ORDERING, DOC', ${h.sqlString('ORU_R01:' + DISCIPLINE)},
-      ${h.sqlString(marker)}, 'CHECK', 'F', ${h.sqlString(marker)}, ${h.sqlString(marker)}, 'CW');
-    INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (${h.sqlString(s.provider)}, ${labNo}, 'N', 'HL7');
-    INSERT INTO patientLabRouting (demographic_no, lab_no, lab_type, created) VALUES (${s.patient}, ${labNo}, 'HL7', NOW())`);
+    VALUES (?, 'F', '9999999999', 'A', 1, ?, 'R', 'FAKE-ORDERING, DOC', ?, ?, 'CHECK', 'F', ?, ?, 'CW')`,
+    [Number(labNo), OBSERVED, 'ORU_R01:' + DISCIPLINE, marker, marker, marker]);
+  sql.execute("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, 'N', 'HL7')",
+    [s.provider, Number(labNo)]);
+  sql.execute("INSERT INTO patientLabRouting (demographic_no, lab_no, lab_type, created) VALUES (?, ?, 'HL7', NOW())",
+    [Number(s.patient), Number(labNo)]);
 
   if (!await inbox.locator('#inbox-sidebar').isVisible()) await inbox.locator('#inbox-sidebar-toggle').click();
   await inbox.locator('#anyProvider').check();

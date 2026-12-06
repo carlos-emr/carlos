@@ -91,7 +91,7 @@ class LabResultDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDisplayTheWholeObservationDisciplineFromAnImportedReport() {
+    void shouldDisplayTheWholeObservationDiscipline_forImportedReports() {
         registerCommonLabResultDataMocks();
         LabResultData lab = new LabResultData();
         String description = "Clinical chemistry / ".repeat(12) + "final panel";
