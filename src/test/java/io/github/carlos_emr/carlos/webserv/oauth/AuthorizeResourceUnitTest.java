@@ -380,6 +380,89 @@ class AuthorizeResourceUnitTest {
         verify(provider, never()).finalizeAuthorization(token, "999");
     }
 
+    @Test
+    @DisplayName("should scope form-action CSP to exact registered callback origin on consent page")
+    void shouldScopeFormActionCsp_whenShowingConsentForWebCallback() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        token.setCallback("http://127.0.0.1:41234/callback?fixture=demo&k=1");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        request.setContextPath("/carlos");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        AuthorizeResource resource = resource(request, response, provider);
+
+        resource.showConsent("request-token");
+
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .isEqualTo("frame-ancestors 'self'; base-uri 'self'; object-src 'none'; "
+                        + "form-action 'self' http://127.0.0.1:41234");
+    }
+
+    @Test
+    @DisplayName("should keep strict default form-action when showing consent for OOB callback")
+    void shouldKeepDefaultFormAction_whenShowingConsentForOobCallback() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        token.setCallback("oob");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        request.setContextPath("/carlos");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        AuthorizeResource resource = resource(request, response, provider);
+
+        resource.showConsent("request-token");
+
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+    }
+
+    @Test
+    @DisplayName("should format exact origin without default ports or paths and reject unsafe callbacks")
+    void shouldFormatExactOrigin_forCallbackOriginForCsp() {
+        assertThat(AuthorizeResource.callbackOriginForCsp("HTTPS://Partner.Example:443/cb?x=1"))
+                .isEqualTo("https://partner.example");
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://Partner.Example:443/cb?x=1"))
+                .isEqualTo("https://partner.example");
+        assertThat(AuthorizeResource.callbackOriginForCsp("http://partner.example:80/cb"))
+                .isEqualTo("http://partner.example");
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:8443/cb?a=b#frag"))
+                .isEqualTo("https://partner.example:8443");
+        assertThat(AuthorizeResource.callbackOriginForCsp("http://[::1]:8080/cb")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:0/cb")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:65536/cb")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:99999/cb")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("oob")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp(null)).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("ftp://partner.example/cb")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("not a valid uri")).isNull();
+    }
+
+    @Test
+    @DisplayName("should return a same-origin no-store meta-refresh completion page for IPv6 literal callbacks")
+    void shouldReturnSameOriginMetaRefreshPage_whenCallbackUsesIpv6Literal() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        token.setCallback("http://[::1]:8080/cb?mode=test");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute("oauth.authorize.nonce.request-token", "nonce-123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        when(provider.finalizeAuthorization(token, "999")).thenReturn("verifier-123");
+        AuthorizeResource resource = resource(request, response, provider);
+
+        Response result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatus()).isEqualTo(200);
+        assertThat(result.getHeaderString("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getMediaType().toString()).isEqualTo("text/html;charset=UTF-8");
+        assertThat(result.getEntity().toString())
+                .contains("<meta name=\"referrer\" content=\"no-referrer\">")
+                .contains("<meta http-equiv=\"refresh\" content=\"0; url=http://[::1]:8080/cb?mode=test&amp;oauth_token=request-token&amp;oauth_verifier=verifier-123\">")
+                .contains("<a href=\"http://[::1]:8080/cb?mode=test&amp;oauth_token=request-token&amp;oauth_verifier=verifier-123\" rel=\"noopener noreferrer\">");
+        verify(provider).finalizeAuthorization(token, "999");
+    }
+
     private static AuthorizeResource resource(MockHttpServletRequest request,
                                               MockHttpServletResponse response,
                                               OscarOAuthDataProvider provider) {

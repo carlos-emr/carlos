@@ -40,7 +40,8 @@ class PackageLifecycleTest(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 cell.require_fresh_package_database()
 
-    def run_stubbed_clean_cell(self, root, *, change_cli=False, cell_error=False, invalid_image=False):
+    def run_stubbed_clean_cell(self, root, *, change_cli=False, cell_error=False, invalid_image=False,
+                              profile_exit=0, commands=None):
         spec = importlib.util.spec_from_file_location('lifecycle_controller', Path(__file__).with_name('run-package-lifecycle.py'))
         host = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(host)
@@ -66,8 +67,12 @@ class PackageLifecycleTest(unittest.TestCase):
             (root / name).write_text(name)
 
         def docker(operation, *args, **kwargs):
+            if commands is not None:
+                commands.append((operation, *args))
             if operation == 'image':
                 return 'invalid docker response' if invalid_image else json.dumps([{'Id': image}])
+            if operation == 'exec' and '/source/scripts/ci/prepare-container-securityfs.sh' in args:
+                return profile_exit
             if operation == 'exec' and 'scripts/ci/run-package-lifecycle-cell.py' in args:
                 if cell_error:
                     raise RuntimeError('private command detail')
@@ -98,6 +103,31 @@ class PackageLifecycleTest(unittest.TestCase):
             self.assertIs(result['assertions']['complete-lifecycle-core'], True)
             self.assertIn('clean/cell.json', [row['path'] for row in result['inputs']])
             self.assertFalse((root / 'evidence/lifecycle-failure.json').exists())
+
+    def test_renderer_policy_is_prepared_in_the_owned_cell_before_installation(self):
+        for status in (0, 1):
+            with self.subTest(preparation_exit=status), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                calls = []
+                code, result = self.run_stubbed_clean_cell(root, profile_exit=status, commands=calls)
+                ready, = [cmd for cmd in calls if 'is-system-running' in cmd]
+                name = ready[1]
+                prepare = ('exec', '-e', 'CARLOS_DISPOSABLE_HOST=true', name,
+                           'bash', '/source/scripts/ci/prepare-container-securityfs.sh')
+                self.assertIn(prepare, calls)
+                self.assertLess(calls.index(ready), calls.index(prepare))
+                installs = [cmd for cmd in calls if 'scripts/ci/run-package-lifecycle-cell.py' in cmd]
+                self.assertEqual(code, status)
+                self.assertEqual(result['assertions']['complete-lifecycle-core'], status == 0)
+                if status == 0:
+                    install, = installs
+                    self.assertIn(name, install)
+                    self.assertLess(calls.index(prepare), calls.index(install))
+                else:
+                    self.assertEqual(installs, [])
+                    failure = gate.read_json(root / 'evidence/lifecycle.json')
+                    self.assertIn('renderer', failure['failureReason'])
+                    self.assertEqual(failure['reconciliation']['container'], name)
 
     def test_completed_cell_rejects_changed_cli_bytes(self):
         with tempfile.TemporaryDirectory() as temporary:

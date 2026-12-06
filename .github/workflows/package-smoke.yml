@@ -196,7 +196,7 @@ jobs:
             --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \
             --only rx-medication-preservation --only bpmh-form \
-            --only eform-visual-widgets --only audit-log-chart-read \
+            --only eform-visual-widgets --only audit-log-chart-read --only echart-notes-pagination-retry \
             --only lab-version-ingestion --only lab-qualified-results \
             --only double-submit-chart-note --only report-cdm --only cdm-measurement-report \
             --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege

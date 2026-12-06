@@ -20240,6 +20240,22 @@
       "notes": "Read-only #6679: verifies packaged nginx front door redirects / and /favicon.ico, serves /carlos and authenticated CARLOS login under hardened CATALINA_BASE and ReadWritePaths, returns 404 for unknown top-level paths outside /, /favicon.ico, and /carlos, and returns 400 on dot/matrix escape probes."
     },
     {
+      "name": "http-policy-csp",
+      "script": "scripts/http-policy-csp-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "CSP_SCREENSHOT_DIR"
+      ],
+      "notes": "#6642 / #6891: extracts shipped enforcing CSP policies from ResponseDefaultsFilter, EFormContentSecurityPolicy, and nginx carlos-emr-limits.conf and verifies real Chromium enforcement of form-action, base-uri, object-src, frame-ancestors, OAuth exact-origin callback redirects, and nonce script-src."
+    },
+    {
       "name": "delegated-admin-boundaries",
       "script": "scripts/delegated-admin-boundaries-playwright-checks.js",
       "tiers": [
