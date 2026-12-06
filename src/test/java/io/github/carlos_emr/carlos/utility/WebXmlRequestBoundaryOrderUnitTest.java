@@ -51,9 +51,10 @@ class WebXmlRequestBoundaryOrderUnitTest {
     private static final Set<String> OUTSIDE_CLEANUP_BOUNDARY = Set.of(
             "ResponseSanitizationFilter",
             "CrossOriginOpenerPolicyFilter",
-            "monitoring",
             "XforwardHeader",
-            "RateLimitFilter");
+            "RateLimitFilter",
+            "CanonicalRequestPath",
+            "monitoring");
 
     private final List<Mapping> mappings = WebXmlFilterMappings.production();
 

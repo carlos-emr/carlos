@@ -380,6 +380,28 @@ class AuthorizeResourceUnitTest {
         verify(provider, never()).finalizeAuthorization(token, "999");
     }
 
+    @Test
+    @DisplayName("should reject approve with 401 before reading tokens when session is unauthenticated")
+    void shouldRejectApprove_whenSessionIsUnauthenticated() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AuthorizeResource resource = resource(request, response, provider);
+
+        Response noSessionResult = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(noSessionResult.getStatus()).isEqualTo(401);
+        assertThat(noSessionResult.getEntity()).isEqualTo("login_required");
+        assertThat(request.getSession(false)).isNull();
+        verify(provider, never()).getRequestToken("request-token");
+
+        request.getSession().setAttribute("user", "   ");
+        Response blankUserResult = resource.approve("request-token", "nonce-123", "allow");
+        assertThat(blankUserResult.getStatus()).isEqualTo(401);
+        assertThat(blankUserResult.getEntity()).isEqualTo("login_required");
+        verify(provider, never()).getRequestToken("request-token");
+    }
+
     private static AuthorizeResource resource(MockHttpServletRequest request,
                                               MockHttpServletResponse response,
                                               OscarOAuthDataProvider provider) {

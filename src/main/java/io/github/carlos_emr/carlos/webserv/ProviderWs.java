@@ -33,7 +33,6 @@ import java.util.List;
 
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -45,7 +44,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class ProviderWs extends AbstractWs {
     @Autowired
     private ProviderManager2 providerManager;
