@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/ClinicFormDto.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "183dbf3d3b49568ec99008fe5e1d3a9cb0eca7c5",
+    "instructions": 100.0,
+    "branches": 50.0
+  },
+  "evidenceSha256": "4f8bd455a1d77a1f54e7bc653d4cbae01d0f357503a6526f22fce0ccf6aa752d"
+}

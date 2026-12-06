@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewProviderUpdateProvider2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "256df493b677f8b64f182c4907ca7d445e212b05",
+    "instructions": 100.0,
+    "branches": 50.0
+  },
+  "evidenceSha256": "4f8bd455a1d77a1f54e7bc653d4cbae01d0f357503a6526f22fce0ccf6aa752d"
+}

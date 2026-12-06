@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/DeleteMyGroupMembers2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "50fe85ec56c8cfee7f02387ee93d0317cf6715d6",
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "4f8bd455a1d77a1f54e7bc653d4cbae01d0f357503a6526f22fce0ccf6aa752d"
+}

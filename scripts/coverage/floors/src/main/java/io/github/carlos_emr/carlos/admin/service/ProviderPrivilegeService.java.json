@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.2,
+    "sourceBlob": "09cc06a2113c365efb0ea334ac1ab41f074767b2",
+    "instructions": 97.2,
+    "branches": 74.13
+  },
+  "evidenceSha256": "4f8bd455a1d77a1f54e7bc653d4cbae01d0f357503a6526f22fce0ccf6aa752d"
+}

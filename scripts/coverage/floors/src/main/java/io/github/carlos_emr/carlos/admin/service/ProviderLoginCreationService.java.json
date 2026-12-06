@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderLoginCreationService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.5,
+    "sourceBlob": "b4812d387ad8025fdcdcfc602eff05dfc528fb2f",
+    "instructions": 86.48,
+    "branches": 66.66
+  },
+  "evidenceSha256": "4f8bd455a1d77a1f54e7bc653d4cbae01d0f357503a6526f22fce0ccf6aa752d"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.92,
+    "sourceBlob": "152ca2217bd873fefcf625bd5d9b93dd1047634c",
+    "instructions": 92.52,
+    "branches": 73.66
+  },
+  "evidenceSha256": "4f8bd455a1d77a1f54e7bc653d4cbae01d0f357503a6526f22fce0ccf6aa752d"
+}
