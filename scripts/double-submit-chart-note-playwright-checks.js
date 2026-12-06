@@ -42,10 +42,23 @@ async function consumeOwnedConflict(s,mark,responses,text,count) {
   const conflicts=responses.filter(response=>response.status()===409);
   if(!conflicts.length)return false;
   h.assert(conflicts.length===1&&count===1,'A rapid save has unexplained conflicts or duplicate durable notes');
-  const response=conflicts[0],request=response.request(),url=new URL(response.url()),body=new URLSearchParams(request.postData()||'');
-  h.assert(url.origin===s.config.baseUrl.origin&&url.pathname===new URL(h.appUrl(s.config.baseUrl,'/CaseManagementEntry')).pathname
-    &&request.method()==='POST'&&['save','saveAndExit'].includes(body.get('method'))&&body.get('demographicNo')===s.patient&&[...body.values()].some(value=>value.includes(text))
-    &&Object.hasOwn(response.headers(),h.APPLICATION_HEADER)&&!h.isWafPage(response.status(),await response.text()),'The conflict is not the owned native note submission');
+  const response = conflicts[0];
+  const request = response.request();
+  const url = new URL(response.url());
+  const body = new URLSearchParams(request.postData() || '');
+  // A native HTML form serializes textarea line endings as CRLF. The editor and
+  // the durable note use LF. Only normalize this wire representation.
+  const submittedNote = (body.get('caseNote_note') || '').replace(/\r\n/g, '\n');
+  const checks = {
+    route: url.href.split('?')[0] === new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry')).href,
+    method: request.method() === 'POST' && ['save', 'saveAndExit'].includes(body.get('method')),
+    patient: body.get('demographicNo') === String(s.patient),
+    note: submittedNote.includes(text),
+    application: Object.hasOwn(response.headers(), h.APPLICATION_HEADER),
+    response: !h.isWafPage(response.status(), await response.text()),
+  };
+  const unmatched = Object.keys(checks).filter(check => !checks[check]);
+  h.assert(unmatched.length === 0, 'The conflict did not match the owned native note submission (' + unmatched.join(', ') + ')');
   consumeExpectedFailure(s.recorder,mark,{status:409,path:/\/CaseManagementEntry$/});
   return true;
 }
