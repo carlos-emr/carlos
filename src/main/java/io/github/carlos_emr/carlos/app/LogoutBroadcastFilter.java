@@ -621,11 +621,20 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(e.key==='carlos_logout_signal')hL()" +
                 "});" +
 
+                // A departing document can still run fetch rejection handlers. Cancel its own
+                // polls on pagehide and give a restored back/forward-cache page a fresh signal.
+                "var heartbeatController=typeof AbortController==='function'?new AbortController():null;" +
+                "window.addEventListener('pagehide',function(){if(heartbeatController)heartbeatController.abort()});" +
+                "window.addEventListener('pageshow',function(){" +
+                "if(heartbeatController&&heartbeatController.signal.aborted)heartbeatController=new AbortController()" +
+                "});" +
+
                 // Session heartbeat — poll every 60s
                 "setInterval(function(){" +
-                "if(done)return;" +
+                "var signal=heartbeatController&&heartbeatController.signal;" +
+                "if(done||(signal&&signal.aborted))return;" +
                 "if(Date.now()-lastOk>ilMs){bL();return}" +
-                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')" +
+                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})" +
                 ".then(function(r){" +
                 "if(r.ok)return r.json();" +
                 "if(r.status===401||r.status===403){bL();return null}" +
@@ -637,6 +646,7 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(d.valid===false)bL()" +
                 "})" +
                 ".catch(function(err){" +
+                "if(signal&&signal.aborted&&err&&err.name==='AbortError')return;" +
                 "if(typeof console!=='undefined'&&console.warn)" +
                 "console.warn('CARLOS session heartbeat error:',err)" +
                 "})" +

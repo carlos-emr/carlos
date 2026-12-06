@@ -18,6 +18,7 @@
 const legacyHarness=require('./lib/legacy-check');
 const { validateCredentialBaseUrl } = require('./lib/playwright-harness');
 const { chromium } = require('playwright');
+const { checkHeartbeatOnReload } = require('./lib/session-heartbeat-navigation');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const h = require('./lib/playwright-harness');
 
@@ -213,6 +214,20 @@ legacyHarness.runLegacyCheck('application-health',async context=>{
     const schedulePage = await login(context);
     cancellation?.throwIfCancelled();
     if (!findings.some((finding) => finding.label === 'post-login' && finding.type === 'login-failed')) {
+      // The clock is local to this temporary context. Other health checks use real time.
+      const heartbeatContext = await browser.newContext({
+        storageState: await context.storageState(),
+        ignoreHTTPSErrors: shouldIgnoreHttpsErrors(),
+      });
+      try {
+        const page = await heartbeatContext.newPage();
+        wirePage(page, 'schedule-heartbeat');
+        await checkHeartbeatOnReload(page, appUrl('/provider/providercontrol'),
+          appUrl('/status/SessionHeartbeat?autoRefresh=true'));
+      } finally {
+        await heartbeatContext.close();
+      }
+      cancellation?.throwIfCancelled();
       for (const route of authenticatedRoutes) {
         await checkAuthenticatedRoute(context, route);
     cancellation?.throwIfCancelled();

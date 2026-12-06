@@ -284,8 +284,28 @@ class LogoutBroadcastFilterUnitTest {
         // The injected script stores the context path in a `cp` variable and concatenates it
         // onto the heartbeat URL at runtime. Encoder 1.6 escapes the slash and terminal script letter.
         assertThat(content).contains("var cp='\\/carlo\\x73';");
-        assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')");
+        assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
+    }
+
+    @Test
+    @DisplayName("should retire heartbeat requests on pagehide and renew the signal for a restored page")
+    void shouldRetireHeartbeatRequests_whenAPageLeavesAndReturns() throws Exception {
+        MockHttpServletRequest request = authenticatedRequest("/provider/providercontrol");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            res.setContentType("text/html;charset=UTF-8");
+            res.getWriter().write("<html><body>schedule</body></html>");
+        });
+
+        assertThat(response.getContentAsString()).contains(
+                "window.addEventListener('pagehide',function(){if(heartbeatController)heartbeatController.abort()}",
+                "window.addEventListener('pageshow',function(){",
+                "if(heartbeatController&&heartbeatController.signal.aborted)heartbeatController=new AbortController()",
+                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})",
+                "if(signal&&signal.aborted&&err&&err.name==='AbortError')return;",
+                "console.warn('CARLOS session heartbeat error:',err)");
     }
 
     @Test
@@ -547,7 +567,7 @@ class LogoutBroadcastFilterUnitTest {
             String content = response.getContentAsString();
             assertThat(content).contains("<html><body>schedule</body></html>");
             assertThat(content).contains("window.__carlosLogoutActive=true;");
-            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')");
+            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
         } finally {
             eformAwareFilter.destroy();
         }
@@ -632,7 +652,7 @@ class LogoutBroadcastFilterUnitTest {
             String content = response.getContentAsString();
             assertThat(content).contains("<html><body>schedule</body></html>");
             assertThat(content).contains("window.__carlosLogoutActive=true;");
-            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')");
+            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
         } finally {
             eformAwareFilter.destroy();
         }
