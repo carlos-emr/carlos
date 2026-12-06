@@ -369,8 +369,11 @@ class ResponseDefaultsFilterUnitTest {
     @DisplayName("should map ResponseDefaultsFilter ahead of Struts on REQUEST and ERROR dispatches in web.xml")
     void shouldMapResponseDefaultsFilterBeforeStrutsOnRequestAndError_inWebXml() throws Exception {
         String webXml = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
-        int filterMappingIdx = webXml.indexOf("<filter-name>ResponseDefaultsFilter</filter-name>\n\t\t<url-pattern>/*</url-pattern>");
-        assertThat(filterMappingIdx).isGreaterThan(0);
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("<filter-name>ResponseDefaultsFilter</filter-name>\\s*<url-pattern>/\\*</url-pattern>")
+                .matcher(webXml);
+        assertThat(matcher.find()).isTrue();
+        int filterMappingIdx = matcher.start();
         int strutsMappingIdx = webXml.indexOf("<filter-name>struts2-execute</filter-name>");
         assertThat(filterMappingIdx).isLessThan(strutsMappingIdx);
         int mappingEnd = webXml.indexOf("</filter-mapping>", filterMappingIdx);

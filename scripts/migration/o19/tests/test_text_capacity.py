@@ -13,6 +13,8 @@ import tempfile
 from unittest import TestCase, mock, skipUnless
 import uuid
 
+from carlos_ctl import o19etl, o19import, o19map_schema
+
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location(
     "o19_capacity_generator", ROOT / "scripts/migration/o19/generate_manifests.py")
@@ -204,6 +206,99 @@ class TestOscarTextCapacity(TestCase):
                         else:
                             size = int(re.search(r"\((\d+)\)", declaration).group(1))
                             self.assertGreaterEqual(size, expected)
+
+
+@skipUnless(os.environ.get("CARLOS_TEST_O19_REFERENCE_DB") and os.environ.get("CARLOS_TEST_MARIADB_SOCKET"),
+            "requires a disposable migrated Ontario reference database")
+class TestReportedImportWidths(TestCase):
+    def test_adopted_lab_columns_keep_wider_types_and_existing_attributes(self):
+        db = "width_" + uuid.uuid4().hex
+        client = ["mariadb", "--no-defaults", "--user=root", "--batch", "--skip-column-names",
+                  "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]]
+        subprocess.run(client, input=f"CREATE DATABASE {db}", text=True, check=True)
+        self.addCleanup(subprocess.run, client, input=f"DROP DATABASE {db}", text=True, check=True)
+        common = ROOT / "database/mysql/migration/common"
+        migration = next(common.glob("V1.0.59.63__*.sql")).read_text()
+        cleanup = next(common.glob("V1.0.59.65__*.sql")).read_text()
+        sql = """
+            CREATE TABLE hl7TextInfo(discipline VARCHAR(130) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin
+                                     NOT NULL DEFAULT 'kept' COMMENT 'local');
+            CREATE TABLE measurementMap(lab_type VARCHAR(512));
+            INSERT INTO hl7TextInfo VALUES (DEFAULT);
+            INSERT INTO measurementMap VALUES (REPEAT('x',512));
+        """ + migration + cleanup + """
+            SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLLATION_NAME, COLUMN_COMMENT
+            FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='hl7TextInfo';
+            SELECT discipline FROM hl7TextInfo;
+            SELECT CHAR_LENGTH(lab_type) FROM measurementMap;
+        """
+        output = subprocess.run(client + [db], input=sql, text=True, capture_output=True, check=True).stdout
+        self.assertEqual(output.splitlines(), ["mediumtext\tNO\t'kept'\tutf8mb4_bin\tlocal", "kept", "512"])
+
+    def test_beta10_refusals_and_lossless_beta11_copy_and_merge(self):
+        reference = os.environ["CARLOS_TEST_O19_REFERENCE_DB"]
+        self.assertRegex(reference, r"^[A-Za-z0-9_]+$")
+        src, dst = ("width_" + uuid.uuid4().hex for _ in range(2))
+        client = ["mariadb", "--no-defaults", "--user=root", "--batch", "--raw", "--skip-column-names",
+                  "--default-character-set=utf8mb4", "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]]
+
+        def query(sql):
+            result = subprocess.run(client, input=sql, text=True, capture_output=True, check=True)
+            return [line.split("\t") for line in result.stdout.splitlines()]
+
+        for db in (src, dst):
+            query(f"CREATE DATABASE `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")
+            self.addCleanup(query, f"DROP DATABASE `{db}`")
+        # The four identifiers and the mapping key reach the new boundary,
+        # including a trailing blank. The discipline spans 80,000 UTF-8 bytes.
+        identifier = "CONCAT('00', REPEAT('x',252),' ')"
+        fixtures = {
+            "billing_on_cheader1": ({"header_id": "1"}, {"hin": ("CHAR(10)", identifier)}),
+            "billing_on_filename": ({"disk_id": "1", "providerno": "'000001'"},
+                                    {"providerohipno": ("VARCHAR(6)", identifier)}),
+            "billing_on_header": ({"disk_id": "1"}, {"provider_reg_num": ("VARCHAR(6)", identifier),
+                                                     "specialty": ("CHAR(2)", identifier)}),
+            "hl7TextInfo": ({"lab_no": "1", "report_status": "'F'"},
+                            {"discipline": ("VARCHAR(100)", "REPEAT('🧪',20000)")}),
+            "measurementMap": ({"ident_code": "'code'", "loinc_code": "'loinc'", "name": "'test'"},
+                               {"lab_type": ("VARCHAR(10)", identifier)}),
+        }
+        for table, (required, fields) in fixtures.items():
+            query(f"CREATE TABLE {dst}.`{table}` LIKE {reference}.`{table}`")
+            values = dict(id="1", **required, **{col: value for col, (_, value) in fields.items()})
+            projection = ", ".join(f"{value} AS `{col}`" for col, value in values.items())
+            query(f"CREATE TABLE {src}.`{table}` AS SELECT {projection}")
+            alter = ", ".join(f"MODIFY `{col}` {kind}" for col, (kind, _) in fields.items())
+            query(f"ALTER TABLE {dst}.`{table}` {alter}")
+
+        ctx = {"query": query, "query_etl": query, "target_db": dst}
+        names = {table.lower(): table for table in fixtures}
+        with mock.patch.object(o19import, "STAGING_SCHEMA", src):
+            errors = o19import.preflight_width_problems(ctx, names, [], None)
+            self.assertCountEqual([line.split(":")[0] for line in errors],
+                                  [table + "." + col for table, (_, fields) in fixtures.items() for col in fields])
+            for area, version in (("common", 63), ("on", 64), ("common", 65)):
+                migration, = (ROOT / "database/mysql/migration" / area).glob(f"V1.0.59.{version}__*.sql")
+                query(f"USE {dst};\n" + migration.read_text())
+            self.assertEqual(o19import.preflight_width_problems(ctx, names, [], None), [])
+            self.assertEqual(query("SELECT ROUTINE_NAME FROM information_schema.ROUTINES "
+                                   f"WHERE ROUTINE_SCHEMA='{dst}' AND ROUTINE_NAME='carlos_widen_o19_text_63'"), [])
+
+        columns = o19etl.introspect_columns(query, dst)
+        for table, (required, fields) in fixtures.items():
+            entry = dict(o19map_schema.TABLES[table], cols=["id", *required, *fields])
+            insert = o19etl.merge_statement if entry["class"] == "merge" else o19etl.copy_statement
+            query(insert(table, entry, src, dst, columns[table], archive_schema=dst))
+            same = " AND ".join(f"BINARY s.`{col}` = BINARY d.`{col}`" for col in fields)
+            self.assertEqual(query(f"SELECT {same} FROM {src}.`{table}` s JOIN {dst}.`{table}` d USING(id)"),
+                             [["1"]], table)
+
+        query(f"ALTER TABLE {src}.measurementMap MODIFY lab_type VARCHAR(256); "
+              f"UPDATE {src}.measurementMap SET lab_type=REPEAT('x',256)")
+        with mock.patch.object(o19import, "STAGING_SCHEMA", src):
+            failure, = o19import.preflight_width_problems(ctx, names, [], None)
+        self.assertIn("measurementMap.lab_type: 1 value(s)", failure)
+        self.assertIn("255 characters (longest 256 characters)", failure)
 
 
 @skipUnless(os.environ.get("CARLOS_TEST_O19_REFERENCE_DB")

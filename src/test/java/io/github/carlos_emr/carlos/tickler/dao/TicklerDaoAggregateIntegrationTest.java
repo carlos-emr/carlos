@@ -54,6 +54,16 @@ public class TicklerDaoAggregateIntegrationTest extends TicklerDaoBaseIntegratio
     class CountByProvider {
 
         @Test
+        void allProvidersIncludesDueAssignmentsForAnyProvider() {
+            long mine = ticklerDao.getDueTicklerCountsByPatient("999998").stream()
+                    .mapToLong(row -> ((Number) row[1]).longValue()).sum();
+            long all = ticklerDao.getDueTicklerCountsByPatient("all").stream()
+                    .mapToLong(row -> ((Number) row[1]).longValue()).sum();
+            assertThat(mine).isEqualTo(ticklerDao.getActiveTicklerCount("999998"));
+            assertThat(all).isPositive().isGreaterThanOrEqualTo(mine);
+        }
+
+        @Test
         @DisplayName("should count active ticklers assigned to provider accurately")
         void shouldCountActiveTicklers_whenGroupedByProvider() {
             // Given: Test data from setUp() includes ticklers assigned to different providers

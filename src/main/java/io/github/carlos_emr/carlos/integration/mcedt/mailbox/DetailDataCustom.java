@@ -120,13 +120,7 @@ public class DetailDataCustom {
     }
 
 
-    public static Comparator<DetailDataCustom> ResourceIdComparator = new Comparator<DetailDataCustom>() {
-        public int compare(DetailDataCustom detailData1, DetailDataCustom detailData2) {
-            String resourceID1 = detailData1.getResourceID().toString();
-            String resourceID2 = detailData2.getResourceID().toString();
-
-            return resourceID1.compareTo(resourceID2);
-        }
-    };
+    public static final Comparator<DetailDataCustom> ResourceIdComparator =
+            Comparator.comparing(DetailDataCustom::getResourceID);
 
 }

@@ -21,6 +21,12 @@
  */
 package io.github.carlos_emr.carlos.util;
 
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Properties;
 
@@ -48,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("OscarRoleObjectPrivilege.checkPrivilege role resolution")
 @Tag("unit")
 @Tag("security")
-class OscarRoleObjectPrivilegeCheckPrivilegeUnitTest {
+class OscarRoleObjectPrivilegeCheckPrivilegeUnitTest extends CarlosUnitTestBase {
 
     /** The session role list of the seeded test login: userrole + "," + provider number. */
     private static final String SEEDED_LOGIN = "doctor,admin,999998";
@@ -59,6 +65,54 @@ class OscarRoleObjectPrivilegeCheckPrivilegeUnitTest {
             properties.setProperty(roleAndPrivilege[i], roleAndPrivilege[i + 1]);
         }
         return properties;
+    }
+
+    @Test
+    void shouldKeepReportingDeniedWithoutHidingOtherGrantedAdminSections() {
+        SecObjPrivilegeDao dao = createAndRegisterMock(SecObjPrivilegeDao.class);
+        var seeded = List.of(privilege("admin", "_admin", "x"),
+                privilege("admin", "_admin.reporting", "r"), privilege("doctor", "_admin.reporting", "o"));
+        when(dao.findByObjectNames(any())).thenAnswer(invocation -> {
+            java.util.Collection<String> objects = invocation.getArgument(0);
+            return seeded.stream().filter(row -> objects.contains(row.getId().getObjectName())).toList();
+        });
+        String roles = "doctor,admin,999998";
+        assertThat(OscarRoleObjectPrivilege.hasPrivilegeForAnyObject(roles, "_admin.reporting", "r")).isFalse();
+        assertThat(OscarRoleObjectPrivilege.hasPrivilegeForAnyObject(roles, "_admin, _admin.reporting", "r")).isTrue();
+        assertThat(OscarRoleObjectPrivilege.hasPrivilegeForAnyObject("doctor", "_admin, _admin.reporting", "r")).isFalse();
+    }
+
+    private static SecObjPrivilege privilege(String role, String object, String right) {
+        SecObjPrivilege row = new SecObjPrivilege();
+        row.setId(new SecObjPrivilegePrimaryKey(role, object));
+        row.setPrivilege(right);
+        row.setPriority(0);
+        return row;
+    }
+
+    @Test
+    void equalPriorityProviderGrantCanOverrideASeededGenericDenial() {
+        Properties rows = privileges("doctor", "|o|", "999998", "|r|");
+        assertThat(OscarRoleObjectPrivilege.checkPrivilege(SEEDED_LOGIN, rows, List.of("doctor", "999998"),
+                List.of("0", "0"), "r")).isTrue();
+    }
+
+    @Test
+    void samePriorityRoleDecisionsAreIndependentOfRowOrderAndSpelling() {
+        Properties rows = privileges("Nurse", "o", "doctor", "x");
+        for (List<String> order : List.of(List.of("Nurse", "doctor"), List.of("doctor", "Nurse"))) {
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege(" doctor, nurse ", rows, order,
+                    List.of("1", "1"), "r")).isFalse();
+        }
+    }
+
+    @Test
+    void individualAndClinicWidePatientLocksAreRetained() {
+        for (String individual : List.of("999998", "_all")) {
+            Properties rows = privileges("doctor", "x", individual, "|o|");
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege(SEEDED_LOGIN, rows,
+                    List.of("doctor", individual), List.of("1", "0"), "r")).isFalse();
+        }
     }
 
     @Test

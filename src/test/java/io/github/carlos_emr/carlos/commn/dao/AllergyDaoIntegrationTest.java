@@ -84,6 +84,19 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         return allergy;
     }
 
+    @Test
+    void mergedAllergyChangesReadEachLinkedPatientsOwnRowsAfterTheCutoff() {
+        var first = createAllergy(DEMO_1, false);
+        var second = createAllergy(DEMO_2, false);
+        createAllergy(DEMO_3, false);
+        MergedClinicHistoryFixture.link(entityManager, DEMO_1, DEMO_2);
+        entityManager.flush();
+        var merged = new AllergyMergedDemographicDaoImpl();
+        merged.entityManager = entityManager;
+        assertThat(merged.findByDemographicIdUpdatedAfterDate(DEMO_1, new Date(0)))
+                .containsExactlyInAnyOrder(first, second);
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {

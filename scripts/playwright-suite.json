@@ -360,6 +360,22 @@
       "notes": "Issue #4429: anonymous /ws/services rejections write a bounded number of OAUTH_LOGIN_FAILURE audit rows; with EXPECT_FRONT_DOOR=true the packaged nginx answers 429 for a /ws/services and /ws/oauth/authorize burst without throttling /login. Creates no fixture; trips the rate limit for the caller briefly."
     },
     {
+      "name": "preauth-dos-hardening",
+      "script": "scripts/preauth-dos-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "PREAUTH_DOS_SCREENSHOT_DIR"
+      ],
+      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, unprotected multipart GET /index passes, and normal clinician login and heartbeat remain healthy."
+    },
+    {
       "name": "application-health",
       "script": "scripts/application-health-playwright-checks.js",
       "tiers": [
@@ -5082,8 +5098,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Seeds and removes one marker-named provider, its security row (hash/PIN copied from the test login) and a doctor role; edits, deletes and re-logs-in through Administration > User Management.",
-      "notes": "Fails on 2026.08: the edit page loads a missing admin/bcArStyle.css (console MIME error) and Delete Record throws DetachedObjectException, leaving the login in place."
+      "fixtures": "A synthetic ordinary provider and login, one delegated staff login with a run-specific role and one synthetic clinic administrator. Cleanup removes their owned logins, roles and audit rows.",
+      "notes": "The full clinic administrator sees the protected login in search. Delegated staff can find, edit and remove the ordinary account and cannot see the protected account. The renamed ordinary login signs in with the same credentials until deletion."
     },
     {
       "name": "provider-record-admin",

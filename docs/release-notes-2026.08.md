@@ -1,5 +1,14 @@
 # CARLOS 2026.08 release notes
 
+## Beta 11 for clinics moving from OSCAR 19
+
+- When editing a saved encounter note, CARLOS retrieves the complete text for that patient. A failed read leaves the current editor open. Cutting an appointment validates and keeps its patient and chart details before removing the source appointment.
+- Prescription renewals show when the interaction service is unavailable. Re-prescribing keeps the no-substitution instruction. Prevention reminders distinguish completed doses from refusals and ineligible entries and honor the patient's recorded follow-up date. A missing numeric measurement can no longer mark a flowsheet result as in range. The combined Framingham/UKPDS calculator has been retired.
+- Corrected lab messages retain their current results. Repeated result comments and critical flags remain visible in the affected feeds. BC PathNet debug logs record the segment count without copying patient information or results from uploaded lab messages. Lab forwarding waits for the selected report's receipt. Referral searches retain requests whose service has been removed.
+- Patient-specific restrictions apply to tickler counts. An open session picks up role revocations on its next chart request. The CMS4 received-reports export excludes deleted documents and retired links. Ontario invoice balances and BC negative payments use the corrected arithmetic. BC Teleplan writes whole-dollar and one-decimal claim amounts as exact cents. It keeps empty batches and ambiguous WCB claims out of the export.
+- In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
+- The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.3.9. The prescribing change requires DrugRef 1.0.2.
+
 ## Dose, strength and quantity numbers are written as plain decimals
 
 ISMP Canada's *Do Not Use* list bans a trailing zero ("1.0 mg" is read as 10 mg) and a
@@ -237,12 +246,11 @@ Audit purge now verifies and durably stores exact locked cohorts before deleting
 them. Failures retain recoverable backups and report partial completion explicitly.
 See [audit purge and recovery](audit-log-purge.md) for client/TLS prerequisites.
 
-Release automation now builds drafts and requires exact-tag qualification before
-publication, including direct Debian dispatches. Final artifact bytes are promoted
-without rebuilding. The existing incomplete release matrix continues to block
-readiness; this repair does not certify a release. See the
-[publication procedure](testing/release-publication.md). The published carlos-ctl
-pin, dependency floor and command interfaces are unchanged.
+A release tag builds the WAR and software bill of materials into a draft. The
+Debian workflow adds the packages, verifies their versions, checksums and
+provenance against the tagged build, and publishes the verified assets. An
+existing frozen draft can also use the full release qualification matrix. The
+[publication procedure](testing/release-publication.md) describes both paths.
 
 ## Measurement charts, CML revisions and CDM forms
 

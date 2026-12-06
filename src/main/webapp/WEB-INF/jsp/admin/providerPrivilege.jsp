@@ -48,11 +48,9 @@
 
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="java.util.*" %>
-
-<%@ page import="java.sql.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.log.*" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.SecRole" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecRoleDao" %>
@@ -64,17 +62,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.SecObjPrivilege" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.RecycleBin" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.RecycleBinDao" %>
-<%@ page import="org.springframework.dao.DataIntegrityViolationException" %>
-
-
-<%@ page import="org.apache.commons.lang3.StringUtils" %>
-
-<%@ page import="io.github.carlos_emr.carlos.log.LogAction" %>
-<%@ page import="io.github.carlos_emr.carlos.log.LogConst" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -88,29 +76,38 @@
     SecObjectNameDao secObjectNameDao = SpringUtils.getBean(SecObjectNameDaoImpl.class);
     ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
     SecObjPrivilegeDao secObjPrivilegeDao = SpringUtils.getBean(SecObjPrivilegeDao.class);
-    RecycleBinDao recycleBinDao = SpringUtils.getBean(RecycleBinDao.class);
-    String curUser_no = (String) session.getAttribute("user");
-    String ip = request.getRemoteAddr();
-    ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    boolean isFullAdmin = targetValidator.isFullAdmin(loggedInInfo);
+    boolean isSuperAdmin = targetValidator.isSuperAdmin(loggedInInfo);
+    boolean isSiteScoped = targetValidator.isSiteScoped(loggedInInfo);
 %>
 
 <%
-    String msg = "";
-    String sql = null;
-    ResultSet rs = null;
+    Object actionMsg = request.getAttribute(ProviderPrivilege2Action.MESSAGE_ATTRIBUTE);
+    String msg = actionMsg instanceof String ? (String) actionMsg : "";
 
-// get role from database
-    Vector vecRoleName = new Vector();
-
-    List<SecRole> secRoles = secRoleDao.findAllOrderByRole();
-    for (SecRole secRole : secRoles) {
-        vecRoleName.add(secRole.getName());
+// get role from database (all configured roles for filtering; assignable roles for write forms)
+    Set<String> allRoleNamesSet = new HashSet<String>();
+    for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
+        allRoleNamesSet.add(secRole.getName());
+    }
+    Vector<String> vecRoleName = new Vector<String>();
+    if (isSuperAdmin) {
+        for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
+            vecRoleName.add(secRole.getName());
+        }
+    } else {
+        for (String assignableRole : targetValidator.assignableRoleNames(loggedInInfo)) {
+            if (!targetValidator.isPrivilegedRoleGroup(assignableRole)) {
+                vecRoleName.add(assignableRole);
+            }
+        }
     }
 
-
 // get rights from database
-    Vector vecRightsName = new Vector();
-    Vector vecRightsDesc = new Vector();
+    Vector<String> vecRightsName = new Vector<String>();
+    Vector<String> vecRightsDesc = new Vector<String>();
     List<SecPrivilege> secPrivileges = secPrivilegeDao.findAll();
     for (SecPrivilege sp : secPrivileges) {
         vecRightsName.add(sp.getPrivilege());
@@ -118,170 +115,30 @@
     }
 
 // get objId from database
-    Vector vecObjectId = new Vector();
+    Vector<String> vecObjectId = new Vector<String>();
     List<SecObjectName> objectNames = secObjectNameDao.findAll();
     for (SecObjectName objectName : objectNames) {
-        vecObjectId.add(objectName.getId());
+        if (isSuperAdmin || !targetValidator.isProtectedSecurityObject(objectName.getId())) {
+            vecObjectId.add(objectName.getId());
+        }
     }
 
     List<String> distinctObjectNames = secObjectNameDao.findDistinctObjectNames();
     for (String objectName : distinctObjectNames) {
-        if (!vecObjectId.contains(objectName))
+        if (!vecObjectId.contains(objectName)
+                && (isSuperAdmin || !targetValidator.isProtectedSecurityObject(objectName))) {
             vecObjectId.add(objectName);
+        }
     }
 
-// get providers name from database
-    Vector vecProviderName = new Vector();
-    Vector vecProviderNo = new Vector();
+// get providers name from database (scoped to administrable providers for non-super-admins)
+    Vector<String> vecProviderName = new Vector<String>();
+    Vector<String> vecProviderNo = new Vector<String>();
     List<ProviderData> providers = providerDataDao.findAllOrderByLastName();
     for (ProviderData provider : providers) {
-        vecProviderNo.add(provider.getId());
-        vecProviderName.add(provider.getLastName() + "," + provider.getFirstName());
-    }
-
-// add the role list
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals("Add")) {
-        String roleUserGroup = request.getParameter("roleUserGroup");
-        if (roleUserGroup.equals("")) roleUserGroup = request.getParameter("roleUserGroup1");
-
-        Vector vecObjRowNo = new Vector();
-        for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
-            String paraName = (String) e.nextElement();
-            if (paraName.startsWith("object$")) {
-                vecObjRowNo.add(paraName.substring("object$".length()));
-            }
-        }
-
-        for (int i = 0; i < vecObjRowNo.size(); i++) {
-            String objectName = (String) vecObjRowNo.get(i);
-            if (objectName.equals("Name1") && request.getParameter("object$Name1").trim().equals("")) continue;
-
-            String privilege = "";
-            for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
-                String paraName = (String) e.nextElement();
-                String prefix = "privilege$" + objectName + "$";
-                if (paraName.startsWith(prefix)) {
-                    privilege += paraName.substring(prefix.length());
-                }
-            }
-            String prefix = "priority$" + objectName;
-            String priority = request.getParameter(prefix);
-            if (objectName.equals("Name1")) objectName = request.getParameter("object$Name1").trim();
-
-            String encodedRoleUserGroup = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(roleUserGroup));
-            String encodedObjectName = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(objectName));
-            SecObjPrivilege sop = new SecObjPrivilege();
-            sop.setId(new SecObjPrivilegePrimaryKey());
-            sop.getId().setRoleUserGroup(roleUserGroup);
-            sop.getId().setObjectName(objectName.trim());
-            sop.setPrivilege(privilege);
-            sop.setPriority(Integer.parseInt(priority));
-            sop.setProviderNo(curUser_no);
-            String secExceptionMsg = new String();
-            try {
-                secObjPrivilegeDao.persist(sop);
-            } catch (DataIntegrityViolationException divEx) {
-                secExceptionMsg = divEx.getMostSpecificCause().getLocalizedMessage();
-            }
-            if (secExceptionMsg.length() > 0)
-                msg += SafeEncode.forHtml(secExceptionMsg);
-            else {
-                msg += java.text.MessageFormat.format(bundle.getString("admin.providerPrivilege.msgAdded"), encodedRoleUserGroup, encodedObjectName, SafeEncode.forHtml(privilege));
-                LogAction.addLog(curUser_no, LogConst.ADD, LogConst.CON_PRIVILEGE, roleUserGroup + "|" + encodedObjectName + "|" + privilege, ip);
-            }
-        }
-    }
-
-// update the role list
-    if (request.getParameter("buttonUpdate") != null && request.getParameter("buttonUpdate").length() > 0) {
-        String roleUserGroup = request.getParameter("roleUserGroup");
-        String encodedRoleUserGroup = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(roleUserGroup));
-        String objectName = request.getParameter("objectName");
-        String encodedObjectName = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(objectName));
-
-        String privilege = request.getParameter("privilege");
-        String priority = request.getParameter("priority");
-        String provider_no = request.getParameter("provider_no");
-
-        SecObjPrivilege sop = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(roleUserGroup, objectName));
-        if (sop != null) {
-            privilege = sop.getPrivilege();
-            priority = String.valueOf(sop.getPriority());
-            provider_no = sop.getProviderNo();
-        }
-
-        RecycleBin recycleBin = new RecycleBin();
-        recycleBin.setProviderNo(curUser_no);
-        recycleBin.setUpdateDateTime(new java.util.Date());
-        recycleBin.setTableName("secObjPrivilege");
-        recycleBin.setKeyword(roleUserGroup + "|" + objectName);
-
-        String xml = "<roleUserGroup>" + roleUserGroup + "</roleUserGroup>" + "<objectName>" + objectName + "</objectName>";
-        xml += "<privilege>" + privilege + "</privilege>" + "<priority>" + priority + "</priority>";
-        xml += "<provider_no>" + provider_no + "</provider_no>";
-
-        recycleBin.setTableContent(xml);
-        recycleBinDao.persist(recycleBin);
-
-
-        //String privilege = request.getParameter("privilege");
-        privilege = "";
-        for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
-            String paraName = (String) e.nextElement();
-            if (paraName.startsWith("privilege")) {
-                privilege += paraName.substring("privilege".length());
-            }
-        }
-        priority = request.getParameter("priority");
-        provider_no = curUser_no;
-
-        sop = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(roleUserGroup, objectName));
-        if (sop != null) {
-            sop.setProviderNo(provider_no);
-            sop.setPrivilege(privilege);
-            sop.setPriority(Integer.parseInt(priority));
-            secObjPrivilegeDao.merge(sop);
-            msg = java.text.MessageFormat.format(bundle.getString("admin.providerPrivilege.msgUpdated"), encodedRoleUserGroup, encodedObjectName, SafeEncode.forHtml(privilege));
-            LogAction.addLog(curUser_no, LogConst.UPDATE, LogConst.CON_PRIVILEGE, roleUserGroup + "|" + objectName + "|" + privilege, ip);
-        } else {
-            msg = java.text.MessageFormat.format(bundle.getString("admin.providerPrivilege.msgUpdateFailed"), encodedRoleUserGroup, encodedObjectName, SafeEncode.forHtml(privilege));
-        }
-
-    }
-
-
-// delete the role list
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals("Delete")) {
-        String roleUserGroup = request.getParameter("roleUserGroup");
-        String encodedRoleUserGroup = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(roleUserGroup));
-        String objectName = request.getParameter("objectName");
-        String encodedObjectName = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(objectName));
-
-        String privilege = request.getParameter("privilege");
-        String priority = request.getParameter("priority");
-        String provider_no = request.getParameter("provider_no");
-
-        SecObjPrivilege sop = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(roleUserGroup, objectName));
-        if (sop != null) {
-            privilege = sop.getPrivilege();
-            priority = String.valueOf(sop.getPriority());
-            provider_no = sop.getProviderNo();
-            secObjPrivilegeDao.remove(sop.getId());
-            msg = java.text.MessageFormat.format(bundle.getString("admin.providerPrivilege.msgDeleted"), encodedRoleUserGroup, encodedObjectName, SafeEncode.forHtml(privilege));
-
-            RecycleBin recycleBin = new RecycleBin();
-            recycleBin.setProviderNo(curUser_no);
-            recycleBin.setUpdateDateTime(new java.util.Date());
-            recycleBin.setTableName("secObjPrivilege");
-            recycleBin.setKeyword(roleUserGroup + "|" + objectName);
-            String xml = "<roleUserGroup>" + roleUserGroup + "</roleUserGroup>" + "<objectName>" + objectName + "</objectName>";
-            xml += "<privilege>" + privilege + "</privilege>" + "<priority>" + priority + "</priority>";
-            xml += "<provider_no>" + provider_no + "</provider_no>";
-            recycleBin.setTableContent(xml);
-            recycleBinDao.persist(recycleBin);
-            LogAction.addLog(curUser_no, LogConst.DELETE, LogConst.CON_PRIVILEGE, roleUserGroup + "|" + objectName, ip);
-        } else {
-            msg = java.text.MessageFormat.format(bundle.getString("admin.providerPrivilege.msgDeleteFailed"), encodedRoleUserGroup, encodedObjectName, SafeEncode.forHtml(privilege));
+        if (isSuperAdmin || targetValidator.mayAdministerProvider(loggedInInfo, provider.getId())) {
+            vecProviderNo.add(provider.getId());
+            vecProviderName.add(provider.getLastName() + "," + provider.getFirstName());
         }
     }
 
@@ -405,15 +262,24 @@
     Vector<Properties> vec = new Vector<Properties>();
 
     List<SecObjPrivilege> sops = null;
-    if ("".equals(keyword) || vecRoleName.contains(keyword)) {
+    if ("".equals(keyword) || allRoleNamesSet.contains(keyword)) {
         sops = secObjPrivilegeDao.findByRoleUserGroup(keyword + "%");
     } else {
         sops = secObjPrivilegeDao.findByObjectName(keyword + "%");
     }
     for (SecObjPrivilege sop : sops) {
+        String rawRoleUserGroup = sop.getId().getRoleUserGroup();
+        String rawObjectName = sop.getId().getObjectName();
+        if (!isSuperAdmin && !allRoleNamesSet.contains(rawRoleUserGroup)
+                && !UserAdminTargetValidator.PRINCIPAL_ROLE_GROUP.equals(rawRoleUserGroup)
+                && !targetValidator.mayAdministerProvider(loggedInInfo, rawRoleUserGroup)) {
+            continue;
+        }
         prop = new Properties();
-        prop.setProperty("roleUserGroup", SafeEncode.forHtmlAttribute(sop.getId().getRoleUserGroup()));
-        prop.setProperty("objectName", SafeEncode.forHtmlAttribute(sop.getId().getObjectName()));
+        prop.setProperty("rawRoleUserGroup", rawRoleUserGroup);
+        prop.setProperty("rawObjectName", rawObjectName);
+        prop.setProperty("roleUserGroup", SafeEncode.forHtmlAttribute(rawRoleUserGroup));
+        prop.setProperty("objectName", SafeEncode.forHtmlAttribute(rawObjectName));
         prop.setProperty("privilege", sop.getPrivilege());
         prop.setProperty("priority", String.valueOf(sop.getPriority()));
         vec.add(prop);
@@ -473,7 +339,14 @@
                     <% } %>
                 </select></td>
                 <td style="text-align:center">
-                    <% if (!roleUser.equals("admin") && !obj.equals("_admin")) { %> <input
+                    <%
+                        String rawRoleUser = (vec.get(i)).getProperty("rawRoleUserGroup", "");
+                        String rawObj = (vec.get(i)).getProperty("rawObjectName", "");
+                        boolean canMutateRow = isFullAdmin && (isSuperAdmin
+                                || (!targetValidator.isPrivilegedRoleGroup(rawRoleUser)
+                                        && !targetValidator.isProtectedSecurityObject(rawObj)));
+                        if (canMutateRow && !rawRoleUser.equals("admin") && !rawObj.equals("_admin")) {
+                    %> <input
                         type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"> <input
                         type="hidden" name="objectName" value="<%=obj %>"> <input
                         type="hidden" name="roleUserGroup" value="<%=roleUser %>"> <input
@@ -488,6 +361,7 @@
 </div>
 
 
+<% if (isFullAdmin) { %>
 <h4><fmt:message key="admin.providerPrivilege.addRolePrivilege"/></h4>
 <div class="card card-body bg-body-tertiary">
     <form name="myform2" action="${pageContext.request.contextPath}/admin/ProviderPrivilege" method="POST">
@@ -505,7 +379,9 @@
         <option value="<carlos:encode value='<%= vecProviderNo.get(j).toString() %>' context="htmlAttribute"/>"><carlos:encode value='<%= (String) vecProviderName.get(j) %>' context="html"/>
         </option>
         <% }%>
+        <% if (isSuperAdmin) { %>
         <option value="_principal">_principal</option>
+        <% } %>
     </select>
 
         <table id="addtbl" style="width: 100%" class="table table-striped table-sm">
@@ -629,6 +505,7 @@
 
     </form>
 </div>
+<% } %>
 
 </body>
 </html>

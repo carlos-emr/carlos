@@ -381,7 +381,7 @@ def require_locked_chromium(versions, root=ROOT):
         raise EvidenceError("Missing or unqualified launched Chromium version")
 
 
-def browser_results(path: Path, check, root=ROOT):
+def browser_results(path: Path, check, root=ROOT, *, require_all_selected=False):
     # Strict runner JUnit retains product outcomes but converts every non-PASS
     # classification to a readiness failure. Reconcile names with the manifest.
     import defusedxml.ElementTree as ET
@@ -400,6 +400,22 @@ def browser_results(path: Path, check, root=ROOT):
                 and (not c.get("manual") or selected)
                 and c.get("profile", "") == check.get("propertyProfile", "")
                 and any(p.lower() in ("all", profile.lower()) for p in c["provinces"])}
+    if require_all_selected:
+        if not selected or len(selected) != len(expected) or set(selected) != expected:
+            raise EvidenceError(f"Every requested browser case must be unique and eligible for {profile}")
+        suites = document.findall("testsuite")
+        if document.tag != "testsuites" or len(suites) != 1:
+            raise EvidenceError("Expected one installed Playwright suite")
+        suite = suites[0]
+        if (suite.get("name") != "carlos-playwright-suite" or suite.findall("testcase") != cases
+                or suite.get("tests") != str(len(cases))
+                or any(case.get("classname") != "playwright-suite" for case in cases)):
+            raise EvidenceError("Installed Playwright JUnit identities or count disagree")
+        # Strict runner output uses a childless testcase for a plain PASS. A
+        # diagnostic unexpected pass instead carries a system-out warning.
+        if (suite.get("failures") != "0" or suite.get("skipped") != "0" or suite.get("errors", "0") != "0"
+                or any(len(case) for case in cases)):
+            raise EvidenceError("An installed Playwright case did not report a plain PASS")
     names = [c.get("name") for c in cases]
     # The runner adds these failed cases after (or instead of) a selected check.
     # Preserve their names as readiness failures, while keeping potentially private
@@ -710,6 +726,11 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="operation", required=True)
     sub.add_parser("validate-plan")
     sub.add_parser("list")
+    browser = sub.add_parser("verify-browser-selection")
+    browser.add_argument("--junit", type=Path, required=True)
+    browser.add_argument("--province", type=str.upper, choices=("ON", "BC"), required=True)
+    browser.add_argument("--profile", default="")
+    browser.add_argument("cases", nargs="+")
     run = sub.add_parser("run")
     run.add_argument("--check", required=True)
     run.add_argument("--evidence", type=Path, required=True)
@@ -724,6 +745,11 @@ def main(argv=None):
     if args.operation == "verify":
         args.output.unlink(missing_ok=True)
     try:
+        if args.operation == "verify-browser-selection":
+            result = browser_results(args.junit, {"selection": args.cases, "selectedProfile": args.province,
+                                     "propertyProfile": args.profile}, require_all_selected=True)
+            print(f"{args.province} installed browser JUnit verified {result['tests']} requested cases")
+            return 0
         plan = load_plan(args.plan)
         if args.operation == "validate-plan":
             print(f"Validated {len(plan['workstreams'])} workstreams and {len(plan['checks'])} checks")

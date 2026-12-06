@@ -90,6 +90,17 @@ class LabResultDataUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldDisplayTheWholeObservationDisciplineFromAnImportedReport() {
+        registerCommonLabResultDataMocks();
+        LabResultData lab = new LabResultData();
+        String description = "Clinical chemistry / ".repeat(12) + "final panel";
+        lab.discipline = "ORU_R01:" + description;
+
+        assertThat(lab.getDisciplineDisplayString()).isEqualTo(description);
+        assertThat(lab.discipline).isEqualTo("ORU_R01:" + description);
+    }
+
     private void registerCommonLabResultDataMocks() {
         registerMock(OscarLogDao.class, mock(OscarLogDao.class));
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));

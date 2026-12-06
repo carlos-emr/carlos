@@ -104,7 +104,8 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         for (String[] field : new String[][] {{"provider_no", "999998"}, {"appointment_no", "61"},
                 {"appointment_date", "2027-10-21"}, {"start_time", "09:00"}, {"end_time", "09:14"},
                 {"keyword", "FAKE-PATIENT,Check"}, {"reason", "edited by a stale form"}, {"notes", ""},
-                {"resources", ""}, {"demographic_no", ""}, {"status", "t"}}) {
+                {"resources", ""}, {"duration", "15"}, {"chart_no", "A-903-X"}, {"location", ""},
+                {"type", ""}, {"remarks", ""}, {"demographic_no", ""}, {"status", "t"}}) {
             request.setParameter(field[0], field[1]);
         }
         response = new MockHttpServletResponse();
@@ -153,6 +154,8 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         existing.setReason("edited by a stale form");
         existing.setNotes("");
         existing.setResources("");
+        existing.setLocation("");
+        existing.setRemarks("");
         existing.setUrgency("");
         existing.setUpdateDateTime(new Date(Long.parseLong(RENDERED_VERSION) + 1000));
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
@@ -288,7 +291,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseCutWithoutCopyingTheForm_whenFormVersionIsStale() throws Exception {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
-        when(schedule.removeAppointment(info, 61, RENDERED_VERSION))
+        when(schedule.removeAppointment(eq(info), eq(61), eq(RENDERED_VERSION), any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
         String result = new AppointmentCutRecord2Action().execute();
@@ -302,12 +305,16 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldCutAndKeepTheFormForPaste_whenFormVersionIsCurrent() throws Exception {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
-        when(schedule.removeAppointment(info, 61, RENDERED_VERSION)).thenReturn(existing);
+        when(schedule.removeAppointment(eq(info), eq(61), eq(RENDERED_VERSION), any())).thenAnswer(call -> {
+            call.<java.util.function.Consumer<Appointment>>getArgument(3).accept(existing);
+            return existing;
+        });
 
         String result = new AppointmentCutRecord2Action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         assertThat(ApptUtil.getAppointmentFromSession(request)).isNotNull();
+        assertThat(ApptUtil.getAppointmentFromSession(request).getChart_no()).isEqualTo("A-903-X");
         assertThat(ApptUtil.getAppointmentFromSession(request).getReason()).isEqualTo("edited by a stale form");
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, "Appointment.cut", LogConst.CON_APPT, "61", null,
                 "id=61"));

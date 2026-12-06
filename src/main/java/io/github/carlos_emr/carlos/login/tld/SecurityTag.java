@@ -32,16 +32,23 @@ package io.github.carlos_emr.carlos.login.tld;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.jsp.JspException;
 import jakarta.servlet.jsp.JspWriter;
 import jakarta.servlet.jsp.PageContext;
 import jakarta.servlet.jsp.tagext.Tag;
-import java.util.List;
-import java.util.Properties;
-import java.util.Vector;
 
 public class SecurityTag implements Tag {
     private PageContext pageContext;
@@ -64,9 +71,36 @@ public class SecurityTag implements Tag {
         return this.parentTag;
     }
 
+    private record RequestRoles(String provider, Set<String> names) {}
+
+    /** A new HTTP request observes role revocation even while the same session remains open. */
+    // FindSecBugs IMPROPER_UNICODE: role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496")
+    private static String currentRoles(HttpServletRequest request, String requested, LoggedInInfo actor) {
+        String provider = actor.getLoggedInProviderNo();
+        String key = SecurityTag.class.getName() + ".roles";
+        RequestRoles roles = (RequestRoles) request.getAttribute(key);
+        if (roles == null || !roles.provider().equals(provider)) {
+            Set<String> held = new HashSet<>();
+            held.add(provider.trim().toLowerCase(Locale.ROOT));
+            var manager = SpringUtils.getBean(SecurityInfoManager.class);
+            for (var role : manager.getRoles(actor)) {
+                if (role.getRoleName() != null) held.add(role.getRoleName().trim().toLowerCase(Locale.ROOT));
+            }
+            roles = new RequestRoles(provider, held);
+            request.setAttribute(key, roles);
+        }
+        Set<String> held = roles.names();
+        return Arrays.stream(requested.split(",")).map(String::trim)
+                .filter(name -> !name.isEmpty() && held.contains(name.toLowerCase(Locale.ROOT)))
+                .collect(Collectors.joining(","));
+    }
+
     public int doStartTag() throws JspException {
         int ret = 0;
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+        HttpServletRequest request = (HttpServletRequest) pageContext.getRequest();
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (actor == null || actor.getLoggedInProviderNo() == null) return SKIP_BODY;
         /*TODO: temporily allow current sec work, the if statement should be removed */
         if (roleName == null)
         {
@@ -86,7 +120,8 @@ public class SecurityTag implements Tag {
                     // do nothing.
                 }
             }
-            if (OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (List<String>) v.get(1), (List<String>) v.get(2), rights)) {
+            String roles = currentRoles(request, roleName, actor);
+            if (OscarRoleObjectPrivilege.hasPrivilegeForAnyObject(roles, objectName, rights)) {
                 ret = EVAL_BODY_INCLUDE;
             } else {
                 ret = SKIP_BODY;

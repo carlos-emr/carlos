@@ -2887,12 +2887,13 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>balance_owing</ap-name>
-		<ap-sql>select format((select ifnull((select format(sum(fee),2) as fees from billing_on_item where
-			ch1_id=${invoiceNo} and status !='D'),'0.00') - (select ifnull((select format(sum(value),2) as payment from
-			billing_on_ext where billing_no=${invoiceNo} and status='1' and key_val='payment'),'0.00')) - (select
-			ifnull((select format(sum(value),2) as refund from billing_on_ext where billing_no=${invoiceNo} and
-			status='1' and key_val='refund'),'0.00'))),2) as balance_owing
-		</ap-sql>
+		<ap-sql>select format(
+            coalesce((select sum(fee) from billing_on_item where ch1_id=${invoiceNo} and status != 'D'), 0)
+            - coalesce((select sum(case when key_val = 'credit' then -cast(value as decimal(19,2))
+                                       else cast(value as decimal(19,2)) end)
+                        from billing_on_ext where billing_no=${invoiceNo} and status='1'
+                          and key_val in ('payment','discount','credit')), 0), 2) as balance_owing
+        </ap-sql>
 		<ap-output>${balance_owing}</ap-output>
 	</databaseap>
 	<databaseap>

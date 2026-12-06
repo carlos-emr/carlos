@@ -83,6 +83,12 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         doReturn(provider).when(reconcile).getProvider(anyString(), anyInt());
     }
 
+    @Test
+    void shouldIncreaseOutstandingBalance_whenPaymentIsNegative() {
+        assertThat(reconcile.getAmountOwing("7", "100.00", MSPReconcile.BILLTYPE_PRI,
+                new BillingHistoryDao.PaymentTotals(-25, -25))).isEqualTo(125.0);
+    }
+
     @ParameterizedTest
     @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
     void shouldRefuseUnknownPrivateBalances_beforeTreatingTheBillAsSettled(double paid) {
@@ -432,7 +438,7 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         assertThat(result.count).isEqualTo(2);
         assertThat(result.justBillingMaster).containsExactly("42", "43");
         assertThat(result.list).extracting(b -> ((MSPBill) b).amtOwing)
-                .containsExactly("87.66", "100.0");
+                .containsExactly("112.34", "100.0");
         verify(historyDao, never()).getTotalPaidFromHistory(anyInt(), anyBoolean());
     }
 

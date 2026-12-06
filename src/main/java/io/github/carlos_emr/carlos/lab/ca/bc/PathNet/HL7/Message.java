@@ -94,9 +94,8 @@ public class Message {
         _logger.debug("Parsing HL7 message");
         String[] lines = data.split(lineBreak);
         int count = lines.length;
-        _logger.debug("Parsing " + count + " lines");
+        _logger.debug("Parsing {} lines", count);
         for (int i = 0; i < count; ++i) {
-            _logger.debug("line: " + lines[i]);
             if (lines[i].startsWith("MSH")) {
                 this.msh = new MSH();
                 current = this.msh.Parse(lines[i]);

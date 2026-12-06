@@ -219,6 +219,10 @@ public class DemographicUpdate2Action extends ActionSupport {
             String value = request.getParameter(key);
             // Browsers omit a select whose current choice is disabled. An empty submitted value
             // still means the clinician deliberately cleared the field.
+            if (value == null && Set.of("usSigned", "privacyConsent", "informedConsent").contains(key)
+                    && request.getParameter("usSignedOrig") == null) {
+                continue; // This form did not display the consent section.
+            }
             if (value != null || !configuredSelects.contains(key)) {
                 extensions.add(new DemographicExt(proNo, demographicNo, key, value));
             }
@@ -394,7 +398,7 @@ public class DemographicUpdate2Action extends ActionSupport {
             demographic.setConsentToUseEmailForCare(Boolean.TRUE);
         } else if ("no".equals(request.getParameter("consentToUseEmailForCare"))) {
             demographic.setConsentToUseEmailForCare(Boolean.FALSE);
-        } else {
+        } else if ("unset".equals(request.getParameter("consentToUseEmailForCare"))) {
             demographic.setConsentToUseEmailForCare(null);
         }
 
