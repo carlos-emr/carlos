@@ -5566,8 +5566,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone.",
-      "notes": "Fails on 2026.08: Delete Template submits a runtime-built form without a CSRF token (403), and the WAF blocks saving a template with <param> (CRS 941160)."
+      "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone."
     },
     {
       "name": "admin-facility-messages",

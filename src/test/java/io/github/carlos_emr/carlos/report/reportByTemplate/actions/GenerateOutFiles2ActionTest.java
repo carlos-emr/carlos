@@ -601,7 +601,7 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldPropagateATomcatClientAbortWithoutWritingAnErrorPage() throws Exception {
+        void shouldPropagateATomcatClientAbort_withoutWritingAnErrorPage() throws Exception {
             requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
             HttpServletResponse disconnected = mock(HttpServletResponse.class);
             ClientAbortException abort = new ClientAbortException("synthetic browser cancellation");
