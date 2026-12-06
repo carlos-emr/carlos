@@ -186,7 +186,7 @@ jobs:
           if [[ "$CARLOS_PROVINCE" == on ]]; then
             cpp_checks+=(--only provider-preferences-cpp-dx)
           fi
-          bash scripts/deb-docker-validation.sh suite \
+          bash scripts/deb-docker-validation.sh suite --expect-all \
             "${cpp_checks[@]}" \
             --only application-health --only drug-search --only schedule-links --only schedule-month-week-links \
             --only rx-preview-drug-info --only rx-original-version \
