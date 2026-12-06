@@ -37,18 +37,31 @@ def checked_target():
         raise ValueError('Unexpected candidate packages')
     return candidate
 
-def snapshot_matches(path, version):
-    expected = {'pkg.carlos-emr': version, 'pkg.drugref': version, 'pkg.carlos-ctl': '1.3.7'}
+def snapshot_versions(path):
+    keys = {'pkg.carlos-emr', 'pkg.drugref', 'pkg.carlos-ctl'}
     if not path.is_file():
-        return False
+        return {}
     seen = {}
     for line in path.read_text(errors='replace').splitlines():
         name, _, value = line.partition('=')
-        if name in expected:
-            if name in seen:
-                return False
+        if name in keys:
+            if name in seen or not re.fullmatch(r'[0-9][A-Za-z0-9.+~:-]{0,49}', value):
+                return {}
             seen[name] = value
-    return seen == expected
+    return seen
+
+def package_versions(directory, pins):
+    names = {'carlos-emr': 'pkg.carlos-emr', 'carlos-emr-drugref': 'pkg.drugref', 'carlos-ctl': 'pkg.carlos-ctl'}
+    result = {}
+    for filename in pins:
+        package = filename.split('_')[0]
+        path = directory / filename
+        actual = subprocess.check_output(['dpkg-deb', '-f', str(path), 'Package'], text=True).strip()
+        version = subprocess.check_output(['dpkg-deb', '-f', str(path), 'Version'], text=True).strip()
+        if actual != package or not re.fullmatch(r'[0-9][A-Za-z0-9.+~:-]{0,49}', version):
+            raise ValueError('Invalid control record in a verified package')
+        result[names[package]] = version
+    return result
 
 def preflight():
     root = Path(os.environ['RUNNER_TEMP'])
@@ -107,8 +120,12 @@ def collect(code):
     apt_log = directory / 'upgrade.log'
     statuses = re.findall(r'^UPGRADE_RC=(\d+)$', apt_log.read_text(errors='replace'), re.M) if apt_log.is_file() else []
     data['packageTransactionSucceeded'] = statuses == ['0']
-    data['publishedVersionsBefore'] = snapshot_matches(directory / 'upgrade-before.txt', '2026.08.0.beta10')
-    data['candidateVersionsAfter'] = snapshot_matches(directory / 'upgrade-after.txt', TARGET)
+    data['versionsBefore'] = snapshot_versions(directory / 'upgrade-before.txt')
+    data['versionsAfter'] = snapshot_versions(directory / 'upgrade-after.txt')
+    data['publishedVersionsBefore'] = (data['previous'] == OLD and
+        data['versionsBefore'] == package_versions(directory / ('from-' + TAG), OLD))
+    data['candidateVersionsAfter'] = (data['candidate'] == checked_target() and
+        data['versionsAfter'] == package_versions(Path(os.environ['DEBS_DIR']), data['candidate']))
     container = os.environ['CONTAINER']
     def inside(*command, timeout=45):
         return subprocess.run(['docker', 'exec', container, *command], capture_output=True, text=True, timeout=timeout)
