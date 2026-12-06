@@ -50,3 +50,10 @@ test('booking controls need no general account-read grant', () => {
   assert.doesNotMatch(fragment, /OBJECT_ACCOUNT|_portal\.account/);
   assert.match(fragment, /boolean portalMayCreate = portalMayWrite;/);
 });
+
+test('fragment returns before rendering when no patient portal is configured', () => {
+  assert.match(fragment, /<%@\s*page import="io\.github\.carlos_emr\.carlos\.integration\.patientportal\.PatientPortalSettings"\s*%>/);
+  const guard = fragment.match(/if\s*\(\s*!PatientPortalSettings\.isConfigured\(\)\s*\)\s*\{\s*return;\s*\}/);
+  assert.ok(guard, 'portalBookingPrompt.jsp must return when PatientPortalSettings.isConfigured() is false');
+  assert.ok(guard.index < fragment.indexOf('<section'), 'portal configuration guard must precede rendered markup');
+});
