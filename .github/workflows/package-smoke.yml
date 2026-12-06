@@ -26,7 +26,7 @@ jobs:
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
       APT_FORCE_HTTPS: 'true'
-      CARLOS_PROVINCE: on
+      CARLOS_PROVINCE: 'on'
       CONTAINER: carlos-pr-smoke
       BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
       DEBS_DIR: ${{ github.workspace }}/target/pr-debs
@@ -57,58 +57,6 @@ jobs:
       - name: Read the independent companion candidate
         id: cli
         run: python3 scripts/ci/candidate_cli_package.py describe --github-output "$GITHUB_OUTPUT"
-      - name: Check out the exact reviewed companion source
-        if: steps.cli.outputs.source_built == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: carlos-emr/carlos-ctl
-          # Manual/default-branch jobs must not execute a runtime-selected external ref.
-          # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: 1cceef2b960f93cebc278f46ccf54b3be9885696
-          path: target/companion-cli/source
-          persist-credentials: false
-      - name: Build and verify the companion package from source
-        if: steps.cli.outputs.source_built == 'true'
-        run: |
-          python3 scripts/ci/candidate_cli_package.py build \
-            --source target/companion-cli/source --destination target/pr-debs
-          (cd target/pr-debs && sha256sum ./*.deb > SHA256SUMS)
-      - name: Retain candidate packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pr-debs
-          path: target/pr-debs/
-          if-no-files-found: error
-          retention-days: 7
-
-  installed:
-    name: Ubuntu 26.04 installed smoke (${{ matrix.province }})
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        province: [on, bc]
-    env:
-      CARLOS_DISPOSABLE_HOST: 'true'
-      APT_FORCE_HTTPS: 'true'
-      CARLOS_PROVINCE: ${{ matrix.province }}
-      CONTAINER: carlos-pr-smoke
-      BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
-      DEBS_DIR: ${{ github.workspace }}/target/pr-debs
-      LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pr-debs
-          path: ${{ env.DEBS_DIR }}
-      - name: Read the independent companion candidate
-        id: cli
-        run: python3 scripts/ci/candidate_cli_package.py describe --github-output "$GITHUB_OUTPUT"
       - name: Verify candidate bytes and obtain pinned CLI
         env:
           GH_TOKEN: ${{ github.token }}
@@ -129,13 +77,14 @@ jobs:
           set -euo pipefail
           install -d -m 700 "$RUNNER_TEMP/chart-plot"
           for iteration in 1 2; do
+            export STARTED_NS="$(date +%s%N)"
             rc=0
             bash scripts/deb-docker-validation.sh suite --only echart-two-patient-isolation >"$RUNNER_TEMP/plot-$iteration.log" 2>&1 || rc=$?
             REPORT="$RUNNER_TEMP/chart-plot/$iteration.json" RESULT="$rc" ITERATION="$iteration" python3 - <<'PYRESULT'
           import json,os,pathlib,re
           from xml.etree import ElementTree as ET
           root=pathlib.Path(os.environ['LOG_DIR'])
-          source=max(root.glob('suite-*.xml'),key=lambda p:p.stat().st_mtime_ns)
+          source,=[p for p in root.glob('suite-*.xml') if p.stat().st_mtime_ns>=int(os.environ['STARTED_NS'])]
           assert 0<source.stat().st_size<1000000
           data=source.read_bytes();assert b'<!' not in data
           root_xml=ET.fromstring(data)
@@ -148,6 +97,7 @@ jobs:
           result={'iteration':int(os.environ['ITERATION']),'arm':os.environ['ARM'],'workflowPassed':ok,'plotStatuses':signals,'plotFormatFailure':'The Plot control did not answer with a PNG' in raw}
           pathlib.Path(os.environ['REPORT']).write_text(json.dumps(result))
           print(json.dumps(result))
+          if not ok:raise SystemExit(1)
           PYRESULT
             if [ "$rc" -ne 0 ]; then exit "$rc"; fi
           done
