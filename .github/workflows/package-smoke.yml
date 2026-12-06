@@ -193,6 +193,8 @@ jobs:
           fi
           bash scripts/deb-docker-validation.sh suite --expect-all \
             "${cpp_checks[@]}" \
+            --only gap-clinical-chart-notes-pagination \
+            --only echart-two-patient-isolation --only echart-note-lifecycle \
             --only consultation-fax-account --only consultation-fax-account-transport \
             --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
             --only schedule-links --only schedule-month-week-links --only schedule-views \
