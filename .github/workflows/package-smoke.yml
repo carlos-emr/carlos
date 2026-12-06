@@ -1,6 +1,6 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 name: Debian build and installed smoke
-run-name: Ontario measurement plot on the installed release and timeline packages
+run-name: Owned chart workflow qualification on the DOM-ready package
 on:
   workflow_dispatch:
 permissions:
@@ -8,49 +8,40 @@ permissions:
   actions: read
 jobs:
   compare:
-    name: Two-patient chart on Ubuntu 26.04 (${{ matrix.arm }})
+    name: Installed chart workflows on Ubuntu 26.04 (${{ matrix.province }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arm: release
-            run: 47619978089
-            artifact: 15976187114
-            digest: 'sha256:ef327e6826095ecccfb935c8898328e62c602abd0e20c964376253484b57427f'
-          - arm: timeline
-            run: 47627864860
-            artifact: 15979035948
-            digest: 'sha256:95440945767ca4e957002a33c3026d11e60cad2d82b2cb30c4787293ff35ef0c'
+        province: ['on', 'bc']
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
       APT_FORCE_HTTPS: 'true'
-      CARLOS_PROVINCE: 'on'
+      CARLOS_PROVINCE: ${{ matrix.province }}
       CONTAINER: carlos-pr-smoke
       BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
       DEBS_DIR: ${{ github.workspace }}/target/pr-debs
       LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
-      ARM: ${{ matrix.arm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: f737eb4e96c278c28ea03b46322381f9e9239e6f
+          ref: f9b23f841b6583b2fa301cd771b0c901401e0633
           persist-credentials: false
       - name: Verify the original package archive
         env:
           GH_TOKEN: ${{ github.token }}
-          ARCHIVE: ${{ matrix.artifact }}
-          SOURCE_RUN: ${{ matrix.run }}
-          DIGEST: ${{ matrix.digest }}
+          ARCHIVE: '15980070975'
+          SOURCE_RUN: '47630045270'
+          DIGEST: 'sha256:c4bf1701227f0c7c4c4ee5b83106a7df4c1784ed9d73ab7f568829acd23a6fbb'
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARCHIVE" |
             jq -e --arg d "$DIGEST" --argjson r "$SOURCE_RUN" '.workflow_run.id==$r and .digest==$d and .name=="pr-debs" and (.expired|not)' >/dev/null
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: ${{ matrix.artifact }}
-          run-id: ${{ matrix.run }}
+          artifact-ids: 15980070975
+          run-id: 47630045270
           github-token: ${{ github.token }}
           path: ${{ env.DEBS_DIR }}
           merge-multiple: true
@@ -72,40 +63,37 @@ jobs:
           fi
       - name: Install complete packages and reset the initial account
         run: bash scripts/deb-docker-validation.sh up
-      - name: Exercise both owned charts twice through the installed front door
+      - name: Verify installed chart ownership, draft recovery, locking and save behaviour
         run: |
           set -euo pipefail
-          install -d -m 700 "$RUNNER_TEMP/chart-plot"
-          for iteration in 1 2; do
-            export STARTED_NS="$(date +%s%N)"
-            rc=0
-            bash scripts/deb-docker-validation.sh suite --only echart-two-patient-isolation >"$RUNNER_TEMP/plot-$iteration.log" 2>&1 || rc=$?
-            REPORT="$RUNNER_TEMP/chart-plot/$iteration.json" RESULT="$rc" ITERATION="$iteration" python3 - <<'PYRESULT'
-          import json,os,pathlib,re
+          cases=(echart-two-patient-isolation chart-session-state-two-window-isolation
+            echart-note-draft-recovery concurrency-chart-note-other-provider
+            concurrency-chart-note-takeover double-submit-chart-note chart-entry-appointment-ownership)
+          if [[ "$CARLOS_PROVINCE" == on ]]; then cases+=(authz-read-chart-note-history); fi
+          args=()
+          for name in "${cases[@]}"; do args+=(--only "$name"); done
+          result=0
+          bash scripts/deb-docker-validation.sh suite "${args[@]}" >"$RUNNER_TEMP/private-suite.log" 2>&1 || result=$?
+          RESULT="$result" python3 - "${cases[@]}" <<'PYRESULT'
+          import json,os,pathlib,sys
           from xml.etree import ElementTree as ET
           root=pathlib.Path(os.environ['LOG_DIR'])
-          source,=[p for p in root.glob('suite-*.xml') if p.stat().st_mtime_ns>=int(os.environ['STARTED_NS'])]
-          assert 0<source.stat().st_size<1000000
-          data=source.read_bytes();assert b'<!' not in data
-          root_xml=ET.fromstring(data)
-          cases=list(root_xml.iter('testcase'))
-          assert len(cases)==1 and cases[0].get('name')=='echart-two-patient-isolation'
-          passed=all(cases[0].find(k) is None for k in ('failure','error','skipped'))
-          ok=passed and os.environ['RESULT']=='0'
-          raw=source.with_suffix('.log').read_text()
-          signals=[int(x) for x in re.findall(r'"status": ([1-5][0-9]{2}),\s*"method": "GET",\s*"url": "https?://[^"]+/encounter/GraphMeasurements(?:\?[^"]*)?"',raw)]
-          result={'iteration':int(os.environ['ITERATION']),'arm':os.environ['ARM'],'workflowPassed':ok,'plotStatuses':signals,'plotFormatFailure':'The Plot control did not answer with a PNG' in raw}
-          pathlib.Path(os.environ['REPORT']).write_text(json.dumps(result))
-          print(json.dumps(result))
-          if not ok:raise SystemExit(1)
+          report,=root.glob('suite-*.xml');assert 0<report.stat().st_size<3*1024*1024
+          data=report.read_bytes();assert b'<!DOCTYPE' not in data and b'<!ENTITY' not in data
+          checks={};expected=set(sys.argv[1:])
+          for row in ET.fromstring(data).iter('testcase'):
+              name=row.get('name');assert row.get('classname')=='playwright-suite' and name in expected and name not in checks
+              checks[name]=all(row.find(k) is None for k in ('failure','error','skipped'))
+          assert set(checks)==expected
+          out={'source':'f9b23f841b6583b2fa301cd771b0c901401e0633','province':os.environ['CARLOS_PROVINCE'],'checks':checks,'runnerPassed':os.environ['RESULT']=='0'}
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'chart-compatibility.json').write_text(json.dumps(out))
+          print(json.dumps(out));assert all(checks.values()) and out['runnerPassed']
           PYRESULT
-            if [ "$rc" -ne 0 ]; then exit "$rc"; fi
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && !cancelled()
         with:
-          name: native-chart-plot-${{ matrix.arm }}
-          path: ${{ runner.temp }}/chart-plot/*.json
+          name: chart-compatibility-${{ matrix.province }}
+          path: ${{ runner.temp }}/chart-compatibility.json
           if-no-files-found: warn
           retention-days: 7
       - name: Remove the disposable installation
