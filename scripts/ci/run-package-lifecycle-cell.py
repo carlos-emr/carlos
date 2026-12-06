@@ -13,8 +13,10 @@ import pwd
 import re
 import secrets
 import shlex
+import shutil
 import subprocess
 import tarfile
+import tempfile
 
 import installed_package_state as state
 import release_verification as gate
@@ -240,12 +242,47 @@ def retain_private_recovery():
         'private-service-journal', timeout=60)
 
 
+def copy_verified_inputs(context, directory):
+    """Give apt and the deployment checks the same private bytes, even if a host mount changes."""
+    def copy_input(row, filename):
+        target = directory / filename
+        shutil.copyfile(row['path'], target)
+        if gate.digest(target) != row['sha256']:
+            raise EvidenceError('Lifecycle input differs from its pin: ' + filename)
+        target.chmod(0o400)
+        row['path'] = str(target)
+
+    copy_input(context['war'], 'candidate.war')
+    for group in ('target', 'baseline'):
+        if group in context:
+            for name in ('ctl', 'emr', 'drugref'):
+                copy_input(context[group][name], f'{group}-{name}.deb')
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__); parser.add_argument('--context', type=Path, required=True)
     args = parser.parse_args(); context = gate.read_json(args.context)
     if os.geteuid() != 0 or OUTPUT.is_symlink() or OUTPUT.stat().st_mode & 0o077:
         raise EvidenceError('Cell requires a private owned disposable root')
+    with tempfile.TemporaryDirectory(prefix='carlos-lifecycle-', dir='/var/tmp') as directory:
+        return run_cell(context, Path(directory))
+
+
+def require_fresh_package_database():
+    # A named dpkg-query exits 1 on a pristine image, just as it does on some database errors.
+    # Listing the database succeeds even when CARLOS has never had a package record.
+    inventory = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}\t${db:Status-Status}\n'],
+                                        text=True, timeout=20).splitlines()
+    if 'base-files\tinstalled' not in inventory:
+        raise EvidenceError('Cannot verify the Ubuntu package database')
+    for entry in inventory:
+        package, state = entry.split('\t')
+        if package in ('carlos-emr', 'carlos-emr-drugref', 'carlos-ctl') and state != 'not-installed':
+            raise EvidenceError('Fresh lifecycle runtime already contains CARLOS package state')
+
+
+def run_cell(context, input_directory):
     assertions = dict.fromkeys(ASSERTIONS, False)
     details = {'schemaVersion': 1, 'role': context['role'], 'profile': context['profile'],
                'source': context['source'], 'warSha256': context['war']['sha256'], 'failureType': None}
@@ -255,10 +292,9 @@ def main():
             raise EvidenceError('Fresh lifecycle runtime already contains application state')
         release = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
         if (release.get('ID') != 'ubuntu' or release.get('VERSION_ID', '').strip('"') != '26.04'
-                or Path('/proc/1/comm').read_text().strip() != 'systemd'
-                or subprocess.check_output(['dpkg-query', '-W', '-f=${db:Status-Status}', 'carlos-emr'],
-                        stderr=subprocess.DEVNULL, text=True).strip() == 'installed'):
+                or Path('/proc/1/comm').read_text().strip() != 'systemd'):
             raise EvidenceError('Expected a fresh Ubuntu 26.04 systemd cell')
+        require_fresh_package_database()
     except subprocess.CalledProcessError:
         # A missing package is the required fresh state; continue below after
         # checking OS/init independently instead of treating every probe error so.
@@ -277,10 +313,8 @@ def main():
         with selections.open('rb') as stream:
             subprocess.run(['debconf-set-selections'], stdin=stream, check=True, timeout=20)
         run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'], 'apt-update', timeout=300)
+        copy_verified_inputs(context, input_directory)
         initial = context['target'] if context['role'] == 'clean' else context['baseline']
-        for name in ('emr', 'drugref', 'ctl'):
-            if gate.digest(Path(initial[name]['path'])) != initial[name]['sha256']:
-                raise EvidenceError('Initial package differs from its pin')
         run(['apt-get', 'install', '-y', '--no-remove', *[initial[n]['path'] for n in ('ctl', 'emr', 'drugref')]],
             'initial-install', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
         if Path('/var/lib/carlos-emr/.install-incomplete').exists():

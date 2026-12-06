@@ -1,8 +1,10 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 import copy
+import importlib.util
 import json
 import os
 import signal
+import sys
 from pathlib import Path
 import tempfile
 import subprocess
@@ -16,6 +18,145 @@ from package_lifecycle import CELL_ASSERTIONS, validate_config, validate_invento
 
 
 class PackageLifecycleTest(unittest.TestCase):
+    def test_fresh_package_database_accepts_a_never_installed_app_and_rejects_residue_or_query_errors(self):
+        spec = importlib.util.spec_from_file_location('fresh_cell', Path(__file__).with_name('run-package-lifecycle-cell.py'))
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
+        with patch.object(cell.subprocess, 'check_output') as query:
+            query.return_value = 'base-files\tinstalled\n'
+            cell.require_fresh_package_database()
+            query.assert_called_once_with(['dpkg-query', '-W', '-f=${Package}\t${db:Status-Status}\n'],
+                                          text=True, timeout=20)
+            for package, state in [('carlos-emr', 'installed'), ('carlos-emr-drugref', 'unpacked'),
+                                   ('carlos-ctl', 'config-files')]:
+                with self.subTest(package=package, state=state):
+                    query.return_value = f'base-files\tinstalled\n{package}\t{state}\n'
+                    with self.assertRaisesRegex(EvidenceError, 'CARLOS package state'):
+                        cell.require_fresh_package_database()
+            query.return_value = ''
+            with self.assertRaisesRegex(EvidenceError, 'verify the Ubuntu package database'):
+                cell.require_fresh_package_database()
+            query.side_effect = subprocess.CalledProcessError(2, 'dpkg-query')
+            with self.assertRaises(subprocess.CalledProcessError):
+                cell.require_fresh_package_database()
+
+    def run_stubbed_clean_cell(self, root, *, change_cli=False, cell_error=False, invalid_image=False):
+        spec = importlib.util.spec_from_file_location('lifecycle_controller', Path(__file__).with_name('run-package-lifecycle.py'))
+        host = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(host)
+        evidence = root / 'evidence'
+        evidence.mkdir(mode=0o700)
+        output = evidence / 'result.json'
+        packages = {}
+        for key, filename in [('emr', 'carlos-emr_test.deb'), ('drugref', 'carlos-emr-drugref_test.deb'),
+                              ('ctl', 'carlos-ctl_test.deb')]:
+            path = root / filename
+            path.write_text(filename)
+            packages[key] = {'path': str(path), 'sha256': gate.digest(path)}
+        assets = [{'name': Path(row['path']).name, 'sha256': row['sha256']} for row in packages.values()]
+        baselines = [{'tag': tag, 'assets': assets} for tag in host.BASELINE_TAGS.values()]
+        candidate_cli = root / 'candidate-ctl.deb'
+        candidate_cli.write_text('candidate cli')
+        target = {**packages, 'ctl': {'path': str(candidate_cli), 'sha256': gate.digest(candidate_cli)}}
+        image = 'sha256:' + 'a' * 64
+        config = root / 'config.json'
+        gate.write_json(config, {'runtimeImage': image, 'caFile': str(root / 'ca.pem'),
+            'browserDirectory': str(root), 'packages': {'target': target, **dict.fromkeys(host.BASELINE_TAGS.values(), packages)}})
+        for name in ('ca.pem', 'chrome', 'candidate.war'):
+            (root / name).write_text(name)
+
+        def docker(operation, *args, **kwargs):
+            if operation == 'image':
+                return 'invalid docker response' if invalid_image else json.dumps([{'Id': image}])
+            if operation == 'exec' and 'scripts/ci/run-package-lifecycle-cell.py' in args:
+                if cell_error:
+                    raise RuntimeError('private command detail')
+                gate.write_json(evidence / 'clean/cell.json', {'role': 'clean'})
+            if operation == 'rm' and change_cli:
+                candidate_cli.write_text('changed during the run')
+            return 0
+
+        argv = ['controller', '--profile', 'ON', '--role', 'clean', '--artifact', str(root / 'candidate.war'),
+                '--output', str(output)]
+        env = {'CARLOS_DISPOSABLE_HOST': 'true', 'EXCLUSIVE': '1', 'CARLOS_PACKAGE_LIFECYCLE_CONFIG': str(config)}
+        with patch.object(sys, 'argv', argv), patch.dict(os.environ, env), patch.object(os, 'umask'), \
+                patch.object(gate, 'source_identity', return_value={'clean': True}), \
+                patch.object(host, 'require_checkout_playwright'), \
+                patch.object(host, 'required_baselines', return_value=baselines), \
+                patch.object(host, 'candidate_cli', return_value=target['ctl']), \
+                patch.object(host, 'docker', side_effect=docker), \
+                patch.object(subprocess, 'run', return_value=SimpleNamespace(returncode=0)), \
+                patch.object(host, 'stop_failed_cell', return_value=True), patch.object(host, 'validate_inventory'):
+            code = host.run_lifecycle()
+        return code, gate.read_json(output)
+
+    def test_completed_cell_accepts_unchanged_package_inputs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            code, result = self.run_stubbed_clean_cell(root)
+            self.assertEqual(code, 0)
+            self.assertIs(result['assertions']['complete-lifecycle-core'], True)
+            self.assertIn('clean/cell.json', [row['path'] for row in result['inputs']])
+            self.assertFalse((root / 'evidence/lifecycle-failure.json').exists())
+
+    def test_completed_cell_rejects_changed_cli_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            code, result = self.run_stubbed_clean_cell(root, change_cli=True)
+            self.assertEqual(code, 1)
+            self.assertIs(result['assertions']['complete-lifecycle-core'], False)
+            failure = root / 'evidence/lifecycle-failure.json'
+            self.assertEqual(result['inputs'], [{'path': failure.name, 'sha256': gate.digest(failure)}])
+            record = gate.read_json(failure)
+            self.assertEqual(record['failureType'], 'EvidenceError')
+            self.assertIn('differs from its pin', record['failureReason'])
+
+    def test_unexpected_controller_failure_records_location_without_private_command_details(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            code, result = self.run_stubbed_clean_cell(root, cell_error=True)
+            self.assertEqual(code, 1)
+            self.assertIs(result['assertions']['complete-lifecycle-core'], False)
+            failure = gate.read_json(root / 'evidence/lifecycle.json')
+            self.assertEqual(failure['failureType'], 'RuntimeError')
+            self.assertRegex(failure['failureReason'], r'run-package-lifecycle\.py:\d+')
+            self.assertNotIn('private command detail', failure['failureReason'])
+
+    def test_preflight_failure_writes_a_failed_receipt_before_creating_cells(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            code, result = self.run_stubbed_clean_cell(root, invalid_image=True)
+            self.assertEqual(code, 1)
+            self.assertIs(result['assertions']['complete-lifecycle-core'], False)
+            failure = gate.read_json(root / 'evidence/lifecycle.json')
+            self.assertEqual(failure['cells'], [])
+            self.assertEqual(failure['failureType'], 'JSONDecodeError')
+            self.assertRegex(failure['failureReason'], r'run-package-lifecycle\.py:\d+')
+
+    def test_cell_uses_verified_private_bytes_after_a_host_input_changes(self):
+        spec = importlib.util.spec_from_file_location('lifecycle_cell_inputs', Path(__file__).with_name('run-package-lifecycle-cell.py'))
+        cell = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cell)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            original = root / 'host-file'
+            original.write_bytes(b'reviewed')
+            row = {'path': str(original), 'sha256': gate.digest(original)}
+            packages = {name: dict(row) for name in ('ctl', 'emr', 'drugref')}
+            context = {'war': dict(row), 'target': packages, 'baseline': copy.deepcopy(packages)}
+            previous = copy.deepcopy(context)
+            data = root / 'private'
+            data.mkdir()
+            cell.copy_verified_inputs(context, data)
+            original.write_bytes(b'changed')
+            for retained in [context['war'], *context['target'].values(), *context['baseline'].values()]:
+                self.assertEqual(Path(retained['path']).read_bytes(), b'reviewed')
+                self.assertEqual(Path(retained['path']).parent, data)
+            other = root / 'retry'
+            other.mkdir()
+            with self.assertRaisesRegex(EvidenceError, 'differs from its pin'):
+                cell.copy_verified_inputs(previous, other)
+
     def test_candidate_cli_pin_does_not_replace_any_predecessor_package(self):
         import importlib.util
         from lifecycle_baselines import candidate_cli, required_baselines

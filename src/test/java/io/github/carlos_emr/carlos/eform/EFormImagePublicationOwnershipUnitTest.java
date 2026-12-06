@@ -418,6 +418,7 @@ class EFormImagePublicationOwnershipUnitTest {
     private String uploadReplacing(Path shared, String expectedOutcome) throws Exception {
         Path source = Files.writeString(scratch.resolve("upload.png"), "FAKE uploaded consumer image");
         var request = new MockHttpServletRequest();
+        request.setMethod("POST");
         var response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         var security = mock(SecurityInfoManager.class);

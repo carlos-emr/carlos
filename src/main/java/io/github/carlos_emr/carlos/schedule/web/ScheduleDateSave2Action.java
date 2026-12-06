@@ -67,8 +67,27 @@ public final class ScheduleDateSave2Action extends ActionSupport {
     /** The popup's hidden {@code date} field: {@code year-month-day}, month and day unpadded. */
     private static final Pattern CALENDAR_DATE = Pattern.compile("(\\d{4})-(\\d{1,2})-(\\d{1,2})");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
     private transient ScheduleDateOverrideService overrideService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ScheduleDateSave2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), null);
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param overrideService ScheduleDateOverrideService optional override service (null resolves lazily from Spring)
+     */
+    public ScheduleDateSave2Action(SecurityInfoManager securityInfoManager,
+            ScheduleDateOverrideService overrideService) {
+        this.securityInfoManager = securityInfoManager;
+        this.overrideService = overrideService;
+    }
 
     private ScheduleDateOverrideService overrideService() {
         if (overrideService == null) {

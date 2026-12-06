@@ -103,20 +103,11 @@ const documentDirectory = process.env.LETTER_DOCUMENT_DIR;
 const reportName = `PW_LETTER_${stamp}`;
 // Spaces and a path prefix exercise the sanitizer; the stored name must be the basename with
 // spaces turned into underscores, never the Struts upload_*.tmp name.
-const uploadName = `PW Letter ${stamp}.jrxml`;
-const expectedStoredName = `PW_Letter_${stamp}.jrxml`;
+const uploadName = `PW Letter ${stamp}.html`;
+const expectedStoredName = `PW_Letter_${stamp}.html`;
 
-/** Small JasperReports 7 template: a title band with static text, no parameters. */
-const MINIMAL_JRXML = `<?xml version="1.0" encoding="UTF-8"?>
-<jasperReport name="PwLetter${stamp}" pageWidth="595" pageHeight="842" columnWidth="555"
-  leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" whenNoDataType="AllSectionsNoDetail">
-  <title height="40">
-    <element kind="staticText" x="0" y="0" width="555" height="20">
-      <text><![CDATA[CARLOS Playwright letter]]></text>
-    </element>
-  </title>
-</jasperReport>
-`;
+/** Minimal valid HTML patient letter template with no external resources. */
+const MINIMAL_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>CARLOS Playwright letter</p></body></html>';
 
 const findings = [];
 const visited = [];
@@ -403,8 +394,8 @@ async function uploadTemplate(context) {
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
   await page.locator('input[name="reportFile"]').setInputFiles({
     name: uploadName,
-    mimeType: 'text/xml',
-    buffer: Buffer.from(MINIMAL_JRXML, 'utf8'),
+    mimeType: 'text/html',
+    buffer: Buffer.from(MINIMAL_HTML, 'utf8'),
   });
   await page.locator('input[name="reportName"]').fill(reportName);
   await clickAndAwaitReload(page, page.locator('form[action$="/report/ManageLetters"] input[type="submit"]'));
@@ -422,7 +413,10 @@ async function uploadTemplate(context) {
 
     const download = await context.request.get(appUrl(`/report/DownloadLetter?reportID=${encodeURIComponent(reportLetterId)}`));
     const disposition = download.headers()['content-disposition'] || '';
-    expect(disposition.includes(`filename="${expectedStoredName}"`), 'download-letter: Content-Disposition uses stored name', { disposition });
+    const nosniff = download.headers()['x-content-type-options'] || '';
+    expect(disposition === `attachment; filename="letter-template-${reportLetterId}.html"`,
+      'download-letter: Content-Disposition uses safe fixed template name', { disposition });
+    expect(nosniff.toLowerCase() === 'nosniff', 'download-letter: sets X-Content-Type-Options: nosniff', { nosniff });
   }
   await page.close();
 }
@@ -431,10 +425,10 @@ async function checkInvalidUpload(context) {
   const page = await context.newPage();
   await safeGoto(page, '/report/ViewManageLetters', {waitUntil:'domcontentloaded'});
   const token = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-  for (const [name, content] of [[reportName, 'not XML'], ['', MINIMAL_JRXML]]) {
+  for (const [name, content] of [[reportName, 'not HTML'], ['', MINIMAL_HTML]]) {
     const response = await context.request.post(appUrl('/report/ManageLetters'), {multipart:{
       reportName:name, 'CSRF-TOKEN':token,
-      reportFile:{name:uploadName, mimeType:'text/xml', buffer:Buffer.from(content)},
+      reportFile:{name:uploadName, mimeType:'text/html', buffer:Buffer.from(content)},
     }});
     const html = await response.text();
     expect(response.status() === 400 && /id="letterUploadFailed"/.test(html), 'invalid-upload: visible failure', {status:response.status()});
