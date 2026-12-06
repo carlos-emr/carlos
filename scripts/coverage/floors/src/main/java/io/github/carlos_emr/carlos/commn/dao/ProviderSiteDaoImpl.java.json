@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderSiteDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "087f261c442e26924761fa73f5c1acba2da0114f"
+  },
+  "evidenceSha256": "33e3b93f703b45e35c506016d3ddd9274e838fcac61d99d2c8fd14b90fab105e"
+}
