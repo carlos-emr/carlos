@@ -54,6 +54,42 @@ def prepare(private_dir, temp_dir):
     gate.write_json(private_dir / "config.json", config)
 
 
+def transition_diagnostics(directory):
+    # Match errors against literal messages in the pinned release. Private text,
+    # record keys, paths, and values never enter the public report.
+    import ast
+    filenames = ("run-installed-package-transition.py", "release_deployment.py", "installed_package_state.py",
+                 "lifecycle_baselines.py", "release_verification.py")
+    labels = set()
+    for filename in filenames:
+        tree = ast.parse((SOURCE / "scripts/ci" / filename).read_text())
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "EvidenceError"
+                    and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+                labels.add(node.args[0].value)
+    target = directory / "transition" / "transition-details.json"
+    data = gate.read_json(target) if target.is_file() else {}
+    names = {"package-pins-and-version-order", "predecessor-application-bound", "package-transaction-succeeded",
+             "upgrade-contract-passed", "clinical-cells-preserved", "document-bytes-and-metadata-preserved",
+             "encryption-key-preserved", "candidate-application-bound", "owned-file-canary-cleaned"}
+    assertions = data.get("assertions", {})
+    if assertions and (set(assertions) != names or not all(type(v) is bool for v in assertions.values())):
+        raise ValueError("Unexpected package transition assertions")
+    log = directory / "unchanged-upgrade-client.log"
+    message = log.read_text(errors="replace") if log.is_file() else ""
+    reason = data.get("failureReason")
+    codes = {s for s in labels if s and (s == reason or s in message)}
+    log_signals = ("No space left on device", "Permission denied", "ModuleNotFoundError",
+                   "No such file or directory", "Read-only file system", "Failed to fetch",
+                   "No usable sandbox", "No matching distribution found")
+    return {"detailsPresent": bool(data), "transactionAttempted": data.get("transactionAttempted") is True,
+            "assertions": assertions, "messagesFromRelease": sorted(codes),
+            "failureType": data.get("failureType") if data.get("failureType") in
+            ("EvidenceError", "FileNotFoundError", "PermissionError", "OSError", "TimeoutExpired",
+             "CalledProcessError", "ValueError", "KeyError", "ProcessGroupFailure") else None,
+            "fixedLogSignals": [s for s in log_signals if s in message]}
+
+
 def canary_diagnostics(directory):
     path = directory / "unchanged-upgrade-client.json"
     if not path.is_file():
@@ -85,6 +121,7 @@ def canary_diagnostics(directory):
         "stage": stages.get(client.get("failedStep"), "unclassified"),
         "cleanupFailed": client.get("cleanupFailed") is True,
         "signals": {name: any(word in detail for word in words) for name, words in signals.items()},
+        "transition": transition_diagnostics(directory),
     }
 
 
