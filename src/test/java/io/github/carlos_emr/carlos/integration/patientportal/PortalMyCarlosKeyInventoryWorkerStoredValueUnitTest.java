@@ -37,6 +37,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -56,9 +57,11 @@ import org.junit.jupiter.params.provider.MethodSource;
  *
  * <p>Almost every refusal carries the same message, so a case only proves its own check when the
  * stored text is otherwise valid. Each case below therefore starts from a valid stored value and
- * breaks exactly one thing. The two parser limits that no otherwise-valid value can reach (the
- * UTF-8 byte cap and the nesting depth) are pinned as refusals but cannot tell a removed check
- * from the shape checks behind it; their cases say so.
+ * breaks exactly one thing. The nesting depth limit is the one parser limit that no
+ * otherwise-valid value can reach: it is pinned as a refusal but cannot tell a removed check from
+ * the shape checks behind it, and its case says so. The UTF-8 byte cap is reachable, because a
+ * clinic id may be non-ASCII: a valid value of exactly the character cap whose clinic id holds
+ * multibyte letters is over the byte cap and nothing else refuses it.
  */
 @Tag("unit")
 @Tag("patient-portal")
@@ -131,6 +134,23 @@ class PortalMyCarlosKeyInventoryWorkerStoredValueUnitTest extends CarlosUnitTest
         return "{" + " ".repeat(characters - value.length()) + value.substring(1);
     }
 
+    /**
+     * A valid stored root with no publication whose catalogue belongs to a clinic whose id is
+     * {@code letters} non-ASCII letters (two bytes each in UTF-8). The clinic id is only checked
+     * for being non-blank, trimmed and at most 128 characters.
+     */
+    private static ObjectNode rootForNonAsciiClinic(int letters) {
+        try {
+            ObjectNode root = root();
+            root.set("catalogue", MAPPER.readTree(
+                    PortalMyCarlosKeyInventory.create(String.valueOf((char) 0xE9).repeat(letters), List.of(FIRST))
+                            .toStoredJson()));
+            return root;
+        } catch (Exception failure) {
+            throw new AssertionError("FAKE non-ASCII stored catalogue fixture failed", failure);
+        }
+    }
+
     private static JsonNode nested(int depth) {
         ArrayNode node = MAPPER.createArrayNode();
         ArrayNode inner = node;
@@ -164,10 +184,14 @@ class PortalMyCarlosKeyInventoryWorkerStoredValueUnitTest extends CarlosUnitTest
                         "{\"schema_version\":1," + valid().substring(1)),
                 // Valid JSON, one character over the cap: only the cap refuses it.
                 Arguments.of("oneCharacterOverTheCap", padded(valid(), CAP + 1)),
-                // Exactly at the character cap but over it in UTF-8. Any such text must carry
-                // non-ASCII characters inside the JSON, which the shape checks also refuse, so
-                // this pins the refusal, not the byte check on its own.
-                Arguments.of("multibyteAtTheCharacterCap", valid() + String.valueOf((char) 0xE9).repeat(CAP - valid().length())),
+                // Exactly at the character cap but over it in UTF-8, because three letters of the
+                // clinic id take two bytes each (CAP + 3 bytes). Only the byte cap refuses this
+                // value: it is valid JSON, the clinic id is a legal id and the shape is intact.
+                Arguments.of("multibyteClinicAtTheCharacterCap", padded(rootForNonAsciiClinic(3).toString(), CAP)),
+                // Multibyte text after the document at the character cap: the trailing-token check
+                // would refuse it even without the byte cap, so this row is not evidence for it.
+                Arguments.of("multibyteTextAfterTheDocumentAtTheCharacterCap",
+                        valid() + String.valueOf((char) 0xE9).repeat(CAP - valid().length())),
                 // No otherwise-valid value nests deeper than the shape allows, so the depth limit
                 // shares its refusal with the shape check that follows it.
                 Arguments.of("nestingBeyondTheDepthLimit", withRoot(root -> root.set("publication", nested(40)))),
@@ -278,6 +302,17 @@ class PortalMyCarlosKeyInventoryWorkerStoredValueUnitTest extends CarlosUnitTest
     @Test
     void shouldReadTheCatalogue_whenTheStoredValueIsExactlyAtTheCap() {
         var worker = workerStoring(row(padded(valid(), CAP)));
+
+        assertThat(worker.read()).isPresent();
+    }
+
+    @Test
+    void shouldReadTheCatalogue_whenANonAsciiClinicValueIsExactlyAtTheByteCap() {
+        // Three two-byte letters: CAP - 3 characters are exactly CAP bytes, so this is the
+        // accepted twin of "multibyteClinicAtTheCharacterCap" and pins the boundary of the byte cap.
+        String stored = padded(rootForNonAsciiClinic(3).toString(), CAP - 3);
+        assertThat(stored.getBytes(StandardCharsets.UTF_8)).hasSize(CAP);
+        var worker = workerStoring(row(stored));
 
         assertThat(worker.read()).isPresent();
     }

@@ -54,11 +54,13 @@ import org.junit.jupiter.params.provider.MethodSource;
  * The refusals of {@link PortalMyCarlosKeyInventoryWorker} on the write and claim side, driven
  * through the inventory service (which owns the transaction these methods require).
  *
- * <p>Every case here asserts that a refusal leaves the stored property untouched. Two branches of
- * the worker cannot be reached with any value the surrounding types allow and so have no test: a
+ * <p>Every case here asserts that a refusal leaves the stored property untouched. One branch of
+ * the worker cannot be reached with any value the surrounding types allow and so has no test: a
  * {@code null} key list or {@code null} element in a publish result (the record copies its list
- * with {@code List.copyOf}, which refuses both), and the stored-size cap on a write (the catalogue
- * is capped at 32,768 bytes, so the whole stored record can never reach its 40,960-byte cap).
+ * with {@code List.copyOf}, which refuses both). The stored-size cap on a write is reachable: the
+ * catalogue is capped at 32,768 bytes, but the publication target puts no bound on the length of
+ * its host, and the host is written into the stored record, so a very long host takes the record
+ * past its 40,960-byte cap.
  */
 @Tag("unit")
 @Tag("patient-portal")
@@ -155,6 +157,32 @@ class PortalMyCarlosKeyInventoryWorkerRefusalsUnitTest extends CarlosUnitTestBas
 
         assertThat(persisted.get().getValue()).isEqualTo(before);
         assertNothingWritten();
+    }
+
+    @Test
+    void shouldRefuseAClaim_whenTheTargetHostTakesTheStoredValueOverItsCap() {
+        initial();
+        String before = persisted.get().getValue();
+        clearInvocations(properties);
+        var hugeHost = target("a".repeat(41_000));
+
+        assertThatThrownBy(() -> service.claim(hugeHost, TOKEN_A, NOW, Duration.ofMinutes(2)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(INVALID);
+
+        assertThat(persisted.get().getValue()).isEqualTo(before);
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldClaim_whenTheTargetHostIsLongButTheStoredValueStillFits() {
+        initial();
+        clearInvocations(properties);
+        var longHost = target("a".repeat(2_000));
+
+        var claim = service.claim(longHost, TOKEN_A, NOW, Duration.ofMinutes(2));
+
+        assertThat(claim).isPresent();
+        assertThat(persisted.get().getValue()).contains(longHost.endpoint().toASCIIString());
     }
 
     @Test
