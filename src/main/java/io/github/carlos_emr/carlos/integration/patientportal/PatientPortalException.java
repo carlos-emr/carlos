@@ -73,6 +73,12 @@ public class PatientPortalException extends RuntimeException {
     /** The portal's {@code 404} detail for an authenticated lookup of a patient with no account. */
     public static final String ACCOUNT_NOT_FOUND_DETAIL = "portal account not found";
 
+    /** The portal's {@code 409} detail when the clinic has turned the call's portal feature off. */
+    public static final String MODULE_DISABLED_DETAIL = "module_disabled";
+
+    /** The portal's {@code 503} detail when it cannot read its feature switches right now. */
+    public static final String MODULE_SWITCHES_UNAVAILABLE_DETAIL = "module_switches_unavailable";
+
     /** Why the call failed, derived from the portal's documented status codes. */
     public enum Kind {
         /** {@code 400} — the request contradicted itself, e.g. a demographic scope mismatch. */
@@ -239,6 +245,31 @@ public class PatientPortalException extends RuntimeException {
      */
     public boolean isAccountAbsent() {
         return kind == Kind.NOT_FOUND_OR_UNAUTHENTICATED && ACCOUNT_NOT_FOUND_DETAIL.equals(detail);
+    }
+
+    /**
+     * Whether the clinic has turned off, in the portal, the portal feature this call belongs to.
+     *
+     * <p>This is the clinic's decision, not a fault: the call must not be retried in a loop, and
+     * staff are told in plain words (carlos-portal module switches, decision D4). Only a caller the
+     * portal has already authenticated and authorised ever receives it.
+     *
+     * @return true only for the portal's {@code 409} {@value #MODULE_DISABLED_DETAIL} answer
+     */
+    public boolean isModuleDisabled() {
+        return kind == Kind.CONFLICT && MODULE_DISABLED_DETAIL.equals(detail);
+    }
+
+    /**
+     * Whether the portal could not read its own feature switches for this call.
+     *
+     * <p>A passing portal fault, never the clinic's decision: retry later, and never tell staff the
+     * feature is off.
+     *
+     * @return true only for the portal's {@code 503} {@value #MODULE_SWITCHES_UNAVAILABLE_DETAIL} answer
+     */
+    public boolean isModuleSwitchesUnavailable() {
+        return statusCode == 503 && MODULE_SWITCHES_UNAVAILABLE_DETAIL.equals(detail);
     }
 
     /**
