@@ -18,4 +18,15 @@ test('rapid saves preserve exact stored and reopened text including accents and 
     assert.throws(() => assertSavedNoteText(entered, hex(corrupted), entered), /stored rapid-save note/);
     assert.throws(() => assertSavedNoteText(entered, hex(entered), corrupted), /reopened note/);
   }
+  const signer = 'Dr. Hébert (test)';
+  const stamp = `\n[Signed on 06-Dec-2026 2:15 by ${signer}]\n`;
+  const signed = entered + stamp;
+  assert.doesNotThrow(() => assertSavedNoteText(entered, hex(signed), signed, signer));
+  for (const corrupted of [entered, entered + signed, signed + stamp, signed.trimEnd(),
+    signed.replace('06-Dec', '99-Dec'), signed.replace(signer, 'Other provider'),
+    signed.replace('Second line', 'Second Line')]) {
+    assert.throws(() => assertSavedNoteText(entered, hex(corrupted), corrupted, signer), /stored rapid-save note/);
+  }
+  assert.throws(() => assertSavedNoteText(entered, hex(signed), entered, signer), /reopened note/);
+  assert.throws(() => assertSavedNoteText(entered, hex(signed), signed), /stored rapid-save note/);
 });

@@ -21,10 +21,20 @@ const {failureMark,consumeExpectedFailure}=require('./lib/concurrency-support');
 
 const NOTE = 'textarea[name="caseNote_note"]';
 
-function assertSavedNoteText(expected, storedHex, reopened) {
+function assertSavedNoteText(entered, storedHex, reopened, signatureName = null) {
+  let expected = entered;
+  if (signatureName !== null) {
+    h.assert(signatureName.length > 0, 'The signing provider has no display signature');
+    // The packaged English ECHART_SIGN_LINE includes a final line feed.
+    const stored = Buffer.from(storedHex, 'hex').toString('utf8');
+    const stamp = stored.slice(entered.length);
+    const date = /^\n\[Signed on ((?:0[1-9]|[12]\d|3[01])-(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{4} (?:[01]?\d|2[0-3]):[0-5]\d) by /.exec(stamp);
+    h.assert(date, 'The stored rapid-save note has no native signing timestamp');
+    expected += `\n[Signed on ${date[1]} by ${signatureName}]\n`;
+  }
   h.assert(storedHex === Buffer.from(expected, 'utf8').toString('hex').toUpperCase(),
     'The stored rapid-save note differs from the entered text');
-  h.assert(reopened === expected, 'The reopened note differs from the entered text');
+  h.assert(reopened === expected, 'The reopened note differs from the stored note');
 }
 
 
@@ -40,7 +50,13 @@ async function consumeOwnedConflict(s,mark,responses,text,count) {
   return true;
 }
 async function workflow(s) {
-  const { sql, patient, marker } = s;
+  const { sql, patient, marker, provider } = s;
+  const signatureHex = sql.value(`SELECT HEX(CASE WHEN TRIM(COALESCE(e.signature, '')) = ''
+    THEN CONCAT(p.first_name, ' ', p.last_name) ELSE e.signature END)
+    FROM provider p LEFT JOIN providerExt e ON e.provider_no = p.provider_no
+    WHERE p.provider_no = ${h.sqlString(provider)}`);
+  h.assert(/^(?:[0-9A-F]{2})+$/.test(signatureHex), 'The test provider has no configured name or signature');
+  const signatureName = Buffer.from(signatureHex, 'hex').toString('utf8');
   const likeAll = h.sqlString(`%${marker}-%`);
   const noteIds = () => sql.rows(`SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${likeAll}`).map(([id]) => id);
   const wipe = () => {
@@ -111,8 +127,12 @@ async function workflow(s) {
           h.assert(edit.status()===200,'Native Edit refused the saved rapid note');
         }
         await editor.waitFor({state: 'visible'});
-        const storedHex = sql.value(`SELECT HEX(note) FROM casemgmt_note WHERE note_id=${id} AND demographic_no=${patient}`);
-        assertSavedNoteText(text, storedHex, await editor.inputValue());
+        const [[storedHex, signedFlag, signer]] = sql.rows(`SELECT HEX(note), signed, COALESCE(signing_provider_no,'')
+          FROM casemgmt_note WHERE note_id=${id} AND demographic_no=${patient}`);
+        const shouldSign = verb === 'Sign & Save';
+        h.assert(signedFlag === (shouldSign ? '1' : '0'), 'The reopened revision has the wrong signed flag');
+        if (shouldSign) h.assert(signer === provider, 'The rapid-save note was signed by a different provider');
+        assertSavedNoteText(text, storedHex, await editor.inputValue(), shouldSign ? signatureName : null);
         await reopened.waitForFunction(()=>!window.autoSaveXhr&&!window.autoSaveOperation);
         await reopened.evaluate(()=>{if(typeof clearAutoSaveTimer==='function')clearAutoSaveTimer();});
         await reopened.waitForLoadState('networkidle');
@@ -126,4 +146,6 @@ async function workflow(s) {
 }
 
 module.exports = { workflow,consumeOwnedConflict, assertSavedNoteText };
-if (require.main === module) runWorkflow('double-submit-chart-note', workflow, { openPatient: true });
+if (require.main === module) runWorkflow('double-submit-chart-note', workflow, {
+  openPatient: true, contextOptions: { locale: 'en-US' },
+});
