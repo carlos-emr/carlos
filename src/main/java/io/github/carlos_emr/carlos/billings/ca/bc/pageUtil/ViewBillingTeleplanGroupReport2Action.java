@@ -14,14 +14,17 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-
-import org.apache.struts2.ActionSupport;
-import org.apache.struts2.ServletActionContext;
 
 /**
  * View gate for {@code billing/CA/BC/billingTeleplanGroupReport.jsp}. Enforces
@@ -38,8 +41,39 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
     /** Request attribute indicating whether the caller may generate clinic-wide {@code all} batches. */
     public static final String CAN_GENERATE_ALL_ATTRIBUTE = "teleplanCanGenerateAll";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ProviderDataDao providerDataDao;
+    private final transient SiteDao siteDao;
+    private final transient ProviderDao providerDao;
+
+    /**
+     * Constructs the view gate with its Spring-injected collaborators.
+     *
+     * @param securityInfoManager SecurityInfoManager checks billing read and privacy scope privileges
+     * @param providerDataDao ProviderDataDao resolves provider/team/site records
+     * @param siteDao SiteDao enforces active-site filtering when site privacy is active
+     * @param providerDao ProviderDao checks whether a practitioner number is shared outside scope
+     */
+    @Autowired
+    public ViewBillingTeleplanGroupReport2Action(SecurityInfoManager securityInfoManager,
+                                                 ProviderDataDao providerDataDao,
+                                                 SiteDao siteDao,
+                                                 ProviderDao providerDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerDataDao = providerDataDao;
+        this.siteDao = siteDao;
+        this.providerDao = providerDao;
+    }
+
+    /**
+     * No-argument compatibility constructor for legacy non-Spring instantiation.
+     */
+    public ViewBillingTeleplanGroupReport2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ProviderDataDao.class),
+                null,
+                null);
+    }
 
     /**
      * Enforces billing read authorization and exposes the caller's BC Teleplan provider/site
@@ -56,7 +90,7 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
 
         BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);
         BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
-                securityInfoManager, loggedInInfo, providerDataDao);
+                securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
         boolean canGenerateAll = BcTeleplanAccessValidator.canGenerateAll(securityInfoManager, loggedInInfo);
         request.setAttribute(SCOPE_ATTRIBUTE, scope);
         request.setAttribute(CAN_GENERATE_ALL_ATTRIBUTE, canGenerateAll);

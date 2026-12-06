@@ -2386,21 +2386,6 @@ public class ManageDocument2Action extends ActionSupport {
     }
     
     /**
-     * Sanitizes a header value to prevent HTTP response splitting and Content-Disposition
-     * parameter injection attacks. Strips all control characters (including CR/LF), quotes,
-     * backslashes, semicolons, and forward slashes while preserving legitimate Unicode names.
-     *
-     * @param value String the header value to sanitize
-     * @return String the sanitized header value safe for use in HTTP headers
-     */
-    private String sanitizeHeaderValue(String value) {
-        if (value == null) {
-            return "";
-        }
-        return ContentDispositionHeader.sanitizeFilename(value, "document");
-    }
-
-    /**
      * AJAX endpoint that returns a JSON array of distinct document descriptions matching
      * the {@code term} request parameter. Used by the document description typeahead in
      * showDocument.jsp and incomingDocs.jsp.

@@ -28,10 +28,13 @@ import java.nio.file.Path;
 import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -92,6 +95,8 @@ class DownloadBilling2ActionUnitTest {
     private SecurityInfoManager security;
     private BillActivityDao billActivityDao;
     private ProviderDataDao providerDataDao;
+    private SiteDao siteDao;
+    private ProviderDao providerDao;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LogAction> logAction;
 
@@ -122,6 +127,12 @@ class DownloadBilling2ActionUnitTest {
         ownProvider.set("100001");
         ownProvider.setOhipNo("11111");
         when(providerDataDao.findByProviderNo("100001")).thenReturn(ownProvider);
+        siteDao = mock(SiteDao.class);
+        providerDao = mock(ProviderDao.class);
+        Provider ownBillable = new Provider();
+        ownBillable.setProviderNo("100001");
+        ownBillable.setOhipNo("11111");
+        when(providerDao.getBillableProvidersByOHIPNo("11111")).thenReturn(List.of(ownBillable));
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
@@ -143,7 +154,7 @@ class DownloadBilling2ActionUnitTest {
         if (filename != null) {
             request.addParameter("filename", filename);
         }
-        return new DownloadBilling2Action(security, billActivityDao, providerDataDao).execute();
+        return new DownloadBilling2Action(security, billActivityDao, providerDataDao, siteDao, providerDao).execute();
     }
 
     @Test

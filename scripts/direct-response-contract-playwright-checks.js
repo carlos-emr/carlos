@@ -12,12 +12,14 @@
  * The check seeds FAKE marker files where the application serves from and asserts what a recipient receives.
  *
  * THE TWO GATES (read from the source, pinned here). BackupDownload checks the privilege itself (_admin r or
- * _admin.backup r) on every request. OscarDownload checks NO privilege: it serves the directory a session
- * attribute names (obecdownload, ohipdownload, homepath), and the attribute exists only after the session
- * opened the page that sets it -- oscarReport/obec (_report r) sets obecdownload to DOCUMENT_DIR,
- * billing/CA/ON/ViewBillingONMRI (_billing r) sets ohipdownload to HOME_DIR. BackupDownload's directory is the
- * session's backupfilepath: admin/ViewAdminBackupDownload sets it to backup_path, billing/CA/ON/moveMOHFiles
- * sets it to an EDT folder. A role is therefore served by OscarDownload exactly when its role may open the page.
+ * _admin.backup r) on every request. OscarDownload requires both a server-armed session directory attribute
+ * and per-request authorization: `obecdownload` is armed only when Obec2Action POST generates an OBEC batch
+ * under DOCUMENT_DIR/obec and OscarDownload enforces `_report r`, `OBECE*.TXT` naming, canonical containment
+ * under DOCUMENT_DIR/obec, and a session-issued download token; `ohipdownload` / `homepath` enforce canonical
+ * `HOME_DIR` containment plus province-specific billing authorization (`BillingOnFileAccessService` in ON,
+ * `BcTeleplanAccessValidator` in BC). BackupDownload's directory is the session's `backupfilepath`
+ * (`admin/ViewAdminBackupDownload` sets it to `backup_path`, `billing/CA/ON/moveMOHFiles` sets it to an EDT
+ * folder).
  *
  * Asserted:
  *   - the roles (doctor, nurse, receptionist, and two roles the check builds: `_report` r alone and

@@ -50,7 +50,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpreadsheetCsv" %>
 <%@page import="io.github.carlos_emr.carlos.report.data.DemographicSets, io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.providers.data.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.report.ClinicalReports.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*" %>
-<%@page import="org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVPrinter,java.io.*" %>
+<%@page import="org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVPrinter" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
@@ -664,7 +664,8 @@
                     if (request.getAttribute("list") != null) {
                         DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
                         DemographicData demoData = new DemographicData();
-                        StringWriter swr = new StringWriter();
+                        io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.BoundedCsvWriter swr =
+                                io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.newClinicalCsvWriter();
                         // Every header and data cell goes through SpreadsheetCsv.sanitizeCell (issue #5846):
                         // patient names, addresses and measurement text are free text, and a leading = + - @
                         // would run as a formula when the CSV is opened in Excel or LibreOffice. A guarded
@@ -727,17 +728,21 @@
                         }%>
                 </table>
                 <%
-                        String generatedCsv = swr.toString();
                         session.removeAttribute("clinicalReportCSV");
-                        LoggedInInfo clinicalLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
-                        String clinicalProviderNo = clinicalLogin != null ? clinicalLogin.getLoggedInProviderNo() : (String) session.getAttribute("user");
-                        clinicalExportToken = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
-                                .putClinicalCsv(session, clinicalProviderNo, generatedCsv).orElse(null);
-                        clinicalExportOversized = clinicalExportToken == null && !generatedCsv.isEmpty();
+                        if (swr.isExceeded()) {
+                            clinicalExportOversized = true;
+                        } else {
+                            String generatedCsv = swr.toString();
+                            LoggedInInfo clinicalLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+                            String clinicalProviderNo = clinicalLogin != null ? clinicalLogin.getLoggedInProviderNo() : (String) session.getAttribute("user");
+                            clinicalExportToken = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
+                                    .putClinicalCsv(session, clinicalProviderNo, generatedCsv).orElse(null);
+                            clinicalExportOversized = clinicalExportToken == null && !generatedCsv.isEmpty();
+                        }
                     }
                 %>
                 <% if (clinicalExportToken != null) { %>
-                <form target="_new" action="<%= request.getContextPath() %>/report/ViewClinicalExport">
+                <form method="post" action="<%= request.getContextPath() %>/report/ViewClinicalExport">
                     <input type="hidden" name="exportToken"
                            value="<carlos:encode value='<%= clinicalExportToken %>' context='htmlAttribute'/>">
                     <input type="submit" name="getCSV"

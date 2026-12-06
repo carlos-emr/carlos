@@ -57,6 +57,8 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private DataExportDao exports;
     private ClinicDAO clinic;
+    private DemographicDao demographicDao;
+    private Rourke2009DAO rourke2009Dao;
     private LoggedInInfo loggedInInfo;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> login;
@@ -67,8 +69,9 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         exports = createAndRegisterMock(DataExportDao.class);
         clinic = createAndRegisterMock(ClinicDAO.class);
-        createAndRegisterMock(DemographicDao.class);
-        createAndRegisterMock(Rourke2009DAO.class);
+        demographicDao = createAndRegisterMock(DemographicDao.class);
+        rourke2009Dao = createAndRegisterMock(Rourke2009DAO.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class);
         request = new MockHttpServletRequest("GET", "/demographic/eRourkeExport");
         request.setParameter("method", "getFile");
         request.setParameter("zipFile", FILE);
@@ -196,5 +199,71 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.isPatientPermittedForExport(loggedInInfo, null)).isFalse();
         assertThat(action.isPatientPermittedForExport(null, 101)).isFalse();
+    }
+
+    @Test
+    void shouldOmitRestrictedPatientsAndIsolateConcurrentArchives_whenGeneratingRourkeExport(@TempDir Path tmpDir)
+            throws Exception {
+        // Plant a stale Rourke2009Export.xml in shared tmpDir to prove per-export staging never reuses it.
+        Files.writeString(tmpDir.resolve("Rourke2009Export.xml"), "<STALE_RESTRICTED_PATIENT/>");
+
+        var allowed = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        allowed.setDemographicNo(101);
+        allowed.setLastName("AllowedSynthetic");
+        allowed.setFirstName("PatientOne");
+        allowed.setHin("9000000101");
+        allowed.setYearOfBirth("2024");
+        allowed.setMonthOfBirth("01");
+        allowed.setDateOfBirth("15");
+        allowed.setSex("F");
+        allowed.setPostal("M5V 1A1");
+
+        var locked = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        locked.setDemographicNo(102);
+        locked.setLastName("LockedSynthetic");
+        locked.setFirstName("PatientTwo");
+        locked.setHin("9000000102");
+        locked.setYearOfBirth("2023");
+        locked.setMonthOfBirth("06");
+        locked.setDateOfBirth("20");
+        locked.setSex("M");
+        locked.setPostal("V6B 2W9");
+
+        var allowedForm = new io.github.carlos_emr.carlos.form.model.FormRourke2009();
+        allowedForm.setP1_birthRemarksr1((byte) 1);
+        var lockedForm = new io.github.carlos_emr.carlos.form.model.FormRourke2009();
+        lockedForm.setP1_birthRemarksr1((byte) 1);
+
+        when(demographicDao.getDemographic("101")).thenReturn(allowed);
+        when(demographicDao.getDemographic("102")).thenReturn(locked);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 102)).thenReturn(false);
+        when(rourke2009Dao.findAllDistinctForms(101)).thenReturn(List.of(allowedForm));
+        when(rourke2009Dao.findAllDistinctForms(102)).thenReturn(List.of(lockedForm));
+
+        RourkeExport2Action action = new RourkeExport2Action();
+        String firstZip = action.make(loggedInInfo, List.of("101", "102"), tmpDir.toString());
+        String secondZip = action.make(loggedInInfo, List.of("101", "102"), tmpDir.toString());
+
+        assertThat(firstZip).matches("rourke2009_export-[0-9.\\-]+\\.zip");
+        assertThat(secondZip).matches("rourke2009_export-[0-9.\\-]+\\.zip").isNotEqualTo(firstZip);
+        verify(rourke2009Dao, never()).findAllDistinctForms(102);
+
+        StringBuilder xml = new StringBuilder();
+        try (var zip = new java.util.zip.ZipInputStream(Files.newInputStream(directory.resolve(firstZip)))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (entry.getName().endsWith(".xml")) {
+                    xml.append(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+        }
+        assertThat(xml.toString())
+                .contains("AllowedSynthetic")
+                .contains("M5V")
+                .doesNotContain("LockedSynthetic")
+                .doesNotContain("V6B")
+                .doesNotContain("STALE_RESTRICTED_PATIENT");
     }
 }

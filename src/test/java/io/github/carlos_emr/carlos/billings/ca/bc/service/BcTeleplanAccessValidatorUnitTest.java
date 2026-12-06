@@ -34,12 +34,16 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenTeleplanGroupReport2Action;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -69,6 +73,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager security;
     private ProviderDataDao providerDataDao;
+    private SiteDao siteDao;
+    private ProviderDao providerDao;
     private LegacyBcTeleplanExportService exportService;
     private LoggedInInfo login;
 
@@ -76,12 +82,16 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         providerDataDao = createAndRegisterMock(ProviderDataDao.class);
+        siteDao = createAndRegisterMock(SiteDao.class);
+        providerDao = createAndRegisterMock(ProviderDao.class);
         exportService = createAndRegisterMock(LegacyBcTeleplanExportService.class);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("100001");
         ProviderData ownProvider = provider("100001", "11111");
         when(providerDataDao.findByProviderNo("100001")).thenReturn(ownProvider);
         when(providerDataDao.findByProviderNo("200002")).thenReturn(provider("200002", "22222"));
+        when(providerDao.getBillableProvidersByOHIPNo("11111")).thenReturn(List.of(billableProvider("100001", "11111")));
+        when(providerDao.getBillableProvidersByOHIPNo("22222")).thenReturn(List.of(billableProvider("200002", "22222")));
     }
 
     @ParameterizedTest
@@ -142,6 +152,23 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should refuse ViewGenTeleplanGroupReport when session has no LoggedInInfo")
+    void shouldRefuseGeneration_whenSessionHasNoLoggedInInfo() {
+        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/ViewGenTeleplanGroupReport");
+        request.setParameter("providers", "11111,00|0000");
+
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+
+            assertThatThrownBy(() -> new ViewGenTeleplanGroupReport2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.billing)");
+            verifyNoInteractions(exportService);
+        }
+    }
+
+    @Test
     @DisplayName("should permit ViewGenTeleplanGroupReport for caller's own provider with _billing w")
     void shouldPermitOwnProviderGeneration_whenCallerHasBillingWrite() throws Exception {
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
@@ -185,15 +212,95 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin.billing", "r", null)).thenReturn(true);
         when(security.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(true);
         when(providerDataDao.findByProviderSite("100001")).thenReturn(List.of(provider("100001", "11111")));
+        when(siteDao.getActiveSitesByProviderNo("100001")).thenReturn(List.of(site(1, "Site A", (byte) 1)));
 
         try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
-            BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
+            BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                    security, login, providerDataDao, siteDao, providerDao);
             assertThat(scope.unrestricted()).isFalse();
             assertThat(scope.permitsOhipNo("11111")).isTrue();
             assertThat(scope.permitsOhipNo("22222")).isFalse();
         }
+    }
+
+    @Test
+    @DisplayName("should exclude providers sharing only an inactive site under _site_access_privacy")
+    void shouldExcludeInactiveSiteProviders_whenSitePrivacyRestrictsBillingAdmin() {
+        when(security.hasPrivilege(login, "_admin.billing", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(true);
+        when(providerDataDao.findByProviderSite("100001"))
+                .thenReturn(List.of(provider("100001", "11111"), provider("200002", "22222"), provider("300003", "33333")));
+        when(providerDataDao.findByProviderNo("300003")).thenReturn(provider("300003", "33333"));
+        when(providerDao.getBillableProvidersByOHIPNo("33333")).thenReturn(List.of(billableProvider("300003", "33333")));
+
+        Site activeSiteA = site(1, "Active Site A", (byte) 1);
+        Site inactiveLegacySite = site(2, "Retired Site B", (byte) 0);
+        when(siteDao.getActiveSitesByProviderNo("100001")).thenReturn(List.of(activeSiteA, inactiveLegacySite));
+        // Provider 200002 only shares the deactivated site; Provider 300003 shares the active site.
+        when(siteDao.getActiveSitesByProviderNo("200002")).thenReturn(List.of(inactiveLegacySite));
+        when(siteDao.getActiveSitesByProviderNo("300003")).thenReturn(List.of(activeSiteA));
+
+        try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+            props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+
+            BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                    security, login, providerDataDao, siteDao, providerDao);
+            assertThat(scope.unrestricted()).isFalse();
+            assertThat(scope.permitsProviderNo("100001")).isTrue();
+            assertThat(scope.permitsProviderNo("300003")).isTrue();
+            assertThat(scope.permitsProviderNo("200002")).isFalse();
+            assertThat(scope.permitsOhipNo("11111")).isTrue();
+            assertThat(scope.permitsOhipNo("33333")).isTrue();
+            assertThat(scope.permitsOhipNo("22222")).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should fail closed on blank or all providerOhipNo even when batch creator is in scope")
+    void shouldRefuseClinicWideOrBlankOhipBatches_whenCallerScopeIsRestricted() {
+        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        BcTeleplanAccessValidator.Scope restrictedScope = BcTeleplanAccessValidator.resolveReadScope(
+                security, login, providerDataDao, siteDao, providerDao);
+
+        for (String unscopedOhip : new String[] {null, "", "   ", "all", "ALL"}) {
+            BillActivity clinicWide = batch("HA9999.001", "HA9999.htm", unscopedOhip, "100001");
+            assertThat(BcTeleplanAccessValidator.permitsBatch(clinicWide, restrictedScope))
+                    .as("unscoped batch with providerOhipNo=%s must fail closed for restricted scope", unscopedOhip)
+                    .isFalse();
+            assertThat(BcTeleplanAccessValidator.permitsDownload("HA9999.001", List.of(clinicWide),
+                    BcTeleplanAccessValidator.ReportType.MSP, restrictedScope)).isFalse();
+        }
+
+        // Unrestricted _admin.billing r still accesses clinic-wide batches.
+        when(security.hasPrivilege(login, "_admin.billing", "r", null)).thenReturn(true);
+        BcTeleplanAccessValidator.Scope unrestrictedScope = BcTeleplanAccessValidator.resolveReadScope(
+                security, login, providerDataDao, siteDao, providerDao);
+        BillActivity clinicWide = batch("HA9999.001", "HA9999.htm", "", "100001");
+        assertThat(BcTeleplanAccessValidator.permitsBatch(clinicWide, unrestrictedScope)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should reject OHIP number shared with an out-of-scope provider for both download and generation")
+    void shouldDenySharedOhipNumber_whenOutOfScopeProviderSharesSameNumber() {
+        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+        // Provider 200002 (outside caller 100001's scope) shares OHIP number 11111.
+        when(providerDao.getBillableProvidersByOHIPNo("11111")).thenReturn(List.of(
+                billableProvider("100001", "11111"),
+                billableProvider("200002", "11111")));
+
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                security, login, providerDataDao, siteDao, providerDao);
+        assertThat(scope.permitsOhipNo("11111")).isFalse();
+        BillActivity ambiguousBatch = batch("HA0001.001", "HA11111_001.htm", "11111", "100001");
+        assertThat(BcTeleplanAccessValidator.permitsBatch(ambiguousBatch, scope)).isFalse();
+
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(
+                security, login, "11111,00|0000", providerDataDao, siteDao, providerDao))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing)");
     }
 
     @Test
@@ -204,17 +311,19 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(true);
         when(providerDataDao.findByProviderSite("100001"))
                 .thenReturn(List.of(provider("100001", "11111"), provider("200002", "22222")));
+        when(siteDao.getActiveSitesByProviderNo("100001")).thenReturn(List.of(site(1, "Site A", (byte) 1)));
 
         try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
-            BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
+            BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                    security, login, providerDataDao, siteDao, providerDao);
             assertThat(scope.unrestricted()).isFalse();
             assertThat(scope.permitsOhipNo("11111")).isTrue();
             assertThat(scope.permitsOhipNo("22222")).isFalse();
 
             assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(
-                    security, login, "22222,00|0000", providerDataDao))
+                    security, login, "22222,00|0000", providerDataDao, siteDao, providerDao))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
         }
@@ -235,12 +344,13 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should parse valid report types and reject unknown values")
+    @DisplayName("should parse valid report types using strict ASCII matching and reject unknown values")
     void shouldParseReportType_whenParameterProvided() {
         assertThat(BcTeleplanAccessValidator.parseReportType(null)).contains(BcTeleplanAccessValidator.ReportType.ANY);
         assertThat(BcTeleplanAccessValidator.parseReportType("msp")).contains(BcTeleplanAccessValidator.ReportType.MSP);
         assertThat(BcTeleplanAccessValidator.parseReportType("HTML")).contains(BcTeleplanAccessValidator.ReportType.HTML);
         assertThat(BcTeleplanAccessValidator.parseReportType("pdf")).isEmpty();
+        assertThat(BcTeleplanAccessValidator.parseReportType("m\u017Fp")).isEmpty();
     }
 
     private static ProviderData provider(String providerNo, String ohipNo) {
@@ -248,6 +358,21 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         pd.set(providerNo);
         pd.setOhipNo(ohipNo);
         return pd;
+    }
+
+    private static Provider billableProvider(String providerNo, String ohipNo) {
+        Provider p = new Provider();
+        p.setProviderNo(providerNo);
+        p.setOhipNo(ohipNo);
+        return p;
+    }
+
+    private static Site site(Integer id, String name, byte status) {
+        Site site = new Site();
+        site.setSiteId(id);
+        site.setName(name);
+        site.setStatus(status);
+        return site;
     }
 
     private static BillActivity batch(String ohipFile, String htmlFile, String ohipNo, String creator) {

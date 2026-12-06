@@ -41,6 +41,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import io.github.carlos_emr.CarlosProperties;
@@ -195,9 +196,11 @@ public class OscarDownload extends GenericDownload {
                             return;
                         }
                     }
-                    auditDownload(req, login, LogConst.CON_OHIP, filename);
                     ServletOutputStream stream = res.getOutputStream();
                     transferFile(res, stream, downloadDir.getPath(), filename);
+                    if (res.getStatus() == HttpServletResponse.SC_OK) {
+                        auditDownload(req, login, LogConst.CON_OHIP, filename);
+                    }
                     return;
                 }
 
@@ -264,6 +267,12 @@ public class OscarDownload extends GenericDownload {
             res.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
+        Optional<BcTeleplanAccessValidator.ReportType> reportType = BcTeleplanAccessValidator
+                .parseReportType(req.getParameter("type"));
+        if (reportType.isEmpty()) {
+            res.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
         BillActivityDao billActivityDao = SpringUtils.getBean(BillActivityDao.class);
         ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
         if (billActivityDao == null) {
@@ -272,7 +281,7 @@ public class OscarDownload extends GenericDownload {
         }
         List<BillActivity> batches = billActivityDao.findCurrentByFilename(filename);
         BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
-        if (!BcTeleplanAccessValidator.permitsDownload(filename, batches, BcTeleplanAccessValidator.ReportType.ANY, scope)) {
+        if (!BcTeleplanAccessValidator.permitsDownload(filename, batches, reportType.get(), scope)) {
             res.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }

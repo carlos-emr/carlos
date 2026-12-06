@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.export;
 
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -61,9 +62,12 @@ import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
  *   <li>All sessions together share a bounded fraction of the JVM maximum heap; past that cap,
  *       the oldest drafts across sessions are evicted.</li>
  *   <li>Drafts expire {@value #LIFETIME_MINUTES} minutes after creation and are swept on every
- *       store access as well as via {@link #purgeExpired()}.</li>
+ *       store access as well as periodically via {@link #idleExpiryTask()} (wired on a 60-second
+ *       schedule in {@code applicationContext.xml}).</li>
  *   <li>The session container is deliberately not {@link java.io.Serializable} and implements
- *       {@link HttpSessionBindingListener}, so drafts never serialize to disk and are released
+ *       {@link HttpSessionBindingListener}, matching {@code ReportCsvDownloads} and CARLOS's
+ *       single-node / sticky-session Tomcat deployment model so PHI payloads never serialize to
+ *       session persistence stores on disk or over cluster replication channels and are released
  *       immediately when the session ends.</li>
  * </ul>
  *
@@ -85,7 +89,9 @@ public final class ScopedExportDrafts {
     private static final long UNBOUNDED_HEAP_BUDGET = 128L * 1024 * 1024;
     private static final int TOKEN_BYTES = 32;
     private static final int TOKEN_LENGTH = 2 * TOKEN_BYTES;
-    private static final long DX_ROW_OVERHEAD_BYTES = 128L;
+    private static final long DRAFT_BASE_OVERHEAD_BYTES = 256L;
+    private static final long DX_ROW_OVERHEAD_BYTES = 160L;
+    private static final long STRING_OBJECT_OVERHEAD_BYTES = 56L;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Store PROCESS = new Store(heapBudget(Runtime.getRuntime().maxMemory()));
 
@@ -174,6 +180,108 @@ public final class ScopedExportDrafts {
         PROCESS.purgeExpired(System.nanoTime());
     }
 
+    /**
+     * Returns a scheduled task runnable that sweeps expired export drafts even when no report
+     * endpoint is actively receiving traffic.
+     *
+     * @return Runnable periodic expiry task for Spring's task scheduler
+     */
+    public static Runnable idleExpiryTask() {
+        return ScopedExportDrafts::purgeExpired;
+    }
+
+    /**
+     * Creates a bounded writer for clinical CSV report generation capped at the configured
+     * per-draft byte limit so oversized reports stop buffering before exhausting JVM heap.
+     *
+     * @return BoundedCsvWriter bounded writer enforcing {@link #maxDraftBytes()}
+     */
+    public static BoundedCsvWriter newClinicalCsvWriter() {
+        return new BoundedCsvWriter(maxDraftBytes());
+    }
+
+    /**
+     * Streaming {@link Writer} enforcing a strict UTF-8 byte ceiling while a clinical report CSV
+     * is assembled. Once exceeded, buffered characters are immediately released and subsequent
+     * writes become no-ops so large reports cannot exhaust heap prior to draft rejection.
+     */
+    public static final class BoundedCsvWriter extends Writer {
+        private final long maxBytes;
+        private final StringBuilder buffer = new StringBuilder();
+        private long byteCount;
+        private boolean exceeded;
+
+        /**
+         * Creates a bounded writer with the given UTF-8 byte ceiling.
+         *
+         * @param maxBytes long maximum UTF-8 bytes allowed before discarding buffered content
+         */
+        public BoundedCsvWriter(long maxBytes) {
+            this.maxBytes = Math.max(0L, maxBytes);
+        }
+
+        @Override
+        public void write(char[] cbuf, int off, int len) {
+            if (exceeded || len <= 0) {
+                return;
+            }
+            long added = 0L;
+            int end = off + len;
+            for (int i = off; i < end; i++) {
+                char c = cbuf[i];
+                if (c < 0x80) {
+                    added += 1L;
+                } else if (c < 0x800) {
+                    added += 2L;
+                } else if (Character.isHighSurrogate(c) && i + 1 < end && Character.isLowSurrogate(cbuf[i + 1])) {
+                    added += 4L;
+                    i++;
+                } else if (Character.isSurrogate(c)) {
+                    added += 1L;
+                } else {
+                    added += 3L;
+                }
+                if (byteCount + added > maxBytes) {
+                    exceeded = true;
+                    buffer.setLength(0);
+                    buffer.trimToSize();
+                    return;
+                }
+            }
+            byteCount += added;
+            buffer.append(cbuf, off, len);
+        }
+
+        @Override
+        public void flush() {
+            // In-memory writer; nothing to flush.
+        }
+
+        @Override
+        public void close() {
+            // In-memory writer; buffer remains readable until GC.
+        }
+
+        /**
+         * Returns whether writes exceeded the configured UTF-8 byte ceiling.
+         *
+         * @return boolean true when the payload was dropped for exceeding the byte limit
+         */
+        public boolean isExceeded() {
+            return exceeded;
+        }
+
+        /**
+         * Returns the buffered CSV content, or an empty string if the limit was exceeded.
+         *
+         * @return String buffered CSV content
+         */
+        @Override
+        public String toString() {
+            return exceeded ? "" : buffer.toString();
+        }
+    }
+
     static Optional<String> putClinicalCsv(Store store, HttpSession session, String providerNo,
                                            String csv, long maxBytes, long now) {
         if (session == null || providerNo == null || providerNo.isBlank() || csv == null || csv.isEmpty()) {
@@ -208,7 +316,10 @@ public final class ScopedExportDrafts {
             return Optional.empty();
         }
         List<DxRegistedPTInfo> snapshot = new ArrayList<>(patients.size());
-        long estimatedBytes = 0;
+        long estimatedBytes = DRAFT_BASE_OVERHEAD_BYTES + (long) patients.size() * 8L;
+        if (estimatedBytes > maxBytes) {
+            return Optional.empty();
+        }
         for (DxRegistedPTInfo row : patients) {
             if (row == null) {
                 return Optional.empty();
@@ -296,7 +407,7 @@ public final class ScopedExportDrafts {
     }
 
     private static long fieldBytes(String value) {
-        return value == null ? 0L : (long) value.length() * 2L;
+        return value == null ? 0L : STRING_OBJECT_OVERHEAD_BYTES + (long) value.length() * 2L;
     }
 
     static long utf8Length(String text, long limit) {

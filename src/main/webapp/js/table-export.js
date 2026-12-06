@@ -41,10 +41,9 @@ var TableExport = (function () {
         var cleaned = name === null || name === undefined ? "" : String(name);
         cleaned = cleaned
             .replace(/[\u0000-\u001F\u007F-\u009F\[\]:*?\/\\]/g, "")
-            .replace(/^'+|'+$/g, "")
-            .trim();
+            .replace(/^[\s']+|[\s']+$/g, "");
         if (cleaned.length > 31) {
-            cleaned = cleaned.slice(0, 31).replace(/'+$/g, "").trim();
+            cleaned = cleaned.slice(0, 31).replace(/^[\s']+|[\s']+$/g, "");
         }
         return cleaned || "Worksheet";
     }
@@ -97,7 +96,8 @@ var TableExport = (function () {
     }
 
     // Linear scan for plain numeric values (positive or negative decimals/integers).
-    // Leading-zero multi-digit identifiers (e.g., "0123456789") return false so they stay text.
+    // Leading-zero multi-digit identifiers (e.g., "0123456789") and digit runs exceeding
+    // Excel's 15-digit IEEE-754 precision limit return false so identifiers stay text.
     function isPlainNumeric(text) {
         if (text === null || text === undefined || text === "") {
             return false;
@@ -118,13 +118,16 @@ var TableExport = (function () {
         } else {
             cursor = skipDigits(text, cursor);
         }
-        var hasDigits = cursor > intStart;
+        var intDigits = cursor - intStart;
+        var fracDigits = 0;
+        var hasDigits = intDigits > 0;
         if (cursor < text.length && text.charAt(cursor) === ".") {
             var fracStart = cursor + 1;
             cursor = skipDigits(text, fracStart);
-            hasDigits = hasDigits || cursor > fracStart;
+            fracDigits = cursor - fracStart;
+            hasDigits = hasDigits || fracDigits > 0;
         }
-        if (!hasDigits) {
+        if (!hasDigits || intDigits + fracDigits > 15) {
             return false;
         }
         if (cursor < text.length && (text.charAt(cursor) === "e" || text.charAt(cursor) === "E")) {

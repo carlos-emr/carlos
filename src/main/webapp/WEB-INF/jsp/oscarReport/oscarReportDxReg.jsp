@@ -142,7 +142,10 @@
         if (useProviderPreference && providerPreference != null) mygroupno = providerPreference.getMyGroupNo();
         if (mygroupno == null || mygroupno.isBlank()) mygroupno = "*";
         pageContext.setAttribute("mygroupno", mygroupno);
-        String radiostatus = (String) session.getAttribute("radiovaluestatus");
+        String radiostatus = (String) request.getAttribute("radiovaluestatus");
+        if (radiostatus == null || radiostatus.isEmpty()) {
+            radiostatus = (String) session.getAttribute("radiovaluestatus");
+        }
         if (radiostatus == null || radiostatus.isEmpty()) {
             radiostatus = "patientRegistedAll";
             session.setAttribute("radiovaluestatus", radiostatus);

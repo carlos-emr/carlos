@@ -161,6 +161,19 @@ class ClinicalExportJspIntegrationTest {
                 assertThat(xlsxB.statusCode()).isEqualTo(200);
                 assertThat(xlsxB.body()).startsWith((byte) 0x50, (byte) 0x4B, (byte) 0x03, (byte) 0x04);
                 assertThat(xlsxB.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+                StringBuilder xlsxXml = new StringBuilder();
+                try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(xlsxB.body()))) {
+                    java.util.zip.ZipEntry entry;
+                    while ((entry = zip.getNextEntry()) != null) {
+                        if (entry.getName().endsWith(".xml")) {
+                            xlsxXml.append(new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+                        }
+                    }
+                }
+                assertThat(xlsxXml.toString())
+                        .contains("Synthetic Beta")
+                        .doesNotContain("Synthetic Alpha")
+                        .doesNotContain("LEGACY_STALE_COHORT");
 
                 var missingToken = client.send(HttpRequest.newBuilder(base.resolve("/export?getCSV=1")).GET().build(),
                         HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));

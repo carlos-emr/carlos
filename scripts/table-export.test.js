@@ -53,7 +53,7 @@ for (const value of ['＝1+1', '＋SUM(A1)', '＠SUM(A1)']) {
 
 function exportExcel(rows, sheetName = 'CARLOS Invoices') {
   const table = {
-    innerHTML: '<script>alert("raw-innerHTML-must-not-be-used")</script>',
+    innerHTML: '<b>raw-innerHTML-must-not-be-used</b>',
     rows: rows.map(cells => ({
       cells: cells.map(cell => (typeof cell === 'string' ? {textContent: cell, tagName: 'TD'} : cell)),
     })),
@@ -80,27 +80,45 @@ test('excel export preserves fixed worksheet name and declares UTF-8 and text fo
 });
 
 test('excel export serializes formula-like billing text as guarded literal text while keeping numeric cells numeric', () => {
-  const html = exportExcel([
+  const workbook = exportExcel([
+    [{textContent: '=1+1', tagName: 'TH'}, {textContent: 'AMOUNT', tagName: 'TH'}],
     ['=1+1', '+SUM(A1)', '-1+5', '@SUM(1,2)', '＝1+1', '30.00', '-0.01', '0123456789'],
+    ['  =CMD("x")', '\u00a0=1+1', '\t=1+1', '\r\n+1+1', '1234567890123456', '123456789012345'],
+    ['+123', 'NaN', 'Infinity', '-0123', '1e10', '-1e2+3'],
   ]);
-  for (const formula of ['=1+1', '+SUM(A1)', '-1+5', '@SUM(1,2)', '＝1+1']) {
-    assert.ok(html.includes(`<td class="carlos-text" x:str>&#65279;${formula}</td>`), `missing guard for ${formula}`);
+  assert.ok(workbook.includes('<th class="carlos-text" x:str>&#65279;=1+1</th>'));
+  for (const formula of ['=1+1', '+SUM(A1)', '-1+5', '@SUM(1,2)', '＝1+1', '=CMD(&quot;x&quot;)', '\t=1+1', '\r\n+1+1', '+123', '-1e2+3']) {
+    assert.ok(workbook.includes(`<td class="carlos-text" x:str>&#65279;${formula}</td>`), `missing guard for ${formula}`);
   }
-  assert.ok(html.includes('<td x:num>30.00</td>'));
-  assert.ok(html.includes('<td x:num>-0.01</td>'));
-  // Leading-zero identifiers must remain text so spreadsheets do not drop leading zeros.
-  assert.ok(html.includes('<td class="carlos-text" x:str>0123456789</td>'));
+  assert.ok(workbook.includes('<td x:num>30.00</td>'));
+  assert.ok(workbook.includes('<td x:num>-0.01</td>'));
+  assert.ok(workbook.includes('<td x:num>123456789012345</td>'));
+  assert.ok(workbook.includes('<td x:num>1e10</td>'));
+  // Leading-zero, >15-digit identifiers, and non-finite tokens stay literal text without precision loss.
+  assert.ok(workbook.includes('<td class="carlos-text" x:str>0123456789</td>'));
+  assert.ok(workbook.includes('<td class="carlos-text" x:str>1234567890123456</td>'));
+  assert.ok(workbook.includes('<td class="carlos-text" x:str>NaN</td>'));
+  assert.ok(workbook.includes('<td class="carlos-text" x:str>Infinity</td>'));
+  assert.ok(workbook.includes('<td class="carlos-text" x:str>-0123</td>'));
 });
 
 test('excel export escapes HTML markup, template replacement tokens, and hostile worksheet names', () => {
-  const html = exportExcel(
+  const openTag = `${String.fromCharCode(60)}script${String.fromCharCode(62)}`;
+  const workbook = exportExcel(
     [['<img src=x onerror=alert(1)> & "$&" O\'Neil', 'Zoë']],
-    'Bad</x:Name><script>[]:*?/\\Name',
+    `Bad</x:Name>${openTag}[]:*?/\\Name`,
   );
-  assert.ok(!html.includes('<img'));
-  assert.ok(!html.includes('<script>'));
-  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;$&amp;&quot; O&#39;Neil'));
-  assert.ok(html.includes('<td class="carlos-text" x:str>Zoë</td>'));
-  assert.match(html, /<x:Name>Bad&lt;xName&gt;&lt;script&gt;Name<\/x:Name>/);
+  assert.ok(!workbook.includes('<img'));
+  assert.ok(!workbook.includes(openTag));
+  assert.ok(workbook.includes('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;$&amp;&quot; O&#39;Neil'));
+  assert.ok(workbook.includes('<td class="carlos-text" x:str>Zoë</td>'));
+  assert.match(workbook, /<x:Name>Bad&lt;xName&gt;&lt;script&gt;Name<\/x:Name>/);
+
+  const paddedSheet = exportExcel([['ok']], "  'CARLOS'  ");
+  assert.match(paddedSheet, /<x:Name>CARLOS<\/x:Name>/);
+  const onlyQuotes = exportExcel([['ok']], "  '''  ");
+  assert.match(onlyQuotes, /<x:Name>Worksheet<\/x:Name>/);
+  const truncatedQuote = exportExcel([['ok']], `${'A'.repeat(30)}'B`);
+  assert.match(truncatedQuote, new RegExp(`<x:Name>${'A'.repeat(30)}</x:Name>`));
 });
 

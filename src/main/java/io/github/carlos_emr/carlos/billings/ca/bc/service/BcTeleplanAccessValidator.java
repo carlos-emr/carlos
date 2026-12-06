@@ -21,21 +21,25 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnProviderScope;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Authorization and provider/site scoping validator for BC Teleplan batch generation, listing,
@@ -51,7 +55,13 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *   <li>When a caller lacks clinic-wide {@code _admin.billing r} or is constrained by site/team
  *       access privacy ({@code _site_access_privacy}, {@code _team_access_privacy},
  *       {@code _team_billing_only}), every matching {@link BillActivity} row for a downloaded file
- *       must belong to the caller's permitted providers/sites.</li>
+ *       must carry a specific practitioner number unambiguously owned within the caller's permitted
+ *       providers and active sites ({@code site.status != 0}). Clinic-wide or unscoped batch rows
+ *       ({@code providerOhipNo} blank or {@code "all"}) require unrestricted clinic-wide billing
+ *       access.</li>
+ *   <li>When a practitioner OHIP/MSP number is shared with any provider outside the caller's
+ *       permitted provider set, restricted callers are denied access to that ambiguous number on
+ *       both download and generation so out-of-scope claims cannot leak.</li>
  *   <li>When a download specifies a {@link ReportType} ({@code msp} or {@code html}), the
  *       requested filename must match that column on the authorized {@link BillActivity} rows.</li>
  * </ul>
@@ -116,12 +126,14 @@ public final class BcTeleplanAccessValidator {
         if (rawType == null || rawType.isBlank()) {
             return Optional.of(ReportType.ANY);
         }
-        String normalized = rawType.trim().toLowerCase(Locale.ROOT);
-        return switch (normalized) {
-            case "msp" -> Optional.of(ReportType.MSP);
-            case "html" -> Optional.of(ReportType.HTML);
-            default -> Optional.empty();
-        };
+        String trimmed = rawType.trim();
+        if (AsciiStrings.equalsIgnoreCase("msp", trimmed)) {
+            return Optional.of(ReportType.MSP);
+        }
+        if (AsciiStrings.equalsIgnoreCase("html", trimmed)) {
+            return Optional.of(ReportType.HTML);
+        }
+        return Optional.empty();
     }
 
     /**
@@ -170,14 +182,8 @@ public final class BcTeleplanAccessValidator {
     }
 
     /**
-     * Enforces generation privileges for {@code ViewGenTeleplanGroupReport2Action}.
-     *
-     * <p>Requires {@code _admin.billing w} for {@code providers=all} or for generating another
-     * provider's claims. A caller holding {@code _billing w} without {@code _admin.billing w}
-     * may only generate for their own provider's practitioner number (and adding site/team
-     * privacy restrictions can only narrow, never widen, that scope). Site- or team-restricted
-     * callers cannot generate clinic-wide {@code all} batches or batches for providers outside
-     * their restricted scope.</p>
+     * Enforces generation privileges for {@code ViewGenTeleplanGroupReport2Action}, resolving
+     * optional {@link SiteDao} and {@link ProviderDao} beans from Spring when required.
      *
      * @param security SecurityInfoManager the privilege lookup service
      * @param login LoggedInInfo the authenticated user
@@ -187,6 +193,30 @@ public final class BcTeleplanAccessValidator {
      */
     public static void requireGeneratePrivilege(SecurityInfoManager security, LoggedInInfo login,
                                                 String providersParam, ProviderDataDao providerDataDao) {
+        requireGeneratePrivilege(security, login, providersParam, providerDataDao, null, null);
+    }
+
+    /**
+     * Enforces generation privileges for {@code ViewGenTeleplanGroupReport2Action}.
+     *
+     * <p>Requires {@code _admin.billing w} for {@code providers=all} or for generating another
+     * provider's claims. A caller holding {@code _billing w} without {@code _admin.billing w}
+     * may only generate for their own provider's practitioner number (and adding site/team
+     * privacy restrictions can only narrow, never widen, that scope). Site- or team-restricted
+     * callers cannot generate clinic-wide {@code all} batches, batches for inactive sites, or
+     * batches for practitioner numbers shared with out-of-scope providers.</p>
+     *
+     * @param security SecurityInfoManager the privilege lookup service
+     * @param login LoggedInInfo the authenticated user
+     * @param providersParam String the submitted {@code providers} request parameter
+     * @param providerDataDao ProviderDataDao used to resolve provider/site scope
+     * @param siteDao SiteDao optional active-site DAO (resolved lazily from Spring when {@code null})
+     * @param providerDao ProviderDao optional provider DAO for duplicate OHIP checks (resolved lazily when {@code null})
+     * @throws SecurityException when privileges or provider/site scope are insufficient
+     */
+    public static void requireGeneratePrivilege(SecurityInfoManager security, LoggedInInfo login,
+                                                String providersParam, ProviderDataDao providerDataDao,
+                                                SiteDao siteDao, ProviderDao providerDao) {
         if (security == null || login == null) {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }
@@ -204,7 +234,7 @@ public final class BcTeleplanAccessValidator {
         }
 
         // Clinic-wide generation ("all") requires unrestricted _admin.billing write access.
-        if ("all".equalsIgnoreCase(trimmedSelection) || trimmedSelection.isEmpty()) {
+        if (AsciiStrings.equalsIgnoreCase("all", trimmedSelection) || trimmedSelection.isEmpty()) {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }
 
@@ -217,14 +247,15 @@ public final class BcTeleplanAccessValidator {
             return;
         }
 
-        Scope scope = resolveScope(security, login, providerDataDao, hasAdminBillingWrite);
+        Scope scope = resolveScope(security, login, providerDataDao, siteDao, providerDao, hasAdminBillingWrite);
         if (!scope.permitsOhipNo(requestedInsurance)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }
     }
 
     /**
-     * Resolves the caller's read scope for listing and downloading BC Teleplan batches.
+     * Resolves the caller's read scope for listing and downloading BC Teleplan batches, resolving
+     * optional {@link SiteDao} and {@link ProviderDao} beans from Spring when required.
      *
      * @param security SecurityInfoManager the privilege lookup service
      * @param login LoggedInInfo the authenticated user
@@ -233,15 +264,32 @@ public final class BcTeleplanAccessValidator {
      */
     public static Scope resolveReadScope(SecurityInfoManager security, LoggedInInfo login,
                                          ProviderDataDao providerDataDao) {
+        return resolveReadScope(security, login, providerDataDao, null, null);
+    }
+
+    /**
+     * Resolves the caller's read scope for listing and downloading BC Teleplan batches with
+     * explicit active-site and duplicate-OHIP collaborators.
+     *
+     * @param security SecurityInfoManager the privilege lookup service
+     * @param login LoggedInInfo the authenticated user
+     * @param providerDataDao ProviderDataDao used to resolve provider/site/team records
+     * @param siteDao SiteDao optional active-site DAO (resolved lazily from Spring when {@code null})
+     * @param providerDao ProviderDao optional provider DAO for duplicate OHIP checks (resolved lazily when {@code null})
+     * @return Scope the resolved provider and practitioner-number scope
+     */
+    public static Scope resolveReadScope(SecurityInfoManager security, LoggedInInfo login,
+                                         ProviderDataDao providerDataDao, SiteDao siteDao, ProviderDao providerDao) {
         if (security == null || login == null) {
             return new Scope(false, Set.of(), Set.of());
         }
         boolean hasAdminBillingRead = security.hasPrivilege(login, "_admin.billing", SecurityInfoManager.READ, null);
-        return resolveScope(security, login, providerDataDao, hasAdminBillingRead);
+        return resolveScope(security, login, providerDataDao, siteDao, providerDao, hasAdminBillingRead);
     }
 
     private static Scope resolveScope(SecurityInfoManager security, LoggedInInfo login,
-                                      ProviderDataDao providerDataDao, boolean hasAdminBilling) {
+                                      ProviderDataDao providerDataDao, SiteDao siteDao,
+                                      ProviderDao providerDao, boolean hasAdminBilling) {
         String callerProviderNo = login.getLoggedInProviderNo();
         BillingOnProviderScope restriction = BillingOnProviderScope.forLogin(security, login);
         if (hasAdminBilling && !restriction.restricted()) {
@@ -249,31 +297,43 @@ public final class BcTeleplanAccessValidator {
         }
 
         Set<String> allowedProviders = new HashSet<>();
-        if (hasAdminBilling) {
-            // Site- or team-restricted billing admins see only providers within their restricted scope.
-            if (providerDataDao != null && callerProviderNo != null && !callerProviderNo.isBlank()) {
-                restriction.historyProviderNumbers(providerDataDao, callerProviderNo.trim())
-                        .ifPresent(allowedProviders::addAll);
-            }
-        } else if (callerProviderNo != null && !callerProviderNo.isBlank()) {
-            // Non-admin _billing holders are always scoped to their own provider identity;
-            // adding site/team privacy restrictions must never widen access to other providers.
+        Set<String> resolvedProviders = allowedProviders;
+        if (callerProviderNo != null && !callerProviderNo.isBlank()) {
             String self = callerProviderNo.trim();
-            if (restriction.restricted() && providerDataDao != null) {
-                restriction.historyProviderNumbers(providerDataDao, self)
-                        .filter(permitted -> permitted.contains(self))
-                        .ifPresent(ignored -> allowedProviders.add(self));
+            if (hasAdminBilling) {
+                // Site- or team-restricted billing admins see only providers within their restricted scope.
+                if (providerDataDao != null) {
+                    restriction.historyProviderNumbers(providerDataDao, self)
+                            .ifPresent(allowedProviders::addAll);
+                }
             } else {
-                allowedProviders.add(self);
+                // Non-admin _billing holders are always scoped to their own provider identity;
+                // adding site/team privacy restrictions must never widen access to other providers.
+                if (restriction.restricted() && providerDataDao != null) {
+                    restriction.historyProviderNumbers(providerDataDao, self)
+                            .filter(permitted -> permitted.contains(self))
+                            .ifPresent(ignored -> allowedProviders.add(self));
+                } else {
+                    allowedProviders.add(self);
+                }
+            }
+
+            if (restriction.siteAccessPrivacy() && !allowedProviders.isEmpty()) {
+                SiteDao resolvedSiteDao = siteDao != null ? siteDao : SpringUtils.getBean(SiteDao.class);
+                resolvedProviders = filterByActiveSites(resolvedSiteDao, self, allowedProviders);
             }
         }
 
-        Set<String> allowedOhipNos = resolveOhipNumbers(providerDataDao, allowedProviders);
-        return new Scope(false, Set.copyOf(allowedProviders), Set.copyOf(allowedOhipNos));
+        Set<String> allowedOhipNos = resolveOhipNumbers(providerDataDao, providerDao, resolvedProviders);
+        return new Scope(false, Set.copyOf(resolvedProviders), Set.copyOf(allowedOhipNos));
     }
 
     /**
      * Evaluates whether a caller may access a single {@link BillActivity} row.
+     *
+     * <p>Clinic-wide or unscoped rows ({@code providerOhipNo} null, blank, or {@code "all"})
+     * require an unrestricted caller ({@code scope.unrestricted() == true}); restricted callers
+     * fail closed rather than falling back to {@code batch.getCreator()}.</p>
      *
      * @param batch BillActivity the batch record
      * @param scope Scope the caller's resolved scope
@@ -287,11 +347,10 @@ public final class BcTeleplanAccessValidator {
             return true;
         }
         String batchOhip = batch.getProviderOhipNo();
-        if (batchOhip != null && !batchOhip.isBlank() && !"all".equalsIgnoreCase(batchOhip.trim())) {
-            return scope.permitsOhipNo(batchOhip);
+        if (batchOhip == null || batchOhip.isBlank() || AsciiStrings.equalsIgnoreCase("all", batchOhip.trim())) {
+            return false;
         }
-        // Fallback only when a batch record carries no specific practitioner number: require creator in scope.
-        return scope.permitsProviderNo(batch.getCreator());
+        return scope.permitsOhipNo(batchOhip);
     }
 
     /**
@@ -333,21 +392,104 @@ public final class BcTeleplanAccessValidator {
         return typeMatched;
     }
 
-    private static Set<String> resolveOhipNumbers(ProviderDataDao providerDataDao, Collection<String> providerNos) {
-        Set<String> ohipNos = new HashSet<>();
-        if (providerDataDao == null || providerNos == null) {
-            return ohipNos;
+    private static Set<String> filterByActiveSites(SiteDao siteDao, String callerProviderNo,
+                                                   Set<String> candidates) {
+        if (siteDao == null) {
+            return Set.of();
         }
-        for (String providerNo : providerNos) {
+        List<Site> callerSites = activeSites(siteDao.getActiveSitesByProviderNo(callerProviderNo));
+        if (callerSites.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> filtered = new HashSet<>();
+        for (String candidate : candidates) {
+            if (candidate == null || candidate.isBlank()) {
+                continue;
+            }
+            String trimmed = candidate.trim();
+            if (trimmed.equals(callerProviderNo)) {
+                filtered.add(trimmed);
+                continue;
+            }
+            List<Site> candidateSites = activeSites(siteDao.getActiveSitesByProviderNo(trimmed));
+            if (sharesActiveSite(callerSites, candidateSites)) {
+                filtered.add(trimmed);
+            }
+        }
+        return filtered;
+    }
+
+    private static List<Site> activeSites(List<Site> sites) {
+        if (sites == null || sites.isEmpty()) {
+            return List.of();
+        }
+        return sites.stream()
+                .filter(site -> site != null && site.getStatus() != 0)
+                .toList();
+    }
+
+    private static boolean sharesActiveSite(List<Site> callerSites, List<Site> candidateSites) {
+        if (callerSites.isEmpty() || candidateSites.isEmpty()) {
+            return false;
+        }
+        for (Site candidateSite : candidateSites) {
+            for (Site callerSite : callerSites) {
+                if (sameSite(callerSite, candidateSite)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean sameSite(Site left, Site right) {
+        if (left.getSiteId() != null && right.getSiteId() != null) {
+            return left.getSiteId().equals(right.getSiteId());
+        }
+        return left.getName() != null && left.getName().equals(right.getName());
+    }
+
+    private static Set<String> resolveOhipNumbers(ProviderDataDao providerDataDao, ProviderDao providerDao,
+                                                  Set<String> allowedProviders) {
+        Set<String> candidateOhipNos = new HashSet<>();
+        if (providerDataDao == null || allowedProviders == null || allowedProviders.isEmpty()) {
+            return candidateOhipNos;
+        }
+        for (String providerNo : allowedProviders) {
             if (providerNo == null || providerNo.isBlank()) {
                 continue;
             }
             ProviderData pd = providerDataDao.findByProviderNo(providerNo);
             if (pd != null && pd.getOhipNo() != null && !pd.getOhipNo().isBlank()) {
-                ohipNos.add(pd.getOhipNo().trim());
+                candidateOhipNos.add(pd.getOhipNo().trim());
             }
         }
-        return ohipNos;
+        if (candidateOhipNos.isEmpty()) {
+            return candidateOhipNos;
+        }
+        ProviderDao resolvedProviderDao = providerDao != null ? providerDao : SpringUtils.getBean(ProviderDao.class);
+        if (resolvedProviderDao == null) {
+            return Set.of();
+        }
+        Set<String> unambiguous = new HashSet<>();
+        for (String ohipNo : candidateOhipNos) {
+            List<Provider> holders = resolvedProviderDao.getBillableProvidersByOHIPNo(ohipNo);
+            if (holders == null) {
+                continue;
+            }
+            boolean sharedOutsideScope = false;
+            for (Provider holder : holders) {
+                String holderNo = holder == null ? null : holder.getProviderNo();
+                if (holderNo == null || !allowedProviders.contains(holderNo.trim())) {
+                    sharedOutsideScope = true;
+                    break;
+                }
+            }
+            if (!sharedOutsideScope) {
+                unambiguous.add(ohipNo);
+            }
+        }
+        return unambiguous;
     }
 
     private static String extractInsuranceNo(String providersParam) {

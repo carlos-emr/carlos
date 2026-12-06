@@ -31,9 +31,12 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -112,6 +115,10 @@ public class ObecData {
     /** Subdirectory beneath {@code DOCUMENT_DIR} dedicated exclusively to generated OBEC files. */
     public static final String OBEC_SUBDIRECTORY = "obec";
 
+    /** Monotonic millisecond stamp so concurrent OBEC exports never overwrite the same filename. */
+    private static final AtomicLong LAST_OBEC_TIMESTAMP = new AtomicLong();
+    private static final int MAX_CREATE_ATTEMPTS = 64;
+
     /**
      * Resolves the dedicated OBEC staging directory beneath {@code DOCUMENT_DIR}.
      *
@@ -129,13 +136,32 @@ public class ObecData {
         // Write the OBEC file to the dedicated DOCUMENT_DIR/obec subdirectory first: this is the
         // primary deliverable and must not depend on the optional outbox being configured, while
         // keeping OBEC exports isolated from general eDocs stored directly under DOCUMENT_DIR.
-        String obecFilename = "OBECE" + System.currentTimeMillis() + ".TXT";
-        File srcFile;
+        // Use atomic CREATE_NEW with a monotonic 13-digit millisecond stamp so concurrent exports
+        // never overwrite one another while preserving the Ministry OBECE<13-digits>.TXT format.
+        byte[] payload = (value1 == null ? "" : value1).getBytes(StandardCharsets.ISO_8859_1);
+        String obecFilename = null;
+        File srcFile = null;
         try {
             File obecDir = resolveObecDirectory(pp);
             Files.createDirectories(obecDir.toPath());
-            srcFile = PathValidationUtils.validateGeneratedChildPath(obecFilename, obecDir);
-            Files.write(srcFile.toPath(), value1.getBytes(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            for (int attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt++) {
+                long stamp = LAST_OBEC_TIMESTAMP.updateAndGet(prev -> Math.max(System.currentTimeMillis(), prev + 1));
+                String candidate = "OBECE" + stamp + ".TXT";
+                File candidateFile = PathValidationUtils.validateGeneratedChildPath(candidate, obecDir);
+                try {
+                    Files.write(candidateFile.toPath(), payload, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                    obecFilename = candidate;
+                    srcFile = candidateFile;
+                    break;
+                } catch (FileAlreadyExistsException collision) {
+                    // Retry with next monotonic stamp.
+                }
+            }
+            if (obecFilename == null) {
+                logger.error("Could not allocate a unique OBEC filename under DOCUMENT_DIR/{} after {} attempts",
+                        OBEC_SUBDIRECTORY, MAX_CREATE_ATTEMPTS);
+                return "";
+            }
         } catch (Exception e) {
             // The primary OBEC write failed (disk/permission/misconfiguration): return an empty
             // name so callers/the UI surface failure instead of a filename that was never written.

@@ -43,7 +43,8 @@ import org.springframework.http.ContentDisposition;
 public final class ContentDispositionHeader {
 
     private static final String DEFAULT_FALLBACK = "download";
-    private static final Pattern UNSAFE_HEADER_CHARS = Pattern.compile("[\\r\\n\\u0000-\\u001F\\u007F-\\u009F\"\\\\;/]");
+    private static final Pattern UNSAFE_HEADER_CHARS =
+            Pattern.compile("[\\r\\n\\u0000-\\u001F\\u007F-\\u009F\\p{Cf}\\u2028\\u2029\"\\\\;/]");
     private static final Pattern STRICT_DISALLOWED_CHARS = Pattern.compile("[^\\p{L}\\p{M}\\p{N}._-]");
 
     private ContentDispositionHeader() {

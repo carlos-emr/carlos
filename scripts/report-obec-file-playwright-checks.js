@@ -256,6 +256,23 @@ async function workflow(s) {
     files.bytes.set(name, download.bytes);
     ledger.expect(name, download.bytes);
     h.assert(download.bytes.length > 0 && !D.startsLikeHtml(download.bytes), 'The download is empty or an HTML page');
+
+    // Negative probes while session["obecdownload"] is genuinely armed to DOCUMENT_DIR/obec (#6604):
+    // both an unissued OBECE*.TXT filename and a flat DOCUMENT_DIR filename must be refused HTTP 403.
+    for (const [label, probeName] of [
+      ['unissued OBEC filename', 'OBECE0000000000000.TXT'],
+      ['non-OBEC filename', `unissued-${hex}.txt`],
+    ]) {
+      const probeUrl = new URL(href.toString());
+      probeUrl.searchParams.set('filename', probeName);
+      const probeResp = await s.context.request.get(probeUrl.toString());
+      try {
+        h.assert(probeResp.status() === 403,
+          `Armed OBEC session served ${label} (${probeName}) with HTTP ${probeResp.status()} instead of 403`);
+      } finally {
+        await probeResp.dispose();
+      }
+    }
   });
 
   await s.step(STEP.records, async () => {

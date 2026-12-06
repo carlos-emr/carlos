@@ -295,6 +295,7 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
         assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
         String tokenA = (String) getMockRequest().getAttribute(DxresearchReport2Action.EXPORT_TOKEN_ATTRIBUTE);
         assertThat(tokenA).isNotBlank();
+        assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo("patientRegistedAll");
         assertThat(getMockSession().getAttribute("listview")).isNull();
 
         // Tab 2 runs Cohort B in the SAME session
@@ -305,6 +306,7 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
         assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
         String tokenB = (String) getMockRequest().getAttribute(DxresearchReport2Action.EXPORT_TOKEN_ATTRIBUTE);
         assertThat(tokenB).isNotBlank().isNotEqualTo(tokenA);
+        assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo("patientRegistedActive");
         assertThat(getMockSession().getAttribute("listview")).isNull();
 
         // Tab 1 clicks Download Excel with tokenA -> must receive CohortAlpha, NOT CohortBeta!

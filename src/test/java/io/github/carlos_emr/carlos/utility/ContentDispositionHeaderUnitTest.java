@@ -63,26 +63,39 @@ class ContentDispositionHeaderUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "report\"; filename*=UTF-8''evil.exe",
-            "report\\\"; name=\"injected.bat",
-            "a;b\"c\\d/e.pdf",
-            "chart\r\nX-Injected: evil.pdf",
-            "name\u0000\u001F\u007F.csv"
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+            "report\"; filename*=UTF-8''evil.exe | report filename*=UTF-8''evil.exe",
+            "report\\\"; name=\"injected.bat     | report name=injected.bat",
+            "a;b\"c\\d/e.pdf                     | abcde.pdf"
     })
-    @DisplayName("should neutralize quotes, backslashes, semicolons, slashes, and control characters")
-    void shouldPreventHeaderInjection_whenFilenameContainsDelimiters(String hostileFilename) {
+    @DisplayName("should neutralize quotes, backslashes, semicolons, and slashes without injecting extra parameters")
+    void shouldPreventHeaderInjection_whenFilenameContainsDelimiters(String hostileFilename, String expectedSanitized) {
         String header = ContentDispositionHeader.attachment(hostileFilename, "fallback.pdf");
 
         assertThat(header).doesNotContain("\r").doesNotContain("\n");
+        assertThat(header).isEqualTo("attachment; filename=\"" + expectedSanitized + "\"");
+        assertThat(header.indexOf("filename=")).isEqualTo(header.lastIndexOf("filename="));
         ContentDisposition parsed = ContentDisposition.parse(header);
         assertThat(parsed.getType()).isEqualTo("attachment");
         assertThat(parsed.getName()).isNull();
-        assertThat(parsed.getFilename())
-                .doesNotContain("\"")
-                .doesNotContain("\\")
-                .doesNotContain(";")
-                .doesNotContain("/");
+        assertThat(parsed.getFilename()).isEqualTo(expectedSanitized);
+    }
+
+    @Test
+    @DisplayName("should strip control characters, BiDi overrides (U+202E), and Unicode line/paragraph separators")
+    void shouldStripControlsBidiAndLineSeparators_whenBuildingHeader() {
+        String crlfHeader = ContentDispositionHeader.attachment("chart\r\nX-Injected: evil.pdf", "fallback.pdf");
+        assertThat(crlfHeader).isEqualTo("attachment; filename=\"chartX-Injected: evil.pdf\"");
+
+        String ctrlHeader = ContentDispositionHeader.attachment("name\u0000\u001F\u007F.csv", "fallback.csv");
+        assertThat(ctrlHeader).isEqualTo("attachment; filename=\"name.csv\"");
+
+        String bidiHeader = ContentDispositionHeader.attachment("scan\u202Efdp.exe", "fallback.pdf");
+        assertThat(bidiHeader).isEqualTo("attachment; filename=\"scanfdp.exe\"");
+        assertThat(ContentDisposition.parse(bidiHeader).getFilename()).isEqualTo("scanfdp.exe");
+
+        String sepHeader = ContentDispositionHeader.attachment("note\u2028line\u2029.pdf", "fallback.pdf");
+        assertThat(sepHeader).isEqualTo("attachment; filename=\"noteline.pdf\"");
     }
 
     @ParameterizedTest

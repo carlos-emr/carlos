@@ -162,6 +162,41 @@ class ScopedExportDraftsUnitTest {
         assertThat(store.bytes()).isZero();
     }
 
+    @Test
+    @DisplayName("should cap streaming clinical CSV buffering via BoundedCsvWriter before heap allocation grows")
+    void shouldCapStreamingCsvBuffer_whenBoundedWriterExceedsLimit() throws Exception {
+        try (var writer = new ScopedExportDrafts.BoundedCsvWriter(16)) {
+            writer.write("hello,");
+            writer.write("world");
+            assertThat(writer.isExceeded()).isFalse();
+            assertThat(writer.toString()).isEqualTo("hello,world");
+
+            // Exceeding the UTF-8 cap immediately drops buffered data and suppresses further writes.
+            writer.write("€€€€");
+            assertThat(writer.isExceeded()).isTrue();
+            assertThat(writer.toString()).isEmpty();
+            writer.write("ignored-after-cap");
+            assertThat(writer.isExceeded()).isTrue();
+            assertThat(writer.toString()).isEmpty();
+        }
+        assertThat(ScopedExportDrafts.newClinicalCsvWriter().isExceeded()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should expose idleExpiryTask runnable and account for retained Dx object overhead")
+    void shouldExposeIdleExpiryTaskAndAccountForDxHeapOverhead_whenEnforcingBudgets() {
+        Runnable task = ScopedExportDrafts.idleExpiryTask();
+        assertThat(task).isNotNull();
+        task.run();
+
+        // A populated DxRegistedPTInfo with 11 String fields exceeds a tiny 500-byte budget once
+        // DTO, String headers, backing arrays, and list overhead are counted.
+        var store = new ScopedExportDrafts.Store(1024 * 1024);
+        var session = new MockHttpSession();
+        assertThat(ScopedExportDrafts.putDxRegistry(store, session, "999998",
+                List.of(samplePatient("Alpha", "250")), 500, START)).isEmpty();
+    }
+
     private static DxRegistedPTInfo samplePatient(String firstName, String code) {
         return new DxRegistedPTInfo(firstName, "Synthetic", "F", "1990-01-01", "555-0100",
                 "9000000001", "icd9", code, "2026-01-01", "2026-06-01", "A");

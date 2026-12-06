@@ -272,6 +272,7 @@ public class DxresearchReport2Action extends ActionSupport {
             }
         }
         request.setAttribute(LIST_VIEW, rows);
+        request.setAttribute("radiovaluestatus", statusValue);
         request.getSession().removeAttribute(LIST_VIEW);
         request.getSession().setAttribute("Counter", rows.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
         request.getSession().setAttribute("radiovaluestatus", statusValue); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal

@@ -28,6 +28,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao;
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao.Fi
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingImportedFiles;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -66,6 +68,8 @@ class OscarDownloadUnitTest {
     private SecurityInfoManager security;
     private BillActivityDao billActivityDao;
     private ProviderDataDao providerDataDao;
+    private SiteDao siteDao;
+    private ProviderDao providerDao;
     private MockedStatic<SpringUtils> spring;
     private MockedStatic<LogAction> logAction;
     private Object previousHomeDir;
@@ -90,6 +94,8 @@ class OscarDownloadUnitTest {
         security = Mockito.mock(SecurityInfoManager.class);
         billActivityDao = Mockito.mock(BillActivityDao.class);
         providerDataDao = Mockito.mock(ProviderDataDao.class);
+        siteDao = Mockito.mock(SiteDao.class);
+        providerDao = Mockito.mock(ProviderDao.class);
 
         Mockito.when(fileAccess.downloadAccess(ArgumentMatchers.any(), ArgumentMatchers.anyString(),
                 ArgumentMatchers.anyBoolean())).thenReturn(DownloadAccess.GRANTED);
@@ -105,6 +111,8 @@ class OscarDownloadUnitTest {
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
         spring.when(() -> SpringUtils.getBean(BillActivityDao.class)).thenReturn(billActivityDao);
         spring.when(() -> SpringUtils.getBean(ProviderDataDao.class)).thenReturn(providerDataDao);
+        spring.when(() -> SpringUtils.getBean(SiteDao.class)).thenReturn(siteDao);
+        spring.when(() -> SpringUtils.getBean(ProviderDao.class)).thenReturn(providerDao);
         logAction = Mockito.mockStatic(LogAction.class);
     }
 
@@ -598,7 +606,7 @@ class OscarDownloadUnitTest {
     }
 
     @Test
-    void shouldEnforceAllObecAndBcGuardBranches_whenCredentialsOrNamesAreInvalid() throws Exception {
+    void shouldEnforceAllObecAndBcGuardBranches_withInvalidCredentialsOrNames() throws Exception {
         Path docDir = Files.createDirectories(tempDir.resolve("obec-guards"));
         Path obecDir = Files.createDirectories(docDir.resolve(ObecData.OBEC_SUBDIRECTORY));
         String obecName = "OBECE5555555555555.TXT";
@@ -668,10 +676,11 @@ class OscarDownloadUnitTest {
         new OscarDownload().service(noLoginReq, allowedSharedResp);
         assertThat(allowedSharedResp.getStatus()).isEqualTo(200);
 
-        // 7. BC Teleplan: login == null -> 403, and rawFilename normalization mismatch -> 403
+        // 7. BC Teleplan: login == null -> 403, normalized rawFilename -> 403, invalid type -> 400, mismatched type -> 403
         config.put("billregion", "BC");
         config.put("HOME_DIR", tempDir.toString());
         Files.writeString(tempDir.resolve("HA0009.001"), "SYNTHETIC-BC-GUARD");
+        Files.writeString(tempDir.resolve("HA0009.htm"), "<html>guard</html>");
         var bcNoLoginReq = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
         bcNoLoginReq.getSession().setAttribute("user", "100001");
         bcNoLoginReq.getSession().setAttribute("ohipdownload", tempDir.toString());
@@ -681,11 +690,57 @@ class OscarDownloadUnitTest {
         new OscarDownload().service(bcNoLoginReq, bcNoLoginResp);
         assertThat(bcNoLoginResp.getStatus()).isEqualTo(403);
 
-        LoggedInInfo.setLoggedInInfoIntoSession(bcNoLoginReq.getSession(), login);
+        var bcLogin = Mockito.mock(LoggedInInfo.class);
+        Mockito.when(bcLogin.getLoggedInProviderNo()).thenReturn("100001");
+        Mockito.when(security.hasPrivilege(bcLogin, "_admin.billing", "r", null)).thenReturn(true);
+        BillActivity htmlBatch = new BillActivity();
+        htmlBatch.setOhipFilename("HA0009.001");
+        htmlBatch.setHtmlFilename("HA0009.htm");
+        htmlBatch.setProviderOhipNo("11111");
+        htmlBatch.setCreator("100001");
+        Mockito.when(billActivityDao.findCurrentByFilename("HA0009.htm")).thenReturn(List.of(htmlBatch));
+        LoggedInInfo.setLoggedInInfoIntoSession(bcNoLoginReq.getSession(), bcLogin);
+
         bcNoLoginReq.setParameter("filename", " HA0009.001");
         var bcNormResp = new MockHttpServletResponse();
         new OscarDownload().service(bcNoLoginReq, bcNormResp);
         assertThat(bcNormResp.getStatus()).isEqualTo(403);
+
+        // Unrecognized type parameter returns HTTP 400.
+        bcNoLoginReq.setParameter("filename", "HA0009.htm");
+        bcNoLoginReq.setParameter("type", "bogus");
+        var badTypeResp = new MockHttpServletResponse();
+        new OscarDownload().service(bcNoLoginReq, badTypeResp);
+        assertThat(badTypeResp.getStatus()).isEqualTo(400);
+
+        // Requesting HTML file with type=msp returns HTTP 403.
+        bcNoLoginReq.setParameter("type", "msp");
+        var wrongTypeResp = new MockHttpServletResponse();
+        new OscarDownload().service(bcNoLoginReq, wrongTypeResp);
+        assertThat(wrongTypeResp.getStatus()).isEqualTo(403);
+
+        // Requesting HTML file with type=html succeeds (HTTP 200).
+        bcNoLoginReq.setParameter("type", "html");
+        var rightTypeResp = new MockHttpServletResponse();
+        new OscarDownload().service(bcNoLoginReq, rightTypeResp);
+        assertThat(rightTypeResp.getStatus()).isEqualTo(200);
+        assertThat(rightTypeResp.getContentAsString()).isEqualTo("<html>guard</html>");
+    }
+
+    @Test
+    void shouldNotEmitAuditLog_whenAuthorizedOntarioFallbackFileIsMissing() throws Exception {
+        var req = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        req.getSession().setAttribute("user", "999998");
+        req.getSession().setAttribute("ohipdownload", tempDir.toString());
+        req.addParameter("homepath", "ohipdownload");
+        req.addParameter("filename", "missing-ohip.001");
+        var resp = new MockHttpServletResponse();
+
+        new OscarDownload().service(req, resp);
+
+        assertThat(resp.getStatus()).isEqualTo(404);
+        assertThat(resp.getContentAsByteArray()).isEmpty();
+        logAction.verifyNoInteractions();
     }
 
     @ParameterizedTest

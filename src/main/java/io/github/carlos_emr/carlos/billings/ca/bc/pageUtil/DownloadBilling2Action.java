@@ -27,10 +27,12 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Optional;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -46,6 +48,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Downloads one Teleplan batch file, the MSP claim file or its HTML report, for the file links of
@@ -65,9 +68,11 @@ public final class DownloadBilling2Action extends ActionSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final SecurityInfoManager securityInfoManager;
-    private final BillActivityDao billActivityDao;
-    private final ProviderDataDao providerDataDao;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient BillActivityDao billActivityDao;
+    private final transient ProviderDataDao providerDataDao;
+    private final transient SiteDao siteDao;
+    private final transient ProviderDao providerDao;
 
     /**
      * Constructs the action with its Spring-injected collaborators.
@@ -75,12 +80,29 @@ public final class DownloadBilling2Action extends ActionSupport {
      * @param securityInfoManager SecurityInfoManager checks billing read and site/team scope privileges
      * @param billActivityDao BillActivityDao names the Teleplan batch files the route may serve
      * @param providerDataDao ProviderDataDao resolves provider/site membership for scoped callers
+     * @param siteDao SiteDao enforces active-site filtering when site privacy is active
+     * @param providerDao ProviderDao checks whether a practitioner number is shared outside scope
      */
+    @Autowired
     public DownloadBilling2Action(SecurityInfoManager securityInfoManager, BillActivityDao billActivityDao,
-                                  ProviderDataDao providerDataDao) {
+                                  ProviderDataDao providerDataDao, SiteDao siteDao, ProviderDao providerDao) {
         this.securityInfoManager = securityInfoManager;
         this.billActivityDao = billActivityDao;
         this.providerDataDao = providerDataDao;
+        this.siteDao = siteDao;
+        this.providerDao = providerDao;
+    }
+
+    /**
+     * Compatibility constructor for tests providing only core collaborators.
+     *
+     * @param securityInfoManager SecurityInfoManager checks billing read and site/team scope privileges
+     * @param billActivityDao BillActivityDao names the Teleplan batch files the route may serve
+     * @param providerDataDao ProviderDataDao resolves provider/site membership for scoped callers
+     */
+    public DownloadBilling2Action(SecurityInfoManager securityInfoManager, BillActivityDao billActivityDao,
+                                  ProviderDataDao providerDataDao) {
+        this(securityInfoManager, billActivityDao, providerDataDao, null, null);
     }
 
     /**
@@ -99,7 +121,7 @@ public final class DownloadBilling2Action extends ActionSupport {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!BcTeleplanAccessValidator.hasBillingReadPrivilege(securityInfoManager, loggedInInfo)) {
+        if (loggedInInfo == null || !BcTeleplanAccessValidator.hasBillingReadPrivilege(securityInfoManager, loggedInInfo)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
@@ -125,7 +147,7 @@ public final class DownloadBilling2Action extends ActionSupport {
         }
 
         BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
-                securityInfoManager, loggedInInfo, providerDataDao);
+                securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
         for (BillActivity batch : batches) {
             if (!BcTeleplanAccessValidator.permitsBatch(batch, scope)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);

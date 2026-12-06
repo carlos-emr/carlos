@@ -79,4 +79,21 @@ class ObecDataWriteFileUnitTest {
         // A failed primary write must surface as an empty name, not a phantom filename.
         assertThat(name).isEmpty();
     }
+
+    @Test
+    @DisplayName("should allocate distinct OBECE filenames without overwriting when called back-to-back")
+    void shouldAllocateDistinctFilenames_whenWritesRunConcurrently() throws Exception {
+        Properties pp = new Properties();
+        pp.setProperty("DOCUMENT_DIR", documentDir.toString());
+
+        ObecData obec = new ObecData();
+        String first = obec.writeFile("OBEC-FIRST", pp);
+        String second = obec.writeFile("OBEC-SECOND", pp);
+
+        assertThat(first).matches("^OBECE\\d{13}\\.TXT$");
+        assertThat(second).matches("^OBECE\\d{13}\\.TXT$").isNotEqualTo(first);
+        Path obecDir = documentDir.resolve(ObecData.OBEC_SUBDIRECTORY);
+        assertThat(Files.readString(obecDir.resolve(first))).isEqualTo("OBEC-FIRST");
+        assertThat(Files.readString(obecDir.resolve(second))).isEqualTo("OBEC-SECOND");
+    }
 }

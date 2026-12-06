@@ -129,7 +129,7 @@ public class RourkeExport2Action extends ActionSupport {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The recorded export filename must equal a strict basename allowlist input, and PathValidationUtils enforces canonical containment including symlinks under the configured document root")
     public String getFile() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
@@ -187,7 +187,7 @@ public class RourkeExport2Action extends ActionSupport {
     @Override
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
@@ -291,7 +291,7 @@ public class RourkeExport2Action extends ActionSupport {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private String make(LoggedInInfo loggedInInfo, List patientList, String tmpDir) throws Exception {
+    String make(LoggedInInfo loggedInInfo, List patientList, String tmpDir) throws Exception {
         String demoNo;
         Demographic demo;
         int skippedRestricted = 0;
@@ -3870,44 +3870,58 @@ public class RourkeExport2Action extends ActionSupport {
  *
  */
 
+    private static final java.security.SecureRandom EXPORT_NAME_RANDOM = new java.security.SecureRandom();
+    private static final int MAX_EXPORT_NAME_ATTEMPTS = 32;
+
     private String makeFiles(PatientDocument patientDocument, String tmpDir) throws Exception {
         XmlOptions options = new XmlOptions();
         options.setSavePrettyPrint();
         options.setSavePrettyPrintIndent(3);
         options.setSaveAggressiveNamespaces();
-
         options.setSaveOuter();
 
-        String fileName = "Rourke2009Export.xml";
         File tmpDirectory = PathValidationUtils.resolveConfiguredDirectory(tmpDir, "Rourke export temp directory");
-        File xmlFile = PathValidationUtils.validateGeneratedChildPath(fileName, tmpDirectory);
+        java.nio.file.Path stagingDir = java.nio.file.Files.createTempDirectory(tmpDirectory.toPath(), "rourke-export-");
         try {
-            patientDocument.save(xmlFile, options);
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Cannot write .xml file(s) to export directory " + tmpDir + ".\nPlease check directory permissions.", e);
+            File xmlFile = PathValidationUtils.validateGeneratedChildPath("Rourke2009Export.xml", stagingDir.toFile());
+            try {
+                patientDocument.save(xmlFile, options);
+            } catch (IOException e) {
+                MiscUtils.getLogger().error("Cannot write Rourke 2009 export XML; aborting export", e);
+                throw e;
+            }
+
+            ArrayList<File> files = new ArrayList<File>();
+            files.add(xmlFile);
+
+            CarlosProperties properties = CarlosProperties.getInstance();
+            File destDir = PathValidationUtils.resolveConfiguredDirectory(properties.getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
+
+            String timestamp = UtilDateUtilities.getToday("yyyy-MM-dd.HH.mm.ss");
+            String stagingDirPath = Util.fixDirName(stagingDir.toString());
+            for (int attempt = 0; attempt < MAX_EXPORT_NAME_ATTEMPTS; attempt++) {
+                String suffix = String.format("%06d", EXPORT_NAME_RANDOM.nextInt(1_000_000));
+                String zipName = "rourke2009_export-" + timestamp + "-" + suffix + ".zip";
+                File destFile = PathValidationUtils.validateGeneratedChildPath(zipName, destDir);
+                if (destFile.exists()) {
+                    continue;
+                }
+                if (!Util.zipFiles(files, zipName, stagingDirPath)) {
+                    MiscUtils.getLogger().error("Error! Failed zipping export files");
+                    throw new IOException("Failed to zip Rourke export files; aborting export");
+                }
+                File stagedZip = PathValidationUtils.validateGeneratedChildPath(zipName, stagingDir.toFile());
+                try {
+                    java.nio.file.Files.copy(stagedZip.toPath(), destFile.toPath());
+                    return zipName;
+                } catch (java.nio.file.FileAlreadyExistsException collision) {
+                    java.nio.file.Files.deleteIfExists(stagedZip.toPath());
+                }
+            }
+            throw new IOException("Could not allocate a unique Rourke export archive name");
+        } finally {
+            org.apache.commons.io.FileUtils.deleteQuietly(stagingDir.toFile());
         }
-
-        ArrayList<File> files = new ArrayList<File>();
-        files.add(xmlFile);
-        //Zip export files
-        String zipName = "rourke2009_export-" + UtilDateUtilities.getToday("yyyy-MM-dd.HH.mm.ss") + ".zip";
-        if (!Util.zipFiles(files, zipName, tmpDir)) {
-            // Abort rather than copying a missing/partial zip into DOCUMENT_DIR below.
-            MiscUtils.getLogger().error("Error! Failed zipping export files");
-            throw new Exception("Failed to zip Rourke export files; aborting export");
-        }
-
-        //copy zip to document directory
-        File zipFile = PathValidationUtils.validateGeneratedChildPath(zipName, tmpDirectory);
-        CarlosProperties properties = CarlosProperties.getInstance();
-        File destDir = PathValidationUtils.resolveConfiguredDirectory(properties.getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
-        org.apache.commons.io.FileUtils.copyFileToDirectory(zipFile, destDir);
-
-        //Remove zip & export files from temp dir
-        Util.cleanFile(zipName, tmpDir);
-        Util.cleanFiles(files);
-
-        return zipName;
     }
 
     private String patientSet;

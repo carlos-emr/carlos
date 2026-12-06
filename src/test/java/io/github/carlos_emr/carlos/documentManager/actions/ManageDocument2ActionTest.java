@@ -1302,17 +1302,17 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSanitizeFilename_whenBuildingContentDispositionHeader() throws Exception {
-        Method sanitize = ManageDocument2Action.class.getDeclaredMethod("sanitizeHeaderValue", String.class);
-        sanitize.setAccessible(true);
-
-        String sanitized = (String) sanitize.invoke(action, "chart\r\nContent-Length: 0.pdf");
+    void shouldSanitizeFilename_whenBuildingContentDispositionHeader() {
+        String sanitized = io.github.carlos_emr.carlos.utility.ContentDispositionHeader
+                .sanitizeFilename("chart\r\nContent-Length: 0.pdf", "document");
         assertThat(sanitized).isEqualTo("chartContent-Length: 0.pdf");
 
-        String injected = (String) sanitize.invoke(action, "scan\"; filename*=UTF-8''evil\\path/name.pdf");
+        String injected = io.github.carlos_emr.carlos.utility.ContentDispositionHeader
+                .sanitizeFilename("scan\"; filename*=UTF-8''evil\\path/name.pdf", "document");
         assertThat(injected).doesNotContain("\"").doesNotContain(";").doesNotContain("\\").doesNotContain("/");
 
-        String unicode = (String) sanitize.invoke(action, "Fax (A+B) R\u00e9sum\u00e9.pdf");
+        String unicode = io.github.carlos_emr.carlos.utility.ContentDispositionHeader
+                .sanitizeFilename("Fax (A+B) R\u00e9sum\u00e9.pdf", "document");
         assertThat(unicode).isEqualTo("Fax (A+B) R\u00e9sum\u00e9.pdf");
     }
 
