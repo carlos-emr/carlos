@@ -118,6 +118,84 @@ async function workflow(s) {
     h.assert((await schedule.locator('span.dateAppointment').innerText()).includes(today), 'The day header does not show today');
     h.assert(await apptCell().locator('a.encounterBtn').count() === 1, 'The day view appointment has no E link');
   });
+  const arm = process.env.CARLOS_SCHEDULE_READINESS_ARM;
+  if (arm) {
+    h.assert(process.env.CARLOS_DISPOSABLE_HOST === 'true' && /^(before|after)-[12]$/.test(arm),
+      'The schedule timing requires the disposable package fixture and a known arm');
+    const {performance} = require('node:perf_hooks');
+    const dayUrl = schedule.url();
+    const countLink = schedule.locator(`a[onclick^="goZoomView('${provider}',"]`);
+    const countText = /\((\d+)\)\s*$/.exec(await countLink.innerText());
+    h.assert(countText, 'The provider count is missing before timing');
+    const originalCount = Number(countText[1]);
+    await clickAndAwaitReload(schedule, schedule.locator(`input[name="weekview"][onclick*="goWeekView('${provider}')"]`), {label: 'W'});
+    const weekUrl = schedule.url();
+    h.assert(params(schedule).get('weekView') === 'true' && params(schedule).get('provider_no') === provider,
+      'The schedule timing could not open the owned provider week');
+    const extraName = marker + '-load';
+    const owned = `demographic_no=${patient} AND provider_no=${providerKey} AND name=${h.sqlString(extraName)}`;
+    s.cleanup(() => {
+      sql.execute(`DELETE FROM appointment WHERE ${owned}`);
+      h.assert(sql.value(`SELECT COUNT(*) FROM appointment WHERE ${owned}`) === '0', 'Timed booking cleanup failed');
+    });
+    const from = Number(startHour) * 60;
+    const until = (Number(endHour) + 1) * 60;
+    const slotStep = Math.min(5, Math.floor((until - from - 2) / 101));
+    h.assert(slotStep >= 1 && from >= 0 && until <= 1440, 'Insufficient provider hours for the timed schedule');
+    const clock = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ':00';
+    const minutes = Array.from({length: 101}, (_, i) => from + i * slotStep).filter(m => clock(m) !== start);
+    const results = [];
+    let populated = 1;
+    for (const size of [1, 25, 100]) {
+      if (size > populated) {
+        const rows = minutes.slice(populated - 1, size - 1).map(m => `(${providerKey},CURDATE(),${h.sqlString(clock(m))},
+          ${h.sqlString(clock(m + 1))},${h.sqlString(extraName)},${patient},'','FAKE timed schedule',
+          ${h.sqlString(location)},'',NULL,'','','t',NOW(),NOW(),${h.sqlString(s.config.testUser)},${providerKey})`);
+        sql.execute(`INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,demographic_no,notes,
+          reason,location,resources,type,style,billing,status,createdatetime,updatedatetime,creator,lastupdateuser) VALUES ${rows.join(',')}`);
+      }
+      populated = size;
+      const expectedIds = sql.rows(`SELECT appointment_no FROM appointment WHERE (${owned}) OR
+          (appointment_no=${appointmentNo} AND demographic_no=${patient} AND name=${h.sqlString(marker)})
+          ORDER BY start_time,appointment_no`).map(row => String(row[0]));
+      h.assert(expectedIds.length === size, 'The owned appointment count changed');
+      for (const [view, url] of [['day', dayUrl], ['week', weekUrl]]) {
+        const milliseconds = [];
+        for (let read = 0; read < 18; read++) {
+          const began = performance.now();
+          const response = await schedule.goto(url, {waitUntil: 'domcontentloaded', timeout: 60000});
+          h.assert(response && response.status() === 200, 'Schedule read did not return HTTP 200');
+          const header = await schedule.locator('span.dateAppointment').innerText();
+          h.assert(view === 'day' ? header.includes(today) : /Week/i.test(header), 'Incorrect schedule date or view');
+          if (view === 'day') {
+            const count = /\((\d+)\)\s*$/.exec(await countLink.innerText());
+            h.assert(count && Number(count[1]) === originalCount + size - 1, 'Rendered provider count differs from the owned fixture');
+          }
+          const root = view === 'day' ? schedule.locator('body') : dayHeader().locator('xpath=ancestor::td[@valign="top"][1]');
+          const ready = await root.evaluate(async (element, expected) => {
+            const ids = new Set(expected);
+            const ordered = [];
+            for (const link of element.querySelectorAll('a.apptLink')) {
+              const id = /appointment_no=(\d+)&/.exec(link.getAttribute('onclick') || '')?.[1];
+              if (ids.has(id) && link.textContent.trim() && link.getClientRects().length && getComputedStyle(link).visibility === 'visible') ordered.push(id);
+            }
+            if (typeof window.popupPage !== 'function' || ordered.length !== expected.length ||
+                !ordered.every((id, index) => id === expected[index])) return false;
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            return true;
+          }, expectedIds);
+          h.assert(ready, 'Timed schedule omitted, reordered or hid an owned booking or its working controls');
+          const elapsed = performance.now() - began;
+          if (read >= 3) milliseconds.push(Math.round(elapsed * 100) / 100);
+          h.assertStrictPage(s.recorder);
+        }
+        results.push({view, appointments: size, warmups: 3, milliseconds});
+      }
+    }
+    fs.writeFileSync('/tmp/carlos-schedule-' + arm + '.json',
+      JSON.stringify({arm, province: process.env.CARLOS_SUITE_PROVINCE, results}) + '\n', {flag: 'wx', mode: 0o600});
+    return;
+  }
   await s.step('W opens the week view with the appointment under today and no E link', async () => {
     await clickAndAwaitReload(schedule, schedule.locator(`input[name="weekview"][onclick*="goWeekView('${provider}')"]`), {label: 'W'});
     const query = params(schedule);

@@ -129,7 +129,7 @@ jobs:
     name: Ubuntu 26.04 installed smoke (${{ matrix.province }})
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 105
     strategy:
       fail-fast: false
       matrix:
@@ -209,6 +209,56 @@ jobs:
           if [ "$audit_exit" -gt 1 ]; then
             exit "$audit_exit"
           fi
+      - name: Check out the released schedule view for the paired timing
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
+          path: target/released-schedule
+          sparse-checkout: src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Time completed day and week booking views on this disposable installation
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          test "$CONTAINER" = carlos-pr-smoke
+          rel=WEB-INF/jsp/provider/appointmentprovideradminday.jsp
+          docker cp "target/released-schedule/src/main/webapp/$rel" "$CONTAINER:/tmp/carlos-schedule-before.jsp"
+          docker exec -i "$CONTAINER" bash -e <<'MEASURE'
+          set -eo pipefail
+          cd /root/carlos
+          . /root/suite-env.sh
+          jsp=/usr/share/carlos-emr/webapp/carlos/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
+          before=/tmp/carlos-schedule-before.jsp
+          after=/tmp/carlos-schedule-after.jsp
+          cp -p "$jsp" "$after"
+          printf '%s  %s\n' 89772096a0a978fc443f8da06bc433274aed6533c1a1788960364a46892d8f6f "$before" 785baa66a25b0e31780bfe3c048c6997d5581595493e7b0daf79f95d2b75c0fc "$after" | sha256sum -c -
+          restore() { cp -p "$after" "$jsp" && cmp "$after" "$jsp"; }
+          trap restore EXIT
+          for arm in before-1 after-1 after-2 before-2; do
+            systemctl stop carlos-emr
+            cp "/tmp/carlos-schedule-${arm%-*}.jsp" "$jsp"
+            cmp "/tmp/carlos-schedule-${arm%-*}.jsp" "$jsp"
+            work=/var/lib/carlos-emr/catalina/work
+            find "$work" -type f \( -name 'appointmentprovideradminday_jsp*.class' -o -name 'appointmentprovideradminday_jsp.java' \) -delete
+            systemctl start carlos-emr
+            PYTHONPATH=scripts/ci python3 -c 'from installed_front_door import wait_for_login; wait_for_login()'
+            CARLOS_DISPOSABLE_HOST=true CARLOS_SCHEDULE_READINESS_ARM="$arm" node scripts/schedule-views-playwright-checks.js
+            test -s "/tmp/carlos-schedule-$arm.json"
+            mapfile -t views < <(find "$work" -type f -name 'appointmentprovideradminday_jsp.class')
+            test "${#views[@]}" = 1
+            if [[ $arm == after-* ]]; then
+              grep -aqF 'ScheduleTemplateLookup' "${views[0]}"
+            elif grep -aqF 'ScheduleTemplateLookup' "${views[0]}"; then
+              echo 'Released JSP compiled with the candidate read path' >&2
+              exit 1
+            fi
+          done
+          MEASURE
+          for arm in before-1 after-1 after-2 before-2; do
+            docker cp "$CONTAINER:/tmp/carlos-schedule-$arm.json" "$LOG_DIR/"
+          done
       - name: Retain install and browser diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
