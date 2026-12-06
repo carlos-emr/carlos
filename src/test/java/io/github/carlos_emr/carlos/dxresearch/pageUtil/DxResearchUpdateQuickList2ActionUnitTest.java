@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.Icd10Dao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
@@ -82,6 +83,7 @@ class DxResearchUpdateQuickList2ActionUnitTest {
     private static final SecurityInfoManager SECURITY_INFO_MANAGER = mock(SecurityInfoManager.class);
     private static final QuickListDao QUICK_LIST_DAO = mock(QuickListDao.class);
     private static final Icd9Dao ICD9_DAO = mock(Icd9Dao.class);
+    private static final Icd10Dao ICD10_DAO = mock(Icd10Dao.class);
     private static MockedStatic<SpringUtils> springUtils;
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
@@ -96,6 +98,7 @@ class DxResearchUpdateQuickList2ActionUnitTest {
         springUtils.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(SECURITY_INFO_MANAGER);
         springUtils.when(() -> SpringUtils.getBean(QuickListDao.class)).thenReturn(QUICK_LIST_DAO);
         springUtils.when(() -> SpringUtils.getBean(Icd9Dao.class)).thenReturn(ICD9_DAO);
+        springUtils.when(() -> SpringUtils.getBean(Icd10Dao.class)).thenReturn(ICD10_DAO);
     }
 
     @AfterAll
@@ -105,7 +108,7 @@ class DxResearchUpdateQuickList2ActionUnitTest {
 
     @BeforeEach
     void setUp() {
-        reset(SECURITY_INFO_MANAGER, QUICK_LIST_DAO, ICD9_DAO);
+        reset(SECURITY_INFO_MANAGER, QUICK_LIST_DAO, ICD9_DAO, ICD10_DAO);
         request.setMethod("POST");
         request.getSession().setAttribute("user", "u1");
         servletContext = mockStatic(ServletActionContext.class);
@@ -123,12 +126,12 @@ class DxResearchUpdateQuickList2ActionUnitTest {
         servletContext.close();
     }
 
-    /** The action with the message lookup replaced: its real one needs a running Struts context. */
+    /** The action with the message lookup replaced by the key and its arguments: the real one needs a running Struts context. */
     private static dxResearchUpdateQuickList2Action action(String forward, String name) {
         dxResearchUpdateQuickList2Action action = new dxResearchUpdateQuickList2Action() {
             @Override
             public String getText(String key, String[] args) {
-                return "code not found";
+                return key + ":" + String.join(",", args);
             }
         };
         action.setForward(forward);
@@ -154,6 +157,21 @@ class DxResearchUpdateQuickList2ActionUnitTest {
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(SECURITY_INFO_MANAGER, QUICK_LIST_DAO, ICD9_DAO);
+    }
+
+    @Test
+    @DisplayName("should accept a lower-case post, because the method is compared ignoring case")
+    void shouldAcceptALowerCasePost_asTheMethodIsComparedIgnoringCase() throws Exception {
+        request.setMethod("post");
+        doReturn(new Icd9()).when(ICD9_DAO).findByCodingSystem("250");
+        when(QUICK_LIST_DAO.findByNameResearchCodeAndCodingSystem("heart", "250", "icd9")).thenReturn(List.of());
+        dxResearchUpdateQuickList2Action action = action("add", "heart");
+        action.setXml_research1("250");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        verify(QUICK_LIST_DAO).persist(any(QuickList.class));
     }
 
     @Test
@@ -206,10 +224,11 @@ class DxResearchUpdateQuickList2ActionUnitTest {
     @Test
     @DisplayName("should save a quick list row with the name, code, system and the signed-in user for a known new code")
     void shouldSaveARow_forAKnownNewCode() throws Exception {
-        doReturn(new Icd9()).when(ICD9_DAO).findByCodingSystem("250");
-        when(QUICK_LIST_DAO.findByNameResearchCodeAndCodingSystem("heart", "250", "icd9")).thenReturn(List.of());
+        doReturn(new Icd9()).when(ICD10_DAO).findByCodingSystem("E11");
+        when(QUICK_LIST_DAO.findByNameResearchCodeAndCodingSystem("heart", "E11", "icd10")).thenReturn(List.of());
         dxResearchUpdateQuickList2Action action = action("add", "heart");
-        action.setXml_research1("250");
+        action.setSelectedCodingSystem("icd10");
+        action.setXml_research1("E11");
 
         String result = action.execute();
 
@@ -217,8 +236,8 @@ class DxResearchUpdateQuickList2ActionUnitTest {
         ArgumentCaptor<QuickList> saved = ArgumentCaptor.forClass(QuickList.class);
         verify(QUICK_LIST_DAO).persist(saved.capture());
         assertThat(saved.getValue().getQuickListName()).isEqualTo("heart");
-        assertThat(saved.getValue().getDxResearchCode()).isEqualTo("250");
-        assertThat(saved.getValue().getCodingSystem()).isEqualTo("icd9");
+        assertThat(saved.getValue().getDxResearchCode()).isEqualTo("E11");
+        assertThat(saved.getValue().getCodingSystem()).isEqualTo("icd10");
         assertThat(saved.getValue().getCreatedByProvider()).isEqualTo("u1");
     }
 
@@ -269,7 +288,8 @@ class DxResearchUpdateQuickList2ActionUnitTest {
         String result = action.execute();
 
         assertThat(result).isEqualTo("failure");
-        assertThat((Collection<?>) request.getAttribute("actionErrors")).hasSize(1);
+        assertThat(((Collection<?>) request.getAttribute("actionErrors")).stream().map(String::valueOf).toList())
+                .containsExactly("errors.codeNotFound:NOPE,icd9");
         verify(QUICK_LIST_DAO, never()).persist(any(QuickList.class));
     }
 
@@ -290,6 +310,27 @@ class DxResearchUpdateQuickList2ActionUnitTest {
         assertThat(result).isEqualTo("failure");
         verify(QUICK_LIST_DAO, times(1)).persist(any(QuickList.class));
         assertThat((Collection<?>) request.getAttribute("actionErrors")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("should go on to save a known code and answer failure when an unknown code comes first")
+    void shouldSaveTheKnownCode_whenTheUnknownCodeComesFirst() throws Exception {
+        // Pins the action as it is: an unknown code is reported and the loop goes on to the codes after it.
+        doReturn(new Icd9()).when(ICD9_DAO).findByCodingSystem("250");
+        when(ICD9_DAO.findByCodingSystem("NOPE")).thenReturn(null);
+        when(QUICK_LIST_DAO.findByNameResearchCodeAndCodingSystem(any(), any(), any())).thenReturn(List.of());
+        dxResearchUpdateQuickList2Action action = action("add", "heart");
+        action.setXml_research1("NOPE");
+        action.setXml_research2("250");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo("failure");
+        ArgumentCaptor<QuickList> saved = ArgumentCaptor.forClass(QuickList.class);
+        verify(QUICK_LIST_DAO, times(1)).persist(saved.capture());
+        assertThat(saved.getValue().getDxResearchCode()).isEqualTo("250");
+        assertThat(((Collection<?>) request.getAttribute("actionErrors")).stream().map(String::valueOf).toList())
+                .containsExactly("errors.codeNotFound:NOPE,icd9");
     }
 
     @Test

@@ -197,8 +197,9 @@ class DxResearchUpdate2ActionUnitTest {
     void shouldAnswer400_whenDidIsMissing() throws Exception {
         request.removeParameter("did");
 
-        new dxResearchUpdate2Action().execute();
+        String result = new dxResearchUpdate2Action().execute();
 
+        assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getErrorMessage()).isEqualTo("invalid did parameter");
     }
@@ -209,8 +210,9 @@ class DxResearchUpdate2ActionUnitTest {
     void shouldAnswer400_whenDemographicNoIsNotAllDigits(String demographicNo) throws Exception {
         request.setParameter("demographicNo", demographicNo);
 
-        new dxResearchUpdate2Action().execute();
+        String result = new dxResearchUpdate2Action().execute();
 
+        assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getErrorMessage()).isEqualTo("invalid demographicNo parameter");
         verifyNoInteractions(DXRESEARCH_DAO, PARTIAL_DATE_DAO);
@@ -221,8 +223,9 @@ class DxResearchUpdate2ActionUnitTest {
     void shouldAnswer400_whenDemographicNoIsMissing() throws Exception {
         request.removeParameter("demographicNo");
 
-        new dxResearchUpdate2Action().execute();
+        String result = new dxResearchUpdate2Action().execute();
 
+        assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getErrorMessage()).isEqualTo("invalid demographicNo parameter");
     }
 
@@ -232,8 +235,9 @@ class DxResearchUpdate2ActionUnitTest {
     void shouldAnswer400_whenProviderNoIsNotAllDigits(String providerNo) throws Exception {
         request.setParameter("providerNo", providerNo);
 
-        new dxResearchUpdate2Action().execute();
+        String result = new dxResearchUpdate2Action().execute();
 
+        assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(response.getErrorMessage()).isEqualTo("invalid providerNo parameter");
         verifyNoInteractions(DXRESEARCH_DAO, PARTIAL_DATE_DAO);
@@ -244,8 +248,9 @@ class DxResearchUpdate2ActionUnitTest {
     void shouldAnswer400_whenProviderNoIsMissing() throws Exception {
         request.removeParameter("providerNo");
 
-        new dxResearchUpdate2Action().execute();
+        String result = new dxResearchUpdate2Action().execute();
 
+        assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getErrorMessage()).isEqualTo("invalid providerNo parameter");
     }
 
@@ -442,6 +447,17 @@ class DxResearchUpdate2ActionUnitTest {
         // one, so the audit row carries no patient. Pinned as it is.
         logAction.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "5", "10.1.2.3", ""));
         logAction.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString(), anyString()));
+    }
+
+    @Test
+    @DisplayName("should audit the entry's own id, not the posted text, when the did has leading zeros")
+    void shouldAuditTheEntrysOwnId_whenTheDidHasLeadingZeros() throws Exception {
+        request.setParameter("did", "007");
+        when(DXRESEARCH_DAO.find((Object) 7)).thenReturn(registryEntry(7, 'A'));
+
+        new dxResearchUpdate2Action().execute();
+
+        logAction.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "7", "10.1.2.3", ""));
     }
 
     @Test
