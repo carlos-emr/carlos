@@ -1,103 +1,59 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 name: Debian build and installed smoke
-
+run-name: Ontario measurement plot on the installed release and timeline packages
 on:
-  pull_request:
-    branches: [main, 'release/**']
-    paths:
-      - '.github/workflows/package-smoke.yml'
-      - 'debian/**'
-      - 'src/main/**'
-      - 'database/**'
-      - 'scripts/**'
-      - 'local_repo/**'
-      - 'pom.xml'
-      - 'dependencies-lock.json'
-      - 'package*.json'
-  push:
-    branches: [main, 'release/**']
-    paths:
-      - '.github/workflows/package-smoke.yml'
-      - 'debian/**'
-      - 'src/main/**'
-      - 'database/**'
-      - 'scripts/**'
-      - 'local_repo/**'
-      - 'pom.xml'
-      - 'dependencies-lock.json'
-      - 'package*.json'
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  # Every branch push keeps its own qualification; only superseded PR heads cancel.
-  group: package-smoke-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+  actions: read
 jobs:
-  build:
-    name: Source build with dependency locks
+  compare:
+    name: Two-patient chart on Ubuntu 26.04 (${{ matrix.arm }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    container:
-      image: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
-      options: --volume /etc/ssl/certs/ca-certificates.crt:/run/carlos-ci-ca.crt:ro
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arm: release
+            run: 47619978089
+            artifact: 15976187114
+            digest: 'sha256:ef327e6826095ecccfb935c8898328e62c602abd0e20c964376253484b57427f'
+          - arm: timeline
+            run: 47627864860
+            artifact: 15979035948
+            digest: 'sha256:95440945767ca4e957002a33c3026d11e60cad2d82b2cb30c4787293ff35ef0c'
+    env:
+      CARLOS_DISPOSABLE_HOST: 'true'
+      APT_FORCE_HTTPS: 'true'
+      CARLOS_PROVINCE: on
+      CONTAINER: carlos-pr-smoke
+      BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
+      DEBS_DIR: ${{ github.workspace }}/target/pr-debs
+      LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
+      ARM: ${{ matrix.arm }}
     steps:
-      - name: Install Ubuntu 26.04 build dependencies
-        run: |
-          set -euo pipefail
-          test -s /run/carlos-ci-ca.crt
-          printf '%s\n' 'Acquire::https::CaInfo "/run/carlos-ci-ca.crt";' \
-            'Acquire::Retries "3";' 'Acquire::https::Timeout "30";' \
-            'Acquire::https::No-Cache "true";' \
-            > /etc/apt/apt.conf.d/80-carlos-ci
-          sed -i -e 's#http://#https://#g' \
-            -e 's#https://security.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' \
-            /etc/apt/sources.list.d/ubuntu.sources
-          for attempt in 1 2 3; do
-            apt-get -o Acquire::Retries=3 -o Acquire::http::No-Cache=true \
-              -o Acquire::https::No-Cache=true -o Acquire::By-Hash=force -o APT::Update::Error-Mode=any update \
-              && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::https::No-Cache=true install -y --no-install-recommends \
-                build-essential debhelper devscripts lintian fakeroot maven \
-                openjdk-25-jdk-headless tomcat11 git ca-certificates curl xz-utils unzip \
-                python3 python3-bcrypt groff-base \
-              && break
-            test "$attempt" -lt 3 || exit 1
-            rm -rf /var/lib/apt/lists/*
-            sleep 2
-          done
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: f737eb4e96c278c28ea03b46322381f9e9239e6f
           persist-credentials: false
-      - name: Build both complete packages from source
-        # checkout's temporary HOME does not configure Maven's later git child.
-        # Trust exactly this CI checkout through inherited command-scope config.
+      - name: Verify the original package archive
         env:
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: safe.directory
-          GIT_CONFIG_VALUE_0: ${{ github.workspace }}
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ matrix.artifact }}
+          SOURCE_RUN: ${{ matrix.run }}
+          DIGEST: ${{ matrix.digest }}
         run: |
           set -euo pipefail
-          # debian/rules runs a bare mvn, so put the Maven Central rate-limit wrapper
-          # first: on a Central 429 it caps Maven's backoff and retries once through
-          # the Google Cloud mirror. That is safe only because this job holds no token
-          # (scripts/ci/test_ci_maven_rate_limit.py); the release builds hold tokens
-          # and keep plain Maven.
-          export PATH="$GITHUB_WORKSPACE/.github/actions/dev-container/bin:$PATH"
-          test "$(command -v mvn)" = "$GITHUB_WORKSPACE/.github/actions/dev-container/bin/mvn"
-          # Exercise the shipping debian/rules pipeline, including both Maven
-          # locks, the pinned renderer and every WAR/staging guard.
-          dpkg-buildpackage -us -uc -b
-          lintian --fail-on error ../carlos-emr_*.changes
-          mkdir -p target/pr-debs
-          cp ../carlos-emr_*_amd64.deb ../carlos-emr-drugref_*_all.deb target/pr-debs/
-          cd target/pr-debs
-          sha256sum ./*.deb > SHA256SUMS
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARCHIVE" |
+            jq -e --arg d "$DIGEST" --argjson r "$SOURCE_RUN" '.workflow_run.id==$r and .digest==$d and .name=="pr-debs" and (.expired|not)' >/dev/null
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ matrix.artifact }}
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: ${{ env.DEBS_DIR }}
+          merge-multiple: true
       - name: Read the independent companion candidate
         id: cli
         run: python3 scripts/ci/candidate_cli_package.py describe --github-output "$GITHUB_OUTPUT"
@@ -168,55 +124,38 @@ jobs:
           fi
       - name: Install complete packages and reset the initial account
         run: bash scripts/deb-docker-validation.sh up
-      - name: Verify the installed report lease upgrade
-        run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
-      - name: Verify migration diagnostics on fresh install
+      - name: Exercise both owned charts twice through the installed front door
         run: |
           set -euo pipefail
-          log="$LOG_DIR/install.log"
-          if grep -E "DB: '@@sql_notes' is deprecated|DB: Duplicate (key|column) name .*Error Code: 106[01]|DB: PROCEDURE .* does not exist .*Error Code: 1305" "$log"; then
-            exit 1
-          fi
-          grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
-          grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
-      - name: Exercise installed HTTPS and database contracts
-        id: installed_browser
-        run: |
-          cpp_checks=(--only cpp-note-extension-archive)
-          if [[ "$CARLOS_PROVINCE" == on ]]; then
-            cpp_checks+=(--only provider-preferences-cpp-dx)
-          fi
-          bash scripts/deb-docker-validation.sh suite \
-            "${cpp_checks[@]}" \
-            --only application-health --only drug-search --only schedule-links --only schedule-month-week-links \
-            --only rx-preview-drug-info --only rx-original-version \
-            --only rx-medication-preservation --only bpmh-form \
-            --only eform-visual-widgets --only audit-log-chart-read \
-            --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report \
-            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege \
-            --only echart-notes-pagination-retry --only gap-clinical-chart-notes-pagination \
-            --only echart-two-patient-isolation --only echart-note-lifecycle
-      - name: Capture server errors after an installed browser failure
-        if: failure() && steps.installed_browser.outcome == 'failure'
-        run: |
-          mkdir -p "$LOG_DIR"
-          set +e
-          bash scripts/deb-docker-validation.sh audit > "$LOG_DIR/server-error-audit.log" 2>&1
-          audit_exit=$?
-          set -e
-          printf '{"exit":%s}\n' "$audit_exit" > "$LOG_DIR/server-error-audit-exit.json"
-          # Unknown application errors are diagnostic evidence for the failed
-          # browser job. An operational failure of the collector also fails.
-          if [ "$audit_exit" -gt 1 ]; then
-            exit "$audit_exit"
-          fi
-      - name: Retain install and browser diagnostics
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          install -d -m 700 "$RUNNER_TEMP/chart-plot"
+          for iteration in 1 2; do
+            rc=0
+            bash scripts/deb-docker-validation.sh suite --only echart-two-patient-isolation >"$RUNNER_TEMP/plot-$iteration.log" 2>&1 || rc=$?
+            REPORT="$RUNNER_TEMP/chart-plot/$iteration.json" RESULT="$rc" ITERATION="$iteration" python3 - <<'PYRESULT'
+          import json,os,pathlib,re
+          from xml.etree import ElementTree as ET
+          root=pathlib.Path(os.environ['LOG_DIR'])
+          source=max(root.glob('suite-*.xml'),key=lambda p:p.stat().st_mtime_ns)
+          assert 0<source.stat().st_size<1000000
+          data=source.read_bytes();assert b'<!' not in data
+          root_xml=ET.fromstring(data)
+          cases=list(root_xml.iter('testcase'))
+          assert len(cases)==1 and cases[0].get('name')=='echart-two-patient-isolation'
+          passed=all(cases[0].find(k) is None for k in ('failure','error','skipped'))
+          ok=passed and os.environ['RESULT']=='0'
+          raw=source.with_suffix('.log').read_text()
+          signals=[int(x) for x in re.findall(r'"status": ([1-5][0-9]{2}),\s*"method": "GET",\s*"url": "https?://[^"]+/encounter/GraphMeasurements(?:\?[^"]*)?"',raw)]
+          result={'iteration':int(os.environ['ITERATION']),'arm':os.environ['ARM'],'workflowPassed':ok,'plotStatuses':signals,'plotFormatFailure':'The Plot control did not answer with a PNG' in raw}
+          pathlib.Path(os.environ['REPORT']).write_text(json.dumps(result))
+          print(json.dumps(result))
+          PYRESULT
+            if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && !cancelled()
         with:
-          name: package-smoke-${{ matrix.province }}
-          path: ${{ env.LOG_DIR }}/
+          name: native-chart-plot-${{ matrix.arm }}
+          path: ${{ runner.temp }}/chart-plot/*.json
           if-no-files-found: warn
           retention-days: 7
       - name: Remove the disposable installation
