@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSearchDrug2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "8d8faba219d88b51d159f2ceded6b3d2c042f047",
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "c707312095162ce8db8e021e1caa7426e0c08bfaa173ac991f92f406d87efdbf"
+}
