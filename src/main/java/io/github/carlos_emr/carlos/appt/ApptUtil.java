@@ -195,7 +195,9 @@ public class ApptUtil {
     }
 
     /** Publishes a prepared clipboard after the operation that owns it has succeeded. */
+    @SuppressWarnings("java:S2441")
     public static void setAppointmentIntoSession(HttpServletRequest request, ApptData clipboard) {
+        // S2441: ApptData is a transient appointment clipboard stored in a single-node Tomcat session
         request.getSession().setAttribute(SESSION_APPT_BEAN, java.util.Objects.requireNonNull(clipboard)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- Prepared by prepareAppointmentClipboard: validates all structured and free-text fields before publishing.
     }
 

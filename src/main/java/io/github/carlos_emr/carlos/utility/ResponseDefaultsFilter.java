@@ -160,7 +160,7 @@ public final class ResponseDefaultsFilter implements Filter {
      * @throws ServletException if the filter chain throws
      */
     public void doFilter(ServletRequest originalRequest, ServletResponse originalResponse, FilterChain chain) throws IOException, ServletException {
-        HttpServletRequest request = (HttpServletRequest) originalRequest;
+        HttpServletRequest request = java.util.Objects.requireNonNull((HttpServletRequest) originalRequest, "originalRequest");
         HttpServletResponse rawResponse = (HttpServletResponse) originalResponse;
         if (this.setEncoding) {
             this.setEncoding(request, rawResponse);
@@ -170,9 +170,10 @@ public final class ResponseDefaultsFilter implements Filter {
             this.setCaching(request, rawResponse);
         }
 
+        String requestMethod = request.getMethod();
         String requestPath = ContainerRequestPath.of(request);
         String baselineCsp = baselineContentSecurityPolicyFor(requestPath);
-        String invariantCsp = invariantContentSecurityPolicyFor(requestPath, request.getMethod(), baselineCsp);
+        String invariantCsp = invariantContentSecurityPolicyFor(requestPath, requestMethod, baselineCsp);
         setFixedSecurityHeaders(rawResponse);
         rawResponse.setHeader(CONTENT_SECURITY_POLICY_HEADER, baselineCsp);
 

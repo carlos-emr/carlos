@@ -77,7 +77,7 @@ public class SecurityTag implements Tag {
     // FindSecBugs IMPROPER_UNICODE: role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496")
     private static String currentRoles(HttpServletRequest request, String requested, LoggedInInfo actor) {
-        String provider = actor.getLoggedInProviderNo();
+        String provider = java.util.Objects.requireNonNull(actor.getLoggedInProviderNo(), "provider");
         String key = SecurityTag.class.getName() + ".roles";
         RequestRoles roles = (RequestRoles) request.getAttribute(key);
         if (roles == null || !roles.provider().equals(provider)) {

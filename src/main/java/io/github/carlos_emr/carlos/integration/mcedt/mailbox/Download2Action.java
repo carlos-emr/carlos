@@ -410,9 +410,11 @@ public class Download2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    @SuppressWarnings("java:S2441")
     public String changeDisplay() throws Exception {
         List<DetailDataCustom> resourceList = getResourceList();
 
+        // S2441: MCEDT DetailDataCustom holds JAXB XMLGregorianCalendar/CommonResult; single-node session cache
         request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
 
         return SUCCESS;
