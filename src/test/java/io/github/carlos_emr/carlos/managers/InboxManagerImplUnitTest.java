@@ -78,6 +78,48 @@ class InboxManagerImplUnitTest {
     }
 
     @Test
+    void shouldKeepLabAndDocument_whenBothHaveTheSameSegmentId() {
+        var query = new InboxManagerQuery();
+        query.setView(InboxManager.ALL);
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        when(roles.getUserRoles("74")).thenReturn(List.of());
+        when(queues.getQueueDocLinks()).thenReturn(List.of());
+        when(documents.isSentToProvider("42", "74")).thenReturn(true);
+
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
+            spring.when(() -> SpringUtils.getBean(DocumentResultsDao.class)).thenReturn(documents);
+            var document = new LabResultData();
+            document.setSegmentID("42");
+            document.setAcknowledgedStatus("N");
+            document.setLabPatientId("13");
+            document.patientName = "Synthetic document patient";
+            document.labType = LabResultData.DOCUMENT;
+
+            var lab = new LabResultData();
+            lab.setSegmentID("42");
+            lab.setAcknowledgedStatus("N");
+            lab.setLabPatientId("14");
+            lab.patientName = "Synthetic lab patient";
+            lab.labType = "HL7";
+
+            when(inbox.readDocumentResults("74", null, null, null, null, "N", true, 0, 20,
+                    true, null, null, null, null))
+                    .thenReturn(new InboxDocumentResults(List.of(document, document), 0));
+            try (var labs = mockConstruction(CommonLabResultData.class, (reader, context) -> when(
+                         reader.populateLabResultsData(user, "74", null, null, null, null,
+                                 "N", query.getScannedDocStatus(), true, 0, 20, true, null))
+                         .thenReturn(new java.util.ArrayList<>(List.of(lab, lab))));
+                 var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
+                         reader.populateHRMdocumentsResultsData(user, "74", "N", null, null, true, 0, 20))
+                         .thenReturn(List.of()))) {
+                assertThat(manager.getInboxResults(user, query).getLabdocs())
+                        .containsExactlyInAnyOrder(document, lab);
+            }
+        }
+    }
+
+    @Test
     void shouldHonorPriorityDenyAndActiveRoles_onNonDefaultDocumentQueues() {
         var query = new InboxManagerQuery();
         query.setView(InboxManager.DOCUMENTS);

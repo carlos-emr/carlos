@@ -464,7 +464,7 @@ public class InboxManagerImpl implements InboxManager {
         String sID = (data.segmentID).trim();
         for (int i = 0; i < doclabs.size(); i++) {
             LabResultData lrd = doclabs.get(i);
-            if (sID.equals((lrd.segmentID).trim())) {
+            if (sID.equals((lrd.segmentID).trim()) && data.isDocument() == lrd.isDocument()) {
                 unique = false;
                 break;
             }
