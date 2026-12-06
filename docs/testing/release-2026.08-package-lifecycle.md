@@ -2,14 +2,15 @@
 
 The required `package-clean-reinstall`, `package-main-upgrade`,
 `package-beta5-upgrade` and `package-beta8-upgrade` checks run independent Ubuntu 26.04/systemd cells per
-province: candidate clean install and equal-version reinstall, pinned current
-main (beta6) upgrade, historical beta5 upgrade, and direct beta8 upgrade. Each cell uses the same client source before and after its package transaction,
+province. They cover the candidate clean install and equal-version reinstall,
+the pinned beta6 upgrade, the historical beta5 upgrade, and the direct beta8 upgrade.
+Each cell uses the same client source before and after its package transaction,
 creates clinical canaries through the UI, reopens them afterward, cleans its owned
 graph, and independently compares all cells in eleven clinical tables and the
-document store. The beta5 and beta6 cells additionally verify that APT refuses their original CLI
-versions (1.3.0 and 1.3.1) under the candidate’s 1.3.5 minimum and resolves
-the reviewed 1.3.6 package without changing the installation. Beta8 starts on
-its published CLI 1.3.5. The earlier failed manual attempts remain separate evidence.
+document store. The beta5, beta6 and beta8 cells start on CLI versions 1.3.0,
+1.3.1 and 1.3.5 respectively. Each checks that APT refuses the original CLI
+under the candidate's 1.3.7 minimum and resolves the reviewed 1.3.7 package
+in a simulated transaction. The installed package state is compared before and after both simulations.
 
 The host requires the exclusive disposable local Docker daemon at
 `unix:///var/run/docker.sock`. Cells publish no ports, use the normal bridge and
@@ -46,7 +47,7 @@ every entry, rather than trusting the package version or health endpoint.
     "target": {
       "emr": {"path": "/absolute/candidate-emr.deb", "sha256": "<sha256>"},
       "drugref": {"path": "/absolute/candidate-drugref.deb", "sha256": "<sha256>"},
-      "ctl": {"path": "/absolute/carlos-ctl_1.3.6_all.deb", "sha256": "<sha256>"}
+      "ctl": {"path": "/absolute/carlos-ctl_1.3.7_all.deb", "sha256": "<sha256>"}
     },
     "2026.08.0-beta6": {
       "emr": {"path": "/absolute/main-emr.deb", "sha256": "<sha256>"},

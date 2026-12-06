@@ -226,37 +226,90 @@ public final class Login2Action extends ActionSupport {
     private static final String PENDING_MFA_TOKEN_ATTR = PendingMfaChallenges.TOKEN_ATTR;
 
     /** Spring-managed service for provider data access and management */
-    private final ProviderManager providerManager = SpringUtils.getBean(ProviderManager.class);
+    private final transient ProviderManager providerManager;
 
     /** DAO for facility data access */
-    private final FacilityDao facilityDao = SpringUtils.getBean(FacilityDao.class);
+    private final transient FacilityDao facilityDao;
 
     /** DAO for provider preference data access */
-    private final ProviderPreferenceDao providerPreferenceDao = SpringUtils.getBean(ProviderPreferenceDao.class);
+    private final transient ProviderPreferenceDao providerPreferenceDao;
 
     /** DAO for provider data access */
-    private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    private final transient ProviderDao providerDao;
 
     /** DAO for user property data access */
-    private final UserPropertyDAO propDao = SpringUtils.getBean(UserPropertyDAO.class);
+    private final transient UserPropertyDAO propDao;
 
     /** DAO for OAuth service request token management */
-    private final ServiceRequestTokenDao serviceRequestTokenDao = SpringUtils.getBean(ServiceRequestTokenDao.class);
+    private final transient ServiceRequestTokenDao serviceRequestTokenDao;
 
     /** Security manager for password encoding and validation */
-    private final SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
+    private final transient SecurityManager securityManager;
 
     /** DAO for security data access (user accounts and credentials) */
-    private final SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
+    private final transient SecurityDao securityDao;
 
     /** Session manager for tracking active user sessions */
-    private final UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
+    private final transient UserSessionManager userSessionManager;
 
     /** MFA manager for multi-factor authentication operations */
-    private final MfaManager mfaManager = SpringUtils.getBean(MfaManager.class);
+    private final transient MfaManager mfaManager;
 
     /** Jackson ObjectMapper for JSON response serialization */
     private ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * Constructs a {@code Login2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public Login2Action() {
+        this(SpringUtils.getBean(ProviderManager.class),
+                SpringUtils.getBean(FacilityDao.class),
+                SpringUtils.getBean(ProviderPreferenceDao.class),
+                SpringUtils.getBean(ProviderDao.class),
+                SpringUtils.getBean(UserPropertyDAO.class),
+                SpringUtils.getBean(ServiceRequestTokenDao.class),
+                SpringUtils.getBean(SecurityManager.class),
+                SpringUtils.getBean(SecurityDao.class),
+                SpringUtils.getBean(UserSessionManager.class),
+                SpringUtils.getBean(MfaManager.class));
+    }
+
+    /**
+     * Constructs a {@code Login2Action} with explicit collaborator dependencies.
+     *
+     * @param providerManager ProviderManager service for provider management
+     * @param facilityDao FacilityDao for facility lookups
+     * @param providerPreferenceDao ProviderPreferenceDao for provider preferences
+     * @param providerDao ProviderDao for provider records
+     * @param propDao UserPropertyDAO for user properties
+     * @param serviceRequestTokenDao ServiceRequestTokenDao for OAuth request tokens
+     * @param securityManager SecurityManager for authentication and encoding
+     * @param securityDao SecurityDao for user credentials and security records
+     * @param userSessionManager UserSessionManager for active session tracking
+     * @param mfaManager MfaManager for multi-factor authentication checks
+     */
+    @SuppressWarnings("java:S107")
+    public Login2Action(ProviderManager providerManager,
+            FacilityDao facilityDao,
+            ProviderPreferenceDao providerPreferenceDao,
+            ProviderDao providerDao,
+            UserPropertyDAO propDao,
+            ServiceRequestTokenDao serviceRequestTokenDao,
+            SecurityManager securityManager,
+            SecurityDao securityDao,
+            UserSessionManager userSessionManager,
+            MfaManager mfaManager) {
+        this.providerManager = providerManager;
+        this.facilityDao = facilityDao;
+        this.providerPreferenceDao = providerPreferenceDao;
+        this.providerDao = providerDao;
+        this.propDao = propDao;
+        this.serviceRequestTokenDao = serviceRequestTokenDao;
+        this.securityManager = securityManager;
+        this.securityDao = securityDao;
+        this.userSessionManager = userSessionManager;
+        this.mfaManager = mfaManager;
+    }
 
     /**
      * Main execution method that handles user authentication and login flow.

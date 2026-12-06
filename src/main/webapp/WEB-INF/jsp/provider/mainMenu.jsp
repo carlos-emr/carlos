@@ -54,6 +54,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.HelpHtmlSanitizer" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -82,7 +83,7 @@
     String resourcehelpHtml = "";
     UserProperty rbuHtml = userPropertyDao.getProp("resource_helpHtml");
     if (rbuHtml != null) {
-        resourcehelpHtml = rbuHtml.getValue();
+        resourcehelpHtml = HelpHtmlSanitizer.sanitize(rbuHtml.getValue());
     }
 
     Provider loggedInProvider = loggedInInfo != null ? loggedInInfo.getLoggedInProvider() : null;
@@ -348,7 +349,7 @@
                                     <div class="help-title"><fmt:message key="provider.mainMenu.helpTitle"/></div>
 
                                     <div class="help-body">
-
+                                        <%-- Sanitized via HelpHtmlSanitizer.sanitize (Jsoup allowlist) above --%>
                                         <%=resourcehelpHtml%>
                                     </div>
                                     <a href="javascript:void(0)" class="help-close"
