@@ -22,11 +22,15 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -37,10 +41,11 @@ import org.apache.struts2.ServletActionContext;
  * Security gate for the Provider Role admin page.
  *
  * <p>Opening the page and filtering its list need {@code _admin} or {@code _admin.userAdmin}
- * read privilege. The page's writes happen in {@code providerRole.jsp}, keyed on parameter
- * names rather than on {@code method}, so {@code HttpMethodGuardFilter}'s generic check never
- * sees them. Any request carrying one of {@link #WRITE_PARAMETERS} must be a POST (405
- * otherwise) and needs write privilege on one of those objects, as Provider Privilege does.</p>
+ * read privilege. Any request carrying one of {@link #WRITE_PARAMETERS} must be a POST (405
+ * otherwise), requires write privilege on one of those objects, and is validated server-side
+ * through {@link UserAdminTargetValidator} so delegated and site-scoped administrators cannot
+ * administer out-of-scope or privileged accounts, assign restricted roles, or tamper with a
+ * {@code roleId} belonging to another provider.</p>
  *
  * @since 2026-04-05
  */
@@ -56,21 +61,31 @@ public class ProviderRole2Action extends ActionSupport {
     static final List<String> WRITE_PARAMETERS = List.of("submit", "buttonUpdate", "buttonSetPrimaryRole");
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final transient UserAdminTargetValidator targetValidator;
+    private final transient SecuserroleDao secuserroleDao;
 
     /**
      * Creates the action with Spring-managed collaborators for Struts instantiation.
      */
     public ProviderRole2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class),
+                SpringUtils.getBean(SecuserroleDao.class));
     }
 
     /**
      * Creates the action with explicit collaborators for dependency injection and testing.
      *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the privilege checker
+     * @param targetValidator     UserAdminTargetValidator target-scope and assignable-role validator
+     * @param secuserroleDao      SecuserroleDao role-assignment lookup for {@code roleId} ownership binding
      */
-    public ProviderRole2Action(SecurityInfoManager securityInfoManager) {
+    ProviderRole2Action(SecurityInfoManager securityInfoManager,
+                        UserAdminTargetValidator targetValidator,
+                        SecuserroleDao secuserroleDao) {
         this.securityInfoManager = securityInfoManager;
+        this.targetValidator = targetValidator;
+        this.secuserroleDao = secuserroleDao;
     }
 
     @Override
@@ -102,6 +117,52 @@ public class ProviderRole2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
+        }
+
+        if (WRITE_PARAMETERS.stream().filter(name -> request.getParameter(name) != null).count() != 1) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Choose one role change.");
+            return NONE;
+        }
+
+        boolean isPrimaryRole = request.getParameter("buttonSetPrimaryRole") != null;
+        String targetProviderNo = isPrimaryRole
+                ? request.getParameter("primaryRoleProvider")
+                : request.getParameter("providerId");
+        String targetRoleName = isPrimaryRole
+                ? request.getParameter("primaryRoleRole")
+                : request.getParameter("roleNew");
+
+        if (!targetValidator.mayAdministerProvider(loggedInInfo, targetProviderNo)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        if (isPrimaryRole) {
+            if (!targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+        } else if (targetRoleName != null && !"-".equals(targetRoleName)
+                && !targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        if (!isPrimaryRole) {
+            String roleIdParam = request.getParameter("roleId");
+            if (roleIdParam != null && !roleIdParam.isBlank()) {
+                String trimmedRoleId = roleIdParam.trim();
+                if (!trimmedRoleId.matches("\\d{1,9}")) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");
+                    return NONE;
+                }
+                Secuserrole existing = secuserroleDao.findById(Integer.parseInt(trimmedRoleId));
+                if (existing == null || !Objects.equals(existing.getProviderNo(), targetProviderNo)) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Role does not belong to target provider");
+                    return NONE;
+                }
+                if (existing.getRoleName() != null
+                        && !targetValidator.mayAssignRole(loggedInInfo, existing.getRoleName())) {
+                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                }
+            }
         }
 
         return SUCCESS;

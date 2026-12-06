@@ -57,7 +57,8 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.support.AssignableRoles" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -73,6 +74,8 @@
 
     WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(application);
     ProgramProviderService programProviderService = (ProgramProviderService) ctx.getBean("programProviderService");
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     String curUser_no = (String) session.getAttribute("user");
@@ -127,23 +130,9 @@
         }
     }
 
-// get role from database
-    Vector vecRoleName = new Vector();
-
-    List<String> allRoleNames = new ArrayList<String>();
-    for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
-        allRoleNames.add(secRole.getName());
-    }
-
-    // Withholding the multisite super-root role is a multisite concern only. The seeded
-    // `admin` role itself holds `_site_access_privacy`, so without the multisites gate a
-    // standalone install drops `admin` from this dropdown and the last administrator can
-    // never hand the role over before being deactivated.
-    vecRoleName.addAll(AssignableRoles.filter(
-            allRoleNames,
-            isSiteAccessPrivacy,
-            IsPropertiesOn.isMultisitesEnable(),
-            CarlosProperties.getInstance().getProperty("multioffice.admin.role.name", "")));
+// get role from database (enforcing both multisite super-root and delegated privilege ceiling)
+    Vector<String> vecRoleName = new Vector<String>();
+    vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));
 
     java.util.ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
 //set the primary role
@@ -330,6 +319,7 @@
     List<Object[]> providerList = null;
     providerList = providerDao.findProviderSecUserRoles(lastName, firstName);
 
+    boolean filterTargets = targetValidator.isSiteScoped(loggedInInfo) || !targetValidator.isFullAdmin(loggedInInfo);
     Vector<Properties> vec = new Vector<Properties>();
     for (Object[] providerSecUser : providerList) {
 
@@ -338,13 +328,17 @@
         String provider_no = String.valueOf(providerSecUser[2]);
         String first_name = String.valueOf(providerSecUser[3]);
         String last_name = String.valueOf(providerSecUser[4]);
+        String normalizedProviderNo = "null".equals(provider_no) ? "" : provider_no;
+        if (filterTargets && !targetValidator.mayAdministerProvider(loggedInInfo, normalizedProviderNo)) {
+            continue;
+        }
 
         Properties prop = new Properties();
-        prop.setProperty("provider_no", provider_no == "null" ? "" : provider_no);
+        prop.setProperty("provider_no", normalizedProviderNo);
         prop.setProperty("first_name", first_name);
         prop.setProperty("last_name", last_name);
-        prop.setProperty("role_id", id != "null" ? id : "");
-        prop.setProperty("role_name", role_name != "null" ? role_name : "");
+        prop.setProperty("role_id", !"null".equals(id) ? id : "");
+        prop.setProperty("role_name", !"null".equals(role_name) ? role_name : "");
         vec.add(prop);
     }
 
@@ -368,6 +362,9 @@
         // check if the primary is set for each user role
         if(! activeUsers.isEmpty()) {
             for(String user : activeUsers) {
+                if (filterTargets && !targetValidator.mayAdministerProvider(loggedInInfo, user)) {
+                    continue;
+                }
 
                 List programProvider = programProviderDao.getProgramProvidersByProvider(user);
 
