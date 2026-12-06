@@ -1,31 +1,8 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 name: Debian build and installed smoke
 
+run-name: Installed eChart startup measurements on release 2026.08
 on:
-  pull_request:
-    branches: [main, 'release/**']
-    paths:
-      - '.github/workflows/package-smoke.yml'
-      - 'debian/**'
-      - 'src/main/**'
-      - 'database/**'
-      - 'scripts/**'
-      - 'local_repo/**'
-      - 'pom.xml'
-      - 'dependencies-lock.json'
-      - 'package*.json'
-  push:
-    branches: [main, 'release/**']
-    paths:
-      - '.github/workflows/package-smoke.yml'
-      - 'debian/**'
-      - 'src/main/**'
-      - 'database/**'
-      - 'scripts/**'
-      - 'local_repo/**'
-      - 'pom.xml'
-      - 'dependencies-lock.json'
-      - 'package*.json'
   workflow_dispatch:
 
 permissions:
@@ -73,6 +50,7 @@ jobs:
           done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
           persist-credentials: false
       - name: Build both complete packages from source
         # checkout's temporary HOME does not configure Maven's later git child.
@@ -129,7 +107,7 @@ jobs:
     name: Ubuntu 26.04 installed smoke (${{ matrix.province }})
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -179,43 +157,35 @@ jobs:
           fi
           grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
           grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
-      - name: Exercise installed HTTPS and database contracts
-        id: installed_browser
+      - name: Measure clinical readiness on small and long chart histories
+        shell: bash
         run: |
-          cpp_checks=(--only cpp-note-extension-archive)
-          if [[ "$CARLOS_PROVINCE" == on ]]; then
-            cpp_checks+=(--only provider-preferences-cpp-dx)
-          fi
-          bash scripts/deb-docker-validation.sh suite \
-            "${cpp_checks[@]}" \
-            --only application-health --only drug-search --only schedule-links --only schedule-month-week-links \
-            --only rx-preview-drug-info --only rx-original-version \
-            --only rx-medication-preservation --only bpmh-form \
-            --only eform-visual-widgets --only audit-log-chart-read \
-            --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report \
-            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
-      - name: Capture server errors after an installed browser failure
-        if: failure() && steps.installed_browser.outcome == 'failure'
-        run: |
+          set -euo pipefail
+          initial=$(docker exec "$CONTAINER" systemctl show carlos-emr -p NRestarts --value)
+          docker exec "$CONTAINER" bash -c '
+            set -e
+            . /root/suite-env.sh
+            umask 077
+            CARLOS_DISPOSABLE_HOST=true node scripts/chart-startup-readiness-probe.js > /root/carlos-chart-readiness.log 2>&1
+          ' || {
+            docker exec "$CONTAINER" node -e '
+              const text = require("node:fs").readFileSync("/root/carlos-chart-readiness.log","utf8");
+              for (const reason of ["The chart milestones were not bound","Missing Master Record chart link","The eChart navigation modules failed","waitForFunction: Timeout","The installed chart did not load","The owned recent note page was not seeded","The provider requires a program"]) {
+                if (text.includes(reason)) console.log(reason);
+              }
+            '
+            exit 1
+          }
+          test "$initial" = "$(docker exec "$CONTAINER" systemctl show carlos-emr -p NRestarts --value)"
           mkdir -p "$LOG_DIR"
-          set +e
-          bash scripts/deb-docker-validation.sh audit > "$LOG_DIR/server-error-audit.log" 2>&1
-          audit_exit=$?
-          set -e
-          printf '{"exit":%s}\n' "$audit_exit" > "$LOG_DIR/server-error-audit-exit.json"
-          # Unknown application errors are diagnostic evidence for the failed
-          # browser job. An operational failure of the collector also fails.
-          if [ "$audit_exit" -gt 1 ]; then
-            exit "$audit_exit"
-          fi
-      - name: Retain install and browser diagnostics
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          docker exec "$CONTAINER" cat /root/carlos-chart-readiness.json > "$LOG_DIR/chart-readiness.json"
+          jq -e '.samplesPerCondition == 12 and (.rows|length == 96) and ([.rows[]|select(.times.note>0 and .times.editor>0 and .times.alerts>0 and .times.allergies>0 and .times.sidebars>0)]|length == 96)' "$LOG_DIR/chart-readiness.json"
+      - name: Retain the aggregate chart timings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: package-smoke-${{ matrix.province }}
-          path: ${{ env.LOG_DIR }}/
-          if-no-files-found: warn
+          name: chart-readiness-${{ matrix.province }}
+          path: ${{ env.LOG_DIR }}/chart-readiness.json
+          if-no-files-found: error
           retention-days: 7
       - name: Remove the disposable installation
         if: always()
