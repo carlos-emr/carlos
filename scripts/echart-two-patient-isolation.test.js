@@ -335,15 +335,17 @@ test('the unload proof matches the captured positive saved revision and rejects 
 
 test('delivered unload consumption removes only the captured abandoned ping and preserves unrelated failures', () => {
   const request = lockRelease();
-  const expected = {url: request.url(), resourceType: 'ping', errorText: 'net::ERR_ABORTED', navigatedAway: () => true};
-  const unrelated = {...expected};
+  const expected = {url: request.url(), resourceType: 'ping', errorText: 'net::ERR_ABORTED',
+    requestRef: new WeakRef(request), navigatedAway: () => true};
+  const unrelated = {...expected, requestRef: new WeakRef(lockRelease())};
+  const unidentified = {...expected, requestRef: undefined};
   const sameDocument = {...expected, navigatedAway: () => false};
   const unexpectedFailure = {...expected, errorText: 'net::ERR_CONNECTION_REFUSED'};
   const wrongUrl = {...expected, url: 'https://fixture.invalid/carlos/OtherAction'};
   const xhr = {...expected, resourceType: 'xhr'};
-  const recorder = {requestFailures: [unrelated, expected, sameDocument, unexpectedFailure, wrongUrl, xhr]};
-  consumeDeliveredLockReleases(recorder, [expected, sameDocument, unexpectedFailure, wrongUrl, xhr].map(entry => ({request, entry})));
-  assert.deepEqual(recorder.requestFailures, [unrelated, sameDocument, unexpectedFailure, wrongUrl, xhr]);
+  const recorder = {requestFailures: [unrelated, unidentified, sameDocument, unexpectedFailure, wrongUrl, xhr, expected]};
+  consumeDeliveredLockReleases(recorder, [request]);
+  assert.deepEqual(recorder.requestFailures, [unrelated, unidentified, sameDocument, unexpectedFailure, wrongUrl, xhr]);
 });
 
 // Stateful SQL double: evaluate the ownership predicates against current rows, including changes

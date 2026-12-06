@@ -391,16 +391,15 @@ function isOwnedLockRelease(request, patient, noteId, provider) {
       .every(([name, value]) => data.getAll(name).length === 1 && data.get(name) === String(value));
 }
 
-// Called only after SQL proves the departed chart's lock was released. Each candidate was
-// captured by that page's requestfailed listener, bound to its exact owned release POST.
-function consumeDeliveredLockReleases(recorder, candidates) {
-  for (const {request, entry} of candidates) {
-    if (entry && entry.url === request.url() && entry.resourceType === 'ping'
-        && entry.errorText === request.failure()?.errorText && /ERR_ABORTED/.test(entry.errorText)
-        && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
-      const index = recorder.requestFailures.indexOf(entry);
-      if (index >= 0) recorder.requestFailures.splice(index, 1);
-    }
+// After the SQL checks, match the recorder's own request object to the departing chart's
+// delivered release. Other pings can share its URL and error text during navigation.
+function consumeDeliveredLockReleases(recorder, releases) {
+  for (const request of releases) {
+    const index = recorder.requestFailures.findIndex(entry => entry.requestRef?.deref() === request
+      && entry.url === request.url() && entry.resourceType === 'ping'
+      && entry.errorText === 'net::ERR_ABORTED' && entry.errorText === request.failure()?.errorText
+      && entry.navigatedAway?.());
+    if (index >= 0) recorder.requestFailures.splice(index, 1);
   }
 }
 
@@ -1697,10 +1696,6 @@ async function run(s) {
     const otherLocks = sql.rows(otherLockQuery);
     h.assert(otherLocks.length > 0, 'B did not hold its own note lock before A navigated');
     const releases = [];
-    const candidates = [];
-    const onFailure = request => {
-      if (releases.includes(request)) candidates.push({request, entry: recorder.requestFailures.at(-1)});
-    };
     const endpoint = noteLockEndpoint(s.config.baseUrl, await chartA.evaluate(() => window.carlosChartContext || ''));
     const receiptKey = `carlos-suite-lock-${crypto.randomUUID()}`;
     await chartA.evaluate(observeNoteLockBeacon, {endpoint, receiptKey, patient: A, noteId, provider});
@@ -1710,7 +1705,6 @@ async function run(s) {
     chartA.on('request', onRequest);
     const release = chartA.waitForRequest(isReleasePing, {timeout: TIMEOUT});
     release.catch(() => {});
-    chartA.on('requestfailed', onFailure);
     try {
       // Real navigation preserves the popup's WindowProxy opener while replacing its patient/document.
       await chartA.goto(chartB.url(), {waitUntil: 'domcontentloaded'});
@@ -1732,10 +1726,14 @@ async function run(s) {
         'Releasing A\'s note lock changed B\'s note locks');
       // The browser can report the delivered beacon as aborted only after A's document is gone:
       // wait until each release has settled, so that its report is in before it is excused.
-      await Promise.all(releases.map(request => request.response().catch(() => null)));
-      consumeDeliveredLockReleases(recorder, candidates);
+      // The document may disappear before Playwright can retrieve the response.
+      // The strict recorder still retains every failure other than this delivered native ping.
+      const response = await ping.response().catch(() => null);
+      if (response) await response.finished().catch(() => null);
+      const failure = ping.failure();
+      h.assert(!failure || failure.errorText === 'net::ERR_ABORTED', 'The delivered lock request had an unexpected network error');
+      consumeDeliveredLockReleases(recorder, releases);
     } finally {
-      chartA.off('requestfailed', onFailure);
       chartA.off('request', onRequest);
     }
     const editor = chartA.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
