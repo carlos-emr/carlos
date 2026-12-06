@@ -61,6 +61,8 @@ REQUIRED_CASES = {
         "shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup",
         "shouldAvoidAllQueries_whenThePageHasNoLocalOrGroupNotes",
         "shouldBoundLargePageQueriesAndKeepEditorListsIndependent_acrossTheBatchBoundary",
+        "shouldFetchDistinctIssueDefinitionsInOneQuery_whenThePersistenceContextIsCold",
+        "shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter)",
     },
     SCHEDULE_TEMPLATE_FAMILY: {"shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"},
     "UserPropertyDAOIntegrationTest": {

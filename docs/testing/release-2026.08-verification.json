@@ -1765,8 +1765,8 @@
         "BillingOnSiteVisibilityIntegrationTest": 8,
         "BillingOnFileAccessServiceIntegrationTest": 3,
         "BillingOnOutputFilenamesIntegrationTest": 3,
-        "TimelineNoteDaoIntegrationTest": 5,
-        "DefaultNoteServiceTimelineUnitTest": 13,
+        "TimelineNoteDaoIntegrationTest": 7,
+        "DefaultNoteServiceTimelineUnitTest": 14,
         "ScheduleTemplateLoaderIntegrationTest": 1
       },
       "requireCoverage": true,
@@ -5474,7 +5474,7 @@
         "FormBPMHDaoPersistenceIntegrationTest": 2,
         "SpecialistContactEditPersisterIntegrationTest": 4,
         "RptFormQueryIntegrationTest": 2,
-        "TimelineNoteDaoIntegrationTest": 5,
+        "TimelineNoteDaoIntegrationTest": 7,
         "ScheduleTemplateLoaderIntegrationTest": 1
       },
       "requiresEnvironment": [
@@ -5562,7 +5562,7 @@
         "FormBPMHDaoPersistenceIntegrationTest": 2,
         "SpecialistContactEditPersisterIntegrationTest": 4,
         "RptFormQueryIntegrationTest": 2,
-        "TimelineNoteDaoIntegrationTest": 5,
+        "TimelineNoteDaoIntegrationTest": 7,
         "ScheduleTemplateLoaderIntegrationTest": 1
       },
       "requiresEnvironment": [
@@ -5645,7 +5645,7 @@
         "FormBPMHDaoPersistenceIntegrationTest": 2,
         "SpecialistContactEditPersisterIntegrationTest": 4,
         "RptFormQueryIntegrationTest": 2,
-        "TimelineNoteDaoIntegrationTest": 5,
+        "TimelineNoteDaoIntegrationTest": 7,
         "ScheduleTemplateLoaderIntegrationTest": 1
       },
       "requiresEnvironment": [

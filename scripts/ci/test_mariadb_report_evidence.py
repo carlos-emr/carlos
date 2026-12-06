@@ -19,6 +19,11 @@ SPEC.loader.exec_module(MODULE)
 
 # Keep these fixture identities independent of the verifier's requirements: a
 # deleted requirement must break the negative control, not delete the test too.
+TIMELINE_COLD_CASES = {
+    "shouldFetchDistinctIssueDefinitionsInOneQuery_whenThePersistenceContextIsCold",
+    "shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter)",
+}
+
 GROWTH_REQUIRED_CASES = {
     "shouldRetainCommittedFormAndLogSafely_whenArchiveReadOrWriteFails(boolean)[1]",
     "shouldRetainCommittedFormAndLogSafely_whenArchiveReadOrWriteFails(boolean)[2]",
@@ -661,12 +666,25 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.seed()
         report = self.reports / f"TEST-{MODULE.TIMELINE_CLASS}.xml"
         MODULE.verify_timeline_legacy(self.reports)
-        method = "shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup"
         original = report.read_text()
-        self.assertIn(method, original)
-        report.write_text(original.replace(method, "unrelatedPassingCase"))
-        with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC timeline cases"):
-            MODULE.verify_timeline_legacy(self.reports)
+        for method in TIMELINE_COLD_CASES | {"shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup"}:
+            with self.subTest(method=method):
+                self.assertIn(method, original)
+                report.write_text(original.replace(method, "unrelatedPassingCase"))
+                with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC timeline cases"):
+                    MODULE.verify_timeline_legacy(self.reports)
+
+    def test_timeline_release_floors_cover_the_dao_and_service_regressions(self):
+        plan = Path(__file__).resolve().parents[2] / "docs/testing/release-2026.08-verification.json"
+        checks = {c["id"]: c for c in json.loads(plan.read_text())["checks"]}
+        family = MODULE.TIMELINE_FAMILY
+        required = len(MODULE.REQUIRED_CASES[family])
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], required)
+        self.assertEqual(checks["java-all"]["requiredFamilies"]["DefaultNoteServiceTimelineUnitTest"], 14)
+        for mode in ("generated", "flyway", "bc-flyway"):
+            with self.subTest(mode=mode):
+                self.assertEqual(MODULE.REQUIRED[mode][family], required)
+                self.assertEqual(checks["java-native-" + mode]["requiredFamilies"][family], required)
 
     def test_legacy_cli_checks_both_schedule_and_timeline_before_writing_a_summary(self):
         self.seed()
@@ -728,7 +746,8 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 ]
             else:
                 families = [("CaseManagementNoteLegacyFlagsMariaDbIntegrationTest", LEGACY_NOTE_FLAG_REQUIRED_CASES)]
-            for family, names in families + [("SoapTokenHousekeepingDaoIntegrationTest", TOKEN_REQUIRED_CASES),
+            for family, names in families + [(MODULE.TIMELINE_FAMILY, TIMELINE_COLD_CASES),
+                                  ("SoapTokenHousekeepingDaoIntegrationTest", TOKEN_REQUIRED_CASES),
                                   ("DemographicMergeMariaDbIntegrationTest", MERGE_REQUIRED_CASES),
                                   ("DemographicWebUnmergeIntegrationTest", UNMERGE_REQUIRED_CASES),
                                   ("SiteRenameClockMariaDbIntegrationTest", SITE_CLOCK_REQUIRED_CASES),
