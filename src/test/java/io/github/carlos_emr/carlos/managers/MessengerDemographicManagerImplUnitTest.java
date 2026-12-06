@@ -295,7 +295,8 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
 
         /** The real DAO sets the generated key when it saves; the mock does the same. */
         private void assignKeyOnPersist(long id) {
-            doAnswer(invocation -> {
+            // Lenient: a refusal that saves nothing at all must not fail the test as an unused stub.
+            lenient().doAnswer(invocation -> {
                 invocation.<MsgDemoMap>getArgument(0).setId(id);
                 return null;
             }).when(msgDemoMapDao).persist(any(MsgDemoMap.class));
