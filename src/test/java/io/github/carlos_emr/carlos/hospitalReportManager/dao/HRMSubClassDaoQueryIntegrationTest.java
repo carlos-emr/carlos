@@ -203,4 +203,20 @@ class HRMSubClassDaoQueryIntegrationTest {
         assertThat(dao.findApplicableSubClassMapping("CLS2", "SUB-NONE", "MN3", "FAC-OTHER")).isNull();
         assertThat(dao.findApplicableSubClassMapping("CLS-NONE", "SUB2", "MN3", "FAC-OTHER")).isNull();
     }
+
+    @Test
+    @DisplayName("should compare the mnemonic as plain text, so a wildcard character matches nothing but itself")
+    void shouldCompareTheMnemonicAsText_whenTheLookupHoldsAWildcardCharacter() {
+        mapping("H", "CLS3", "SUB3", "MNX1", "FAC4");
+        mapping("I", "CLS3", "SUB3", "MN%1", "FAC4");
+
+        // "_" and "%" stand for characters in a LIKE pattern; an equality comparison takes them as themselves.
+        assertThat(dao.findSubClassMapping("CLS3", "SUB3", "MN_1", "FAC4")).isNull();
+        assertThat(dao.findSubClassMapping("CLS3", "SUB3", "MN%", "FAC4")).isNull();
+        assertThat(dao.findApplicableSubClassMapping("CLS3", "SUB3", "MN_1", "FAC4")).isNull();
+        assertThat(dao.findApplicableSubClassMapping("CLS3", "SUB3", "MN_1", "FAC-OTHER")).isNull();
+        assertThat(dao.findApplicableSubClassMapping("CLS3", "SUB3", "MN%", "FAC-OTHER")).isNull();
+        assertThat(described(dao.findSubClassMapping("CLS3", "SUB3", "MN%1", "FAC4"))).isEqualTo("I");
+        assertThat(described(dao.findApplicableSubClassMapping("CLS3", "SUB3", "MN%1", "FAC-OTHER"))).isEqualTo("I");
+    }
 }
