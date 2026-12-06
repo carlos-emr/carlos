@@ -151,11 +151,13 @@ jobs:
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
       EXCLUSIVE: '1'
-      CARLOS_PACKAGE_LIFECYCLE_CONFIG: ${{ runner.temp }}/lifecycle-private/config.json
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/lifecycle-browsers
       PROVINCE: ${{ matrix.province }}
       ROLE: ${{ matrix.role }}
     steps:
+      - name: Locate the job's temporary input directories
+        run: |
+          echo "CARLOS_PACKAGE_LIFECYCLE_CONFIG=$RUNNER_TEMP/lifecycle-private/config.json" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/lifecycle-browsers" >> "$GITHUB_ENV"
       - name: Check out the exact application source used by the package build
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
