@@ -182,6 +182,10 @@ jobs:
       - name: Exercise installed HTTPS and database contracts
         id: installed_browser
         run: |
+          docker exec "$CONTAINER" bash -eu -c '
+            install -d -m 0700 /root/package-smoke-faults
+            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" >> /root/suite-env.sh
+          '
           cpp_checks=(--only cpp-note-extension-archive)
           if [[ "$CARLOS_PROVINCE" == on ]]; then
             cpp_checks+=(--only provider-preferences-cpp-dx)
@@ -196,20 +200,17 @@ jobs:
             --only lab-version-ingestion --only lab-qualified-results \
             --only double-submit-chart-note --only report-cdm --only cdm-measurement-report \
             --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
-      - name: Capture server errors after an installed browser failure
-        if: failure() && steps.installed_browser.outcome == 'failure'
+      - name: Verify server errors across the installed browser run
+        if: always() && (steps.installed_browser.outcome == 'success' || steps.installed_browser.outcome == 'failure')
         run: |
           mkdir -p "$LOG_DIR"
           set +e
-          bash scripts/deb-docker-validation.sh audit > "$LOG_DIR/server-error-audit.log" 2>&1
+          bash scripts/deb-docker-validation.sh audit --fault-receipts /root/package-smoke-faults > "$LOG_DIR/server-error-audit.log" 2>&1
           audit_exit=$?
           set -e
           printf '{"exit":%s}\n' "$audit_exit" > "$LOG_DIR/server-error-audit-exit.json"
-          # Unknown application errors are diagnostic evidence for the failed
-          # browser job. An operational failure of the collector also fails.
-          if [ "$audit_exit" -gt 1 ]; then
-            exit "$audit_exit"
-          fi
+          cat "$LOG_DIR/server-error-audit.log"
+          exit "$audit_exit"
       - name: Retain install and browser diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
