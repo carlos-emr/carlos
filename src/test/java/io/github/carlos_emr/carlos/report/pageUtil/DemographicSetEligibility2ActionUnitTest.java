@@ -106,6 +106,22 @@ class DemographicSetEligibility2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest(name = "{0} with no delete word")
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("should answer 405 and touch no set when patients are marked ineligible by GET or HEAD")
+    void shouldAnswerMethodNotAllowed_whenAnIneligibleRequestIsNotAPost(String method) {
+        request.setMethod(method);
+        request.setParameter("demoNo", "1001", "1002");
+
+        try (var created = mockConstruction(DemographicSets.class)) {
+            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(created.constructed()).isEmpty();
+        }
+    }
+
     @Test
     @DisplayName("should refuse a GET from a user without the report write privilege with the security error, not a 405")
     void shouldRefuseTheRequest_whenAGetComesFromAUserWithoutWritePrivilege() {

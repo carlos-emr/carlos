@@ -48,6 +48,11 @@ import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+/**
+ * Marks the patients sent from the set edit page ineligible in a patient set, or deletes them from it when the
+ * request says {@code Delete}. Needs {@code _report} write and a POST; any other method gets 405 before anything
+ * is read.
+ */
 public class DemographicSetEligibility2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
