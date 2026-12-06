@@ -39,14 +39,15 @@
 const zlib = require('node:zlib');
 const {
   assert,
-  buildArtifactPath,
+  assertStrictPage,
+  createRecorder,
   launchBrowser,
   login,
   newContext,
   readConfig,
   runCheck,
+  screenshot,
   wireStrictPage,
-  assertStrictPage,
 } = require('./lib/playwright-harness');
 
 async function cleanup(state) {
@@ -157,8 +158,9 @@ async function main(state = {}) {
 
   // Capture login page screenshot if requested before logging in.
   const context = await newContext(state.browser, config);
+  const recorder = createRecorder();
   const page = await context.newPage();
-  const signals = wireStrictPage(page);
+  wireStrictPage(page, 'anonymous-login', recorder);
 
   await page.goto(app('/index?request_locale=en'), { waitUntil: 'domcontentloaded' });
   const cookiesPreLogin = await context.cookies();
@@ -166,15 +168,10 @@ async function main(state = {}) {
     !cookiesPreLogin.some((c) => c.name === 'JSESSIONID'),
     `visiting /index?request_locale=en minted JSESSIONID: ${JSON.stringify(cookiesPreLogin)}`,
   );
-  if (screenshotDir) {
-    await page.screenshot({
-      path: buildArtifactPath(screenshotDir, 'preauth-login-no-session'),
-      fullPage: true,
-    });
-  }
+  await screenshot(page, screenshotDir, 'preauth-login-no-session');
 
   // Normal clinical workflow: authenticate and verify authenticated heartbeat succeeds.
-  await login(page, config);
+  const signedInPage = await login(context, config, recorder);
   const authedHeartbeat = await context.request.get(app('/status/SessionHeartbeat'), {
     failOnStatusCode: false,
   });
@@ -182,14 +179,9 @@ async function main(state = {}) {
   const authedBody = await authedHeartbeat.text();
   assert(authedBody.includes('"valid":true'), `expected valid:true authenticated heartbeat, got ${authedBody}`);
 
-  if (screenshotDir) {
-    await page.screenshot({
-      path: buildArtifactPath(screenshotDir, 'authenticated-clinical-home'),
-      fullPage: true,
-    });
-  }
+  await screenshot(signedInPage, screenshotDir, 'authenticated-clinical-home');
 
-  assertStrictPage(signals, 'preauth-dos-hardening');
+  assertStrictPage(recorder);
   await anonContext.close();
   await context.close();
 
