@@ -118,21 +118,25 @@
 
         <!--
           Trust X-Forwarded-* from nginx so the application builds https://
-          redirects and marks its session cookie Secure. internalProxies is
-          pinned to the loopback addresses only — nginx is the sole proxy and
-          it is on this host. Tomcat's default regex also trusts RFC1918
-          ranges, which would let a client on the clinic LAN inject a spoofed
-          X-Forwarded-For and have it recorded as the PHI-access source IP.
+          redirects, marks its session cookie Secure, and sees the public
+          non-default port (e.g. :8443) in getServerPort() for same-origin
+          checks. internalProxies is pinned to the loopback addresses only —
+          nginx is the sole proxy and it is on this host. Tomcat's default
+          regex also trusts RFC1918 ranges, which would let a client on the
+          clinic LAN inject a spoofed X-Forwarded-For and have it recorded as
+          the PHI-access source IP.
 
           LOGIN DEPENDS ON THIS VALVE. If it stops matching nginx's source
-          address, Tomcat loses X-Forwarded-Proto, drops the https scheme and
-          the Secure cookie flag, and login breaks. Re-test a real login after
-          any change here.
+          address, Tomcat loses X-Forwarded-Proto and X-Forwarded-Port, drops
+          the https scheme and Secure cookie flag, and breaks login and
+          non-default-port same-origin checks. Re-test a real login after any
+          change here.
         -->
         <Valve className="org.apache.catalina.valves.RemoteIpValve"
                remoteIpHeader="X-Forwarded-For"
                protocolHeader="X-Forwarded-Proto"
                protocolHeaderHttpsValue="https"
+               portHeader="X-Forwarded-Port"
                internalProxies="127\.0\.0\.1|0:0:0:0:0:0:0:1|::1"/>
 
         <!--

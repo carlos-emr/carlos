@@ -330,4 +330,32 @@ class RestCsrfRequestFilterUnitTest {
             verify(ctx, never()).abortWith(any());
         }
     }
+
+    @Test
+    @DisplayName("should allow same-origin write on a non-default HTTPS port and reject mismatched ports")
+    void shouldAllowSameOriginWrite_whenServedOnNonDefaultHttpsPort() {
+        MockHttpServletRequest allowedRequest = sessionRequest("POST");
+        allowedRequest.setServerPort(8443);
+        MultivaluedMap<String, String> allowedHeaders = new MultivaluedHashMap<>();
+        allowedHeaders.add("Origin", "https://emr.clinic.example:8443");
+        allowedHeaders.add("Sec-Fetch-Site", "same-origin");
+        ContainerRequestContext allowedCtx = context("POST", MediaType.APPLICATION_JSON_TYPE, allowedHeaders);
+
+        new RestCsrfRequestFilter(allowedRequest).filter(allowedCtx);
+
+        verify(allowedCtx, never()).abortWith(any());
+
+        for (String wrongOrigin : List.of("https://emr.clinic.example", "https://emr.clinic.example:9443")) {
+            MockHttpServletRequest rejectedRequest = sessionRequest("POST");
+            rejectedRequest.setServerPort(8443);
+            MultivaluedMap<String, String> rejectedHeaders = new MultivaluedHashMap<>();
+            rejectedHeaders.add("Origin", wrongOrigin);
+            rejectedHeaders.add("Sec-Fetch-Site", "same-origin");
+            ContainerRequestContext rejectedCtx = context("POST", MediaType.APPLICATION_JSON_TYPE, rejectedHeaders);
+
+            new RestCsrfRequestFilter(rejectedRequest).filter(rejectedCtx);
+
+            assertAbortedWith403(rejectedCtx);
+        }
+    }
 }

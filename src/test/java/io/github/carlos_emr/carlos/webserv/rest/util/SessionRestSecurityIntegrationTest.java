@@ -23,11 +23,23 @@ package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
@@ -45,6 +57,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 
+import org.apache.catalina.Context;
+import org.apache.catalina.startup.Tomcat;
+import org.apache.catalina.valves.RemoteIpValve;
 import org.apache.cxf.Bus;
 import org.apache.cxf.BusFactory;
 import org.apache.cxf.endpoint.Server;
@@ -62,8 +77,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -445,6 +464,138 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
             }
         } finally {
             client.close();
+        }
+    }
+
+    @Test
+    @DisplayName("should carry non-default HTTPS port through packaged RemoteIpValve for same-origin REST writes")
+    void shouldAllowSameOriginWrite_whenPackagedRemoteIpValveCarriesNonDefaultHttpsPort(
+            @TempDir java.nio.file.Path tempDir) throws Exception {
+        RemoteIpValve valve = loadPackagedRemoteIpValve();
+        assertThat(valve.getPortHeader()).isEqualTo("X-Forwarded-Port");
+
+        AtomicReference<String> seenOrigin = new AtomicReference<>();
+        Tomcat tomcat = new Tomcat();
+        tomcat.setBaseDir(tempDir.resolve("tomcat").toString());
+        tomcat.setPort(0);
+        tomcat.getConnector().setProperty("address", "127.0.0.1");
+        tomcat.getHost().setAutoDeploy(false);
+        tomcat.getHost().getPipeline().addValve(valve);
+
+        java.nio.file.Path docBase = Files.createDirectories(tempDir.resolve("webapp"));
+        Context ctx = tomcat.addContext("/carlos", docBase.toString());
+        Tomcat.addServlet(ctx, "restProbe", new HttpServlet() {
+            @Override
+            protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws java.io.IOException {
+                seenOrigin.set(req.getScheme() + "://" + req.getServerName() + ":" + req.getServerPort());
+                HttpSession session = req.getSession(true);
+                Provider provider = new Provider();
+                provider.setProviderNo("999998");
+                LoggedInInfo info = new LoggedInInfo();
+                info.setLoggedInProvider(provider);
+                LoggedInInfo.setLoggedInInfoIntoSession(session, info);
+
+                CURRENT_REQUEST.set(req);
+                WebClient cxfClient = client();
+                try (Response cxfResponse = cxfClient.replacePath("/probe/json")
+                        .type(MediaType.APPLICATION_JSON)
+                        .header("Origin", req.getHeader("Origin"))
+                        .header("Sec-Fetch-Site", req.getHeader("Sec-Fetch-Site"))
+                        .post("{\"value\":\"proxied-8443\"}")) {
+                    resp.setStatus(cxfResponse.getStatus());
+                    resp.setContentType(MediaType.APPLICATION_JSON);
+                    resp.getWriter().write(cxfResponse.readEntity(String.class));
+                } finally {
+                    CURRENT_REQUEST.set(null);
+                    cxfClient.close();
+                }
+            }
+        });
+        ctx.addServletMappingDecoded("/ws/rs/probe/json", "restProbe");
+
+        tomcat.start();
+        try {
+            int port = tomcat.getConnector().getLocalPort();
+
+            // nginx sends Host without port and X-Forwarded-Port $server_port (8443).
+            String allowedResponse = sendRawLoopbackPost(
+                    port, "clinic.example", "https", "8443", "https://clinic.example:8443");
+            assertThat(allowedResponse)
+                    .startsWith("HTTP/1.1 200")
+                    .contains("\"received\":\"proxied-8443\"");
+            assertThat(seenOrigin.get()).isEqualTo("https://clinic.example:8443");
+            assertThat(RESOURCE_CALLS.get()).isEqualTo(1);
+
+            // Strict same-origin check still refuses an Origin on default port 443 when public port is 8443.
+            String wrongPortResponse = sendRawLoopbackPost(
+                    port, "clinic.example", "https", "8443", "https://clinic.example");
+            assertThat(wrongPortResponse)
+                    .startsWith("HTTP/1.1 403")
+                    .contains("\"code\":\"CSRF_FORBIDDEN\"");
+            assertThat(seenOrigin.get()).isEqualTo("https://clinic.example:8443");
+            assertThat(RESOURCE_CALLS.get()).isEqualTo(1);
+        } finally {
+            try {
+                tomcat.stop();
+            } finally {
+                tomcat.destroy();
+            }
+        }
+    }
+
+    private static RemoteIpValve loadPackagedRemoteIpValve() throws Exception {
+        java.nio.file.Path serverXml = java.nio.file.Path.of("debian", "assets", "tomcat", "server.xml");
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        Document doc = factory.newDocumentBuilder().parse(serverXml.toFile());
+        NodeList valves = doc.getElementsByTagName("Valve");
+        for (int i = 0; i < valves.getLength(); i++) {
+            Element el = (Element) valves.item(i);
+            if ("org.apache.catalina.valves.RemoteIpValve".equals(el.getAttribute("className"))) {
+                RemoteIpValve valve = new RemoteIpValve();
+                valve.setRemoteIpHeader(el.getAttribute("remoteIpHeader"));
+                valve.setProtocolHeader(el.getAttribute("protocolHeader"));
+                valve.setProtocolHeaderHttpsValue(el.getAttribute("protocolHeaderHttpsValue"));
+                if (el.hasAttribute("portHeader")) {
+                    valve.setPortHeader(el.getAttribute("portHeader"));
+                }
+                valve.setInternalProxies(el.getAttribute("internalProxies"));
+                return valve;
+            }
+        }
+        throw new IllegalStateException("Packaged server.xml does not declare RemoteIpValve");
+    }
+
+    private static String sendRawLoopbackPost(int localPort, String host, String forwardedProto,
+                                              String forwardedPort, String origin) throws Exception {
+        String body = "{\"value\":\"proxied-8443\"}";
+        byte[] bodyBytes = body.getBytes(StandardCharsets.UTF_8);
+        String rawRequest = "POST /carlos/ws/rs/probe/json HTTP/1.1\r\n"
+                + "Host: " + host + "\r\n"
+                + "X-Forwarded-For: 198.51.100.42\r\n"
+                + "X-Forwarded-Proto: " + forwardedProto + "\r\n"
+                + "X-Forwarded-Port: " + forwardedPort + "\r\n"
+                + "Origin: " + origin + "\r\n"
+                + "Sec-Fetch-Site: same-origin\r\n"
+                + "Content-Type: application/json\r\n"
+                + "Content-Length: " + bodyBytes.length + "\r\n"
+                + "Connection: close\r\n\r\n"
+                + body;
+        try (Socket socket = new Socket("127.0.0.1", localPort)) {
+            socket.setSoTimeout(10_000);
+            OutputStream out = socket.getOutputStream();
+            out.write(rawRequest.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            try (BufferedReader in = new BufferedReader(
+                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
+                StringBuilder response = new StringBuilder();
+                String line;
+                while ((line = in.readLine()) != null) {
+                    response.append(line).append('\n');
+                }
+                return response.toString();
+            }
         }
     }
 }
