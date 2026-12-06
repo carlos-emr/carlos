@@ -53,8 +53,9 @@ import static org.mockito.Mockito.when;
  * Pins the British Columbia third-party address write gate ({@code billing/CA/BC/OnAddEdit3rdAddr}): it
  * needs the {@code _billing} write right and a POST.
  *
- * <p>This gate asks for the privilege first and looks at the request method second. The four other
- * British Columbia update gates (see {@code BcBillingUpdateGateActionsUnitTest}) answer a request that is
+ * <p>This gate asks for the privilege first and looks at the request method second. The five other
+ * British Columbia billing write gates (four are tested in {@code BcBillingUpdateGateActionsUnitTest},
+ * {@code BillingUpdateBilling2Action} in its own test class) answer a request that is
  * not a POST with 405 before they ask for any privilege. Here a caller without {@code _billing} write who
  * sends a GET is refused, not told 405. That order is pinned as it is.</p>
  */
