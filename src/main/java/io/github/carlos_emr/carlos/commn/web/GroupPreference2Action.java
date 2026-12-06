@@ -34,6 +34,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -71,8 +72,9 @@ public class GroupPreference2Action extends ActionSupport {
     }
 
     public String save() {
-
-        MyGroupDao myGroupDao = (MyGroupDao) SpringUtils.getBean(MyGroupDao.class);
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
+        UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
 
         String billingForm = request.getParameter("chosenForm");
 
@@ -81,6 +83,18 @@ public class GroupPreference2Action extends ActionSupport {
             String selectedGroups[] = request.getParameterValues("data");
 
             if (selectedGroups != null) {
+                boolean siteScoped = targetValidator != null && targetValidator.isSiteScoped(loggedInInfo);
+                if (siteScoped) {
+                    for (String selectedGroup : selectedGroups) {
+                        List<MyGroup> myGroups = myGroupDao.getGroupByGroupNo(selectedGroup);
+                        for (MyGroup myGroup : myGroups) {
+                            String memberProviderNo = myGroup.getId() != null ? myGroup.getId().getProviderNo() : null;
+                            if (!targetValidator.mayAdministerProvider(loggedInInfo, memberProviderNo)) {
+                                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                            }
+                        }
+                    }
+                }
                 for (int i = 0; i < selectedGroups.length; i++) {
 
                     List<MyGroup> myGroups = myGroupDao.getGroupByGroupNo(selectedGroups[i]);

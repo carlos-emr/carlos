@@ -557,7 +557,13 @@ async function run({ cancellation }) {
     const optionCount = await page.locator('#dateProperty\\.value option').count();
     assert(optionCount === 3, `Expected 3 safely encoded dropdown options, got ${optionCount}`);
     const prefText = await page.locator('#pref-probes').innerText();
-    assert(prefText.includes('HTTP 403') && prefText.includes('HTTP 200'), `Unexpected pref probe output: ${prefText}`);
+    assert(
+      prefText.includes('Zero-priv viewLabRecall -> HTTP 403')
+        && prefText.includes('Missing _lab r viewLabRecall -> HTTP 403')
+        && prefText.includes('Missing _lab w saveLabMacroPrefs -> HTTP 403')
+        && prefText.includes('Site-scoped viewLabRecall -> HTTP 200'),
+      `Unexpected pref probe output: ${prefText}`,
+    );
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '01-setgenproperty-xss-encoded'), fullPage: true });
     }
@@ -570,7 +576,14 @@ async function run({ cancellation }) {
     assert(await page.locator('#add-privilege-hidden').isVisible(), 'Add privilege form must be hidden for delegated user admin');
     assert((await page.locator('#add-privilege-card').count()) === 0, 'Add privilege card must not render for delegated user admin');
     const privText = await page.locator('#priv-probes').innerText();
-    assert(privText.includes('HTTP 403') && privText.includes('HTTP 200'), `Unexpected privilege probe output: ${privText}`);
+    assert(
+      privText.includes('Delegated POST grant _admin x to doctor => HTTP 403')
+        && privText.includes('Delegated POST update admin role row => HTTP 403')
+        && privText.includes('Site-scoped POST delete _site_access_privacy => HTTP 403')
+        && privText.includes('Site-scoped POST delete NORIGHTS (o) without ceiling => HTTP 403')
+        && privText.includes('Super-admin POST grant _demographic r to doctor => HTTP 200'),
+      `Unexpected privilege probe output: ${privText}`,
+    );
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '02-provider-privilege-boundary'), fullPage: true });
     }
@@ -584,7 +597,14 @@ async function run({ cancellation }) {
     assert(!roles.includes('admin') && !roles.includes('siteroot'), `Privileged roles leaked into dropdown: ${roles.join(',')}`);
     assert(await page.locator('#site-b').isDisabled(), 'Out-of-scope Site B checkbox must be disabled');
     const msText = await page.locator('#multisite-probes').innerText();
-    assert(msText.includes('HTTP 403') && msText.includes('HTTP 200'), `Unexpected multisite probe output: ${msText}`);
+    assert(
+      msText.includes('POST /admin/SecurityUpdate (rebind provider_no) => HTTP 403')
+        && msText.includes('POST /admin/ProviderRole (assign admin role) => HTTP 403')
+        && msText.includes('POST /admin/ProviderUpdate (cross-site provider 301) => HTTP 403')
+        && msText.includes('POST /admin/AdminSaveMyGroup (cross-site member) => HTTP 403')
+        && msText.includes('POST /admin/ProviderRole (in-scope doctor role) => HTTP 200'),
+      `Unexpected multisite probe output: ${msText}`,
+    );
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '03-multisite-admin-scope'), fullPage: true });
     }
@@ -596,7 +616,12 @@ async function run({ cancellation }) {
     await page.waitForFunction(() => !document.getElementById('dto-probes').textContent.includes('Running'));
     const dtoText = await page.locator('#dto-probes').innerText();
     assert(
-      dtoText.includes('HTTP 403') && dtoText.includes('HTTP 405') && dtoText.includes('HTTP 200'),
+      dtoText.includes('GET /FacilityMessage?method=edit&id=99 (Facility 2 IDOR) => HTTP 403')
+        && dtoText.includes('POST /FacilityMessage?method=save (forged facilityId=2) => HTTP 403')
+        && dtoText.includes('GET /admin/ManageClinic?method=update (non-POST guard) => HTTP 405')
+        && dtoText.includes('POST /admin/ManageClinic?method=update (DTO managed save) => HTTP 200')
+        && dtoText.includes('POST /admin/UnLock (read-only _admin.unlockAccount r) => HTTP 403')
+        && dtoText.includes('POST /admin/UnLock (write _admin.unlockAccount w) => HTTP 200'),
       `Unexpected DTO/facility probe output: ${dtoText}`,
     );
     if (screenshotDir) {

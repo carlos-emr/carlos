@@ -501,6 +501,44 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             assertThat(getSave.execute()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verifyNoInteractions(myGroupDao);
+
+            // Site-scoped admin attempting to save group containing out-of-scope member -> SecurityException
+            request.setMethod("POST");
+            request.setParameter("chosenForm", "BILL_A");
+            request.setParameter("data", new String[]{"GRP_MIXED"});
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+            io.github.carlos_emr.carlos.commn.model.MyGroup inScopeMember = new io.github.carlos_emr.carlos.commn.model.MyGroup();
+            inScopeMember.setId(new io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey("GRP_MIXED", "200"));
+            io.github.carlos_emr.carlos.commn.model.MyGroup outOfScopeMember = new io.github.carlos_emr.carlos.commn.model.MyGroup();
+            outOfScopeMember.setId(new io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey("GRP_MIXED", "300"));
+            when(myGroupDao.getGroupByGroupNo("GRP_MIXED")).thenReturn(List.of(inScopeMember, outOfScopeMember));
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAdministerProvider(actor, "300")).thenReturn(false);
+
+            GroupPreference2Action crossSiteSave = new GroupPreference2Action();
+            assertThatThrownBy(crossSiteSave::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verify(myGroupDao, never()).merge(any());
+
+            // Site-scoped admin saving group with null-id member -> SecurityException
+            io.github.carlos_emr.carlos.commn.model.MyGroup nullIdMember = new io.github.carlos_emr.carlos.commn.model.MyGroup();
+            when(myGroupDao.getGroupByGroupNo("GRP_NULL")).thenReturn(List.of(nullIdMember));
+            when(targetValidator.mayAdministerProvider(actor, null)).thenReturn(false);
+            request.setParameter("data", new String[]{"GRP_NULL"});
+            assertThatThrownBy(() -> new GroupPreference2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            // Site-scoped admin saving in-scope group -> merges
+            when(myGroupDao.getGroupByGroupNo("GRP_OK")).thenReturn(List.of(inScopeMember));
+            request.setParameter("data", new String[]{"GRP_OK"});
+            assertThat(new GroupPreference2Action().execute()).isEqualTo("saved");
+            verify(myGroupDao).merge(inScopeMember);
+
+            // Unrestricted admin saving group skips site-scope check
+            when(targetValidator.isSiteScoped(actor)).thenReturn(false);
+            assertThat(new GroupPreference2Action().execute()).isEqualTo("saved");
         }
     }
 

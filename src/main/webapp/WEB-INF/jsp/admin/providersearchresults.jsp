@@ -213,6 +213,7 @@
                 providerList = providerDao.findByProviderNo(keyword, searchStatus, limit, offset);
             }
 
+            int queryResultCount = providerList != null ? providerList.size() : 0;
             UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
             if (providerList != null && (targetValidator.isSiteScoped(loggedInInfo) || !targetValidator.isFullAdmin(loggedInInfo))) {
@@ -279,7 +280,7 @@
     %> <a
             href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=strLimit%>"><fmt:message key="admin.providersearchresults.btnLastPage"/></a> | <%
         }
-        if (nItems == Integer.parseInt(strLimit)) {
+        if (queryResultCount == Integer.parseInt(strLimit)) {
     %> <a
             href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nNextPage%>&limit2=<%=strLimit%>"><fmt:message key="admin.providersearchresults.btnNextPage"/></a> <%
         }

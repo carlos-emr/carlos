@@ -147,6 +147,19 @@
                     //non-doctor role
                     provider_sites = request.getParameterValues("sites");
                     provider_sites = (provider_sites == null ? new String[]{} : provider_sites);
+                    Set<Integer> effectiveSiteIds = new LinkedHashSet<>();
+                    if (siteScopedActor) {
+                        for (ProviderSite existingPs : providerSiteDao.findByProviderNo(StrProviderId)) {
+                            Integer existingSiteId = existingPs.getId().getSiteId();
+                            if (!allowedActorSiteIds.contains(existingSiteId)) {
+                                effectiveSiteIds.add(existingSiteId);
+                            }
+                        }
+                    }
+                    for (String rawSiteId : provider_sites) {
+                        effectiveSiteIds.add(Integer.valueOf(rawSiteId.trim()));
+                    }
+                    provider_sites = effectiveSiteIds.stream().map(String::valueOf).toArray(String[]::new);
 
                     if (provider_sites.length > 1) {
                         //non-doctor can only have one site

@@ -99,7 +99,7 @@ class DeleteMyGroupMembers2ActionUnitTest extends CarlosWebTestBase {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, String[]>> posted = ArgumentCaptor.forClass(Map.class);
-        verify(membershipService).deleteSelectedMembers(any(), posted.capture());
+        verify(membershipService).deleteSelectedMembers(org.mockito.ArgumentMatchers.same(mockLoggedInInfo), posted.capture());
         assertThat(posted.getValue()).containsKeys("PWa1b2c3d4999998", "CSRF-TOKEN");
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlos/provider/ViewProviderDisplayMyGroup");
         verifySecurityCheck("_admin", "w");
