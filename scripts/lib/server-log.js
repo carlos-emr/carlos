@@ -213,4 +213,4 @@ function fileSince(file, mark) {
   return readRange(file, sameLog ? mark.size : 0, stat.size).toString('utf8');
 }
 
-module.exports = { splitLogEvents, storageFailureLogProblems, serverLogFromEnvironment, verifyStorageFailureLog };
+module.exports = { EVENT_START, splitLogEvents, storageFailureLogProblems, serverLogFromEnvironment, verifyStorageFailureLog };
