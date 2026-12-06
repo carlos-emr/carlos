@@ -4293,13 +4293,14 @@
     "The patient-alert reader rejects ambiguous JSON members. The editable prescription draft retains the exact dose bounds and remembers when its course was estimated from quantity. The CDS medication receipt recognises a migrated Boolean reported by MariaDB as TINYINT with precision 1 and scale 0.",
     "CDS 5.2 follows archived renewals of the same product and dispensing unit in the authenticated chart capture, including overlapping orders. An unconfirmed inherited dispensing unit stays in the original source context with the copied-unit marker. The standard Quantity keeps its amount and the residual declares a null dispensing unit. The receiving import preserves that distinction even when the dose unit has changed.",
     "An inherited unit that differs from the recorded dose unit reports the unconfirmed-origin diagnostic and requires reconciliation. The export can confirm an inherited unit against its retained receipt after writing the source occurrence.",
-    "PR #6769 adds two timeline queries for editors and issues on the authorized page. The CDS clinical-note and history readers use the existing note accessors. Their destinations, ordering, precision and retained-source mappings keep their reviewed behavior."
+    "PR #6769 adds two timeline queries for editors and issues on the authorized page. The CDS clinical-note and history readers use the existing note accessors. Their destinations, ordering, precision and retained-source mappings keep their reviewed behavior.",
+    "PR #6769 fetches note providers and extensions with the selected note bodies and groups eager issue reads by the body query. The clinical-note author and observation readers and six history body categories use the existing stored fields and accessors. The history observation and extension readers retain the same issue links, authors and ordering."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "e46ff8be831520c22c8e49d4e5ca0969e8750d4ae72cdfbb843a17ed38f69ba3",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "2168eedab85f1ec7a1c2e8200f9cde1e517db7dbadd910c06b0201d1f0ee079e",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "4a354c18ce0ed6a22f217191bceab8b81cfb43ede0ebfe99fca2313eff03990e",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "046809d15f77ece1467755d55001550ae5965caaf378bbf7643a27cfabe3aeb6",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "fdb086be9c4031f8cb018d8977da77de6c9794d30ce33c2598dfeeb5a841d452",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "fcb75e43347139bf853c54f7e646226c93c20c71e7ebb1006a3fe8b9e7798a5b",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": "ca97ea93aa4b479ae64c473d8f33b71c270b1d09423ab3ca66ca115fa1168d62",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "88e1fe3dbc72d619222d0916372810b6041051bb6937019781f7f1e46f4dbdd7",
