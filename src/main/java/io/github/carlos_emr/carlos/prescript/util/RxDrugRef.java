@@ -879,12 +879,15 @@ public class RxDrugRef {
             if (sources.containsKey("Error")) {
                 throw new Exception("DrugRef: 'interactions_byATC' is not available");
             }
-            // DrugRef keys interactions by source name and leaves out a source that found none,
-            // so an empty struct is "no interactions". Anything else must be the Holbrook list:
-            // a source whose lookup failed answers with its own {"Error": ...} struct here.
+            // Older DrugRef releases omit a source that found no matches. Current
+            // releases return its empty list and distinguish input limits from outages.
             Object holbrook = sources.get("Holbrook Drug Interactions");
             if (holbrook instanceof Vector) {
                 vec = (Vector) holbrook;
+            } else if (holbrook instanceof Map<?, ?> error && "ATC_LIST_TOO_LARGE".equals(error.get("Code"))) {
+                Object limit = error.get("MaxCodes");
+                String detail = limit instanceof Integer max && max > 0 ? " (" + max + " ATC entries)" : "";
+                throw new IllegalArgumentException("DrugRef interaction request exceeds the per-request limit" + detail);
             } else if (!sources.isEmpty()) {
                 throw new Exception("DrugRef: 'interactions_byATC' returned no interaction list");
             }

@@ -81,6 +81,20 @@ class RxDrugRefInteractionsUnitTest {
     }
 
     @Test
+    @DisplayName("should identify a rejected medication list and its per-request limit")
+    void shouldReportLimit_whenDrugRefRejectsTheAtcList() {
+        Hashtable<String, Object> limit = new Hashtable<>();
+        limit.put("Code", "ATC_LIST_TOO_LARGE");
+        limit.put("MaxCodes", 128);
+        limit.put("Error", "service detail");
+        Hashtable<String, Object> sources = new Hashtable<>();
+        sources.put("Holbrook Drug Interactions", limit);
+
+        assertThatThrownBy(() -> answerFor(sources)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("DrugRef interaction request exceeds the per-request limit (128 ATC entries)");
+    }
+
+    @Test
     @DisplayName("should throw, not answer empty, when DrugRef has no interaction source")
     void shouldThrow_whenDrugRefAnswersWithAnError() {
         Hashtable<String, Object> error = new Hashtable<>();
