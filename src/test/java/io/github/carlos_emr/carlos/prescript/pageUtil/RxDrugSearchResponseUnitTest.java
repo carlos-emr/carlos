@@ -85,6 +85,8 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
             assertThat(action.execute()).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(mockResponse.getContentType()).startsWith("application/json");
+            assertThat(mockResponse.getCharacterEncoding()).isEqualTo("UTF-8");
+            assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(json.readTree(mockResponse.getContentAsString())).isEqualTo(json.readTree("{\"error\":\"search_unavailable\"}"));
             startRequest();
         }
@@ -113,6 +115,9 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(403);
+        assertThat(mockResponse.getContentType()).startsWith("application/json");
+        assertThat(mockResponse.getCharacterEncoding()).isEqualTo("UTF-8");
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(json.readTree(mockResponse.getContentAsString()).get("error").asText()).isEqualTo("search_forbidden");
         verifyNoInteractions(catalogue);
     }
