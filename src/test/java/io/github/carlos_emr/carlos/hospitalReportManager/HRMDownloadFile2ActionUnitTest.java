@@ -12,13 +12,35 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.http.ContentDisposition;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 /**
  * Content-Disposition contract for the HRM report body.
@@ -27,11 +49,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * disposition makes the browser download it from that frame instead of rendering it, leaving
  * the preview blank and starting a download nobody asked for — so the frame opts in to inline.
  * Everything else must keep downloading, and HTML must never go inline: served from the
- * application's own origin it would execute there.
+ * application's own origin it would execute there. Filenames derived from report metadata are
+ * sanitized and encoded via RFC 6266 / RFC 5987 so quotes, backslashes, semicolons, and control
+ * characters cannot inject header parameters.</p>
  */
 @DisplayName("HRMDownloadFile2Action Content-Disposition")
 @Tag("unit")
 @Tag("hrm")
+@Tag("security")
 class HRMDownloadFile2ActionUnitTest {
 
     @ParameterizedTest
@@ -62,5 +87,79 @@ class HRMDownloadFile2ActionUnitTest {
     @DisplayName("should keep downloading when no disposition is requested")
     void shouldForceAttachment_whenNoDispositionRequested() {
         assertThat(HRMDownloadFile2Action.dispositionFor(null, "application/pdf")).isEqualTo("attachment");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Doe\"; filename*=UTF-8''evil.exe",
+            "O\\Neil;bad=1",
+            "Smith\r\nX-Injected: yes"
+    })
+    @DisplayName("should prevent Content-Disposition parameter injection when HRM patient name contains delimiters")
+    void shouldPreventHeaderInjection_whenHrmMetadataContainsDelimiters(String hostileLastName) throws Exception {
+        MockHttpServletResponse response = executeHrmDownload(hostileLastName, "Jane", "Consult", ".pdf");
+
+        String header = response.getHeader("Content-Disposition");
+        assertThat(header).isNotNull().doesNotContain("\r").doesNotContain("\n");
+        ContentDisposition parsed = ContentDisposition.parse(header);
+        assertThat(parsed.getType()).isEqualTo("attachment");
+        assertThat(parsed.getName()).isNull();
+        assertThat(parsed.getFilename())
+                .endsWith(".pdf")
+                .doesNotContain("\"")
+                .doesNotContain("\\")
+                .doesNotContain(";");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+    }
+
+    @Test
+    @DisplayName("should preserve legitimate international Unicode patient names via RFC 5987")
+    void shouldPreserveUnicodeFilename_whenHrmMetadataHasAccents() throws Exception {
+        MockHttpServletResponse response = executeHrmDownload("Müller", "Zoë", "Résumé", ".pdf");
+
+        String header = response.getHeader("Content-Disposition");
+        ContentDisposition parsed = ContentDisposition.parse(header);
+        assertThat(parsed.getType()).isEqualTo("attachment");
+        assertThat(parsed.getFilename()).isEqualTo("Müller-Zoë-Résumé.pdf");
+    }
+
+    private MockHttpServletResponse executeHrmDownload(String lastName, String firstName,
+                                                       String reportClass, String extension) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/hospitalReportManager/HRMDownloadFile");
+        request.setParameter("hash", "abc123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(eq(login), eq("_hrm"), eq("r"), isNull())).thenReturn(true);
+        HRMDocumentDao docDao = mock(HRMDocumentDao.class);
+        HRMDocument doc = new HRMDocument();
+        doc.setReportFile("synthetic.xml");
+        when(docDao.findByKey(eq("abc123"), any())).thenReturn(List.of(doc));
+        HRMDocumentToDemographicDao linkDao = mock(HRMDocumentToDemographicDao.class);
+        when(linkDao.findByHrmDocumentId(any())).thenReturn(List.of());
+
+        HRMReport report = mock(HRMReport.class);
+        when(report.isBinary()).thenReturn(true);
+        when(report.getBinaryContent()).thenReturn("%PDF-1.4".getBytes(StandardCharsets.US_ASCII));
+        when(report.getLegalLastName()).thenReturn(lastName);
+        when(report.getLegalFirstName()).thenReturn(firstName);
+        when(report.getFirstReportClass()).thenReturn(reportClass);
+        when(report.getFileExtension()).thenReturn(extension);
+
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
+             MockedStatic<HRMReportParser> parser = mockStatic(HRMReportParser.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean(HRMDocumentDao.class)).thenReturn(docDao);
+            spring.when(() -> SpringUtils.getBean(HRMDocumentToDemographicDao.class)).thenReturn(linkDao);
+            parser.when(() -> HRMReportParser.parseReport(eq(login), eq("synthetic.xml"))).thenReturn(report);
+
+            assertThat(new HRMDownloadFile2Action().execute()).isEqualTo(ActionSupport.NONE);
+        }
+        return response;
     }
 }

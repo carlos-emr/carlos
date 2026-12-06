@@ -659,6 +659,8 @@
                         }
                     }
 
+                    String clinicalExportToken = null;
+                    boolean clinicalExportOversized = false;
                     if (request.getAttribute("list") != null) {
                         DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
                         DemographicData demoData = new DemographicData();
@@ -725,16 +727,29 @@
                         }%>
                 </table>
                 <%
-
-                        session.setAttribute("clinicalReportCSV", swr.toString());
+                        String generatedCsv = swr.toString();
+                        session.removeAttribute("clinicalReportCSV");
+                        LoggedInInfo clinicalLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+                        String clinicalProviderNo = clinicalLogin != null ? clinicalLogin.getLoggedInProviderNo() : (String) session.getAttribute("user");
+                        clinicalExportToken = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
+                                .putClinicalCsv(session, clinicalProviderNo, generatedCsv).orElse(null);
+                        clinicalExportOversized = clinicalExportToken == null && !generatedCsv.isEmpty();
                     }
                 %>
+                <% if (clinicalExportToken != null) { %>
                 <form target="_new" action="<%= request.getContextPath() %>/report/ViewClinicalExport">
+                    <input type="hidden" name="exportToken"
+                           value="<carlos:encode value='<%= clinicalExportToken %>' context='htmlAttribute'/>">
                     <input type="submit" name="getCSV"
                            value="<fmt:message key="report.ClinicalReports.msgExporttoCSV"/>">
                     <input type="submit" name="getXLS"
                            value="<fmt:message key="report.ClinicalReports.msgExporttoXLS"/>">
                 </form>
+                <% } else if (clinicalExportOversized) { %>
+                <div class="alert alert-warning" role="alert">
+                    Report export exceeds the configured download size limit. Narrow the report criteria to export.
+                </div>
+                <% } %>
             </td>
         </tr>
         <tr>

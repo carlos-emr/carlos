@@ -62,8 +62,9 @@ class ObecDataWriteFileUnitTest {
         String name = new ObecData().writeFile("OBEC-CONTENT", pp);
 
         assertThat(name).startsWith("OBECE").endsWith(".TXT");
-        Path written = documentDir.resolve(name);
+        Path written = documentDir.resolve(ObecData.OBEC_SUBDIRECTORY).resolve(name);
         assertThat(written).exists();
+        assertThat(documentDir.resolve(name)).doesNotExist();
         assertThat(Files.readString(written)).contains("OBEC-CONTENT");
     }
 

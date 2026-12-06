@@ -1307,8 +1307,13 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         sanitize.setAccessible(true);
 
         String sanitized = (String) sanitize.invoke(action, "chart\r\nContent-Length: 0.pdf");
-
         assertThat(sanitized).isEqualTo("chartContent-Length: 0.pdf");
+
+        String injected = (String) sanitize.invoke(action, "scan\"; filename*=UTF-8''evil\\path/name.pdf");
+        assertThat(injected).doesNotContain("\"").doesNotContain(";").doesNotContain("\\").doesNotContain("/");
+
+        String unicode = (String) sanitize.invoke(action, "Fax (A+B) R\u00e9sum\u00e9.pdf");
+        assertThat(unicode).isEqualTo("Fax (A+B) R\u00e9sum\u00e9.pdf");
     }
 
     @Test

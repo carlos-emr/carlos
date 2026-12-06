@@ -42,6 +42,8 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.model.DataExport;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -112,10 +114,15 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     void shouldDownloadRecordedExport_whenDispatchedThroughExecute() throws Exception {
         byte[] bytes = {80, 75, 3, 4, 0, 1};
         Files.write(directory.resolve(FILE), bytes);
-        assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
+            assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
+            logAction.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.READ), eq(LogConst.CON_DOCUMENT), eq(FILE), any()));
+        }
         assertThat(response.getContentAsByteArray()).containsExactly(bytes);
         assertThat(response.getContentType()).isEqualTo("application/zip");
-        assertThat(response.getHeader("Content-Disposition")).contains(FILE);
+        assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"" + FILE + "\"");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         verify(exports, never()).persist(any());
     }
@@ -160,5 +167,36 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(loggedInInfo, privilege, "r", null)).thenReturn(false);
         assertThatThrownBy(() -> new RourkeExport2Action().getFile()).isInstanceOf(SecurityException.class);
         verifyNoInteractions(exports);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_demographic", "_admin"})
+    void shouldDenyExecute_whenDemographicOrAdminPrivilegeMissing(String privilege) {
+        request.setMethod("POST");
+        request.removeParameter("method");
+        when(security.hasPrivilege(loggedInInfo, privilege, "r", null)).thenReturn(false);
+        assertThatThrownBy(() -> new RourkeExport2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (" + privilege + ")");
+        verifyNoInteractions(exports, clinic);
+    }
+
+    @Test
+    void shouldExcludePatient_whenPrivacyLockoutOrPatientPrivilegeDeniesAccess() {
+        RourkeExport2Action action = new RourkeExport2Action();
+
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
+        assertThat(action.isPatientPermittedForExport(loggedInInfo, 101)).isTrue();
+
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 102)).thenReturn(false);
+        assertThat(action.isPatientPermittedForExport(loggedInInfo, 102)).isFalse();
+
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 103)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "103")).thenReturn(false);
+        assertThat(action.isPatientPermittedForExport(loggedInInfo, 103)).isFalse();
+
+        assertThat(action.isPatientPermittedForExport(loggedInInfo, null)).isFalse();
+        assertThat(action.isPatientPermittedForExport(null, 101)).isFalse();
     }
 }

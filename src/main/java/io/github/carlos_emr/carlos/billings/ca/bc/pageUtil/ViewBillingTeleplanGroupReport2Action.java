@@ -14,6 +14,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -23,25 +25,27 @@ import org.apache.struts2.ServletActionContext;
 
 /**
  * View gate for {@code billing/CA/BC/billingTeleplanGroupReport.jsp}. Enforces
- * {@code _report} {@code r} privilege (matching the JSP's original
- * {@code security:oscarSec} taglib, which accepts {@code _report},
- * {@code _admin.reporting}, or {@code _admin} at read level) before
- * forwarding to the JSP at its {@code /WEB-INF/jsp/} location. Created
- * as part of the BC billing migration to gate direct-access paths
- * behind Struts2 actions.
+ * {@code _admin.billing r} or {@code _billing r} before forwarding to the JSP, and computes the
+ * caller's provider/site scope so non-admin or site-restricted logins only view and select
+ * authorized batches and practitioners.
  *
  * @since 2026-04-13
  */
 public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
 
+    /** Request attribute holding the caller's resolved {@link BcTeleplanAccessValidator.Scope}. */
+    public static final String SCOPE_ATTRIBUTE = "teleplanReadScope";
+    /** Request attribute indicating whether the caller may generate clinic-wide {@code all} batches. */
+    public static final String CAN_GENERATE_ALL_ATTRIBUTE = "teleplanCanGenerateAll";
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
 
     /**
-     * Enforces the gate contract (privilege and POST-only where applicable) and
-     * forwards to the JSP configured as the Struts {@code success} result. See the
-     * class-level Javadoc for the exact privilege requirement.
+     * Enforces billing read authorization and exposes the caller's BC Teleplan provider/site
+     * scope to the JSP.
      *
-     * @return the Struts result string
+     * @return String the Struts result string ({@link #SUCCESS})
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
@@ -50,12 +54,12 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        boolean hasReport = securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null);
-        boolean hasAdminReporting = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "r", null);
-        boolean hasAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null);
-        if (!hasReport && !hasAdminReporting && !hasAdmin) {
-            throw new SecurityException("missing required sec object (_report, _admin.reporting, or _admin)");
-        }
+        BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
+                securityInfoManager, loggedInInfo, providerDataDao);
+        boolean canGenerateAll = BcTeleplanAccessValidator.canGenerateAll(securityInfoManager, loggedInInfo);
+        request.setAttribute(SCOPE_ATTRIBUTE, scope);
+        request.setAttribute(CAN_GENERATE_ALL_ATTRIBUTE, canGenerateAll);
 
         return SUCCESS;
     }

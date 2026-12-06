@@ -48,8 +48,7 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn("BC60");
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var security=createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(),eq("_report"),eq("r"),isNull())).thenReturn(true);
-        when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(),eq("_admin.billing"),eq("w"),isNull())).thenReturn(true);
         var service=createAndRegisterMock(io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportService.class);
         when(service.generate(any(),any())).thenThrow(new IllegalStateException("wrapper",new IllegalArgumentException(message)));
         try(var servlet=mockStatic(ServletActionContext.class)) {

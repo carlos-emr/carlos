@@ -139,7 +139,17 @@ async function workflow(s) {
       h.assert(tableText.includes(marker) && tableText.includes(formulaFirstName),
         'Results table did not include the owned formula-prefixed patient');
 
-      const csvResp = await s.context.request.get(urlFor(s.config, '/report/ViewClinicalExport?getCSV=Export+to+CSV'));
+      const exportToken = await page.locator('form[action$="/report/ViewClinicalExport"] input[name="exportToken"]').inputValue();
+      h.assert(/^[0-9a-f]{64}$/.test(exportToken), `Missing or malformed exportToken in Clinical Reports form: ${exportToken}`);
+
+      const noTokenResp = await s.context.request.get(urlFor(s.config, '/report/ViewClinicalExport?getCSV=Export+to+CSV'));
+      try {
+        h.assert(noTokenResp.status() === 400, `Tokenless CSV export returned HTTP ${noTokenResp.status()} instead of 400`);
+      } finally {
+        await noTokenResp.dispose();
+      }
+
+      const csvResp = await s.context.request.get(urlFor(s.config, `/report/ViewClinicalExport?getCSV=Export+to+CSV&exportToken=${exportToken}`));
       let csvText;
       try {
         h.assert(csvResp.status() === 200, `CSV export returned HTTP ${csvResp.status()}`);
@@ -150,7 +160,7 @@ async function workflow(s) {
       h.assert(csvText.includes(`\t${formulaFirstName}`),
         `CSV export did not guard formula cell with leading tab: ${csvText.slice(0, 300)}`);
 
-      const xlsResp = await s.context.request.get(urlFor(s.config, '/report/ViewClinicalExport?getXLS=Export+to+XLS'));
+      const xlsResp = await s.context.request.get(urlFor(s.config, `/report/ViewClinicalExport?getXLS=Export+to+XLS&exportToken=${exportToken}`));
       let xlsBytes;
       try {
         h.assert(xlsResp.status() === 200, `XLSX export returned HTTP ${xlsResp.status()}`);

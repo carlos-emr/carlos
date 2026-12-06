@@ -314,7 +314,13 @@ async function workflow(s) {
       const { res: page, opened } = await open('admin', key);
       h.assert(opened, `The ${spec.label} page did not open for the administrator (HTTP ${page.status})`);
       const res = await get('admin', R.oscar(key, seed.name), `OscarDownload ${key}`);
-      D.assertServedExactly(res, { bytes: seed.bytes, name: seed.name, label: `OscarDownload ${key}` });
+      if (key === 'obecdownload') {
+        // #6604: obecdownload only serves session-issued OBEC files staged in DOCUMENT_DIR/obec; unissued seeded files are refused 403.
+        h.assert(res.status === 403 && res.fromApp, `Unissued OBEC marker answered HTTP ${res.status}, expected 403`);
+        D.assertNothingServed(res, { label: `OscarDownload ${key} (unissued)`, forbidden: [seed.bytes] });
+      } else {
+        D.assertServedExactly(res, { bytes: seed.bytes, name: seed.name, label: `OscarDownload ${key}` });
+      }
     }
   });
 
@@ -352,11 +358,11 @@ async function workflow(s) {
         const { res: page, opened } = await open(role, key);
         h.assert(opened === spec.mayOpen[role],
           `${role} ${opened ? 'opened' : `could not open (HTTP ${page.status}${page.headers.location ? ` to ${h.pathOnly(page.headers.location)}` : ''})`} the ${spec.label} page; its role ${spec.mayOpen[role] ? 'holds' : 'lacks'} the page's object`);
-        if (opened) {
+        if (opened && key !== 'obecdownload') {
           D.assertServedExactly(await get(role, R.oscar(key, seed.name), `OscarDownload ${key}`),
             { bytes: seed.bytes, name: seed.name, label: `${role}: OscarDownload ${key}` });
         } else {
-          await expectRefused(role, R.oscar(key, seed.name), `OscarDownload ${key}, page refused`);
+          await expectRefused(role, R.oscar(key, seed.name), `OscarDownload ${key}, ${opened ? 'unissued OBEC' : 'page refused'}`);
         }
       }
     }
@@ -414,9 +420,11 @@ async function workflow(s) {
       target.sent = 0;
       target.reached = 0;
       await target.arm();
-      // The control: the same armed session is served the real file, so a refusal below is about the request.
-      D.assertServedExactly(await get('admin', target.url(target.seed.name), 'traversal control'),
-        { bytes: target.seed.bytes, name: target.seed.name, label: `${target.name} control` });
+      // The control: the same armed session is served the real file (except unissued OBEC markers which #6604 refuses with 403).
+      if (target.key !== 'obecdownload') {
+        D.assertServedExactly(await get('admin', target.url(target.seed.name), 'traversal control'),
+          { bytes: target.seed.bytes, name: target.seed.name, label: `${target.name} control` });
+      }
       const nested = target.seed.nested;
       const relative = nested ? nested.relative : null;
       for (const filename of FILENAME_LITERAL) await probe(target, target.url(filename), `filename=${filename}`, { mustReach: false });
@@ -497,9 +505,10 @@ async function workflow(s) {
     h.assert(fixture.rolePrivileges(logins.reportOnly.login.role).join() === '_report:r', 'The _report-only role holds more than _report r');
     const { res: page, opened } = await open('reportOnly', 'obecdownload');
     h.assert(opened, `The OBEC page did not open for the _report-only login (HTTP ${page.status})`);
-    // OBEC output, in the shape the application writes, is served: the OBEC session is armed and DOCUMENT_DIR is readable.
-    D.assertServedExactly(await get('reportOnly', R.oscar('obecdownload', seeds.obec.name), 'OscarDownload obecdownload'),
-      { bytes: seeds.obec.bytes, name: seeds.obec.name, label: '_report-only login: OBEC output' });
+    // Unissued seeded OBEC markers are refused with 403; only session-issued files in DOCUMENT_DIR/obec are served (#6604).
+    const unissued = await get('reportOnly', R.oscar('obecdownload', seeds.obec.name), 'OscarDownload obecdownload (unissued)');
+    h.assert(unissued.status === 403 && unissued.fromApp, `Unissued OBEC marker answered HTTP ${unissued.status}, expected 403`);
+    D.assertNothingServed(unissued, { label: '_report-only login: unissued OBEC marker', forbidden: [seeds.obec.bytes] });
     // And the document manager refuses the login: it holds no _edoc (ManageDocument.display checks _edoc r first).
     await expectRefused('reportOnly', 'documentManager/ManageDocument?method=display&doc_no=1', 'document manager display');
   });

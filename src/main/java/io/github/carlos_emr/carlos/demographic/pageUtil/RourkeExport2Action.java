@@ -62,6 +62,9 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.sql.Timestamp;
 import java.util.*;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -165,8 +168,10 @@ public class RourkeExport2Action extends ActionSupport {
         }
         try (java.io.InputStream input = java.nio.file.Files.newInputStream(file.toPath())) {
             response.setContentType("application/zip");
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + zipName + "\"");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(zipName, "rourke2009_export.zip"));
             response.setHeader("Cache-Control", "no-store");
+            LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, zipName, request.getRemoteAddr());
             input.transferTo(response.getOutputStream());
         } catch (IOException e) {
             if (response.isCommitted()) {
@@ -184,6 +189,9 @@ public class RourkeExport2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
+            throw new SecurityException("missing required sec object (_admin)");
         }
 
         if ("getFile".equals(request.getParameter("method"))) {
@@ -241,7 +249,7 @@ public class RourkeExport2Action extends ActionSupport {
         log.info("Exporting Rourke 2009 " + patientList.size() + " patients");
 
         //make all xml files, zip them and save to document directory
-        String filename = this.make(patientList, tmpDir);
+        String filename = this.make(loggedInInfo, patientList, tmpDir);
 
         //we got this far so save entry to db
         DataExport dataExport = new DataExport();
@@ -255,6 +263,7 @@ public class RourkeExport2Action extends ActionSupport {
         dataExport.setDaterun(runDate);
         dataExport.setFile(filename);
         dataExportDAO.persist(dataExport);
+        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.EXPORT, LogConst.CON_DEMOGRAPHIC, filename, request.getRemoteAddr());
 
         dataExportList.add(dataExport);
         request.setAttribute("dataExportList", dataExportList);
@@ -263,10 +272,29 @@ public class RourkeExport2Action extends ActionSupport {
         return "display";
     }
 
+    /**
+     * Checks whether the current user is permitted to export this patient's Rourke records under
+     * patient-level privacy lockouts and demographic read privileges (evaluated read-only so bulk
+     * iteration does not mutate session state).
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated user
+     * @param demographicNo Integer the candidate patient's demographic number
+     * @return boolean true when the patient record may be included in the export
+     */
+    boolean isPatientPermittedForExport(LoggedInInfo loggedInInfo, Integer demographicNo) {
+        if (loggedInInfo == null || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        return securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)
+                && securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ,
+                        String.valueOf(demographicNo));
+    }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private String make(List patientList, String tmpDir) throws Exception {
+    private String make(LoggedInInfo loggedInInfo, List patientList, String tmpDir) throws Exception {
         String demoNo;
         Demographic demo;
+        int skippedRestricted = 0;
 
         PatientDocument patientDocument = LegacyXmlBeans.newInstance(PatientDocument.class, PatientDocument.type);
         Patient patient;
@@ -285,6 +313,10 @@ public class RourkeExport2Action extends ActionSupport {
             if (demo == null) {
                 continue;
             }
+            if (!isPatientPermittedForExport(loggedInInfo, demo.getDemographicNo())) {
+                skippedRestricted++;
+                continue;
+            }
 
             List<FormRourke2009> listRourkes = frmRourke2009DAO.findAllDistinctForms(demo.getDemographicNo());
             Iterator<FormRourke2009> iterator = listRourkes.iterator();
@@ -296,6 +328,9 @@ public class RourkeExport2Action extends ActionSupport {
                 this.buildPatientDemographic(demo, patient);
                 this.buildRourkeForm(patient, frmRourke2009);
             }
+        }
+        if (skippedRestricted > 0) {
+            log.info("Skipped {} privacy-restricted patient record(s) during Rourke 2009 export", skippedRestricted);
         }
 
         return this.makeFiles(patientDocument, tmpDir);

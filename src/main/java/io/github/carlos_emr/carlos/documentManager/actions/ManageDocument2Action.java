@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
@@ -1120,7 +1121,7 @@ public class ManageDocument2Action extends ActionSupport {
         // Deliberately left after the write, where it has no effect. These bytes are consumed
         // by <img> tags in showDocument and the annotation viewer; newly activating an
         // "attachment" disposition would turn an inline page image into a download prompt.
-        response.setHeader("Content-Disposition", "attachment;filename=\"" + sanitizeHeaderValue(d.getDocfilename()) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(d.getDocfilename(), "document"));
     }
 
     /**
@@ -1173,7 +1174,7 @@ public class ManageDocument2Action extends ActionSupport {
 
         File outfile = hasCacheVersion2(d, pn);
         response.setContentType("image/png");
-        response.setHeader("Content-Disposition", "attachment;filename=\"" + sanitizeHeaderValue(name) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(name, "document.png"));
 
         if (outfile != null) {
             setResponse(response, outfile);
@@ -1308,7 +1309,7 @@ public class ManageDocument2Action extends ActionSupport {
         // two spellings of the content type, the second not findable from the patient.
 
         // Preserve the inline filename for both uploaded HTML and binary document display paths.
-        response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(filename) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.inline(filename, "document"));
         if (contentBytes == null) {
             response.setContentLength(0);
             return;
@@ -1879,7 +1880,8 @@ public class ManageDocument2Action extends ActionSupport {
                 return;
             }
             response.setContentType("application/pdf");
-            response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(sanitizedPdfName + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf") + "\"");
+            response.setHeader("Content-Disposition", ContentDispositionHeader.inline(
+                    sanitizedPdfName + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf", "document.pdf"));
             try (InputStream input = Files.newInputStream(extracted.path())) {
                 input.transferTo(response.getOutputStream());
             }
@@ -2031,7 +2033,7 @@ public class ManageDocument2Action extends ActionSupport {
         String contentType = "application/pdf";
         response.setContentType(contentType);
         response.setContentLength((int) file.length());
-        response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document.pdf"));
 
         BufferedInputStream bfis = null;
         ServletOutputStream outs = response.getOutputStream();
@@ -2146,7 +2148,7 @@ public class ManageDocument2Action extends ActionSupport {
                     return;
                 }
                 response.setContentType(imageContentType(lowerName));
-                response.setHeader("Content-Disposition", "inline;filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+                response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document"));
                 outs = response.getOutputStream();
                 bfis = new BufferedInputStream(new FileInputStream(imageFile));
                 bfis.transferTo(outs);
@@ -2164,7 +2166,7 @@ public class ManageDocument2Action extends ActionSupport {
                         CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR"), "INCOMINGDOCUMENT_DIR");
                 outfile = PathValidationUtils.validateExistingPath(outfile, incomingRoot);
                 response.setContentType("image/png");
-                response.setHeader("Content-Disposition", "inline;filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+                response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document.png"));
                 outs = response.getOutputStream();
                 bfis = new BufferedInputStream(new FileInputStream(outfile));
                 bfis.transferTo(outs);
@@ -2384,29 +2386,18 @@ public class ManageDocument2Action extends ActionSupport {
     }
     
     /**
-     * Sanitizes a header value to prevent HTTP response splitting attacks.
-     * Removes all control characters including CR (\r) and LF (\n) that could
-     * be used to inject additional headers or split the HTTP response.
-     * 
-     * @param value The header value to sanitize
-     * @return The sanitized header value safe for use in HTTP headers
+     * Sanitizes a header value to prevent HTTP response splitting and Content-Disposition
+     * parameter injection attacks. Strips all control characters (including CR/LF), quotes,
+     * backslashes, semicolons, and forward slashes while preserving legitimate Unicode names.
+     *
+     * @param value String the header value to sanitize
+     * @return String the sanitized header value safe for use in HTTP headers
      */
     private String sanitizeHeaderValue(String value) {
         if (value == null) {
             return "";
         }
-
-        // Remove all control characters including CR (\r) and LF (\n)
-        // This prevents HTTP response splitting attacks
-        // Also remove other control characters that could cause issues
-        String sanitized = value.replaceAll("[\r\n\u0000-\u001F\u007F-\u009F]", "");
-
-        // Ensure the filename is not empty after sanitization
-        if (sanitized.trim().isEmpty()) {
-            return "document";
-        }
-
-        return sanitized;
+        return ContentDispositionHeader.sanitizeFilename(value, "document");
     }
 
     /**

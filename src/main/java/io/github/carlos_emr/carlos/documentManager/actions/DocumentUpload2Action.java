@@ -429,40 +429,33 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
     }
 
     /**
-     * Sanitizes a filename for use in incoming documents to prevent path traversal attacks.
-     * Uses Apache Commons IO FilenameUtils for robust path traversal prevention.
+     * Sanitizes a filename for use in incoming documents to prevent path traversal and HTTP header
+     * parameter injection. Delegates to {@link PathValidationUtils#validateFileName(String)} after
+     * extracting and checking the basename so the stored filename conforms to the strict
+     * {@code [a-zA-Z0-9._-]} allowlist.
      *
-     * @param fileName the original filename
-     * @return sanitized filename safe for filesystem operations
+     * @param fileName String the original uploaded filename
+     * @return String sanitized filename safe for filesystem and header operations, or {@code null}
+     *         when invalid
      */
     private String sanitizeFileNameForIncomingDocs(String fileName) {
         if (fileName == null || fileName.trim().isEmpty()) {
             return null;
         }
-
         String baseName;
         try {
             baseName = FilenameUtils.getName(fileName);
         } catch (IllegalArgumentException e) {
             return null;
         }
-
-        // Ensure baseName doesn't contain any path separators
         if (baseName.contains("/") || baseName.contains("\\") || baseName.contains("..")) {
             return null;
         }
-
-        // Reject filenames starting with . (hidden files)
-        if (baseName.startsWith(".")) {
+        try {
+            return PathValidationUtils.validateFileName(baseName);
+        } catch (FileValidationException e) {
             return null;
         }
-
-        // Ensure baseName is not empty
-        if (baseName.trim().isEmpty()) {
-            return null;
-        }
-
-        return baseName;
     }
 
     public String setUploadDestination() {

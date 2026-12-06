@@ -80,9 +80,6 @@
     DateUtils dateUtils = new DateUtils();
     String tomorrowDate = dateUtils.NextDay(curDay, curMonth, curYear);
     String clinic = "";
-    Properties proppies = io.github.carlos_emr.CarlosProperties.getInstance();
-    String homepath = proppies.getProperty("DOCUMENT_DIR");
-    session.setAttribute("obecdownload", homepath);
 %>
 <%
     int flag = 0, rowCount = 0;
@@ -160,8 +157,8 @@
 <div class="alert alert-success">
     <h4>Success!</h4>
     <a
-            href="${ctx}/servlet/OscarDownload?homepath=obecdownload&filename=<%=obectxt%>">File
-        Created <%=obectxt%>
+            href="${ctx}/servlet/OscarDownload?homepath=obecdownload&filename=<carlos:encode value='<%= obectxt %>' context="uriComponent"/>">File
+        Created <carlos:encode value='<%= obectxt %>' context="html"/>
     </a>
 </div>
 <%

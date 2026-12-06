@@ -28,9 +28,18 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
+import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao.FileReview;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingImportedFiles;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ObecData;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,30 +63,60 @@ class OscarDownloadUnitTest {
 
     private BillingOnFileAccessService fileAccess;
     private BillingFilenameImportDao imports;
+    private SecurityInfoManager security;
+    private BillActivityDao billActivityDao;
+    private ProviderDataDao providerDataDao;
     private MockedStatic<SpringUtils> spring;
+    private MockedStatic<LogAction> logAction;
+    private Object previousHomeDir;
+    private Object previousDocumentDir;
+    private Object previousRegion;
+
+    @TempDir
+    Path tempDir;
 
     @BeforeEach
     void permitExistingIntegrityFixtures() {
+        var config = CarlosProperties.getInstance();
+        previousHomeDir = config.get("HOME_DIR");
+        previousDocumentDir = config.get("DOCUMENT_DIR");
+        previousRegion = config.get("billregion");
+        config.put("HOME_DIR", tempDir.toString());
+        config.put("DOCUMENT_DIR", tempDir.toString());
+        config.put("billregion", "ON");
+
         fileAccess = Mockito.mock(BillingOnFileAccessService.class);
         imports = Mockito.mock(BillingFilenameImportDao.class);
+        security = Mockito.mock(SecurityInfoManager.class);
+        billActivityDao = Mockito.mock(BillActivityDao.class);
+        providerDataDao = Mockito.mock(ProviderDataDao.class);
+
         Mockito.when(fileAccess.downloadAccess(ArgumentMatchers.any(), ArgumentMatchers.anyString(),
                 ArgumentMatchers.anyBoolean())).thenReturn(DownloadAccess.GRANTED);
         Mockito.when(fileAccess.canDownload(ArgumentMatchers.any(), ArgumentMatchers.anyString(),
                 ArgumentMatchers.anyBoolean())).thenReturn(true);
         Mockito.doCallRealMethod().when(fileAccess).openScopedDownload(ArgumentMatchers.any());
+        Mockito.when(security.hasPrivilege(ArgumentMatchers.any(), ArgumentMatchers.eq("_report"),
+                ArgumentMatchers.eq("r"), ArgumentMatchers.isNull())).thenReturn(true);
+
         spring = Mockito.mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(BillingFilenameImportDao.class)).thenReturn(imports);
-        spring.when(() -> SpringUtils.getBean(
-                BillingOnFileAccessService.class)).thenReturn(fileAccess);
+        spring.when(() -> SpringUtils.getBean(BillingOnFileAccessService.class)).thenReturn(fileAccess);
+        spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+        spring.when(() -> SpringUtils.getBean(BillActivityDao.class)).thenReturn(billActivityDao);
+        spring.when(() -> SpringUtils.getBean(ProviderDataDao.class)).thenReturn(providerDataDao);
+        logAction = Mockito.mockStatic(LogAction.class);
     }
 
     @AfterEach
     void closeSpring() {
+        logAction.close();
         spring.close();
+        var config = CarlosProperties.getInstance();
+        if (previousHomeDir == null) config.remove("HOME_DIR"); else config.put("HOME_DIR", previousHomeDir);
+        if (previousDocumentDir == null) config.remove("DOCUMENT_DIR"); else config.put("DOCUMENT_DIR", previousDocumentDir);
+        if (previousRegion == null) config.remove("billregion"); else config.put("billregion", previousRegion);
     }
-
-    @TempDir
-    Path tempDir;
 
     @ParameterizedTest
     @ValueSource(strings = {"missing", "unknown"})
@@ -288,41 +327,143 @@ class OscarDownloadUnitTest {
         boolean bc = List.of("BC", "Bc", "bC", " bc ").contains(mode);
         boolean allowed = bc || mode.equals("obec");
         var config = CarlosProperties.getInstance();
-        Object oldRegion = config.put("billregion", bc ? mode : "ON");
-        Object oldHome = config.put("HOME_DIR", tempDir.toString());
-        try {
-            var request = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
-            var login = new LoggedInInfo();
-            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-            request.getSession().setAttribute("user", "999998");
-            String key = bc ? "ohipdownload" : "obecdownload";
-            String name = bc ? "teleplan.001" : "OBECE100.TXT";
-            request.getSession().setAttribute(key, tempDir.toString());
-            String entry = Obec2Action.DOWNLOAD_PREFIX + name;
-            if (mode.equals("obec") || mode.equals("evicted")) {
-                BoundedSessionAttributes.put(request.getSession(), Obec2Action.DOWNLOAD_CATEGORY, entry, Boolean.TRUE);
-            }
-            if (mode.equals("evicted")) {
-                for (int i = 0; i < BoundedSessionAttributes.MAX_ENTRIES; i++) {
-                    BoundedSessionAttributes.put(request.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
-                            Obec2Action.DOWNLOAD_PREFIX + "OBECE" + (1000 + i) + ".TXT", Boolean.TRUE);
-                }
-            }
-            if (mode.equals("unregistered-flag")) request.getSession().setAttribute(entry, Boolean.TRUE);
-            request.addParameter("homepath", key);
-            request.addParameter("filename", name);
-            Mockito.when(fileAccess.downloadAccess(login, name, false)).thenReturn(DownloadAccess.DENIED);
-            var response = new MockHttpServletResponse();
-            var servlet = new RecordingOscarDownload();
-            servlet.service(request, response);
-            assertThat(response.getStatus()).isEqualTo(allowed ? 200 : 403);
-            assertThat(servlet.transferCalled).isEqualTo(allowed);
-            if (bc) Mockito.verifyNoInteractions(fileAccess);
-            else Mockito.verify(fileAccess).downloadAccess(login, name, mode.equals("obec"));
-        } finally {
-            if (oldRegion == null) config.remove("billregion"); else config.put("billregion", oldRegion);
-            if (oldHome == null) config.remove("HOME_DIR"); else config.put("HOME_DIR", oldHome);
+        Path obecDir = Files.createDirectories(tempDir.resolve(ObecData.OBEC_SUBDIRECTORY));
+        config.put("billregion", bc ? mode : "ON");
+        config.put("HOME_DIR", tempDir.toString());
+        config.put("DOCUMENT_DIR", tempDir.toString());
+        var request = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        var login = new LoggedInInfo();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        request.getSession().setAttribute("user", "999998");
+        String key = bc ? "ohipdownload" : "obecdownload";
+        String name = bc ? "teleplan.001" : "OBECE100.TXT";
+        Path targetDir = bc ? tempDir : obecDir;
+        Files.writeString(targetDir.resolve(name), "synthetic-download-payload");
+        request.getSession().setAttribute(key, targetDir.toString());
+        if (bc) {
+            Mockito.when(security.hasPrivilege(login, "_admin.billing", "r", null)).thenReturn(true);
+            BillActivity batch = new BillActivity();
+            batch.setOhipFilename(name);
+            batch.setProviderOhipNo("11111");
+            Mockito.when(billActivityDao.findCurrentByFilename(name)).thenReturn(List.of(batch));
         }
+        String entry = Obec2Action.DOWNLOAD_PREFIX + name;
+        if (mode.equals("obec") || mode.equals("evicted")) {
+            BoundedSessionAttributes.put(request.getSession(), Obec2Action.DOWNLOAD_CATEGORY, entry, Boolean.TRUE);
+        }
+        if (mode.equals("evicted")) {
+            for (int i = 0; i < BoundedSessionAttributes.MAX_ENTRIES; i++) {
+                BoundedSessionAttributes.put(request.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
+                        Obec2Action.DOWNLOAD_PREFIX + "OBECE" + (1000 + i) + ".TXT", Boolean.TRUE);
+            }
+        }
+        if (mode.equals("unregistered-flag")) request.getSession().setAttribute(entry, Boolean.TRUE);
+        request.addParameter("homepath", key);
+        request.addParameter("filename", name);
+        Mockito.when(fileAccess.downloadAccess(login, name, false)).thenReturn(DownloadAccess.DENIED);
+        var response = new MockHttpServletResponse();
+        new OscarDownload().service(request, response);
+        assertThat(response.getStatus()).isEqualTo(allowed ? 200 : 403);
+        if (allowed) {
+            assertThat(response.getContentAsString()).isEqualTo("synthetic-download-payload");
+            logAction.verify(() -> LogAction.addLog(ArgumentMatchers.any(), ArgumentMatchers.eq(LogConst.READ),
+                    ArgumentMatchers.anyString(), ArgumentMatchers.eq(name), ArgumentMatchers.any()));
+        } else {
+            assertThat(response.getContentAsByteArray()).isEmpty();
+        }
+        if (bc) Mockito.verifyNoInteractions(fileAccess);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ON", "BC"})
+    void shouldRefuseArbitraryDocumentDirFile_whenReportOnlyUserUsesObecKeyInOnOrBc(String region) throws Exception {
+        Path docDir = Files.createDirectories(tempDir.resolve("docs"));
+        Path homeDir = Files.createDirectories(tempDir.resolve("billing-home"));
+        Path obecDir = Files.createDirectories(docDir.resolve(ObecData.OBEC_SUBDIRECTORY));
+        Files.writeString(docDir.resolve("patient-chart.pdf"), "SYNTHETIC-CHART-PHI");
+        Files.writeString(obecDir.resolve("OBECE9999999999999.TXT"), "SYNTHETIC-OBEC-UNISSUED");
+
+        var config = CarlosProperties.getInstance();
+        config.put("billregion", region);
+        config.put("DOCUMENT_DIR", docDir.toString());
+        config.put("HOME_DIR", homeDir.toString());
+
+        var login = new LoggedInInfo();
+        var request = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        request.getSession().setAttribute("user", "999998");
+        // Even if session points to flat DOCUMENT_DIR, OscarDownload must refuse!
+        request.getSession().setAttribute("obecdownload", docDir.toString());
+        request.addParameter("homepath", "obecdownload");
+        request.addParameter("filename", "patient-chart.pdf");
+        var response = new MockHttpServletResponse();
+        new OscarDownload().service(request, response);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+
+        // Even when session points to DOCUMENT_DIR/obec, an unissued OBEC file is refused in both ON and BC!
+        var unissuedReq = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        LoggedInInfo.setLoggedInInfoIntoSession(unissuedReq.getSession(), login);
+        unissuedReq.getSession().setAttribute("user", "999998");
+        unissuedReq.getSession().setAttribute("obecdownload", obecDir.toString());
+        unissuedReq.addParameter("homepath", "obecdownload");
+        unissuedReq.addParameter("filename", "OBECE9999999999999.TXT");
+        var unissuedResp = new MockHttpServletResponse();
+        new OscarDownload().service(unissuedReq, unissuedResp);
+        assertThat(unissuedResp.getStatus()).isEqualTo(403);
+        assertThat(unissuedResp.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseBcTeleplanDownload_whenUnrecordedOrOutsideProviderScope() throws Exception {
+        var config = CarlosProperties.getInstance();
+        config.put("billregion", "BC");
+        config.put("HOME_DIR", tempDir.toString());
+        Files.writeString(tempDir.resolve("unrecorded.txt"), "SYNTHETIC-UNRECORDED");
+        Files.writeString(tempDir.resolve("HA22222_001.htm"), "SYNTHETIC-OTHER-PROVIDER");
+
+        var login = Mockito.mock(LoggedInInfo.class);
+        Mockito.when(login.getLoggedInProviderNo()).thenReturn("100001");
+        Mockito.when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        Mockito.when(security.hasPrivilege(login, "_admin.billing", "r", null)).thenReturn(false);
+        ProviderData ownProvider = new ProviderData();
+        ownProvider.set("100001");
+        ownProvider.setOhipNo("11111");
+        Mockito.when(providerDataDao.findByProviderNo("100001")).thenReturn(ownProvider);
+        BillActivity otherBatch = new BillActivity();
+        otherBatch.setHtmlFilename("HA22222_001.htm");
+        otherBatch.setProviderOhipNo("22222");
+        otherBatch.setCreator("200002");
+        Mockito.when(billActivityDao.findCurrentByFilename("HA22222_001.htm")).thenReturn(List.of(otherBatch));
+        Mockito.when(billActivityDao.findCurrentByFilename("unrecorded.txt")).thenReturn(List.of());
+
+        for (String name : List.of("unrecorded.txt", "HA22222_001.htm")) {
+            var req = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+            LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), login);
+            req.getSession().setAttribute("user", "100001");
+            req.getSession().setAttribute("ohipdownload", tempDir.toString());
+            req.addParameter("homepath", "ohipdownload");
+            req.addParameter("filename", name);
+            var resp = new MockHttpServletResponse();
+            new OscarDownload().service(req, resp);
+            assertThat(resp.getStatus()).as(name).isEqualTo(403);
+            assertThat(resp.getContentAsByteArray()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldRefuseHomepathKey_whenSessionDirectoryIsOutsideHomeDir() throws Exception {
+        Path otherDir = Files.createDirectories(tempDir.resolve("unrelated"));
+        Files.writeString(otherDir.resolve("secret.txt"), "SYNTHETIC-SECRET");
+        var req = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        req.getSession().setAttribute("user", "999998");
+        req.getSession().setAttribute("homepath", otherDir.toString());
+        req.addParameter("homepath", "homepath");
+        req.addParameter("filename", "secret.txt");
+        var resp = new MockHttpServletResponse();
+        new OscarDownload().service(req, resp);
+        assertThat(resp.getStatus()).isEqualTo(403);
+        assertThat(resp.getContentAsByteArray()).isEmpty();
     }
 
     @ParameterizedTest

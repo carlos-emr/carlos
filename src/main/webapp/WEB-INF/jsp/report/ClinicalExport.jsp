@@ -44,19 +44,34 @@
     }
 %>
 
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@page import="io.github.carlos_emr.carlos.report.SpreadsheetExport,org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVParser,org.apache.commons.csv.CSVRecord,java.io.StringReader,java.util.List" %>
+<%@page import="io.github.carlos_emr.carlos.utility.ContentDispositionHeader,io.github.carlos_emr.carlos.utility.LoggedInInfo,io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@page import="io.github.carlos_emr.carlos.report.SpreadsheetExport,io.github.carlos_emr.carlos.report.export.ScopedExportDrafts,org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVParser,org.apache.commons.csv.CSVRecord,java.io.StringReader,java.util.List" %>
 <%
+    String exportToken = request.getParameter(ScopedExportDrafts.TOKEN_PARAMETER);
+    if (!ScopedExportDrafts.isValidTokenFormat(exportToken)) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing or invalid export token");
+        return;
+    }
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : (String) session.getAttribute("user");
+    String csv = ScopedExportDrafts.getClinicalCsv(session, providerNo, exportToken).orElse(null);
+    if (csv == null) {
+        response.sendError(HttpServletResponse.SC_GONE, "Report export has expired; please run the report again");
+        return;
+    }
 
-    String csv = (String) session.getAttribute("clinicalReportCSV");
     String action = request.getParameter("getCSV");
     if (action != null) {
-        response.setContentType("application/octet-stream");
-        response.setHeader("Content-Disposition", "attachment; filename=\"oscarReport.csv\"");
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment("oscarReport.csv", "oscarReport.csv"));
         try {
             response.getWriter().write(csv);
+            return;
         } catch (Exception ioe) {
             MiscUtils.getLogger().error("Error", ioe);
+            return;
         }
     }
     action = request.getParameter("getXLS");
@@ -99,7 +114,8 @@
             // branch below can still replace an uncommitted response with a 500.
             response.setContentType(SpreadsheetExport.CONTENT_TYPE);
             response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader("Content-Disposition", "attachment; filename=\"oscarReport.xlsx\"");
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("Content-Disposition", ContentDispositionHeader.attachment("oscarReport.xlsx", "oscarReport.xlsx"));
             SpreadsheetExport.write(response.getOutputStream(), cells);
             return;
         } catch (Exception e) {

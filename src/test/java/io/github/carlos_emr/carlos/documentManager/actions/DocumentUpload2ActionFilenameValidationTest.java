@@ -140,6 +140,36 @@ class DocumentUpload2ActionFilenameValidationTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("incoming docs upload should sanitize quotes and semicolons out of stored filename")
+    void shouldStripHeaderDelimiters_whenIncomingDocsFilenameContainsQuotesAndSemicolons() throws Exception {
+        DocumentUpload2Action action = incomingDocsAction("scan\"; filename*=UTF-8''evil.pdf");
+        tempDestinationDirectory = Files.createTempDirectory("incoming-docs-sanitized").toFile();
+
+        try (MockedStatic<IncomingDocUtil> incomingDocUtilMock = mockStatic(IncomingDocUtil.class)) {
+            incomingDocUtilMock.when(() -> IncomingDocUtil.getAndCreateIncomingDocumentFilePath("1", null))
+                    .thenReturn(tempDestinationDirectory.getPath());
+
+            String result = action.executeUpload();
+            tempDestinationFile = tempDestinationDirectory.toPath().resolve("scan_filenameUTF-8evil.pdf").toFile();
+
+            assertThat(result).isNull();
+            assertThat(tempDestinationFile).exists();
+            assertThat(tempDestinationFile.getName()).doesNotContain("\"").doesNotContain(";").doesNotContain("'");
+        }
+    }
+
+    @Test
+    @DisplayName("incoming docs upload should reject filename that becomes hidden after stripping unsafe characters")
+    void shouldRejectIncomingDocsFilename_whenOnlyDelimitersPrecedeExtension() throws Exception {
+        DocumentUpload2Action action = incomingDocsAction("\";.pdf");
+
+        String result = action.executeUpload();
+
+        assertThat(result).isNull();
+        assertThat(response.getContentAsString()).contains("Invalid filename");
+    }
+
+    @Test
     @DisplayName("incoming docs upload should reject outside temp source before cleanup delete")
     void shouldRejectOutsideTempSource_beforeIncomingDocsCleanupDelete() throws Exception {
         request.addParameter("destination", "incomingDocs");

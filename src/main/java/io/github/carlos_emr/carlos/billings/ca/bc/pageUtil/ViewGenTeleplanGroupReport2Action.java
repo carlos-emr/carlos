@@ -15,10 +15,12 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -27,11 +29,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Mutation gate for the legacy BC group export service. The service commits complete
  * files, activity, logs and claim statuses before forwarding to the activity-list JSP.
- * Enforces POST-only AND {@code _report} {@code r}
- * privilege (matching the JSP's original {@code security:oscarSec} taglib,
- * which accepts {@code _report}, {@code _admin.reporting}, or {@code _admin}
- * at read level), plus {@code _billing w} because generation updates claims.
- * GET requests return 405.
+ * Enforces POST-only AND {@code _admin.billing w} for clinic-wide ({@code providers=all})
+ * or cross-provider generation (or {@code _billing w} restricted to the caller's own practitioner
+ * identity and site scope). GET requests return 405.
  * <p>
  * Class name retains the {@code View...} prefix for consistency with
  * sibling gate actions in this migration; behavior is mutation-gate.
@@ -41,13 +41,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public final class ViewGenTeleplanGroupReport2Action extends ActionSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
 
     /**
-     * Enforces the gate contract (privilege and POST-only where applicable) and
-     * forwards to the JSP configured as the Struts {@code success} result. See the
-     * class-level Javadoc for the exact privilege requirement.
+     * Enforces the POST-only and billing-write/provider-scope gate contract and runs
+     * legacy BC Teleplan group export generation.
      *
-     * @return the Struts result string
+     * @return String the Struts result string
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
@@ -65,21 +65,13 @@ public final class ViewGenTeleplanGroupReport2Action extends ActionSupport {
             return NONE;
         }
 
-        // Retain the reporting gate and require billing write access for the claim mutation.
-        boolean hasReport = securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null);
-        boolean hasAdminReporting = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "r", null);
-        boolean hasAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null);
-        if (!hasReport && !hasAdminReporting && !hasAdmin) {
-            throw new SecurityException("missing required sec object (_report, _admin.reporting, or _admin)");
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing w)");
-        }
+        String providersParam = request.getParameter("providers");
+        BcTeleplanAccessValidator.requireGeneratePrivilege(
+                securityInfoManager, loggedInInfo, providersParam, providerDataDao);
 
         try {
             var selection = new io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportService.Selection(
-                    request.getParameter("providers"), request.getParameter("monthCode"),
+                    providersParam, request.getParameter("monthCode"),
                     request.getParameter("verCode"), request.getParameter("billcenter"));
             SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportService.class)
                     .generate(selection, loggedInInfo.getLoggedInProviderNo());

@@ -149,7 +149,6 @@
         }
         String formAction = request.getContextPath() + "/report/DxresearchReport?method=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(radiostatus);
         request.setAttribute("radiostatus", radiostatus);
-        request.setAttribute("listview", request.getSession().getAttribute("listview"));
         request.setAttribute("codeSearch", request.getSession().getAttribute("codeSearch"));
         //request.setAttribute("editingCode", request.getSession().getAttribute("editingCode"));
         String editingCodeType = (String) session.getAttribute("editingCodeType");
@@ -336,7 +335,8 @@
             </div>
 
 
-            <c:if test="${not empty listview}">
+            <c:if test="${not empty listview and not empty dxExportToken}">
+                <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(dxExportToken)}"/>
                 <input type="button" class="btn btn-secondary" value="Download Excel"
                        onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
             </c:if>

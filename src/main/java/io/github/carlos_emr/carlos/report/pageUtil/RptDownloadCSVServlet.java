@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
@@ -185,10 +186,11 @@ public class RptDownloadCSVServlet extends HttpServlet {
             return;
         }
 
-        String filename = report.reportName().replaceAll("[\\r\\n]", "") + ".csv";
+        String safeReportName = ContentDispositionHeader.sanitizeStrictFilename(report.reportName(), "report");
+        String contentDisposition = ContentDispositionHeader.attachment(safeReportName + ".csv", "report.csv");
         try (OutputStream out = new BufferedOutputStream(response.getOutputStream())) {
             response.setContentType("text/csv; charset=UTF-8");
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+            response.setHeader("Content-Disposition", contentDisposition);
             response.setHeader("X-Content-Type-Options", "nosniff");
             out.write(bytes); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- bounded UTF-8 CSV attachment with text/csv and nosniff headers; not HTML
         }

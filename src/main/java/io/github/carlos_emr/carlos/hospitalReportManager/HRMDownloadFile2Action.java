@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -44,9 +45,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 
 public class HRMDownloadFile2Action extends ActionSupport {
     private HttpServletRequest request = ServletActionContext.getRequest();
@@ -125,9 +125,13 @@ public class HRMDownloadFile2Action extends ActionSupport {
         byte[] data = report.getBinaryContent();
 
 
-        String fileName = (report.getLegalLastName() + "-" + report.getLegalFirstName() + "-" + report.getFirstReportClass() + report.getFileExtension()).replaceAll("\\s", "_");
-        
-        String contentType = switch (report.getFileExtension()) {
+        String fileExtension = Objects.toString(report.getFileExtension(), "");
+        String rawFileName = Objects.toString(report.getLegalLastName(), "")
+                + "-" + Objects.toString(report.getLegalFirstName(), "")
+                + "-" + Objects.toString(report.getFirstReportClass(), "")
+                + fileExtension;
+
+        String contentType = switch (fileExtension) {
             case ".pdf" -> "application/pdf";
             case ".tiff" -> "image/tiff";
             case ".rtf" -> "text/enriched";
@@ -140,9 +144,7 @@ public class HRMDownloadFile2Action extends ActionSupport {
 
         response.setContentType(contentType);
         response.setContentLength(data.length);
-
-        // Encode filename per RFC 5987 using UTF-8
-        String encodedFileName = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
+        response.setHeader("X-Content-Type-Options", "nosniff");
 
         // The report viewer frames this endpoint to show the report in place; an attachment
         // disposition makes the browser download it from that frame instead of rendering it,
@@ -154,8 +156,11 @@ public class HRMDownloadFile2Action extends ActionSupport {
         // application's own origin would execute it in that origin.
         String disposition = dispositionFor(request.getParameter("disposition"), contentType);
 
-        // Set both headers for compatibility
-        response.setHeader("Content-Disposition", disposition + "; filename=\"" + fileName + "\"; filename*=UTF-8''" + encodedFileName);
+        // Build RFC 6266 / RFC 5987 Content-Disposition via Spring ContentDisposition after
+        // strict filename sanitization (stripping quotes, backslashes, semicolons, slashes, and
+        // control chars while preserving legitimate Unicode names).
+        response.setHeader("Content-Disposition",
+                ContentDispositionHeader.buildStrict(disposition, rawFileName, "hrm_report" + fileExtension));
 
         try (ServletOutputStream out = response.getOutputStream()) {
             out.write(data);

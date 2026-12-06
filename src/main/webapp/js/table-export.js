@@ -7,6 +7,16 @@
  *      onclick="return TableExport.excel(this, 'tableId', 'Sheet Name');">Excel</a>
  *   <a download="file.csv" href="#"
  *      onclick="return TableExport.csv(this, 'tableId');">CSV</a>
+ *
+ * Spreadsheet client verification (#6815 / W2-AUTH-MED-13):
+ *   Empirically verified against LibreOffice Calc 26.2.7.3 (Build 620) and Gnumeric 1.12.57
+ *   (ssconvert) on Ubuntu 26.04. Unprotected HTML <td> cells starting with =, +, -, or @ were
+ *   evaluated as formulas (e.g., =1+1 -> float 2 / of:=1+1; =HYPERLINK(...) -> formula link).
+ *   Serializing cell text with HTML escaping (never raw table.innerHTML), marking text cells
+ *   with CSS class .carlos-text { mso-number-format:"\@"; } and x:str, prefixing formula-guarded
+ *   cells with U+FEFF (&#65279;), and marking plain numeric values with x:num imports every
+ *   formula-like billing text cell as office:value-type="string" with zero formulas while
+ *   preserving intended numeric columns (amounts, negative adjustments) as float cells.
  */
 var TableExport = (function () {
     "use strict";
@@ -14,20 +24,29 @@ var TableExport = (function () {
     var CSV_SEP = ",";
     var CSV_NEWLINE = "\r\n";
 
-    var excelTemplate =
-        '<html xmlns:o="urn:schemas-microsoft-com:office:office"' +
-        ' xmlns:x="urn:schemas-microsoft-com:office:excel"' +
-        ' xmlns="http://www.w3.org/TR/REC-html40">' +
-        "<head>" +
-        '<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">' +
-        "<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>" +
-        "<x:ExcelWorksheet><x:Name>{worksheet}</x:Name>" +
-        "<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>" +
-        "</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->" +
-        "</head><body><table>{table}</table></body></html>";
-
     function toBase64(str) {
         return btoa(unescape(encodeURIComponent(str)));
+    }
+
+    function escapeHtml(text) {
+        return String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function sanitizeSheetName(name) {
+        var cleaned = name === null || name === undefined ? "" : String(name);
+        cleaned = cleaned
+            .replace(/[\u0000-\u001F\u007F-\u009F\[\]:*?\/\\]/g, "")
+            .replace(/^'+|'+$/g, "")
+            .trim();
+        if (cleaned.length > 31) {
+            cleaned = cleaned.slice(0, 31).replace(/'+$/g, "").trim();
+        }
+        return cleaned || "Worksheet";
     }
 
     // Spreadsheet formula guard (issue #5846). This mirrors the server's cell policy,
@@ -77,6 +96,51 @@ var TableExport = (function () {
         return cursor === text.length;
     }
 
+    // Linear scan for plain numeric values (positive or negative decimals/integers).
+    // Leading-zero multi-digit identifiers (e.g., "0123456789") return false so they stay text.
+    function isPlainNumeric(text) {
+        if (text === null || text === undefined || text === "") {
+            return false;
+        }
+        var cursor = 0;
+        if (text.charAt(cursor) === "-") {
+            cursor++;
+            if (cursor >= text.length) {
+                return false;
+            }
+        }
+        var intStart = cursor;
+        if (text.charAt(cursor) === "0") {
+            cursor++;
+            if (cursor < text.length && text.charAt(cursor) >= "0" && text.charAt(cursor) <= "9") {
+                return false;
+            }
+        } else {
+            cursor = skipDigits(text, cursor);
+        }
+        var hasDigits = cursor > intStart;
+        if (cursor < text.length && text.charAt(cursor) === ".") {
+            var fracStart = cursor + 1;
+            cursor = skipDigits(text, fracStart);
+            hasDigits = hasDigits || cursor > fracStart;
+        }
+        if (!hasDigits) {
+            return false;
+        }
+        if (cursor < text.length && (text.charAt(cursor) === "e" || text.charAt(cursor) === "E")) {
+            cursor++;
+            if (cursor < text.length && (text.charAt(cursor) === "+" || text.charAt(cursor) === "-")) {
+                cursor++;
+            }
+            var expStart = cursor;
+            cursor = skipDigits(text, expStart);
+            if (cursor === expStart) {
+                return false;
+            }
+        }
+        return cursor === text.length;
+    }
+
     function sanitizeCell(text) {
         if (text === null || text === undefined || text === "") {
             return "";
@@ -115,6 +179,51 @@ var TableExport = (function () {
         return text;
     }
 
+    function serializeExcelCell(cell) {
+        var isHeader = cell.tagName === "TH";
+        var tag = isHeader ? "th" : "td";
+        var raw = cell.textContent === null || cell.textContent === undefined ? "" : String(cell.textContent);
+        var controlPrefix = raw.match(/^[\t\r\n]+/);
+        var trimmed = raw.trim();
+        if (isHeader) {
+            trimmed = trimmed.replace(/\s+/g, " ");
+        }
+        var fullText = controlPrefix ? controlPrefix[0] + trimmed : trimmed;
+
+        if (!isHeader && !controlPrefix && isPlainNumeric(trimmed)) {
+            return "<td x:num>" + escapeHtml(trimmed) + "</td>";
+        }
+        var guarded = sanitizeCell(fullText) !== fullText;
+        var body = (guarded ? "&#65279;" : "") + escapeHtml(fullText);
+        return "<" + tag + ' class="carlos-text" x:str>' + body + "</" + tag + ">";
+    }
+
+    function buildExcelWorkbook(table, sheetName) {
+        var safeSheet = escapeHtml(sanitizeSheetName(sheetName));
+        var rowsHtml = "";
+        for (var r = 0; r < table.rows.length; r++) {
+            var row = table.rows[r];
+            rowsHtml += "<tr>";
+            for (var c = 0; c < row.cells.length; c++) {
+                rowsHtml += serializeExcelCell(row.cells[c]);
+            }
+            rowsHtml += "</tr>";
+        }
+        return (
+            '<html xmlns:o="urn:schemas-microsoft-com:office:office"' +
+            ' xmlns:x="urn:schemas-microsoft-com:office:excel"' +
+            ' xmlns="http://www.w3.org/TR/REC-html40">' +
+            "<head>" +
+            '<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">' +
+            "<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>" +
+            "<x:ExcelWorksheet><x:Name>" + safeSheet + "</x:Name>" +
+            "<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>" +
+            "</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->" +
+            '<style>.carlos-text { mso-number-format:"\\@"; }</style>' +
+            "</head><body><table>" + rowsHtml + "</table></body></html>"
+        );
+    }
+
     return {
         /** The formula-guard cell policy, exposed for tests and other exporters. */
         sanitizeCell: sanitizeCell,
@@ -123,9 +232,7 @@ var TableExport = (function () {
             var table = document.getElementById(tableId);
             if (!table) return false;
 
-            var html = excelTemplate
-                .replace("{worksheet}", sheetName || "Worksheet")
-                .replace("{table}", table.innerHTML);
+            var html = buildExcelWorkbook(table, sheetName);
 
             anchor.href = "data:application/vnd.ms-excel;base64," + toBase64(html);
             return true;
