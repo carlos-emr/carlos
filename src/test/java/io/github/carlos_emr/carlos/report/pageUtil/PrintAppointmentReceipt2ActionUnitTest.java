@@ -69,6 +69,9 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
     private static final String CLASSPATH_PROPERTY = "jasper.reports.compile.class.path";
     private static final byte[] TINY_PDF =
             "%PDF-1.4\n1 0 obj\n<< >>\nendobj\ntrailer\n<< >>\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+    private static final List<String> LABEL_KEYS = List.of(
+            "report.appointmentReceipt.Name", "report.appointmentReceipt.Date", "report.appointmentReceipt.DOB",
+            "report.appointmentReceipt.Time", "report.appointmentReceipt.With", "report.appointmentReceipt.Printed");
     private static final String PRINT_START =
             "var params = this.getPrintParams();params.pageHandling=params.constants.handling.none;";
 
@@ -176,7 +179,9 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
                 .containsEntry("clinicPostal", "A1A1A1")
                 .containsEntry("clinicPhone", "555-0100")
                 .containsEntry("clinicFax", "555-0101");
+        assertThat(parameters.get("printedDateTime")).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
         assertThat(onlyFill().docType()).isEqualTo("pdf");
+        assertThat(onlyFill().arguments()[3]).as("the receipt template stream").isNotNull();
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("inline; filename=receipt_.pdf");
         assertThat(response.getContentAsByteArray()).isEqualTo(TINY_PDF);
@@ -191,8 +196,7 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(print()).isEqualTo(ActionSupport.NONE);
 
         assertThat(onlyFill().parameters()).containsEntry("DOB", "");
-        assertThat(onlyFill().parameters().get("report.appointmentReceipt.Name"))
-                .isEqualTo(labels(Locale.ENGLISH).getString("report.appointmentReceipt.Name"));
+        assertEveryLabelIs(Locale.ENGLISH);
     }
 
     @Test
@@ -203,10 +207,7 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(print()).isEqualTo(ActionSupport.NONE);
 
-        assertThat(labels(Locale.FRENCH).getString("report.appointmentReceipt.Name"))
-                .isNotEqualTo(labels(Locale.ENGLISH).getString("report.appointmentReceipt.Name"));
-        assertThat(onlyFill().parameters().get("report.appointmentReceipt.Name"))
-                .isEqualTo(labels(Locale.FRENCH).getString("report.appointmentReceipt.Name"));
+        assertEveryLabelIs(Locale.FRENCH);
     }
 
     @Test
@@ -217,8 +218,18 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(print()).isEqualTo(ActionSupport.NONE);
 
-        assertThat(onlyFill().parameters().get("report.appointmentReceipt.Name"))
-                .isEqualTo(labels(Locale.FRENCH).getString("report.appointmentReceipt.Name"));
+        assertEveryLabelIs(Locale.FRENCH);
+    }
+
+    @Test
+    @DisplayName("should label the receipt in English when neither the patient nor the browser is French")
+    void shouldLabelTheReceiptInEnglish_whenNeitherThePatientNorTheBrowserIsFrench() throws Exception {
+        when(demographic.getOfficialLanguage()).thenReturn("English");
+        request.addPreferredLocale(Locale.ENGLISH);
+
+        assertThat(print()).isEqualTo(ActionSupport.NONE);
+
+        assertEveryLabelIs(Locale.ENGLISH);
     }
 
     @Test
@@ -312,6 +323,17 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
 
     private static ResourceBundle labels(Locale locale) {
         return ResourceBundle.getBundle("oscarResources", locale);
+    }
+
+    /** All six labels come from the bundle of the language; the languages differ for each, so a mix-up shows. */
+    private void assertEveryLabelIs(Locale locale) {
+        Locale other = Locale.FRENCH.equals(locale) ? Locale.ENGLISH : Locale.FRENCH;
+        // "Date" reads the same in both languages; the other five differ, which is what makes a mix-up visible.
+        assertThat(LABEL_KEYS.stream().filter(key -> !labels(locale).getString(key).equals(labels(other).getString(key))))
+                .hasSizeGreaterThanOrEqualTo(5);
+        for (String key : LABEL_KEYS) {
+            assertThat(onlyFill().parameters().get(key)).as(key).isEqualTo(labels(locale).getString(key));
+        }
     }
 
     private Fill onlyFill() {
