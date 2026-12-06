@@ -71,6 +71,7 @@ class DemographicViewGateDeclarationsUnitTest extends CarlosUnitTestBase {
                 new Gate("ViewDemographicAddARecordHtm", ViewDemographicAddARecordHtm2Action::new, DEMOGRAPHIC, "w"),
                 new Gate("ViewDemographicCohort", ViewDemographicCohort2Action::new, DEMOGRAPHIC, "w"),
                 new Gate("ViewManageFirstNationsModule", ViewManageFirstNationsModule2Action::new, DEMOGRAPHIC, "w"),
+                // The gate asks write; the page's earlier inline check asked read. This row pins the gate as it is.
                 new Gate("ViewManageHealthCareTeam", ViewManageHealthCareTeam2Action::new, DEMOGRAPHIC, "w"),
                 // _demographic read
                 new Gate("ViewContact", ViewContact2Action::new, DEMOGRAPHIC, "r"),
