@@ -662,3 +662,27 @@ test('consumeInjectedFault removes only recorded injected request failures and u
   assert.deepEqual(cleanRecorder.consoleIssues.map(c => c.location.url), [urlNotes]);
 });
 
+test('the initial chart opens the timeline, starts its sidebars and applies preferences once at DOM ready', () => {
+  const layout = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp'), 'utf8');
+  const startup = layout.match(/jQuery\([^)]*\)\.[^{;]+\{[^{}]*\bviewFullChart\(false\);[^{}]*\}\);/g);
+  assert.equal(startup?.length, 1);
+  assert.equal(layout.match(/\bviewFullChart\(false\);/g)?.length, 1);
+  const document = {};
+  const callbacks = [];
+  const calls = [];
+  vm.runInNewContext(startup[0], {
+    document,
+    jQuery(target) {
+      assert.equal(target, document);
+      return {ready(callback) { callbacks.push(callback); }};
+    },
+    viewFullChart(quick) { calls.push(['chart', quick]); },
+    navBarLoader: class { load() { calls.push(['sidebars']); } },
+    getPreferenceBasedEChart() { calls.push(['preferences']); },
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(callbacks.length, 1);
+  callbacks[0]();
+  assert.deepEqual(calls, [['chart', false], ['sidebars'], ['preferences']]);
+});
+
