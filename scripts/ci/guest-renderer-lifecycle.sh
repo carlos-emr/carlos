@@ -53,7 +53,8 @@ PY
 status=0
 python3 scripts/ci/run-package-lifecycle-cell.py --context /qualification/context.json >/qualification/controller.log 2>&1 || status=$?
 python3 - <<'PY'
-import inspect,json,os,pathlib,re,subprocess
+import json,os,pathlib,re,subprocess
+from defusedxml import ElementTree
 from package_lifecycle import CELL_ASSERTIONS
 w=pathlib.Path('/qualification')
 d=json.loads((w/'cell.json').read_text())
@@ -67,6 +68,19 @@ info={'province':d['profile'],'role':'clean','applicationCommit':d['source']['co
       'assertions':a}
 reason=d.get('failureReason','')
 if re.fullmatch(r'Lifecycle phase failed: [a-z][a-z0-9-]{0,70}',reason):info['phase']=reason.split(': ')[1]
+info['nativeHealthPassed']=subprocess.run(['carlos-ctl','check'], stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL, timeout=180).returncode==0
+suite=json.loads(pathlib.Path('scripts/playwright-suite.json').read_text())['checks']
+allowed={x['name'] for x in suite if 'smoke' in x['tiers']}
+checks={}
+report=w/'client-after.xml'
+if report.is_file():
+    assert report.stat().st_size<4*1024*1024
+    for case in ElementTree.parse(report).iter('testcase'):
+        name=case.get('name')
+        assert name in allowed and name not in checks and case.get('classname')=='playwright-suite'
+        checks[name]=all(case.find(tag) is None for tag in ('failure','error','skipped'))
+info['afterBrowser']=checks
 (w/'public.json').write_text(json.dumps(info))
 PY
 exit "$status"

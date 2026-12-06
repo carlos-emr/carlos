@@ -87,7 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo multipass exec "$GUEST" -- sudo cat /qualification/public.json > "$RUNNER_TEMP/native-reinstall.json"
-          jq -e '.applicationCommit=="91ff0b4d243e466d5cd947362cd6e20ef342b1f7" and .restrictedBefore and .restrictedAfter and (.profileBefore|not) and .profileAfter and .rendererRunning and (.assertions|length==13 and all(.[];.==true))' "$RUNNER_TEMP/native-reinstall.json"
+          jq -e '.applicationCommit=="91ff0b4d243e466d5cd947362cd6e20ef342b1f7" and .restrictedBefore and .restrictedAfter and (.profileBefore|not) and .profileAfter and .rendererRunning and .nativeHealthPassed and .afterBrowser["eform-render"] and (.assertions|length==13 and all(.[];.==true))' "$RUNNER_TEMP/native-reinstall.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && !cancelled() && steps.lifecycle.outcome != 'skipped'
         with:
