@@ -28,6 +28,8 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           sudo snap install multipass --channel=latest/stable
+          sudo snap start multipass
+          timeout 180 bash -ec 'until sudo multipass list --format json 2>/dev/null | jq -e ".list | type == \"array\"" >/dev/null; do sleep 2; done'
           sudo multipass launch 26.04 --name "$GUEST" --cpus 3 --memory 7G --disk 18G --timeout 600
           sudo multipass exec "$GUEST" -- sh -ec '. /etc/os-release; test "$ID" = ubuntu; test "$VERSION_ID" = 26.04; test "$(cat /proc/1/comm)" = systemd'
       - name: Verify the original artifact metadata
@@ -76,17 +78,18 @@ jobs:
           subprocess.run(["sudo","multipass","transfer",str(f),g+":input-digests.json"],check=True)
           PYINPUT
       - name: Install and exercise the original release cell on the fresh kernel
+        id: lifecycle
         run: |
           set -euo pipefail
           sudo multipass exec "$GUEST" -- sudo bash /home/ubuntu/guest-renderer-lifecycle.sh "$PROVINCE"
       - name: Read only fixed runtime and lifecycle assertions
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.lifecycle.outcome != 'skipped'
         run: |
           set -euo pipefail
           sudo multipass exec "$GUEST" -- sudo cat /qualification/public.json > "$RUNNER_TEMP/native-reinstall.json"
           jq -e '.applicationCommit=="91ff0b4d243e466d5cd947362cd6e20ef342b1f7" and .restrictedBefore and .restrictedAfter and (.profileBefore|not) and .profileAfter and .rendererRunning and (.assertions|length==13 and all(.[];.==true))' "$RUNNER_TEMP/native-reinstall.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.lifecycle.outcome != 'skipped'
         with:
           name: native-reinstall-${{ matrix.province }}
           path: ${{ runner.temp }}/native-reinstall.json
