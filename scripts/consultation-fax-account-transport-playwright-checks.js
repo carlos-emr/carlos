@@ -56,6 +56,7 @@ const { clickAndAwaitReload, clickOpensPopupOrNavigates } = require('./lib/playw
 const { expand, openConsultationsList, openFromList, ownedReferrals } = require('./lib/consultation-referral-fixture');
 const { ownedJobs, ownedSenders } = require('./lib/consultation-fax-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
+const { startFaultObservation } = require('./lib/installed-fault-events');
 
 const TIMEOUT = 30000;
 const CONSULTANT_FAX = '905-555-0163';
@@ -80,6 +81,12 @@ async function awaitValue(sql, query, expected, message) {
   h.assert(false, `${message} (last: ${JSON.stringify(last)})`);
 }
 
+function documentSentToRelay(call) {
+  const document = /<document>([^<]*)<\/document>/.exec(call.body);
+  h.assert(document, 'The relay call carries no document');
+  return Buffer.from(document[1], 'base64');
+}
+
 /** A middleware relay stub: records every call; A's sends succeed, B's are refused. */
 function startStub(refusedUser) {
   const calls = [];
@@ -93,6 +100,7 @@ function startStub(refusedUser) {
       const send = /^\/fax\/send\/([^/]+)$/.exec(request.url);
       if (request.method === 'POST' && send) {
         if (decodeURIComponent(send[1]) === refusedUser) {
+          call.refused = true;
           response.writeHead(500, { 'content-type': 'text/plain' });
           response.end('refused by the stub');
           return;
@@ -209,9 +217,7 @@ async function workflow(s) {
       && call.headers.passwd === senders.A.faxPasswd, 'The relay call does not carry exactly sender A\'s credentials');
     h.assert(call.body.includes(`<destination>${CONSULTANT_FAX.replace(/\D/g, '')}</destination>`)
       && call.body.includes(`<fax_line>${senders.A.number}</fax_line>`), 'The relay call is not addressed to the consultant from A\'s line');
-    const document = /<document>([^<]*)<\/document>/.exec(call.body);
-    h.assert(document, 'The relay call carries no document');
-    const sent = Buffer.from(document[1], 'base64');
+    const sent = documentSentToRelay(call);
     const filed = jobs.pdf(job);
     h.assert(crypto.createHash('sha256').update(sent).digest('hex') === crypto.createHash('sha256').update(filed).digest('hex'),
       'The document the relay received is not the PDF the job names');
@@ -228,14 +234,19 @@ async function workflow(s) {
 
   await s.step(STEP.failed, async () => {
     const aSends = sendsFor(senders.A.faxUser).length;
+    const bSends = sendsFor(senders.B.faxUser).length;
+    const confirmRefusal = startFaultObservation('fax-relay-refusal');
     const job = await faxFrom(senders.B, 'relay-b');
     await awaitValue(sql, `SELECT status FROM faxes WHERE id=${job.id}`, 'ERROR',
       'The refused send did not leave the job in error within the scheduler cycle');
     const [stored] = jobs.rows().filter(row => row.id === job.id);
     h.assert(/problem communicating with fax service/i.test(stored.statusString),
       `The failed job reports ${JSON.stringify(stored.statusString)}, not the provider failure`);
-    h.assert(sendsFor(senders.B.faxUser).length >= 1, 'The relay was never called as sender B');
+    const refused = sendsFor(senders.B.faxUser).slice(bSends);
+    h.assert(refused.length === 1 && refused[0].refused, 'The test relay must refuse exactly one send from B');
+    h.assert(documentSentToRelay(refused[0]).equals(jobs.pdf(job)), 'The relay did not refuse the owned fax document');
     h.assert(sendsFor(senders.A.faxUser).length === aSends, 'The refused send was retried through sender A');
+    if (confirmRefusal) await confirmRefusal(String(job.id));
   });
 }
 
