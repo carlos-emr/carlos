@@ -70,9 +70,17 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
                 List.of(new FiledMeasurementDto(m, extensions)));
     }
 
+    /**
+     * Runs two uploads for the same patient and accession in independent READ_COMMITTED transactions.
+     * Both store their reports before either commits. After filing finishes, the earlier report must
+     * have no measurements, the correction must have exactly its new value, and neither may be queued.
+     *
+     * @param accession the synthetic accession shared by both uploads
+     * @param storeReport creates the report in the calling upload transaction
+     * @return both committed report numbers, earlier first
+     * @throws Exception if a worker fails or waiting for its upload is interrupted or times out
+     */
     protected List<Integer> verifyConcurrentUploads(String accession, Function<String, Hl7TextInfo> storeReport) throws Exception {
-        // The web service's shape: each upload runs in its own READ_COMMITTED transaction that stores its
-        // report row and asks for the filing; both reports exist (uncommitted) before either commits.
         CountDownLatch bothStored = new CountDownLatch(2);
         int[] labs = new int[2];
         ExecutorService threads = Executors.newFixedThreadPool(2);
@@ -106,6 +114,7 @@ abstract class ConcurrentLabUploadTestBase extends LabMeasurementFilingTestBase 
             }
         } finally {
             threads.shutdownNow();
+            threads.close();
         }
 
         int low = Math.min(labs[0], labs[1]);
