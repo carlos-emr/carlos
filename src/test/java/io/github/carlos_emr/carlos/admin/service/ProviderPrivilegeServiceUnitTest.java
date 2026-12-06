@@ -294,6 +294,40 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should refuse non-super-admin updating explicit NORIGHTS deny row without full object ceiling")
+    void shouldRefuseUpdatingExplicitDenyRow_whenNonSuperAdminLacksFullCeiling() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(false);
+        when(targetValidator.isPrivilegedRoleGroup("doctor")).thenReturn(false);
+        when(targetValidator.isProtectedSecurityObject("_demographic")).thenReturn(false);
+        when(secRoleDao.findByName("doctor")).thenReturn(mock(SecRole.class));
+        when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+        when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).thenReturn(true);
+        when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).thenReturn(false);
+
+        SecObjPrivilege denyRow = new SecObjPrivilege();
+        denyRow.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
+        denyRow.setPrivilege("o");
+        denyRow.setPriority(5);
+        when(secObjPrivilegeDao.find(denyRow.getId())).thenReturn(denyRow);
+
+        assertThatThrownBy(() -> service.updatePrivilege(
+                actor, "doctor", "_demographic", "r", "0", "192.0.2.50", Locale.ENGLISH))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        verify(secObjPrivilegeDao, never()).merge(any());
+        verifyNoInteractions(recycleBinDao);
+
+        // With full object ceiling ('x'), updating the explicit deny row succeeds
+        when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).thenReturn(true);
+        String msg = service.updatePrivilege(
+                actor, "doctor", "_demographic", "r", "0", "192.0.2.50", Locale.ENGLISH);
+        assertThat(msg).contains("doctor").contains("_demographic");
+        verify(secObjPrivilegeDao).merge(denyRow);
+        verify(recycleBinDao).persist(any(RecycleBin.class));
+    }
+
+    @Test
     @DisplayName("should return safe message without leaking database details on duplicate privilege insert")
     void shouldReturnSafeFailureMessage_whenPersistThrowsDataIntegrityViolation() {
         when(targetValidator.isFullAdmin(actor)).thenReturn(true);

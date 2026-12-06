@@ -223,6 +223,9 @@ public class ProviderPrivilegeService {
                     SafeEncode.forHtml(privilege));
         }
 
+        String oldPrivilege = StringUtils.trimToEmpty(sop.getPrivilege());
+        requireFullCeilingToModifyDenyRow(actor, targetObject, oldPrivilege);
+
         archiveToRecycleBin(actorProviderNo, sop);
 
         sop.setProviderNo(actorProviderNo);
@@ -275,13 +278,7 @@ public class ProviderPrivilegeService {
         }
 
         String oldPrivilege = StringUtils.trimToEmpty(sop.getPrivilege());
-        // Removing an explicit deny ('o' / NORIGHTS) can unmask an underlying lower-priority grant.
-        // Require super-admin or full object ceiling ('x') before allowing a deny row to be deleted.
-        if (!targetValidator.isSuperAdmin(actor)
-                && oldPrivilege.toLowerCase(Locale.ROOT).contains("o")
-                && !targetValidator.hasPrivilegeCeilingFor(actor, targetObject, "x")) {
-            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-        }
+        requireFullCeilingToModifyDenyRow(actor, targetObject, oldPrivilege);
         secObjPrivilegeDao.remove(sop.getId());
         archiveToRecycleBin(actorProviderNo, sop);
 
@@ -327,6 +324,19 @@ public class ProviderPrivilegeService {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
         if (checkPrivilegeCeiling && !targetValidator.hasPrivilegeCeilingFor(actor, objectName, privilege)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+    }
+
+    /**
+     * Modifying or deleting an explicit deny ({@code o} / NORIGHTS) can unmask an underlying
+     * lower-priority grant. Require super-admin or full object ceiling ({@code x}) before
+     * allowing a deny row to be updated or removed.
+     */
+    private void requireFullCeilingToModifyDenyRow(LoggedInInfo actor, String targetObject, String oldPrivilege) {
+        if (!targetValidator.isSuperAdmin(actor)
+                && oldPrivilege.toLowerCase(Locale.ROOT).contains("o")
+                && !targetValidator.hasPrivilegeCeilingFor(actor, targetObject, "x")) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
     }

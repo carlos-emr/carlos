@@ -282,6 +282,47 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
+
+        @Test
+        void shouldRejectWith400_whenMixedMutationParametersAreSubmitted() throws Exception {
+            // Codex P1 bypass: empty buttonSetPrimaryRole paired with buttonUpdate + arbitrary roleId/admin role
+            request.setParameter("buttonSetPrimaryRole", "");
+            request.setParameter("primaryRoleProvider", "200");
+            request.setParameter("primaryRoleRole", "doctor");
+            request.setParameter("buttonUpdate", "Update");
+            request.setParameter("providerId", "999998");
+            request.setParameter("roleId", "77");
+            request.setParameter("roleNew", "admin");
+
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            verifyNoInteractions(secuserroleDao);
+
+            // Empty buttonSetPrimaryRole paired with submit=Add
+            response = new MockHttpServletResponse();
+            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            request.removeAllParameters();
+            request.setParameter("buttonSetPrimaryRole", "");
+            request.setParameter("submit", "Add");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "admin");
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+            // buttonUpdate paired with submit=Delete
+            response = new MockHttpServletResponse();
+            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            request.removeAllParameters();
+            request.setParameter("buttonUpdate", "Update");
+            request.setParameter("submit", "Delete");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleId", "77");
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        }
     }
 
     @Nested

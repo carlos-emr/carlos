@@ -119,7 +119,16 @@ public class ProviderRole2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }
 
-        boolean isPrimaryRole = request.getParameter("buttonSetPrimaryRole") != null;
+        boolean hasPrimaryRole = request.getParameter("buttonSetPrimaryRole") != null;
+        boolean hasUpdate = request.getParameter("buttonUpdate") != null;
+        boolean hasSubmit = request.getParameter("submit") != null;
+        int mutationKinds = (hasPrimaryRole ? 1 : 0) + (hasUpdate ? 1 : 0) + (hasSubmit ? 1 : 0);
+        if (mutationKinds > 1) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Ambiguous role mutation parameters");
+            return NONE;
+        }
+
+        boolean isPrimaryRole = hasPrimaryRole;
         String targetProviderNo = isPrimaryRole
                 ? request.getParameter("primaryRoleProvider")
                 : request.getParameter("providerId");
