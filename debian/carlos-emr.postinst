@@ -612,14 +612,13 @@ case "$1" in
         else
             # Root owns the two top-level directories and every service-owned
             # directory hangs underneath them; see debian/carlos-emr.tmpfiles
-            # for why that ordering is not optional.
+            # for why that ordering is not optional. CATALINA_BASE and its
+            # subdirectories are created and sanitized unconditionally in the
+            # CATALINA_BASE block below so upgrades never follow planted
+            # symlinks via `install -d`.
             install -d -m 0755 -o root -g root "${STATE}" /var/log/carlos-emr
-            install -d -m 0750 -o carlos -g carlos /run/carlos-emr
             install -d -m 0750 -o carlos -g carlos \
-                "${STATE}/catalina" "${STATE}/catalina/webapps" \
-                "${STATE}/catalina/work" "${STATE}/catalina/temp" \
-                "${STATE}/catalina/lib" "${STATE}/catalina/prefs" \
-                "${STATE}/heapdumps"
+                /run/carlos-emr "${STATE}/heapdumps"
             install -d -m 2750 -o carlos -g carlos \
                 "${STATE}/CarlosDocument" "${STATE}/CarlosDocument/carlos"
             install -d -m 0750 -o www-data -g www-data "${STATE}/modsecurity"
@@ -667,15 +666,85 @@ case "$1" in
         done
 
         # --- CATALINA_BASE --------------------------------------------------
+        # Enforce root ownership on CATALINA_BASE and sanitize/create all of
+        # its subdirectories unconditionally (on both systemd and non-systemd
+        # hosts, including upgrades from versions where carlos owned
+        # CATALINA_BASE) before repairing symlinks, so carlos loses write
+        # access to the parent directory first and `install -d` never follows a
+        # planted symlink into an unrelated directory.
+        if [ -L "${STATE}/catalina" ] || { [ -e "${STATE}/catalina" ] && [ ! -d "${STATE}/catalina" ]; }; then
+            echo "carlos-emr: ERROR: ${STATE}/catalina must be a real directory, not a symlink or file." >&2
+            exit 1
+        fi
+        install -d -m 0750 -o root -g carlos "${STATE}/catalina"
+        # CATALINA_BASE/bin is not part of the packaged layout; remove any
+        # directory or symlink planted while CATALINA_BASE was service-owned so
+        # it cannot persist a writable bin/setenv.sh hook across upgrades.
+        if [ -L "${STATE}/catalina/bin" ]; then
+            echo "carlos-emr: WARNING: removing unexpected symlink at ${STATE}/catalina/bin." >&2
+            rm -f -- "${STATE}/catalina/bin"
+        elif [ -e "${STATE}/catalina/bin" ]; then
+            echo "carlos-emr: WARNING: removing unexpected path at ${STATE}/catalina/bin." >&2
+            rm -rf -- "${STATE}/catalina/bin"
+        fi
+        for catalina_dir_spec in \
+            "webapps:0550:root" \
+            "lib:0750:root" \
+            "work:0750:carlos" \
+            "temp:0750:carlos" \
+            "prefs:0750:carlos"; do
+            catalina_name="${catalina_dir_spec%%:*}"
+            catalina_rest="${catalina_dir_spec#*:}"
+            catalina_mode="${catalina_rest%%:*}"
+            catalina_owner="${catalina_rest#*:}"
+            catalina_subdir="${STATE}/catalina/${catalina_name}"
+            if [ -L "${catalina_subdir}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected symlink at ${catalina_subdir} with a directory." >&2
+                rm -f -- "${catalina_subdir}"
+            elif [ -e "${catalina_subdir}" ] && [ ! -d "${catalina_subdir}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected non-directory at ${catalina_subdir} with a directory." >&2
+                rm -f -- "${catalina_subdir}"
+            fi
+            if [ "${catalina_name}" = "webapps" ]; then
+                # Revoke carlos ownership first (keeping 0750 during cleanup) so
+                # find/rm never traverse a carlos-writable directory, then lock
+                # the empty appBase to 0550.
+                install -d -m 0750 -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if [ -n "$(find -P "${catalina_subdir}" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing unexpected entries from ${catalina_subdir} (appBase must stay empty)." >&2
+                    find -P "${catalina_subdir}" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+                fi
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            elif [ "${catalina_name}" = "lib" ]; then
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if id -u carlos >/dev/null 2>&1 \
+                    && [ -n "$(find -P "${catalina_subdir}" -mindepth 1 -user carlos -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing service-owned entries from ${catalina_subdir}; place site libraries there as root." >&2
+                    find -P "${catalina_subdir}" -mindepth 1 -user carlos -prune -exec rm -rf -- {} +
+                fi
+            else
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            fi
+        done
+
         # conf and logs are symlinks, following the same layout the
         # distribution's own tomcat11 package uses: configuration belongs in
         # /etc and logs in /var/log, while Tomcat insists on finding both
-        # under CATALINA_BASE.
-        ln -sfn "${CONF_DIR}/tomcat" "${STATE}/catalina/conf"
-        # Tomcat insists on finding logs under CATALINA_BASE; the application's
-        # own Log4j2 appenders resolve through the same symlink, so csrf.log and
-        # waf.log land beside the container's.
-        ln -sfn /var/log/carlos-emr/tomcat "${STATE}/catalina/logs"
+        # under CATALINA_BASE (and Log4j2 resolves csrf.log/waf.log through
+        # logs). Replace any non-symlink path (such as a real directory
+        # planted before an upgrade) and pass -T so ln can never silently
+        # create a nested symlink inside an existing directory.
+        for catalina_link_spec in \
+            "conf:${CONF_DIR}/tomcat" \
+            "logs:/var/log/carlos-emr/tomcat"; do
+            catalina_link="${STATE}/catalina/${catalina_link_spec%%:*}"
+            catalina_target="${catalina_link_spec#*:}"
+            if [ -e "${catalina_link}" ] && [ ! -L "${catalina_link}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected non-symlink path at ${catalina_link} with symlink to ${catalina_target}." >&2
+                rm -rf -- "${catalina_link}"
+            fi
+            ln -sfnT "${catalina_target}" "${catalina_link}"
+        done
 
         # The context descriptor is a conffile, so on a host where the operator
         # edited it dpkg keeps THEIR copy and any attribute we add later never

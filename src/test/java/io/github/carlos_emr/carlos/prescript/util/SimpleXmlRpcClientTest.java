@@ -27,6 +27,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.xml.sax.SAXParseException;
 
@@ -35,6 +37,8 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Hashtable;
+import java.util.List;
+import java.util.Map;
 import java.util.Vector;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -139,6 +143,68 @@ class SimpleXmlRpcClientTest {
         assertThatThrownBy(() -> client.execute("get_drug_by_DIN", new Vector()))
                 .isInstanceOf(XmlRpcFaultException.class)
                 .satisfies(e -> assertThat(((XmlRpcFaultException) e).code).isZero());
+    }
+
+    @Test
+    @DisplayName("autocomplete maps an explicit zero fault to one no-match row and preserves the legacy empty vector")
+    void shouldDistinguishAnExplicitNoMatchFromAnUnavailableCatalogue() throws Exception {
+        serveXml("""
+                <methodResponse><fault><value><struct>
+                  <member><name>faultCode</name><value><int>0</int></value></member>
+                  <member><name>faultString</name><value><string>No result</string></value></member>
+                </struct></value></fault></methodResponse>
+                """);
+        var catalogue = new RxDrugRef("http://localhost:" + mockServer.getAddress().getPort());
+        assertThat(catalogue.searchDrugSuggestions("synthetic", true))
+                .isEqualTo(List.of(Map.of("id", 0, "name", "None found")));
+        assertThat(catalogue.list_drug_element3("synthetic", false)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a missing response value remains distinct from an explicit no-match fault")
+    void shouldKeepMissingCatalogueDataUnavailable() throws Exception {
+        serveXml("<methodResponse/>");
+        var catalogue = new RxDrugRef("http://localhost:" + mockServer.getAddress().getPort());
+        assertThat(catalogue.searchDrugSuggestions("synthetic", false)).isNull();
+        assertThat(catalogue.list_drug_element3("synthetic", true)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"int", "double", "dateTime.iso8601"})
+    @DisplayName("locally malformed catalogue values are never interpreted as remote no-match faults")
+    void shouldRejectMalformedValuesInCatalogueRows(String type) {
+        serveXml("<methodResponse><params><param><value><array><data><value><" + type
+                + ">invalid</" + type + "></value></data></array></value></param></params></methodResponse>");
+        var catalogue = new RxDrugRef("http://localhost:" + mockServer.getAddress().getPort());
+        assertThatThrownBy(() -> catalogue.searchDrugSuggestions("synthetic", true))
+                .isInstanceOfSatisfying(XmlRpcFaultException.class, fault -> assertThat(fault.code).isEqualTo(-32700));
+    }
+
+    @Test
+    @DisplayName("legacy and autocomplete lookups preserve successfully decoded catalogue rows")
+    void shouldPreserveCompletedCatalogueRows() throws Exception {
+        serveXml("""
+                <methodResponse><params><param><value><array><data><value><struct>
+                  <member><name>id</name><value><int>17</int></value></member>
+                  <member><name>name</name><value><string>Synthetic product</string></value></member>
+                </struct></value></data></array></value></param></params></methodResponse>
+                """);
+        var catalogue = new RxDrugRef("http://localhost:" + mockServer.getAddress().getPort());
+        var expected = List.of(Map.of("id", 17, "name", "Synthetic product"));
+        assertThat(catalogue.searchDrugSuggestions("synthetic", true)).isEqualTo(expected);
+        assertThat(catalogue.list_drug_element3("synthetic", false)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("a malformed fault cannot be interpreted as an explicit code-zero no-match")
+    void shouldRejectFaultsWithoutAnIntegerCode() {
+        serveXml("""
+                <methodResponse><fault><value><struct>
+                  <member><name>faultCode</name><value><string>unknown</string></value></member>
+                </struct></value></fault></methodResponse>
+                """);
+        assertThatThrownBy(() -> client.execute("list_search_element3", new Vector<>()))
+                .isInstanceOf(IOException.class).hasMessageContaining("integer faultCode");
     }
 
     // -------------------------------------------------------------------------
