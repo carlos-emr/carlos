@@ -21,6 +21,13 @@ const {failureMark,consumeExpectedFailure}=require('./lib/concurrency-support');
 
 const NOTE = 'textarea[name="caseNote_note"]';
 
+function assertSavedNoteText(expected, storedHex, reopened) {
+  h.assert(storedHex === Buffer.from(expected, 'utf8').toString('hex').toUpperCase(),
+    'The stored rapid-save note differs from the entered text');
+  h.assert(reopened === expected, 'The reopened note differs from the entered text');
+}
+
+
 async function consumeOwnedConflict(s,mark,responses,text,count) {
   const conflicts=responses.filter(response=>response.status()===409);
   if(!conflicts.length)return false;
@@ -103,7 +110,9 @@ async function workflow(s) {
           const [edit]=await Promise.all([reopened.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/CaseManagementEntry')&&new URLSearchParams(response.request().postData()||'').get('method')==='edit'),card.locator('a[id^="edit"]').first().click()]);
           h.assert(edit.status()===200,'Native Edit refused the saved rapid note');
         }
-        await editor.waitFor({state:'visible'});h.assert((await editor.inputValue()).includes(text),'Reopen/Edit lost the exact rapid-save text');
+        await editor.waitFor({state: 'visible'});
+        const storedHex = sql.value(`SELECT HEX(note) FROM casemgmt_note WHERE note_id=${id} AND demographic_no=${patient}`);
+        assertSavedNoteText(text, storedHex, await editor.inputValue());
         await reopened.waitForFunction(()=>!window.autoSaveXhr&&!window.autoSaveOperation);
         await reopened.evaluate(()=>{if(typeof clearAutoSaveTimer==='function')clearAutoSaveTimer();});
         await reopened.waitForLoadState('networkidle');
@@ -116,5 +125,5 @@ async function workflow(s) {
   v.finish();
 }
 
-module.exports = { workflow,consumeOwnedConflict };
+module.exports = { workflow,consumeOwnedConflict, assertSavedNoteText };
 if (require.main === module) runWorkflow('double-submit-chart-note', workflow, { openPatient: true });
