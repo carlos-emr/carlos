@@ -388,7 +388,7 @@ test('only exact disposable fault routes and their fixture stack are explained',
   }
 });
 
-function observedFault(t) {
+function observedFault(t, timing = {timeoutMs: 0, settleMs: 0}) {
   const directory = tmp(t);
   const log = path.join(directory, 'synthetic.log');
   const receipts = path.join(directory, 'receipts');
@@ -397,7 +397,7 @@ function observedFault(t) {
   const {startFaultObservation} = require('./lib/installed-fault-events');
   return {
     receipts,
-    mark: (type) => startFaultObservation(type, {CARLOS_PACKAGE_FAULT_RECEIPTS: receipts, LAB_UPLOAD_SERVER_LOG: log}),
+    mark: (type) => startFaultObservation(type, {CARLOS_PACKAGE_FAULT_RECEIPTS: receipts, LAB_UPLOAD_SERVER_LOG: log}, timing),
     append: (text) => fs.appendFileSync(log, text + '\n'),
     inspect: (lines, baseline) => audit(t, lines, {baseline, args: ['--fault-receipts', receipts]}),
   };
@@ -430,15 +430,53 @@ function invalidCmlJournal(marker, minute = '00') {
   ].join('\n');
 }
 
-test('the installed CML audit requires the four journal events from the rejected synthetic file', t => {
+function advanceJournalClock(t, milliseconds) {
+  t.mock.timers.tick(milliseconds);
+  return new Promise(resolve => setImmediate(resolve));
+}
+
+test('records a delayed four-part CML group only after its last event settles', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout']});
+  const fixture = observedFault(t, {timeoutMs: 100, intervalMs: 10, settleMs: 20});
+  const marker = 'SYNTHETIC INVALID LAB 123456AB';
+  const block = invalidCmlJournal(marker);
+  const events = block.split(/\n(?=2026-12-05 )/);
+  const confirmation = fixture.mark('invalid-lab')(marker);
+  await advanceJournalClock(t, 10);
+  for (const event of events) {
+    fixture.append(event);
+    await advanceJournalClock(t, 10);
+    assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  }
+  await advanceJournalClock(t, 20);
+  await confirmation;
+  assert.equal(fs.readdirSync(fixture.receipts).length, 1);
+  const result = fixture.inspect([block]);
+  assert.equal(result.status, 0, result.out + result.err);
+});
+
+test('a duplicate arriving during the journal settle interval prevents a receipt', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout']});
+  const fixture = observedFault(t, {timeoutMs: 100, intervalMs: 10, settleMs: 20});
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append(invalidLabPair);
+  const rejected = assert.rejects(confirm(), /Multiple indistinguishable/);
+  await advanceJournalClock(t, 10);
+  fixture.append(invalidLabPair);
+  await advanceJournalClock(t, 10);
+  await rejected;
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+});
+
+test('the installed CML audit requires the four journal events from the rejected synthetic file', async t => {
   const fixture = observedFault(t);
   const baseline = fs.readFileSync(BASELINE, 'utf8');
   const marker = 'SYNTHETIC INVALID LAB 0A234567';
   const block = invalidCmlJournal(marker);
   const confirm = fixture.mark('invalid-lab');
   fixture.append(block);
-  assert.throws(() => confirm('SYNTHETIC INVALID LAB 89ABCDEF'), /could not be correlated/);
-  confirm(marker);
+  await assert.rejects(confirm('SYNTHETIC INVALID LAB 89ABCDEF'), /could not be correlated/);
+  await confirm(marker);
   const result = fixture.inspect([block], baseline);
   assert.equal(result.status, 0, result.out + result.err);
   for (const role of ['parser', 'fallback', 'upload', 'handler']) assert.match(result.out, new RegExp('owned request invalid-cml-' + role));
@@ -453,14 +491,14 @@ test('the installed CML audit requires the four journal events from the rejected
   assert.equal(fixture.inspect([block, block], baseline).status, 2);
 });
 
-test('partial CML error groups and malformed receipt groups cannot qualify a package', t => {
+test('partial CML error groups and malformed receipt groups cannot qualify a package', async t => {
   const fixture = observedFault(t);
   const baseline = fs.readFileSync(BASELINE, 'utf8');
   const marker = 'SYNTHETIC INVALID LAB 123456AB';
   const block = invalidCmlJournal(marker);
   const confirm = fixture.mark('invalid-lab');
   fixture.append(block.split('2026-12-05 18:00:01,103')[0]);
-  assert.throws(() => confirm(marker), /could not be correlated/);
+  await assert.rejects(confirm(marker), /could not be correlated/);
   assert.equal(fixture.inspect([block], baseline).status, 1);
   fs.writeFileSync(path.join(fixture.receipts, '11111111-1111-4111-8111-111111111111.json'),
     JSON.stringify([{role: 'invalid-cml-parser', digest: 'a'.repeat(64)}]));
@@ -469,11 +507,11 @@ test('partial CML error groups and malformed receipt groups cannot qualify a pac
   assert.equal(audit(t, [block], {baseline}).status, 0);
 });
 
-test('qualifies only the two parser errors observed during one rejected lab upload', t => {
+test('qualifies only the two parser errors observed during one rejected lab upload', async t => {
   const fixture = observedFault(t);
   const confirm = fixture.mark('invalid-lab');
   fixture.append(invalidLabPair);
-  confirm();
+  await confirm();
   const owned = fixture.inspect([invalidLabPair]);
   assert.equal(owned.status, 0, owned.err);
   assert.match(owned.out, /owned request invalid-lab-parser/);
@@ -486,26 +524,27 @@ test('qualifies only the two parser errors observed during one rejected lab uplo
   assert.doesNotMatch(receipt, /HL7|SAX|18:00:01|Unexpected|processing/);
 });
 
-test('requires a unique owned response and keeps unrelated errors surfaced', t => {
+test('requires a unique owned response and keeps unrelated errors surfaced', async t => {
   const fixture = observedFault(t);
   const confirm = fixture.mark('invalid-lab');
   const other = '2026-12-05 18:00:01,101 ERROR independent.Workflow (Workflow.java:7) - synthetic secret';
   fixture.append(invalidLabPair + '\n' + other);
-  confirm();
+  await confirm();
   const result = fixture.inspect([invalidLabPair, other]);
   assert.equal(result.status, 1);
   assert.match(result.out, /UNKNOWN.*independent.Workflow/);
   assert.doesNotMatch(result.out, /synthetic secret/);
   const partial = fixture.mark('invalid-lab');
   fixture.append(invalidLabPair.split('2026-12-05 18:00:01,101')[0]);
-  assert.throws(partial, /could not be correlated/);
+  await assert.rejects(partial(), /could not be correlated/);
   const duplicate = fixture.mark('invalid-lab');
   fixture.append(invalidLabPair + '\n' + invalidLabPair);
-  assert.throws(duplicate, /Multiple/);
+  await assert.rejects(duplicate(), /Multiple/);
 });
 
-test('correlates a deliberate CPP rollback to the incident in its own HTTP response', t => {
-  const fixture = observedFault(t);
+test('correlates a deliberate CPP rollback to the incident in its own HTTP response', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout']});
+  const fixture = observedFault(t, {timeoutMs: 100, intervalMs: 10, settleMs: 20});
   const id = '00000000-0000-4500-8000-000000000001';
   const second = '00000000-0000-4500-8000-000000000002';
   const cpp = incident => [
@@ -516,9 +555,16 @@ test('correlates a deliberate CPP rollback to the incident in its own HTTP respo
     'Caused by: java.sql.SQLTransientConnectionException',
   ].join('\n');
   const confirm = fixture.mark('cpp-rollback');
-  fixture.append(cpp(id) + '\n' + cpp(second));
-  assert.throws(() => confirm('<p>Generic error</p>'), /identify its incident/);
-  confirm('<p id="incident-reference">Reference: <code>' + id + '</code><br/></p>');
+  await assert.rejects(confirm('<p>Generic error</p>'), /identify its incident/);
+  const confirmation = confirm('<p id="incident-reference">Reference: <code>' + id + '</code><br/></p>');
+  fixture.append(cpp(second));
+  await advanceJournalClock(t, 10);
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  fixture.append(cpp(id));
+  await advanceJournalClock(t, 10);
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  await advanceJournalClock(t, 20);
+  await confirmation;
   assert.equal(fixture.inspect([cpp(id)]).status, 0);
   const result = fixture.inspect([cpp(id), cpp(second)]);
   assert.equal(result.status, 1);
@@ -526,11 +572,11 @@ test('correlates a deliberate CPP rollback to the incident in its own HTTP respo
   assert.doesNotMatch(result.out, /provider=synthetic/);
 });
 
-test('an ordinary rejection without an error needs no exemption and a missing receipt directory fails', t => {
+test('an ordinary rejection without an error needs no exemption and a missing receipt directory fails', async t => {
   const fixture = observedFault(t);
   const confirm = fixture.mark('invalid-lab');
   fixture.append('2026-12-05 18:00:01,001 INFO test.Validation (Validation.java:3) - rejected');
-  confirm();
+  await confirm();
   assert.deepEqual(fs.readdirSync(fixture.receipts), []);
   assert.equal(fixture.inspect([]).status, 0);
   fs.rmdirSync(fixture.receipts);

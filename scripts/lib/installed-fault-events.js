@@ -63,28 +63,48 @@ function recognizedEvent(event) {
   return {role: rule.role, digest, incident};
 }
 
-function startFaultObservation(scenario, env = process.env) {
+function startFaultObservation(scenario, env = process.env, timing = {}) {
   const directory = env.CARLOS_PACKAGE_FAULT_RECEIPTS;
   if (!directory) return null;
   const log = serverLogFromEnvironment(env);
   if (!log.configured) throw new Error('Installed fault observation requires a readable application log');
+  if (scenario !== 'invalid-lab' && scenario !== 'cpp-rollback') throw new Error('Unknown installed fault scenario');
   const mark = log.mark();
-  return function confirm(evidence = '') {
-    const records = splitLogEvents(log.since(mark)).map(recognizedEvent).filter(Boolean);
-    let selected;
-    if (scenario === 'invalid-lab') {
-      selected = records.filter(record => record.role.startsWith('invalid-'));
-      if (selected.some(record => record.role.startsWith('invalid-cml-'))) {
-        if (!/^SYNTHETIC INVALID LAB [A-F0-9]{8}$/.test(evidence) || selected[0].marker !== evidence
-            || selected.length !== cmlRules.length || selected.some((record, index) => record.role !== cmlRules[index].role)) {
-          throw new Error('The rejected CML upload could not be correlated with its fixture and four journal events');
-        }
+  const {timeoutMs = 15000, intervalMs = 500, settleMs = 1000} = timing;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  return async function confirm(evidence = '') {
+    const incident = scenario === 'cpp-rollback' && incidentOnPage.exec(evidence)?.[1].toLowerCase();
+    if (scenario === 'cpp-rollback' && !incident) throw new Error('The rejected CPP response did not identify its incident');
+    function read() {
+      const records = splitLogEvents(log.since(mark)).map(recognizedEvent).filter(Boolean);
+      return scenario === 'invalid-lab' ? records.filter(record => record.role.startsWith('invalid-'))
+        : records.filter(record => record.role === 'cpp-rollback' && record.incident === incident);
+    }
+    const deadline = Date.now() + timeoutMs;
+    const minimumEvents = scenario === 'cpp-rollback' ? 1 : 2;
+    let selected = read();
+    let sawEvent = selected.length > 0;
+    while (true) {
+      const expected = selected.some(record => record.role.startsWith('invalid-cml-')) ? cmlRules.length : minimumEvents;
+      if (selected.length >= expected) {
+        // The stack and further events can reach journald after the HTTP response.
+        await pause(settleMs);
+        selected = read();
+        break;
       }
-    } else if (scenario === 'cpp-rollback') {
-      const id = incidentOnPage.exec(evidence)?.[1].toLowerCase();
-      if (!id) throw new Error('The rejected CPP response did not identify its incident');
-      selected = records.filter(record => record.role === 'cpp-rollback' && record.incident === id);
-    } else throw new Error('Unknown installed fault scenario');
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      await pause(Math.min(intervalMs, remaining));
+      selected = read();
+      sawEvent ||= selected.length > 0;
+    }
+    if (sawEvent && !selected.length) throw new Error('The application log lost a previously observed fault');
+    if (selected.some(record => record.role.startsWith('invalid-cml-'))) {
+      if (!/^SYNTHETIC INVALID LAB [A-F0-9]{8}$/.test(evidence) || selected[0].marker !== evidence
+          || selected.length !== cmlRules.length || selected.some((record, index) => record.role !== cmlRules[index].role)) {
+        throw new Error('The rejected CML upload could not be correlated with its fixture and four journal events');
+      }
+    }
     if (new Set(selected.map(record => record.role)).size !== selected.length) {
       throw new Error('Multiple indistinguishable errors occurred during one owned fault request');
     }

@@ -832,7 +832,7 @@ async function main() {
         const bad = recorder.badResponses.slice(badBefore);
         assert(bad.length === 1 && bad[0].url === failed.url() && bad[0].method === 'POST' && bad[0].status === 500,
           'the rollback probe produced an unexpected HTTP failure');
-        if (confirmFault) confirmFault(await failed.text());
+        if (confirmFault) await confirmFault(await failed.text());
         recorder.badResponses.splice(badBefore, 1);
         for (let index = recorder.consoleIssues.length - 1; index >= consoleBefore; index--) {
           const entry = recorder.consoleIssues[index];
