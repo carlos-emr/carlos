@@ -92,6 +92,8 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         targetValidator = createAndRegisterMock(UserAdminTargetValidator.class);
+        when(targetValidator.changeStaffLogin(any(), any()))
+                .thenAnswer(call -> call.<java.util.function.Supplier<?>>getArgument(1).get());
         secuserroleDao = createAndRegisterMock(SecuserroleDao.class);
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("100");

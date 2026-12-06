@@ -36,6 +36,8 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
@@ -132,6 +134,12 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
         providerDao.saveProvider(adminProvider);
         admin = new LoggedInInfo();
         admin.setLoggedInProvider(adminProvider);
+        // The native form grants the acting staff member delegated login administration.
+        var grant = new SecObjPrivilege();
+        grant.setId(new SecObjPrivilegePrimaryKey(ADMIN_PROVIDER_NO, "_admin.userAdmin"));
+        grant.setPrivilege("w");
+        grant.setPriority(0);
+        entityManager.persist(grant);
         entityManager.createNativeQuery("MERGE INTO secrole (role_no, role_name) KEY(role_no) VALUES (?1, ?2)")
                 .setParameter(1, ROLE_NO)
                 .setParameter(2, ROLE_NAME)

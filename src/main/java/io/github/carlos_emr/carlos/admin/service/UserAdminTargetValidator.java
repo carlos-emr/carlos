@@ -28,10 +28,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -375,17 +378,32 @@ public class UserAdminTargetValidator {
         return mayAdministerProvider(actor, login.getProviderNo());
     }
 
+    /** Acquire the administration lock and re-read the actor's authority inside a caller's write transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForStaffAdministration(LoggedInInfo actor) {
+        secRoleDao.lockRoleAdministration();
+        if (actor == null || (!isFullAdmin(actor)
+                && !securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", SecurityInfoManager.WRITE, null))) {
+            throw new SecurityException(OUT_OF_SCOPE);
+        }
+    }
+
+    /** Keep a login mutation and its target check in the same transaction as the current role state. */
+    @Transactional
+    public <T> T changeStaffLogin(LoggedInInfo actor, Supplier<T> write) {
+        lockForStaffAdministration(actor);
+        return write.get();
+    }
+
     /**
      * Rechecks the actor, target, and stored assignment under the same lock and transaction as
      * the role and program-membership writes. Passes the stored former role to the audit writer.
      */
     @Transactional
     public String changeStaffRole(LoggedInInfo actor, String providerNo, String newRole, Integer assignmentId,
-                                  java.util.function.Function<String, String> save) {
-        secRoleDao.lockRoleAdministration();
-        if (actor == null || (!isFullAdmin(actor)
-                && !securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", SecurityInfoManager.WRITE, null))
-                || !mayAdministerProvider(actor, providerNo)
+                                  Function<String, String> save) {
+        lockForStaffAdministration(actor);
+        if (!mayAdministerProvider(actor, providerNo)
                 || (newRole != null && !"-".equals(newRole) && !mayAssignRole(actor, newRole))) {
             throw new SecurityException(OUT_OF_SCOPE);
         }

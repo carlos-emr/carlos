@@ -132,15 +132,17 @@ public final class MfaActions2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Security security = this.securityManager.find(loggedInInfo, securityIdValue);
-        if (security == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        return targetValidator.changeStaffLogin(loggedInInfo, () -> {
+            Security security = this.securityManager.find(loggedInInfo, securityIdValue);
+            if (security == null) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            if (!targetValidator.mayAdministerProvider(loggedInInfo, security.getProviderNo())) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+            this.mfaManager.resetMfaSecret(loggedInInfo, security);
             return NONE;
-        }
-        if (!targetValidator.mayAdministerProvider(loggedInInfo, security.getProviderNo())) {
-            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-        }
-        this.mfaManager.resetMfaSecret(loggedInInfo, security);
-        return NONE;
+        });
     }
 }

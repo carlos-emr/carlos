@@ -88,6 +88,7 @@ public class SecurityRecordUpdateService {
      */
     public Outcome update(LoggedInInfo actor, SecurityRecordUpdateCommand edit) {
         if (actor == null) throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        targetValidator.lockForStaffAdministration(actor);
         // Locked even without a version, so an unversioned save cannot land between another
         // request's comparison and its write.
         Security security = securityDao.findForUpdate(edit.securityNo());
