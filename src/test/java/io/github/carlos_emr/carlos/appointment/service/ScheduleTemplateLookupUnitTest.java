@@ -23,7 +23,7 @@ class ScheduleTemplateLookupUnitTest {
     private final ScheduleTemplateLookup templates = new ScheduleTemplateLookup(dates);
 
     @Test
-    void shouldReadEachProviderAndDateOnceIncludingEmptyResults() {
+    void shouldReadTemplatesOncePerProviderAndDate_includingEmptyResults() {
         var monday = ConversionUtils.fromDateString("2026-8-3");
         var tuesday = ConversionUtils.fromDateString("2026-8-4");
         List<Object[]> sharedThenProvider = List.of(new Object[] {"shared"}, new Object[] {"provider"});
@@ -43,7 +43,7 @@ class ScheduleTemplateLookupUnitTest {
     }
 
     @Test
-    void shouldPropagateALoadFailureAndReadNewTemplateValuesOnTheNextRequest() {
+    void shouldReadFreshTemplateValues_afterPropagatingAPriorLoadFailure() {
         var date = ConversionUtils.fromDateString("2026-8-3");
         var failure = new IllegalStateException("synthetic template lookup failure");
         List<Object[]> initial = List.<Object[]>of(new Object[] {"A"});
@@ -58,7 +58,7 @@ class ScheduleTemplateLookupUnitTest {
     }
 
     @Test
-    void shouldCountAndRenderTheSameAppointmentRowsInTheDayAndWeekJsp() throws Exception {
+    void shouldCountAndRenderTheSameAppointmentRows_inTheDayAndWeekJsp() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp"));
         assertThat(jsp).containsOnlyOnce("appointmentDao.searchappointmentday(")
                 .containsOnlyOnce("scheduleTemplateCodeDao.findAll()")
