@@ -1,7 +1,7 @@
 # MCEDT credential review follow-up
 
 The final review revision stores ciphertext in `mcedt_credential`, separate from
-opaque legacy `property` values. Migration `V1.0.59.63` seeds its single record
+opaque legacy `property` values. Migration `V1.0.59.66` seeds its single record
 before application traffic and adds a non-unique index on `property.name`.
 The primary key and check constraint protect the stable lock target, including
 concurrent first-ever password saves across application instances. LONGTEXT
