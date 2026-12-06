@@ -7,7 +7,7 @@ const { closeChart } = require('./lib/echart-module-list');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const PRINT_ICON = '/encounter/graphics/printer.png';
-const MODES = ['cold', 'warm', 'cold-control', 'cold-delay'];
+const MODES = ['cold', 'warm'];
 const SAMPLES = 12;
 
 function seedChart(s, count) {
@@ -217,9 +217,7 @@ async function sampleChart(s, count, output) {
     await s.step('collect every clinical readiness milestone for the synthetic chart', async () => {
       await measure(s, cdp, 'cold');
       for (let cycle = 0; cycle < SAMPLES; cycle++) {
-        const controlled = cycle % 2 ? ['cold-delay', 'cold-control'] : ['cold-control', 'cold-delay'];
-        const modes = cycle % 2 ? [...controlled, 'cold', 'warm'] : ['cold', 'warm', ...controlled];
-        for (const mode of modes) {
+        for (const mode of MODES) {
           const record = await measure(s, cdp, mode);
           output.push({ history: count, cycle, mode, ...record });
         }
@@ -239,7 +237,7 @@ async function main() {
   for (const count of [1, 45]) for (const mode of MODES) {
     h.assert(output.filter(row => row.history === count && row.mode === mode).length === SAMPLES, 'Incomplete chart startup sample');
   }
-  fs.writeFileSync('/root/carlos-chart-readiness.json', JSON.stringify({ samplesPerCondition: SAMPLES, delayMs: 750, rows: output }) + '\n');
+  fs.writeFileSync('/root/carlos-chart-readiness.json', JSON.stringify({ samplesPerCondition: SAMPLES, arm: process.env.CARLOS_CHART_ARM, rows: output }) + '\n');
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
