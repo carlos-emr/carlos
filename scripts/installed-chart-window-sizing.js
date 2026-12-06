@@ -2,9 +2,9 @@
 'use strict';
 
 const { writeFileSync } = require('node:fs');
-const h = require('./lib/playwright-harness');
-const { runWorkflow } = require('./lib/workflow-session');
-const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const h = require('/root/carlos/scripts/lib/playwright-harness');
+const { runWorkflow } = require('/root/carlos/scripts/lib/workflow-session');
+const { waitForNavbars } = require('/root/carlos/scripts/echart-navbar-modules-playwright-checks');
 
 const mode = process.argv[2];
 const width = 928;
@@ -20,27 +20,39 @@ function preparePreferences(s) {
     encounterWindowMaximize: mode === 'maximized' ? 'yes' : 'no',
   };
   const provider = quote(s.provider);
-  const read = () => s.sql.rows('SELECT id,name,value FROM property WHERE provider_no=' + provider
-    + ' AND name IN (' + Object.keys(values).map(quote).join(',') + ') ORDER BY id');
-  h.assert(read().length === 0, 'Fresh dedicated test account already has window preferences');
-  let original;
-  function owned(rows) {
-    return rows.length === 3 && new Set(rows.map(row => row[1])).size === 3
-      && rows.every(([id, key, val]) => /^[1-9]\d*$/.test(id) && Object.hasOwn(values, key) && val === values[key]);
+  const read = () => s.sql.rows('SELECT id,name,value IS NULL,COALESCE(value,\'\') FROM property WHERE provider_no='
+    + provider + ' AND name IN (' + Object.keys(values).map(quote).join(',') + ') ORDER BY id');
+  const original = read();
+  const priorByName = new Map(original.map(row => [row[1], row]));
+  h.assert(priorByName.size === original.length && original.every(row => /^[1-9]\d*$/.test(row[0])),
+    'The dedicated test account has ambiguous window preferences');
+  const predicate = ([id, name]) => 'id=' + id + ' AND provider_no=' + provider + ' AND name=' + quote(name);
+  const sqlValue = row => row[2] === '1' ? 'NULL' : quote(row[3]);
+  const transaction = statements => s.sql.execute(['START TRANSACTION', ...statements, 'COMMIT'].join(';'));
+  function matchesFixture(rows) {
+    return rows.length === 3 && new Set(rows.map(row => row[1])).size === 3 && rows.every(row =>
+      /^[1-9]\d*$/.test(row[0]) && Object.hasOwn(values, row[1]) && row[2] === '0' && row[3] === values[row[1]]
+      && (!priorByName.has(row[1]) || row[0] === priorByName.get(row[1])[0]));
   }
   s.cleanup(() => {
     const rows = read();
-    if (!rows.length && !original) return;
-    h.assert(owned(rows) && (!original || JSON.stringify(rows) === JSON.stringify(original)),
-      'Dedicated sizing fixtures changed ownership or values');
-    s.sql.execute('DELETE FROM property WHERE provider_no=' + provider + ' AND id IN ('
-      + rows.map(row => row[0]).join(',') + ')');
-    h.assert(read().length === 0, 'Dedicated sizing preferences survived cleanup');
+    if (JSON.stringify(rows) === JSON.stringify(original)) return;
+    h.assert(matchesFixture(rows), 'Dedicated sizing fixtures changed ownership or values');
+    transaction(rows.map(row => {
+      const prior = priorByName.get(row[1]);
+      const write = prior ? 'UPDATE property SET value=' + sqlValue(prior) : 'DELETE FROM property';
+      return write + ' WHERE ' + predicate(row) + ' AND value=' + quote(values[row[1]]);
+    }));
+    h.assert(JSON.stringify(read()) === JSON.stringify(original), 'Dedicated sizing preferences survived cleanup');
   });
-  const tuples = Object.entries(values).map(([name, val]) => '(' + [provider, quote(name), quote(val)].join(',') + ')');
-  s.sql.execute('INSERT INTO property(provider_no,name,value) VALUES ' + tuples.join(','));
-  original = read();
-  h.assert(owned(original), 'Could not create the dedicated sizing preferences');
+  transaction(Object.entries(values).map(([name, val]) => {
+    const prior = priorByName.get(name);
+    if (prior) return 'UPDATE property SET value=' + quote(val) + ' WHERE ' + predicate(prior)
+      + ' AND (value <=> ' + sqlValue(prior) + ')';
+    return 'INSERT INTO property(provider_no,name,value) VALUES ('
+      + [provider, quote(name), quote(val)].join(',') + ')';
+  }));
+  h.assert(matchesFixture(read()), 'Could not create the dedicated sizing preferences');
 }
 
 async function check(s) {

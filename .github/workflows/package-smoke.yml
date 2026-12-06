@@ -77,18 +77,18 @@ jobs:
           gh api --method GET "repos/$GITHUB_REPOSITORY/contents/scripts/installed-chart-window-sizing.js" \
             -f ref="$GITHUB_SHA" --jq .content | base64 --decode > "$RUNNER_TEMP/sizing.js"
           node --check "$RUNNER_TEMP/sizing.js"
-          docker cp "$RUNNER_TEMP/sizing.js" "$CONTAINER:/root/carlos/scripts/installed-chart-window-sizing.js"
+          docker cp "$RUNNER_TEMP/sizing.js" "$CONTAINER:/root/installed-chart-window-sizing.js"
           result=0
           for mode in saved maximized; do
             docker exec -e MODE="$mode" "$CONTAINER" bash -c '
               set -e
               . /root/suite-env.sh
-              CARLOS_DISPOSABLE_HOST=true node scripts/installed-chart-window-sizing.js "$MODE"
+              CARLOS_DISPOSABLE_HOST=true node /root/installed-chart-window-sizing.js "$MODE"
             ' > "$RUNNER_TEMP/private-sizing-$mode.log" 2>&1 || result=1
             docker cp "$CONTAINER:/root/chart-sizing-$mode.json" "$RUNNER_TEMP/chart-sizing-$mode.json" || result=1
             python3 - "$mode" "$RUNNER_TEMP/private-sizing-$mode.log" <<'PYOUT'
           import pathlib,sys
-          messages=['Fresh dedicated test account already has window preferences','Dedicated sizing fixtures changed','Dedicated sizing preferences survived','Could not create the dedicated','Expected an editable clinical note','Expected the correct chart','Expected exactly one native window resize','wrong chart dimensions','Expected both measured sidebar columns','Expected the Master Record','The eChart navigation modules','Timeout','Loopback','The provider requires a program']
+          messages=['The dedicated test account has ambiguous window preferences','Dedicated sizing fixtures changed','Dedicated sizing preferences survived','Could not create the dedicated','Expected an editable clinical note','Expected the correct chart','Expected exactly one native window resize','wrong chart dimensions','Expected both measured sidebar columns','Expected the Master Record','The eChart navigation modules','Timeout','Loopback','The provider requires a program']
           content=pathlib.Path(sys.argv[2]).read_text(errors='replace')
           print(sys.argv[1], 'sizing diagnostic indices', [i for i,m in enumerate(messages) if m in content])
           PYOUT
