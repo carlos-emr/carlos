@@ -310,4 +310,65 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");
     }
+
+    @Test
+    @DisplayName("should handle localized submit labels, roleUserGroup1 fallback, custom object$Name1, and unrecognized actions in ProviderPrivilege2Action")
+    void shouldHandleLocalizedAndCustomParameters_inProviderPrivilege2Action() throws Exception {
+        when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
+
+        // Localized French Add with roleUserGroup1 fallback, blank object$Name1, and non-blank custom object$Name1
+        request.addPreferredLocale(Locale.FRENCH);
+        request.setParameter("submit", "Ajouter");
+        request.setParameter("roleUserGroup", "");
+        request.setParameter("roleUserGroup1", "200");
+        request.setParameter("object$Name1", "_customObj");
+        request.setParameter("privilege$Name1$r", "1");
+        request.setParameter("priority$Name1", "0");
+        ProviderPrivilege2Action frenchAdd = new ProviderPrivilege2Action(securityInfoManager, service);
+        assertThat(frenchAdd.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(secObjPrivilegeDao).persist(any(SecObjPrivilege.class));
+
+        // Blank custom object$Name1 skipped
+        request.removeAllParameters();
+        request.setParameter("submit", "Add");
+        request.setParameter("roleUserGroup", "doctor");
+        request.setParameter("object$Name1", "   ");
+        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // Localized French Delete
+        request.removeAllParameters();
+        request.addPreferredLocale(Locale.FRENCH);
+        request.setParameter("submit", "Supprimer");
+        request.setParameter("roleUserGroup", "doctor");
+        request.setParameter("objectName", "_demographic");
+        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // Empty buttonUpdate with null submit -> dispatchWrite returns ""
+        request.removeAllParameters();
+        request.setParameter("buttonUpdate", "");
+        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // Unrecognized submit label -> dispatchWrite returns ""
+        request.removeAllParameters();
+        request.setParameter("submit", "UnknownAction");
+        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // Null locale and null parameterNames from servlet request
+        HttpServletRequest nullMetaReq = mock(HttpServletRequest.class);
+        when(nullMetaReq.getMethod()).thenReturn("POST");
+        when(nullMetaReq.getLocale()).thenReturn(null);
+        when(nullMetaReq.getRemoteAddr()).thenReturn("192.0.2.50");
+        when(nullMetaReq.getParameter("submit")).thenReturn("Add");
+        when(nullMetaReq.getParameter("roleUserGroup")).thenReturn("doctor");
+        when(nullMetaReq.getParameterNames()).thenReturn(null);
+        servletCtx.when(ServletActionContext::getRequest).thenReturn(nullMetaReq);
+        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        when(nullMetaReq.getParameter("buttonUpdate")).thenReturn("Update");
+        when(nullMetaReq.getParameter("objectName")).thenReturn("_demographic");
+        when(nullMetaReq.getParameter("priority")).thenReturn("0");
+        assertThat(new ProviderPrivilege2Action(securityInfoManager, service).execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
 }

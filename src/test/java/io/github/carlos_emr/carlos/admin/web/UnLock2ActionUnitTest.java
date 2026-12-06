@@ -207,6 +207,18 @@ class UnLock2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAllowPostUnlock_whenCallerHasUserAdminWritePrivilege() {
+        when(privileges.hasPrivilege(login, "_admin.userAdmin", "r", null)).thenReturn(true);
+        when(privileges.hasPrivilege(login, "_admin.userAdmin", "w", null)).thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("submit", "Unlock");
+        request.setParameter("userName", "permitted");
+
+        assertThat(action.execute()).isEqualTo("success");
+        assertThat(locks).doesNotContain("permitted");
+    }
+
+    @Test
     void shouldLeaveLocksUntouched_whenSiteLookupFails() {
         scopedAdmin();
         when(accounts.findByProviderSite("900001")).thenThrow(new IllegalStateException("Owned lookup failure"));

@@ -226,6 +226,62 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         }
+
+        @Test
+        void shouldCoverRoleIdNullMissingAndUnassignableExistingBranches_inProviderRole2Action() throws Exception {
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+
+            // Non-primary unassignable target role -> SecurityException
+            request.setParameter("submit", "Add");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "admin");
+            when(targetValidator.mayAssignRole(actor, "admin")).thenReturn(false);
+            ProviderRole2Action badNewRole = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            assertThatThrownBy(badNewRole::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            // Blank roleId skips lookup -> SUCCESS
+            request.removeAllParameters();
+            request.setParameter("submit", "Add");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "doctor");
+            request.setParameter("roleId", "   ");
+            when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+
+            // Missing roleId row -> 400
+            request.setParameter("roleId", "999");
+            when(secuserroleDao.findById(999)).thenReturn(null);
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+            // Owned role row with null roleName -> SUCCESS
+            response = new MockHttpServletResponse();
+            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            Secuserrole nullNameRole = new Secuserrole();
+            nullNameRole.setId(88);
+            nullNameRole.setProviderNo("200");
+            nullNameRole.setRoleName(null);
+            when(secuserroleDao.findById(88)).thenReturn(nullNameRole);
+            request.setParameter("roleId", "88");
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+
+            // Owned role row holding unassignable admin role -> SecurityException
+            Secuserrole privilegedExisting = new Secuserrole();
+            privilegedExisting.setId(89);
+            privilegedExisting.setProviderNo("200");
+            privilegedExisting.setRoleName("admin");
+            when(secuserroleDao.findById(89)).thenReturn(privilegedExisting);
+            request.setParameter("roleId", "89");
+            ProviderRole2Action privAction = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+            assertThatThrownBy(privAction::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
     }
 
     @Nested
@@ -290,7 +346,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldRefuseCrossSiteMember_inAdminSaveMyGroup() {
+        void shouldRefuseCrossSiteMember_inAdminSaveMyGroup() throws Exception {
             when(securityInfoManager.hasPrivilege(actor, "_admin.schedule.groupCreate", "w", null)).thenReturn(true);
             when(targetValidator.isSiteScoped(actor)).thenReturn(true);
             when(targetValidator.sharesActiveSiteWith(actor, "300")).thenReturn(false);
@@ -302,6 +358,69 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            // In-scope site member -> SUCCESS
+            when(targetValidator.sharesActiveSiteWith(actor, "200")).thenReturn(true);
+            request.setParameter("provider_no1", "200");
+            assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+
+            // Null data parameter under site-scoped actor -> SUCCESS
+            request.removeAllParameters();
+            assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        @Test
+        void shouldCoverProviderAddAndUpdateSiteBranches_whenMultisiteToggledOrSitesInvalid() throws Exception {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAdministerProvider(actor, "999")).thenReturn(false);
+            when(targetValidator.mayAssignSites(actor, List.of(1))).thenReturn(true);
+
+            // ProviderUpdate out-of-scope target provider -> SecurityException
+            request.setParameter("provider_no", "999");
+            ProviderUpdate2Action outOfScopeUpdate = new ProviderUpdate2Action(securityInfoManager, targetValidator);
+            assertThatThrownBy(outOfScopeUpdate::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            // Invalid site identifier -> 400 on both ProviderAdd and ProviderUpdate
+            request.setParameter("provider_no", "200");
+            request.setParameter("sites", new String[]{"not-a-number"});
+            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+            response = new MockHttpServletResponse();
+            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+            // Valid in-scope site -> SUCCESS on both
+            response = new MockHttpServletResponse();
+            servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+            request.setParameter("sites", new String[]{"1"});
+            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+
+            // Null sites under site-scoped multisite -> SUCCESS on both
+            request.removeParameter("sites");
+            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+
+            // Multisite disabled -> skips site validation on both
+            CarlosProperties.getInstance().setProperty("multisites", "off");
+            assertThat(new ProviderAddARecord2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+            assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
         }
 
         @Test
@@ -400,6 +519,61 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                     .contains("${carlos:forHtmlAttribute(dropOpt.value)}")
                     .contains("${carlos:forHtml(dropOpt.label)}")
                     .doesNotContain("value=\"${dropOpt.value}\"");
+        }
+
+        @Test
+        void shouldEnforceSiteScopedTicklerAssigneeAndNullDropdownFallback_inProviderProperty2Action() {
+            when(securityInfoManager.hasPrivilege(actor, "_pref", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(true);
+
+            Provider shared = new Provider();
+            shared.setProviderNo("101");
+            shared.setLastName("FAKE-Shared");
+            shared.setFirstName("Doc");
+            shared.setStatus("1");
+            when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(List.of(shared));
+
+            ProviderProperty2Action action = new ProviderProperty2Action();
+            action.init();
+
+            // execute() with unknown method (non-mutating fallback to view) and null method
+            request.setMethod("GET");
+            request.setParameter("method", "unknownMethod");
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            request.removeParameter("method");
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            // Site-scoped saveTicklerTaskAssignee: blank, -1, out-of-site -> error; shared -> success
+            request.setMethod("POST");
+            request.setParameter("taskAssigneeSelection.value", " ");
+            request.setParameter("taskAssigneeMRP.value", "provider");
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(ActionSupport.ERROR);
+
+            request.setParameter("taskAssigneeSelection.value", "-1");
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(ActionSupport.ERROR);
+
+            request.setParameter("taskAssigneeSelection.value", "300");
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(ActionSupport.ERROR);
+
+            request.setParameter("taskAssigneeSelection.value", "101");
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo("complete");
+
+            // Null return from findActiveProvidersBySharedSites and getProviders(true)
+            when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(null);
+            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(ActionSupport.SUCCESS);
+
+            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(false);
+            when(providerDao.getProviders(true)).thenReturn(null);
+            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(ActionSupport.SUCCESS);
+
+            // Non-site-scoped saveTicklerTaskAssignee rejecting "-1" active provider
+            Provider systemProvider = new Provider();
+            systemProvider.setProviderNo("-1");
+            systemProvider.setStatus("1");
+            when(providerDao.getProvider("-1")).thenReturn(systemProvider);
+            request.setParameter("taskAssigneeSelection.value", "-1");
+            assertThat(action.saveTicklerTaskAssignee()).isEqualTo(ActionSupport.ERROR);
         }
     }
 }

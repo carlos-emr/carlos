@@ -260,4 +260,19 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         verify(securityDao, never()).findForUpdate(any());
         verify(securityDao, never()).saveEntity(any());
     }
+
+    @Test
+    void shouldAcceptExpireFlagAndRejectNullProviderNo_whenUpdatingLogin() throws Exception {
+        request.setParameter("b_ExpireSet", "1");
+        request.setParameter("date_ExpireDate", "2027-01-01");
+        when(securityDao.findForUpdate(41)).thenReturn(login);
+
+        assertThat(execute()).isEqualTo("success");
+        assertThat(login.getBExpireset()).isEqualTo(1);
+
+        request.removeParameter("provider_no");
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+    }
 }

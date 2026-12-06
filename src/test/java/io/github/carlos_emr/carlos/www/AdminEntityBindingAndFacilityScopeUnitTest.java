@@ -363,4 +363,267 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         assertThat(managed.getClinicName()).isEqualTo("FAKE Updated Clinic");
         assertThat(managed.getClinicCity()).isEqualTo("Hamilton");
     }
+
+    @Test
+    @DisplayName("should cover OrganizationMessage2Action edit, save, program scope, expiry, and missing facility branches")
+    void shouldCoverOrganizationMessageBranches_whenEditingAndSaving() {
+        OrganizationMessage2Action action = new OrganizationMessage2Action() {
+            @Override
+            public String getText(String key) {
+                return key;
+            }
+        };
+
+        // edit() with blank id skips lookup
+        request.setMethod("GET");
+        request.setParameter("method", "edit");
+        request.setParameter("id", "   ");
+        assertThat(action.execute()).isEqualTo("edit");
+
+        // edit() with same-facility message populates DTO
+        FacilityMessage sameMsg = new FacilityMessage();
+        sameMsg.setId(10);
+        sameMsg.setFacilityId(1);
+        sameMsg.setMessage("Same clinic");
+        when(organizationMessageManager.getMessage("10")).thenReturn(sameMsg);
+        request.setParameter("id", "10");
+        assertThat(action.execute()).isEqualTo("edit");
+        assertThat(action.getFacility_message().getId()).isEqualTo(10);
+
+        // save() with null DTO and non-numeric request id -> 400
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+        request.setParameter("id", "abc");
+        action.setFacility_message(null);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+        // save() with id from request param updating existing same-facility message + DTO expiry fields + null managedFacility fallback
+        response = new MockHttpServletResponse();
+        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("id", "10");
+        FacilityMessageFormDto updateDto = new FacilityMessageFormDto();
+        updateDto.setFacilityId(0);
+        updateDto.setMessage("Updated msg");
+        updateDto.setExpiry_hour("09");
+        updateDto.setExpiry_minute("15");
+        updateDto.setProgramId(0);
+        action.setFacility_message(updateDto);
+        when(facilityDao.find((Object) Integer.valueOf(1))).thenReturn(null);
+        when(organizationMessageManager.getMessagesByFacilityIdOrNull(1)).thenReturn(List.of());
+        assertThat(action.execute()).isEqualTo("list");
+
+        // save() with targetId <= 0 creates new; targetId not found throws SecurityException
+        request.removeParameter("id");
+        FacilityMessageFormDto zeroIdDto = new FacilityMessageFormDto();
+        zeroIdDto.setId(0);
+        zeroIdDto.setMessage("New msg");
+        action.setFacility_message(zeroIdDto);
+        assertThat(action.execute()).isEqualTo("list");
+
+        FacilityMessageFormDto missingIdDto = new FacilityMessageFormDto();
+        missingIdDto.setId(404);
+        when(organizationMessageManager.getMessage("404")).thenReturn(null);
+        action.setFacility_message(missingIdDto);
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("facility scope");
+
+        // save() with programId outside current facility (null list and list with null/other program)
+        FacilityMessageFormDto badProgramDto = new FacilityMessageFormDto();
+        badProgramDto.setProgramId(99);
+        action.setFacility_message(badProgramDto);
+        when(programManager.getPrograms(1)).thenReturn(null);
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Program is outside current facility scope");
+
+        Program otherProg = new Program();
+        otherProg.setId(88);
+        when(programManager.getPrograms(1)).thenReturn(java.util.Arrays.asList(null, otherProg));
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Program is outside current facility scope");
+
+        // Missing currentFacility context (null session and null currentFacility.id)
+        Facility noIdFacility = new Facility("NoId", "");
+        when(loggedInInfo.getCurrentFacility()).thenReturn(noIdFacility);
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("missing current facility context");
+
+        when(loggedInInfo.getCurrentFacility()).thenReturn(null);
+        HttpServletRequest sessionlessReq = mock(HttpServletRequest.class);
+        when(sessionlessReq.getMethod()).thenReturn("POST");
+        when(sessionlessReq.getParameter("method")).thenReturn("save");
+        when(sessionlessReq.getSession()).thenReturn(null);
+        servletCtx.when(ServletActionContext::getRequest).thenReturn(sessionlessReq);
+        OrganizationMessage2Action sessionlessAction = new OrganizationMessage2Action();
+        assertThatThrownBy(sessionlessAction::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("missing current facility context");
+
+        // view() with populated currentFacility covers non-null facility branch
+        servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(facilityOne);
+        when(facilityMessageDao.getMessagesByFacilityIdOrNullAndProgramIdOrNull(1, null)).thenReturn(List.of());
+        assertThat(new OrganizationMessage2Action().view()).isEqualTo("view");
+    }
+
+    @Test
+    @DisplayName("should cover IssueAdmin2Action edit, missing id, invalid id, duplicate code, and null DTO branches")
+    void shouldCoverIssueAdminBranches_whenEditingAndSaving() {
+        IssueAdmin2Action action = new IssueAdmin2Action() {
+            @Override
+            public String getText(String key) {
+                return key;
+            }
+        };
+
+        // edit() with found entity and missing entity
+        Issue existing = new Issue();
+        existing.setId(11L);
+        existing.setCode("CODE_11");
+        existing.setRole("doctor");
+        when(issueAdminManager.getIssueAdmin("11")).thenReturn(existing);
+        when(issueAdminManager.getIssueAdmin("999")).thenReturn(null);
+        when(secRoleDao.findAll()).thenReturn(List.of());
+
+        request.setMethod("GET");
+        request.setParameter("method", "edit");
+        request.setParameter("id", "11");
+        assertThat(action.execute()).isEqualTo("edit");
+        assertThat(action.getIssueAdmin().getCode()).isEqualTo("CODE_11");
+
+        request.setParameter("id", "999");
+        assertThat(action.execute()).isEqualTo("list");
+
+        // save() with null DTO and non-numeric request id -> 400
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+        request.setParameter("id", "bad");
+        action.setIssueAdmin(null);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+        // save() with valid request id not found -> list
+        response = new MockHttpServletResponse();
+        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("id", "999");
+        action.setIssueAdmin(null);
+        assertThat(action.execute()).isEqualTo("list");
+
+        // save() with id <= 0 and null issueAdmins / null code
+        request.removeParameter("id");
+        IssueAdminFormDto zeroDto = new IssueAdminFormDto();
+        zeroDto.setId(0L);
+        zeroDto.setCode(null);
+        action.setIssueAdmin(zeroDto);
+        when(issueAdminManager.getIssueAdmins()).thenReturn(null);
+        assertThat(action.execute()).isEqualTo("list");
+
+        // save() duplicate code conflict -> returns "edit"
+        Issue other = new Issue();
+        other.setId(22L);
+        other.setCode("DUP_CODE");
+        when(issueAdminManager.getIssueAdmins()).thenReturn(List.of(existing, other));
+        IssueAdminFormDto dupDto = new IssueAdminFormDto();
+        dupDto.setId(11L);
+        dupDto.setCode("DUP_CODE");
+        action.setIssueAdmin(dupDto);
+        assertThat(action.execute()).isEqualTo("edit");
+    }
+
+    @Test
+    @DisplayName("should cover PMmodule and facility FacilityManager2Action create, missing, null DTO, and session refresh branches")
+    void shouldCoverBothFacilityManagerActionBranches_forCreateMissingAndSessionRefresh() {
+        // PMmodule FacilityManager2Action branches
+        io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action pmAction =
+                new io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action() {
+                    @Override
+                    public String getText(String key, String defaultValue) {
+                        return key;
+                    }
+                };
+        when(facilityDao.findAll(true)).thenReturn(List.of());
+        when(facilityDao.find((Object) Integer.valueOf(404))).thenReturn(null);
+
+        request.setMethod("GET");
+        request.setParameter("id", "404");
+        assertThat(pmAction.view()).isEqualTo("list");
+        assertThat(pmAction.edit()).isEqualTo("list");
+        assertThat(pmAction.delete()).isEqualTo("list");
+        assertThat(pmAction.add()).isEqualTo("edit");
+
+        // PMmodule save(): null dto (create new with persist), missing targetId -> list, id=0 -> persist, negative/positive registrationIntake, null currentFacility
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+        pmAction.setFacility(null);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(null);
+        org.mockito.Mockito.doAnswer(inv -> {
+            Facility f = inv.getArgument(0);
+            f.setId(100);
+            return null;
+        }).when(facilityDao).persist(any(Facility.class));
+        assertThat(pmAction.execute()).isEqualTo("list");
+
+        FacilityFormDto missingDto = new FacilityFormDto();
+        missingDto.setId(404);
+        pmAction.setFacility(missingDto);
+        assertThat(pmAction.execute()).isEqualTo("list");
+
+        FacilityFormDto zeroDto = new FacilityFormDto();
+        zeroDto.setId(0);
+        zeroDto.setRegistrationIntake(-1);
+        pmAction.setFacility(zeroDto);
+        Facility noIdCurrent = new Facility("NoId", "");
+        when(loggedInInfo.getCurrentFacility()).thenReturn(noIdCurrent);
+        assertThat(pmAction.execute()).isEqualTo("list");
+
+        zeroDto.setRegistrationIntake(7);
+        pmAction.setFacility(zeroDto);
+        assertThat(pmAction.execute()).isEqualTo("list");
+
+        // io.github.carlos_emr.carlos.facility.FacilityManager2Action branches
+        io.github.carlos_emr.carlos.facility.FacilityManager2Action facAction =
+                new io.github.carlos_emr.carlos.facility.FacilityManager2Action() {
+                    @Override
+                    public String getText(String key, String defaultValue) {
+                        return key;
+                    }
+                };
+        request.setMethod("GET");
+        request.setParameter("id", "404");
+        assertThat(facAction.edit()).isEqualTo("list");
+        assertThat(facAction.delete()).isEqualTo("list");
+
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+        facAction.setFacility(null);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(null);
+        assertThat(facAction.execute()).isEqualTo("list");
+
+        FacilityFormDto facZero = new FacilityFormDto();
+        facZero.setId(0);
+        facAction.setFacility(facZero);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(noIdCurrent);
+        assertThat(facAction.execute()).isEqualTo("list");
+
+        FacilityFormDto facMissing = new FacilityFormDto();
+        facMissing.setId(404);
+        facAction.setFacility(facMissing);
+        assertThat(facAction.execute()).isEqualTo("list");
+
+        Facility existingFac = new Facility("Existing", "Desc");
+        existingFac.setId(1);
+        when(facilityDao.find((Object) Integer.valueOf(1))).thenReturn(existingFac);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(facilityOne);
+        FacilityFormDto facUpdate = new FacilityFormDto();
+        facUpdate.setId(1);
+        facUpdate.setName("Refreshed");
+        facAction.setFacility(facUpdate);
+        assertThat(facAction.execute()).isEqualTo("list");
+        verify(facilityDao).merge(existingFac);
+        assertThat(request.getSession().getAttribute("currentFacility")).isSameAs(existingFac);
+    }
 }
