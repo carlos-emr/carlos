@@ -65,6 +65,7 @@ async function openChartBeforePrintIcon(s, firstPage) {
         timeout: 30000,
       });
       const chart = request.frame().page();
+      await chart.bringToFront();
       await waitForNavbars(chart, 30000);
       await firstPage(chart);
       const editor = chart.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
@@ -144,10 +145,12 @@ async function workflow(s) {
     paneText: document.getElementById('encMainDiv').innerText,
   }));
   const firstPage = async chart => {
-    // m is the workflow's fixed-prefix hexadecimal fixture marker, not application input.
-    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-    await chart.waitForFunction(m => (document.getElementById('encMainDiv').innerText.match(new RegExp(`${m} NOTE\\d\\d`, 'g')) || []).length >= 20,
-      marker, {timeout: 20000});
+    await chart.waitForFunction(m => {
+      const pane = document.getElementById('encMainDiv');
+      // m is the workflow's fixed-prefix hexadecimal fixture marker.
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+      return pane && (pane.innerText.match(new RegExp(`${m} NOTE\\d\\d`, 'g')) || []).length >= 20;
+    }, marker, {timeout: 20000});
     await chart.waitForTimeout(1500);
     const notes = await shown(chart);
     h.assert(JSON.stringify(notes) === JSON.stringify(descending(PAGE, 1)),
