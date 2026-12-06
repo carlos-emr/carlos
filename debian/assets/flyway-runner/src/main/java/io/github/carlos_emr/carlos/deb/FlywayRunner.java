@@ -319,7 +319,7 @@ public final class FlywayRunner {
                 + "|carlos_cds_import_unit_index_1_0_59_48|carlos_cds_export_attempt_checkpoint_1_0_59_49"
                 + "|carlos_cds_preparation_capacity_1_0_59_50|carlos_ensure_historical_roster_lookup"
                 + "|carlos_widen_bpmh_drugs_57|carlos_widen_favorite_field_59|carlos_widen_favorites_59|carlos_widen_bpmh_note_60"
-                + "|carlos_widen_prescription_method_61) does not exist "
+                + "|carlos_widen_prescription_method_61|carlos_widen_o19_text_63) does not exist "
                 + "\\(SQL State: (?:42000)? - Error Code: 1305\\)");
         private final LogCreator delegate;
         private int indexes;
