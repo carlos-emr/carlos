@@ -688,17 +688,18 @@ test('the initial chart opens the timeline, starts its sidebars and applies pref
 });
 
 test('saved and maximized window sizes apply before the native chart starts', () => {
-  const resizeScripts = [...chartLayout.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .filter(match => match[1].includes('window.resizeTo('));
-  assert.equal(resizeScripts.length, 2);
-  for (const script of resizeScripts) {
-    assert.ok(script.index < chartLayout.indexOf(paneStartup[0]));
+  const resizeCallbacks = [...chartLayout.matchAll(
+    /jQuery\([^)]*\)\.[^{;]+\{[^{}]*\bwindow\.resizeTo\([^)]*\)[^{}]*\}\);?/g
+  )];
+  assert.equal(resizeCallbacks.length, 2);
+  for (const callback of resizeCallbacks) {
+    assert.ok(callback.index < chartLayout.indexOf(paneStartup[0]));
     const document = {};
     const callbacks = [];
     const calls = [];
-    const savedSize = script[1].includes('<%=width%>');
+    const savedSize = callback[0].includes('<%=width%>');
     const expected = savedSize ? [900, 700] : [1920, 1080];
-    const code = script[1].replace('<%=width%>', '900').replace('<%=height%>', '700');
+    const code = callback[0].replace('<%=width%>', '900').replace('<%=height%>', '700');
     vm.runInNewContext(code + '\n' + paneStartup[0], {
       document, screen: {width: 1920, height: 1080},
       window: {resizeTo(width, height) { calls.push([width, height]); }},
