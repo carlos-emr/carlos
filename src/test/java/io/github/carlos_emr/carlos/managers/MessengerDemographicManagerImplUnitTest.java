@@ -119,6 +119,15 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
         return map;
     }
 
+    /** A patient with a birth date, since an age is only produced from one. */
+    private static Demographic patientBornIn2000(int demographicNo, String lastName, String firstName) {
+        Demographic demographic = patient(demographicNo, lastName, firstName);
+        demographic.setYearOfBirth("2000");
+        demographic.setMonthOfBirth("01");
+        demographic.setDateOfBirth("01");
+        return demographic;
+    }
+
     private static Demographic patient(int demographicNo, String lastName, String firstName) {
         Demographic demographic = new Demographic();
         demographic.setDemographicNo(demographicNo);
@@ -248,6 +257,51 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
                     .hasMessage(PATIENT_REFUSAL);
 
             verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyInt());
+        }
+
+        @Test
+        @DisplayName("should give the name and age of the one attached patient when the chart may be read")
+        void shouldGiveTheNameAndAge_forOneAttachedPatient() {
+            allowMessageRead();
+            allowPatientRead(READABLE_PATIENT);
+            Demographic only = patientBornIn2000(READABLE_PATIENT, "Testperson", "Alpha");
+            when(msgDemoMapDao.findByMessageId(MESSAGE_ID)).thenReturn(List.of(link(READABLE_PATIENT)));
+            when(demographicManager.getDemographic(loggedInInfo, READABLE_PATIENT)).thenReturn(only);
+
+            // The age is read from the same patient, so the check does not depend on today's date.
+            assertThat(manager.getAttachedDemographicNamesAndAges(loggedInInfo, MESSAGE_ID))
+                    .isEqualTo("Testperson, Alpha " + only.getAge() + " years");
+        }
+
+        @Test
+        @DisplayName("should give the name and age of every attached patient when each chart may be read")
+        void shouldGiveTheNameAndAge_forEveryAttachedPatient() {
+            allowMessageRead();
+            allowPatientRead(READABLE_PATIENT);
+            allowPatientRead(UNREADABLE_PATIENT);
+            Demographic first = patientBornIn2000(READABLE_PATIENT, "Testperson", "Alpha");
+            Demographic second = patientBornIn2000(UNREADABLE_PATIENT, "Testperson", "Bravo");
+            when(msgDemoMapDao.findByMessageId(MESSAGE_ID))
+                    .thenReturn(List.of(link(READABLE_PATIENT), link(UNREADABLE_PATIENT)));
+            when(demographicManager.getDemographic(loggedInInfo, READABLE_PATIENT)).thenReturn(first);
+            when(demographicManager.getDemographic(loggedInInfo, UNREADABLE_PATIENT)).thenReturn(second);
+
+            // Only the text of each entry is pinned, not how the entries are joined or in what order.
+            assertThat(manager.getAttachedDemographicNamesAndAges(loggedInInfo, MESSAGE_ID))
+                    .contains("Testperson, Alpha " + first.getAge() + " years")
+                    .contains("Testperson, Bravo " + second.getAge() + " years");
+        }
+
+        @Test
+        @DisplayName("should return an empty entry when the patient manager has no patient for a link")
+        void shouldReturnAnEmptyEntry_whenThePatientManagerFindsNoPatient() {
+            allowMessageRead();
+            allowPatientRead(READABLE_PATIENT);
+            when(msgDemoMapDao.findByMessageId(MESSAGE_ID)).thenReturn(List.of(link(READABLE_PATIENT)));
+            when(demographicManager.getDemographic(loggedInInfo, READABLE_PATIENT)).thenReturn(null);
+
+            // Current behaviour: a link whose patient is missing comes back as one null entry, not as no entry.
+            assertThat(manager.getAttachedDemographics(loggedInInfo, MESSAGE_ID)).hasSize(1).containsOnlyNulls();
         }
 
         @Test
