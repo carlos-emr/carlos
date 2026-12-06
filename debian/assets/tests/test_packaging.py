@@ -171,7 +171,9 @@ class TestTheDrugrefPin(unittest.TestCase):
     built from when no DRUGREF_SRC or DRUGREF_WAR is given. debian/rules
     reads it with sed and debian/fetch-drugref.sh checks that revision out,
     so a branch name would ship different code under one package version
-    and a short id can become ambiguous (#5006 moved it by hand)."""
+    and a short id can become ambiguous (#5006 moved it by hand). tag= names
+    the DrugRef release that commit is; test_drugref_release.py covers how
+    the build holds the two together."""
 
     PIN = ROOT / "debian" / "drugref.pin"
 
@@ -186,8 +188,17 @@ class TestTheDrugrefPin(unittest.TestCase):
 
     def test_the_ref_names_one_full_commit(self):
         fields = self._fields()
-        self.assertEqual(set(fields), {"ref"}, "debian/drugref.pin must hold exactly one ref= line")
+        self.assertIn("ref", fields, "debian/drugref.pin must hold exactly one ref= line")
+        self.assertEqual(set(fields) - {"ref", "tag"}, set(), "unknown key in debian/drugref.pin")
         self.assertRegex(fields["ref"], r"^[0-9a-f]{40}$")
+
+    def test_the_pin_names_a_drugref_release(self):
+        # Without tag= the build takes the ref as given and checks neither the
+        # release nor the WAR's stamp; drugref2026's release workflow
+        # publishes only these tag shapes.
+        fields = self._fields()
+        self.assertIn("tag", fields, "debian/drugref.pin must name the DrugRef release in tag=")
+        self.assertRegex(fields["tag"], r"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$")
 
     def test_the_build_reads_the_ref_the_way_the_pin_writes_it(self):
         rules = (ROOT / "debian" / "rules").read_text(encoding="utf-8")

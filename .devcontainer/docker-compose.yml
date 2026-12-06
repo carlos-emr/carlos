@@ -42,7 +42,8 @@ services:
       dockerfile: Dockerfile
       args:
         DRUGREF_REPO: ${DRUGREF_REPO:-https://github.com/carlos-emr/drugref2026.git}
-        DRUGREF_BRANCH: ${DRUGREF_BRANCH:-master}
+        # Empty: build DrugRef's default branch (see drugref/Dockerfile).
+        DRUGREF_BRANCH: ${DRUGREF_BRANCH:-}
     ports:
       - "8180:8080"
     volumes:
