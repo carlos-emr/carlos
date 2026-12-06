@@ -366,7 +366,8 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
 
         // Deactivation status 'I' is also accepted
         dto.setStatus("I");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        postAction.setClinic(dto);
+        assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(managed.getStatus()).isEqualTo("I");
     }
 

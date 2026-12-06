@@ -238,7 +238,7 @@ class UserAdminTargetValidatorUnitTest {
 
         @Test
         void shouldRestrictSiteAssignmentAdminRoleAndUnrestrictedAdminTargets_forSiteScopedAdmin() {
-            when(secObjPrivilegeDao.findByObjectNames(UserAdminTargetValidator.PRIVILEGED_ADMIN_OBJECTS))
+            when(secObjPrivilegeDao.findByObjectNames(List.of("_admin", "_all")))
                     .thenReturn(List.of(privilege("custom_super", "_admin", "w")));
             when(secUserRoleDao.getUserRoles("210")).thenReturn(List.of(userRole("210", "admin", true)));
             when(siteDao.getActiveSitesByProviderNo("210")).thenReturn(List.of(site(1)));
