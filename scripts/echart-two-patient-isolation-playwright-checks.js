@@ -288,13 +288,22 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
   const editor = chart.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
   h.assert(await editor.isEditable(), 'The current chart note is not editable');
   const previousId = await chart.locator('#caseManagementEntryForm [name="noteId"]').inputValue();
-  await chart.waitForFunction(() => !window.autoSaveXhr, undefined, {timeout: TIMEOUT});
-  const [saved] = await Promise.all([
+  await chart.locator('#saveImg').first().click({trial: true, timeout: TIMEOUT});
+  const [saved, activated] = await Promise.all([
     chart.waitForResponse(response => response.request().method() === 'POST'
       && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
       && new URLSearchParams(response.request().postData() || '').get('method') === 'save', {timeout: TIMEOUT}),
-    chart.locator('#saveImg').first().click(),
+    // The native Save cancels any in-flight autosave. Activate its actual control in
+    // the same browser turn that observes the editor idle so no timer can start between them.
+    chart.waitForFunction(() => {
+      const save = document.getElementById('saveImg');
+      if (window.autoSaveXhr || window.autoSaveOperation || !save?.checkVisibility()
+          || save.closest('[disabled], [aria-disabled="true"]')) return false;
+      save.click();
+      return true;
+    }, undefined, {timeout: TIMEOUT}),
   ]);
+  await activated.dispose();
   await saved.finished();
   h.assert(saved.status() === 200, 'The current chart note did not save');
   assertRequestPatient(saved.request(), owner);
@@ -310,7 +319,7 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
       && form.elements.demographicNo.value === owner && editor && observation
       && window.origCaseNote === editor.value
       && window.origObservationDate === observation.value
-      && !window.autoSaveXhr && id;
+      && !window.autoSaveXhr && !window.autoSaveOperation && id;
   }, {previousId, owner}, {timeout: TIMEOUT});
   const savedNoteId = patientKey(await savedId.jsonValue());
   await savedId.dispose();

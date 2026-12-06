@@ -132,9 +132,16 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
   const observation = {value: '15-Oct-2026 00:25'};
   const elements = {noteId: {value: '17'}, demographicNo: {value: '123'}};
   const browser = {caseNote: 'current-note', origCaseNote: 'Before editing',
-    origObservationDate: observation.value, autoSaveXhr: null};
+    origObservationDate: observation.value, autoSaveXhr: null, autoSaveOperation: null};
+  let visible = true;
+  let disabled = false;
+  const save = {checkVisibility: () => visible, closest: () => disabled, click() {
+    assert(acceptSave, 'The response listener must precede native Save');
+    events.push('native click');
+    acceptSave(makeResponse());
+  }};
   const document = {forms: {caseManagementEntryForm: {elements}}, getElementById(id) {
-    return id === 'current-note' ? note : id === 'observationDate' ? observation : null;
+    return id === 'current-note' ? note : id === 'observationDate' ? observation : id === 'saveImg' ? save : null;
   }};
   const events = [];
   const queries = [];
@@ -156,10 +163,9 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
         async inputValue() { return elements.noteId.value; },
       };
       assert.equal(selector, '#saveImg');
-      return {first() { return {async click() {
-        assert(acceptSave, 'The response listener must precede native Save');
-        events.push('native click');
-        acceptSave(makeResponse());
+      return {first() { return {async click({trial}) {
+        assert.equal(trial, true);
+        events.push('actionable');
       }}; }};
     },
     waitForResponse(predicate) {
@@ -174,9 +180,20 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
     async waitForFunction(callback, argument) {
       const evaluate = () => vm.runInNewContext(`(${callback.toString()})(argument)`, {window: browser, document, argument});
       if (argument === undefined) {
+        for (const key of ['autoSaveXhr', 'autoSaveOperation']) {
+          browser[key] = {};
+          assert.equal(evaluate(), false);
+          browser[key] = null;
+        }
+        visible = false;
+        assert.equal(evaluate(), false);
+        visible = true;
+        disabled = true;
+        assert.equal(evaluate(), false);
+        disabled = false;
+        assert.deepEqual(events, ['actionable', 'listener armed']);
         assert.equal(evaluate(), true);
-        events.push('autosave settled');
-        return;
+        return {async dispose() { events.push('activation disposed'); }};
       }
       assert.equal(events.at(-1), 'body finished');
       elements.noteId.value = '18';
@@ -186,7 +203,7 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
       // A fresh ID alone is insufficient: fragments must restore this patient's complete clean state.
       for (const [object, key, pending] of [[elements.noteId, 'value', '17'],
         [elements.demographicNo, 'value', '456'], [browser, 'origCaseNote', 'Old note'],
-        [browser, 'origObservationDate', 'Old date'], [browser, 'autoSaveXhr', {}]]) {
+        [browser, 'origObservationDate', 'Old date'], [browser, 'autoSaveXhr', {}], [browser, 'autoSaveOperation', {}]]) {
         const previous = object[key];
         object[key] = pending;
         assert(!evaluate(), `${key} must settle before the protected snapshot`);
@@ -212,7 +229,7 @@ function nativeNoteSaveFixture({status = 200, submitted = {}, editable = true} =
 test('native note Save binds the raw POST and own new revision, waits for both clean baselines, and clears drafts', async () => {
   const f = nativeNoteSaveFixture();
   await saveCurrentChartNote(f.chart, f.sql, '123', f.raw);
-  assert.deepEqual(f.events, ['autosave settled', 'listener armed', 'native click', 'body finished',
+  assert.deepEqual(f.events, ['actionable', 'listener armed', 'native click', 'activation disposed', 'body finished',
     'new revision settled', 'handle disposed']);
   assert.equal(f.queries.length, 2);
 });
