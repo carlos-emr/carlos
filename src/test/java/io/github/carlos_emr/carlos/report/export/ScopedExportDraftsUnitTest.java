@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.export;
 
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -195,6 +196,28 @@ class ScopedExportDraftsUnitTest {
         var session = new MockHttpSession();
         assertThat(ScopedExportDrafts.putDxRegistry(store, session, "999998",
                 List.of(samplePatient("Alpha", "250")), 500, START)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should reject registries over the minimum memory budget without reading rows")
+    void shouldRejectDxRegistryBeforeReadingRows_whenMinimumSizeExceedsBudget() {
+        var store = new ScopedExportDrafts.Store(1_024);
+        var session = new MockHttpSession();
+        List<DxRegistedPTInfo> patients = new AbstractList<>() {
+            @Override
+            public DxRegistedPTInfo get(int index) {
+                throw new AssertionError("An oversized registry must be rejected before reading rows");
+            }
+
+            @Override
+            public int size() {
+                return 10;
+            }
+        };
+
+        assertThat(ScopedExportDrafts.putDxRegistry(store, session, "999998", patients, 1_024, START))
+                .isEmpty();
+        assertThat(store.bytes()).isZero();
     }
 
     private static DxRegistedPTInfo samplePatient(String firstName, String code) {

@@ -90,6 +90,7 @@ public final class ScopedExportDrafts {
     private static final int TOKEN_BYTES = 32;
     private static final int TOKEN_LENGTH = 2 * TOKEN_BYTES;
     private static final long DRAFT_BASE_OVERHEAD_BYTES = 256L;
+    private static final long DX_ROW_REFERENCE_BYTES = 8L;
     private static final long DX_ROW_OVERHEAD_BYTES = 160L;
     private static final long STRING_OBJECT_OVERHEAD_BYTES = 56L;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -315,19 +316,22 @@ public final class ScopedExportDrafts {
         if (session == null || providerNo == null || providerNo.isBlank() || patients == null || patients.isEmpty()) {
             return Optional.empty();
         }
-        List<DxRegistedPTInfo> snapshot = new ArrayList<>(patients.size());
-        long estimatedBytes = DRAFT_BASE_OVERHEAD_BYTES + (long) patients.size() * 8L;
-        if (estimatedBytes > maxBytes) {
+        int rowCount = patients.size();
+        long limit = Math.min(store.budget, maxBytes);
+        long minimumBytes = DRAFT_BASE_OVERHEAD_BYTES + rowCount * (DX_ROW_REFERENCE_BYTES + DX_ROW_OVERHEAD_BYTES);
+        if (minimumBytes > limit) {
             return Optional.empty();
         }
+        List<DxRegistedPTInfo> snapshot = new ArrayList<>(rowCount);
+        long estimatedBytes = DRAFT_BASE_OVERHEAD_BYTES;
         for (DxRegistedPTInfo row : patients) {
             if (row == null) {
                 return Optional.empty();
             }
             DxRegistedPTInfo copy = copyDxRow(row);
             long rowBytes = estimateDxRowBytes(copy);
-            estimatedBytes += rowBytes;
-            if (estimatedBytes > maxBytes) {
+            estimatedBytes += DX_ROW_REFERENCE_BYTES + rowBytes;
+            if (estimatedBytes > limit) {
                 return Optional.empty();
             }
             snapshot.add(copy);

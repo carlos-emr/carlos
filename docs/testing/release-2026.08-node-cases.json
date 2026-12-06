@@ -8659,7 +8659,7 @@
     {"file":"scripts/struts-action-validator.test.js","parents":[],"name":"Struts validator rejects missing include","line":47,"column":3,"count":1},
     {"file":"scripts/struts-action-validator.test.js","parents":[],"name":"Struts validator resolves literal and SPRING_BEAN_NAME components without accepting comments","line":55,"column":1,"count":1},
     {"file":"scripts/table-export.test.js","parents":[],"name":"applies the shared spreadsheet cell policy to every fixture case","line":42,"column":1,"count":1},
-    {"file":"scripts/table-export.test.js","parents":[],"name":"excel export escapes HTML markup, template replacement tokens, and hostile worksheet names","line":95,"column":1,"count":1},
+    {"file":"scripts/table-export.test.js","parents":[],"name":"excel export escapes HTML markup, template replacement tokens, and hostile worksheet names","line":105,"column":1,"count":1},
     {"file":"scripts/table-export.test.js","parents":[],"name":"excel export preserves fixed worksheet name and declares UTF-8 and text format CSS","line":69,"column":1,"count":1},
     {"file":"scripts/table-export.test.js","parents":[],"name":"excel export serializes formula-like billing text as guarded literal text while keeping numeric cells numeric","line":82,"column":1,"count":1},
     {"file":"scripts/table-export.test.js","parents":[],"name":"exports negative adjustments as numeric CSV values","line":28,"column":1,"count":1},
