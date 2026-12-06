@@ -51,7 +51,7 @@
 const crypto = require('node:crypto');
 const http = require('node:http');
 const h = require('./lib/playwright-harness');
-const { requirePoppler, pdfTextBuffer } = require('./lib/export-content-helpers');
+const { requirePoppler, pdfPageTexts } = require('./lib/export-content-helpers');
 const { clickAndAwaitReload, clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { expand, openConsultationsList, openFromList, ownedReferrals } = require('./lib/consultation-referral-fixture');
 const { ownedJobs, ownedSenders } = require('./lib/consultation-fax-fixture');
@@ -215,7 +215,7 @@ async function workflow(s) {
     const filed = jobs.pdf(job);
     h.assert(crypto.createHash('sha256').update(sent).digest('hex') === crypto.createHash('sha256').update(filed).digest('hex'),
       'The document the relay received is not the PDF the job names');
-    const pages = pdfTextBuffer(sent).trimEnd().split('\f').map(page => page.replace(/\s+/g, ' ').trim());
+    const pages = pdfPageTexts(sent);
     h.assert(pages.length >= 2 && pages[0].includes(coverNote) && !pages[0].includes(reason),
       'The first fax page must contain the owned cover note');
     h.assert(pages.slice(1).some(page => page.includes(reason)) && pages.slice(1).every(page => !page.includes(coverNote)),

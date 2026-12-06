@@ -334,6 +334,12 @@ function pdfTextBuffer(bytes, { raw = false, layout = false } = {}) {
   });
 }
 
+/** One normalized text entry per PDF page, including pages with no extractable text. */
+function pdfPageTexts(bytes) {
+  // Poppler terminates each page with a form feed, including the final page.
+  return pdfTextBuffer(bytes).replace(/\f$/, '').split('\f').map(page => page.replace(/\s+/g, ' ').trim());
+}
+
 /** Requires every font in a generated PDF to be embedded, so recipients need no installed fonts. */
 function assertEmbeddedFonts(file) {
   const output = execFileSync('pdffonts', [file], { encoding: 'utf8', timeout: TOOL_TIMEOUT });
@@ -350,4 +356,4 @@ function squash(value) {
   return String(value).normalize('NFC').replace(/\s+/g, '');
 }
 
-module.exports = { scratchDir, saveDownload, parseCsv, unzip, xlsxRows, xlsxCells, xlsCells, requirePoppler, pdfText, pdfTextBuffer, assertEmbeddedFonts, squash };
+module.exports = { scratchDir, saveDownload, parseCsv, unzip, xlsxRows, xlsxCells, xlsCells, requirePoppler, pdfText, pdfTextBuffer, pdfPageTexts, assertEmbeddedFonts, squash };
