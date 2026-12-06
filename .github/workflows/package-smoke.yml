@@ -182,14 +182,20 @@ jobs:
       - name: Exercise installed HTTPS and database contracts
         id: installed_browser
         run: |
+          cpp_checks=(--only cpp-note-extension-archive)
+          if [[ "$CARLOS_PROVINCE" == on ]]; then
+            cpp_checks+=(--only provider-preferences-cpp-dx)
+          fi
           bash scripts/deb-docker-validation.sh suite \
+            "${cpp_checks[@]}" \
             --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
             --only schedule-links --only schedule-month-week-links \
             --only rx-preview-drug-info --only rx-original-version \
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read \
             --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report
+            --only report-cdm --only cdm-measurement-report \
+            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
       - name: Capture server errors after an installed browser failure
         if: failure() && steps.installed_browser.outcome == 'failure'
         run: |
