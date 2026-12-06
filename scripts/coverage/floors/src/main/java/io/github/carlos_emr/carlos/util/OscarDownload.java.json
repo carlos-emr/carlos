@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/OscarDownload.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.95,
-    "sourceBlob": "8e26712c332ded8b7b86f556c948c957ca5fbc75",
-    "instructions": 97.58,
-    "branches": 89.36
+    "lines": 97.05,
+    "sourceBlob": "0206fa1a476568fdd71371ffe6bc3659ac9ee439",
+    "instructions": 98.05,
+    "branches": 91.83
   },
-  "evidenceSha256": "424feb5778711e69b59663fa5f2aed16c539f832a28981cf6436e834dee8f9ab"
+  "evidenceSha256": "dab691a635850e0c66b751638dc5b143781ca3818600b28e1aec5ef300e5c548"
 }

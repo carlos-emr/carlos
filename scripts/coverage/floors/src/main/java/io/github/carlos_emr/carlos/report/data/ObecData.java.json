@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ObecData.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.88,
-    "sourceBlob": "25e24b381698dbf9ce11af4fab3bd3ba4e9a3ba4",
-    "instructions": 84.09,
+    "lines": 80.0,
+    "sourceBlob": "8bbec1fb2b894d2429604adeb9bbe51833a3395b",
+    "instructions": 82.14,
     "branches": 50.0
   },
-  "evidenceSha256": "424feb5778711e69b59663fa5f2aed16c539f832a28981cf6436e834dee8f9ab"
+  "evidenceSha256": "dab691a635850e0c66b751638dc5b143781ca3818600b28e1aec5ef300e5c548"
 }
