@@ -584,5 +584,60 @@ class TestRouterModel(unittest.TestCase):
         self.assertEqual(answer("/carlos/provider/providercontrol"), proxied())
 
 
+class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
+    """Pins the #6777 IPv6 /64 rate-limit key mapping and #6642 enforcing
+    form-action CSP policy in carlos-emr-limits.conf and carlos-emr-headers.conf."""
+
+    HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"
+
+    def test_every_limit_zone_keys_on_normalized_ipv6_prefix_variable(self):
+        text = LIMITS.read_text(encoding="utf-8")
+        self.assertRegex(text, r"map\s+\$binary_remote_addr\s+\$carlos_rate_limit_key\s*\{")
+        self.assertIn(r'"~\A(?s)\x00{10}\xff\xff(.{4})\z" $1;', text)
+        self.assertIn(r'"~\A(?s)(.{8}).{8}\z"             $1;', text)
+        zones = re.findall(r"^limit_(?:req|conn)_zone\s+(\S+)\s+zone=(\w+):", text, re.M)
+        self.assertGreaterEqual(len(zones), 9)
+        for key, name in zones:
+            with self.subTest(zone=name):
+                self.assertEqual(key, "$carlos_rate_limit_key")
+
+    def test_headers_snippet_and_csp_map_enforce_form_action_with_exact_route_exceptions(self):
+        headers = self.HEADERS.read_text(encoding="utf-8")
+        self.assertRegex(
+            headers,
+            re.compile(r"^add_header\s+Content-Security-Policy\s+\$carlos_enforcing_csp\s+always;", re.M),
+        )
+
+        limits = parse(tokenize(LIMITS.read_text(encoding="utf-8")))[0]
+        csp_maps = [children for name, args, children in limits
+                    if name == "map" and args == ["$uri", "$carlos_enforcing_csp"]]
+        self.assertEqual(len(csp_maps), 1)
+        entries = [(d, args[0]) for d, args, _ in csp_maps[0]]
+        defaults = [val for pat, val in entries if pat == "default"]
+        self.assertEqual(
+            defaults,
+            ["frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"],
+        )
+
+        def resolve_csp(uri):
+            for pat, val in entries:
+                if pat.startswith("~*"):
+                    if re.search(pat[2:], uri, re.IGNORECASE):
+                        return val
+            return defaults[0]
+
+        for path in ("/carlos/login", "/carlos/provider/providercontrol",
+                     "/carlos/ws/oauth/authorizeEvil", "/carlos/common/OntarioMDRedirectEvil"):
+            with self.subTest(path=path):
+                self.assertIn("form-action 'self'", resolve_csp(path))
+
+        for path in ("/carlos/ws/oauth/authorize", "/carlos/ws/oauth/authorize/",
+                     "/carlos;x=1/ws/oauth/authorize",
+                     "/carlos/common/OntarioMDRedirect", "/carlos/common;x=1/OntarioMDRedirect"):
+            with self.subTest(path=path):
+                policy = resolve_csp(path)
+                self.assertEqual(policy, "frame-ancestors 'self'; base-uri 'self'; object-src 'none'")
+
+
 if __name__ == "__main__":
     unittest.main()

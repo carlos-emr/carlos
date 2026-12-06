@@ -380,6 +380,59 @@ class AuthorizeResourceUnitTest {
         verify(provider, never()).finalizeAuthorization(token, "999");
     }
 
+    @Test
+    @DisplayName("should scope form-action CSP to exact registered callback origin on consent page")
+    void shouldScopeFormActionCsp_whenShowingConsentForWebCallback() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        token.setCallback("http://127.0.0.1:41234/callback?fixture=demo&k=1");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        request.setContextPath("/carlos");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        AuthorizeResource resource = resource(request, response, provider);
+
+        resource.showConsent("request-token");
+
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .isEqualTo("frame-ancestors 'self'; base-uri 'self'; object-src 'none'; "
+                        + "form-action 'self' http://127.0.0.1:41234");
+    }
+
+    @Test
+    @DisplayName("should keep strict default form-action when showing consent for OOB callback")
+    void shouldKeepDefaultFormAction_whenShowingConsentForOobCallback() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        token.setCallback("oob");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        request.setContextPath("/carlos");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        AuthorizeResource resource = resource(request, response, provider);
+
+        resource.showConsent("request-token");
+
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+    }
+
+    @Test
+    @DisplayName("should format exact origin without default ports or paths and reject unsafe callbacks")
+    void shouldFormatExactOrigin_forCallbackOriginForCsp() {
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:443/cb?x=1"))
+                .isEqualTo("https://partner.example");
+        assertThat(AuthorizeResource.callbackOriginForCsp("http://partner.example:80/cb"))
+                .isEqualTo("http://partner.example");
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:8443/cb?a=b#frag"))
+                .isEqualTo("https://partner.example:8443");
+        assertThat(AuthorizeResource.callbackOriginForCsp("http://[::1]:8080/cb"))
+                .isEqualTo("http://[::1]:8080");
+        assertThat(AuthorizeResource.callbackOriginForCsp("oob")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp(null)).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("ftp://partner.example/cb")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("not a valid uri")).isNull();
+    }
+
     private static AuthorizeResource resource(MockHttpServletRequest request,
                                               MockHttpServletResponse response,
                                               OscarOAuthDataProvider provider) {

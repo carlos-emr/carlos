@@ -251,23 +251,51 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("the provider template rule should apply only to the Save operation")
+    @DisplayName("the provider template rule should apply only to a unique Save operation")
     void shouldChainOnSaveOperation_forProviderTemplateRule() throws IOException {
         // ProviderTemplate2Action stores ARGS:value on exactly one branch, dboperation=Save
         // (posted as " Save " and trimmed). Edit and Delete ignore the argument, so the
-        // exemption must not reach them: a body-argument key needs phase 2, and the
-        // operator match must tolerate the page's padding but nothing else.
+        // exemption must not reach them: require cardinality 1 and \A...\z with horizontal
+        // whitespace only so duplicate or multiline dboperation values cannot widen 1142.
         String rule = readExclusionRule("1142");
         assertThat(rule)
                 .contains("\"id:1142,phase:2,pass,nolog,chain\"")
-                .contains("SecRule ARGS:dboperation \"@rx ^\\s*[Ss][Aa][Vv][Ee]\\s*$\"");
+                .contains("SecRule &ARGS:dboperation \"@eq 1\" \"t:none,chain\"")
+                .contains("SecRule ARGS:dboperation \"@rx \\A[ \\t]*[Ss][Aa][Vv][Ee][ \\t]*\\z\"");
+        int cardinalityClause = rule.indexOf("SecRule &ARGS:dboperation");
         int operationClause = rule.indexOf("SecRule ARGS:dboperation");
         int firstRemoval = rule.indexOf("ctl:ruleRemoveTargetByTag");
+        assertThat(cardinalityClause).as("the cardinality check precedes the Save match").isLessThan(operationClause);
         assertThat(operationClause).as("the Save match precedes every target removal").isLessThan(firstRemoval);
         // Every other survey rule stays route-and-method only: no other body-argument key.
         String exclusions = read();
         String survey = exclusions.substring(exclusions.indexOf("Clinician free text on the rest of the application"));
         assertThat(survey.split("SecRule ARGS:dboperation", -1)).as("one operation-keyed rule in the survey block").hasSize(2);
+    }
+
+    @Test
+    @DisplayName("pregnancy and formExists conditional exclusions should enforce cardinality and complete-value anchors")
+    void shouldEnforceCardinalityAndWholeValueAnchors_forConditionalExclusions() throws IOException {
+        String pregnancyRule = readExclusionRule("1098");
+        assertThat(pregnancyRule)
+                .contains("SecRule &ARGS:method \"@eq 1\" \"t:none,chain\"")
+                .contains("SecRule ARGS:method \"@rx \\A(?:create|complete)\\z\"");
+        assertThat(pregnancyRule.indexOf("SecRule &ARGS:method"))
+                .isLessThan(pregnancyRule.indexOf("SecRule ARGS:method"));
+
+        String demographicRule = readExclusionRule("1096");
+        assertThat(demographicRule)
+                .contains("SecRule &ARGS:demographicNo \"@eq 1\" \"t:none,chain\"")
+                .contains("SecRule ARGS:demographicNo \"@streq 2147483647\"");
+        assertThat(demographicRule.indexOf("SecRule &ARGS:demographicNo"))
+                .isLessThan(demographicRule.indexOf("SecRule ARGS:demographicNo"));
+
+        String appointmentRule = readExclusionRule("1097");
+        assertThat(appointmentRule)
+                .contains("SecRule &ARGS:appointmentNo \"@eq 1\" \"t:none,chain\"")
+                .contains("SecRule ARGS:appointmentNo \"@streq 2147483647\"");
+        assertThat(appointmentRule.indexOf("SecRule &ARGS:appointmentNo"))
+                .isLessThan(appointmentRule.indexOf("SecRule ARGS:appointmentNo"));
     }
 
     @Test

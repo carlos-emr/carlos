@@ -55,6 +55,9 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
     private static Logger logger = MiscUtils.getLogger();
     private boolean forceStrongETag;
     private boolean warnCharsetCacheChange;
+    private final String baselineCsp;
+    private final String invariantCsp;
+    private final Runnable onReset;
 
     /**
      * Wraps the given response with optional ETag and charset-change monitoring.
@@ -64,9 +67,32 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
      * @param warnCharsetCacheChange boolean if {@code true}, log warnings on encoding/cache changes
      */
     public ResponseDefaultsFilterResponseWrapper(HttpServletResponse response, boolean forceStrongETag, boolean warnCharsetCacheChange) {
+        this(response, forceStrongETag, warnCharsetCacheChange, null, null, null);
+    }
+
+    /**
+     * Wraps the given response with ETag/charset monitoring plus baseline CSP and reset protection.
+     *
+     * @param response               HttpServletResponse the original response to wrap
+     * @param forceStrongETag        boolean if {@code true}, weak ETag prefixes ({@code W/}) are stripped
+     * @param warnCharsetCacheChange boolean if {@code true}, log warnings on encoding/cache changes
+     * @param baselineCsp            String initial baseline CSP header value, or {@code null}
+     * @param invariantCsp           String invariant CSP directives retained alongside downstream policies, or {@code null}
+     * @param onReset                Runnable callback invoked after {@link #reset()} to restore security headers, or {@code null}
+     */
+    ResponseDefaultsFilterResponseWrapper(
+            HttpServletResponse response,
+            boolean forceStrongETag,
+            boolean warnCharsetCacheChange,
+            String baselineCsp,
+            String invariantCsp,
+            Runnable onReset) {
         super(response);
         this.forceStrongETag = forceStrongETag;
         this.warnCharsetCacheChange = warnCharsetCacheChange;
+        this.baselineCsp = baselineCsp;
+        this.invariantCsp = invariantCsp;
+        this.onReset = onReset;
     }
 
     /**
@@ -90,14 +116,15 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
     /** {@inheritDoc} */
     public void setContentType(String contentType) {
         super.setContentType(contentType);
-        if (this.warnCharsetCacheChange && contentType.contains("charset")) {
+        if (this.warnCharsetCacheChange && contentType != null && contentType.contains("charset")) {
             warnWithStackTrace("Someone is switching the encoding on me!: " +contentType);
         }
 
     }
 
     /**
-     * Intercepts header writes to strip weak ETag prefixes and warn on encoding/cache changes.
+     * Intercepts header writes to strip weak ETag prefixes, preserve the invariant baseline
+     * {@code Content-Security-Policy} alongside downstream policies, and warn on encoding/cache changes.
      *
      * @param key   String the header name
      * @param value String the header value
@@ -105,6 +132,22 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
     public void setHeader(String key, String value) {
         if (this.forceStrongETag && "ETag".equals(key) && value != null && value.startsWith("W/")) {
             value = value.substring(2);
+        }
+
+        if (this.invariantCsp != null
+                && ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER.equalsIgnoreCase(key)) {
+            if (value == null || value.isBlank()) {
+                return;
+            }
+            super.setHeader(key, value);
+            boolean scopedOverrideCarriesInvariant = !this.invariantCsp.equals(this.baselineCsp)
+                    && value.startsWith(this.invariantCsp + ";");
+            if (!value.equals(this.baselineCsp)
+                    && !value.equals(this.invariantCsp)
+                    && !scopedOverrideCarriesInvariant) {
+                super.addHeader(key, this.invariantCsp);
+            }
+            return;
         }
 
         super.setHeader(key, value);
@@ -116,5 +159,30 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
             }
         }
 
+    }
+
+    /**
+     * Prevents blank {@code Content-Security-Policy} headers from being added when CSP protection is active.
+     *
+     * @param key   String the header name
+     * @param value String the header value
+     */
+    @Override
+    public void addHeader(String key, String value) {
+        if (this.invariantCsp != null
+                && ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER.equalsIgnoreCase(key)
+                && (value == null || value.isBlank())) {
+            return;
+        }
+        super.addHeader(key, value);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void reset() {
+        super.reset();
+        if (this.onReset != null) {
+            this.onReset.run();
+        }
     }
 }

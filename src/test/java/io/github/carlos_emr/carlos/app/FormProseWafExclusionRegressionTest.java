@@ -422,7 +422,8 @@ class FormProseWafExclusionRegressionTest {
                         .append("    SecRule REQUEST_METHOD \"@streq POST\" \\\n");
                 String indent = keyed ? "            " : "        ";
                 if (keyed) {
-                    out.append("        \"chain\"\n")
+                    out.append("        \"t:none,chain\"\n")
+                            .append("        SecRule &ARGS:form_class \"@eq 1\" \"t:none,chain\"\n")
                             .append("        SecRule ARGS:form_class \"@streq ").append(formClass).append("\" \\\n");
                     if (rourke) {
                         out.append("            \"chain\"\n")

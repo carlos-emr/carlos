@@ -20222,6 +20222,22 @@
       ],
       "fixtures": "Owned FAKE- patient, temporary encounterForm G36 registration, one throwawayLoginFixture login, synthetic formGrowth0_36 and desaprisk rows, and snapshotted/restored clinic property rows (resource_baseurl, resource_helpHtml); cleanup removes all owned rows and restores the property snapshot with zero residue. Clinic-wide property rows are shared, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "#3056 (#2766, #2775, #2773, #2778, #2776, #2426, #5837, #5962): exercises provider signature/address encoding, HelpHtmlSanitizer on clinic help HTML, ProviderView2Action POST/allowlist checks, preference_action 400 guard, swipe card encoding, Growth 0-36 form attribute encoding, and JSON-backed antenatal planner checkbox restoration."
+    },
+    {
+      "name": "http-policy-csp",
+      "script": "scripts/http-policy-csp-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "CSP_SCREENSHOT_DIR"
+      ],
+      "notes": "#6642 / #6891: extracts shipped enforcing CSP policies from ResponseDefaultsFilter, EFormContentSecurityPolicy, and nginx carlos-emr-limits.conf and verifies real Chromium enforcement of form-action, base-uri, object-src, frame-ancestors, OAuth exact-origin callback redirects, and nonce script-src."
     }
   ]
 }

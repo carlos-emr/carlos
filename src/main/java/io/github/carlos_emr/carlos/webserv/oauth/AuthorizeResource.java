@@ -52,6 +52,9 @@ import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OAuthData; // model used by 3rdpartyLogin.jsp
+import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 @Produces(MediaType.TEXT_HTML)
 public class AuthorizeResource {
@@ -106,6 +109,17 @@ public class AuthorizeResource {
         od.setLegacyRestricted(mode == OAuthScopeEnforcement.Mode.LEGACY_RESTRICTED);
 
         request.setAttribute("oauthData", od);
+
+        // Chromium enforces CSP form-action across 303 redirects following a form POST.
+        // Scope form-action to the request token's exact registered callback origin (scheme,
+        // host, optional non-default port) when a web callback is configured; OOB flows keep 'self'.
+        String callbackOrigin = callbackOriginForCsp(rt.getCallback());
+        if (callbackOrigin != null) {
+            response.setHeader(
+                    ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                    ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
+                            + "; form-action 'self' " + callbackOrigin);
+        }
 
         // Correct servlet forward. JSP now lives behind /WEB-INF/jsp/ since
         // the tail-interactive migration; RequestDispatcher can still reach
@@ -232,6 +246,33 @@ public class AuthorizeResource {
             }
         }
         return true;
+    }
+
+    private static final Pattern SAFE_CSP_HOST = Pattern.compile("^[A-Za-z0-9._:\\[\\]-]+$");
+
+    /**
+     * Formats the exact CSP source origin ({@code scheme://host[:port]}) for a registered HTTP/HTTPS
+     * OAuth callback URI, or {@code null} for OOB/invalid callbacks (which retain {@code form-action 'self'}).
+     */
+    static String callbackOriginForCsp(String callback) {
+        URI callbackUri;
+        try {
+            callbackUri = callbackRedirectUri(callback);
+        } catch (OAuth1Exception e) {
+            return null;
+        }
+        if (callbackUri == null) {
+            return null;
+        }
+        String scheme = callbackUri.getScheme().toLowerCase(Locale.ROOT);
+        String host = callbackUri.getHost();
+        if (host == null || !SAFE_CSP_HOST.matcher(host).matches()) {
+            return null;
+        }
+        int port = callbackUri.getPort();
+        boolean nonDefaultPort = port > 0
+                && !(("http".equals(scheme) && port == 80) || ("https".equals(scheme) && port == 443));
+        return nonDefaultPort ? scheme + "://" + host + ":" + port : scheme + "://" + host;
     }
 
     private static String enc(String v) { return URLEncoder.encode(v, StandardCharsets.UTF_8); }
