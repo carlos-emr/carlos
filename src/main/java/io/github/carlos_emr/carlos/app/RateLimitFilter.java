@@ -171,8 +171,6 @@ public final class RateLimitFilter implements Filter {
     /** IPv6 prefix length used to aggregate client counters (default /64). */
     private int ipv6PrefixLength = DEFAULT_IPV6_PREFIX_LENGTH;
 
-    /** Maximum retained per-client counter entries in the bounded Caffeine cache. */
-    private int maxCounterEntries;
 
     /** Trusted reverse-proxy addresses used to decide whether X-Forwarded-For mismatch warnings are actionable. */
     private Set<String> trustedProxyIps = Collections.emptySet();
@@ -239,7 +237,7 @@ public final class RateLimitFilter implements Filter {
 
         defaultRequests = getIntProperty(props, "WAF_RATE_LIMIT_DEFAULT_REQUESTS", 100);
         defaultWindowSeconds = getIntProperty(props, "WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS", 60);
-        maxCounterEntries = getIntProperty(props, "WAF_RATE_LIMIT_MAX_COUNTERS", DEFAULT_MAX_COUNTERS);
+        int maxCounterEntries = getIntProperty(props, "WAF_RATE_LIMIT_MAX_COUNTERS", DEFAULT_MAX_COUNTERS);
         ipv6PrefixLength = getBoundedIntProperty(
                 props, IPV6_PREFIX_LENGTH_PROPERTY, DEFAULT_IPV6_PREFIX_LENGTH,
                 MIN_IPV6_PREFIX_LENGTH, MAX_IPV6_PREFIX_LENGTH);
@@ -267,7 +265,7 @@ public final class RateLimitFilter implements Filter {
         forwardedAddressWarningIps = Caffeine.newBuilder()
                 .maximumSize(maxCounterEntries)
                 .ticker(cacheTicker)
-                .expireAfterAccess((long) defaultWindowSeconds * 2L, TimeUnit.SECONDS)
+                .expireAfterAccess(defaultWindowSeconds * 2L, TimeUnit.SECONDS)
                 .build();
 
         int cleanupInterval = getIntProperty(props, "WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS", 300);
@@ -627,7 +625,8 @@ public final class RateLimitFilter implements Filter {
         int remainingBits = prefixLength % 8;
         if (fullBytes < bytes.length) {
             if (remainingBits > 0) {
-                bytes[fullBytes] = (byte) (bytes[fullBytes] & (0xFF << (8 - remainingBits)));
+                int mask = (0xFF << (8 - remainingBits)) & 0xFF;
+                bytes[fullBytes] = (byte) ((bytes[fullBytes] & 0xFF) & mask);
                 fullBytes++;
             }
             Arrays.fill(bytes, fullBytes, bytes.length, (byte) 0);
@@ -647,7 +646,7 @@ public final class RateLimitFilter implements Filter {
     }
 
     private static Set<String> normalizeExemptIps(Set<String> rawExemptIps) {
-        Set<String> normalized = new HashSet<>(rawExemptIps.size());
+        Set<String> normalized = HashSet.newHashSet(rawExemptIps.size());
         for (String ip : rawExemptIps) {
             normalized.add(canonicalExactIp(ip));
         }

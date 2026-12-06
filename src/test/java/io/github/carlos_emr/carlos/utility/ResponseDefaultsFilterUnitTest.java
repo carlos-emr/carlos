@@ -307,6 +307,29 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     @Test
+    @DisplayName("should match CSP header name and OAuth GET/HEAD methods using ASCII-only case folding")
+    void shouldMatchCspHeaderAndHttpMethods_usingAsciiCaseFoldingOnly() {
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("Content-Security-Policy")).isTrue();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("content-security-policy")).isTrue();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("CONTENT-SECURITY-POLICY")).isTrue();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader(null)).isFalse();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("X-Other")).isFalse();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("Content-Security-PolicX")).isFalse();
+        // Unicode long s (\u017F) must not case-fold to ASCII 's'
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("Content-\u017Fecurity-Policy")).isFalse();
+
+        String baseline = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY;
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/ws/oauth/authorize", "get", baseline))
+                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/ws/oauth/authorize", "head", baseline))
+                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/ws/oauth/authorize", "PUT", baseline))
+                .isEqualTo(baseline);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/ws/oauth/authorize", null, baseline))
+                .isEqualTo(baseline);
+    }
+
+    @Test
     @DisplayName("should preserve ETag stripping and null-safe setContentType on wrapper")
     void shouldStripWeakETagAndHandleNullContentType_onResponseWrapper() {
         MockHttpServletResponse raw = new MockHttpServletResponse();
@@ -316,13 +339,30 @@ class ResponseDefaultsFilterUnitTest {
         wrapper.setContentType(null);
         wrapper.setContentType("text/html; charset=UTF-8");
         wrapper.setCharacterEncoding("UTF-8");
+        wrapper.setHeader("Content-Type", null);
+        wrapper.setHeader("Content-Type", "text/plain");
+        wrapper.setHeader("Content-Type", "text/plain; charset=UTF-8");
         wrapper.setHeader("Content-Type", "text/plain; charset=ISO-8859-1");
         wrapper.setHeader("Cache-Control", "no-store");
+        wrapper.addHeader("X-Test-Header", "1");
         wrapper.reset();
 
         assertThat(raw.getHeader("ETag")).isNull();
         wrapper.setHeader("ETag", "W/\"def456\"");
         assertThat(raw.getHeader("ETag")).isEqualTo("\"def456\"");
+
+        MockHttpServletResponse rawWithCsp = new MockHttpServletResponse();
+        ResponseDefaultsFilterResponseWrapper cspWrapper = new ResponseDefaultsFilterResponseWrapper(
+                rawWithCsp, false, false,
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY,
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY,
+                null);
+        cspWrapper.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+        cspWrapper.addHeader("X-Other", "val");
+        assertThat(rawWithCsp.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+        assertThat(rawWithCsp.getHeader("X-Other")).isEqualTo("val");
     }
 
     @Test

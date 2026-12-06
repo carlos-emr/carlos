@@ -572,9 +572,11 @@ def build_cases(phrases, corpus, repo=ROOT):
     # Rule 1402 (Report by Template): unique case-sensitive add/edit operation with whole-value \A...\z anchor.
     report_tpl = "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction"
     tpl_xml = "<report title=\"Demo\">\n  <query>SELECT 1 FROM dual WHERE 1=1 OR 'a'='a'</query>\n</report>"
-    for op in ("add", "edit"):
-        cases.append(request_case(f"report-template-{op}-multiline-xml", 6802, report_tpl, "xmltext", tpl_xml,
-                                  extra=(("action", op),)))
+    cases.extend(
+        request_case(f"report-template-{op}-multiline-xml", 6802, report_tpl, "xmltext", tpl_xml,
+                     extra=(("action", op),))
+        for op in ("add", "edit")
+    )
     for label, extras in (
         ("dup-delete-add", (("action", "delete"), ("action", "add"))),
         ("dup-add-add", (("action", "add"), ("action", "add"))),

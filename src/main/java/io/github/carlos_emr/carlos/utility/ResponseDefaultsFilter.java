@@ -216,10 +216,30 @@ public final class ResponseDefaultsFilter implements Filter {
      */
     static String invariantContentSecurityPolicyFor(String requestPath, String method, String baselineCsp) {
         if (isOAuthAuthorizePath(requestPath)
-                && ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method))) {
+                && (asciiEqualsIgnoreCase(method, "GET") || asciiEqualsIgnoreCase(method, "HEAD"))) {
             return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
         }
         return baselineCsp;
+    }
+
+    static boolean isContentSecurityPolicyHeader(String headerName) {
+        return asciiEqualsIgnoreCase(headerName, CONTENT_SECURITY_POLICY_HEADER);
+    }
+
+    private static boolean asciiEqualsIgnoreCase(String actual, String expected) {
+        if (actual == null || actual.length() != expected.length()) {
+            return false;
+        }
+        for (int i = 0; i < actual.length(); i++) {
+            if (asciiLower(actual.charAt(i)) != asciiLower(expected.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static char asciiLower(char c) {
+        return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
     }
 
     private static boolean isOAuthAuthorizePath(String requestPath) {

@@ -135,36 +135,40 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
         }
 
         if (this.invariantCsp != null
-                && ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER.equalsIgnoreCase(key)) {
-            if (value == null || value.isBlank()) {
-                return;
-            }
-            super.setHeader(key, value);
-            boolean isScopedFormActionRoute = !this.invariantCsp.equals(this.baselineCsp);
-            if (isScopedFormActionRoute) {
-                if (value.startsWith(this.invariantCsp + "; form-action ")) {
-                    return;
-                }
-                if (!value.equals(this.baselineCsp)) {
-                    super.addHeader(key, this.baselineCsp);
-                }
-                return;
-            }
-            if (!value.equals(this.baselineCsp)) {
-                super.addHeader(key, this.invariantCsp);
-            }
+                && ResponseDefaultsFilter.isContentSecurityPolicyHeader(key)) {
+            handleContentSecurityPolicyHeader(key, value);
             return;
         }
 
         super.setHeader(key, value);
         if (this.warnCharsetCacheChange) {
-            if ("Content-Type".equals(key) && value != null && value.contains("charset") && !value.contains("charset=UTF-8")) {
-                warnWithStackTrace("Someone is switching the encoding: " + value);
-            } else if ("Cache-Control".equals(key)) {
-                warnWithStackTrace("Someone is setting the cache control: " + value);
-            }
+            warnOnHeaderChange(key, value);
         }
+    }
 
+    private void handleContentSecurityPolicyHeader(String key, String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        super.setHeader(key, value);
+        boolean isScopedFormActionRoute = !this.invariantCsp.equals(this.baselineCsp);
+        if (isScopedFormActionRoute) {
+            if (!value.startsWith(this.invariantCsp + "; form-action ") && !value.equals(this.baselineCsp)) {
+                super.addHeader(key, this.baselineCsp);
+            }
+            return;
+        }
+        if (!value.equals(this.baselineCsp)) {
+            super.addHeader(key, this.invariantCsp);
+        }
+    }
+
+    private static void warnOnHeaderChange(String key, String value) {
+        if ("Content-Type".equals(key) && value != null && value.contains("charset") && !value.contains("charset=UTF-8")) {
+            warnWithStackTrace("Someone is switching the encoding: " + value);
+        } else if ("Cache-Control".equals(key)) {
+            warnWithStackTrace("Someone is setting the cache control: " + value);
+        }
     }
 
     /**
@@ -176,7 +180,7 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
     @Override
     public void addHeader(String key, String value) {
         if (this.invariantCsp != null
-                && ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER.equalsIgnoreCase(key)
+                && ResponseDefaultsFilter.isContentSecurityPolicyHeader(key)
                 && (value == null || value.isBlank())) {
             return;
         }

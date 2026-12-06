@@ -400,6 +400,29 @@ front_door_listening() {
     return 1
 }
 
+# Compare the nginx limit_req_zone / limit_conn_zone declarations recorded by
+# preinst before dpkg unpacked the new conffiles against the live limits file.
+# Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
+# its key expression changes (for example $binary_remote_addr ->
+# $carlos_rate_limit_key) and silently keeps serving the old configuration.
+# Returns 0 when zone declarations changed (restart required), 1 otherwise.
+# Always removes the preinst state file so stale markers never linger.
+nginx_limit_zones_changed() {
+    limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
+    state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
+    if [ ! -r "${state_file}" ]; then
+        return 1
+    fi
+    old_zones="$(cat "${state_file}" 2>/dev/null || true)"
+    rm -f "${state_file}" 2>/dev/null || true
+    if [ ! -r "${limits_conf}" ]; then
+        return 1
+    fi
+    new_zones="$(sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+        "${limits_conf}" 2>/dev/null || true)"
+    [ "${old_zones}" != "${new_zones}" ]
+}
+
 # Clear carlos-emr.service's start rate-limit counter before a package-driven
 # lifecycle action. The unit carries StartLimitBurst=6/StartLimitIntervalSec=30min
 # to catch a genuine crash loop, but carlos-emr and carlos-emr-drugref each
@@ -2011,9 +2034,19 @@ OAUTH_ACCESS_DEFAULTS
                 # stopped (inactive, on an upgrade) stays stopped: starting it
                 # would expose the EMR during maintenance or after the
                 # operator took the front door down on purpose.
+                NGINX_LIMIT_ZONES_CHANGED=0
+                if nginx_limit_zones_changed; then
+                    NGINX_LIMIT_ZONES_CHANGED=1
+                fi
                 NGINX_STATE="$(systemctl is-active nginx.service 2>/dev/null || true)"
                 case "${NGINX_STATE}" in
-                    active | reloading) NGINX_ACTION=reload ;;
+                    active | reloading)
+                        if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then
+                            echo "carlos-emr: nginx limit zone declarations changed; restarting nginx so the updated rate-limit keys and CSP take effect." >&2
+                            NGINX_ACTION=restart
+                        else
+                            NGINX_ACTION=reload
+                        fi ;;
                     *)
                         if [ -z "${2:-}" ] || [ "${NGINX_STATE}" = failed ] || [ -n "${FRONT_DOOR_FREED:-}" ]; then
                             NGINX_ACTION=start

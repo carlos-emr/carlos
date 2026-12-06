@@ -53,7 +53,7 @@ import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OAuthData; // model used by 3rdpartyLogin.jsp
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
-import java.util.Locale;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.util.regex.Pattern;
 
 @Produces(MediaType.TEXT_HTML)
@@ -217,6 +217,26 @@ public class AuthorizeResource {
                 .queryParam("oauth_token", tokenId)
                 .queryParam("oauth_verifier", verifier)
                 .build();
+        if (callbackUri.getHost().startsWith("[")) {
+            // CSP3 host-source grammar excludes bracketed IPv6 literals, so Chromium ignores
+            // http://[::1]:port in form-action and would block a 303 redirect from the consent
+            // form POST. Complete on a same-origin page (allowed by form-action 'self') and
+            // perform top-level navigation via meta refresh with a fallback link.
+            String attrUrl = SafeEncode.forHtmlAttribute(loc.toASCIIString());
+            String html = "<!DOCTYPE html>\n"
+                    + "<html><head>\n"
+                    + "<meta charset=\"UTF-8\">\n"
+                    + "<meta name=\"referrer\" content=\"no-referrer\">\n"
+                    + "<meta http-equiv=\"refresh\" content=\"0; url=" + attrUrl + "\">\n"
+                    + "<title>Authorization Complete</title>\n"
+                    + "</head><body>\n"
+                    + "<p>Authorization complete. <a href=\"" + attrUrl + "\" rel=\"noopener noreferrer\">Continue</a></p>\n"
+                    + "</body></html>";
+            return Response.ok(html)
+                    .type(MediaType.TEXT_HTML + "; charset=UTF-8")
+                    .header("Cache-Control", "no-store")
+                    .build();
+        }
         // nosemgrep: open-redirect -- callback comes from the server-persisted request token
         // (set during /initiate by OscarRequestTokenService), not from user input in this POST.
         return Response.seeOther(loc).build(); // 303 redirect
@@ -248,7 +268,16 @@ public class AuthorizeResource {
         return true;
     }
 
-    private static final Pattern SAFE_CSP_HOST = Pattern.compile("^[A-Za-z0-9._:\\[\\]-]+$");
+    private static String asciiToLowerCase(String value) {
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c);
+        }
+        return sb.toString();
+    }
+
+    private static final Pattern SAFE_CSP_HOST = Pattern.compile("^[A-Za-z0-9.-]+$");
 
     /**
      * Formats the exact CSP source origin ({@code scheme://host[:port]}) for a registered HTTP/HTTPS
@@ -264,12 +293,12 @@ public class AuthorizeResource {
         if (callbackUri == null) {
             return null;
         }
-        String scheme = callbackUri.getScheme().toLowerCase(Locale.ROOT);
+        String scheme = asciiToLowerCase(callbackUri.getScheme());
         String host = callbackUri.getHost();
         if (host == null || !SAFE_CSP_HOST.matcher(host).matches()) {
             return null;
         }
-        host = host.toLowerCase(Locale.ROOT);
+        host = asciiToLowerCase(host);
         int port = callbackUri.getPort();
         if (port == 0 || port > 65535) {
             return null;

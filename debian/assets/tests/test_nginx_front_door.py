@@ -619,11 +619,10 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             ["frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"],
         )
 
-        def resolve_csp(uri):
+        def resolve_csp(uri: str) -> str:
             for pat, val in entries:
-                if pat.startswith("~*"):
-                    if re.search(pat[2:], uri, re.IGNORECASE):
-                        return val
+                if pat.startswith("~*") and re.search(pat[2:], uri, re.IGNORECASE):
+                    return val
             return defaults[0]
 
         for path in ("/carlos/login", "/carlos/provider/providercontrol",
@@ -644,6 +643,64 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                     policy,
                     "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca",
                 )
+
+    def test_preinst_and_postinst_detect_nginx_limit_zone_key_changes_for_restart(self):
+        """Nginx rejects SIGHUP reload when an existing limit_req_zone or limit_conn_zone
+        changes its key expression; preinst/postinst must detect the change and restart."""
+        import subprocess
+        import tempfile
+
+        preinst = ROOT / "debian" / "carlos-emr.preinst"
+        postinst = ROOT / "debian" / "carlos-emr.postinst"
+        postinst_text = postinst.read_text(encoding="utf-8")
+        # Extract the exact nginx_limit_zones_changed() function from postinst.
+        fn_match = re.search(
+            r"^nginx_limit_zones_changed\(\)\s*\{.*?^\}",
+            postinst_text,
+            re.M | re.S,
+        )
+        self.assertIsNotNone(fn_match, "nginx_limit_zones_changed helper missing from postinst")
+        self.assertIn('if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then', postinst_text)
+        self.assertIn("NGINX_ACTION=restart", postinst_text)
+
+        new_limits = LIMITS.read_text(encoding="utf-8")
+        old_limits = new_limits.replace("$carlos_rate_limit_key", "$binary_remote_addr")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            limits_path = Path(tmp) / "carlos-emr-limits.conf"
+            state_path = Path(tmp) / "preinst-nginx-limit-zones"
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "CARLOS_ALLOW_UPGRADE_DURING_CDS_IMPORT": "1",
+                "CARLOS_NGINX_LIMITS_CONF": str(limits_path),
+                "CARLOS_NGINX_LIMITS_STATE": str(state_path),
+            }
+
+            # Case 1: upgrade from $binary_remote_addr -> $carlos_rate_limit_key => changed (rc 0)
+            limits_path.write_text(old_limits, encoding="utf-8")
+            pre = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0~beta9"],
+                                 capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre.returncode, 0, pre.stderr)
+            self.assertTrue(state_path.is_file())
+
+            limits_path.write_text(new_limits, encoding="utf-8")
+            probe = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe.returncode, 0, "changed zone keys must trigger nginx restart")
+            self.assertFalse(state_path.exists(), "postinst check must clean up state file")
+
+            # Case 2: subsequent upgrade with identical zone keys => unchanged (rc 1 -> reload)
+            pre2 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0~beta10"],
+                                  capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre2.returncode, 0, pre2.stderr)
+            probe2 = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe2.returncode, 1, "identical zone keys must keep graceful reload")
+            self.assertFalse(state_path.exists())
 
 
 if __name__ == "__main__":
