@@ -139,9 +139,6 @@ EVENT_ATTR_SINGLE_QUOTED_RE = re.compile(
     rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*'((?:<%.*?%>|<carlos:encode\b[^>]*/>|[^'])*)' """,
     re.IGNORECASE | re.DOTALL | re.VERBOSE,
 )
-SCRIPT_BLOCK_RE = re.compile(
-    r"""<script\b(?:<%.*?%>|[^>])*>.*?</script>""", re.IGNORECASE | re.DOTALL
-)
 JS_IN_EVENT_ATTR_RE = re.compile(
     r"""carlos:forJavaScript\s*\(|SafeEncode\.forJavaScript\s*\(|<carlos:encode\b[^>]*\bcontext\s*=\s*["']javaScript["']"""
 )
@@ -248,10 +245,50 @@ def count_html_context_tag_attr_misuse(text: str) -> int:
     return hits
 
 
+def strip_script_blocks(text: str) -> str:
+    """Remove <script ...>...</script> bodies in linear time without regex backtracking."""
+    lower = text.lower()
+    out: list[str] = []
+    pos = 0
+    length = len(text)
+    while pos < length:
+        start = lower.find("<script", pos)
+        if start < 0:
+            out.append(text[pos:])
+            break
+        after_name = start + 7
+        if after_name < length and (lower[after_name].isalnum() or lower[after_name] in "_-"):
+            out.append(text[pos:after_name])
+            pos = after_name
+            continue
+        out.append(text[pos:start])
+        # Scan past opening <script ...> tag (skipping <%...%> scriptlets)
+        tag_end = after_name
+        while tag_end < length:
+            if text[tag_end:tag_end + 2] == "<%":
+                jsp_end = text.find("%>", tag_end + 2)
+                if jsp_end < 0:
+                    return "".join(out)
+                tag_end = jsp_end + 2
+                continue
+            if text[tag_end] == ">":
+                tag_end += 1
+                break
+            tag_end += 1
+        # Scan to matching </script ...> end tag
+        close = lower.find("</script", tag_end)
+        if close < 0:
+            break
+        close_end = lower.find(">", close + 8)
+        if close_end < 0:
+            break
+        pos = close_end + 1
+    return "".join(out)
+
+
 def count_js_in_event_attr_misuse(text: str) -> int:
-    # Strip <script> bodies so JS variable assignments like `const ongoingConcernsPosition = '...'`
-    # are not mistaken for HTML on*='...' event attributes.
-    html_only = SCRIPT_BLOCK_RE.sub("", text)
+    # Strip <script> bodies in linear time so JS assignments are not scanned as HTML attributes.
+    html_only = strip_script_blocks(text)
     hits = 0
     for match in EVENT_ATTR_DOUBLE_QUOTED_RE.finditer(html_only):
         hits += len(JS_IN_EVENT_ATTR_RE.findall(match.group(1)))
