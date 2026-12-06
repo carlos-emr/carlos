@@ -1,12 +1,12 @@
 name: Debian build and installed smoke
-run-name: Read the failed release SonarCloud scanner step
+run-name: Identify the published reliability gate on the landed timeline
 on: workflow_dispatch
 permissions:
   actions: read
   contents: read
 jobs:
   release-evidence:
-    name: Identify the scanner failure on the landed fax commit
+    name: Read the release reliability findings from the published analysis
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: /scripts/ci/read-6668-release-sonar.py
           sparse-checkout-cone-mode: false
-      - name: Read only the original failed scanner step
+      - name: Bind the public findings to the completed release analysis
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/read-6668-release-sonar.py
