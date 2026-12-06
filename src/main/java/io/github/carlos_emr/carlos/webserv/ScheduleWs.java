@@ -38,7 +38,6 @@ import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
 import org.apache.commons.lang3.time.DateFormatUtils;
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
@@ -60,7 +59,6 @@ import org.springframework.stereotype.Component;
 @Component
 @org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.ScheduleSyncOutInterceptor"})
 @org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.ScheduleSyncOutInterceptor"})
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class ScheduleWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String APPOINTMENT_OBJECT = "_appointment";

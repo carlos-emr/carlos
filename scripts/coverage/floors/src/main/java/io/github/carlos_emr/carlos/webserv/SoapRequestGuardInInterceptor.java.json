@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestGuardInInterceptor.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.7103825136612,
+    "instructions": 94.01947148817803,
+    "branches": 77.27272727272727,
+    "sourceBlob": "0faeed64191ea6c6ca2f24c52ab815bef772ca38"
+  },
+  "evidenceSha256": "a0cef52f1794d8a21da2adccca8b7604f646b76b75291c0b5ded1b256eaa13e3"
+}

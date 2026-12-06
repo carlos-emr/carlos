@@ -169,7 +169,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
     }
 
     @Test
-    @DisplayName("should pass a session-less MTOM multipart POST to the web-service path with its body intact")
+    @DisplayName("should pass a session-less MTOM multipart POST to the web-service path unwrapped with its body intact")
     void shouldPassMultipartPost_forWebServicePathWithoutSession() throws Exception {
         String contentType = "multipart/related; type=\"application/xop+xml\"; "
                 + "boundary=\"uuid:7f1c0a52-3b6e-4bd5-9c2a-0d4e5f6a7b8c\"; start=\"<root.message@cxf.apache.org>\"";
@@ -181,40 +181,120 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         RecordingRequest request = multipartPost("/ws/LabUploadService", contentType, content);
         request.setServletPath("/ws");
         request.setPathInfo("/LabUploadService");
+        AtomicReference<ServletRequest> downstreamRequest = new AtomicReference<>();
+        AtomicReference<Boolean> readBeforeStreamAccess = new AtomicReference<>();
         AtomicReference<byte[]> downstreamBody = new AtomicReference<>();
 
-        Outcome outcome = run(request, req -> downstreamBody.set(req.getInputStream().readAllBytes()));
+        Outcome outcome = run(request, req -> {
+            downstreamRequest.set(req);
+            req.getParameter("method");
+            readBeforeStreamAccess.set(request.bodyRead());
+            downstreamBody.set(req.getInputStream().readAllBytes());
+        });
 
         assertThat(outcome.reached()).isTrue();
+        assertThat(downstreamRequest.get())
+                .as("exempt SOAP multipart requests must reach downstream unwrapped")
+                .isSameAs(request)
+                .isNotInstanceOf(MultiReadHttpServletRequest.class);
+        assertThat(readBeforeStreamAccess.get())
+                .as("getParameter must not trigger body reads on unwrapped multipart requests")
+                .isFalse();
         assertThat(downstreamBody.get()).isEqualTo(content);
     }
 
     @Test
-    @DisplayName("should leave an exempt web-service multipart POST alone even when its boundary is not RFC 2046")
+    @DisplayName("should leave an exempt web-service multipart POST unwrapped even with a non-RFC boundary")
     void shouldPassMultipartPost_forWebServicePathWithNonRfcBoundary() throws Exception {
         String boundary = "x".repeat(120);
-        byte[] content = body(boundary, "field", "value");
+        byte[] content = body(boundary, "method", "save");
         RecordingRequest request = multipartPost("/ws/rs/consults", "multipart/form-data; boundary=" + boundary, content);
         request.setServletPath("/ws");
         request.setPathInfo("/rs/consults");
+        AtomicReference<ServletRequest> downstreamRequest = new AtomicReference<>();
+        AtomicReference<Boolean> readBeforeStreamAccess = new AtomicReference<>();
         AtomicReference<byte[]> downstreamBody = new AtomicReference<>();
 
-        Outcome outcome = run(request, req -> downstreamBody.set(req.getInputStream().readAllBytes()));
+        Outcome outcome = run(request, req -> {
+            downstreamRequest.set(req);
+            req.getParameter("method");
+            readBeforeStreamAccess.set(request.bodyRead());
+            downstreamBody.set(req.getInputStream().readAllBytes());
+        });
 
         assertThat(outcome.reached()).isTrue();
+        assertThat(downstreamRequest.get())
+                .as("exempt REST multipart requests must reach downstream unwrapped")
+                .isSameAs(request)
+                .isNotInstanceOf(MultiReadHttpServletRequest.class);
+        assertThat(readBeforeStreamAccess.get()).isFalse();
         assertThat(downstreamBody.get()).isEqualTo(content);
     }
 
     @Test
-    @DisplayName("should pass a multipart GET without a session, because GET is not a protected method")
+    @DisplayName("should pass an unauthenticated multipart POST to CSRF-exempt /logout unwrapped without reading its body")
+    void shouldPassMultipartPost_forUnauthenticatedLogoutUnwrapped() throws Exception {
+        RecordingRequest request = multipartPost("/logout", "multipart/form-data; boundary=" + BOUNDARY,
+                body(BOUNDARY, "method", "sessionTimeout"));
+        AtomicReference<ServletRequest> downstreamRequest = new AtomicReference<>();
+
+        Outcome outcome = run(request, req -> {
+            downstreamRequest.set(req);
+            req.getParameter("method");
+        });
+
+        assertThat(outcome.reached()).isTrue();
+        assertThat(downstreamRequest.get())
+                .as("CSRF-exempt /logout must receive the original request without MultiRead wrapping")
+                .isSameAs(request)
+                .isNotInstanceOf(MultiReadHttpServletRequest.class);
+        assertThat(request.bodyRead())
+                .as("calling getParameter(\"method\") on unwrapped /logout must not buffer the multipart body")
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("should pass a multipart GET without a session unwrapped and never read its body on getParameter")
     void shouldPassMultipartGet_withoutSession() throws Exception {
         RecordingRequest request = multipartPost(UPLOAD_PATH, "multipart/form-data; boundary=" + BOUNDARY,
-                body(BOUNDARY, "field", "value"));
+                body(BOUNDARY, "method", "save"));
         request.setMethod("GET");
+        AtomicReference<ServletRequest> downstreamRequest = new AtomicReference<>();
+
+        Outcome outcome = run(request, req -> {
+            downstreamRequest.set(req);
+            req.getParameter("method");
+        });
+
+        assertThat(outcome.reached()).isTrue();
+        assertThat(downstreamRequest.get())
+                .as("unprotected GET requests must reach downstream unwrapped")
+                .isSameAs(request)
+                .isNotInstanceOf(MultiReadHttpServletRequest.class);
+        assertThat(request.bodyRead())
+                .as("downstream getParameter(\"method\") (e.g. HttpMethodGuardFilter) must not read the multipart body")
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("should refuse an authenticated protected multipart POST whose declared Content-Length exceeds MAX_BODY_SIZE")
+    void shouldRefuseProtectedMultipartPost_whenContentLengthExceedsMaxBodySize() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        issueToken(session);
+        RecordingRequest request = new RecordingRequest(UPLOAD_PATH) {
+            @Override
+            public long getContentLengthLong() {
+                return MultiReadHttpServletRequest.MAX_BODY_SIZE + 1L;
+            }
+        };
+        request.setServletPath(UPLOAD_PATH);
+        request.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+        request.setSession(session);
 
         Outcome outcome = run(request);
 
-        assertThat(outcome.reached()).isTrue();
+        assertThat(outcome.reached()).isFalse();
+        assertThat(outcome.status()).isEqualTo(413);
         assertThat(request.bodyRead()).isFalse();
     }
 
@@ -289,7 +369,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
     }
 
     /** A POST whose body stream records whether anything asked for it. */
-    private static final class RecordingRequest extends MockHttpServletRequest {
+    private static class RecordingRequest extends MockHttpServletRequest {
         private boolean bodyRead;
 
         RecordingRequest(String path) {

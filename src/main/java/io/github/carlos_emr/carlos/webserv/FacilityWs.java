@@ -33,7 +33,6 @@ import java.util.List;
 
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.FacilityManager;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.FacilityTransfer;
@@ -42,7 +41,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class FacilityWs extends AbstractWs {
     @Autowired
     private FacilityManager facilityManager;

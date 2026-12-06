@@ -33,7 +33,6 @@ import java.util.List;
 
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -49,7 +48,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class LoginWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
 

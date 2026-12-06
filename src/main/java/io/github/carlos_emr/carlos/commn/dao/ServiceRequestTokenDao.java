@@ -99,4 +99,15 @@ public interface ServiceRequestTokenDao extends AbstractDao<ServiceRequestToken>
      * 1) may mint an access token — race-free regardless of the caller's transaction commit timing.
      */
     int deleteByTokenId(String token);
+
+    /**
+     * Atomically sets {@code verifier} (and {@code providerNo} when non-blank) on the pending
+     * request token {@code tokenId} only if no verifier has been issued yet.
+     *
+     * @param tokenId String the request token identifier
+     * @param verifier String the newly generated OAuth verifier
+     * @param providerNo String optional provider number to bind when non-blank
+     * @return int number of rows updated ({@code 1} if finalized, {@code 0} if missing or already finalized)
+     */
+    int setVerifierIfUnset(String tokenId, String verifier, String providerNo);
 }
