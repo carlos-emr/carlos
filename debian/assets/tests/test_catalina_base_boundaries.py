@@ -190,13 +190,19 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_postinst_non_systemd_fallback_sets_root_ownership_on_catalina_webapps_and_lib(self):
+    def test_postinst_non_systemd_fallback_defers_catalina_setup_to_hardened_block(self):
         text = POSTINST.read_text(encoding="utf-8")
-        self.assertRegex(
+        dirs_match = re.search(
+            r"# --- directories -+\n(.*?)(?=\n        # The document skeleton)",
             text,
-            r'install -d -m 0750 -o root -g carlos \\\n\s+"\$\{STATE\}/catalina" "\$\{STATE\}/catalina/lib"',
+            re.S,
         )
-        self.assertIn('install -d -m 0550 -o root -g carlos "${STATE}/catalina/webapps"', text)
+        self.assertIsNotNone(dirs_match, "could not locate directories section in debian/carlos-emr.postinst")
+        self.assertNotIn(
+            "${STATE}/catalina",
+            dirs_match.group(1),
+            "non-systemd fallback must not run unguarded install -d on CATALINA_BASE paths before symlink sanitization",
+        )
         self.assertIn("ln -sfnT ", text)
 
     def test_fresh_layout_sets_ownership_modes_and_symlinks(self):
@@ -206,9 +212,13 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         self.assertIn(f"-d -m 0750 -o root -g carlos {self.state}/catalina", calls)
         self.assertIn(f"-d -m 0550 -o root -g carlos {self.state}/catalina/webapps", calls)
         self.assertIn(f"-d -m 0750 -o root -g carlos {self.state}/catalina/lib", calls)
+        for runtime_dir in ("work", "temp", "prefs"):
+            self.assertIn(f"-d -m 0750 -o carlos -g carlos {self.state}/catalina/{runtime_dir}", calls)
         self.assertEqual(stat.S_IMODE((self.state / "catalina").lstat().st_mode), 0o750)
         self.assertEqual(stat.S_IMODE((self.state / "catalina/webapps").lstat().st_mode), 0o550)
         self.assertEqual(stat.S_IMODE((self.state / "catalina/lib").lstat().st_mode), 0o750)
+        for runtime_dir in ("work", "temp", "prefs"):
+            self.assertEqual(stat.S_IMODE((self.state / f"catalina/{runtime_dir}").lstat().st_mode), 0o750)
         self.assertTrue((self.state / "catalina/conf").is_symlink())
         self.assertEqual(os.readlink(self.state / "catalina/conf"), str(self.conf_dir / "tomcat"))
         self.assertTrue((self.state / "catalina/logs").is_symlink())
@@ -246,20 +256,26 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         self.assertEqual(os.readlink(catalina / "conf"), str(self.conf_dir / "tomcat"))
         self.assertEqual(marker.read_text(encoding="utf-8"), "intact")
 
-    def test_upgrade_replaces_symlinked_webapps_and_lib_without_following_targets(self):
+    def test_upgrade_replaces_symlinked_catalina_subdirs_without_following_targets(self):
         catalina = self.state / "catalina"
         catalina.mkdir(parents=True)
         sentinel = self.root / "outside-sentinel"
         sentinel.mkdir()
         sentinel.chmod(0o700)
         (sentinel / "secret").write_text("untouched", encoding="utf-8")
-        (catalina / "webapps").symlink_to(sentinel)
-        (catalina / "lib").symlink_to(sentinel)
+        for name in ("webapps", "lib", "work", "temp", "prefs"):
+            (catalina / name).symlink_to(sentinel)
 
         result = self.run_catalina_block()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("replacing unexpected symlink", result.stderr)
-        for name, expected_mode in (("webapps", 0o550), ("lib", 0o750)):
+        for name, expected_mode in (
+            ("webapps", 0o550),
+            ("lib", 0o750),
+            ("work", 0o750),
+            ("temp", 0o750),
+            ("prefs", 0o750),
+        ):
             entry = catalina / name
             self.assertFalse(entry.is_symlink(), f"{name} must be a real directory")
             self.assertTrue(entry.is_dir())
@@ -276,6 +292,43 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         result = self.run_catalina_block()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must be a real directory", result.stderr)
+
+    def test_upgrade_removes_planted_webapps_entries_and_locks_mode(self):
+        webapps = self.state / "catalina/webapps"
+        (webapps / "evil").mkdir(parents=True)
+        (webapps / "evil/shell.jsp").write_text("<% out.print(1); %>", encoding="utf-8")
+        (webapps / "rogue.war").write_text("PK", encoding="utf-8")
+
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("appBase must stay empty", result.stderr)
+        self.assertEqual(list(webapps.iterdir()), [])
+        self.assertEqual(stat.S_IMODE(webapps.lstat().st_mode), 0o550)
+
+    def test_upgrade_removes_planted_catalina_bin_directory_and_symlink(self):
+        catalina = self.state / "catalina"
+        (catalina / "bin").mkdir(parents=True)
+        (catalina / "bin/setenv.sh").write_text("echo pwned\n", encoding="utf-8")
+
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("removing unexpected path", result.stderr)
+        self.assertFalse((catalina / "bin").exists())
+        self.assertFalse((catalina / "bin").is_symlink())
+
+        # Also verify a symlinked catalina/bin is removed without touching its target.
+        writable_target = self.root / "writable-bin-target"
+        writable_target.mkdir()
+        marker = writable_target / "keep"
+        marker.write_text("intact", encoding="utf-8")
+        (catalina / "bin").symlink_to(writable_target)
+
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("removing unexpected symlink", result.stderr)
+        self.assertFalse((catalina / "bin").exists())
+        self.assertFalse((catalina / "bin").is_symlink())
+        self.assertEqual(marker.read_text(encoding="utf-8"), "intact")
 
 
 class TestTomcatLauncherBoundaries(unittest.TestCase):
@@ -419,6 +472,25 @@ class TestTomcatLauncherBoundaries(unittest.TestCase):
         result = self.run_launcher()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("bin/setenv.sh", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+    def test_fails_closed_when_catalina_base_bin_directory_or_symlink_exists(self):
+        bin_path = self.root / "var/lib/carlos-emr/catalina/bin"
+        bin_path.mkdir()
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("/catalina/bin exists", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+        bin_path.rmdir()
+        writable_target = self.root / "writable-bin"
+        writable_target.mkdir()
+        bin_path.symlink_to(writable_target)
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("/catalina/bin exists", result.stderr)
         self.assertFalse(self.started_marker.exists())
 
 

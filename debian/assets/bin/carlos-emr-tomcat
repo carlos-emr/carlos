@@ -99,6 +99,10 @@ if [ -e "${CATALINA_BASE}/bin/setenv.sh" ] || [ -L "${CATALINA_BASE}/bin/setenv.
     echo "carlos-emr: refusing to start: unexpected pre-JVM hook ${CATALINA_BASE}/bin/setenv.sh exists; configure site JVM options in ${CONF_DIR}/carlos-emr.env instead." >&2
     exit 1
 fi
+if [ -e "${CATALINA_BASE}/bin" ] || [ -L "${CATALINA_BASE}/bin" ]; then
+    echo "carlos-emr: refusing to start: unexpected ${CATALINA_BASE}/bin exists; configure site JVM options in ${CONF_DIR}/carlos-emr.env instead." >&2
+    exit 1
+fi
 
 # --- wait for the database --------------------------------------------------
 # Bounded, and it fails the unit rather than looping forever: an operator
