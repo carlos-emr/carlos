@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4bc106f34be4bf6aa9f7bbf5424abb474f6bf773",
+  "comparisonSha256": "3e6588e48553ee3cc9fc924dc286f00c333c94702ee1af6a729cc2e185685d17",
+  "baselineCommit": "32cdbfb3822a896d694e64edf521920a253e7dff",
+  "baselineSourceTree": "4bc106f34be4bf6aa9f7bbf5424abb474f6bf773",
+  "baselineReportSha256": "f2edfcf1ca603435c3f4c209c559de8b06e055494df58b8e6be031458a519ecc",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 871,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.PMmodule.service.ProgramManagerWiringUnitTest",
+    "io.github.carlos_emr.carlos.PMmodule.web.PMMFilterUnitTest",
+    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramFormControlsIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeRoleWriteGuardUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteDisplayRoleUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewFilterUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewNoteAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewStaleNotePreferencesUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.web.Contact2ActionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEdit2ActionTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPdfLabel2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormUtilAttributeUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormUtilTemplateConsultSpecialistUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormUtilTemplateConsultStatusUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormUtilTemplateDocumentUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormUtilTemplateProviderUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormUtilUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnicodeUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayActionReloadUrlUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2ActionRoleFilterUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPanelPrivilegeRegressionUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletFitFieldUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletUnicodeUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HrmReportViewerJspIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.DemographicLabJspIntegrationTest",
+    "io.github.carlos_emr.carlos.login.tld.SecurityTagUnitTest",
+    "io.github.carlos_emr.carlos.managers.InboxManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityInfoManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityPrivilegeReadOnlyUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityPrivilegeSnapshotUnitTest",
+    "io.github.carlos_emr.carlos.report.ReportByTemplateLayoutJspIntegrationTest",
+    "io.github.carlos_emr.carlos.security.PriorityAndInactiveRoleEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.security.RoleAuthorizationHardeningUnitTest",
+    "io.github.carlos_emr.carlos.services.security.SecurityManagerHasReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilegeCheckPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.utility.PatientRecordAccessUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.NotesServiceDraftAccessUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.NotesServiceEncounterTypeIsolationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.NotesServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.NotesServiceNewNoteResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.NotesServiceUnitTest"
+  ],
+  "baselineTestReportsSha256": "3013cf6f4f408d053a2e0f4ea9045a2dbb5b44b76bbebe23255f6f5206422423",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/SecUserRoleDaoImpl.java": {
+      "lines": 100.0,
+      "sourceBlob": "afd1a3170569f12c33a51df16470d3bce972530b",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/PMMFilter.java": {
+      "lines": 100.0,
+      "sourceBlob": "89b310a4b9f4738c719641c530f5078f0a790da4",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManager2Action.java": {
+      "lines": 34.61,
+      "sourceBlob": "285650808017af8fe5d5bd90f440657404e1cf9e",
+      "instructions": 62.44,
+      "branches": 22.72
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingReportCenter2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "429ccffd59fd66a323794032a866943b2a9bb683",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 51.38,
+      "sourceBlob": "814a96f32a01efe8236ad42b57907cd0274fb7f7",
+      "instructions": 64.55,
+      "branches": 93.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewAction.java": {
+      "lines": 50.0,
+      "sourceBlob": "12c53994bb736bce1eadbe4f7b13a0d33965e2e8",
+      "instructions": 50.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecObjPrivilegeDaoImpl.java": {
+      "lines": 4.54,
+      "sourceBlob": "9d1d3dd2d31de3bdf591ca73561dbd81999ebc35",
+      "instructions": 1.72,
+      "branches": 0.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 89.36,
+      "sourceBlob": "9829ee7790a9c62ba3ddbddd5e85324b55bd57ec",
+      "instructions": 90.35,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "d5931a70c86a9d744da048f23702a2d1dc512c45",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPdfLabel2Action.java": {
+      "lines": 85.71,
+      "sourceBlob": "ce3566bc3b340d5bf0531ab00b14032026caa277",
+      "instructions": 77.77,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java": {
+      "lines": 74.02,
+      "sourceBlob": "84e5b4e2433d2f9b9e43a36e117a8638ea5cfc6c",
+      "instructions": 64.53,
+      "branches": 47.5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 32.25,
+      "sourceBlob": "f0b626e95060fa3149947d7d472548a7e99dbcb4",
+      "instructions": 32.98,
+      "branches": 48.21
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPDFServlet.java": {
+      "lines": 66.66,
+      "sourceBlob": "306b2ecf56d8d16b0464f823ae83eb05620e4d8a",
+      "instructions": 62.35,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java": {
+      "lines": 95.55,
+      "sourceBlob": "e38e63ca9e1c225afc2286c75320de9a3f60f85f",
+      "instructions": 96.41,
+      "branches": 90.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDecisionSupportAlerts2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "aab47d2a5c755c26992c4713af670db448d38173",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEForm2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "36dbbd676b1ab730f9700f1fd38054ef04715330",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEpisode2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "6284b4bf568f56377d2d5843a7c1c622f92b7862",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "b67070ed8fdef580a520e6ea7bd4513b8cd691c1",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java": {
+      "lines": 41.66,
+      "sourceBlob": "e4a15837e522e6e3f6f664131ca44e0c56fc974e",
+      "instructions": 41.88,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java": {
+      "lines": 92.72,
+      "sourceBlob": "5d55c874a33b45de42fabb0be5a59ca352ff5473",
+      "instructions": 96.44,
+      "branches": 74.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/InboxManagerImpl.java": {
+      "lines": 100.0,
+      "sourceBlob": "e4297ffbd551263d29350d24dd4e88306ab4c785",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "lines": 100.0,
+      "sourceBlob": "3734d6cd2bdcd03f893a48e1a9cfb28ebd8a657c",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/services/security/SecurityManager.java": {
+      "lines": 100.0,
+      "sourceBlob": "34b7495c9640a02e0a79ee63cda74de4bd6d18b8",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java": {
+      "lines": 100.0,
+      "sourceBlob": "7cb8d77022d48fe1cb449e8997bf579b9c49047b",
+      "instructions": 99.75,
+      "branches": 93.51
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/PatientRecordAccess.java": {
+      "lines": 100.0,
+      "sourceBlob": "be0902da68928ba08861e6e3afecbc407a55ae6a",
+      "instructions": 98.78,
+      "branches": 91.66
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java": {
+      "lines": 26.0,
+      "sourceBlob": "ce95d9c0a02611f1b065a9cbb0a4c2ba2eb452d3",
+      "instructions": 19.76,
+      "branches": 30.0
+    }
+  }
+}

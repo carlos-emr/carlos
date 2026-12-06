@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPdfLabel2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.71,
+    "sourceBlob": "ce3566bc3b340d5bf0531ab00b14032026caa277",
+    "instructions": 77.77,
+    "branches": 75.0
+  },
+  "evidenceSha256": "7238d564f0523d5794822f1159c58ff510c63ccbab590337d1cdf1e658e11bc8"
+}

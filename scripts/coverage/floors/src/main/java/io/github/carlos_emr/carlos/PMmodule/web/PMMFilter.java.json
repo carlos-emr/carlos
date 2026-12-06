@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/PMMFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "89b310a4b9f4738c719641c530f5078f0a790da4",
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "7238d564f0523d5794822f1159c58ff510c63ccbab590337d1cdf1e658e11bc8"
+}

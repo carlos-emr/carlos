@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/PatientRecordAccess.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "be0902da68928ba08861e6e3afecbc407a55ae6a",
+    "instructions": 98.78,
+    "branches": 91.66
+  },
+  "evidenceSha256": "7238d564f0523d5794822f1159c58ff510c63ccbab590337d1cdf1e658e11bc8"
+}
