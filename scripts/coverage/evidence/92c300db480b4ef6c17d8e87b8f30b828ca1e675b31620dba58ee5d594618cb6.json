@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7f735085850f071d2ae49e14fd0f00755d05180d",
+  "comparisonSha256": "a63c54a0f0b6b0a705c729e505be4f9c858f6ad0a8f7691ba69a897528af85e4",
+  "baselineCommit": "8f54cdcac51b2fa571b659087b98d94bbcd66222",
+  "baselineSourceTree": "7f735085850f071d2ae49e14fd0f00755d05180d",
+  "baselineTestSourceTree": "7f34b43aa7fc6817705f42292fee6786f5bd1964",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25 combined reporting validator, table classification, template validator and CDS source catalogue tests",
+  "baselineTestCounts": {
+    "tests": 131,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineReportSha256": "1320de0f557d25753fcd84e8b1481da80ebae4140d292504a7a8037979b1e0da",
+  "baselineTestReportsSha256": "c6c818de51536986d65373884ce2b094026d6e3b3f3cd02eecae9a3cc5eeda26",
+  "baselineTestReportsHashFormat": "SHA-256 of the retained JUnit Platform run summary and runner metadata.",
+  "baselineExecutionDataSha256": "85f879d584d9cf260df2c349810122f4a813e6c0ab8f9b65b20a2dcf13e2de84",
+  "baselineSelectedTestClasses": [
+    "src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidatorUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleReportingClassificationUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateSqlValidatorUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java"
+  ],
+  "baselineMeasuredCounters": {
+    "lines": 93.96551724137932,
+    "instructions": 95.03355704697987,
+    "branches": 76.74418604651163,
+    "missedLines": [
+      305,
+      306,
+      317,
+      318,
+      520,
+      532,
+      539
+    ],
+    "missedBranchLines": [
+      273,
+      276,
+      279,
+      285,
+      313,
+      317,
+      427,
+      455,
+      485,
+      494,
+      517,
+      518,
+      519,
+      531,
+      538,
+      541
+    ],
+    "executableLines": 116
+  },
+  "mergeDeltaMeasuredCounters": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 1
+  },
+  "retainedPriorFloors": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "priorSourceEvidence": [
+    "c773945a4e9f22dc427d2d614172ec00f57702273c25799cee79982b7ebf1853",
+    "f0e3e2738518e80216d3935e5ceed0ab3f79611010f653ea3389a84e25c90b10"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 93.96551724137932,
+      "instructions": 95.03355704697987,
+      "branches": 76.74418604651163,
+      "sourceBlob": "fb0cd024240713cb5c48175144582cebd738cc03"
+    }
+  }
+}

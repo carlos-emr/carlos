@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "ba49a0e2626cf0269fc5580d459b9e8c006fa07982ca445b24d3b587beb7333a",
+ "migration_sha256": "44dfaf926152703df2dbe8f8bedecd030e5673eea67508ebe6cbd826bd8130d4",
  "province": "on",
  "schema": {
   "checks": [
@@ -23,6 +23,11 @@
     "billing_filename_import",
     "billing_filename_reason",
     "`reason` in ('unchanged','collision')"
+   ],
+   [
+    "mcedt_credential",
+    "chk_mcedt_credential_singleton",
+    "`id` = 1"
    ],
    [
     "o19_imported_signature_owner",
@@ -117745,6 +117750,54 @@
     3
    ],
    [
+    "mcedt_credential",
+    "encrypted_password",
+    "longtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    2
+   ],
+   [
+    "mcedt_credential",
+    "id",
+    "tinyint(4)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "mcedt_credential",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "mcedt_credential",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'mcedt-migration'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
     "mdsMSH",
     "acceptAckType",
     "char(2)",
@@ -137199,6 +137252,17 @@
     "NO"
    ],
    [
+    "mcedt_credential",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "mdsMSH",
     "PRIMARY",
     0,
@@ -138546,6 +138610,17 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "property",
+    "idx_property_name",
+    1,
+    1,
+    "name",
     "A",
     null,
     "BTREE",
@@ -144123,6 +144198,15 @@
     null
    ],
    [
+    "mcedt_credential",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
     "mdsMSH",
     "PRIMARY",
     1,
@@ -147911,6 +147995,12 @@
    ],
    [
     "lst_service_restriction",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "mcedt_credential",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

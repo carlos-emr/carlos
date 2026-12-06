@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ca5514e17139fc21783420e68252e930a910b17b",
+  "comparisonSha256": "7fc94682b8cc6e4137e3f60548f0cc162c16c11d0dbd450afad4332acf043e0e",
+  "baselineCommit": "db47dd6ae2c938cc8907d546821a616cfd875d91",
+  "baselineSourceTree": "ca5514e17139fc21783420e68252e930a910b17b",
+  "baselineLane": "Ubuntu 26.04, OpenJDK 25.0.5.1 and JaCoCo 0.8.16. The changed sources were compiled over the previous Maven build and exercised with Maven Surefire focused H2 and unit tests for MCEDT credentials and the report SQL policy. Release qualification requires the complete coverage union.",
+  "baselineReportSha256": "4f7dd0145002fbac87728f25012c05c8240e666dcfe465fb7b0e819b90ed6c8b",
+  "baselineTestCounts": {
+    "tests": 152,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtCredentialConsumerUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtCredentialServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest"
+  ],
+  "baselineTestReportsHashFormat": "SHA-256 of canonical UTF-8 JSON object of sorted report filenames to SHA-256 digests, compact separators with trailing LF",
+  "baselineTestReportsSha256": "980a3fbcf861a909fdcc0b833c283a7e46069477033d766a8756acbdd717f117",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/DelegateFactory.java": {
+      "lines": 93.02325581395348,
+      "instructions": 93.45238095238095,
+      "branches": 100.0,
+      "sourceBlob": "31f97533f0d6bf23ee139962573afaa3026e1750"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/User2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "21bbe323fd62ae5cb9b56b125c19c5522aea9cfc"
+    }
+  }
+}
