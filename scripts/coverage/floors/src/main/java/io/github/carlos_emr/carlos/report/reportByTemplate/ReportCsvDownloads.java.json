@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportCsvDownloads.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.88,
-    "sourceBlob": "1114d802789733de69499c78175ee54bc44781c2",
-    "instructions": 96.62,
-    "branches": 91.53846153846153
+    "lines": 99.43,
+    "sourceBlob": "2f3e6e77a6daef2e01792d7c98f3bea8ede03071",
+    "instructions": 98.86,
+    "branches": 93.84
   },
-  "evidenceSha256": "4c3c1e80ace5cea708dda33f948ecad5a24e25317b31319fec39df56c521001f"
+  "evidenceSha256": "7cb117d2ec4b3ddbcabe2fd1003c08cdfb8016901a040e9235c91e5b362cac6b"
 }
