@@ -88,22 +88,22 @@
                 <td>${carlos:forHtml(requestScope.id)}</td>
             </tr>
             <tr class="b">
-                <td><fmt:message key="admin.facility.edit.label.name"/>: *</td>
+                <td><label for="facilityName"><fmt:message key="admin.facility.edit.label.name"/>: *</label></td>
                 <td><input type="text" name="facility.name" size="32" maxlength="32" id="facilityName" value="${carlos:forHtmlAttribute(facility.name)}"/></td>
             </tr>
             <tr class="b">
-                <td><fmt:message key="admin.facility.edit.label.description"/>: *</td>
+                <td><label for="facilityDesc"><fmt:message key="admin.facility.edit.label.description"/>: *</label></td>
                 <td><input type="text" name="facility.description" size="60" maxlength="70" id="facilityDesc" value="${carlos:forHtmlAttribute(facility.description)}"/></td>
             </tr>
             <tr class="b">
-                <td width="20%"><fmt:message key="admin.facility.edit.label.digitalSignatures"/>:</td>
-                <td><input type="checkbox" name="facility.enableDigitalSignatures" <c:if test="${facility.enableDigitalSignatures}">checked</c:if>/></td>
+                <td width="20%"><label for="facilityEnableDigitalSignatures"><fmt:message key="admin.facility.edit.label.digitalSignatures"/>:</label></td>
+                <td><input type="checkbox" name="facility.enableDigitalSignatures" id="facilityEnableDigitalSignatures" <c:if test="${facility.enableDigitalSignatures}">checked</c:if>/></td>
             </tr>
 
             <tr class="b">
-                <td><fmt:message key="admin.facility.edit.label.rxWarningLevel"/>:</td>
+                <td><label for="facilityRxInteractionWarningLevel"><fmt:message key="admin.facility.edit.label.rxWarningLevel"/>:</label></td>
                 <td>
-                    <select name="facility.rxInteractionWarningLevel">
+                    <select name="facility.rxInteractionWarningLevel" id="facilityRxInteractionWarningLevel">
                         <option value="0" <c:if test="${facility.rxInteractionWarningLevel == '0'}">selected</c:if>><fmt:message key="admin.facility.edit.option.notSpecified"/></option>
                         <option value="1" <c:if test="${facility.rxInteractionWarningLevel == '1'}">selected</c:if>><fmt:message key="admin.facility.edit.option.low"/></option>
                         <option value="2" <c:if test="${facility.rxInteractionWarningLevel == '2'}">selected</c:if>><fmt:message key="admin.facility.edit.option.medium"/></option>
