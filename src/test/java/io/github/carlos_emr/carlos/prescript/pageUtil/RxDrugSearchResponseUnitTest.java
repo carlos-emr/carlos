@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import java.util.Arrays;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
@@ -79,8 +80,8 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     void shouldReturnJsonAndAllowRetry_whenTheCatalogueFailsOrReturnsNoEnvelope() throws Exception {
         var sentinel = new Hashtable<String, Object>(Map.of("id", 0, "name", "None found"));
         when(catalogue.list_drug_element3("SYNTH + &", false)).thenThrow(new Exception("private diagnostic"))
-                .thenReturn(new Vector<>()).thenReturn(new Vector<>(List.of(sentinel)));
-        for (int i = 0; i < 2; i++) {
+                .thenReturn(null).thenReturn(new Vector<>()).thenReturn(new Vector<>(List.of(sentinel)));
+        for (int i = 0; i < 3; i++) {
             assertThat(action.execute()).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(mockResponse.getContentType()).startsWith("application/json");
@@ -89,7 +90,22 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         }
         assertThat(action.execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
-        verify(catalogue, times(3)).list_drug_element3("SYNTH + &", false);
+        verify(catalogue, times(4)).list_drug_element3("SYNTH + &", false);
+    }
+
+    @Test
+    void shouldShowTheSearchAsUnavailable_whenAnyRowCannotIdentifyAProduct() throws Exception {
+        var valid = Map.of("id", "0123", "name", "Synthetic product");
+        for (Object malformed : Arrays.asList(null, "unexpected", Map.of("name", "No ID"),
+                Map.of("id", ""), Map.of("id", "2147483648"), Map.of("id", "-4"),
+                Map.of("id", "1a"), Map.of("id", 42), Map.of("id", 42, "name", " "))) {
+            startRequest();
+            var rows = new Vector<>(Arrays.asList(valid, malformed));
+            when(catalogue.list_drug_element3("SYNTH + &", false)).thenReturn(rows);
+            assertThat(action.execute()).isEqualTo("none");
+            assertThat(mockResponse.getStatus()).isEqualTo(503);
+            assertThat(json.readTree(mockResponse.getContentAsString()).get("error").asText()).isEqualTo("search_unavailable");
+        }
     }
 
     @Test

@@ -2501,10 +2501,13 @@ function popForm2(scriptId, saveAndPrint){
 				}
 
 				const drugSearchBox = jQuery("#searchString");
-				drugSearchBox.on("input", cancelDrugSearch);
-				jQuery("#searchParamSet, #drugCategorySet").on("change", function () {
+				function closePreviousDrugSuggestions() {
 					cancelDrugSearch();
 					drugSearchBox.autocomplete("close");
+				}
+				drugSearchBox.on("input", closePreviousDrugSuggestions);
+				jQuery("#searchParamSet, #drugCategorySet").on("change", function () {
+					closePreviousDrugSuggestions();
 					drugSearchBox.autocomplete("search");
 				});
 				drugSearchBox.autocomplete({
@@ -2524,7 +2527,8 @@ function popForm2(scriptId, saveAndPrint){
 									respond([]);
 									return;
 								}
-								if (!data || !Array.isArray(data.results) || !data.results.length) {
+								if (!data || !Array.isArray(data.results) || !data.results.length
+										|| data.results.some(item => !item || item.id == null)) {
 									setDrugSearchAlert(msgDrugrefUnavailableContact);
 									respond([]);
 									return;

@@ -18,7 +18,7 @@ function fixture() {
     const alerts = [];
     const replies = [];
     const events = {};
-    const state = {exact: false, term: '', abortImmediately: true};
+    const state = {exact: false, term: '', abortImmediately: true, closes: 0};
     let source;
     function search(term) {
         state.term = term;
@@ -30,6 +30,7 @@ function fixture() {
         autocomplete(option) {
             if (typeof option === 'object') source = option.source;
             if (option === 'search') search(state.term);
+            if (option === 'close') state.closes++;
         }
     };
     function jQuery(selector) {
@@ -97,9 +98,11 @@ test('editing text cancels pending work and a mode change searches the current c
     const pending = f.search('SYN');
     f.events.input();
     assert.equal(pending.aborts, 1);
+    assert.equal(f.state.closes, 1);
     assert.deepEqual(f.alerts, []);
     f.state.exact = true;
     f.events.change();
+    assert.equal(f.state.closes, 2);
     assert.equal(f.requests.length, 2);
     assert.equal(f.requests[1].parameters.get('wildcard'), 'true');
     f.requests[1].succeed({results: [{id: 0}]});
@@ -111,7 +114,9 @@ test('unavailable and malformed results are visible and recover on a genuine no-
     f.search('SYN').fail('timeout');
     f.search('SYN').succeed({results: []});
     f.search('SYN').succeed({});
+    f.search('SYN').succeed({results: [null]});
+    f.search('SYN').succeed({results: [{name: 'Unknown'}]});
     f.search('SYN').succeed({results: [{id: 0}]});
-    assert.deepEqual(f.alerts, ['unavailable', 'unavailable', 'unavailable', null]);
-    assert.deepEqual(f.replies, [[], [], [], [0]]);
+    assert.deepEqual(f.alerts, ['unavailable', 'unavailable', 'unavailable', 'unavailable', 'unavailable', null]);
+    assert.deepEqual(f.replies, [[], [], [], [], [], [0]]);
 });

@@ -145,14 +145,25 @@ public final class RxSearchDrug2Action extends ActionSupport {
         }
         // A successful search with no matches has a sentinel row with id 0. The XML-RPC
         // adapter returns an empty vector when DrugRef faults without supplying a result.
-        if (results == null || results.isEmpty()) {
-            logger.error("DrugRef search returned no result envelope");
+        if (results == null || results.isEmpty() || !results.stream().allMatch(RxSearchDrug2Action::isUsableSuggestion)) {
+            logger.error("DrugRef search returned an invalid result envelope");
             return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
         }
         response.setHeader("Cache-Control", "no-store");
         response.setCharacterEncoding("UTF-8");
         jsonify(results, response);
         return NONE;
+    }
+
+    private static boolean isUsableSuggestion(Object value) {
+        if (!(value instanceof Map<?, ?> row) || row.get("id") == null) return false;
+        String id = row.get("id").toString();
+        if ("0".equals(id)) return true; // DrugRef's localized no-match row.
+        try {
+            return Integer.parseInt(id) > 0 && row.get("name") instanceof String name && !name.isBlank();
+        } catch (NumberFormatException invalidId) {
+            return false;
+        }
     }
 
     private String writeSearchError(int status, String code) throws IOException {

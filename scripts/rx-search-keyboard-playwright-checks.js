@@ -127,6 +127,8 @@ async function workflow(s) {
     }
     h.assert(await box.evaluate(input => window.jQuery(input).data('autocompleteCache') === undefined),
       'The drug search box retained completed responses');
+    await box.fill('');
+    h.assert(!await list.isVisible(), 'Editing the search term left the previous products available to pick');
   });
   await s.step('typing a product name lists its products; Enter with nothing highlighted picks nothing and submits nothing', async () => {
     products = await listProducts();
