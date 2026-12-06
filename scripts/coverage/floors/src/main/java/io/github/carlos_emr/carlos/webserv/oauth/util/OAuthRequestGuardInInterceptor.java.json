@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestGuardInInterceptor.java",
   "kind": "floor",
   "floor": {
-    "lines": 71.07438016528926,
-    "instructions": 71.96969696969697,
-    "branches": 60.18518518518518,
-    "sourceBlob": "f2f2edbb159153cbf24d74748225c744a7fb551a"
+    "lines": 80.7843137254902,
+    "instructions": 82.92902066486973,
+    "branches": 65.15151515151516,
+    "sourceBlob": "dca4bc7c3cee41bdf31279065704f19068f50518"
   },
-  "evidenceSha256": "4f8c93204870dc266899118a252b509c45417f4d5c289ebcf060ef62e644f26f"
+  "evidenceSha256": "a0cef52f1794d8a21da2adccca8b7604f646b76b75291c0b5ded1b256eaa13e3"
 }
