@@ -69,7 +69,8 @@ def inputs():
     assert [p["sha"] for p in api("git/commits/" + APP)["parents"]] == [BASE, HEAD]
     build = one(j for j in api(f"actions/runs/{RUN}/jobs?per_page=100")["jobs"] if j["name"] == "Source build with dependency locks")
     assert build["conclusion"] == "success"
-    known_revision(build["id"], APP)
+    pins = json.loads(raw_source(APP, "docs/testing/release-2026.08-lifecycle-baselines.json"))["candidateCli"]
+    assert pins["sha256"] == CLI_HASH and known_revision(build["id"], APP) == [APP, pins["sourceCommit"]]
     a = api("actions/artifacts/" + str(int(os.environ["PACKAGE_ID"])))
     assert a["name"] == "pr-debs" and a["workflow_run"]["id"] == RUN and a["workflow_run"]["head_sha"] == HEAD and not a["expired"]
     assert a["digest"] == os.environ["ARCHIVE_DIGEST"] and re.fullmatch("sha256:[0-9a-f]{64}", a["digest"])
@@ -207,7 +208,9 @@ def standard_run(rid, run):
     jobs = api(f"actions/runs/{rid}/jobs?per_page=100")["jobs"]
     build = one(j for j in jobs if j["name"] == "Source build with dependency locks")
     assert build["conclusion"] == "success"
-    tested = one(actual_revisions(build["id"]))
+    tested, companion = actual_revisions(build["id"])
+    pins = json.loads(raw_source(tested, "docs/testing/release-2026.08-lifecycle-baselines.json"))["candidateCli"]
+    assert pins["sourceCommit"] == companion and pins["sha256"] == CLI_HASH
     if event == "push":
         assert tested == head
     else:
