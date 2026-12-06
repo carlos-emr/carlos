@@ -335,10 +335,19 @@
             </div>
 
 
-            <c:if test="${not empty listview and not empty dxExportToken}">
-                <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(dxExportToken)}"/>
-                <input type="button" class="btn btn-secondary" value="Download Excel"
-                       onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+            <c:if test="${not empty listview}">
+                <c:choose>
+                    <c:when test="${not empty dxExportToken}">
+                        <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(dxExportToken)}"/>
+                        <input type="button" class="btn btn-secondary" value="Download Excel"
+                               onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+                    </c:when>
+                    <c:otherwise>
+                        <div class="alert alert-warning" role="alert">
+                            Report export exceeds the configured download size limit. Narrow the report criteria to export.
+                        </div>
+                    </c:otherwise>
+                </c:choose>
             </c:if>
 
         </form>

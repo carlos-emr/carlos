@@ -326,6 +326,45 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
         }
     }
 
+    @Test
+    void shouldReturnServerErrorWithoutAttachment_whenExcelGenerationFails() throws Exception {
+        DxRegistedPTInfo patient = new DxRegistedPTInfo(
+                "CohortErr", "Synthetic", "F", "1990-01-01", "555-0100", "9000000003",
+                "icd9", "250", "2026-01-01", "2026-08-06", "A");
+        String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
+                .putDxRegistry(getMockSession(), TEST_PROVIDER, List.of(patient)).orElseThrow();
+        addRequestParameter("method", "patientExcelReport");
+        addRequestParameter("provider_no", TEST_PROVIDER);
+        addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
+
+        try (var excel = mockStatic(io.github.carlos_emr.carlos.report.export.DxResearchExcel.class)) {
+            excel.when(() -> io.github.carlos_emr.carlos.report.export.DxResearchExcel.write(any(), any()))
+                    .thenThrow(new java.io.IOException("synthetic disk full"));
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(500);
+            assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void shouldHandleNullOrMixedCohortEntries_whenPublishingResults() throws Exception {
+        addRequestParameter("method", "patientRegistedAll");
+        addRequestParameter("provider_no", TEST_PROVIDER);
+        when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(null);
+        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(getMockRequest().getAttribute(DxresearchReport2Action.EXPORT_TOKEN_ATTRIBUTE)).isNull();
+        assertThat(getMockSession().getAttribute("Counter")).isEqualTo(0);
+
+        List mixed = new ArrayList();
+        mixed.add("ignored-non-dto");
+        when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn((List<DxRegistedPTInfo>) mixed);
+        assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(getMockRequest().getAttribute(DxresearchReport2Action.EXPORT_TOKEN_ATTRIBUTE)).isNull();
+        assertThat(getMockSession().getAttribute("Counter")).isEqualTo(0);
+    }
+
     // ── patientRegistedActive ───────────────────────────────────────────
 
     @Nested

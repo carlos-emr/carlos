@@ -21,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.http.ContentDisposition;
@@ -120,6 +121,28 @@ class HRMDownloadFile2ActionUnitTest {
         ContentDisposition parsed = ContentDisposition.parse(header);
         assertThat(parsed.getType()).isEqualTo("attachment");
         assertThat(parsed.getFilename()).isEqualTo("Müller-Zoë-Résumé.pdf");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ".pdf, application/pdf",
+            ".tiff, image/tiff",
+            ".rtf, text/richtext",
+            ".jpg, image/jpeg",
+            ".gif, image/gif",
+            ".png, image/png",
+            ".html, text/html",
+            ".bin, application/octet-stream"
+    })
+    @DisplayName("should map every HRM file extension to its expected Content-Type with safe attachment headers")
+    void shouldMapContentType_forEachHrmFileExtension(String extension, String expectedContentType) throws Exception {
+        MockHttpServletResponse response = executeHrmDownload("Synthetic", "Patient", "Report", extension);
+
+        assertThat(response.getContentType()).isEqualTo(expectedContentType);
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        ContentDisposition parsed = ContentDisposition.parse(response.getHeader("Content-Disposition"));
+        assertThat(parsed.getType()).isEqualTo("attachment");
+        assertThat(parsed.getFilename()).isEqualTo("Synthetic-Patient-Report" + extension);
     }
 
     private MockHttpServletResponse executeHrmDownload(String lastName, String firstName,
