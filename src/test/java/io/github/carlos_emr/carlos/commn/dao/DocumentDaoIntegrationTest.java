@@ -192,7 +192,6 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
         int head = 73120, child = 73121;
         MergedClinicHistoryFixture.link(entityManager, head, child);
         var earlier = createDocumentWithCtl("lab", PROVIDER_NO, 'A', head);
-        earlier.setUpdatedatetime(new Date(0));
         var clinical = createDocumentWithCtl("lab", PROVIDER_NO, 'A', child);
         var own = createAndPersist("lab", PROVIDER_NO, 'A');
         var foreign = createAndPersist("lab", PROVIDER_NO, 'A');
@@ -201,6 +200,10 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
         var shared = createDocumentWithCtl("lab", PROVIDER_NO, 'A', child);
         shared.setPublic1(1);
         entityManager.flush();
+        // Document stamps the current time on every ORM update. Model an older
+        // persisted row after flushing so the date boundary is exercised.
+        entityManager.createNativeQuery("UPDATE document SET updatedatetime=:date WHERE document_no=:id")
+                .setParameter("date", new java.sql.Timestamp(0)).setParameter("id", earlier.getDocumentNo()).executeUpdate();
         var merged = new DocumentMergeDemographicDAOImpl();
         merged.entityManager = entityManager;
         assertThat(merged.findDocuments("demographic", String.valueOf(head), "lab", false, false, true,
