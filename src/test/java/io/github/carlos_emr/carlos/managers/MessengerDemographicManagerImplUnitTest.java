@@ -300,7 +300,10 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
             when(msgDemoMapDao.findByMessageId(MESSAGE_ID)).thenReturn(List.of(link(READABLE_PATIENT)));
             when(demographicManager.getDemographic(loggedInInfo, READABLE_PATIENT)).thenReturn(null);
 
-            // Current behaviour: a link whose patient is missing comes back as one null entry, not as no entry.
+            // KNOWN DEFECT, pinned so that a fix changes this test on purpose: a link whose patient is missing
+            // comes back as one null entry, not as no entry, and the names-and-ages and name-map methods then
+            // fail with a NullPointerException. One link only, since several missing patients collapse into the
+            // one null of the set.
             assertThat(manager.getAttachedDemographics(loggedInInfo, MESSAGE_ID)).hasSize(1).containsOnlyNulls();
         }
 
