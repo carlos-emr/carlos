@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -51,6 +52,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
 import java.util.Vector;
 
@@ -80,12 +82,16 @@ public final class RxSearchDrug2Action extends ActionSupport {
     public String execute()
             throws IOException, ServletException {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null)) {
+        boolean canReadRx = securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null);
+        String method = request.getParameter("method");
+        if (!canReadRx) {
+            if ("searchAllCategories".equals(method)) {
+                return writeSearchError(HttpServletResponse.SC_FORBIDDEN, "search_forbidden");
+            }
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "missing required sec object (_rx)");
             return NONE;
         }
 
-        String method = request.getParameter("method");
         if ("searchAllCategories".equals(method)) {
             return searchAllCategories();
         } else if ("searchBrandName".equals(method)) {
@@ -130,24 +136,48 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    public String searchAllCategories() {
+    public String searchAllCategories() throws IOException {
         logger.debug("Calling searchAllCategories");
         Parameter parameter = Parameter.from(request.getParameterMap());
-        Vector<Hashtable<String, Object>> results = null;
-
-
+        List<?> results;
         try {
-            results = drugref.list_drug_element3(parameter.searchString(), wildCardRight(parameter.wildcard()));
-            jsonify(results, response);
-        } catch (IOException e) {
-            logger.error("Exception while attempting to contact DrugRef", e);
-            return "error";
+            results = drugref.searchDrugSuggestions(parameter.searchString(), wildCardRight(parameter.wildcard()));
         } catch (Exception e) {
-            logger.error("Unknown Error", e);
-            return "error";
+            logger.error("DrugRef search failed ({})", e.getClass().getSimpleName());
+            return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
         }
+        // A completed search can return one no-match placeholder or a list of named products.
+        if (results == null || results.isEmpty() || !results.stream().allMatch(row -> isUsableSuggestion(row, results.size() == 1))) {
+            logger.error("DrugRef search returned an invalid result envelope");
+            return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
+        }
+        preventResponseCaching();
+        response.setCharacterEncoding("UTF-8");
+        jsonify(results, response);
+        return NONE;
+    }
 
-        return null;
+    private static boolean isUsableSuggestion(Object value, boolean onlyRow) {
+        if (!(value instanceof Map<?, ?> row) || row.get("id") == null
+                || !(row.get("name") instanceof String name) || name.isBlank()) return false;
+        String id = row.get("id").toString();
+        if ("0".equals(id)) return onlyRow;
+        try {
+            return Integer.parseInt(id) > 0;
+        } catch (NumberFormatException _) {
+            return false;
+        }
+    }
+
+    private void preventResponseCaching() {
+        response.setHeader("Cache-Control", "no-store");
+    }
+
+    private String writeSearchError(int status, String code) throws IOException {
+        response.setStatus(status);
+        preventResponseCaching();
+        JsonResponseWriter.write(response, Map.of("error", code));
+        return NONE;
     }
 
     @SuppressWarnings({"unused", "rawtypes", "unchecked"})
@@ -164,7 +194,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
             jsonify(results, response);
         } catch (IOException e) {
             logger.error("Exception creating JSON Object for " + results, e);
-            return "error";
+            return ERROR;
         }
         return null;
     }
@@ -184,7 +214,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
             jsonify(results, response);
         } catch (IOException e) {
             logger.error("Exception creating JSON Object for " + results, e);
-            return "error";
+            return ERROR;
         }
         return null;
     }
@@ -201,7 +231,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Jackson ObjectNode serialization with application/json content type; no HTML rendering")
     private String getInactiveDate() throws IOException {
         response.setContentType("application/json");
-        response.setHeader("Cache-Control", "no-store");
+        preventResponseCaching();
         ObjectNode result = OBJECT_MAPPER.createObjectNode();
         try {
             Vector<?> dates = drugref.getInactiveDate(request.getParameter("din"));
@@ -245,15 +275,13 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return Boolean.FALSE;
     }
 
-    private static void jsonify(final Vector<Hashtable<String, Object>> data,
+    private static void jsonify(final List<?> data,
                                 final HttpServletResponse response) throws IOException {
 
-        Hashtable<String, Vector<Hashtable<String, Object>>> d = new Hashtable<String, Vector<Hashtable<String, Object>>>();
-        d.put("results", data);
         response.setContentType("application/json");
 
         ObjectMapper mapper = OBJECT_MAPPER;
-        ObjectNode jsonArray = (ObjectNode) mapper.valueToTree(d);
+        ObjectNode jsonArray = mapper.valueToTree(Map.of("results", data));
         Writer jsonWriter = response.getWriter();
         jsonWriter.write(jsonArray.toString());
 
