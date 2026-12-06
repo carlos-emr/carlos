@@ -662,3 +662,72 @@ test('consumeInjectedFault removes only recorded injected request failures and u
   assert.deepEqual(cleanRecorder.consoleIssues.map(c => c.location.url), [urlNotes]);
 });
 
+const chartLayout = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp'), 'utf8');
+const paneStartup = chartLayout.match(/jQuery\([^)]*\)\.[^{;]+\{[^{}]*\bviewFullChart\(false\);[^{}]*\}\);/g);
+
+test('the initial chart opens the timeline, starts its sidebars and applies preferences once at DOM ready', () => {
+  assert.equal(paneStartup?.length, 1);
+  assert.equal(chartLayout.match(/\bviewFullChart\(false\);/g)?.length, 1);
+  const document = {};
+  const callbacks = [];
+  const calls = [];
+  vm.runInNewContext(paneStartup[0], {
+    document,
+    jQuery(target) {
+      assert.equal(target, document);
+      return {ready(callback) { callbacks.push(callback); }};
+    },
+    viewFullChart(quick) { calls.push(['chart', quick]); },
+    navBarLoader: class { load() { calls.push(['sidebars']); } },
+    getPreferenceBasedEChart() { calls.push(['preferences']); },
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(callbacks.length, 1);
+  callbacks[0]();
+  assert.deepEqual(calls, [['chart', false], ['sidebars'], ['preferences']]);
+});
+
+test('saved and maximized window sizes apply before the native chart starts', () => {
+  const resizeCallbacks = [...chartLayout.matchAll(
+    /jQuery\([^)]*\)\.[^{;]+\{[^{}]*\bwindow\.resizeTo\([^)]*\)[^{}]*\}\);?/g
+  )];
+  assert.equal(resizeCallbacks.length, 2);
+  for (const callback of resizeCallbacks) {
+    assert.ok(callback.index < chartLayout.indexOf(paneStartup[0]));
+    const document = {};
+    const callbacks = [];
+    const calls = [];
+    const savedSize = callback[0].includes('<%=width%>');
+    const expected = savedSize ? [900, 700] : [1920, 1080];
+    const code = callback[0].replace('<%=width%>', '900').replace('<%=height%>', '700');
+    vm.runInNewContext(code + '\n' + paneStartup[0], {
+      document, screen: {width: 1920, height: 1080},
+      window: {resizeTo(width, height) { calls.push([width, height]); }},
+      jQuery(target) {
+        assert.equal(target, document);
+        return {ready(callback) { callbacks.push(callback); }};
+      },
+      viewFullChart() { calls.push('chart'); },
+      navBarLoader: class { load() { calls.push('sidebars'); } },
+      getPreferenceBasedEChart() {},
+    });
+    assert.equal(callbacks.length, 2);
+    callbacks.forEach(run => run());
+    assert.deepEqual(calls, [expected, 'chart', 'sidebars']);
+  }
+});
+
+test('sidebar overflow uses the height when its last module reports after a window resize', () => {
+  const {loader, context, elements} = harness();
+  context.$F = field => field.startsWith('right') ? '16' : '2';
+  const adjustments = [];
+  loader.adjust = (divs, total, overflow) => adjustments.push([divs, total, overflow]);
+  for (const [column, count] of [['leftNavBar', loader.leftDivs], ['rightNavBar', loader.rightDivs]]) {
+    for (let i = 1; i < count; i++) loader.display(column, column);
+    // Shrink the left column and expand the right one after loading has started.
+    elements[column].getHeight = () => column === 'leftNavBar' ? 14 * 4 : 14 * 60;
+    loader.display(column, column);
+  }
+  assert.deepEqual(adjustments, [[loader.arrLeftDivs, loader.leftDivs * 3, loader.leftDivs * 3 - 4]]);
+});
+
