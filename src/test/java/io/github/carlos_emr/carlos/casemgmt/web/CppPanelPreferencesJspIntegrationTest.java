@@ -40,9 +40,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 
 @Tag("integration")
 @Tag("casemgmt")
+@Tag("web")
+@Isolated("The shared JSP server installs a process-wide SpringUtils bean factory")
 class CppPanelPreferencesJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/casemgmt/viewNotes.jsp";
     private static final String FIRST = "999991";
