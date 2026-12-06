@@ -681,6 +681,13 @@ public class FlowSheetCustom2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin.flowsheet)");
         }
         String dxcodeTriggers = request.getParameter("dxcodeTriggers");
+        if (StringUtils.isBlank(dxcodeTriggers)) {
+            logger.warn("Rejected createNewFlowSheet without dxcodeTriggers from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
+            request.setAttribute("errorMessage", "Diagnosis code triggers are required to create a flowsheet.");
+            return ERROR;
+        }
+        dxcodeTriggers = dxcodeTriggers.trim();
         String displayName = request.getParameter("displayName");
         String warningColour = request.getParameter("warningColour");
         String recommendationColour = request.getParameter("recommendationColour");

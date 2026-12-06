@@ -441,6 +441,29 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
+    @DisplayName("should reject createNewFlowSheet when dxcodeTriggers is missing or blank without writing DB or config")
+    void shouldRejectCreateNewFlowSheet_whenDxCodeTriggersMissingOrBlank() throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+        addRequestParameter("method", "createNewFlowSheet");
+        addRequestParameter("displayName", "Missing Triggers Flow");
+        addRequestParameter("warningColour", "yellow");
+        addRequestParameter("recommendationColour", "green");
+
+        TestableCreateNewFlowSheetAction missingAction = new TestableCreateNewFlowSheetAction();
+        assertThat(executeAction(missingAction)).isEqualTo(ActionSupport.ERROR);
+        assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo(
+                "Diagnosis code triggers are required to create a flowsheet.");
+        assertThat(missingAction.registeredName).isNull();
+
+        addRequestParameter("dxcodeTriggers", "   ");
+        TestableCreateNewFlowSheetAction blankAction = new TestableCreateNewFlowSheetAction();
+        assertThat(executeAction(blankAction)).isEqualTo(ActionSupport.ERROR);
+        assertThat(blankAction.registeredName).isNull();
+
+        verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));
+    }
+
+    @Test
     @DisplayName("should skip existing generated flowsheet names and register after persist")
     void shouldAllocateUniqueFlowSheetName_whenExistingNameCollides() throws Exception {
         allowPrivilege("_admin.flowsheet", "w");
