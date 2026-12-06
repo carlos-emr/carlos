@@ -81,7 +81,6 @@
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     String curUser_no = (String) session.getAttribute("user");
 
-    boolean isSiteAccessPrivacy = false;
     boolean authed = true;
 %>
 
@@ -94,8 +93,6 @@
         return;
     }
 %>
-
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false"><%isSiteAccessPrivacy=true; %></security:oscarSec>
 
 <%!
     ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
@@ -128,6 +125,8 @@
         Program p = programDao.getProgramByName("OSCAR");
         if (p != null) {
             caisiProgram = String.valueOf(p.getId());
+        } else {
+            newCaseManagement = false;
         }
     }
 
@@ -138,6 +137,14 @@
     java.util.ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
     RoleChange change = (RoleChange) request.getAttribute("clinicRoleChange");
     if (change != null) {
+        boolean requiresAssignment = request.getParameter("buttonUpdate") != null
+                || oscarRec.getString("global.btnDelete").equals(request.getParameter("submit"));
+        if ((requiresAssignment && change.assignmentId() == null)
+                || (request.getParameter("buttonSetPrimaryRole") != null && !newCaseManagement)
+                || (change.role() == null && !oscarRec.getString("global.btnDelete").equals(request.getParameter("submit")))) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
         final boolean syncProgram = newCaseManagement;
         final String program = caisiProgram;
         msg = targetValidator.changeStaffRole(loggedInInfo, change.providerNo(), change.role(), change.assignmentId(), formerRole -> {
@@ -166,16 +173,16 @@
 // update the role
     if (request.getParameter("buttonUpdate") != null && request.getParameter("buttonUpdate").length() > 0) {
     String number = change.providerNo();
-        String roleId = request.getParameter("roleId");
+        Integer roleId = change.assignmentId();
         String roleOld = formerRole;
         String roleNew = change.role();
         String encodedRoleNew = SafeEncode.forHtml(roleNew);
 
         if (!"-".equals(roleNew)) {
-            Secuserrole secUserRole = secUserRoleDao.findById(Integer.parseInt(roleId));
+            Secuserrole secUserRole = secUserRoleDao.findById(roleId);
             if (secUserRole != null) {
                 secUserRole.setRoleName(roleNew);
-                secUserRoleDao.updateRoleName(Integer.parseInt(roleId), roleNew);
+                secUserRoleDao.updateRoleName(roleId, roleNew);
                 feedback = MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
 
                 RecycleBin recycleBin = new RecycleBin();
@@ -241,7 +248,7 @@
     String delete = oscarRec.getString("global.btnDelete");
     if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
     String number = change.providerNo();
-        String roleId = request.getParameter("roleId");
+        Integer roleId = change.assignmentId();
         String roleOld = formerRole;
         String roleNew = change.role();
         String encodedRoleOld = SafeEncode.forHtml(roleOld);
@@ -252,7 +259,7 @@
 		Iterator listIterator = secUserRoles.iterator();
 		while(listIterator.hasNext()) {
             Secuserrole secUserRole = (Secuserrole) listIterator.next();
-            if(secUserRole.getId() == Integer.parseInt(roleId)) {
+            if(roleId.equals(secUserRole.getId())) {
 
             secUserRoleDao.deleteById(secUserRole.getId());
             feedback = MessageFormat.format(oscarRec.getString("admin.providerrole.msgDeleted"), encodedRoleOld, SafeEncode.forHtml(number));

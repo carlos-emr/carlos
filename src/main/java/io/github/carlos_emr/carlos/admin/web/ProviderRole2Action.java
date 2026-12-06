@@ -153,11 +153,16 @@ public class ProviderRole2Action extends ActionSupport {
             String roleIdParam = request.getParameter("roleId");
             if (roleIdParam != null && !roleIdParam.isBlank()) {
                 String trimmedRoleId = roleIdParam.trim();
-                if (!trimmedRoleId.matches("\\d{1,9}")) {
+                if (!trimmedRoleId.matches("\\d{1,10}")) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");
                     return NONE;
                 }
-                assignmentId = Integer.valueOf(trimmedRoleId);
+                try {
+                    assignmentId = Integer.valueOf(trimmedRoleId);
+                } catch (NumberFormatException outsideIntegerRange) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");
+                    return NONE;
+                }
                 Secuserrole existing = secuserroleDao.findById(assignmentId);
                 if (existing == null || !Objects.equals(existing.getProviderNo(), targetProviderNo)) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Role does not belong to target provider");

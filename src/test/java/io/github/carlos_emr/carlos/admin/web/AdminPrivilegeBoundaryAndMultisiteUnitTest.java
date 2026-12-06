@@ -157,6 +157,29 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldAcceptFullWidthAssignmentIdAndRefuseOverflow_whenEditingAnOwnedRole() throws Exception {
+            request.setParameter("buttonUpdate", "Update");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "doctor");
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+            Secuserrole existing = new Secuserrole();
+            existing.setProviderNo("200");
+            existing.setRoleName("doctor");
+            when(secuserroleDao.findById(Integer.MAX_VALUE)).thenReturn(existing);
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+
+            request.setParameter("roleId", " 2147483647 ");
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(request.getAttribute("clinicRoleChange")).isEqualTo(
+                    new ProviderRole2Action.RoleChange("200", "doctor", Integer.MAX_VALUE));
+
+            request.setParameter("roleId", "2147483648");
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        }
+
+        @Test
         void shouldRejectWith400_whenRoleIdBelongsToDifferentProvider() throws Exception {
             request.setParameter("buttonUpdate", "Update");
             request.setParameter("providerId", "200");
