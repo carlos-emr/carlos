@@ -91,13 +91,16 @@ function verifyShippedSources() {
   return { maxUtf8Bytes };
 }
 
+const HTML_ESCAPE_MAP = Object.freeze({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#x27;',
+});
+
 function escapeHtml(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#x27;');
+  return Array.from(String(text), (ch) => HTML_ESCAPE_MAP[ch] ?? ch).join('');
 }
 
 function listenServer(handler) {
