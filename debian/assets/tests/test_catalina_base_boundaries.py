@@ -1,0 +1,426 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 CARLOS Contributors
+"""Regression tests for CATALINA_BASE ownership, ReadWritePaths, postinst
+symlink hardening, and carlos-emr-tomcat fail-closed guards (issue #6679).
+
+Run (from the repository root):
+    python3 -m unittest discover -s debian/assets/tests
+"""
+
+import os
+import re
+import socket
+import stat
+import subprocess
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+TMPFILES = ROOT / "debian" / "carlos-emr.tmpfiles"
+POSTINST = ROOT / "debian" / "carlos-emr.postinst"
+SERVICE = ROOT / "debian" / "carlos-emr.carlos-emr.service"
+LAUNCHER = ROOT / "debian" / "assets" / "bin" / "carlos-emr-tomcat"
+
+
+def parse_tmpfiles():
+    entries = {}
+    for line in TMPFILES.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        parts = stripped.split()
+        if len(parts) < 5:
+            continue
+        entries[parts[1]] = (parts[0], parts[2], parts[3], parts[4])
+    return entries
+
+
+def service_directives():
+    lines = []
+    for line in SERVICE.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        lines.append(stripped)
+    return lines
+
+
+def extract_catalina_base_block():
+    text = POSTINST.read_text(encoding="utf-8")
+    match = re.search(
+        r"(# --- CATALINA_BASE -+\n.*?)(?=\n        # The context descriptor is a conffile)",
+        text,
+        re.S,
+    )
+    if match is None:
+        raise AssertionError("could not locate CATALINA_BASE section in debian/carlos-emr.postinst")
+    return match.group(1)
+
+
+class TestTmpfilesCatalinaBoundaries(unittest.TestCase):
+    def test_catalina_base_webapps_and_lib_are_root_owned(self):
+        entries = parse_tmpfiles()
+        self.assertEqual(entries.get("/var/lib/carlos-emr/catalina"), ("d", "0750", "root", "carlos"))
+        self.assertEqual(entries.get("/var/lib/carlos-emr/catalina/webapps"), ("d", "0550", "root", "carlos"))
+        self.assertEqual(entries.get("/var/lib/carlos-emr/catalina/lib"), ("d", "0750", "root", "carlos"))
+
+    def test_only_runtime_state_subdirs_under_catalina_are_carlos_owned(self):
+        entries = parse_tmpfiles()
+        for subdir in ("work", "temp", "prefs"):
+            with self.subTest(subdir=subdir):
+                self.assertEqual(
+                    entries.get(f"/var/lib/carlos-emr/catalina/{subdir}"),
+                    ("d", "0750", "carlos", "carlos"),
+                )
+        # Ensure no unexpected carlos-owned paths sit under catalina/.
+        carlos_owned = {
+            path for path, (_t, _m, uid, _g) in entries.items()
+            if path.startswith("/var/lib/carlos-emr/catalina") and uid == "carlos"
+        }
+        self.assertEqual(
+            carlos_owned,
+            {
+                "/var/lib/carlos-emr/catalina/work",
+                "/var/lib/carlos-emr/catalina/temp",
+                "/var/lib/carlos-emr/catalina/prefs",
+            },
+        )
+
+
+class TestServiceReadWritePaths(unittest.TestCase):
+    EXPECTED_PATHS = [
+        "/var/lib/carlos-emr/catalina/work",
+        "/var/lib/carlos-emr/catalina/temp",
+        "/var/lib/carlos-emr/catalina/prefs",
+        "/var/lib/carlos-emr/heapdumps",
+        "/var/lib/carlos-emr/CarlosDocument",
+        "/var/log/carlos-emr/tomcat",
+        "/run/carlos-emr",
+    ]
+
+    def test_protect_system_strict_and_narrowed_read_write_paths(self):
+        lines = service_directives()
+        self.assertIn("ProtectSystem=strict", lines)
+        rw_lines = [line.split("=", 1)[1] for line in lines if line.startswith("ReadWritePaths=")]
+        self.assertEqual(len(rw_lines), 1, "expected a single ReadWritePaths= directive")
+        paths = rw_lines[0].split()
+        self.assertEqual(paths, self.EXPECTED_PATHS)
+        for forbidden in (
+            "/var/lib/carlos-emr",
+            "/var/lib/carlos-emr/catalina",
+            "/var/lib/carlos-emr/catalina/webapps",
+            "/var/lib/carlos-emr/catalina/lib",
+            "/var/log/carlos-emr",
+        ):
+            self.assertNotIn(forbidden, paths)
+
+
+class TestPostinstCatalinaBoundaries(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="carlos-postinst-cat-")
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.state = self.root / "var/lib/carlos-emr"
+        self.conf_dir = self.root / "etc/carlos-emr"
+        self.tomcat_logs = self.root / "var/log/carlos-emr/tomcat"
+        self.state.mkdir(parents=True)
+        (self.conf_dir / "tomcat").mkdir(parents=True)
+        self.tomcat_logs.mkdir(parents=True)
+        self.install_log = self.root / "install-calls.log"
+
+        # Recording wrapper around `install` that verifies exact -d/-m/-o/-g
+        # flags while applying mkdir + chmod without requiring root privileges.
+        self.shim_dir = self.root / "bin"
+        self.shim_dir.mkdir()
+        install_shim = self.shim_dir / "install"
+        install_shim.write_text(
+            "#!/bin/sh\n"
+            "set -eu\n"
+            f'printf "%s\\n" "$*" >> "{self.install_log}"\n'
+            "mode=''\n"
+            "dir_mode=0\n"
+            "while [ $# -gt 0 ]; do\n"
+            "  case \"$1\" in\n"
+            "    -d) dir_mode=1; shift ;;\n"
+            "    -m) mode=\"$2\"; shift 2 ;;\n"
+            "    -o|-g) shift 2 ;;\n"
+            "    --) shift; break ;;\n"
+            "    *) break ;;\n"
+            "  esac\n"
+            "done\n"
+            "if [ \"$dir_mode\" = 1 ]; then\n"
+            "  for target in \"$@\"; do\n"
+            "    mkdir -p \"$target\"\n"
+            "    [ -z \"$mode\" ] || chmod \"$mode\" \"$target\"\n"
+            "  done\n"
+            "fi\n",
+            encoding="utf-8",
+        )
+        install_shim.chmod(0o755)
+
+    def run_catalina_block(self):
+        block = extract_catalina_base_block()
+        # Relocate the fixed log path so we stay strictly inside self.root.
+        block = block.replace("/var/log/carlos-emr/tomcat", str(self.tomcat_logs))
+        script = f'set -eu\nSTATE="{self.state}"\nCONF_DIR="{self.conf_dir}"\n{block}\n'
+        env = {
+            "PATH": f"{self.shim_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        }
+        return subprocess.run(
+            ["/bin/sh", "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+    def recorded_installs(self):
+        if not self.install_log.exists():
+            return []
+        return self.install_log.read_text(encoding="utf-8").splitlines()
+
+    def test_postinst_has_valid_posix_sh_syntax(self):
+        result = subprocess.run(
+            ["/bin/sh", "-n", str(POSTINST)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_postinst_non_systemd_fallback_sets_root_ownership_on_catalina_webapps_and_lib(self):
+        text = POSTINST.read_text(encoding="utf-8")
+        self.assertRegex(
+            text,
+            r'install -d -m 0750 -o root -g carlos \\\n\s+"\$\{STATE\}/catalina" "\$\{STATE\}/catalina/lib"',
+        )
+        self.assertIn('install -d -m 0550 -o root -g carlos "${STATE}/catalina/webapps"', text)
+        self.assertIn("ln -sfnT ", text)
+
+    def test_fresh_layout_sets_ownership_modes_and_symlinks(self):
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.recorded_installs()
+        self.assertIn(f"-d -m 0750 -o root -g carlos {self.state}/catalina", calls)
+        self.assertIn(f"-d -m 0550 -o root -g carlos {self.state}/catalina/webapps", calls)
+        self.assertIn(f"-d -m 0750 -o root -g carlos {self.state}/catalina/lib", calls)
+        self.assertEqual(stat.S_IMODE((self.state / "catalina").lstat().st_mode), 0o750)
+        self.assertEqual(stat.S_IMODE((self.state / "catalina/webapps").lstat().st_mode), 0o550)
+        self.assertEqual(stat.S_IMODE((self.state / "catalina/lib").lstat().st_mode), 0o750)
+        self.assertTrue((self.state / "catalina/conf").is_symlink())
+        self.assertEqual(os.readlink(self.state / "catalina/conf"), str(self.conf_dir / "tomcat"))
+        self.assertTrue((self.state / "catalina/logs").is_symlink())
+        self.assertEqual(os.readlink(self.state / "catalina/logs"), str(self.tomcat_logs))
+
+    def test_upgrade_replaces_planted_real_directories_at_conf_and_logs_without_shadowing(self):
+        catalina = self.state / "catalina"
+        (catalina / "conf").mkdir(parents=True)
+        (catalina / "conf/server.xml").write_text("<RogueServer/>", encoding="utf-8")
+        (catalina / "logs").mkdir(parents=True)
+        (catalina / "logs/rogue.log").write_text("tampered", encoding="utf-8")
+
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("replacing unexpected non-symlink path", result.stderr)
+        # Must be direct symlinks — never a nested `conf/tomcat` inside a real dir.
+        self.assertTrue((catalina / "conf").is_symlink())
+        self.assertEqual(os.readlink(catalina / "conf"), str(self.conf_dir / "tomcat"))
+        self.assertFalse((self.conf_dir / "tomcat/tomcat").exists())
+        self.assertTrue((catalina / "logs").is_symlink())
+        self.assertEqual(os.readlink(catalina / "logs"), str(self.tomcat_logs))
+
+    def test_upgrade_replaces_redirected_conf_symlink_without_deleting_target(self):
+        catalina = self.state / "catalina"
+        catalina.mkdir(parents=True)
+        evil_dir = self.root / "evil-conf"
+        evil_dir.mkdir()
+        marker = evil_dir / "keep-me"
+        marker.write_text("intact", encoding="utf-8")
+        (catalina / "conf").symlink_to(evil_dir)
+
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((catalina / "conf").is_symlink())
+        self.assertEqual(os.readlink(catalina / "conf"), str(self.conf_dir / "tomcat"))
+        self.assertEqual(marker.read_text(encoding="utf-8"), "intact")
+
+    def test_upgrade_replaces_symlinked_webapps_and_lib_without_following_targets(self):
+        catalina = self.state / "catalina"
+        catalina.mkdir(parents=True)
+        sentinel = self.root / "outside-sentinel"
+        sentinel.mkdir()
+        sentinel.chmod(0o700)
+        (sentinel / "secret").write_text("untouched", encoding="utf-8")
+        (catalina / "webapps").symlink_to(sentinel)
+        (catalina / "lib").symlink_to(sentinel)
+
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("replacing unexpected symlink", result.stderr)
+        for name, expected_mode in (("webapps", 0o550), ("lib", 0o750)):
+            entry = catalina / name
+            self.assertFalse(entry.is_symlink(), f"{name} must be a real directory")
+            self.assertTrue(entry.is_dir())
+            self.assertEqual(stat.S_IMODE(entry.lstat().st_mode), expected_mode)
+        # Sentinel directory and contents were untouched.
+        self.assertEqual(stat.S_IMODE(sentinel.lstat().st_mode), 0o700)
+        self.assertEqual((sentinel / "secret").read_text(encoding="utf-8"), "untouched")
+
+    def test_refuses_symlinked_catalina_base_root(self):
+        outside = self.root / "outside-catalina"
+        outside.mkdir()
+        (self.state / "catalina").symlink_to(outside)
+
+        result = self.run_catalina_block()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a real directory", result.stderr)
+
+
+class TestTomcatLauncherBoundaries(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="carlos-launcher-guard-")
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+        # Minimal loopback listener so wait_for_db succeeds immediately when reached.
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(5)
+        self.port = self.sock.getsockname()[1]
+        self._stop = threading.Event()
+
+        def accept_loop():
+            self.sock.settimeout(0.2)
+            while not self._stop.is_set():
+                try:
+                    conn, _ = self.sock.accept()
+                    conn.close()
+                except TimeoutError:
+                    continue
+                except OSError:
+                    break
+
+        self._thread = threading.Thread(target=accept_loop, daemon=True)
+        self._thread.start()
+        self.addCleanup(self._close_socket)
+
+        source = LAUNCHER.read_text(encoding="utf-8")
+        relocated = re.sub(
+            r"/(?:etc/carlos-emr|var/lib/carlos-emr|usr/share/tomcat11|usr/share/carlos-emr|run/carlos-emr)\b",
+            lambda m: str(self.root) + m.group(0),
+            source,
+        )
+        self.launcher = self.root / "carlos-emr-tomcat"
+        self.launcher.write_text(relocated, encoding="utf-8")
+        self.launcher.chmod(0o755)
+
+        for rel in (
+            "etc/carlos-emr/tomcat",
+            "var/lib/carlos-emr/catalina",
+            "usr/share/tomcat11/bin",
+            "usr/share/tomcat11/lib",
+            "jdk/bin",
+        ):
+            (self.root / rel).mkdir(parents=True, exist_ok=True)
+        (self.root / "etc/carlos-emr/carlos.properties").write_text("", encoding="utf-8")
+        (self.root / "etc/carlos-emr/carlos-emr.env").write_text('CARLOS_JAVA_OPTS=""\n', encoding="utf-8")
+        (self.root / "etc/carlos-emr/tomcat/server.xml").write_text("<Server/>", encoding="utf-8")
+        (self.root / "var/lib/carlos-emr/catalina/conf").symlink_to(self.root / "etc/carlos-emr/tomcat")
+        (self.root / "jdk/release").write_text('JAVA_VERSION="25"\n', encoding="utf-8")
+        (self.root / "jdk/bin/java").symlink_to("/bin/true")
+
+        self.started_marker = self.root / "catalina-started"
+        catalina_sh = self.root / "usr/share/tomcat11/bin/catalina.sh"
+        catalina_sh.write_text(
+            f'#!/bin/sh\nset -eu\nprintf "STARTED %s\\n" "$1" > "{self.started_marker}"\n',
+            encoding="utf-8",
+        )
+        catalina_sh.chmod(0o755)
+
+    def _close_socket(self):
+        self._stop.set()
+        self.sock.close()
+        self._thread.join(timeout=2)
+
+    def run_launcher(self):
+        return subprocess.run(
+            ["bash", str(self.launcher), "run"],
+            env={
+                "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                "JAVA_HOME": str(self.root / "jdk"),
+                "CARLOS_TZ": "UTC",
+                "CARLOS_DB_PORT": str(self.port),
+            },
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+    def test_starts_when_conf_symlink_resolves_to_etc_and_no_setenv_exists(self):
+        result = self.run_launcher()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.started_marker.exists())
+
+    def test_fails_closed_when_conf_is_a_real_directory(self):
+        conf = self.root / "var/lib/carlos-emr/catalina/conf"
+        conf.unlink()
+        conf.mkdir()
+        (conf / "server.xml").write_text("<RogueServer/>", encoding="utf-8")
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a symlink resolving to", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+    def test_fails_closed_when_conf_symlink_points_elsewhere(self):
+        rogue = self.root / "rogue-conf"
+        rogue.mkdir()
+        (rogue / "server.xml").write_text("<RogueServer/>", encoding="utf-8")
+        conf = self.root / "var/lib/carlos-emr/catalina/conf"
+        conf.unlink()
+        conf.symlink_to(rogue)
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a symlink resolving to", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+    def test_fails_closed_when_conf_symlink_is_dangling(self):
+        conf = self.root / "var/lib/carlos-emr/catalina/conf"
+        conf.unlink()
+        conf.symlink_to(self.root / "does-not-exist")
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a symlink resolving to", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+    def test_fails_closed_when_catalina_base_setenv_sh_exists(self):
+        bin_dir = self.root / "var/lib/carlos-emr/catalina/bin"
+        bin_dir.mkdir()
+        pwned = self.root / "setenv-ran"
+        setenv = bin_dir / "setenv.sh"
+        setenv.write_text(f'touch "{pwned}"\nCATALINA_OPTS=""\n', encoding="utf-8")
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("bin/setenv.sh", result.stderr)
+        self.assertFalse(pwned.exists())
+        self.assertFalse(self.started_marker.exists())
+
+    def test_fails_closed_when_catalina_base_setenv_sh_is_a_dangling_symlink(self):
+        bin_dir = self.root / "var/lib/carlos-emr/catalina/bin"
+        bin_dir.mkdir()
+        (bin_dir / "setenv.sh").symlink_to(self.root / "missing-hook.sh")
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("bin/setenv.sh", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
