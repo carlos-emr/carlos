@@ -37,7 +37,7 @@ function nativeReport({context = owned, sites = ['none', owned.clinic], physicia
     if (selector === '#statusTypeAll') return {check: async () => {state.status = '%';}};
     if (selector === 'input[type="submit"][value="Create Report"]') return {click: async () => {state.reports.push({...state});}};
     if (selector === 'tr') return {filter: () => ({count: async () => Number(state.site === owned.clinic && state.provider === owned.providerNo && state.start === '2026-10-20' && state.end === '2026-10-20' && state.patient === '777' && state.status === '%'), first: () => ({locator: () => ({allInnerTexts: async () => ['W', 'A007A', '777']})})})};
-    if (selector.startsWith('a[onclick')) return {};
+    if (selector.startsWith('a[href$="/billing/CA/ON/BillingONCorrection?billing_no=')) return {};
     throw Error('Unexpected locator ' + selector);
   }};
   return frame;

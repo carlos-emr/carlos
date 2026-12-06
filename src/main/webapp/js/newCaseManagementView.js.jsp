@@ -51,7 +51,10 @@
     <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
+<fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
 <fmt:message var="noteSavingLabel" key="web.record.details.saving"/>
+<fmt:message var="noteChangedDuringSignLabel" key="oscarEncounter.signSave.noteChangedDuringCheck"/>
 <fmt:message var="noteEditorLabel" key="encounter.noteBrowser.encounterNote"/>
 <fmt:message var="invalidObservationDateLabel" key="encounter.observationDateInvalid.msg"/>
 <fmt:message var="draftSavingLabel" key="encounter.draftSaving.msg"/>
@@ -214,8 +217,6 @@
     function measurementLoaded(name) {
         registerMeasurementWindow(openWindows[name]);
     }
-
-    var okToClose = false;
 
     function onClosing() {
         for (var idx = 0; idx < measurementWindows.length; ++idx) {
@@ -402,6 +403,10 @@
             // Ctrl+B — Bill (sign, save & bill)
             if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'b') {
                 e.preventDefault();
+                if (noteSwitchSavePending) {
+                    alert(noteSavingMessage);
+                    return;
+                }
                 document.forms['caseManagementEntryForm'].sign.value = 'on';
                 document.forms['caseManagementEntryForm'].toBill.value = 'true';
                 savePage('saveAndExit', '');
@@ -1491,6 +1496,17 @@ function updateCPPNote() {
                 evalScripts: true,
                 postBody: params,
                 onSuccess: function (request) {
+                    // A saved item is answered by the redirect to its refreshed CPP listing
+                    // (issueNoteSave's listCPPNotes result), so that landing counts as saved too.
+                    if (!saveAnsweredByAction(request, url)
+                            && !saveAnsweredByAction(request, ctx + "/CaseManagementView")) {
+                        // Not saved: reopen the editor with the typed text.
+                        complete(false);
+                        $('showEditNote').style.display = 'block';
+                        if ($('channel')) $('channel').style.visibility = 'hidden';
+                        alertSessionEndedNotSaved();
+                        return;
+                    }
                     try {
                         if (request.responseText.length > 0) {
                             $(div).update(request.responseText);
@@ -1512,7 +1528,8 @@ function updateCPPNote() {
                     complete(false);
                     $('showEditNote').style.display = 'block';
                     if ($('channel')) $('channel').style.visibility = 'hidden';
-                    alert(cppSaveError + " " + request.status);
+                    if (request.status == 401) alertSessionEndedNotSaved();
+                    else alert(cppSaveError + " " + request.status);
                 }
             }
         );
@@ -1828,25 +1845,50 @@ function updateCPPNote() {
 
     }
 
-    function pasteToEncounterNote(txt) {
-        let caseNoteElement = document.getElementById(caseNote);
-        if (caseNoteElement) {
-            caseNoteElement.value += "\n" + txt;
-            try {
-                adjustCaseNote();
-                setCaretPosition(caseNoteElement, caseNoteElement.value.length);
-            } catch (error) {
-                // Text is already inserted. Layout/focus failure is not a failed paste.
-                console.error('Encounter text inserted; could not update layout');
-            }
-            return true;
-        } else {
-            console.error('Element with ID caseNote element not found.');
-            return false;
+    // Text a template or a measurement window adds to the note while Sign & Save waits for the
+    // sign-in check. It is held back so the submission signs only what the user saw when they
+    // chose Sign & Save; it is put into the note once that save is refused, or before the user is
+    // asked to look again (see the Sign & Save preflight below).
+    var noteSignPreflightPending = false;
+    var heldNoteInsertions = [];
+    function holdNoteInsertion(apply, sourceWindow) {
+        if (!noteSignPreflightPending) return false;
+        // A calculator stays open during preflight. Keep its latest explicit Paste at its
+        // original position alongside other calculators and template insertions.
+        var pending = sourceWindow && heldNoteInsertions.find(function (entry) { return entry.sourceWindow === sourceWindow; });
+        if (pending) pending.insert = apply;
+        else heldNoteInsertions.push({insert: apply, sourceWindow: sourceWindow});
+        return true;
+    }
+    function releaseHeldNoteInsertions() {
+        noteSignPreflightPending = false;
+        var held = heldNoteInsertions;
+        heldNoteInsertions = [];
+        held.forEach(function (entry) { entry.insert(); });
+        return held.length;
+    }
+
+    function pasteToEncounterNote(txt, expectedEditor, onInserted, sourceWindow) {
+        var caseNoteElement = document.getElementById(caseNote);
+        if (!caseNoteElement || (expectedEditor && expectedEditor !== caseNoteElement) || caseNoteElement.readOnly) return false;
+        if (holdNoteInsertion(function () {
+            pasteToEncounterNote(txt, caseNoteElement, onInserted, sourceWindow);
+        }, sourceWindow)) return true;
+        if (caseNoteElement.disabled) return false;
+        caseNoteElement.value += "\n" + txt;
+        try {
+            adjustCaseNote();
+            setCaretPosition(caseNoteElement, caseNoteElement.value.length);
+        } catch (error) {
+            // Text is already inserted. Layout/focus failure is not a failed paste.
+            console.error('Encounter text inserted; could not update layout');
         }
+        if (onInserted) onInserted(caseNoteElement);
+        return true;
     }
 
     function writeToEncounterNote(request) {
+        if (holdNoteInsertion(function () { writeToEncounterNote(request); })) return;
 
         //$("templatejs").update(request.responseText);
         var text = request.responseText;
@@ -2652,6 +2694,8 @@ function updateCPPNote() {
 
         Element.remove(txtId);
         caseNote = "caseNote_note" + nId;
+        // Lock loss belongs to the prior editor; this selected note has its own lock.
+        lostNoteLock = false;
 
         var input = createNoteTextarea(caseNote, payload, true);
         $(txt).insertBefore(input, $(txt).firstChild);
@@ -2906,6 +2950,10 @@ function updateCPPNote() {
                 evalScripts: true,
                 onSuccess: function (request) {
                     $("notCPP").update(request.responseText);
+                    var replacementEditor = document.forms["caseManagementEntryForm"];
+                    if (replacementEditor && replacementEditor !== caseMgtEntryfrm) {
+                        lostNoteLock = false;
+                    }
                     // The response replaces the form with unchecked controls. Restore the
                     // applied state before the deferred initial note load, including an empty Reset.
                     var refreshedForm = document.forms["caseManagementViewForm"];
@@ -3079,7 +3127,15 @@ function updateCPPNote() {
         // parameters) and a "+" arrived as a space. This is the save that runs when
         // the clinician opens another note or the new-note icon with unsaved text.
         var params = "nId=" + noteId + issueParams + "&demographicNo=" + demographicNo + "&providerNo=" + providerNo + "&numIssues=" + idx + "&obsDate=" + $F("observationDate") + "&encType=" + encodeURIComponent($F(encType)) + "&noteTxt=" + encodeURIComponent(noteTxt);
-        params += "&" + Form.serialize(caseMgtEntryfrm);
+        var formParams = new URLSearchParams(Form.serialize(caseMgtEntryfrm));
+        var issueList = document.getElementById("noteIssues");
+        if (issueList) {
+            formParams.delete("renderedIssueIdentity");
+            issueList.querySelectorAll('input[name="renderedIssueIdentity"]').forEach(function (identity) {
+                formParams.append("renderedIssueIdentity", identity.value);
+            });
+        }
+        params += "&" + formParams.toString();
         // A chart refresh may still fail after this save succeeds. Keep the
         // acknowledged revision editable until its replacement chart arrives.
         if (preserveEditor) params += "&preserveEditor=true";
@@ -3107,13 +3163,13 @@ function updateCPPNote() {
                     restoreControls();
                     var succeeded = request.status >= 200 && request.status < 300 && saveConfirmed;
                     if (!succeeded) {
-                        setTimer();
+                        if (!lostNoteLock) setTimer();
                         if (request.status >= 200 && request.status < 300) alert(savingNoteError);
                     }
                     if (complete) complete(succeeded);
                 },
                 onFailure: function (request) {
-                    if (request.status == 409) {
+                    if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
                         lostNoteLock = true;
                         alert(noteLockLostError);
                     } else if (request.status == 400) {
@@ -3217,6 +3273,7 @@ function updateCPPNote() {
         // Keep the editor and typed text until the server confirms a new notes pane.
         var restoreControls = beginNoteSwitchSave();
         var saveConfirmed = false;
+        var noteLockConflict = false;
 
         CarlosAjax.request(
             url,
@@ -3225,6 +3282,10 @@ function updateCPPNote() {
                 postBody: params,
                 evalScripts: true,
                 onSuccess: function (request) {
+                    if (!saveAnsweredByAction(request, url)) {
+                        alertSessionEndedNotSaved();
+                        return;
+                    }
                     var responseDocument = new DOMParser().parseFromString(request.responseText, "text/html");
                     if (!responseDocument.getElementById("encMainDiv")) {
                         alert(savingNoteError);
@@ -3241,24 +3302,32 @@ function updateCPPNote() {
                     }
                 },
                 onFailure: function (request) {
-                    if (request.status == 409) {
+                    if (request.status == 409 && request.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
+                        noteLockConflict = true;
                         lostNoteLock = true;
                         alert(noteLockLostError);
+                    } else if (request.status == 401) {
+                        alertSessionEndedNotSaved();
                     } else if (request.status == 403) {
                         alert(sessionExpiredError);
                     } else {
-                        alert(savingNoteError + " " + request.status);
+                        alert(request.status == 400 ? invalidObservationDateError : savingNoteError + " " + request.status);
                     }
                 },
                 onComplete: function () {
                     restoreControls();
-                    if (!saveConfirmed && !lostNoteLock) setTimer();
+                    if (noteLockConflict) showAutosaveStatus("conflict", draftSaveConflictMessage);
+                    else if (!saveConfirmed && !lostNoteLock) setTimer();
                 }
             }
         );
         return false;
     }
-    function savePage(method, chain) {
+    function savePage(method, chain, click) {
+        var form = document.forms["caseManagementEntryForm"];
+        var editor = document.getElementById(caseNote);
+        if (!click && editor) click = {editor: editor, text: editor.value, intent: noteSignIntent(form)};
+        resetNoteSignIntent(form);
         // Same guard as saveNoteAjax: once the lock is known lost, a native submit would leave the
         // chart for the refusal page, so warn here and keep the editor and its text.
         if (lostNoteLock) {
@@ -3267,16 +3336,11 @@ function updateCPPNote() {
         }
         // Opening/editing a note refreshes its issue fields asynchronously. Save only
         // after both fragments finish, so the form and its issue selection stay intact.
-        if (deferNoteSaveUntilIssues(function () { savePage(method, chain); })) return false;
-
-        var noteStr;
-        noteStr = $F(caseNote);
-        /*
-    if( noteStr.replace(/^\s+|\s+$/g,"").length == 0 ) {
-        alert("Please enter a note before saving");
-        return false;
-    }
-    */
+        if (!click || click.editor !== editor || click.text !== editor.value) {
+            alert(noteChangedDuringSignMessage);
+            return false;
+        }
+        if (deferNoteSaveUntilIssues(function () { savePage(method, chain, click); })) return false;
 
         if ($("observationDate") != undefined && $("observationDate").value.length > 0 && !validDate()) {
             alert(pastObservationDateError);
@@ -3321,7 +3385,65 @@ function updateCPPNote() {
 
         }
 
+        // While the sign-in check runs, autosave is paused and the note's controls are held
+        // (the saving status shows, and Save, Sign and Bill wait), so the submission carries
+        // the note as it was when Sign & Save was chosen and no other save starts meanwhile.
+        clearAutoSaveTimer();
+        var restoreControls = beginNoteSwitchSave();
+        noteSignPreflightPending = true;
+        whenStillSignedIn(function () {
+            // A disabled control is left out of a form submission: restore them first. A key
+            // press during the check (Ctrl+B) may have changed Sign, Verify or Bill; submit the
+            // choices made when Sign & Save was chosen.
+            restoreControls();
+            if (releaseHeldNoteInsertions() > 0 || document.getElementById(caseNote) !== click.editor || click.editor.value !== click.text) {
+                // Text arrived during the check and is in the note now. The user has not seen
+                // it, so nothing is signed: they review the note and choose Sign & Save again.
+                resetNoteSignIntent(form);
+                setTimer();
+                alert(noteChangedDuringSignMessage);
+                return;
+            }
+            applyNoteSignIntent(form, click.intent);
+            submitNotePage(method, chain);
+        }, function (reason) {
+            restoreControls();
+            releaseHeldNoteInsertions();
+            // A later plain Save must not sign, verify or bill the note.
+            resetNoteSignIntent(form);
+            setTimer();
+            if (reason === FACILITY_SELECTION_PENDING) alertFacilitySelectionPendingNotSaved();
+            else alertSessionEndedNotSaved();
+        });
+        return false;
+    }
 
+    // Sign, Verify and Bill set these hidden fields before Sign & Save; put back their
+    // defaults when that save does not happen.
+    var NOTE_SIGN_FIELDS = {sign: "off", verify: "off", toBill: "false"};
+    function noteSignField(form, name) {
+        var control = form && form.elements ? form.elements[name] : null;
+        return control && control.type === "hidden" ? control : null;
+    }
+    function noteSignIntent(form) {
+        var intent = {};
+        Object.keys(NOTE_SIGN_FIELDS).forEach(function (name) {
+            var control = noteSignField(form, name);
+            if (control) intent[name] = control.value;
+        });
+        return intent;
+    }
+    function applyNoteSignIntent(form, intent) {
+        Object.keys(intent).forEach(function (name) {
+            var control = noteSignField(form, name);
+            if (control) control.value = intent[name];
+        });
+    }
+    function resetNoteSignIntent(form) {
+        applyNoteSignIntent(form, NOTE_SIGN_FIELDS);
+    }
+
+    function submitNotePage(method, chain) {
         document.forms["caseManagementEntryForm"].method.value = method;
         document.forms["caseManagementEntryForm"].ajax.value = false;
         document.forms["caseManagementEntryForm"].chain.value = chain;
@@ -3352,8 +3474,6 @@ function updateCPPNote() {
                 jQuery("#" + jQuery(this).attr('submit_addon')).click();
             }
         );
-
-        return false;
     }
 
     var changeIssueMsg;
@@ -3382,7 +3502,16 @@ function updateCPPNote() {
     var closeWithoutSaveMsg;
     function closeEnc(e) {
         Event.stop(e);
-        if (!lostNoteLock && (origCaseNote != $F(caseNote) || origObservationDate != $("observationDate").value || noteIssuesChanged)) {
+        // The editor cannot display the queued text until the signing check settles.
+        if (heldNoteInsertions.length) {
+            alert(noteSavingMessage);
+            return false;
+        }
+        var editor = $(caseNote);
+        var observationDate = $("observationDate");
+        // Losing write authority never makes unsaved note changes safe to discard.
+        if ((editor && origCaseNote != editor.value)
+                || (observationDate && origObservationDate != observationDate.value) || noteIssuesChanged) {
             if (confirm(closeWithoutSaveMsg)) {
                 clearAutoSaveTimer();
                 window.close();
@@ -3552,13 +3681,113 @@ function updateCPPNote() {
     var queuedNoteSave = null;
     var noteSwitchSavePending = false;
     var noteSavingMessage = "${carlos:forJavaScriptBlock(noteSavingLabel)}";
+    var noteChangedDuringSignMessage = "${carlos:forJavaScriptBlock(noteChangedDuringSignLabel)}";
+    var sessionEndedNotSavedError = "${carlos:forJavaScriptBlock(sessionEndedNotSavedText)}";
+    var facilitySelectionPendingNotSavedError = "${carlos:forJavaScriptBlock(facilitySelectionPendingNotSavedText)}";
+
+    // A save counts only when the save action itself answered (#5868). Once the sign-in
+    // has ended (the inactivity limit, or a facility still to be chosen), the login filter
+    // redirects every request, AJAX included, and the browser follows that redirect to the
+    // sign-in page as an ordinary HTTP 200. That page must never be taken for a saved note
+    // or CPP item, or put in place of the text the clinician typed.
+    function saveAnsweredByAction(response, requestUrl) {
+        if (!(response.status >= 200 && response.status < 300)) return false;
+        if (!response.responseURL) return true;
+        try {
+            var expected = new URL(requestUrl, window.location.href);
+            var actual = new URL(response.responseURL, window.location.href);
+            return actual.origin === expected.origin && actual.pathname === expected.pathname;
+        } catch (invalidUrl) {
+            return false;
+        }
+    }
+
+    function alertSessionEndedNotSaved() {
+        alert(sessionEndedNotSavedError || savingNoteError);
+    }
+
+    // The sign-in is live but still has to choose a facility: say that, not that it expired.
+    function alertFacilitySelectionPendingNotSaved() {
+        alert(facilitySelectionPendingNotSavedError || sessionEndedNotSavedError || savingNoteError);
+    }
+
+    // Sign and Save leaves the chart with a full form submission, so a sign-in page in
+    // its place would discard the note before any script could notice. Ask the session
+    // heartbeat first without following a redirect: a redirect, a 401/403,
+    // {"valid":false} (the inactivity limit ended the sign-in) or
+    // {"facilitySelectionPending":true} (a sign-in still choosing its facility) means the
+    // submission would not be saved, and the note stays on screen. Any other outcome,
+    // including no answer within the time limit, submits as before, so an unreachable
+    // heartbeat never blocks a save. autoRefresh
+    // keeps this check from counting as activity; the submission itself does. If the
+    // limit passes in the moment between this answer and the submission, the submission
+    // is redirected as before and only the autosave draft keeps the text.
+    var SIGN_IN_CHECK_TIMEOUT_MS = 8000;
+    var FACILITY_SELECTION_PENDING = "facilitySelectionPending";
+    function whenStillSignedIn(proceed, refuse) {
+        var settled = false;
+        var timer = null;
+        // Exactly one of proceed or refuse runs, whichever way the check ends; both
+        // release the held controls and autosave.
+        // signedIn is true to submit; otherwise refuse is told why ("facilitySelectionPending"
+        // for a live sign-in still choosing a facility, "signedOut" for anything else), so the
+        // message does not tell a signed-in user that their session has expired.
+        function settle(signedIn) {
+            if (settled) return;
+            settled = true;
+            if (timer) clearTimeout(timer);
+            if (signedIn === true) proceed();
+            else refuse(signedIn === FACILITY_SELECTION_PENDING ? FACILITY_SELECTION_PENDING : "signedOut");
+        }
+        if (typeof fetch !== "function") {
+            settle(true);
+            return;
+        }
+        var controller = typeof AbortController === "function" ? new AbortController() : null;
+        timer = setTimeout(function () {
+            if (controller) controller.abort();
+            settle(true);
+        }, SIGN_IN_CHECK_TIMEOUT_MS);
+        var check;
+        try {
+            check = fetch(ctx + "/status/SessionHeartbeat?autoRefresh=true",
+                    {credentials: "same-origin", redirect: "manual", cache: "no-store",
+                        signal: controller ? controller.signal : undefined});
+        } catch (unavailable) {
+            settle(true);
+            return;
+        }
+        check
+            .then(function (response) {
+                if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) return false;
+                if (!response.ok) return true;
+                return response.json().then(function (state) {
+                    if (state && state.valid === false) return false;
+                    // A signed-in session still choosing a facility is redirected on every
+                    // route but this one, so the submission would be lost as well.
+                    if (state && state.facilitySelectionPending === true) return FACILITY_SELECTION_PENDING;
+                    return true;
+                }, function () {
+                    return true;
+                });
+            }, function () {
+                return true;
+            })
+            .catch(function () {
+                return true;
+            })
+            .then(settle);
+    }
 
     function beginNoteSwitchSave() {
         noteSwitchSavePending = true;
         var form = document.forms["caseManagementEntryForm"];
         // The first chart load runs before the note form has been rendered.
         if (!form) return function () { noteSwitchSavePending = false; };
-        var controls = Array.from(form.elements).map(function (control) {
+        // The toolbar's Save, Sign & Save, Sign, Bill and Attach are <input type="image">,
+        // which form.elements leaves out: hold them too.
+        var images = form.querySelectorAll ? Array.from(form.querySelectorAll('input[type="image"]')) : [];
+        var controls = Array.from(form.elements).concat(images).map(function (control) {
             var disabled = control.disabled;
             control.disabled = true;
             return {control: control, disabled: disabled};
@@ -3991,6 +4220,8 @@ function updateCPPNote() {
         if (changeToView(caseNote, function () { newNote(null); })) {
 
             caseNote = "caseNote_note" + safeNoteIdSuffix;
+            // Clear stale editor state only after the previous editor can be left.
+            lostNoteLock = false;
             document.forms["caseManagementEntryForm"].note_edit.value = "new";
             document.forms["caseManagementEntryForm"].noteId.value = "0";
             document.forms["caseManagementEntryForm"].newNoteIdx.value = newNoteIdx;
@@ -4101,7 +4332,8 @@ function autoSave() {
     }
     function autosaveFailed(req, unexpectedResponse) {
         if (!currentEditor()) return;
-        if (req.status == 409 && !unexpectedResponse) {
+        if (req.status == 409 && !unexpectedResponse
+                && req.getResponseHeader?.("X-Carlos-Note-Lock-Lost") === "true") {
             lostNoteLock = true;
             showAutosaveStatus("conflict", draftSaveConflictMessage);
             return;
@@ -4730,12 +4962,10 @@ function autoSave() {
         }
     }
 
-    function copyCppToCurrentNote() {
-        var currentNoteId = jQuery("input[name='noteId']").val();
-        var currentNoteText = jQuery("#caseNote_note" + currentNoteId).val();
-        currentNoteText += "\n";
-        currentNoteText += jQuery("#noteEditTxt").val();
-        jQuery("#caseNote_note" + currentNoteId).val(currentNoteText);
+    function copyCppToCurrentNote(cppText) {
+        // Read the CPP text now: the editor may be closed before a held copy is applied.
+        var copied = cppText !== undefined ? cppText : jQuery("#noteEditTxt").val();
+        return pasteToEncounterNote(copied);
     }
 
     function selectGroup(programId, demographicNo) {
@@ -4749,140 +4979,45 @@ function autoSave() {
 
 
     function assign(programId, demographicNo) {
-        if (origCaseNote != $F(caseNote) || origObservationDate != $("observationDate").value) {
-            var summaryId = "summary";
-            var summary;
-            var saving = false;
-            var parent = $(caseNote).parentNode.id;
-            var nId = parent.substr(1);
-            var tmp = $(caseNote).value;
-            var sig = 'sig' + nId;
-            saving = true;
-            ajaxSaveNote(sig, nId, tmp);
-            //cancel updating of issues
-            //IE destroys innerHTML of sig div when calling ajax update
-            //so we have to restore it here if the ajax call is aborted
-            //this is buggy don't use
-            /*if( ajaxRequest != undefined  && callInProgress(ajaxRequest.transport) ) {
-                    ajaxRequest.transport.abort();
-                    var siblings = $(caseNote).siblings();
-                    var pos;
+        var form = document.forms["caseManagementEntryForm"];
+        var editor = $(caseNote);
 
-                    for( var idx = 0; idx < siblings.length; ++idx ) {
-                        if( (pos = siblings[idx].id.indexOf("sig")) != -1 ) {
-                            nId = siblings[idx].id.substr(pos+3);
-                            summaryId += nId;
-                            if( $(summaryId) == null ) {
-                                siblings[idx].innerHTML = sigCache;
-                            }
-                            break;
-                        }
-                    }
-                } */
+        function openAttachmentChooser() {
+            var url = ctx + '/PMmodule/ClientSearch2?programId=' + programId
+                + '&noteId=' + form.noteId.value + '&method=attachForm&demographicNo=' + demographicNo;
+            if (chartContext) url += '&sourceChartContext=' + encodeURIComponent(chartContext);
+            popupPage(600, 700, 'group', url);
+        }
 
-            //clear auto save
-            clearTimeout(autoSaveTimer);
+        if (origCaseNote === editor.value && origObservationDate === $("observationDate").value) {
+            openAttachmentChooser();
+            return;
+        }
+
+        var noteId = editor.parentNode.id.substr(1);
+        ajaxSaveNote('sig' + noteId, noteId, editor.value, function (saved) {
+            if (!saved || $(caseNote) !== editor || document.forms["caseManagementEntryForm"] !== form) {
+                return;
+            }
+            clearAutoSaveTimer();
             deleteAutoSave();
 
-                jQuery('#' + caseNote).off('keyup', monitorCaseNote);
-                jQuery('#' + caseNote).off('paste');
+            jQuery('#' + caseNote).off('keyup', monitorCaseNote).off('paste');
             Element.stopObserving(caseNote, 'click', getActiveText);
-
             Element.remove(caseNote);
-
-            //remove observation date input text box but preserve date if there is one
-            if (!saving && $("observationDate") != null) {
-                var observationDate = $("observationDate").value;
-
-                document.getElementById("observationDate").insertAdjacentHTML('afterend', " <span id='obs" + nId + "'>" + observationDate + "</span>");
-                Element.remove("observationDate");
-                Element.remove("observationDate_cal");
-
-                var observationId = "observation" + nId;
-
-                var html = $(observationId).innerHTML;
-
-                html = html.substr(0, html.indexOf(":") + 1) + " <span id='obs" + nId + "'>" + observationDate + "<\/span>" + html.substr(html.indexOf(":") + 1);
-
-                $(observationId).update(html);
-
-            }
-
-            if ($("autosaveTime") != null)
-                Element.remove("autosaveTime");
-
+            ["autosaveTime", "noteIssues", "noteIssues-resolved", "noteIssues-unresolved"].forEach(function (id) {
+                if ($(id) != null) Element.remove(id);
+            });
             destroyNoteIssueAutocomplete();
-            if ($("noteIssues") != null)
-                Element.remove("noteIssues");
 
-            if ($("noteIssues-resolved") != null)
-                Element.remove("noteIssues-resolved");
-
-            if ($("noteIssues-unresolved") != null)
-                Element.remove("noteIssues-unresolved");
-
-            var selectEnc = "encTypeSelect" + nId;
-
-            if ($(selectEnc) != null) {
-                var encTypeId = "encType" + nId;
-                var content = $F(selectEnc);
-                var encType;
-                if (content.length > 0)
-                    encType = "&quot;" + content + "&quot;";
-                else
-                    encType = "";
-                Element.remove(selectEnc);
-                $(encTypeId).update(encType);
-
+            var encounterTypeSelector = "encTypeSelect" + noteId;
+            if ($(encounterTypeSelector) != null) {
+                var selected = $F(encounterTypeSelector);
+                Element.remove(encounterTypeSelector);
+                $("encType" + noteId).update(selected ? "&quot;" + selected + "&quot;" : "");
             }
-            if (tmp.length == 0)
-                tmp = "&nbsp;";
-
-            tmp = tmp.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            tmp = tmp.replace(/\n/g, "<br>");
-
-            if (!saving) {
-                if (largeNote(tmp)) {
-                    var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + nId + "' alt='Minimize Display' onclick='minView(event)' style='float:right; margin-right:5px; margin-bottom:3px; ' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
-                    $(sig).insertAdjacentHTML('beforebegin', btmImg);
-                }
-                var printImg = "print" + nId;
-                var img = "<img title='Minimize Display' id='quitImg" + nId + "' onclick='minView(event)' style='float:right; margin-right:5px; margin-top: 2px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
-                var printimg = notePrintButton(nId);
-                var input = "<div id='txt" + nId + "'>" + tmp + "<\/div>";
-
-                var func;
-                var editWarn = "editWarn" + nId;
-                if ($F(editWarn) == "true") {
-                    func = "noPrivs(event);";
-                } else {
-                    func = "editNote(event);";
-                }
-
-                var editAnchor = "<a title='Edit' id='edit" + nId + "' href='#' onclick='" + func + " return false;' style='float: right; margin-right: 5px;'>" + editLabel + "</a>";
-                var editId = "edit" + nId;
-
-                $(parent).insertAdjacentHTML('afterbegin', editAnchor);
-                $(editId).insertAdjacentHTML('afterend', input);
-
-
-                if (nId.substr(0, 1) != "0") {
-                    Element.remove(printImg);
-                    $(editId).insertAdjacentHTML('beforebegin', printimg);
-                    $(parent).insertAdjacentHTML('afterbegin', img);
-                }
-
-                $(parent).insertAdjacentHTML('afterbegin', img);
-
-                $(parent).style.height = "auto";
-
-            }
-        }//else{
-        var noteId = document.forms["caseManagementEntryForm"].noteId.value;
-        var url = '<%=request.getContextPath()%>/PMmodule/ClientSearch2?programId=' + programId + '&noteId=' + noteId + '&method=attachForm&demographicNo=' + demographicNo;
-        if (chartContext) url += '&sourceChartContext=' + encodeURIComponent(chartContext);
-        popupPage(600, 700, 'group', url);
-        //}
+            openAttachmentChooser();
+        }, true);
     }
 
     function setIssueCheckbox(val) {
@@ -4913,20 +5048,32 @@ function autoSave() {
 
 
     function doInformedConsent(demographicNo) {
-        var checked = jQuery("#informedConsentCheck").attr("checked");
-        if (checked) {
+        var checkbox = jQuery("#informedConsentCheck");
+        var checked = checkbox.is(':checked');
+        if (checked && !checkbox.prop("disabled")) {
             var forSure = window.confirm("Are you sure you would like to indicate that Informed Consent has been collected?");
             if (forSure) {
+                // Keep further saves disabled until the chart reloads after an unconfirmed write.
+                checkbox.prop("checked", false).prop("disabled", true);
+                var unconfirmed = function () {
+                    checkbox.prop("checked", false);
+                    window.alert("Informed consent save could not be confirmed. Reopen the chart and retry only if consent is still absent.");
+                };
                 jQuery.post(ctx + "/DemographicExtService",
                     {method: "saveNewValue", demographicNo: demographicNo, key: "informedConsent", value: "yes"},
                     function (data, textStatus) {
-                        if (data != undefined && parseInt(data.value) > 0) {
+                        var id = data && data.value;
+                        var saved = (typeof id === "number" && Number.isSafeInteger(id) && id > 0)
+                            || (typeof id === "string" && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)));
+                        if (saved) {
                             jQuery("#informedConsentDiv").remove();
+                        } else {
+                            unconfirmed();
                         }
-                    }, 'json');
+                    }, 'json').fail(unconfirmed);
 
             } else {
-                jQuery("#informedConsentCheck").attr("checked", false);
+                checkbox.prop("checked", false);
             }
         }
     }
@@ -4972,7 +5119,14 @@ function autoSave() {
 
     }
 
-    window.addEventListener("beforeunload", function () {
+    window.addEventListener("beforeunload", function (event) {
+        if (heldNoteInsertions.length) {
+            event.preventDefault();
+            event.returnValue = true;
+        }
+    });
+
+    window.addEventListener("pagehide", function () {
         for (var x = 0; x < activeCCWindows.length; x++) {
             activeCCWindows[x].close();
         }

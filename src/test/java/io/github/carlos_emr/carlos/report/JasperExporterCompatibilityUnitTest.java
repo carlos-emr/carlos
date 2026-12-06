@@ -9,7 +9,10 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
+import net.sf.jasperreports.engine.JRDataSource;
 import net.sf.jasperreports.engine.JREmptyDataSource;
+import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JRField;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionJavaScript;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -17,6 +20,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Exercises the application's Jasper PDF facade and direct JDK spreadsheet writer. */
 @Tag("unit")
@@ -68,6 +72,38 @@ class JasperExporterCompatibilityUnitTest {
         try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes.toByteArray()))) {
             assertThat(workbook.getNumberOfSheets()).isEqualTo(1);
             assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo(TEXT);
+        }
+    }
+
+    @Test
+    void shouldThrowIllegalStateException_whenJasperDesignCannotCompile() {
+        var creator = new OscarDocumentCreator();
+        var invalid = new ByteArrayInputStream("<not-jrxml/>".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> creator.getJasperReport(invalid))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Report generation failed");
+    }
+
+    @Test
+    void shouldThrowIllegalStateException_whenJasperFillFails() throws Exception {
+        var creator = new OscarDocumentCreator();
+        var failingSource = new JRDataSource() {
+            @Override
+            public boolean next() throws JRException {
+                throw new JRException("FAKE fill failure");
+            }
+
+            @Override
+            public Object getFieldValue(JRField jrField) {
+                return null;
+            }
+        };
+        try (var input = template()) {
+            assertThatThrownBy(() -> creator.fillDocumentStream(
+                    new HashMap<>(), new ByteArrayOutputStream(), OscarDocumentCreator.PDF,
+                    input, failingSource, null))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Report generation failed");
         }
     }
 }

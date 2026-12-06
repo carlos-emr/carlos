@@ -37,7 +37,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +51,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -128,6 +133,17 @@ class RateLimitFilterUnitTest extends CarlosUnitTestBase {
      */
     private void initFilterWithPaths(boolean enforcing, int requests, int windowSeconds, String paths)
             throws Exception {
+        initFilterWithPaths(enforcing, requests, windowSeconds, paths, null);
+    }
+
+    /**
+     * Like {@link #initFilterWithPaths(boolean, int, int, String)}, also naming the tiers counted
+     * apart from the global counter ({@code WAF_RATE_LIMIT_INDEPENDENT_PATHS}; {@code null} = key
+     * missing).
+     */
+    private void initFilterWithPaths(boolean enforcing, int requests, int windowSeconds, String paths,
+            String independentPaths) throws Exception {
+        when(mockProperties.getProperty("WAF_RATE_LIMIT_INDEPENDENT_PATHS")).thenReturn(independentPaths);
         when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
         when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn(enforcing ? "enforce" : "detect");
         when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn(String.valueOf(requests));
@@ -136,6 +152,33 @@ class RateLimitFilterUnitTest extends CarlosUnitTestBase {
         when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn("127.0.0.1,::1,0:0:0:0:0:0:0:1");
         when(mockProperties.getProperty("WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS")).thenReturn("300");
         filter.init(mock(FilterConfig.class));
+    }
+
+    /**
+     * Initialises the filter, in enforce mode, with the global rate and the tiers the shipped
+     * {@code carlos.properties} sets.
+     *
+     * @return the shipped global request limit per window
+     */
+    private int initFilterFromShippedProperties() throws Exception {
+        Properties shipped = new Properties();
+        try (Reader reader = Files.newBufferedReader(Path.of("src/main/resources/carlos.properties"))) {
+            shipped.load(reader);
+        }
+        int globalLimit = Integer.parseInt(shipped.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS"));
+        initFilterWithPaths(true, globalLimit,
+                Integer.parseInt(shipped.getProperty("WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS")),
+                shipped.getProperty("WAF_RATE_LIMIT_PATHS"),
+                shipped.getProperty("WAF_RATE_LIMIT_INDEPENDENT_PATHS"));
+        return globalLimit;
+    }
+
+    private HttpServletRequest requestForPath(String uri) {
+        HttpServletRequest r = mock(HttpServletRequest.class);
+        when(r.getContextPath()).thenReturn("/carlos");
+        when(r.getRemoteAddr()).thenReturn("10.0.0.1");
+        when(r.getRequestURI()).thenReturn(uri);
+        return r;
     }
 
     private HttpServletRequest requestForIp(String ip) {
@@ -296,6 +339,24 @@ class RateLimitFilterUnitTest extends CarlosUnitTestBase {
             verify(response).sendError(eq(429), anyString());
         }
 
+        /**
+         * A response something earlier already committed cannot take a status or a header, so
+         * the refusal writes neither; the request still never reaches the chain.
+         */
+        @Test
+        @DisplayName("should refuse without writing to a response that is already committed")
+        void shouldRefuseWithoutWriting_whenResponseIsAlreadyCommitted() throws Exception {
+            initFilter(true, 1, 60); // limit of 1
+            when(response.isCommitted()).thenReturn(true);
+
+            filter.doFilter(request, response, chain); // 1st — allowed
+            filter.doFilter(request, response, chain); // 2nd — refused
+
+            verify(chain, times(1)).doFilter(request, response);
+            verify(response, never()).setHeader(eq("Retry-After"), anyString());
+            verify(response, never()).sendError(anyInt(), anyString());
+        }
+
         @Test
         @DisplayName("should fallback to global rate when no path matches")
         void shouldFallbackToGlobalRate_whenNoPathMatch() throws Exception {
@@ -422,6 +483,33 @@ class RateLimitFilterUnitTest extends CarlosUnitTestBase {
 
             // /login limit of 2 should still apply — three requests on the
             // matrix-param-suffixed path should yield a 429 on the third.
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(eq(429), anyString());
+        }
+
+        /**
+         * A percent-encoded path ({@code /%6cogin}) is decoded by Tomcat and runs {@code /login}, so
+         * it must count against the /login tier. The rate tier is chosen from the container's
+         * servlet path, not the raw request URI.
+         */
+        @Test
+        @DisplayName("should match /login path-rate when the request path is percent-encoded")
+        void shouldMatchLoginRate_whenLoginPathIsPercentEncoded() throws Exception {
+            when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn("enforce");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn("100");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS")).thenReturn("60");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_PATHS")).thenReturn("/login=2/60");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn("127.0.0.1,::1");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS")).thenReturn("300");
+            filter.init(mock(FilterConfig.class));
+
+            when(request.getRequestURI()).thenReturn("/carlos/%6cogin");
+            when(request.getServletPath()).thenReturn("/login");
+
             filter.doFilter(request, response, chain);
             filter.doFilter(request, response, chain);
             filter.doFilter(request, response, chain);
@@ -611,6 +699,118 @@ class RateLimitFilterUnitTest extends CarlosUnitTestBase {
             filter.doFilter(request, response, chain); // 1st — allowed
             filter.doFilter(request, response, chain); // 2nd — allowed
             filter.doFilter(request, response, chain); // 3rd — blocked by global, not /ws/
+
+            verify(response).sendError(eq(429), anyString());
+        }
+
+        /**
+         * A stolen SOAP token flooding {@code /ws/} from one address uses up that address's whole
+         * {@code /ws/} allowance at the start of every window. An administrator behind the same address
+         * (one clinic NAT) must still be able to revoke the token, so the shipped tiers give the
+         * revocation route its own counter. Uses the shipped {@code carlos.properties} values.
+         */
+        @Test
+        @DisplayName("should let SOAP token revocation through when the address's shared /ws tier is used up")
+        void shouldAllowTokenRevocation_whenSharedWsTierIsExhausted() throws Exception {
+            initFilterFromShippedProperties();
+            int wsLimit = filter.getPathRates().get("/ws/").requests;
+
+            when(request.getRequestURI()).thenReturn("/carlos/ws/services/ScheduleService");
+            for (int i = 0; i <= wsLimit; i++) {
+                filter.doFilter(request, response, chain);
+            }
+            verify(response).sendError(eq(429), anyString());
+
+            HttpServletRequest revocation = requestForPath("/carlos/ws/rs/soapTokens");
+            HttpServletResponse revocationResponse = mock(HttpServletResponse.class);
+
+            filter.doFilter(revocation, revocationResponse, chain);
+
+            verify(revocationResponse, never()).sendError(anyInt(), anyString());
+            verify(chain).doFilter(revocation, revocationResponse);
+        }
+
+        /**
+         * Every other request from the address, static assets included, also counts against its
+         * global allowance, so busy clinic traffic or a stolen token's flood can use that up too. The
+         * shipped configuration lists the revocation tier in
+         * {@code WAF_RATE_LIMIT_INDEPENDENT_PATHS}, so only the revocation tier's own counter applies
+         * to it. Uses the shipped {@code carlos.properties} values.
+         */
+        @Test
+        @DisplayName("should let SOAP token revocation through when the address's global allowance is used up")
+        void shouldAllowTokenRevocation_whenGlobalCounterIsExhausted() throws Exception {
+            int globalLimit = initFilterFromShippedProperties();
+
+            when(request.getRequestURI()).thenReturn("/carlos/provider/providercontrol");
+            for (int i = 0; i <= globalLimit; i++) {
+                filter.doFilter(request, response, chain);
+            }
+            verify(response).sendError(eq(429), anyString());
+
+            HttpServletRequest revocation = requestForPath("/carlos/ws/rs/soapTokens");
+            HttpServletResponse revocationResponse = mock(HttpServletResponse.class);
+
+            filter.doFilter(revocation, revocationResponse, chain);
+
+            verify(revocationResponse, never()).sendError(anyInt(), anyString());
+            verify(chain).doFilter(revocation, revocationResponse);
+        }
+
+        /**
+         * Independent from the global counter is not unlimited: the tier's own counter still
+         * refuses a flood aimed at the route itself.
+         */
+        @Test
+        @DisplayName("should still refuse an independent tier's requests beyond its own limit")
+        void shouldBlock429_whenIndependentTierIsExhausted() throws Exception {
+            initFilterWithPaths(true, 100, 60, "/ws/rs/soapTokens=2/60,/ws/=200/60", "/ws/rs/soapTokens");
+
+            when(request.getRequestURI()).thenReturn("/carlos/ws/rs/soapTokens");
+            filter.doFilter(request, response, chain); // 1st — allowed
+            filter.doFilter(request, response, chain); // 2nd — allowed
+            filter.doFilter(request, response, chain); // 3rd — blocked by its own tier
+
+            verify(response).sendError(eq(429), anyString());
+            verify(chain, times(2)).doFilter(request, response);
+        }
+
+        /**
+         * A request on an independent tier is counted on that tier alone, so it takes nothing from
+         * the allowance the address's other traffic shares.
+         */
+        @Test
+        @DisplayName("should leave the global allowance untouched by an independent tier's requests")
+        void shouldLeaveGlobalAllowanceUntouched_whenRequestMatchesIndependentTier() throws Exception {
+            initFilterWithPaths(true, 2, 60, "/ws/rs/soapTokens=30/60", "/ws/rs/soapTokens");
+
+            HttpServletRequest revocation = requestForPath("/carlos/ws/rs/soapTokens");
+            HttpServletResponse revocationResponse = mock(HttpServletResponse.class);
+            for (int i = 0; i < 5; i++) {
+                filter.doFilter(revocation, revocationResponse, chain);
+            }
+            verify(revocationResponse, never()).sendError(anyInt(), anyString());
+
+            filter.doFilter(request, response, chain); // 1st ordinary request — allowed
+            filter.doFilter(request, response, chain); // 2nd ordinary request — allowed
+            verify(response, never()).sendError(anyInt(), anyString());
+            filter.doFilter(request, response, chain); // 3rd — global limit of 2 reached
+            verify(response).sendError(eq(429), anyString());
+        }
+
+        /**
+         * An override of {@code WAF_RATE_LIMIT_PATHS} that drops the revocation tier must not leave
+         * the route with no limit: an independent entry without its own tier is ignored, and the
+         * request keeps the global counter (and the broader tier it now matches).
+         */
+        @Test
+        @DisplayName("should keep the global counter for an independent entry that has no tier of its own")
+        void shouldApplyGlobalCounter_whenIndependentPathHasNoTier() throws Exception {
+            initFilterWithPaths(true, 1, 60, "/ws/=200/60", "/ws/rs/soapTokens");
+
+            when(request.getRequestURI()).thenReturn("/carlos/ws/rs/soapTokens");
+            filter.doFilter(request, response, chain); // 1st — allowed
+            filter.doFilter(request, response, chain); // 2nd — blocked by the global limit of 1
 
             verify(response).sendError(eq(429), anyString());
         }

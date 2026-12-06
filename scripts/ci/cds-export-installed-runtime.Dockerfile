@@ -11,9 +11,13 @@ RUN dpkg-buildpackage -us -uc -b
 
 FROM ubuntu:26.04@sha256:19fcd1bf268f02b60aca3bd30bd8a6d9a11759a430e32921833e65f16d87348a
 ENV DEBIAN_FRONTEND=noninteractive
+# nosemgrep: java.vulnerable-components.docker-java-jdk-install-openjdk-avx512-base64.docker-java-jdk-install-openjdk-avx512-base64 -- build enforces openjdk-25-jre-headless >= 25.0.5.1+2-1~26.04.1 (USN-9157-1 / CVE-2026-114938)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     openjdk-25-jdk-headless tomcat11 openssl python3 python3-bcrypt python3-defusedxml \
     mariadb-client libxml2-utils util-linux procps strace ca-certificates \
+    && jre_version="$(dpkg-query -W -f='${Version}' openjdk-25-jre-headless)" \
+    && echo "Installed OpenJDK runtime: $jre_version" \
+    && dpkg --compare-versions "$jre_version" ge '25.0.5.1+2-1~26.04.1' \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=cli-builder /tmp/carlos-ctl_*_all.deb /tmp/cli-package/
 RUN apt-get update && apt-get install -y --no-install-recommends /tmp/cli-package/*.deb \

@@ -10,6 +10,7 @@ package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -27,6 +28,7 @@ import java.util.List;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.catalina.connector.ClientAbortException;
+import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -425,7 +427,7 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
         try (LogCapture log = LogCapture.forLogger(ProviderSignatureImage2Action.class)) {
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
-            List<LogEvent> errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
+            var errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
             if (clientAbort) {
                 assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
                 assertThat(errors).isEmpty();

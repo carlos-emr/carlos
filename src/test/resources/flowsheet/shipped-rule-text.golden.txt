@@ -1,0 +1,2801 @@
+## ckdFlowsheet.xml ACR target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isMale() == true )
+        eval( m.getDataAsDouble() > 2.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## ckdFlowsheet.xml ACR target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isFemale() == true )
+        eval( m.getDataAsDouble() > 2.8 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## diabetesQueensFlowsheet.xml A1C target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 7.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## diabetesQueensFlowsheet.xml A1C target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 2.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## diabetesQueensFlowsheet.xml HYPE target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 0.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## diabetesQueensFlowsheet.xml BMI target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 18.5 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## diabetesQueensFlowsheet.xml BMI target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 24.9 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## diabetesQueensFlowsheet.xml LDL target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 2.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## diabetesQueensFlowsheet.xml TCHD target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## diabetesQueensFlowsheet.xml ACR target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isMale() == true )
+        eval( m.getDataAsDouble() > 2.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## diabetesQueensFlowsheet.xml ACR target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isFemale() == true )
+        eval( m.getDataAsDouble() > 2.8 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## hepCFlowsheet.xml FIBM target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 1.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## hepCFlowsheet.xml FIBS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FIBS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FIBS") > 12.0 )
+    then
+        m.addWarning("FIBS", "FIBS  "+m.getLastDateRecordedInMonthsMsg("FIBS")+" ");
+end
+## hepCFlowsheet.xml FIBS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FIBS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FIBS") >= 10 )
+        eval( m.getLastDateRecordedInMonths("FIBS") <= 12 )
+    then
+        m.addRecommendation("FIBS", "FIBS  "+m.getLastDateRecordedInMonthsMsg("FIBS")+" ");
+end
+## hepCFlowsheet.xml FIBS rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FIBS3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FIBS") == -1.0 )
+    then
+        m.addWarning("FIBS", "FIBS  "+m.getLastDateRecordedInMonthsMsg("FIBS")+" ");
+end
+## hepCFlowsheet.xml APRI target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 0.7 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## hepCFlowsheet.xml FIB4 target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 1.44 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## hepCFlowsheet.xml USND rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "USND1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("USND") > 6.0 )
+    then
+        m.addWarning("USND", "USND  "+m.getLastDateRecordedInMonthsMsg("USND")+" ");
+end
+## hepCFlowsheet.xml USND rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "USND2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("USND") >= 5 )
+        eval( m.getLastDateRecordedInMonths("USND") <= 6 )
+    then
+        m.addRecommendation("USND", "USND  "+m.getLastDateRecordedInMonthsMsg("USND")+" ");
+end
+## hepCFlowsheet.xml USND rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "USND3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("USND") == -1.0 )
+    then
+        m.addWarning("USND", "USND  "+m.getLastDateRecordedInMonthsMsg("USND")+" ");
+end
+## hivFlowsheet.xml CD4 rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CD41"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CD4") > 3.0 )
+    then
+        m.addWarning("CD4", "CD4  "+m.getLastDateRecordedInMonthsMsg("CD4")+" ");
+end
+## hivFlowsheet.xml CD4 rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CD42"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CD4") >= 2 )
+        eval( m.getLastDateRecordedInMonths("CD4") <= 3 )
+    then
+        m.addRecommendation("CD4", "CD4  "+m.getLastDateRecordedInMonthsMsg("CD4")+" ");
+end
+## hivFlowsheet.xml CD4 rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CD43"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CD4") == -1.0 )
+    then
+        m.addWarning("CD4", "CD4  "+m.getLastDateRecordedInMonthsMsg("CD4")+" ");
+end
+## hivFlowsheet.xml CD4P rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CD4P1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CD4P") > 3.0 )
+    then
+        m.addWarning("CD4P", "CD4P  "+m.getLastDateRecordedInMonthsMsg("CD4P")+" ");
+end
+## hivFlowsheet.xml CD4P rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CD4P2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CD4P") >= 2 )
+        eval( m.getLastDateRecordedInMonths("CD4P") <= 3 )
+    then
+        m.addRecommendation("CD4P", "CD4P  "+m.getLastDateRecordedInMonthsMsg("CD4P")+" ");
+end
+## hivFlowsheet.xml CD4P rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CD4P3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CD4P") == -1.0 )
+    then
+        m.addWarning("CD4P", "CD4P  "+m.getLastDateRecordedInMonthsMsg("CD4P")+" ");
+end
+## hivFlowsheet.xml VLOA rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "VLOA1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("VLOA") > 3.0 )
+    then
+        m.addWarning("VLOA", "VLOA  "+m.getLastDateRecordedInMonthsMsg("VLOA")+" ");
+end
+## hivFlowsheet.xml VLOA rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "VLOA2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("VLOA") >= 2 )
+        eval( m.getLastDateRecordedInMonths("VLOA") <= 3 )
+    then
+        m.addRecommendation("VLOA", "VLOA  "+m.getLastDateRecordedInMonthsMsg("VLOA")+" ");
+end
+## hivFlowsheet.xml VLOA rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "VLOA3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("VLOA") == -1.0 )
+    then
+        m.addWarning("VLOA", "VLOA  "+m.getLastDateRecordedInMonthsMsg("VLOA")+" ");
+end
+## hivFlowsheet.xml Hb rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Hb1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Hb") > 3.0 )
+    then
+        m.addWarning("Hb", "Hb  "+m.getLastDateRecordedInMonthsMsg("Hb")+" ");
+end
+## hivFlowsheet.xml Hb rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Hb2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Hb") >= 2 )
+        eval( m.getLastDateRecordedInMonths("Hb") <= 3 )
+    then
+        m.addRecommendation("Hb", "Hb  "+m.getLastDateRecordedInMonthsMsg("Hb")+" ");
+end
+## hivFlowsheet.xml Hb rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Hb3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Hb") == -1.0 )
+    then
+        m.addWarning("Hb", "Hb  "+m.getLastDateRecordedInMonthsMsg("Hb")+" ");
+end
+## hivFlowsheet.xml ALT rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ALT1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("ALT") > 12.0 )
+    then
+        m.addWarning("ALT", "ALT  "+m.getLastDateRecordedInMonthsMsg("ALT")+" ");
+end
+## hivFlowsheet.xml ALT rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ALT2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("ALT") >= 10 )
+        eval( m.getLastDateRecordedInMonths("ALT") <= 12 )
+    then
+        m.addRecommendation("ALT", "ALT  "+m.getLastDateRecordedInMonthsMsg("ALT")+" ");
+end
+## hivFlowsheet.xml ALT rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ALT3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("ALT") == -1.0 )
+    then
+        m.addWarning("ALT", "ALT  "+m.getLastDateRecordedInMonthsMsg("ALT")+" ");
+end
+## hivFlowsheet.xml SCR rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SCR1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SCR") > 12.0 )
+    then
+        m.addWarning("SCR", "SCR  "+m.getLastDateRecordedInMonthsMsg("SCR")+" ");
+end
+## hivFlowsheet.xml SCR rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SCR2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SCR") >= 10 )
+        eval( m.getLastDateRecordedInMonths("SCR") <= 12 )
+    then
+        m.addRecommendation("SCR", "SCR  "+m.getLastDateRecordedInMonthsMsg("SCR")+" ");
+end
+## hivFlowsheet.xml SCR rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SCR3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SCR") == -1.0 )
+    then
+        m.addWarning("SCR", "SCR  "+m.getLastDateRecordedInMonthsMsg("SCR")+" ");
+end
+## hivFlowsheet.xml FBS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBS") > 12.0 )
+    then
+        m.addWarning("FBS", "FBS  "+m.getLastDateRecordedInMonthsMsg("FBS")+" ");
+end
+## hivFlowsheet.xml FBS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBS") >= 10 )
+        eval( m.getLastDateRecordedInMonths("FBS") <= 12 )
+    then
+        m.addRecommendation("FBS", "FBS  "+m.getLastDateRecordedInMonthsMsg("FBS")+" ");
+end
+## hivFlowsheet.xml FBS rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBS3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBS") == -1.0 )
+    then
+        m.addWarning("FBS", "FBS  "+m.getLastDateRecordedInMonthsMsg("FBS")+" ");
+end
+## hivFlowsheet.xml TCHD rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TCHD1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TCHD") > 12.0 )
+    then
+        m.addWarning("TCHD", "TCHD  "+m.getLastDateRecordedInMonthsMsg("TCHD")+" ");
+end
+## hivFlowsheet.xml TCHD rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TCHD2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TCHD") >= 10 )
+        eval( m.getLastDateRecordedInMonths("TCHD") <= 12 )
+    then
+        m.addRecommendation("TCHD", "TCHD  "+m.getLastDateRecordedInMonthsMsg("TCHD")+" ");
+end
+## hivFlowsheet.xml TCHD rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TCHD3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TCHD") == -1.0 )
+    then
+        m.addWarning("TCHD", "TCHD  "+m.getLastDateRecordedInMonthsMsg("TCHD")+" ");
+end
+## hivFlowsheet.xml LDL rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "LDL1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("LDL") > 12.0 )
+    then
+        m.addWarning("LDL", "LDL  "+m.getLastDateRecordedInMonthsMsg("LDL")+" ");
+end
+## hivFlowsheet.xml LDL rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "LDL2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("LDL") >= 10 )
+        eval( m.getLastDateRecordedInMonths("LDL") <= 12 )
+    then
+        m.addRecommendation("LDL", "LDL  "+m.getLastDateRecordedInMonthsMsg("LDL")+" ");
+end
+## hivFlowsheet.xml LDL rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "LDL3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("LDL") == -1.0 )
+    then
+        m.addWarning("LDL", "LDL  "+m.getLastDateRecordedInMonthsMsg("LDL")+" ");
+end
+## hivFlowsheet.xml WT rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WT1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WT") > 3.0 )
+    then
+        m.addWarning("WT", "WT  "+m.getLastDateRecordedInMonthsMsg("WT")+" ");
+end
+## hivFlowsheet.xml WT rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WT2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WT") >= 2 )
+        eval( m.getLastDateRecordedInMonths("WT") <= 3 )
+    then
+        m.addRecommendation("WT", "WT  "+m.getLastDateRecordedInMonthsMsg("WT")+" ");
+end
+## hivFlowsheet.xml WT rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WT3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WT") == -1.0 )
+    then
+        m.addWarning("WT", "WT  "+m.getLastDateRecordedInMonthsMsg("WT")+" ");
+end
+## hivFlowsheet.xml IART rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "IART1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("IART") == -1.0 )
+    then
+        m.addWarning("IART", "IART  "+m.getLastDateRecordedInMonthsMsg("IART")+" ");
+end
+## hivFlowsheet.xml 5DAA rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "5DAA1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("5DAA") > 3.0 )
+    then
+        m.addWarning("5DAA", "5DAA  "+m.getLastDateRecordedInMonthsMsg("5DAA")+" ");
+end
+## hivFlowsheet.xml 5DAA rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "5DAA2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("5DAA") >= 2 )
+        eval( m.getLastDateRecordedInMonths("5DAA") <= 3 )
+    then
+        m.addRecommendation("5DAA", "5DAA  "+m.getLastDateRecordedInMonthsMsg("5DAA")+" ");
+end
+## hivFlowsheet.xml 5DAA rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "5DAA3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("5DAA") == -1.0 )
+    then
+        m.addWarning("5DAA", "5DAA  "+m.getLastDateRecordedInMonthsMsg("5DAA")+" ");
+end
+## hivFlowsheet.xml HLA rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HLA1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HLA") == -1.0 )
+    then
+        m.addWarning("HLA", "HLA  "+m.getLastDateRecordedInMonthsMsg("HLA")+" ");
+end
+## hivFlowsheet.xml HIVG rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HIVG1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HIVG") == -1.0 )
+    then
+        m.addWarning("HIVG", "HIVG  "+m.getLastDateRecordedInMonthsMsg("HIVG")+" ");
+end
+## hivFlowsheet.xml HpBS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HpBS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HpBS") == -1.0 )
+    then
+        m.addWarning("HpBS", "HpBS  "+m.getLastDateRecordedInMonthsMsg("HpBS")+" ");
+end
+## hivFlowsheet.xml HpBA rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HpBA1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HpBA") == -1.0 )
+    then
+        m.addWarning("HpBA", "HpBA  "+m.getLastDateRecordedInMonthsMsg("HpBA")+" ");
+end
+## hivFlowsheet.xml HPBC rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HPBC1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HPBC") == -1.0 )
+    then
+        m.addWarning("HPBC", "HPBC  "+m.getLastDateRecordedInMonthsMsg("HPBC")+" ");
+end
+## hivFlowsheet.xml HpCA rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HpCA1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HpCA") == -1.0 )
+    then
+        m.addWarning("HpCA", "HpCA  "+m.getLastDateRecordedInMonthsMsg("HpCA")+" ");
+end
+## hivFlowsheet.xml HPCP rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HPCP1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HPCP") == -1.0 )
+    then
+        m.addWarning("HPCP", "HPCP  "+m.getLastDateRecordedInMonthsMsg("HPCP")+" ");
+end
+## hivFlowsheet.xml VDRL rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "VDRL1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("VDRL") == -1.0 )
+    then
+        m.addWarning("VDRL", "VDRL  "+m.getLastDateRecordedInMonthsMsg("VDRL")+" ");
+end
+## hivFlowsheet.xml TOXP rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TOXP1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TOXP") == -1.0 )
+    then
+        m.addWarning("TOXP", "TOXP  "+m.getLastDateRecordedInMonthsMsg("TOXP")+" ");
+end
+## hivFlowsheet.xml PPD rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PPD1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("PPD") == -1.0 )
+    then
+        m.addWarning("PPD", "PPD  "+m.getLastDateRecordedInMonthsMsg("PPD")+" ");
+end
+## hivFlowsheet.xml PAP rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PAP1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("PAP") > 12.0 )
+    then
+        m.addWarning("PAP", "PAP  "+m.getLastDateRecordedInMonthsMsg("PAP")+" ");
+end
+## hivFlowsheet.xml PAP rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PAP2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("PAP") == -1.0 )
+    then
+        m.addWarning("PAP", "PAP  "+m.getLastDateRecordedInMonthsMsg("PAP")+" ");
+end
+## hivFlowsheet.xml Flu rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Flu1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Flu") > 12.0 )
+    then
+        m.addWarning("Flu", "Flu  "+m.getLastDateRecordedInMonthsMsg("Flu")+" ");
+end
+## hivFlowsheet.xml Flu rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Flu2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Flu") == -1.0 )
+    then
+        m.addWarning("Flu", "Flu  "+m.getLastDateRecordedInMonthsMsg("Flu")+" ");
+end
+## hivFlowsheet.xml Td rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Td1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Td") > 120.0 )
+    then
+        m.addWarning("Td", "Td  "+m.getLastDateRecordedInMonthsMsg("Td")+" ");
+end
+## hivFlowsheet.xml Td rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Td2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Td") == -1.0 )
+    then
+        m.addWarning("Td", "Td  "+m.getLastDateRecordedInMonthsMsg("Td")+" ");
+end
+## hivFlowsheet.xml HepA rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HepA1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HepA") == -1.0 )
+    then
+        m.addWarning("HepA", "HepA  "+m.getLastDateRecordedInMonthsMsg("HepA")+" ");
+end
+## hivFlowsheet.xml HepB rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HepB1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HepB") == -1.0 )
+    then
+        m.addWarning("HepB", "HepB  "+m.getLastDateRecordedInMonthsMsg("HepB")+" ");
+end
+## omdAsthmaFlowsheet.xml ADYSY target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml ACOSY target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml AWHSY target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml ACTSY target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml ANSY target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 0.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml ANELV target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 0.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml ASWA target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isDataEqualTo("Yes")   )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml ASWAN target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 0.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml ALPA target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isDataEqualTo("Yes")   )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdAsthmaFlowsheet.xml ANR target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdCOPDFlowsheet.xml BMI target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 27.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdCOPDFlowsheet.xml SUO2 rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SUO21"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SUO2") > 12.0 )
+    then
+        m.addWarning("SUO2", "SUO2  "+m.getLastDateRecordedInMonthsMsg("SUO2")+" ");
+end
+## omdCOPDFlowsheet.xml SUO2 rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SUO22"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SUO2") == -1.0 )
+    then
+        m.addWarning("SUO2", "SUO2  "+m.getLastDateRecordedInMonthsMsg("SUO2")+" ");
+end
+## omdCOPDFlowsheet.xml NOVS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "NOVS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("NOVS") > 12.0 )
+    then
+        m.addWarning("NOVS", "NOVS  "+m.getLastDateRecordedInMonthsMsg("NOVS")+" ");
+end
+## omdCOPDFlowsheet.xml NOVS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "NOVS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("NOVS") == -1.0 )
+    then
+        m.addWarning("NOVS", "NOVS  "+m.getLastDateRecordedInMonthsMsg("NOVS")+" ");
+end
+## omdCOPDFlowsheet.xml COPM rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "COPM1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("COPM") > 6.0 )
+    then
+        m.addWarning("COPM", "COPM  "+m.getLastDateRecordedInMonthsMsg("COPM")+" ");
+end
+## omdCOPDFlowsheet.xml COPM rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "COPM2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("COPM") == -1.0 )
+    then
+        m.addWarning("COPM", "COPM  "+m.getLastDateRecordedInMonthsMsg("COPM")+" ");
+end
+## omdCOPDFlowsheet.xml RPPT rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "RPPT1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("RPPT") > 6.0 )
+    then
+        m.addWarning("RPPT", "RPPT  "+m.getLastDateRecordedInMonthsMsg("RPPT")+" ");
+end
+## omdCOPDFlowsheet.xml RPPT rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "RPPT2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("RPPT") == -1.0 )
+    then
+        m.addWarning("RPPT", "RPPT  "+m.getLastDateRecordedInMonthsMsg("RPPT")+" ");
+end
+## omdCOPDFlowsheet.xml EPR2 rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EPR21"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EPR") > 6.0 )
+    then
+        m.addWarning("EPR2", "EPR2  "+m.getLastDateRecordedInMonthsMsg("EPR2")+" ");
+end
+## omdCOPDFlowsheet.xml EPR2 rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EPR22"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EPR") == -1.0 )
+    then
+        m.addWarning("EPR2", "EPR2  "+m.getLastDateRecordedInMonthsMsg("EPR2")+" ");
+end
+## omdCOPDFlowsheet.xml PSPA rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PSPA1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("PSPA") > 6.0 )
+    then
+        m.addWarning("PSPA", "PSPA  "+m.getLastDateRecordedInMonthsMsg("PSPA")+" ");
+end
+## omdCOPDFlowsheet.xml PSPA rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PSPA2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("PSPA") == -1.0 )
+    then
+        m.addWarning("PSPA", "PSPA  "+m.getLastDateRecordedInMonthsMsg("PSPA")+" ");
+end
+## omdChf.xml EGFR target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 60.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdChf.xml SCR target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isMale() == true )
+        eval( m.getDataAsDouble() >= 110.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdChf.xml SCR target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isFemale() == true )
+        eval( m.getDataAsDouble() >= 90.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdChf.xml CERV target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 0.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml A1C rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "A1C1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("A1C") > 3.0 )
+    then
+        m.addWarning("A1C", "A1C  "+m.getLastDateRecordedInMonthsMsg("A1C")+" ");
+end
+## omdDiabetesFlowsheet.xml A1C rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "A1C2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("A1C") == -1.0 )
+    then
+        m.addWarning("A1C", "A1C  "+m.getLastDateRecordedInMonthsMsg("A1C")+" ");
+end
+## omdDiabetesFlowsheet.xml A1C target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 7.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml FBS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBS") > 3.0 )
+    then
+        m.addWarning("FBS", "FBS  "+m.getLastDateRecordedInMonthsMsg("FBS")+" ");
+end
+## omdDiabetesFlowsheet.xml FBS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBS") == -1.0 )
+    then
+        m.addWarning("FBS", "FBS  "+m.getLastDateRecordedInMonthsMsg("FBS")+" ");
+end
+## omdDiabetesFlowsheet.xml FBS target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## omdDiabetesFlowsheet.xml FBS target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 7.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml FBPC rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBPC1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBPC") > 3.0 )
+    then
+        m.addWarning("FBPC", "FBPC  "+m.getLastDateRecordedInMonthsMsg("FBPC")+" ");
+end
+## omdDiabetesFlowsheet.xml FBPC rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBPC2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBPC") == -1.0 )
+    then
+        m.addWarning("FBPC", "FBPC  "+m.getLastDateRecordedInMonthsMsg("FBPC")+" ");
+end
+## omdDiabetesFlowsheet.xml FBPC target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 5.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## omdDiabetesFlowsheet.xml FBPC target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 10.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml LDL rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "LDL1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("LDL") > 12.0 )
+    then
+        m.addWarning("LDL", "LDL  "+m.getLastDateRecordedInMonthsMsg("LDL")+" ");
+end
+## omdDiabetesFlowsheet.xml LDL rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "LDL2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("LDL") == -1.0 )
+    then
+        m.addWarning("LDL", "LDL  "+m.getLastDateRecordedInMonthsMsg("LDL")+" ");
+end
+## omdDiabetesFlowsheet.xml LDL target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 2.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml HDL rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HDL1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HDL") > 12.0 )
+    then
+        m.addWarning("HDL", "HDL  "+m.getLastDateRecordedInMonthsMsg("HDL")+" ");
+end
+## omdDiabetesFlowsheet.xml HDL rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HDL2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HDL") == -1.0 )
+    then
+        m.addWarning("HDL", "HDL  "+m.getLastDateRecordedInMonthsMsg("HDL")+" ");
+end
+## omdDiabetesFlowsheet.xml TCHD rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TCHD1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TCHD") > 12.0 )
+    then
+        m.addWarning("TCHD", "TCHD  "+m.getLastDateRecordedInMonthsMsg("TCHD")+" ");
+end
+## omdDiabetesFlowsheet.xml TCHD rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TCHD2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TCHD") == -1.0 )
+    then
+        m.addWarning("TCHD", "TCHD  "+m.getLastDateRecordedInMonthsMsg("TCHD")+" ");
+end
+## omdDiabetesFlowsheet.xml TCHD target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml TG rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TG1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TG") > 12.0 )
+    then
+        m.addWarning("TG", "TG  "+m.getLastDateRecordedInMonthsMsg("TG")+" ");
+end
+## omdDiabetesFlowsheet.xml TG rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TG2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TG") == -1.0 )
+    then
+        m.addWarning("TG", "TG  "+m.getLastDateRecordedInMonthsMsg("TG")+" ");
+end
+## omdDiabetesFlowsheet.xml TG target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 2.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml ACR rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ACR1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("ACR") > 12.0 )
+    then
+        m.addWarning("ACR", "ACR  "+m.getLastDateRecordedInMonthsMsg("ACR")+" ");
+end
+## omdDiabetesFlowsheet.xml ACR rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ACR2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("ACR") == -1.0 )
+    then
+        m.addWarning("ACR", "ACR  "+m.getLastDateRecordedInMonthsMsg("ACR")+" ");
+end
+## omdDiabetesFlowsheet.xml ACR target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isMale() == true )
+        eval( m.getDataAsDouble() >= 2.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml ACR target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isFemale() == true )
+        eval( m.getDataAsDouble() >= 2.8 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml EGFR rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EGFR1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EGFR") > 12.0 )
+    then
+        m.addWarning("EGFR", "EGFR  "+m.getLastDateRecordedInMonthsMsg("EGFR")+" ");
+end
+## omdDiabetesFlowsheet.xml EGFR rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EGFR2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EGFR") == -1.0 )
+    then
+        m.addWarning("EGFR", "EGFR  "+m.getLastDateRecordedInMonthsMsg("EGFR")+" ");
+end
+## omdDiabetesFlowsheet.xml Flu rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Flu1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Flu") > 12.0 )
+    then
+        m.addWarning("Flu", "Flu  "+m.getLastDateRecordedInMonthsMsg("Flu")+" ");
+end
+## omdDiabetesFlowsheet.xml Flu rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Flu2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Flu") == -1.0 )
+    then
+        m.addWarning("Flu", "Flu  "+m.getLastDateRecordedInMonthsMsg("Flu")+" ");
+end
+## omdDiabetesFlowsheet.xml BP rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BP1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BP") > 3.0 )
+    then
+        m.addWarning("BP", "BP  "+m.getLastDateRecordedInMonthsMsg("BP")+" ");
+end
+## omdDiabetesFlowsheet.xml BP rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BP2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BP") == -1.0 )
+    then
+        m.addWarning("BP", "BP  "+m.getLastDateRecordedInMonthsMsg("BP")+" ");
+end
+## omdDiabetesFlowsheet.xml BMI rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") >= 3 )
+        eval( m.getLastDateRecordedInMonths("BMI") <= 6 )
+    then
+        m.addRecommendation("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## omdDiabetesFlowsheet.xml BMI rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") > 6.0 )
+    then
+        m.addWarning("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## omdDiabetesFlowsheet.xml BMI rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") == -1.0 )
+    then
+        m.addWarning("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## omdDiabetesFlowsheet.xml BMI target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 18.5 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## omdDiabetesFlowsheet.xml BMI target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 24.9 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml WAIS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WAIS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WAIS") >= 3 )
+        eval( m.getLastDateRecordedInMonths("WAIS") <= 6 )
+    then
+        m.addRecommendation("WAIS", "WAIS  "+m.getLastDateRecordedInMonthsMsg("WAIS")+" ");
+end
+## omdDiabetesFlowsheet.xml WAIS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WAIS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WAIS") > 6.0 )
+    then
+        m.addWarning("WAIS", "WAIS  "+m.getLastDateRecordedInMonthsMsg("WAIS")+" ");
+end
+## omdDiabetesFlowsheet.xml WAIS rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WAIS3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WAIS") == -1.0 )
+    then
+        m.addWarning("WAIS", "WAIS  "+m.getLastDateRecordedInMonthsMsg("WAIS")+" ");
+end
+## omdDiabetesFlowsheet.xml WAIS target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 102.0 )
+        eval( m.isMale() == true )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## omdDiabetesFlowsheet.xml WAIS target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 88.0 )
+        eval( m.isFemale() == true )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml EDF rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EDF1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EDF") > 12.0 )
+    then
+        m.addWarning("EDF", "EDF  "+m.getLastDateRecordedInMonthsMsg("EDF")+" ");
+end
+## omdDiabetesFlowsheet.xml SMBG rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SMBG1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SMBG") > 3.0 )
+    then
+        m.addWarning("SMBG", "SMBG  "+m.getLastDateRecordedInMonthsMsg("SMBG")+" ");
+end
+## omdDiabetesFlowsheet.xml SMBG rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SMBG2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SMBG") == -1.0 )
+    then
+        m.addWarning("SMBG", "SMBG  "+m.getLastDateRecordedInMonthsMsg("SMBG")+" ");
+end
+## omdDiabetesFlowsheet.xml HYPE rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HYPE1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HYPE") > 3.0 )
+    then
+        m.addWarning("HYPE", "HYPE  "+m.getLastDateRecordedInMonthsMsg("HYPE")+" ");
+end
+## omdDiabetesFlowsheet.xml HYPE rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HYPE2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HYPE") == -1.0 )
+    then
+        m.addWarning("HYPE", "HYPE  "+m.getLastDateRecordedInMonthsMsg("HYPE")+" ");
+end
+## omdDiabetesFlowsheet.xml HYPE target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 0.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdDiabetesFlowsheet.xml EYEE rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EYEE1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EYEE") > 12.0 )
+    then
+        m.addWarning("EYEE", "EYEE  "+m.getLastDateRecordedInMonthsMsg("EYEE")+" ");
+end
+## omdDiabetesFlowsheet.xml EYEE rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EYEE2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EYEE") == -1.0 )
+    then
+        m.addWarning("EYEE", "EYEE  "+m.getLastDateRecordedInMonthsMsg("EYEE")+" ");
+end
+## omdDiabetesFlowsheet.xml FTE rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FTE1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FTE") > 12.0 )
+    then
+        m.addWarning("FTE", "FTE  "+m.getLastDateRecordedInMonthsMsg("FTE")+" ");
+end
+## omdDiabetesFlowsheet.xml FTE rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FTE2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FTE") == -1.0 )
+    then
+        m.addWarning("FTE", "FTE  "+m.getLastDateRecordedInMonthsMsg("FTE")+" ");
+end
+## omdDiabetesFlowsheet.xml FTLS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FTLS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FTLS") > 12.0 )
+    then
+        m.addWarning("FTLS", "FTLS  "+m.getLastDateRecordedInMonthsMsg("FTLS")+" ");
+end
+## omdDiabetesFlowsheet.xml FTLS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FTLS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FTLS") == -1.0 )
+    then
+        m.addWarning("FTLS", "FTLS  "+m.getLastDateRecordedInMonthsMsg("FTLS")+" ");
+end
+## omdDiabetesFlowsheet.xml NRTF rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "NRTF1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("NRTF") > 12.0 )
+    then
+        m.addWarning("NRTF", "NRTF  "+m.getLastDateRecordedInMonthsMsg("NRTF")+" ");
+end
+## omdDiabetesFlowsheet.xml NRTF rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "NRTF2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("NRTF") == -1.0 )
+    then
+        m.addWarning("NRTF", "NRTF  "+m.getLastDateRecordedInMonthsMsg("NRTF")+" ");
+end
+## omdDiabetesFlowsheet.xml FGLC rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FGLC1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FGLC") > 12.0 )
+    then
+        m.addWarning("FGLC", "FGLC  "+m.getLastDateRecordedInMonthsMsg("FGLC")+" ");
+end
+## omdDiabetesFlowsheet.xml FGLC rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FGLC2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FGLC") == -1.0 )
+    then
+        m.addWarning("FGLC", "FGLC  "+m.getLastDateRecordedInMonthsMsg("FGLC")+" ");
+end
+## omdDiabetesFlowsheet.xml ECG rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ECG1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("ECG") > 24.0 )
+    then
+        m.addWarning("ECG", "ECG  "+m.getLastDateRecordedInMonthsMsg("ECG")+" ");
+end
+## omdDiabetesFlowsheet.xml ECG rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ECG2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("ECG") == -1.0 )
+    then
+        m.addWarning("ECG", "ECG  "+m.getLastDateRecordedInMonthsMsg("ECG")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCS") >= 3 )
+        eval( m.getLastDateRecordedInMonths("MCCS") <= 6 )
+    then
+        m.addRecommendation("MCCS", "MCCS  "+m.getLastDateRecordedInMonthsMsg("MCCS")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCS") > 6.0 )
+    then
+        m.addWarning("MCCS", "MCCS  "+m.getLastDateRecordedInMonthsMsg("MCCS")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCS rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCS3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCS") == -1.0 )
+    then
+        m.addWarning("MCCS", "MCCS  "+m.getLastDateRecordedInMonthsMsg("MCCS")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCN rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCN1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCN") >= 3 )
+        eval( m.getLastDateRecordedInMonths("MCCN") <= 6 )
+    then
+        m.addRecommendation("MCCN", "MCCN  "+m.getLastDateRecordedInMonthsMsg("MCCN")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCN rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCN2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCN") > 6.0 )
+    then
+        m.addWarning("MCCN", "MCCN  "+m.getLastDateRecordedInMonthsMsg("MCCN")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCN rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCN3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCN") == -1.0 )
+    then
+        m.addWarning("MCCN", "MCCN  "+m.getLastDateRecordedInMonthsMsg("MCCN")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCE rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCE1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCE") >= 3 )
+        eval( m.getLastDateRecordedInMonths("MCCE") <= 6 )
+    then
+        m.addRecommendation("MCCE", "MCCE  "+m.getLastDateRecordedInMonthsMsg("MCCE")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCE rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCE2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCE") > 6.0 )
+    then
+        m.addWarning("MCCE", "MCCE  "+m.getLastDateRecordedInMonthsMsg("MCCE")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCE rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCE3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCE") == -1.0 )
+    then
+        m.addWarning("MCCE", "MCCE  "+m.getLastDateRecordedInMonthsMsg("MCCE")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCO rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCO1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCO") >= 3 )
+        eval( m.getLastDateRecordedInMonths("MCCO") <= 6 )
+    then
+        m.addRecommendation("MCCO", "MCCO  "+m.getLastDateRecordedInMonthsMsg("MCCO")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCO rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCO2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCO") > 6.0 )
+    then
+        m.addWarning("MCCO", "MCCO  "+m.getLastDateRecordedInMonthsMsg("MCCO")+" ");
+end
+## omdDiabetesFlowsheet.xml MCCO rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCO3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCO") == -1.0 )
+    then
+        m.addWarning("MCCO", "MCCO  "+m.getLastDateRecordedInMonthsMsg("MCCO")+" ");
+end
+## omdDiabetesFlowsheet.xml DMME rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "DMME1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("DMME") > 12.0 )
+    then
+        m.addWarning("DMME", "DMME  "+m.getLastDateRecordedInMonthsMsg("DMME")+" ");
+end
+## omdDiabetesFlowsheet.xml DMME rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "DMME2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("DMME") == -1.0 )
+    then
+        m.addWarning("DMME", "DMME  "+m.getLastDateRecordedInMonthsMsg("DMME")+" ");
+end
+## omdDiabetesFlowsheet.xml EDNL rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EDNL1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EDNL") > 12.0 )
+    then
+        m.addWarning("EDNL", "EDNL  "+m.getLastDateRecordedInMonthsMsg("EDNL")+" ");
+end
+## omdDiabetesFlowsheet.xml EDNL rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EDNL2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EDNL") == -1.0 )
+    then
+        m.addWarning("EDNL", "EDNL  "+m.getLastDateRecordedInMonthsMsg("EDNL")+" ");
+end
+## omdDiabetesFlowsheet.xml EDND rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EDND1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EDND") > 12.0 )
+    then
+        m.addWarning("EDND", "EDND  "+m.getLastDateRecordedInMonthsMsg("EDND")+" ");
+end
+## omdDiabetesFlowsheet.xml EDND rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EDND2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EDND") == -1.0 )
+    then
+        m.addWarning("EDND", "EDND  "+m.getLastDateRecordedInMonthsMsg("EDND")+" ");
+end
+## omdDiabetesFlowsheet.xml CGSD rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CGSD1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CGSD") >= 3 )
+        eval( m.getLastDateRecordedInMonths("CGSD") <= 6 )
+    then
+        m.addRecommendation("CGSD", "CGSD  "+m.getLastDateRecordedInMonthsMsg("CGSD")+" ");
+end
+## omdDiabetesFlowsheet.xml CGSD rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CGSD2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CGSD") > 6.0 )
+    then
+        m.addWarning("CGSD", "CGSD  "+m.getLastDateRecordedInMonthsMsg("CGSD")+" ");
+end
+## omdDiabetesFlowsheet.xml CGSD rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CGSD3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("CGSD") == -1.0 )
+    then
+        m.addWarning("CGSD", "CGSD  "+m.getLastDateRecordedInMonthsMsg("CGSD")+" ");
+end
+## omdDiabetesFlowsheet.xml SMCD rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SMCD1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SMCD") >= 3 )
+        eval( m.getLastDateRecordedInMonths("SMCD") <= 6 )
+    then
+        m.addRecommendation("SMCD", "SMCD  "+m.getLastDateRecordedInMonthsMsg("SMCD")+" ");
+end
+## omdDiabetesFlowsheet.xml SMCD rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SMCD2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SMCD") > 6.0 )
+    then
+        m.addWarning("SMCD", "SMCD  "+m.getLastDateRecordedInMonthsMsg("SMCD")+" ");
+end
+## omdDiabetesFlowsheet.xml SMCD rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "SMCD3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("SMCD") == -1.0 )
+    then
+        m.addWarning("SMCD", "SMCD  "+m.getLastDateRecordedInMonthsMsg("SMCD")+" ");
+end
+## omdHypertensionFlowsheet.xml FBS target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 6.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml LDL target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 3.5 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml TCHD target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 5.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml EGFR rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EGFR1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EGFR") > 12.0 )
+    then
+        m.addWarning("EGFR", "EGFR  "+m.getLastDateRecordedInMonthsMsg("EGFR")+" ");
+end
+## omdHypertensionFlowsheet.xml EGFR rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "EGFR2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("EGFR") == -1.0 )
+    then
+        m.addWarning("EGFR", "EGFR  "+m.getLastDateRecordedInMonthsMsg("EGFR")+" ");
+end
+## omdHypertensionFlowsheet.xml BP target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getNumberFromSplit("/",0) > 140 )
+        eval( m.getNumberFromSplit("/",1) > 90 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml BMI target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 24.9 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml BMI target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 18.5 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## omdHypertensionFlowsheet.xml WAIS target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isMale() == true )
+        eval( m.getDataAsDouble() >= 100.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml WAIS target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isFemale() == true )
+        eval( m.getDataAsDouble() >= 90.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml DRPW target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isMale() == true )
+        eval( m.getDataAsDouble() >= 14.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml DRPW target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isFemale() == true )
+        eval( m.getDataAsDouble() >= 8.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml UMS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "UMS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("UMS") > 24.0 )
+    then
+        m.addWarning("UMS", "UMS  "+m.getLastDateRecordedInMonthsMsg("UMS")+" ");
+end
+## omdHypertensionFlowsheet.xml UMS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "UMS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("UMS") == -1.0 )
+    then
+        m.addWarning("UMS", "UMS  "+m.getLastDateRecordedInMonthsMsg("UMS")+" ");
+end
+## omdHypertensionFlowsheet.xml UMS target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 2.0 )
+        eval( m.isMale() == true )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## omdHypertensionFlowsheet.xml UMS target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() >= 2.8 )
+        eval( m.isFemale() == true )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## painAssistant.xml ORSK target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 0.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## painAssistant.xml ORSK target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 3.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## painAssistant.xml ORSK target 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD2"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 7.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH 1");
+end
+## painAssistant.xml KEEL target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## painAssistant.xml KEEL target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 3.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH 1");
+end
+## painAssistant.xml BMI rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") >= 3 )
+        eval( m.getLastDateRecordedInMonths("BMI") <= 6 )
+    then
+        m.addRecommendation("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## painAssistant.xml BMI rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") > 6.0 )
+    then
+        m.addWarning("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## painAssistant.xml BMI rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") == -1.0 )
+    then
+        m.addWarning("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## painAssistant.xml BMI target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 18.5 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## painAssistant.xml BMI target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 24.9 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## painAssistant.xml DRPW target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isMale() == true )
+        eval( m.getDataAsDouble() > 14.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## painAssistant.xml DRPW target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isFemale() == true )
+        eval( m.getDataAsDouble() > 8.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## painAssistant.xml A1C rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "A1C1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("A1C") > 3.0 )
+    then
+        m.addWarning("A1C", "A1C  "+m.getLastDateRecordedInMonthsMsg("A1C")+" ");
+end
+## painAssistant.xml A1C rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "A1C2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("A1C") == -1.0 )
+    then
+        m.addWarning("A1C", "A1C  "+m.getLastDateRecordedInMonthsMsg("A1C")+" ");
+end
+## painAssistant.xml A1C target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 7.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## painAssistant.xml A1C target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 2.0 )
+        eval( m.getDataAsDouble() > 0.07 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## painAssistant.xml DMOE target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 200.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## periodicHealthVisit.xml BMI rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") >= 3 )
+        eval( m.getLastDateRecordedInMonths("BMI") <= 6 )
+    then
+        m.addRecommendation("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## periodicHealthVisit.xml BMI rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") > 6.0 )
+    then
+        m.addWarning("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## periodicHealthVisit.xml BMI rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMI3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMI") == -1.0 )
+    then
+        m.addWarning("BMI", "BMI  "+m.getLastDateRecordedInMonthsMsg("BMI")+" ");
+end
+## periodicHealthVisit.xml BMI target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 18.5 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## periodicHealthVisit.xml BMI target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 24.9 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## periodicHealthVisit.xml WAIS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WAIS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WAIS") >= 3 )
+        eval( m.getLastDateRecordedInMonths("WAIS") <= 6 )
+    then
+        m.addRecommendation("WAIS", "WAIS  "+m.getLastDateRecordedInMonthsMsg("WAIS")+" ");
+end
+## periodicHealthVisit.xml WAIS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WAIS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WAIS") > 6.0 )
+    then
+        m.addWarning("WAIS", "WAIS  "+m.getLastDateRecordedInMonthsMsg("WAIS")+" ");
+end
+## periodicHealthVisit.xml WAIS rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "WAIS3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("WAIS") == -1.0 )
+    then
+        m.addWarning("WAIS", "WAIS  "+m.getLastDateRecordedInMonthsMsg("WAIS")+" ");
+end
+## periodicHealthVisit.xml WAIS target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 102.0 )
+        eval( m.isMale() == true )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## periodicHealthVisit.xml WAIS target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 88.0 )
+        eval( m.isFemale() == true )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## periodicHealthVisit.xml DTaP rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "DTaP1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("DTaP") > 120.0 )
+    then
+        m.addWarning("DTaP", "DTaP  "+m.getLastDateRecordedInMonthsMsg("DTaP")+" ");
+end
+## periodicHealthVisit.xml DTaP rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "DTaP2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("DTaP") == -1.0 )
+    then
+        m.addWarning("DTaP", "DTaP  "+m.getLastDateRecordedInMonthsMsg("DTaP")+" ");
+end
+## periodicHealthVisit.xml Flu rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Flu1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Flu") > 12.0 )
+    then
+        m.addWarning("Flu", "Flu  "+m.getLastDateRecordedInMonthsMsg("Flu")+" ");
+end
+## periodicHealthVisit.xml Flu rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Flu2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Flu") == -1.0 )
+    then
+        m.addWarning("Flu", "Flu  "+m.getLastDateRecordedInMonthsMsg("Flu")+" ");
+end
+## periodicHealthVisit.xml Pneumovax rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Pneumovax1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 65 )
+    then
+        m.addHidden("Pneumovax", true);
+end
+## periodicHealthVisit.xml Pneumovax rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Pneumovax2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("Pneumovax") == -1.0 )
+    then
+        m.addWarning("Pneumovax", "Pneumovax  "+m.getLastDateRecordedInMonthsMsg("Pneumovax")+" ");
+end
+## periodicHealthVisit.xml VZ rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "VZ1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 60 )
+    then
+        m.addHidden("VZ", true);
+end
+## periodicHealthVisit.xml HPV Vaccine rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HPV Vaccine1"
+    when
+        m : MeasurementInfo()
+        eval( m.getGender("M") == true )
+    then
+        m.addHidden("HPV Vaccine", true);
+end
+## periodicHealthVisit.xml HPV Vaccine rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HPV Vaccine2"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 9 )
+    then
+        m.addHidden("HPV Vaccine", true);
+end
+## periodicHealthVisit.xml HPV Vaccine rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HPV Vaccine3"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() > 26 )
+    then
+        m.addHidden("HPV Vaccine", true);
+end
+## periodicHealthVisit.xml HPV Vaccine rec 4
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HPV Vaccine4"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HPV Vaccine") == -1.0 )
+    then
+        m.addWarning("HPV Vaccine", "HPV Vaccine  "+m.getLastDateRecordedInMonthsMsg("HPV Vaccine")+" ");
+end
+## periodicHealthVisit.xml PAP rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PAP1"
+    when
+        m : MeasurementInfo()
+        eval( m.getGender("M") == true )
+    then
+        m.addHidden("PAP", true);
+end
+## periodicHealthVisit.xml PAP rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PAP2"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 21 )
+    then
+        m.addHidden("PAP", true);
+end
+## periodicHealthVisit.xml PAP rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PAP3"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() > 69 )
+    then
+        m.addHidden("PAP", true);
+end
+## periodicHealthVisit.xml PAP rec 4
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PAP4"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("PAP") > 36.0 )
+    then
+        m.addWarning("PAP", "PAP  "+m.getLastDateRecordedInMonthsMsg("PAP")+" ");
+end
+## periodicHealthVisit.xml PAP rec 5
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "PAP5"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("PAP") == -1.0 )
+    then
+        m.addWarning("PAP", "PAP  "+m.getLastDateRecordedInMonthsMsg("PAP")+" ");
+end
+## periodicHealthVisit.xml MAM rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MAM1"
+    when
+        m : MeasurementInfo()
+        eval( m.getGender("M") == true )
+    then
+        m.addHidden("MAM", true);
+end
+## periodicHealthVisit.xml MAM rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MAM2"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 50 )
+    then
+        m.addHidden("MAM", true);
+end
+## periodicHealthVisit.xml MAM rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MAM3"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() > 74 )
+    then
+        m.addHidden("MAM", true);
+end
+## periodicHealthVisit.xml MAM rec 4
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MAM4"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MAM") > 24.0 )
+    then
+        m.addWarning("MAM", "MAM  "+m.getLastDateRecordedInMonthsMsg("MAM")+" ");
+end
+## periodicHealthVisit.xml MAM rec 5
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MAM5"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MAM") == -1.0 )
+    then
+        m.addWarning("MAM", "MAM  "+m.getLastDateRecordedInMonthsMsg("MAM")+" ");
+end
+## periodicHealthVisit.xml COLONOSCOPY rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "COLONOSCOPY1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 50 )
+    then
+        m.addHidden("COLONOSCOPY", true);
+end
+## periodicHealthVisit.xml COLONOSCOPY rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "COLONOSCOPY2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("COLONOSCOPY") == -1.0 )
+    then
+        m.addWarning("COLONOSCOPY", "COLONOSCOPY  "+m.getLastDateRecordedInMonthsMsg("COLONOSCOPY")+" ");
+end
+## periodicHealthVisit.xml FOBT rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FOBT1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 50 )
+    then
+        m.addHidden("FOBT", true);
+end
+## periodicHealthVisit.xml FOBT rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FOBT2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FOBT") > 24.0 )
+    then
+        m.addWarning("FOBT", "FOBT  "+m.getLastDateRecordedInMonthsMsg("FOBT")+" ");
+end
+## periodicHealthVisit.xml FOBT rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FOBT3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FOBT") == -1.0 )
+    then
+        m.addWarning("FOBT", "FOBT  "+m.getLastDateRecordedInMonthsMsg("FOBT")+" ");
+end
+## periodicHealthVisit.xml BMD rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMD1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 65 )
+    then
+        m.addHidden("BMD", true);
+end
+## periodicHealthVisit.xml BMD rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BMD2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("BMD") == -1.0 )
+    then
+        m.addWarning("BMD", "BMD  "+m.getLastDateRecordedInMonthsMsg("BMD")+" ");
+end
+## periodicHealthVisit.xml POSK rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "POSK1"
+    when
+        m : MeasurementInfo()
+        eval( m.isDataEqualToYes("SKST") == 0 )
+    then
+        m.addHidden("POSK", true);
+end
+## periodicHealthVisit.xml MCCS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCS1"
+    when
+        m : MeasurementInfo()
+        eval( m.isDataEqualToYes("SKST") == 0 )
+    then
+        m.addHidden("MCCS", true);
+end
+## periodicHealthVisit.xml MCCS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCS") >= 3 )
+        eval( m.getLastDateRecordedInMonths("MCCS") <= 6 )
+    then
+        m.addRecommendation("MCCS", "MCCS  "+m.getLastDateRecordedInMonthsMsg("MCCS")+" ");
+end
+## periodicHealthVisit.xml MCCS rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCS3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCS") > 6.0 )
+    then
+        m.addWarning("MCCS", "MCCS  "+m.getLastDateRecordedInMonthsMsg("MCCS")+" ");
+end
+## periodicHealthVisit.xml MCCS rec 4
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MCCS4"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MCCS") == -1.0 )
+    then
+        m.addWarning("MCCS", "MCCS  "+m.getLastDateRecordedInMonthsMsg("MCCS")+" ");
+end
+## periodicHealthVisit.xml DRPW target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isMale() == true )
+        eval( m.getDataAsDouble() > 14.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## periodicHealthVisit.xml DRPW target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.isFemale() == true )
+        eval( m.getDataAsDouble() > 8.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## periodicHealthVisit.xml STIS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "STIS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() > 50 )
+    then
+        m.addHidden("STIS", true);
+end
+## periodicHealthVisit.xml STIS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "STIS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("STIS") == -1.0 )
+    then
+        m.addWarning("STIS", "STIS  "+m.getLastDateRecordedInMonthsMsg("STIS")+" ");
+end
+## periodicHealthVisit.xml BCTR rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "BCTR1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() > 49 )
+    then
+        m.addHidden("BCTR", true);
+end
+## periodicHealthVisit.xml FAS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FAS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getGender("M") == true )
+    then
+        m.addHidden("FAS", true);
+end
+## periodicHealthVisit.xml FAS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FAS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() > 49 )
+    then
+        m.addHidden("FAS", true);
+end
+## periodicHealthVisit.xml FAS rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FAS3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FAS") == -1.0 )
+    then
+        m.addWarning("FAS", "FAS  "+m.getLastDateRecordedInMonthsMsg("FAS")+" ");
+end
+## periodicHealthVisit.xml MMRV rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MMRV1"
+    when
+        m : MeasurementInfo()
+        eval( m.getGender("M") == true )
+    then
+        m.addHidden("MMRV", true);
+end
+## periodicHealthVisit.xml MMRV rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MMRV2"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() > 49 )
+    then
+        m.addHidden("MMRV", true);
+end
+## periodicHealthVisit.xml MMRV rec 3
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "MMRV3"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("MMRV") == -1.0 )
+    then
+        m.addWarning("MMRV", "MMRV  "+m.getLastDateRecordedInMonthsMsg("MMRV")+" ");
+end
+## periodicHealthVisit.xml COGA rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "COGA1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 65 )
+    then
+        m.addHidden("COGA", true);
+end
+## periodicHealthVisit.xml COGA rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "COGA2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("COGA") == -1.0 )
+    then
+        m.addWarning("COGA", "COGA  "+m.getLastDateRecordedInMonthsMsg("COGA")+" ");
+end
+## periodicHealthVisit.xml FAHS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FAHS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 65 )
+    then
+        m.addHidden("FAHS", true);
+end
+## periodicHealthVisit.xml FAHS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FAHS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FAHS") == -1.0 )
+    then
+        m.addWarning("FAHS", "FAHS  "+m.getLastDateRecordedInMonthsMsg("FAHS")+" ");
+end
+## periodicHealthVisit.xml ECHK rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ECHK1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 65 )
+    then
+        m.addHidden("ECHK", true);
+end
+## periodicHealthVisit.xml ECHK rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "ECHK2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("ECHK") == -1.0 )
+    then
+        m.addWarning("ECHK", "ECHK  "+m.getLastDateRecordedInMonthsMsg("ECHK")+" ");
+end
+## periodicHealthVisit.xml HCON rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "HCON1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("HCON") == -1.0 )
+    then
+        m.addWarning("HCON", "HCON  "+m.getLastDateRecordedInMonthsMsg("HCON")+" ");
+end
+## periodicHealthVisit.xml A1C rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "A1C1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("A1C") > 3.0 )
+    then
+        m.addWarning("A1C", "A1C  "+m.getLastDateRecordedInMonthsMsg("A1C")+" ");
+end
+## periodicHealthVisit.xml A1C rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "A1C2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("A1C") == -1.0 )
+    then
+        m.addWarning("A1C", "A1C  "+m.getLastDateRecordedInMonthsMsg("A1C")+" ");
+end
+## periodicHealthVisit.xml A1C target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 7.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## periodicHealthVisit.xml A1C target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 2.0 )
+        eval( m.getDataAsDouble() > 0.07 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## periodicHealthVisit.xml FBS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBS1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBS") > 3.0 )
+    then
+        m.addWarning("FBS", "FBS  "+m.getLastDateRecordedInMonthsMsg("FBS")+" ");
+end
+## periodicHealthVisit.xml FBS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FBS2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("FBS") == -1.0 )
+    then
+        m.addWarning("FBS", "FBS  "+m.getLastDateRecordedInMonthsMsg("FBS")+" ");
+end
+## periodicHealthVisit.xml FBS target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() < 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("LOW");
+end
+## periodicHealthVisit.xml FBS target 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD1"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 7.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## periodicHealthVisit.xml TCHD rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TCHD1"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TCHD") > 12.0 )
+    then
+        m.addWarning("TCHD", "TCHD  "+m.getLastDateRecordedInMonthsMsg("TCHD")+" ");
+end
+## periodicHealthVisit.xml TCHD rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TCHD2"
+    when
+        m : MeasurementInfo()
+        eval( m.getLastDateRecordedInMonths("TCHD") == -1.0 )
+    then
+        m.addWarning("TCHD", "TCHD  "+m.getLastDateRecordedInMonthsMsg("TCHD")+" ");
+end
+## periodicHealthVisit.xml TCHD target 0
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
+rule "DD0"
+    when
+        m : MeasurementDSHelper()
+        eval( m.getDataAsDouble() > 4.0 )
+        eval( !m.hasProblem() )
+    then
+        m.setIndicationColor("HIGH");
+end
+## physicalFunctionFlowsheet.xml Exer rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Exer1"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("Exer", "Exer  "+m.getLastDateRecordedInMonthsMsg("Exer")+" ");
+end
+## physicalFunctionFlowsheet.xml Exer rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "Exer2"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("Exer", "Exer  "+m.getLastDateRecordedInMonthsMsg("Exer")+" ");
+end
+## physicalFunctionFlowsheet.xml FAHS rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FAHS1"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("FAHS", "FAHS  "+m.getLastDateRecordedInMonthsMsg("FAHS")+" ");
+end
+## physicalFunctionFlowsheet.xml FAHS rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "FAHS2"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("FAHS", "FAHS  "+m.getLastDateRecordedInMonthsMsg("FAHS")+" ");
+end
+## physicalFunctionFlowsheet.xml TUG rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TUG1"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("TUG", "TUG  "+m.getLastDateRecordedInMonthsMsg("TUG")+" ");
+end
+## physicalFunctionFlowsheet.xml TUG rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "TUG2"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("TUG", "TUG  "+m.getLastDateRecordedInMonthsMsg("TUG")+" ");
+end
+## physicalFunctionFlowsheet.xml RPHR rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "RPHR1"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("RPHR", "RPHR  "+m.getLastDateRecordedInMonthsMsg("RPHR")+" ");
+end
+## physicalFunctionFlowsheet.xml RPHR rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "RPHR2"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("RPHR", "RPHR  "+m.getLastDateRecordedInMonthsMsg("RPHR")+" ");
+end
+## physicalFunctionFlowsheet.xml CDMP rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CDMP1"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("CDMP", "CDMP  "+m.getLastDateRecordedInMonthsMsg("CDMP")+" ");
+end
+## physicalFunctionFlowsheet.xml CDMP rec 2
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "CDMP2"
+    when
+        m : MeasurementInfo()
+    then
+        m.addWarning("CDMP", "CDMP  "+m.getLastDateRecordedInMonthsMsg("CDMP")+" ");
+end

@@ -75,6 +75,19 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     private Set<String> listMatches;
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Prevention> getUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Prevention>, List<Prevention>> visible) {
+        List<Prevention> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> preventionDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                visible, Prevention::getLastUpdateDate, Prevention::getId);
+        LogAction.addLogSynchronous(caller, "PreventionManager.getUpdatedAfterDate",
+                "updatedAfterThisDateExclusive=" + after);
+        return results;
+    }
+
+    @Override
     public List<Prevention> getUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive,
                                                 int itemsToReturn) {
         List<Prevention> results = preventionDao.findByUpdateDate(updatedAfterThisDateExclusive, itemsToReturn);

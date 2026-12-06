@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/DashboardManager2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.56709956709956,
+    "branches": 93.90243902439025,
+    "sourceBlob": "905d898d8e4a27c2b296828237e7906c60448f18"
+  },
+  "evidenceSha256": "62f6e1e688bb5776742c716ff8f3a81c6d96015c28f9368008a7c1b9e4ee3439"
+}

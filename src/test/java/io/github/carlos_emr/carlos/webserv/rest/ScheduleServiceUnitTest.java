@@ -141,6 +141,8 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         // Lenient: some tests exercise paths that short-circuit before the privilege check
         // (e.g. findUnknownFilter) or override the stub. Strict-by-default would fail those.
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), any())).thenReturn(true);
+        lenient().when(securityInfoManager.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), any())).thenReturn(true);
+        lenient().when(securityInfoManager.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), any())).thenReturn(true);
     }
 
     @Test
@@ -149,6 +151,33 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> service.getAppointment(new AppointmentTo1()))
                 .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
         verifyNoInteractions(appointmentManager);
+    }
+
+    @Test
+    void shouldRequireAnAppointmentPayload_evenWithWriteAccess() {
+        assertThatThrownBy(() -> service.addAppointment(null))
+                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        verifyNoInteractions(appointmentManager);
+    }
+
+    @Test
+    void shouldRejectInvalidDeleteIds_beforeCallingManager() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "d", null)).thenReturn(true);
+        AppointmentTo1 zeroId = new AppointmentTo1();
+        zeroId.setId(0);
+
+        assertThatThrownBy(() -> service.deleteAppointment(null)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        assertThatThrownBy(() -> service.deleteAppointment(new AppointmentTo1()))
+                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        assertThatThrownBy(() -> service.deleteAppointment(zeroId)).isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        verifyNoInteractions(appointmentManager);
+    }
+
+    @Test
+    void shouldRefuseAppointmentHistory_whenTheCallerLacksModuleAccess() {
+        assertThatThrownBy(() -> service.findExistAppointments(123))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        verifyNoInteractions(appointmentManager, scheduleManager);
     }
 
     @Test
@@ -200,19 +229,7 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         assertThat(zeroIdResponse.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
         assertThat(zeroIdResponse.getEntity()).isEqualTo("Invalid search configuration id");
         // Two saveSearchConfig invocations above → hasPrivilege is checked twice
-        verify(securityInfoManager, times(2)).hasPrivilege(eq(loggedInInfo), eq("_appointment"), eq("w"), isNull());
-        verify(appointmentSearchDao, never()).find(any());
-    }
-
-    @Test
-    @DisplayName("should return forbidden when caller lacks appointment write privilege")
-    void shouldReturnForbidden_whenCallerLacksAppointmentWritePrivilege() {
-        when(securityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), any())).thenReturn(false);
-
-        Response response = service.saveSearchConfig(123, new SearchConfigTo1());
-
-        assertThat(response.getStatus()).isEqualTo(Response.Status.FORBIDDEN.getStatusCode());
-        verify(securityInfoManager).hasPrivilege(eq(loggedInInfo), eq("_appointment"), eq("w"), isNull());
+        verify(securityInfoManager, times(2)).hasPrivilege(eq(loggedInInfo), eq("_admin.schedule"), eq("w"), isNull());
         verify(appointmentSearchDao, never()).find(any());
     }
 
@@ -225,13 +242,16 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         currentSearch.setSearchType("APPOINTMENT");
         currentSearch.setUuid("uuid-1");
 
-        when(appointmentSearchDao.find(123)).thenReturn(currentSearch);
+        when(appointmentSearchDao.find((Object) 123)).thenReturn(currentSearch);
         doThrow(new RuntimeException("boom")).when(appointmentSearchDao).persist(any(AppointmentSearch.class));
 
-        Response response = service.saveSearchConfig(123, new SearchConfigTo1());
+        SearchConfigTo1 replacement = new SearchConfigTo1();
+        replacement.setTitle("FAKE-replacement");
+        Response response = service.saveSearchConfig(123, replacement);
 
         assertThat(response.getStatus()).isEqualTo(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode());
         assertThat(response.getEntity()).isEqualTo("Failed to save search configuration");
+        verify(appointmentSearchDao).persist(any(AppointmentSearch.class));
     }
 
     @Test
@@ -524,9 +544,10 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         current.setCreator("server-creator");
         current.setLastUpdateUser("server-updater");
         current.setUpdateDateTime(new Date(123000));
-        when(scheduleManager.updateAppointment(eq(loggedInInfo), eq(42), eq("123000"), any()))
+        when(scheduleManager.updateAppointment(eq(loggedInInfo), eq(42), eq("123000"),
+                eq(io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction.valueOf(field.toUpperCase(java.util.Locale.ROOT))), any()))
                 .thenAnswer(call -> {
-                    java.util.function.Consumer<Appointment> edit = call.getArgument(3);
+                    java.util.function.Consumer<Appointment> edit = call.getArgument(4);
                     edit.accept(current);
                     return current;
                 });

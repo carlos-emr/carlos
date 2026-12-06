@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d692ac3bdf834684e44d895a65aec83a6101ba2e"
+  },
+  "evidenceSha256": "c134dc822032cebff2c769f9dccabd3212f5b01ac49567be4f101181fe9eea1d"
+}

@@ -48,6 +48,9 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
 
     List<Prevention> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn);
 
+    /** Reads a batch strictly after a timestamp and unique row ID, in that order. */
+    List<Prevention> findByUpdateDateAndId(Date after, int afterId, int limit);
+
     List<Prevention> findByDemographicIdAfterDatetime(Integer demographicId, Date dateTime);
 
     List<Prevention> findByDemographicIdAfterDatetimeExclusive(Integer demographicId, Date dateTime);

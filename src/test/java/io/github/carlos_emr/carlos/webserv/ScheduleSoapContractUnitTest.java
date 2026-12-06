@@ -108,6 +108,8 @@ class ScheduleSoapContractUnitTest extends CarlosUnitTestBase {
         };
         injectDependency(service, "scheduleManager", scheduleManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_ID)))
+                .thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilege(
                         any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
@@ -137,14 +139,11 @@ class ScheduleSoapContractUnitTest extends CarlosUnitTestBase {
         AppointmentTransfer transfer = new AppointmentTransfer();
         transfer.setId(APPOINTMENT_ID);
         transfer.setStatus("C");
-        when(scheduleManager.getAppointment(loggedInInfo, APPOINTMENT_ID)).thenReturn(new Appointment());
-
         service.updateAppointment(transfer);
 
-        // The contract first reads the current appointment so unrelated fields are preserved,
-        // then writes the merged appointment back.
-        verify(scheduleManager).getAppointment(loggedInInfo, APPOINTMENT_ID);
-        verify(scheduleManager).updateAppointment(eq(loggedInInfo), any(Appointment.class));
+        verify(scheduleManager).updateAppointment(eq(loggedInInfo), eq(APPOINTMENT_ID),
+                org.mockito.ArgumentMatchers.isNull(),
+                eq(ScheduleManager.AppointmentUpdateAction.UPDATE), any());
     }
 
     @Test
@@ -172,6 +171,7 @@ class ScheduleSoapContractUnitTest extends CarlosUnitTestBase {
     @DisplayName("should read provider appointments when get_providers_appointments maps to getAppointmentsForProvider")
     void shouldReadProviderAppointments_whenReadingForProvider() {
         GregorianCalendar date = new GregorianCalendar(2026, GregorianCalendar.JUNE, 25);
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_appointment", "r", null)).thenReturn(true);
         when(scheduleManager.getDayAppointments(loggedInInfo, PROVIDER_NO, date)).thenReturn(Collections.emptyList());
 
         AppointmentTransfer[] result = service.getAppointmentsForProvider(PROVIDER_NO, date);

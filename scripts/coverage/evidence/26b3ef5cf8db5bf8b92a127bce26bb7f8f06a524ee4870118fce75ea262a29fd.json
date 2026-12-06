@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e9e82efc9bfed4f96d1cdd30e3db197aaa3da562",
+  "comparisonSha256": "ea8a6d5481acf3d2dde15d8f909f17ea719d0bdb91c56b0a6e65aa49872a30fb",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "lines": 96.8609865470852,
+      "instructions": 95.22862823061631,
+      "branches": 81.66666666666667,
+      "sourceBlob": "5fbc235d1aa031ff8ec6432cfdbb4fe8af80e7ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "lines": 93.37474120082815,
+      "instructions": 91.92418623815409,
+      "branches": 81.25,
+      "sourceBlob": "6b67c2219f58fad33524453efec1ddd53787a74f"
+    }
+  },
+  "baselineCommit": "27bf666e1881e6d9367ebf3676fee2015bd26248",
+  "baselineSourceTree": "e9e82efc9bfed4f96d1cdd30e3db197aaa3da562",
+  "baselineReportSha256": "d986516cf5055f8f31098d1eef83708b20377819ca91b43cf25dfae05d4b19dc",
+  "baselineLane": "Java 25 focused PR #6424 prescribing regression run. Measured changed-line coverage with higher release floors retained.",
+  "baselineTestCounts": {
+    "tests": 1198,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "371c6b497428f1e1bbcb9591370796810f5e08eb1334342abcc2f3c6658e344e",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.prescript.data.RxFavoriteSaveUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataNullRepeatUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxCorrectionSaveRollbackIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxPatientWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxSaveReceiptCommitIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCreateNewRxUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCustomNoteTextUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionListPreviousInstructionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilInstrucParserUnitTest"
+  ]
+}

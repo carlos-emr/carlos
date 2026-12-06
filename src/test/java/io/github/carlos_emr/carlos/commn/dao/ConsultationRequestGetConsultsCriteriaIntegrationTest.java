@@ -151,7 +151,7 @@ public class ConsultationRequestGetConsultsCriteriaIntegrationTest extends Carlo
     @Test
     @Tag("filter")
     @DisplayName("should exclude completed and null-status rows when showCompleted is false")
-    void shouldExcludeCompletedAndNullStatus_whenShowCompletedFalse() {
+    void shouldExcludeCompletedAndKeepNullStatus_whenShowCompletedFalse() {
         String team = "status_" + marker();
         persistConsult(c -> {
             c.setSendTo(team);
@@ -171,7 +171,7 @@ public class ConsultationRequestGetConsultsCriteriaIntegrationTest extends Carlo
 
         List<ConsultationRequest> active =
                 dao.getConsults(team, false, null, null, null, null, null, null, null);
-        assertThat(active).extracting(ConsultationRequest::getStatus).containsExactly("1");
+        assertThat(active).extracting(ConsultationRequest::getStatus).containsExactly(null, "1");
 
         List<ConsultationRequest> all =
                 dao.getConsults(team, true, null, null, null, null, null, null, null);

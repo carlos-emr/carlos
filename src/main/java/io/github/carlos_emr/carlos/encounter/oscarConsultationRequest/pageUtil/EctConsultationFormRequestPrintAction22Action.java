@@ -121,9 +121,9 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
 
     private static FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
 
-    private final AttachmentOwnershipService attachmentOwnershipService;
+    private final transient AttachmentOwnershipService attachmentOwnershipService;
 
-    private final ConsultationRequestDao consultationRequestDao;
+    private final transient ConsultationRequestDao consultationRequestDao;
 
     public EctConsultationFormRequestPrintAction22Action() {
         // Struts creates this legacy action with a no-arg constructor.
@@ -174,10 +174,6 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
         String demoNo = String.valueOf(ownerDemographicNo);
         List<EDoc> docs = retainOwned(DocumentType.DOC, ownerDemographicNo,
                 EDocUtil.listDocs(loggedInInfo, demoNo, reqId, EDocUtil.ATTACHED), EDoc::getDocId);
-        String path = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        if (!path.endsWith(File.separator)) {
-            path = path + File.separator;
-        }
         ArrayList<Object> alist = new ArrayList<Object>();
         CommonLabResultData consultLabs = new CommonLabResultData();
         ArrayList<InputStream> streams = new ArrayList<InputStream>();
@@ -243,7 +239,7 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
             }
 
             //attached docs
-            appendDocumentAttachments(alist, streams, docs, path);
+            appendDocumentAttachments(alist, streams, docs);
 
             // Iterating over requested labs.
             appendLabAttachments(alist, streams, labs);
@@ -346,6 +342,29 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
         }
     }
 
+    /**
+     * The stored-document directory of one print (issue #6345), read from {@code DOCUMENT_DIR} the
+     * first time a printable stored document needs it and reused for the rest of the packet. A
+     * missing or blank setting is an {@link IOException}, which the action reports through its
+     * print-error result like any other attachment it cannot read; a blank value is never turned
+     * into a root- or working-directory-relative path.
+     */
+    private static final class StoredDocumentDirectory {
+        private String resolved;
+
+        /** DOCUMENT_DIR with a trailing separator, as stored file names are appended to it. */
+        String path() throws IOException {
+            if (resolved == null) {
+                String configured = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+                if (configured == null || configured.isBlank()) {
+                    throw new IOException("DOCUMENT_DIR is not configured; stored consultation documents cannot be printed");
+                }
+                resolved = configured.endsWith(File.separator) ? configured : configured + File.separator;
+            }
+            return resolved;
+        }
+    }
+
     /** Cleanup is independent of the print result; saveTempFile owns a fresh directory per lab. */
     @SuppressWarnings("java:S1166") // Exception messages and stack traces can contain patient paths.
     private void cleanupLabPdf(Path labPdf) {
@@ -391,14 +410,32 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
      * rendered fails the whole print through {@code execute()}'s error path, as it did before the
      * helpers were extracted.
      */
-    private void appendDocumentAttachments(ArrayList<Object> alist, ArrayList<InputStream> streams, List<EDoc> docs, String documentDirectory)
-            throws PDFGenerationException {
+    private void appendDocumentAttachments(ArrayList<Object> alist, ArrayList<InputStream> streams, List<EDoc> docs)
+            throws IOException, PDFGenerationException {
+        var directory = new StoredDocumentDirectory();
         for (EDoc doc : emptyIfNull(docs)) {
             if (doc == null) {
                 throw unavailableAttachment(ATTACHMENT_TYPE_DOC, null, MISSING_ATTACHMENT_METADATA);
             }
+            if (!doc.isPrintable()) {
+                continue;
+            }
+            boolean image = doc.isImage();
+            if (!image && !doc.isPDF()) {
+                logger.error("EctConsultationFormRequestPrintAction: {} is marked as printable but no means have been established to print it.",
+                        LogSafe.sanitize(doc.getType()));
+                continue;
+            }
+            String documentDirectory = directory.path();
             try {
-                appendDocumentAttachment(alist, streams, doc, documentDirectory);
+                File file = resolveReadableDocumentAttachmentFile(documentDirectory, doc);
+                if (image) {
+                    InputStream rendered = renderImageAttachment(file, doc);
+                    streams.add(rendered);
+                    alist.add(rendered);
+                } else {
+                    alist.add(file.getPath());
+                }
             } catch (SecurityException e) {
                 throw e;
             } catch (DocumentException e) {
@@ -409,25 +446,20 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
         }
     }
 
-    private void appendDocumentAttachment(ArrayList<Object> alist, ArrayList<InputStream> streams, EDoc doc, String documentDirectory)
-            throws IOException, DocumentException, PDFGenerationException {
-        if (!doc.isPrintable()) {
-            return;
+    // FindSecBugs PATH_TRAVERSAL_IN: the stored name is accepted only as one validated path component, and the
+    // canonical target built from that value is confined to the document directory before it is returned.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "stored name accepted only as one validated path component; canonical target confined to the document directory")
+    static String consultationPdfPath(File documentDirectory, String storedName) throws IOException {
+        if (!documentDirectory.isDirectory()) {
+            throw new IOException("DOCUMENT_DIR is not an existing directory; rejecting file access");
         }
-
-        File validatedFile = resolveReadableDocumentAttachmentFile(documentDirectory, doc);
-
-        if (doc.isImage()) {
-            InputStream rendered = renderImageAttachment(validatedFile, doc);
-            streams.add(rendered);
-            alist.add(rendered);
-        } else if (doc.isPDF()) {
-            alist.add(validatedFile.getPath());
-        } else {
-            if (logger.isErrorEnabled()) {
-                logger.error("EctConsultationFormRequestPrintAction: {} is marked as printable but no means have been established to print it.",
-                        LogSafe.sanitize(doc.getType()));
-            }
+        try {
+            String storedFileName = PathValidationUtils.validatePathComponent(storedName, "consultation PDF attachment");
+            File source = new File(documentDirectory, storedFileName).getCanonicalFile();
+            return PathValidationUtils.validateExistingPath(source, documentDirectory).getPath();
+        } catch (IOException | SecurityException _) {
+            // No cause: its message can carry the stored file name, and execute() logs this exception.
+            throw new IOException("Invalid consultation PDF attachment");
         }
     }
 
@@ -435,9 +467,8 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
     // directory containment before readability check or use.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
             justification = "path is validated for directory containment before readability check or use")
-    private File resolveReadableDocumentAttachmentFile(String documentDirectory, EDoc doc) throws PDFGenerationException {
-        File validatedFile = PathValidationUtils.validateExistingPath(
-                new File(documentDirectory, doc.getFileName()), new File(documentDirectory));
+    private File resolveReadableDocumentAttachmentFile(String documentDirectory, EDoc doc) throws IOException, PDFGenerationException {
+        File validatedFile = new File(consultationPdfPath(new File(documentDirectory), doc.getFileName()));
         if (!Files.isReadable(validatedFile.toPath())) {
             throw unavailableAttachment(ATTACHMENT_TYPE_DOC, documentId(doc), UNREADABLE_ATTACHMENT_FILE);
         }

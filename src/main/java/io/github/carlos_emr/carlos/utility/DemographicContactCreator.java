@@ -143,17 +143,41 @@ public class DemographicContactCreator {
             demographicContact.setDetails(contact);
         }
 
+        // A link whose target row is gone keeps no details rather than failing the whole team
+        // list (every page that shows the team, the consultation request included); callers
+        // already treat a member without ProfessionalContact details as not contactable. The
+        // name and details are cleared, not just left unset: DemographicManager enriches the
+        // same instance again (MRP, member-by-role), and a row removed in between must not
+        // leave the first lookup's values behind.
         if (demographicContact.getType() == DemographicContact.TYPE_CONTACT) {
             contact = contactDao.find(Integer.parseInt(demographicContact.getContactId()));
-            demographicContact.setContactName(contact.getFormattedName());
-            demographicContact.setDetails(contact);
+            if (contact == null) {
+                logger.warn("Health care team link {} names a contact that no longer exists",
+                        () -> LogSafe.sanitizeObject(demographicContact.getId()));
+                demographicContact.setContactName(null);
+                demographicContact.setDetails(null);
+            } else {
+                demographicContact.setContactName(contact.getFormattedName());
+                demographicContact.setDetails(contact);
+            }
         }
 
         if (demographicContact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
             professionalSpecialist = professionalSpecialistDao.find(Integer.parseInt(demographicContact.getContactId()));
-            demographicContact.setContactName(professionalSpecialist.getFormattedName());
-            contact = buildContact(professionalSpecialist);
-            demographicContact.setDetails(contact);
+            if (professionalSpecialist == null) {
+                logger.warn("Health care team link {} names a directory specialist that no longer exists",
+                        () -> LogSafe.sanitizeObject(demographicContact.getId()));
+                demographicContact.setContactName(null);
+                demographicContact.setDetails(null);
+            } else {
+                demographicContact.setContactName(professionalSpecialist.getFormattedName());
+                contact = buildContact(professionalSpecialist);
+                // buildContact always reports a live contact; carry the directory row's own flag
+                // so a deleted specialist is not offered as a consultant the save then refuses
+                // (ConsultationHealthCareTeamViewModel, issue #6202).
+                contact.setDeleted(professionalSpecialist.isDeleted());
+                demographicContact.setDetails(contact);
+            }
         }
 
         return demographicContact;
@@ -202,30 +226,12 @@ public class DemographicContactCreator {
 
             ProfessionalSpecialist professionalSpecialist = (ProfessionalSpecialist) contactobject;
 
-            // assuming that the address String is always csv.
-            address = professionalSpecialist.getStreetAddress();
-
-            // see pattern in method: convertProfessionalContactAsProfessionalSpecialist(final ProfessionalContact contact)
-            if (address.contains(",")) {
-                String[] addressArray = address.split(",");
-                address = addressArray[0].trim();
-                if (addressArray.length > 3) {
-                    city = addressArray[1].trim();
-                    postal = addressArray[2].trim();
-                    province = addressArray[3].trim();
-                } else if (addressArray.length > 4) {
-                    city = addressArray[1].trim();
-                    postal = addressArray[2].trim();
-                    province = addressArray[3].trim();
-                    country = addressArray[4].trim();
-                } else if (addressArray.length == 3) {
-                    province = addressArray[1].trim();
-                    country = addressArray[2].trim();
-                } else {
-                    province = addressArray[1];
-                }
-
-            }
+            SpecialistContactAddress parsed = SpecialistContactAddress.parse(professionalSpecialist.getStreetAddress());
+            address = parsed.street();
+            city = parsed.city();
+            postal = parsed.postal();
+            province = parsed.province();
+            country = parsed.country();
 
             // mark the contact with Specialist Type - Later parsed in client Javascript.
             // using SystemId as a transient parameter only.
@@ -283,6 +289,8 @@ public class DemographicContactCreator {
 
         Integer contactId = contact.getId();
         ProfessionalSpecialist professionalSpecialist = null;
+        String workPhone = StringUtils.trimToNull(contact.getWorkPhone());
+        String workExt = StringUtils.trimToNull(contact.getWorkPhoneExtension());
 
         if (contactId == null) {
             contactId = 0;
@@ -298,7 +306,19 @@ public class DemographicContactCreator {
             professionalSpecialist = new ProfessionalSpecialist();
         }
 
-        professionalSpecialist.applyProfessionalContact(contact);
+        String originalAddress = contactId > 0 ? professionalSpecialist.getStreetAddress() : null;
+        String updatedAddress = SpecialistContactAddress.write(originalAddress, contact);
+        if (!java.util.Objects.equals(originalAddress, updatedAddress)) professionalSpecialist.setStreetAddress(updatedAddress);
+        professionalSpecialist.setFirstName(contact.getFirstName());
+        professionalSpecialist.setLastName(contact.getLastName());
+        professionalSpecialist.setEmailAddress(contact.getEmail());
+        professionalSpecialist.setPhoneNumber(workPhone == null ? null
+                : workExt == null ? workPhone : workPhone + " ext " + workExt);
+        professionalSpecialist.setFaxNumber(contact.getFax());
+        professionalSpecialist.setReferralNo(contact.getCpso() == null ? null : contact.getCpso().trim());
+        professionalSpecialist.setSpecialtyType(contact.getSpecialty());
+        professionalSpecialist.setPrivatePhoneNumber(contact.getResidencePhone());
+        professionalSpecialist.setCellPhoneNumber(contact.getCellPhone());
 
         return professionalSpecialist;
     }

@@ -92,6 +92,7 @@
             }
 
         </style>
+        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
     </head>
     <%
 
@@ -125,11 +126,12 @@
 
     %>
 
-    <body onunload="clearSession();">
+    <body class="rbt-page" onunload="clearSession();">
 
-        <%@ include file="rbtTopNav.jspf" %>
+        <%@ include file="rbtAuthoring.jspf" %>
+    <%@ include file="rbtTopNav.jspf" %>
 
-    <h3>
+    <h3 id="rbtReportHeading">
         ${carlos:forHtml(reportobject.title)}<br>
         <small>${carlos:forHtml(reportobject.description)}</small>
     </h3>
@@ -145,7 +147,7 @@
         </div>
     </c:if>
 
-    <div class="reportBorderDiv row">
+    <div class="reportBorderDiv row" role="region" aria-labelledby="rbtReportHeading" tabindex="0">
         <c:forEach items="${ htmlList }" var="htmlOut" varStatus="query">
             <%-- Shown above a result whose CSV went over the CSV limit, so its downloads are held back (#5849, D260).
                  In a sequence it names the query, as the export buttons below do. --%>
@@ -200,14 +202,14 @@
             <a href="#" class="showhidequery result-btn" onclick="showHideItem('sqlDiv')">
                 Show/Hide Query
             </a>
-            <%-- Template changes need _report write (ManageTemplates2Action); readers do not get controls that would only end in a security error. --%>
-            <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
+            <%-- Template changes require _admin or _admin.reporting write. --%>
+            <% if (rbtCanAuthor) { %>
             <a href="javascript:void(0)" class="edit result-btn"
                style="padding-left: 5px;border-left:#0088cc 2px solid;"
                onclick="document.location='<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewAddEditTemplate?templateid=${carlos:forUriComponent(reportobject.templateId)}&opentext=1'">
                 Edit Template
             </a>
-            </security:oscarSec>
+            <% } %>
             <div class="sqlBorderDiv" id="sqlDiv" style="display:none;background-color:white;padding:5px;">
                 <samp style="font-size: 11px;">
                     <%

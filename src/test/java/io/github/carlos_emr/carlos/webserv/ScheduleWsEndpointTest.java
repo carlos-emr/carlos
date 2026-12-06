@@ -21,14 +21,19 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.TimeZone;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +45,9 @@ import org.mockito.Mock;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
@@ -72,7 +79,6 @@ class ScheduleWsEndpointTest extends CarlosSoapTestBase {
     @Override
     protected Object getServiceBean() {
         ws = new ScheduleWs();
-        injectDependency(ws, "securityInfoManager", authorizeEndpoint("r", "_appointment"));
         return ws;
     }
 
@@ -85,6 +91,34 @@ class ScheduleWsEndpointTest extends CarlosSoapTestBase {
     void setUpMocks() {
         registerMock(ScheduleManager.class, scheduleManager);
         injectDependency(ws, "scheduleManager", scheduleManager);
+    }
+
+    @Test
+    void sendsTheReadTimestampAsAnEditVersionOverSoap() {
+        AppointmentTransfer edit = new AppointmentTransfer();
+        edit.setId(42);
+        var readTimestamp = new GregorianCalendar(TimeZone.getTimeZone("America/St_Johns"));
+        readTimestamp.setTimeInMillis(1_791_732_345_678L);
+        edit.setUpdateDateTime(readTimestamp);
+        when(scheduleManager.updateAppointment(any(LoggedInInfo.class), eq(42), eq("1791732345678"),
+                eq(AppointmentUpdateAction.UPDATE), any()))
+                .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
+
+        ScheduleWs proxy = createClient(ScheduleWs.class);
+        assertThatThrownBy(() -> proxy.updateAppointment(edit))
+                .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class)
+                .hasMessageContaining("Appointment has changed; reload before saving");
+    }
+
+    @Test
+    void acceptsLegacyEditWithoutAnUpdateTimestampOverSoap() {
+        AppointmentTransfer edit = new AppointmentTransfer();
+        edit.setId(42);
+
+        createClient(ScheduleWs.class).updateAppointment(edit);
+
+        verify(scheduleManager).updateAppointment(any(LoggedInInfo.class), eq(42), isNull(),
+                eq(AppointmentUpdateAction.UPDATE), any());
     }
 
     /** Tests for the getScheduleTemplateCodes SOAP operation. */

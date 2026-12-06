@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "359cc3a4b18b8772d6134b48789769758a680f63",
+  "comparisonSha256": "2f8602e86158537161d97c6f59586eef4535745671015b9613f0842f2bfbc07d",
+  "baselineCommit": "0a86f355f45c2ce9929979f51bfaacbb230b343b",
+  "baselineSourceTree": "359cc3a4b18b8772d6134b48789769758a680f63",
+  "baselineLane": "Focused Ubuntu 26.04, OpenJDK 25.0.5.1 Maven Surefire and JaCoCo 0.8.16 verification for the request-boundary fixes. Release qualification requires the complete coverage union.",
+  "baselineReportSha256": "b57f7f1296006bc40eeb8883abf1edcf679984b40dec6a79a50cf71ed6cf70e7",
+  "baselineTestCounts": {
+    "tests": 261,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.ui.servlet.ContentRenderingServletUnitTest",
+    "io.github.carlos_emr.carlos.utility.LoggedInInfoSessionLookupUnitTest",
+    "io.github.carlos_emr.carlos.utility.LoggedInInfoToStringUnitTest",
+    "io.github.carlos_emr.carlos.webserv.AuthenticationInterceptorWiringUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AccessTokenConsumerBindingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParserUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1SignatureVerifierImplementationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthImportedTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFailureAuditBudgetUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFaultResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.AbstractServiceImplLoggedInInfoEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.AuthenticationInInterceptorUnitTest"
+  ],
+  "baselineTestReportsHashFormat": "SHA-256 of canonical UTF-8 JSON object of sorted report filenames to SHA-256 digests, compact separators with trailing LF",
+  "baselineTestReportsSha256": "ca580ba989eaae26359bccfab9f1be0440c2cdb6fd60959a01366183e3ab839a",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ContentRenderingServlet.java": {
+      "lines": 97.29729729729729,
+      "instructions": 96.15384615384616,
+      "branches": 85.0,
+      "sourceBlob": "48f7b9ed553ea2438af601807705d5aee0278bd7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0af76b560310c2a2a8fdb98133c64019e03a845f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8c5c5901d4b2adcdc959e24ac27005a9a63ade43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 86.36363636363636,
+      "sourceBlob": "3bd2dbb286a8bf1a2cf68441e582de63f4b90d9a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/AuthenticationInInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "53acda51cb6aa5f2dc1aba7496111b592b7a8f36"
+    }
+  }
+}

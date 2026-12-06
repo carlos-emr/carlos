@@ -45,6 +45,8 @@ function harness(checked = [true], issueChange = '') {
     },
     $: id => fields[id], alert: message => alerts.push(message),
     console: { error: (...args) => errors.push(args) },
+    // A save is accepted only when its response URL is the action's own (#5868).
+    URL, URLSearchParams, window: { location: { href: 'https://emr.example.invalid/carlos/CaseManagementEntry?method=edit' } },
   };
   vm.createContext(context);
   vm.runInContext(chartHelper, context);
@@ -118,6 +120,58 @@ test('a failed CPP save restores the editor without requesting issue refreshes',
   assert.deepEqual(h.alerts, ['CPP save failed; retry CPP Save 500']);
   assert.deepEqual(h.errors, []);
 });
+
+// After the inactivity limit (or with a facility still to be chosen) the login filter
+// redirects the CPP save, and the browser follows it to that page as HTTP 200 (#5868).
+// A saved item is answered by issueNoteSave's own redirect, to the refreshed CPP listing.
+const SIGNED_OUT = 'not saved; sign in again';
+for (const [name, landing] of [['the sign-in page', '/carlos/logoutPage'], ['facility selection', '/carlos/select_facility']]) {
+  test(`a CPP save redirected to ${name} is not saved and reopens the editor with the typed text`, () => {
+    const h = harness();
+    h.context.sessionEndedNotSavedError = SIGNED_OUT;
+    h.context.updateCPPNote();
+    assert.equal(h.fields.showEditNote.style.display, 'none');
+    h.requests[0].options.onSuccess({ status: 200, responseText: '<form id="loginForm">sign in</form>',
+      responseURL: `https://emr.example.invalid${landing}` });
+    assert.equal(h.fields.cppText, undefined, 'the CPP panel is not replaced by the sign-in page');
+    assert.equal(h.fields.frmIssueNotes.elements.noteEditTxt.value, 'synthetic CPP item', 'the typed CPP text is kept');
+    assert.equal(h.fields.showEditNote.style.display, 'block');
+    assert.equal(h.fields.channel.style.visibility, 'hidden');
+    assert.equal(h.updates.length, 0, 'no issue refresh for an unsaved item');
+    assert.equal(h.requests.length, 1);
+    assert.deepEqual(h.alerts, [SIGNED_OUT]);
+    assert.deepEqual(h.errors, []);
+  });
+}
+
+test('a CPP save refused with 401 reopens the editor and says to sign in again', () => {
+  const h = harness();
+  h.context.sessionEndedNotSavedError = SIGNED_OUT;
+  h.context.updateCPPNote();
+  h.requests[0].options.onFailure({ status: 401 });
+  assert.equal(h.fields.showEditNote.style.display, 'block');
+  assert.equal(h.fields.cppText, undefined);
+  assert.equal(h.fields.frmIssueNotes.elements.noteEditTxt.value, 'synthetic CPP item', 'the typed CPP text is kept');
+  assert.equal(h.updates.length, 0);
+  assert.deepEqual(h.alerts, [SIGNED_OUT]);
+});
+
+for (const [name, landing] of [
+  // issueNoteSave answers a saved item with listCPPNotes, a 302 to the refreshed listing.
+  ['the redirect to its refreshed CPP listing', '/carlos/CaseManagementView?method=listNotes&providerNo=1&demographicNo=123&issue_code=SocHistory'],
+  ['the save action itself', '/carlos/CaseManagementEntry?method=issueNoteSave'],
+]) {
+  test(`a CPP save answered by ${name} is saved and refreshed`, () => {
+    const h = harness();
+    h.context.sessionEndedNotSavedError = SIGNED_OUT;
+    h.context.updateCPPNote();
+    h.requests[0].options.onSuccess({ status: 200, responseText: '<p>saved CPP item</p>',
+      responseURL: `https://emr.example.invalid${landing}` });
+    assert.equal(h.fields.cppText, '<p>saved CPP item</p>');
+    assert.equal(h.updates.length, 1);
+    assert.deepEqual(h.alerts, []);
+  });
+}
 
 test('CPP refresh preserves the latest unsaved selections by issue id before a queued save resumes', () => {
   const h = harness();
@@ -437,6 +491,52 @@ for (const method of ['issueChange', 'makeIssue', 'issueDelete', 'edit']) {
     assert.deepEqual(h.alerts, []);
   });
 }
+
+test('a delayed CPP refresh blocks issue mutations until the reordered checklist is ready', () => {
+  const h = harness();
+  delete h.fields.unresolvedIssues;
+  h.fields.noteIssues = {parentNode: {id: 'sig01'}};
+  const removed = [];
+  h.context.removeIssue = id => removed.push(id);
+  function control(issueId, field, value) {
+    const attributes = {'data-case-issue-id': issueId, 'data-issue-field': field};
+    return {value, getAttribute: name => attributes[name]};
+  }
+  const complete = index => {
+    h.updates[index].options.onSuccess({status: 200});
+    h.updates[index].options.onComplete({status: 200, updateSucceeded: true});
+  };
+
+  h.context.updateCPPNote();
+  h.requests[0].options.onSuccess({status: 200, responseText: ''});
+  assert.equal(h.context.changeNoteIssue(control('41', 'major', 'true')), false);
+  assert.equal(h.context.deleteNoteIssue(control('43'), 'noteIssueDetails43'), false);
+  assert.equal(h.updates.length, 1);
+  assert.deepEqual(removed, []);
+  assert.equal(h.context.document.forms.caseManagementEntryForm.method.value, 'edit');
+  complete(0);
+  assert.equal(h.updates.length, 1, 'clicks from the old checklist were not replayed');
+
+  // After re-rendering, the same checklist index belongs to a different issue.
+  h.context.Form.serialize = form => `method=${form.method.value}&observation_date=current&issueCheckList%5B0%5D.issue.major=false`;
+  h.context.changeNoteIssue(control('42', 'resolved', 'true'));
+  const status = new URLSearchParams(h.updates[1].options.postBody);
+  assert.equal(status.get('method'), 'issueChange');
+  assert.equal(status.get('caseIssueId'), '42');
+  assert.equal(status.get('issueField'), 'resolved');
+  assert.equal(status.get('issueValue'), 'true');
+  assert.equal(status.get('observation_date'), 'current');
+  complete(1);
+
+  h.context.deleteNoteIssue(control('43'), 'noteIssueDetails43');
+  const deletion = new URLSearchParams(h.updates[2].options.postBody);
+  assert.equal(deletion.get('method'), 'issueDelete');
+  assert.equal(deletion.get('caseIssueId'), '43');
+  complete(2);
+  assert.deepEqual(removed, ['noteIssueDetails43']);
+  assert.equal(h.context.issueUpdatesPending, 0);
+  assert.deepEqual(h.alerts, []);
+});
 
 test('sidebar refresh retains the stored module colour and collapsed display limit', () => {
   const h = harness();

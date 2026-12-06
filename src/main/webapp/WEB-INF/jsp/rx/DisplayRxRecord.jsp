@@ -310,7 +310,7 @@
                 </tr>
                 <tr>
                     <td class="label">Repeats:</td>
-                    <td><carlos:encode value='<%= String.valueOf(drug.getRepeat()) %>' context="html"/>
+                    <td><%= SafeEncode.forHtmlContent(drug.getRepeat() != null ? String.valueOf(drug.getRepeat()) : null) %>
                     </td>
                 </tr>
                 <tr style="height:15px">

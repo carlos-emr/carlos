@@ -1,0 +1,125 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "a858ad94e7acf95cde8bd97bf43ea0d2efc37fe4",
+  "baselineLane": "Java 25 medication review regressions, including revised package quantity and repeats, removal of obsolete dispensing fields, and complete chart review on Save and Print. All 3265 cases across 53 suites passed. Measured class files match an independent compilation. Existing numerical targets are retained.",
+  "baselineReportSha256": "450e5f53351a42d6cac7e0dd4526c93676adc83e9df261d62e7a4ff287e5cfe7",
+  "baselineSourceTree": "e0d270b134bba4c41c083210f033e960e3364976",
+  "baselineTestSourceTree": "cc60609dc19d4aa0da9061081394dbb4ff244001",
+  "comparisonSha256": "17942832d1a3220f61513a2f9191fc7ddcbf7fc6f88ad60d3577e47c830b4a0a",
+  "exclusions": {},
+  "executionDataSha256": "3ca0bb8633bf9391f6ade01523d14c9339cafa3822be31a51ad01052a8bef05b",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "branches": 85.0,
+      "instructions": 93.21717485998755,
+      "lines": 93.24324324324324,
+      "sourceBlob": "fbb4ffe61cdae2647d4ac07a0628f65f3a244f10"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "branches": 86.29032258064517,
+      "instructions": 96.67979741136747,
+      "lines": 97.70773638968481,
+      "sourceBlob": "4abb7f4810a663fcdbfb2e17dba7c34c4f098033"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "branches": 71.07558139534883,
+      "instructions": 79.58407304083185,
+      "lines": 79.19463087248322,
+      "sourceBlob": "a3f6138ecce130928af417b215e1a3867730f254"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "branches": 98.1859410430839,
+      "instructions": 99.8997995991984,
+      "lines": 100.0,
+      "sourceBlob": "81681a36077ff25b8e4e0ce0c83659169f9ffe32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 91.38513513513513,
+      "instructions": 98.65097588978186,
+      "lines": 99.26108374384236,
+      "sourceBlob": "7fc7169703ba805e3aa44a333ae3610efbcf0eb7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 73.95833333333333,
+      "instructions": 84.78391356542618,
+      "lines": 87.84530386740332,
+      "sourceBlob": "ef8ad92ed73e6ca7d29448844361bd4c87fb71d8"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "previousEvidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901",
+      "previousSourceBlob": "ec8352be8b466a612e8f526e5c1eaf6ae96044e5",
+      "previouslyRequired": {
+        "branches": 81.30434782608695,
+        "instructions": 93.03638644918445,
+        "lines": 92.85714285714286
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "previousEvidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901",
+      "previousSourceBlob": "a7e51397ea03f671981247b98ee09563a505f74f",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "previousEvidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901",
+      "previousSourceBlob": "709b91bc9fd9f7a05d810bf3edb79ae7703eb488",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 92.73162939297124,
+        "lines": 93.37094499294781
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "previousEvidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901",
+      "previousSourceBlob": "22ac1e1df07d2e4d0bf1664c0ed91d3ac3f12392",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "previousEvidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901",
+      "previousSourceBlob": "513b9c6af3d96534ef602eaccd80da5b74374912",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previousEvidenceSha256": "768c5aafc900ae7c0a708709fcec2de87b97be7b6f8e688d44399ee710262901",
+      "previousSourceBlob": "b5f0fff41cf56af92d4068610a68fa340acd5a80",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "e0d270b134bba4c41c083210f033e960e3364976",
+  "verificationInputs": [
+    {
+      "name": "Measured-package renewals, complete chart review, and medication prescribing and exchange regressions",
+      "selectedProductionClassCount": 38,
+      "selectedProductionClassSetSha256": "e7fb40a7fecde9b51c524ac0e3d3433f5f0d0e708a05525c23d4c53d606297f3",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3265
+      },
+      "surefireReportSetSha256": "32b2dabcf1172b11c7dbb3f928ae309d57cc4854368d5283e9a3a4de3c2abc52",
+      "surefireXmlFiles": 53
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

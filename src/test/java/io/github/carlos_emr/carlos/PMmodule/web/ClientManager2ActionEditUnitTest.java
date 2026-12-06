@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -109,5 +110,13 @@ class ClientManager2ActionEditUnitTest extends CarlosUnitTestBase {
         new ClientManager2Action().edit();
 
         org.mockito.Mockito.verify(clientManager).getClientByDemographicNo("424242");
+    }
+
+    @Test
+    void shouldRefuseAdmission_whenTheSessionHasExpired() {
+        ClientManager2Action action = new ClientManager2Action();
+
+        assertThatThrownBy(action::admit).isInstanceOf(SecurityException.class);
+        assertThat(request.getSession(false)).isNull();
     }
 }

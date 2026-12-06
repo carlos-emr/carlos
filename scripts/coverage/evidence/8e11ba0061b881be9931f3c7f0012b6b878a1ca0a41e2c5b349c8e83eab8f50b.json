@@ -1,0 +1,65 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "27e3f75f7ab1461255faa4500403b09db49eea73",
+  "baselineLane": "Java 25 medication import, archive, REST, prescribing, pharmacy message, BPMH and persistence tests. All 3358 cases across 51 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "582b46dc3ea2225bc40f73f8b497358d20e4ae4c41ee5aef4712f98aed3d7dd0",
+  "baselineSourceTree": "2621b48ad2812456618f9f4ad9fe4b501858f7dd",
+  "baselineTestSourceTree": "c900e9fba931b666b4a09ca189adac8aeb17907a",
+  "comparisonSha256": "eebf2db0fbb1b5a75ed9400fcb42b8b67ab1e124fd5b94ff26f440dada3c1d17",
+  "exclusions": {},
+  "executionDataSha256": "1db6d6dda8f9c8e430ec40052402ce7457657e82d7abde715d4c8737f6030cb8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "branches": 82.92682926829268,
+      "instructions": 97.93388429752066,
+      "lines": 99.12280701754386,
+      "sourceBlob": "2828c73af623fcf1cc8f56ed589d7a4c4630ba1a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "branches": 84.78260869565217,
+      "instructions": 97.54098360655738,
+      "lines": 100.0,
+      "sourceBlob": "b287cebfd11190b6c2d69a8eb9f678275c8c3a5d"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "previousEvidenceSha256": "4f3b960f02a8fa1a6448ae65c3ec6d1e218584b211cceb59ab8f2bf138f11cb8",
+      "previousSourceBlob": "94d192138564633e965729d310eb8acd94fdec03",
+      "previouslyRequired": {
+        "branches": 83.33333333333333,
+        "instructions": 97.9633401221996,
+        "lines": 99.13793103448276
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "c1bd80b2563f62991edda74c1e538cb482f1e421",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "2621b48ad2812456618f9f4ad9fe4b501858f7dd",
+  "verificationInputs": [
+    {
+      "name": "Edited historical administration units, authored dispensing quantities, archive, chart history, REST and XML compatibility",
+      "selectedProductionClassCount": 3,
+      "selectedProductionClassSetSha256": "764208c0dede6e1ef851f76cc3576b0072fb30c865f5915e4b0af1f7f84ceb52",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3358
+      },
+      "surefireReportSetSha256": "7f0c4bf0492f35af27c57258eff2b737a342c52b8fd42260007d6b0476d666ce",
+      "surefireXmlFiles": 51
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

@@ -35,12 +35,12 @@ import jakarta.servlet.ServletContext;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Entities;
 import org.jsoup.select.Elements;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.data.EFormSelectMarkup;
 import io.github.carlos_emr.carlos.email.core.EmailData;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -95,7 +95,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public final class ConvertToEdoc {
 
     private static final Logger logger = MiscUtils.getLogger();
-    private static final Object RENDER_LOCK = new Object();
 
     public enum DocumentType {eForm, form}
 
@@ -121,6 +120,7 @@ public final class ConvertToEdoc {
     /** Marks an {@code <img>} whose source cannot be used; the HTML-to-PDF module prints the "[image unavailable]" box for it. */
     public static final String UNAVAILABLE_IMAGE_ATTRIBUTE = "data-carlos-image-unavailable";
     private static final String STYLE_ATTRIBUTE = "style";
+    private static final Object RENDER_LOCK = new Object();
     private static String realPath;
 
     /**
@@ -227,7 +227,7 @@ public final class ConvertToEdoc {
     public static Path saveAsTempPDF(FormTransportContainer formTransportContainer) {
         synchronized (RENDER_LOCK) {
             String htmlString = formTransportContainer.getHTML();
-            ConvertToEdoc.realPath = formTransportContainer.getRealPath();
+            setWebappRoot(formTransportContainer.getRealPath());
             String filename = buildFilename(formTransportContainer.getFormName(), formTransportContainer.getDemographicNo());
             return execute(htmlString, filename, HtmlPdfRenderSource.FORM);
         }
@@ -419,6 +419,12 @@ public final class ConvertToEdoc {
         }
     }
 
+    static void setWebappRoot(String root) {
+        synchronized (RENDER_LOCK) {
+            realPath = root;
+        }
+    }
+
     /**
      * The webapp root the HTML's relative references resolve against, so that translating the paths and
      * rendering use one root: {@link #realPath} if it was set, else the real path of the servlet
@@ -451,7 +457,7 @@ public final class ConvertToEdoc {
      */
     public static Document getDocument(final String documentString, String realPath) {
         synchronized (RENDER_LOCK) {
-            ConvertToEdoc.realPath = realPath;
+            setWebappRoot(realPath);
             return getDocument(documentString);
         }
     }
@@ -501,7 +507,7 @@ public final class ConvertToEdoc {
             documentString = "<!DOCTYPE html>\n" + documentString;
         }
 
-        Document document = Jsoup.parse(documentString);
+        Document document = EFormSelectMarkup.parseForRendering(documentString);
         document.outputSettings()
             .syntax(Document.OutputSettings.Syntax.html)  // Use HTML syntax for better compatibility
             .escapeMode(Entities.EscapeMode.xhtml)
@@ -1134,7 +1140,7 @@ public final class ConvertToEdoc {
 
     static String tidyDocument(final String documentString, String realPath) {
         synchronized (RENDER_LOCK) {
-            ConvertToEdoc.realPath = realPath;
+            setWebappRoot(realPath);
             return tidyDocument(documentString);
         }
     }

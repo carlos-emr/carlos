@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.ParameterizedTest;
 import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -55,6 +57,17 @@ class CdsExportMedicationFieldReconcilerUnitTest {
             ADDRESS = RUN + ":" + UNIT,
             SOURCE = "b".repeat(64);
     @TempDir Path directory;
+
+    @Test
+    void shouldOmitNativeEvidenceAndProtectIdentifiers_whenOnlyStandardFieldsAreExported() {
+        var result = new CdsExportMedicationFieldReconciler.Result(SOURCE, ADDRESS, null,
+                Set.of("Strength"), Set.of("Quantity"), true);
+        assertThat(result.retainedStrengthRequired()).isTrue();
+        assertThat(result.currentSource()).isNull();
+        assertThat(result.archived()).isNull();
+        assertThat(result.supersedesSenderSource()).isFalse();
+        assertThat(result.toString()).doesNotContain(SOURCE, ADDRESS);
+    }
 
     @Test
     void
@@ -153,6 +166,32 @@ class CdsExportMedicationFieldReconcilerUnitTest {
             assertThat(carried.mapping().fields().get(key("duration")).rule())
                     .isEqualTo(CdsExportMedicationFieldReconciler.CARRIED);
         }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = "Completed")
+    void shouldKeepTheOriginalHistoricalStatus_whenReexportingAnImportedPastMedication(String status)
+            throws Exception {
+        var original = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        original.put("currentness", "HISTORICAL");
+        original.put("past", true);
+        original.put("prescriptionStatus", status);
+        var imported = JSON.copy().disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(original, CdsMedicationDto.class);
+        var stored = baseline();
+        stored.put("cds_currentness", "HISTORICAL");
+        stored.put("past_med", "1");
+        stored.put("rxStatus", status);
+        stored.put("archived", "1");
+        stored.put("archived_reason", status == null ? "cds:PastMedications" : "cds:" + status);
+
+        var result = reconcile(fixture(stored, numbers(), true, imported, stored));
+        var written = result.mapping().value().fields();
+        assertThat(written).containsEntry(Field.PastMedications, "Y");
+        if (status == null) assertThat(written).doesNotContainKey(Field.PrescriptionStatus);
+        else assertThat(written).containsEntry(Field.PrescriptionStatus, status);
+        assertThat(result.currentPaths()).doesNotContain("PrescriptionStatus/PastMedications");
     }
 
     @Test
@@ -260,6 +299,8 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                 List.of(
                         Map.entry("unitName", "L"),
                         Map.entry("quantity", "20"),
+                        Map.entry("freqcode", "QID"),
+                        Map.entry("eTreatmentType", "ACU"),
                         Map.entry("prn", "0"))) {
             var current = restoredBaseline();
             current.put(change.getKey(), change.getValue());
@@ -300,6 +341,37 @@ class CdsExportMedicationFieldReconcilerUnitTest {
     }
 
     @Test
+    void shouldRetainOnlyTheRecordedDispenseUnit_whenReadingAnEarlierImportsDoseCopy() throws Exception {
+        var historical = baseline();
+        historical.put("unitName", "tablet"); // The earlier importer copied the source dose unit.
+        var current = new LinkedHashMap<>(historical);
+        current.put("quantity", "20");
+        // Changing the dose unit as well must not make a copied unit or the old standard Quantity reappear.
+        current.put("unit", "mg");
+        var result = reconcile(fixture(current, numbers(), true, source(), historical));
+        assertThat(result.mapping().value().fields()).containsEntry(Field.Quantity, "20")
+                .containsEntry(Field.DosageUnitOfMeasure, "mg");
+        assertThat(JSON.readTree(result.currentSource()).get("quantityUnit").isNull()).isTrue();
+        assertThatThrownBy(() -> reconcile(fixture(current, numbers(), false, source(), historical)))
+                .hasMessageContaining("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldRetainACopiedDispenseUnitsAbsence_whenOnlyTheAdministrationUnitChanges() throws Exception {
+        var historical = baseline();
+        historical.put("unitName", "tablet");
+        var changed = new LinkedHashMap<>(historical);
+        changed.put("unit", "caplet");
+        var result = reconcile(fixture(changed, numbers(), true, source(), historical));
+        assertThat(result.mapping().value().fields()).containsEntry(Field.Quantity, historical.get("quantity"))
+                .containsEntry(Field.DosageUnitOfMeasure, "caplet");
+        var carrier = JSON.readTree(result.currentSource());
+        assertThat(carrier.get("quantityUnit").isNull()).isTrue();
+        assertThat(carrier.path("fields").path("unitName").asText()).isEqualTo("tablet");
+        assertThat(carrier.path("fields").path("unit").asText()).isEqualTo("caplet");
+    }
+
+    @Test
     void shouldKeepARestoredStrengthText_andExportTheCurrentOneWhenItChangesInPlace()
             throws Exception {
         // The import restored drugs.dosage from a CARLOS sender's carrier for a record with no
@@ -327,6 +399,154 @@ class CdsExportMedicationFieldReconcilerUnitTest {
         assertThat(edited.mapping().value().fields()).containsEntry(Field.DrugDescription, "0.5mg");
         assertThat(edited.currentPaths()).contains("Strength", "DrugDescription");
         assertThat(edited.preparedPaths()).doesNotContain("DrugDescription");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldPublishEditedStructuredStrength_forVerificationOnTheNextImport(boolean withBaseline) throws Exception {
+        var changed = baseline();
+        changed.put("dosage", "500 mg / 125 mg");
+        var result = reconcile(fixture(changed, numbers(), withBaseline));
+        assertThat(result.mapping().value().strengthAmount()).isNull();
+        assertThat(result.mapping().value().fields()).containsEntry(Field.DrugDescription, "500 mg / 125 mg");
+        var current = JSON.readTree(result.currentSource());
+        assertThat(current.at("/fields/dosage").textValue()).isEqualTo("500 mg / 125 mg");
+        assertThat(result.currentPaths()).contains("Strength", "DrugDescription");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "absent", value = {"tablet,tablet", "tablet,bottle", "absent,bottle"})
+    void shouldHoldAnUnprovenStoredDispenseUnit_whenTheImportedRowHasNoBaseline(String doseUnit, String unit)
+            throws Exception {
+        var json = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        json.put("doseUnit", doseUnit);
+        var source = JSON.copy().disable(com.fasterxml.jackson.databind.DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(json, CdsMedicationDto.class);
+        var changed = baseline();
+        changed.put("unit", doseUnit);
+        changed.put("unitName", unit);
+        assertThatThrownBy(() -> reconcile(fixture(changed, numbers(), false, source, baseline())))
+                .hasMessage("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldRequireTheOriginalDispenseUnit_forAChangedPreBaselineMedication() throws Exception {
+        var changed = restoredBaseline();
+        changed.put("quantity", "20");
+        var verified = reconcile(fixture(changed, numbers(), false, restoredSource(), restoredBaseline()));
+        assertThat(JSON.readTree(verified.currentSource()).get("quantityUnit").textValue()).isEqualTo("mL");
+        changed.put("unitName", "bottle");
+        assertThatThrownBy(() -> reconcile(fixture(changed, numbers(), false, restoredSource(), restoredBaseline())))
+                .hasMessage("CDS_EXPORT_MEDICATION_DISPENSE_UNIT_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldReuseUnchangedIngredientsAndCarryTheExactCurrentValueOnEditOrClear() throws Exception {
+        String original = "  [{\"name\":\"Original\",\"strength\":\"5\",\"unit\":\"mg\"}]  ";
+        var sourceWithComponents = ingredientSource(original);
+        var imported = baseline();
+        imported.put("medication_components", original);
+        var unchanged = reconcile(fixture(imported, numbers(), true, sourceWithComponents, imported));
+        assertThat(unchanged.currentSource()).isNull();
+        assertThat(sourceWithComponents.medicationComponents()).isEqualTo(original);
+        assertThat(unchanged.supersedesSenderSource()).isFalse();
+        assertThat(unchanged.mapping().fields().get(key("medication_components")).rule())
+                .isEqualTo("VERIFIED_UNCHANGED_PREPARED_FIELD_PROJECTION");
+        for (String edited : new String[] {original.replace("Original", "Changed"), "", null}) {
+            var current = new java.util.HashMap<>(imported);
+            current.put("medication_components", edited);
+            var result = reconcile(fixture(current, numbers(), true, sourceWithComponents, imported));
+            assertThat(result.mapping().nativeRowRepresentable()).isTrue();
+            assertThat(result.supersedesSenderSource()).isTrue();
+            var fields = JSON.readTree(result.currentSource().replace("\\u0020", " ")).get("fields");
+            assertThat(fields.has("medication_components")).isTrue();
+            assertThat(fields.get("medication_components").asText(null)).isEqualTo(edited);
+            assertThat(sourceWithComponents.medicationComponents()).isEqualTo(original);
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldRemoveTheOldDrugDescription_whenTheRestoredStrengthIsCleared(String cleared) throws Exception {
+        var stored = strengthTextBaseline();
+        var current = new LinkedHashMap<>(stored);
+        current.put("dosage", cleared);
+
+        var result = reconcile(fixture(current, numbers(), true, strengthTextSource(), stored));
+
+        assertThat(result.mapping().value().fields()).doesNotContainKey(Field.DrugDescription);
+        assertThat(result.currentPaths()).contains("Strength", "DrugDescription");
+        assertThat(result.preparedPaths()).doesNotContain("DrugDescription");
+        assertThat(result.supersedesSenderSource()).isTrue();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {120, 121, 255})
+    void shouldReexportTheNameWrittenByImport_whenAVerifiedArchiveHasNoDin(int length) throws Exception {
+        String name = "N".repeat(length - 1) + "𐐀";
+        var document = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        document.put("name", name).putNull("din");
+        document.putObject("writtenDirections").put("text", "Take daily.");
+        var archive = JSON.copy().disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(document, CdsMedicationDto.class);
+        var drugs = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+        var dates = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class);
+        var captured = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Drug.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<io.github.carlos_emr.carlos.commn.model.Drug>getArgument(0).setId(51);
+            return null;
+        }).when(drugs).persist(org.mockito.ArgumentMatchers.any());
+        boolean active = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+        try {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+            assertThat(new CdsMedicationPersister(drugs, dates, null).write(27, "audit", archive))
+                    .containsEntry("drugs", "51");
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(active);
+        }
+        org.mockito.Mockito.verify(drugs).persist(captured.capture());
+        var stored = captured.getValue();
+        assertThat(length <= 120 ? stored.getCustomName() : stored.getBrandName()).isEqualTo(name);
+        var nativeFields = baseline();
+        nativeFields.put("customName", stored.getCustomName());
+        nativeFields.put("BN", stored.getBrandName());
+        nativeFields.put("regional_identifier", stored.getRegionalIdentifier());
+        nativeFields.put("special", stored.getSpecial());
+        nativeFields.put("special_instruction", stored.getSpecialInstruction());
+        var result = reconcile(fixture(nativeFields, numbers(), true, archive, nativeFields));
+        assertThat(result.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(result.mapping().value().fields()).containsEntry(Field.DrugName, name);
+        assertThat(result.preparedPaths()).contains("DrugName");
+        assertThat(result.currentPaths()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheHistoricalArchiveTextAndFlagConflicts_whenReexportingAnImportedRegimen() throws Exception {
+        var document = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        document.putObject("writtenDirections").put("text", "  Take daily.");
+        document.put("pharmacyInstructions", " Keep cold. ");
+        var archive = JSON.copy().disable(com.fasterxml.jackson.databind.DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(document, CdsMedicationDto.class);
+        var imported = baseline();
+        imported.put("special", archive.writtenDirections().text());
+        imported.put("special_instruction", archive.pharmacyInstructions());
+        var result = reconcile(fixture(imported, numbers(), true, archive, imported));
+        assertThat(result.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(result.mapping().value().fields()).containsEntry(Field.PrescriptionInstructions, "  Take daily.");
+        assertThat(result.currentPaths()).isEmpty();
+        for (String column : List.of("quantity", "special", "special_instruction", "BN", "dosage", "drug_form")) {
+            var edited = new java.util.HashMap<>(imported);
+            edited.put(column, "Changed");
+            assertThatThrownBy(() -> reconcile(fixture(edited, numbers(), true, archive, imported)))
+                    .hasMessageContaining("CDS_EXPORT_ARCHIVE_REGIMEN_REQUIRES_REVIEW");
+        }
+    }
+
+    static CdsMedicationDto ingredientSource(String ingredients) throws Exception {
+        var json = (com.fasterxml.jackson.databind.node.ObjectNode) JSON.valueToTree(source());
+        json.put("medicationComponents", ingredients);
+        return JSON.copy().disable(com.fasterxml.jackson.databind.DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .treeToValue(json, CdsMedicationDto.class);
     }
 
     /** {@link #source()} as imported from a CARLOS sender that wrote no Strength. */
@@ -636,11 +856,272 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                 .isFalse();
     }
 
+    @Test
+    void shouldRefuseToReconcileAnImportedPrescription_whenItsRetainedNativeBaselineCannotBeRead() throws Exception {
+        var recorded = fixture(baseline(), numbers(), true);
+        var original = recorded.index();
+        var tables = new java.util.HashMap<>(original.tables());
+        var item = tables.get("cds_import_unit").entrySet().iterator().next();
+        var properties = new java.util.HashMap<>(item.getValue().fields());
+        properties.put("native_baseline", "");
+        tables.put("cds_import_unit", Map.of(item.getKey(),
+                new CdsExportCapturedTextRowDto("cds_import_unit", item.getValue().recordKey(), properties)));
+        var index = new CdsExportRetainedIndexDto(original.sourceManifestSha256(), original.metadataRows(), original.metadataBytes(),
+                tables, original.appliedUnits(), original.references(), original.nativeParents(), original.effectiveOptionsByUnit());
+        var incomplete = new Fixture(index, recorded.checked(), recorded.row(), recorded.witness());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> reconcile(incomplete))
+                .isInstanceOf(java.io.IOException.class)
+                .hasMessage("CDS_EXPORT_MEDICATION_RECONCILIATION_SCOPE_INVALID");
+    }
+
     record Fixture(
             CdsExportRetainedIndexDto index,
             CdsExportRetainedReceiptVerificationDto checked,
             CdsExportCapturedTextRowDto row,
             CdsExportNativeRowReceiptDto witness) {}
+
+    @Test
+    void shouldReconcilePreUpgradeBeta9DrugsBaseline_whenUntouchedArchivedOrComponentsAdded()
+            throws Exception {
+        // 1. Untouched beta8/beta9 import (65-column baseline vs 69-column current drugs row):
+        // must not hold the patient and must preserve all original source fields.
+        var untouchedCurrent = baseline();
+        var untouchedResult =
+                reconcile(
+                        fixtureWithBaselineColumns(
+                                untouchedCurrent,
+                                numbers(),
+                                true,
+                                source(),
+                                baseline(),
+                                preUpgradeDrugsColumns()));
+        assertThat(untouchedResult.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(untouchedResult.currentPaths()).isEmpty();
+        assertThat(untouchedResult.currentSource()).isNull();
+        assertThat(untouchedResult.mapping().value().fields().get(Field.DrugIdentificationNumber))
+                .isEqualTo("00123456");
+
+        // The next released schema had lifecycle snapshots and lacked only the ingredient column.
+        var beforeIngredients = new ArrayList<>(CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+        beforeIngredients.remove("medication_components");
+        var preIngredients = reconcile(fixtureWithBaselineColumns(baseline(), numbers(), true, source(), baseline(), beforeIngredients));
+        assertThat(preIngredients.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(preIngredients.currentPaths()).isEmpty();
+        assertThat(preIngredients.currentSource()).isNull();
+
+        // A pre-upgrade receipt predates the ingredient column. It cannot prove a non-empty projection.
+        var unproven = reconcile(fixtureWithBaselineColumns(baseline(), numbers(), true,
+                ingredientSource("retained ingredients"), baseline(), preUpgradeDrugsColumns()));
+        assertThat(unproven.mapping().fields().get(key("medication_components")).rule())
+                .isEqualTo("PREPARED_NATIVE_PROJECTION_NOT_PROVEN");
+
+        // 2. Discontinued/archived after upgrade: V1.0.59.56 lifecycle columns become non-NULL.
+        var archivedCurrent = baseline();
+        archivedCurrent.put("archived", "1");
+        archivedCurrent.put("archived_reason", "allergy");
+        archivedCurrent.put("archived_date", "2026-11-28 10:00:00");
+        archivedCurrent.put("archived_before_lifecycle", "0");
+        archivedCurrent.put("archived_date_before_lifecycle", null);
+        archivedCurrent.put("archived_reason_before_lifecycle", null);
+        var archivedResult =
+                reconcile(
+                        fixtureWithBaselineColumns(
+                                archivedCurrent,
+                                numbers(),
+                                true,
+                                source(),
+                                baseline(),
+                                preUpgradeDrugsColumns()));
+        assertThat(archivedResult.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(archivedResult.archived()).isTrue();
+        assertThat(archivedResult.currentPaths()).contains("PrescriptionStatus/PastMedications");
+        assertThat(archivedResult.preparedPaths()).contains("DrugIdentificationNumber", "Strength");
+        assertThat(archivedResult.currentSource()).contains("archived_before_lifecycle");
+
+        // 3. Post-upgrade medication_components populated on a beta8/beta9 imported row.
+        var withComponents = baseline();
+        withComponents.put(
+                "medication_components", "[{\"name\":\"Amoxicillin\",\"strength\":\"5\",\"unit\":\"mg\"}]");
+        var componentsResult =
+                reconcile(
+                        fixtureWithBaselineColumns(
+                                withComponents,
+                                numbers(),
+                                true,
+                                source(),
+                                baseline(),
+                                preUpgradeDrugsColumns()));
+        assertThat(componentsResult.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(componentsResult.currentSource()).contains("medication_components");
+
+        // 4. A baseline missing an unrelated column (e.g., comment) must still hold for review.
+        var missingUnrelated = new ArrayList<>(preUpgradeDrugsColumns());
+        missingUnrelated.remove("comment");
+        assertThatThrownBy(
+                        () ->
+                                reconcile(
+                                        fixtureWithBaselineColumns(
+                                                baseline(),
+                                                numbers(),
+                                                true,
+                                                source(),
+                                                baseline(),
+                                                missingUnrelated)))
+                .hasMessage("CDS_EXPORT_MEDICATION_FIELD_CODEC_REQUIRES_REVIEW");
+
+        // 5. Untouched beta7 import (native_baseline == null, 65-column digest) reconciles from
+        // current row without holding.
+        var beta7Result =
+                reconcile(
+                        fixtureWithBaselineColumns(
+                                baseline(),
+                                numbers(),
+                                false,
+                                source(),
+                                baseline(),
+                                preUpgradeDrugsColumns()));
+        assertThat(beta7Result.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(beta7Result.preparedPaths())
+                .doesNotContain("Dosage", "DrugIdentificationNumber", "Strength");
+        assertThat(beta7Result.currentPaths())
+                .contains("Dosage", "DrugIdentificationNumber", "Strength");
+    }
+
+    @Test
+    void shouldRejectNonDrugMismatchedOrUnsupportedSchemaEvolution_inProjectionEvidence() {
+        var current = state(baseline(), numbers());
+        var preUpgrade = state(baseline(), numbers(), preUpgradeDrugsColumns());
+
+        // Different table or different row id refuses schema-evolution extension.
+        var nonDrugOriginal = new CdsNativeRowState("allergies", "51", preUpgrade.columns(), preUpgrade.cells());
+        assertThatThrownBy(() -> CdsExportMedicationProjectionEvidence.compare(nonDrugOriginal, current))
+                .isInstanceOf(IllegalArgumentException.class);
+        var nonDrugCurrent = new CdsNativeRowState("allergies", "51", current.columns(), current.cells());
+        assertThatThrownBy(() -> CdsExportMedicationProjectionEvidence.compare(preUpgrade, nonDrugCurrent))
+                .isInstanceOf(IllegalArgumentException.class);
+        var otherIdCurrent = new CdsNativeRowState("drugs", "52", current.columns(), current.cells());
+        assertThatThrownBy(() -> CdsExportMedicationProjectionEvidence.compare(preUpgrade, otherIdCurrent))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Current state with wrong column count or renamed column refuses extension.
+        var shortCurrent = new CdsNativeRowState(
+                "drugs", "51", current.columns().subList(0, 2), current.cells().subList(0, 2));
+        assertThat(CdsExportMedicationProjectionEvidence.compare(preUpgrade, shortCurrent).schemaChanged()).isTrue();
+        var renamedCols = new ArrayList<>(current.columns());
+        renamedCols.set(0, new CdsNativeRowDigest.Column("unexpected_id", "VARCHAR", 128, 0));
+        var renamedCurrent = new CdsNativeRowState("drugs", "51", renamedCols, current.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(preUpgrade, renamedCurrent).schemaChanged()).isTrue();
+
+        // Unsupported added column types (exact numeric or TIMESTAMP) refuse extension.
+        for (String badType : List.of("FLOAT", "TIMESTAMP", "tImEsTaMp", "TİMESTAMP")) {
+            var badCols = new ArrayList<>(current.columns());
+            int idx = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf("medication_components");
+            badCols.set(idx, new CdsNativeRowDigest.Column("medication_components", badType, 128, 0));
+            var badCurrent = new CdsNativeRowState("drugs", "51", badCols, current.cells());
+            assertThat(CdsExportMedicationProjectionEvidence.compare(preUpgrade, badCurrent).schemaChanged()).isTrue();
+        }
+
+        // Baseline that already includes one added column, or has an extra trailing column, refuses extension.
+        var partialCols = new ArrayList<>(preUpgradeDrugsColumns());
+        partialCols.add("medication_components");
+        var partialBaseline = state(baseline(), numbers(), partialCols);
+        assertThat(CdsExportMedicationProjectionEvidence.compare(partialBaseline, current).schemaChanged()).isTrue();
+
+        var extraCols = new ArrayList<>(preUpgrade.columns());
+        extraCols.add(new CdsNativeRowDigest.Column("extra_col", "VARCHAR", 128, 0));
+        var extraCells = new ArrayList<>(preUpgrade.cells());
+        extraCells.add(new CdsNativeRowState.Cell(true, 0, null));
+        var extraBaseline = new CdsNativeRowState("drugs", "51", extraCols, extraCells);
+        assertThat(CdsExportMedicationProjectionEvidence.compare(extraBaseline, current).schemaChanged()).isTrue();
+
+        // Baseline with wrong type on an existing column refuses extension.
+        var wrongTypeCols = new ArrayList<>(preUpgrade.columns());
+        wrongTypeCols.set(0, new CdsNativeRowDigest.Column(wrongTypeCols.get(0).name(), "INT", 10, 0));
+        var wrongTypeBaseline = new CdsNativeRowState("drugs", "51", wrongTypeCols, preUpgrade.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(wrongTypeBaseline, current).schemaChanged()).isTrue();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "archived_before_lifecycle,BIT,1,0,false", "archived_before_lifecycle,TINYINT,1,0,false",
+            "archived_before_lifecycle,TINYINT,3,0,true", "archived_before_lifecycle,TINYINT,1,1,true",
+            "archived_before_lifecycle,VARCHAR,1,0,true",
+            "archived_before_lifecycle,BOOLEAN,3,0,true", "archived_date_before_lifecycle,DATETIME,26,6,true",
+            "archived_date_before_lifecycle,DATE,19,0,true", "archived_date_before_lifecycle,DATETIME,26,0,true",
+            "archived_reason_before_lifecycle,TEXT,100,0,true",
+            "archived_reason_before_lifecycle,VARCHAR,99,0,true", "medication_components,MEDIUMTEXT,4194303,0,false",
+            "medication_components,TEXT,65535,0,true", "medication_components,MEDIUMTEXT,256,0,true"
+    })
+    void shouldVerifyThePhysicalColumnDefinition_beforeExtendingAnOldReceipt(
+            String field, String type, int precision, int scale, boolean drift) {
+        assertThat(preUpgradeSchemaChangedWith(new CdsNativeRowDigest.Column(field, type, precision, scale)))
+                .isEqualTo(drift);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "medication_components,false", "archived_before_lifecycle,true", "archived_reason_before_lifecycle,true"
+    })
+    void shouldDistinguishTheReleasedPreIngredientSchema_fromAPartialLifecycleMigration(
+            String absent, boolean requiresReview) {
+        var installedNames = new ArrayList<>(CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+        installedNames.remove("medication_components");
+        installedNames.add("medication_components");
+        var previousNames = installedNames.stream().filter(name -> !name.equals(absent)).toList();
+        var previous = state(baseline(), numbers(), previousNames);
+        var installed = state(baseline(), numbers(), installedNames);
+        assertThat(CdsExportMedicationProjectionEvidence.compare(previous, installed).schemaChanged())
+                .isEqualTo(requiresReview);
+    }
+
+    @Test
+    void shouldRecognizeAWidenedAdministrationMethod_whenTheReceiptAlreadyContainsEveryColumn() {
+        var installed = state(baseline(), numbers());
+        var oldColumns = new ArrayList<>(installed.columns());
+        int method = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf("method");
+        oldColumns.set(method, new CdsNativeRowDigest.Column("method", "CHAR", 5, 0));
+        var previous = new CdsNativeRowState("drugs", "51", oldColumns, installed.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(previous, installed).schemaChanged()).isFalse();
+    }
+
+    static boolean preUpgradeSchemaChangedWith(CdsNativeRowDigest.Column addedColumn) {
+        var before = state(baseline(), numbers(), preUpgradeDrugsColumns());
+        var current = state(baseline(), numbers());
+        var columns = new ArrayList<>(current.columns());
+        int index = CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf(addedColumn.name());
+        columns.set(index, addedColumn);
+        var installed = new CdsNativeRowState("drugs", "51", columns, current.cells());
+        return CdsExportMedicationProjectionEvidence.compare(before, installed).schemaChanged();
+    }
+
+    private static List<String> preUpgradeDrugsColumns() {
+        return CdsExportPatientTableReadSupport.Plan.DRUGS.columns().stream()
+                .filter(c -> !CdsExportMedicationProjectionEvidence.ADDED_DRUG_COLUMNS.contains(c))
+                .toList();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "cHaR,5,0,vArChAr,50,0,false", "vArChAr,5,0,VARCHAR,50,0,false", "VARCHAR,5,0,CHAR,50,0,true",
+            "VARCHＡR,5,0,VARCHAR,50,0,true", "CHAR,5,0,VARCHＡR,50,0,true",
+            "CHAR,0,0,VARCHAR,50,0,true", "CHAR,60,0,VARCHAR,50,0,true",
+            "CHAR,5,0,VARCHAR,49,0,true", "CHAR,5,0,VARCHAR,50,1,true"
+    })
+    void shouldRecognizeOnlyCompatibleSqlColumns_whenReconcilingAWidenedMethod(
+            String previousType, int previousWidth, int previousScale, String installedType,
+            int installedWidth, int installedScale, boolean requiresReview) {
+        var oldRow = state(baseline(), numbers(), preUpgradeDrugsColumns());
+        var installedRow = state(baseline(), numbers());
+        var oldColumns = new ArrayList<>(oldRow.columns());
+        var installedColumns = new ArrayList<>(installedRow.columns());
+        oldColumns.set(preUpgradeDrugsColumns().indexOf("method"), new CdsNativeRowDigest.Column("method", previousType, previousWidth, previousScale));
+        installedColumns.set(CdsExportPatientTableReadSupport.Plan.DRUGS.columns().indexOf("method"),
+                new CdsNativeRowDigest.Column("method", installedType, installedWidth, installedScale));
+        var before = new CdsNativeRowState("drugs", "51", oldColumns, oldRow.cells());
+        var now = new CdsNativeRowState("drugs", "51", installedColumns, installedRow.cells());
+        assertThat(CdsExportMedicationProjectionEvidence.compare(before, now).schemaChanged()).isEqualTo(requiresReview);
+    }
 
     static CdsExportMedicationFieldReconciler.Result reconcile(Fixture f) throws Exception {
         return new CdsExportMedicationFieldReconciler()
@@ -670,7 +1151,28 @@ class CdsExportMedicationFieldReconcilerUnitTest {
             CdsMedicationDto source,
             Map<String, String> original)
             throws Exception {
-        var old = state(original, numbers());
+        return fixtureWithBaselineColumns(
+                fields,
+                numeric,
+                includeBaseline,
+                source,
+                original,
+                CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+    }
+
+    private static Fixture fixtureWithBaselineColumns(
+            Map<String, String> fields,
+            Map<String, CdsExactNumeric> numeric,
+            boolean includeBaseline,
+            CdsMedicationDto source,
+            Map<String, String> original,
+            List<String> baselineColumns)
+            throws Exception {
+        var oldNumbers =
+                original.get("takemin") == null && original.get("takemax") == null
+                        ? Map.<String, CdsExactNumeric>of()
+                        : numbers();
+        var old = state(original, oldNumbers, baselineColumns);
         var now = state(fields, numeric);
         String id = CdsImportKeys.hash(RUN, UNIT);
         String sourceDigest = "c".repeat(64), options = "d".repeat(64), ruleset = "e".repeat(64);
@@ -765,6 +1267,10 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                         Map.of());
         var difference = CdsNativeRowComparison.compare(old, now);
         boolean same = old.digest().equals(now.digest()) && difference.unchangedProjection();
+        Reason reason =
+                difference.schemaChanged()
+                        ? Reason.RECEIPT_FIELD_CODEC_UNQUALIFIED
+                        : same ? Reason.UNCHANGED_ROW : Reason.CHANGED_ROW;
         var checked =
                 new CdsExportRetainedReceiptVerificationDto(
                         SOURCE,
@@ -774,7 +1280,7 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                                         new CheckedReference(
                                                 ref,
                                                 now.digest(),
-                                                same ? Reason.UNCHANGED_ROW : Reason.CHANGED_ROW,
+                                                reason,
                                                 difference))),
                         same ? Set.of(ADDRESS) : Set.of(),
                         same ? Set.of() : Set.of(ADDRESS));
@@ -787,6 +1293,52 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                 row,
                 new CdsExportNativeRowReceiptDto(
                         "drugs", "51", row.recordKey(), now.digest(), now));
+    }
+
+    @Test
+    void shouldKeepSourceValues_whenAnOlderCallerRestoresDispensingWithoutIngredients() {
+        var original = source();
+        var restored = legacyDispensing(original, "bottle", "5 mg", false, false);
+        assertThat(restored).usingRecursiveComparison().ignoringFields("quantityUnit", "asNeeded", "strengthText")
+                .isEqualTo(original);
+        assertThat(restored.quantityUnit()).isEqualTo("bottle");
+        assertThat(restored.asNeeded()).isFalse();
+        assertThat(restored.strengthText()).isEqualTo("5 mg");
+        assertThat(restored.medicationComponents()).isNull();
+        assertThat(restored.writtenDirections()).isNull();
+    }
+
+    @Test
+    void shouldRefuseInvalidRestoredFields_whenAnOlderCallerSuppliesConflictingStrengthOrAnEmptyUnit() {
+        var original = source();
+        assertThatThrownBy(() -> legacyDispensing(original, "", null, false, false))
+                .hasMessage("CDS_MEDICATION_QUANTITY_UNIT_INVALID");
+        assertThatThrownBy(() -> legacyDispensing(original, null, "", false, false))
+                .hasMessage("CDS_MEDICATION_STRENGTH_TEXT_INVALID");
+        assertThatThrownBy(() -> legacyDispensing(original, null, "5 mg", true, true))
+                .hasMessage("CDS_MEDICATION_STRENGTH_TEXT_INVALID");
+        assertThatThrownBy(() -> legacyDispensing(original, null, null, true, false))
+                .hasMessage("A source-only medication strength requires clinical reconciliation");
+    }
+
+    @Test
+    void shouldProtectTheOriginalDirectionText_whenAStoredMarkerIsLogged() {
+        var directions = new CdsMedicationDto.WrittenDirections("Original patient directions");
+        assertThat(directions.text()).isEqualTo("Original patient directions");
+        assertThat(directions.toString()).isEqualTo("WrittenDirections[protected]");
+    }
+
+    private static CdsMedicationDto legacyDispensing(CdsMedicationDto source, String unit, String strength,
+            boolean strengthSourceOnly, boolean requiresReconciliation) {
+        return new CdsMedicationDto(source.name(), source.din(), source.description(), source.strengthAmount(),
+                source.strengthUnit(), source.dose(), source.doseUnit(), source.form(), source.route(), source.frequency(),
+                source.duration(), source.durationUnit(), source.refillDurationDays(), source.quantity(),
+                source.refillQuantity(), source.repeats(), source.longTerm(), source.past(), source.compliance(),
+                source.substitutionNotAllowed(), source.nonAuthoritative(), source.treatmentType(), source.prescriptionStatus(),
+                source.currentness(), source.prescriberName(), source.prescriberOhip(), source.prescriberFirstName(),
+                source.prescriberLastName(), source.providerNotes(), source.pharmacyInstructions(), source.dispenseInterval(),
+                source.protocol(), source.priorPrescription(), source.prescriptionIdentifier(), source.written(), source.start(),
+                strengthSourceOnly, requiresReconciliation, source.diagnostics(), unit, false, strength);
     }
 
     static CdsMedicationDto source() {
@@ -914,8 +1466,6 @@ class CdsExportMedicationFieldReconcilerUnitTest {
                 Map.of(
                         "unit",
                         "tablet",
-                        "unitName",
-                        "tablet",
                         "cds_dose_text",
                         "0.5-1",
                         "takemin",
@@ -992,15 +1542,24 @@ class CdsExportMedicationFieldReconcilerUnitTest {
 
     private static CdsNativeRowState state(
             Map<String, String> values, Map<String, CdsExactNumeric> numeric) {
+        return state(values, numeric, CdsExportPatientTableReadSupport.Plan.DRUGS.columns());
+    }
+
+    private static CdsNativeRowState state(
+            Map<String, String> values,
+            Map<String, CdsExactNumeric> numeric,
+            List<String> columnNames) {
         var columns = new ArrayList<CdsNativeRowDigest.Column>();
         var cells = new ArrayList<CdsNativeRowState.Cell>();
-        for (String column : CdsExportPatientTableReadSupport.Plan.DRUGS.columns()) {
-            columns.add(
-                    new CdsNativeRowDigest.Column(
-                            column,
-                            Set.of("takemin", "takemax").contains(column) ? "FLOAT" : "VARCHAR",
-                            128,
-                            0));
+        for (String column : columnNames) {
+            columns.add(switch (column) {
+                case "archived_before_lifecycle" -> new CdsNativeRowDigest.Column(column, "BOOLEAN", 1, 0);
+                case "archived_date_before_lifecycle" -> new CdsNativeRowDigest.Column(column, "DATETIME", 19, 0);
+                case "archived_reason_before_lifecycle" -> new CdsNativeRowDigest.Column(column, "VARCHAR", 100, 0);
+                case "medication_components" -> new CdsNativeRowDigest.Column(column, "MEDIUMTEXT", 16_777_215, 0);
+                default -> new CdsNativeRowDigest.Column(column,
+                        Set.of("takemin", "takemax").contains(column) ? "FLOAT" : "VARCHAR", 128, 0);
+            });
             String value = values.get(column);
             cells.add(
                     value == null

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.5,
+    "instructions": 88.69047619047619,
+    "branches": 100.0,
+    "sourceBlob": "7157e1d91f45f865b4a0568fd808289d06c64c47"
+  },
+  "evidenceSha256": "d6985d04ba1f17b59917c47a407c562fae68dab69ac4045ef14b3a57f583f9ce"
+}

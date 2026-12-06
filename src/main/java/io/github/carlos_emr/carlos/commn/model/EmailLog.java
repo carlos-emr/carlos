@@ -72,6 +72,8 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
          * @since 2026-08-20
          */
         PENDING("admin.manageEmails.pending"),
+        /** Delivery was unconfirmed in the release-line mailer. Existing log rows keep this state. */
+        UNCONFIRMED("admin.manageEmails.unconfirmed"),
         /**
          * The configured transport accepted the send without a synchronous error.
          *

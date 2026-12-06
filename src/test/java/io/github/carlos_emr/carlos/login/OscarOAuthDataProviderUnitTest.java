@@ -59,7 +59,7 @@ class OscarOAuthDataProviderUnitTest {
         when(accessTokenDao.findByTokenId("expired-token")).thenReturn(token);
         OscarOAuthDataProvider provider = provider(accessTokenDao);
 
-        String secret = provider.getAccessTokenSecret("expired-token");
+        String secret = provider.getAccessTokenSecret("expired-token", "consumer");
 
         assertThat(secret).isNull();
         verify(accessTokenDao).remove(token);
@@ -86,7 +86,7 @@ class OscarOAuthDataProviderUnitTest {
         ServiceAccessTokenDao accessTokenDao = mock(ServiceAccessTokenDao.class);
         OscarOAuthDataProvider provider = provider(accessTokenDao);
 
-        assertThat(provider.getAccessTokenSecret("missing-token")).isNull();
+        assertThat(provider.getAccessTokenSecret("missing-token", "consumer")).isNull();
 
         verify(accessTokenDao).findByTokenId("missing-token");
         verifyNoMoreInteractions(accessTokenDao);
@@ -442,14 +442,106 @@ class OscarOAuthDataProviderUnitTest {
     void shouldPreserveImportedToken_whenLifetimeIsMinusOne() {
         ServiceAccessTokenDao dao = mock(ServiceAccessTokenDao.class);
         ServiceAccessToken token = accessToken("imported-token", "original-secret", "999998", 1550000000L, -1);
+        token.setClientId(OWNER_CLIENT_ID);
         when(dao.findByTokenId("imported-token")).thenReturn(token);
         OscarOAuthDataProvider provider = provider(dao);
-        assertThat(provider.getAccessTokenSecret("imported-token")).isEqualTo("original-secret");
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientsWithOwner());
+        assertThat(provider.getAccessTokenSecret("imported-token", OWNER_KEY)).isEqualTo("original-secret");
         assertThat(provider.getProviderNoByAccessToken("imported-token")).isEqualTo("999998");
         assertThat(provider.findUnexpiredAccessToken("imported-token")).isSameAs(token);
         assertThat(token.getIssued()).isEqualTo(1550000000L);
         assertThat(token.getLifetime()).isEqualTo(-1L);
         verify(dao, never()).remove(token);
+    }
+
+    @Test
+    @DisplayName("should return the access token only to the consumer it was issued to")
+    void shouldReturnAccessToken_whenIssuedToPresentingConsumer() {
+        ServiceAccessTokenDao dao = mock(ServiceAccessTokenDao.class);
+        ServiceAccessToken token = accessToken("owned-token", "owned-secret", "999998",
+                System.currentTimeMillis() / 1000, 3600);
+        token.setClientId(OWNER_CLIENT_ID);
+        when(dao.findByTokenId("owned-token")).thenReturn(token);
+        OscarOAuthDataProvider provider = provider(dao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientsWithOwner());
+
+        assertThat(provider.findUnexpiredAccessToken("owned-token", OWNER_KEY)).isSameAs(token);
+        assertThat(provider.getAccessTokenSecret("owned-token", OWNER_KEY)).isEqualTo("owned-secret");
+    }
+
+    @ParameterizedTest(name = "client id {0}, presented by ''{1}''")
+    @CsvSource(value = {
+            "41, FAKE-other-consumer",
+            "41, FAKE-OWNER-CONSUMER",
+            "41, NULL",
+            "99, FAKE-owner-consumer",
+            "NULL, FAKE-owner-consumer"
+    }, nullValues = "NULL")
+    @DisplayName("should refuse an access token to any consumer other than its owner")
+    void shouldReturnNoAccessToken_whenPresentedByAnotherConsumer(Integer clientId, String presentedKey) {
+        ServiceAccessTokenDao dao = mock(ServiceAccessTokenDao.class);
+        ServiceAccessToken token = accessToken("owned-token", "owned-secret", "999998",
+                System.currentTimeMillis() / 1000, 3600);
+        token.setClientId(clientId);
+        when(dao.findByTokenId("owned-token")).thenReturn(token);
+        OscarOAuthDataProvider provider = provider(dao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientsWithOwner());
+
+        assertThat(provider.findUnexpiredAccessToken("owned-token", presentedKey)).isNull();
+        assertThat(provider.getAccessTokenSecret("owned-token", presentedKey)).isNull();
+        verify(dao, never()).remove(token);
+    }
+
+    @Test
+    @DisplayName("should return the request token secret only to the consumer it was issued to")
+    void shouldReturnRequestTokenSecret_whenIssuedToPresentingConsumer() {
+        OscarOAuthDataProvider provider = providerWithRequestToken(new java.util.Date());
+
+        assertThat(provider.getRequestTokenSecret("FAKE-request", OWNER_KEY)).isEqualTo("FAKE-request-secret");
+        assertThat(provider.getRequestTokenSecret("FAKE-request", "FAKE-other-consumer")).isNull();
+        assertThat(provider.getRequestTokenSecret("FAKE-request", null)).isNull();
+        assertThat(provider.getRequestTokenSecret("FAKE-unknown", OWNER_KEY)).isNull();
+    }
+
+    @Test
+    @DisplayName("should refuse and remove a request token older than one hour")
+    void shouldReturnNoRequestTokenSecret_whenRequestTokenExpired() {
+        java.util.Date twoHoursAgo = new java.util.Date(System.currentTimeMillis() - 2 * 3600_000L);
+        OscarOAuthDataProvider provider = providerWithRequestToken(twoHoursAgo);
+        ServiceRequestTokenDao requests =
+                (ServiceRequestTokenDao) ReflectionTestUtils.getField(provider, "serviceRequestTokenDao");
+
+        assertThat(provider.getRequestTokenSecret("FAKE-request", OWNER_KEY)).isNull();
+        ArgumentCaptor<ServiceRequestToken> removed = ArgumentCaptor.forClass(ServiceRequestToken.class);
+        verify(requests).remove(removed.capture());
+        assertThat(removed.getValue().getTokenId()).isEqualTo("FAKE-request");
+    }
+
+    private static final int OWNER_CLIENT_ID = 41;
+    private static final String OWNER_KEY = "FAKE-owner-consumer";
+
+    /** A client DAO that knows one client, {@link #OWNER_CLIENT_ID} with key {@link #OWNER_KEY}. */
+    private static ServiceClientDao clientsWithOwner() {
+        ServiceClientDao clients = mock(ServiceClientDao.class);
+        ServiceClient owner = new ServiceClient();
+        owner.setId(OWNER_CLIENT_ID);
+        owner.setKey(OWNER_KEY);
+        when(clients.find(Integer.valueOf(OWNER_CLIENT_ID))).thenReturn(owner);
+        return clients;
+    }
+
+    private static OscarOAuthDataProvider providerWithRequestToken(java.util.Date created) {
+        ServiceRequestTokenDao requests = mock(ServiceRequestTokenDao.class);
+        ServiceRequestToken srt = new ServiceRequestToken();
+        srt.setClientId(OWNER_CLIENT_ID);
+        srt.setTokenId("FAKE-request");
+        srt.setTokenSecret("FAKE-request-secret");
+        srt.setDateCreated(created);
+        when(requests.findByTokenId("FAKE-request")).thenReturn(srt);
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requests);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientsWithOwner());
+        return provider;
     }
 
     private static final String LIFETIME_TOKEN_KEY = "FAKE-request-token";

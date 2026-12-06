@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -77,7 +78,6 @@ class ScheduleLegacySyncEndpointTest extends CarlosSoapTestBase {
         injectDependency(manager, "securityInfoManager", security);
         injectDependency(manager, "patientConsentManager", consent);
         ScheduleWs service = new ScheduleWs();
-        injectDependency(service, "securityInfoManager", authorizeEndpoint("r", "_appointment"));
         injectDependency(service, "scheduleManager", manager);
         return service;
     }
@@ -90,6 +90,10 @@ class ScheduleLegacySyncEndpointTest extends CarlosSoapTestBase {
     @BeforeEach
     void storage() {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("sync-reader");
+        when(security.hasPrivilege(mockLoggedInInfo, "_appointment", "r", null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(eq(mockLoggedInInfo), eq("_appointment"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), anyInt())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(true);
         when(consent.filterProviderSpecificConsent(any(), anyList())).thenAnswer(call -> call.getArgument(1));
         when(appointments.findByUpdateDateAndId(any(), anyInt(), anyInt())).thenAnswer(call ->

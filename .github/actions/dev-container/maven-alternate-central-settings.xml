@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+    <mirrors>
+        <!--
+          The mirror, not the profile below, sends every request for Central to Google.
+          Maven imports the BOMs that a dependency's own POM names through that POM's
+          central, the super POM's repo.maven.apache.org, which only a mirror redirects.
+          A_maven.central is the wss4j POM's name for repo1.maven.org.
+        -->
+        <mirror>
+            <id>central</id>
+            <mirrorOf>central,A_maven.central</mirrorOf>
+            <url>https://storage.googleapis.com/maven-central/maven2</url>
+        </mirror>
+    </mirrors>
+    <profiles>
+        <profile>
+            <id>alternate-central</id>
+            <!-- Retain the Central cache ID when using the Google Cloud mirror. -->
+            <repositories>
+                <repository>
+                    <id>central</id>
+                    <url>https://storage.googleapis.com/maven-central/maven2</url>
+                    <snapshots>
+                        <enabled>false</enabled>
+                    </snapshots>
+                </repository>
+            </repositories>
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>central</id>
+                    <url>https://storage.googleapis.com/maven-central/maven2</url>
+                    <snapshots>
+                        <enabled>false</enabled>
+                    </snapshots>
+                </pluginRepository>
+            </pluginRepositories>
+        </profile>
+    </profiles>
+    <activeProfiles>
+        <activeProfile>alternate-central</activeProfile>
+    </activeProfiles>
+</settings>
