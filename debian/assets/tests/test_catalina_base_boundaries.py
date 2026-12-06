@@ -8,6 +8,7 @@ Run (from the repository root):
 """
 
 import os
+import pwd
 import re
 import shutil
 import socket
@@ -161,7 +162,7 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         )
         install_shim.chmod(0o755)
 
-    def run_catalina_block(self, mountinfo_path=None):
+    def run_catalina_block(self, mountinfo_path=None, user=None):
         block = extract_catalina_base_block()
         # Relocate the fixed log path so we stay strictly inside self.root.
         block = block.replace("/var/log/carlos-emr/tomcat", str(self.tomcat_logs))
@@ -171,6 +172,9 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         env = {
             "PATH": f"{self.shim_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
         }
+        kwargs = {}
+        if user is not None:
+            kwargs["user"] = user
         return subprocess.run(
             ["/bin/sh", "-c", script],
             env=env,
@@ -178,6 +182,7 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
             text=True,
             timeout=15,
             check=False,
+            **kwargs,
         )
 
     def recorded_installs(self):
@@ -493,11 +498,12 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         mp_shim.chmod(0o755)
 
         cases = (
-            ("direct", "", ""),
-            ("nested", "archive", "archive"),
-            ("nested-space", "legacy audit", "legacy\\040audit"),
+            ("direct", "", "", ""),
+            ("nested", "archive", "archive", "shared:1 master:2"),
+            ("nested-space", "legacy audit", "legacy\\040audit", "shared:1"),
+            ("nested-backslash-octal", "dir\\040name", "dir\\134040name", "shared:1 master:2"),
         )
-        for label, rel_subdir, escaped_subdir in cases:
+        for label, rel_subdir, escaped_subdir, optional_fields in cases:
             with self.subTest(case=label):
                 catalina = self.state / "catalina"
                 logs_dir = catalina / "logs"
@@ -515,10 +521,11 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
 
                 real_logs = os.path.realpath(logs_dir)
                 mountinfo_target = f"{real_logs}/{escaped_subdir}" if escaped_subdir else real_logs
+                opt_segment = f" {optional_fields}" if optional_fields else ""
                 mountinfo = self.root / f"mountinfo-{label}"
                 mountinfo.write_text(
-                    "1 0 8:1 / / rw,relatime - ext4 /dev/sda1 rw\n"
-                    f"42 1 8:2 / {mountinfo_target} rw,relatime - ext4 /dev/sdb1 rw\n",
+                    "1 0 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n"
+                    f"42 1 8:2 / {mountinfo_target} rw,relatime{opt_segment} - ext4 /dev/sdb1 rw\n",
                     encoding="utf-8",
                 )
                 rm_log = self.root / f"rm-mountinfo-{label}.log"
@@ -534,7 +541,102 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
                 rm_calls = rm_log.read_text(encoding="utf-8").splitlines() if rm_log.exists() else []
                 self.assertFalse(any(str(logs_dir) in call for call in rm_calls))
 
-    def test_upgrade_fails_closed_when_mountinfo_unreadable_or_empty(self):
+    def test_upgrade_refuses_mount_at_logs_via_mountinfo_even_when_target_not_statable_and_through_symlinked_state(self):
+        # 1. Stale NFS (ESTALE) / disconnected FUSE (ENOTCONN) simulation: target
+        #    cannot satisfy `[ -e ]`, yet /proc/self/mountinfo lists a mount at
+        #    catalina/logs. Detection must trigger before stat(2) / mountpoint(1).
+        catalina = self.state / "catalina"
+        catalina.mkdir(parents=True, exist_ok=True)
+        logs_path = catalina / "logs"
+        real_logs = os.path.join(os.path.realpath(catalina), "logs")
+        mountinfo = self.root / "mountinfo-stale"
+        mountinfo.write_text(
+            "1 0 8:1 / / rw,relatime - ext4 /dev/sda1 rw\n"
+            f"55 1 0:60 / {real_logs} rw,relatime shared:1 - nfs4 10.0.0.1:/logs rw\n",
+            encoding="utf-8",
+        )
+        mountpoint_log = self.root / "mountpoint-stale.log"
+        mp_shim = self.shim_dir / "mountpoint"
+        mp_shim.write_text(
+            "#!/bin/sh\n"
+            f'printf "%s\\n" "$*" >> "{mountpoint_log}"\n'
+            "exit 1\n",
+            encoding="utf-8",
+        )
+        mp_shim.chmod(0o755)
+
+        result = self.run_catalina_block(mountinfo_path=mountinfo)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("has a mounted filesystem", result.stderr)
+        self.assertIn(real_logs, result.stderr)
+        self.assertFalse(logs_path.is_symlink())
+        self.assertFalse(mountpoint_log.exists())
+
+        # 2. Symlinked ${STATE} ancestor: mountinfo records the canonical realpath.
+        real_state = self.root / "real-state-target"
+        (real_state / "catalina/logs").mkdir(parents=True)
+        preserved = real_state / "catalina/logs/audit.log"
+        preserved.write_text("symlinked-state-audit", encoding="utf-8")
+        symlink_state = self.root / "symlink-state"
+        symlink_state.symlink_to(real_state)
+        old_state = self.state
+        self.state = symlink_state
+        try:
+            real_symlink_logs = os.path.realpath(real_state / "catalina/logs")
+            mountinfo_sym = self.root / "mountinfo-symlink-state"
+            mountinfo_sym.write_text(
+                "1 0 8:1 / / rw,relatime - ext4 /dev/sda1 rw\n"
+                f"56 1 8:3 / {real_symlink_logs} rw,relatime - ext4 /dev/sdc1 rw\n",
+                encoding="utf-8",
+            )
+            result_sym = self.run_catalina_block(mountinfo_path=mountinfo_sym)
+            self.assertNotEqual(result_sym.returncode, 0)
+            self.assertIn("has a mounted filesystem", result_sym.stderr)
+            self.assertIn(real_symlink_logs, result_sym.stderr)
+            self.assertEqual(preserved.read_text(encoding="utf-8"), "symlinked-state-audit")
+        finally:
+            self.state = old_state
+
+    def test_upgrade_ignores_sibling_prefix_mount_and_replaces_non_mounted_regular_files(self):
+        # 1. A mount at `${real_logs}-archive` shares the string prefix without a
+        #    `/` boundary and must NOT block replacing a non-mounted `logs` dir.
+        catalina = self.state / "catalina"
+        (catalina / "logs").mkdir(parents=True)
+        (catalina / "logs/rogue.log").write_text("rogue", encoding="utf-8")
+        # 2. Planted non-mounted regular file at `conf` (also guards against
+        #    overlayfs reporting a distinct per-layer st_dev for regular files).
+        (catalina / "conf").write_text("rogue-regular-file", encoding="utf-8")
+
+        real_logs = os.path.realpath(catalina / "logs")
+        mountinfo = self.root / "mountinfo-sibling-prefix"
+        mountinfo.write_text(
+            "1 0 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n"
+            f"42 1 8:2 / {real_logs}-archive rw,relatime shared:2 - ext4 /dev/sdb1 rw\n",
+            encoding="utf-8",
+        )
+        rm_log = self.root / "rm-sibling-regular.log"
+        self._install_rm_recorder(rm_log)
+
+        result = self.run_catalina_block(mountinfo_path=mountinfo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((catalina / "conf").is_symlink())
+        self.assertEqual(os.readlink(catalina / "conf"), str(self.conf_dir / "tomcat"))
+        self.assertTrue((catalina / "logs").is_symlink())
+        self.assertEqual(os.readlink(catalina / "logs"), str(self.tomcat_logs))
+        rm_calls = rm_log.read_text(encoding="utf-8").splitlines()
+        self.assertIn(f"-rf --one-file-system -- {catalina}/conf", rm_calls)
+        self.assertIn(f"-rf --one-file-system -- {catalina}/logs", rm_calls)
+
+        # Also test a planted non-mounted regular file at `logs` against the real
+        # host/container mountinfo (including overlayfs in Docker CI).
+        (catalina / "logs").unlink()
+        (catalina / "logs").write_text("rogue-log-file", encoding="utf-8")
+        result_file_logs = self.run_catalina_block()
+        self.assertEqual(result_file_logs.returncode, 0, result_file_logs.stderr)
+        self.assertTrue((catalina / "logs").is_symlink())
+        self.assertEqual(os.readlink(catalina / "logs"), str(self.tomcat_logs))
+
+    def test_upgrade_fails_closed_when_mountinfo_unreadable_empty_or_malformed(self):
         mp_shim = self.shim_dir / "mountpoint"
         mp_shim.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
         mp_shim.chmod(0o755)
@@ -542,8 +644,31 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         empty_mountinfo = self.root / "empty-mountinfo"
         empty_mountinfo.write_text("", encoding="utf-8")
         missing_mountinfo = self.root / "no-such-mountinfo"
+        short_mountinfo = self.root / "short-mountinfo"
+        short_mountinfo.write_text("1 0 8:1 / /\n", encoding="utf-8")
+        no_sep_mountinfo = self.root / "no-sep-mountinfo"
+        no_sep_mountinfo.write_text("1 0 8:1 / / rw shared:1 ext4 /dev/sda1 rw\n", encoding="utf-8")
+        truncated_after_sep = self.root / "truncated-after-sep-mountinfo"
+        truncated_after_sep.write_text(
+            "1 0 8:1 / / rw,relatime shared:1 - ext4\n",
+            encoding="utf-8",
+        )
 
-        for label, mountinfo_path in (("missing", missing_mountinfo), ("empty", empty_mountinfo)):
+        # Fresh install (absent conf and logs) must still succeed when /proc is
+        # not mounted (e.g. minimal image build chroot) since nothing is removed.
+        fresh_result = self.run_catalina_block(mountinfo_path=missing_mountinfo)
+        self.assertEqual(fresh_result.returncode, 0, fresh_result.stderr)
+        self.assertTrue((self.state / "catalina/conf").is_symlink())
+        self.assertTrue((self.state / "catalina/logs").is_symlink())
+
+        cases = (
+            ("missing", missing_mountinfo),
+            ("empty", empty_mountinfo),
+            ("short", short_mountinfo),
+            ("no-separator", no_sep_mountinfo),
+            ("truncated-after-separator", truncated_after_sep),
+        )
+        for label, mountinfo_path in cases:
             with self.subTest(case=label):
                 catalina = self.state / "catalina"
                 logs_dir = catalina / "logs"
@@ -564,6 +689,58 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
                 self.assertEqual(audit_file.read_text(encoding="utf-8"), "must-survive")
                 rm_calls = rm_log.read_text(encoding="utf-8").splitlines() if rm_log.exists() else []
                 self.assertFalse(any(str(logs_dir) in call for call in rm_calls))
+
+    def test_upgrade_fails_closed_when_nested_directory_walk_hits_permission_error(self):
+        catalina = self.state / "catalina"
+        logs_dir = catalina / "logs"
+        unreadable = logs_dir / "unreadable"
+        unreadable.mkdir(parents=True)
+        sibling = logs_dir / "keep.log"
+        sibling.write_text("must-not-be-removed", encoding="utf-8")
+
+        def restore_permissions():
+            if unreadable.exists():
+                unreadable.chmod(0o700)
+
+        self.addCleanup(restore_permissions)
+        unreadable.chmod(0o000)
+
+        rm_log = self.root / "rm-walk-error.log"
+        self._install_rm_recorder(rm_log)
+
+        run_user = None
+        if os.geteuid() == 0:
+            # Drop to `nobody` when running as root in a container so chmod 000
+            # actually triggers PermissionError in Layer 4 os.scandir.
+            nobody = pwd.getpwnam("nobody")
+            run_user = "nobody"
+            self.install_log.touch()
+            rm_log.touch()
+            for subdir in ("webapps", "lib", "work", "temp", "prefs"):
+                (catalina / subdir).mkdir(exist_ok=True)
+            for path in (
+                self.root,
+                self.shim_dir,
+                self.root / "var",
+                self.root / "var/lib",
+                self.state,
+                catalina,
+                logs_dir,
+                self.install_log,
+                rm_log,
+                *(catalina / s for s in ("webapps", "lib", "work", "temp", "prefs")),
+            ):
+                os.chown(path, nobody.pw_uid, nobody.pw_gid)
+            self.root.chmod(0o755)
+
+        result = self.run_catalina_block(user=run_user)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("walk error under", result.stderr)
+        self.assertIn("could not verify mountpoints", result.stderr)
+        self.assertFalse(logs_dir.is_symlink())
+        self.assertEqual(sibling.read_text(encoding="utf-8"), "must-not-be-removed")
+        rm_calls = rm_log.read_text(encoding="utf-8").splitlines() if rm_log.exists() else []
+        self.assertFalse(any(str(logs_dir) in call for call in rm_calls))
 
     def test_upgrade_replaces_non_mounted_conf_and_logs_with_one_file_system_and_ignores_symlink_to_mount(self):
         catalina = self.state / "catalina"
