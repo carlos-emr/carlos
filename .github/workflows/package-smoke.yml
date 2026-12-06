@@ -136,6 +136,7 @@ jobs:
         province: [on, bc]
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
+      FAX_TRANSPORT_STUB: 'on'
       APT_FORCE_HTTPS: 'true'
       CARLOS_PROVINCE: ${{ matrix.province }}
       CONTAINER: carlos-pr-smoke
@@ -192,6 +193,7 @@ jobs:
           fi
           bash scripts/deb-docker-validation.sh suite \
             "${cpp_checks[@]}" \
+            --only consultation-fax-account --only consultation-fax-account-transport \
             --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
             --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \
