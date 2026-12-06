@@ -48,7 +48,6 @@ class MsgWriteToEncounterActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servletContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private MockedStatic<LogAction> logActionMock;
 
     @BeforeEach
     void setUp() {
@@ -65,15 +64,10 @@ class MsgWriteToEncounterActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-
-        logActionMock = mockStatic(LogAction.class);
     }
 
     @AfterEach
     void tearDown() {
-        if (logActionMock != null) {
-            logActionMock.close();
-        }
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
