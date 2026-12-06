@@ -84,7 +84,7 @@ public class GroupPreference2Action extends ActionSupport {
             String selectedGroups[] = request.getParameterValues("data");
 
             if (selectedGroups != null) {
-                boolean siteScoped = targetValidator != null && targetValidator.isSiteScoped(loggedInInfo);
+                boolean siteScoped = targetValidator.isSiteScoped(loggedInInfo);
                 List<MyGroup> rowsToUpdate = new ArrayList<>();
                 List<Boolean> clearFormFlags = new ArrayList<>();
                 for (int i = 0; i < selectedGroups.length; i++) {

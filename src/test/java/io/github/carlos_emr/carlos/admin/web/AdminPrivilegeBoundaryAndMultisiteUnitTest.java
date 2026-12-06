@@ -785,11 +785,6 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(targetValidator.isSiteScoped(actor)).thenReturn(false);
             request.setParameter("data", new String[]{"G_OK"});
             assertThat(new GroupPreference2Action().execute()).isEqualTo("saved");
-
-            // Null validator bean fallback
-            registerMock(UserAdminTargetValidator.class, null);
-            assertThat(new GroupPreference2Action().execute()).isEqualTo("saved");
-            registerMock(UserAdminTargetValidator.class, targetValidator);
         }
     }
 }
