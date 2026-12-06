@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBX.java",
   "kind": "floor",
   "floor": {
-    "lines": 0.0,
-    "instructions": 0.0,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
     "sourceBlob": "a38542a74c25bcd27b0b913a8b8672d79f53f3fa"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "d5f29ae7d9645754173409cd3003039d2039b2855075042426db99ccfcd4b68b"
 }
