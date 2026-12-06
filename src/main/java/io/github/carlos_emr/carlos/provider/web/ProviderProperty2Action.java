@@ -173,6 +173,22 @@ public class ProviderProperty2Action extends ActionSupport {
      *
      * @return {@code true} when the request was refused and the caller must return {@link #NONE}
      */
+    /**
+     * Resolves the authenticated session for this request, failing closed with
+     * {@link SecurityException} when no session or provider number is bound.
+     *
+     * @param req HttpServletRequest the active request
+     * @return LoggedInInfo non-null authenticated session with a non-null provider number
+     * @throws SecurityException when the request has no valid provider session
+     */
+    private static LoggedInInfo requireLoggedInInfo(HttpServletRequest req) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
+            throw new SecurityException("No valid session found");
+        }
+        return loggedInInfo;
+    }
+
     private boolean refuseUnlessPost() {
         if ("POST".equals(request.getMethod())) {
             return false;
@@ -308,7 +324,7 @@ public class ProviderProperty2Action extends ActionSupport {
      * @param request
      */
     public static void updateOrCreateProviderProperties(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         UserPropertyDAO propertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -330,7 +346,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewDefaultSex() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.DEFAULT_SEX);
@@ -364,7 +380,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -396,7 +412,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewHCType() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -433,7 +449,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
         UserProperty prop = this.getDateProperty();
         String fmt = prop != null ? prop.getValue() : "";
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty saveProperty = this.userPropertyDAO.getProp(providerNo, UserProperty.HC_TYPE);
@@ -465,7 +481,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewRxPageSize() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.RX_PAGE_SIZE);
@@ -491,7 +507,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -526,7 +542,7 @@ public class ProviderProperty2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -578,7 +594,7 @@ public class ProviderProperty2Action extends ActionSupport {
     //    return "genDefaultDocQueue";
     //}
     public String viewDefaultDocQueue() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -611,7 +627,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewRxProfileView() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -661,7 +677,7 @@ public class ProviderProperty2Action extends ActionSupport {
         }
 
         try {
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
             String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -706,7 +722,7 @@ public class ProviderProperty2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String viewShowPatientDOB() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -748,7 +764,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
         UserProperty UShowPatientDOB = this.getRxShowPatientDOBProperty();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.RX_SHOW_PATIENT_DOB);
@@ -785,7 +801,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewDefaultQuantity() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty quantity = this.userPropertyDAO.getProp(providerNo, "rxDefaultQuantityProperty");
@@ -813,7 +829,7 @@ public class ProviderProperty2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty UDefaultQuantity = this.getRxDefaultQuantityProperty();
@@ -845,7 +861,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     /*ontario md*/
     public String viewOntarioMDId() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.ONTARIO_MD_USERNAME);
@@ -882,7 +898,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -943,7 +959,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewConsultationRequestCuffOffDate() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
@@ -972,7 +988,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty UdrugrefId = this.getDateProperty();
@@ -1021,7 +1037,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewConsultationRequestTeamWarning() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.CONSULTATION_TEAM_WARNING);
@@ -1067,7 +1083,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty UdrugrefId = this.getDateProperty();
@@ -1117,7 +1133,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     //WORKLOAD MANAGEMENT SCREEN PROPERTY
     public String viewWorkLoadManagement() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty UdrugrefId = this.userPropertyDAO.getProp(providerNo, "dateProperty");
@@ -1152,7 +1168,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.getDateProperty();
@@ -1189,7 +1205,7 @@ public class ProviderProperty2Action extends ActionSupport {
     //How does cpp paste into consult request property
     public String viewConsultPasteFmt() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.CONSULTATION_REQ_PASTE_FMT);
@@ -1223,7 +1239,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
 
@@ -1336,7 +1352,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewFavouriteEformGroup() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.EFORM_FAVOURITE_GROUP);
@@ -1376,7 +1392,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.getDateProperty();
@@ -1413,7 +1429,7 @@ public class ProviderProperty2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String viewCppSingleLine() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.CPP_SINGLE_LINE);
@@ -1455,7 +1471,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
         UserProperty existingProp = this.getCppSingleLineProperty();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.CPP_SINGLE_LINE);
@@ -1492,7 +1508,7 @@ public class ProviderProperty2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String viewEDocBrowserInDocumentReport() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.EDOC_BROWSER_IN_DOCUMENT_REPORT);
 
@@ -1531,7 +1547,7 @@ public class ProviderProperty2Action extends ActionSupport {
         }
         String checkboxValue = request.getParameter("eDocBrowserInDocumentReportProperty.checked");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty Uprop = this.geteDocBrowserInDocumentReportProperty();
@@ -1569,7 +1585,7 @@ public class ProviderProperty2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String viewEDocBrowserInMasterFile() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.EDOC_BROWSER_IN_MASTER_FILE);
@@ -1610,7 +1626,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
         UserProperty Uprop = this.geteDocBrowserInMasterFileProperty();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.EDOC_BROWSER_IN_MASTER_FILE);
@@ -1647,7 +1663,7 @@ public class ProviderProperty2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String viewCommentLab() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.LAB_ACK_COMMENT);
@@ -1686,7 +1702,7 @@ public class ProviderProperty2Action extends ActionSupport {
         }
         String checkboxValue = request.getParameter("labAckCommentProperty.checked");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty Uprop = this.getLabAckCommentProperty();
@@ -1941,7 +1957,7 @@ public class ProviderProperty2Action extends ActionSupport {
      * @return the preference form
      */
     public String viewTicklerTaskAssignee() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty ticklerTaskAssignee = userPropertyDAO.getProp(providerNo, UserProperty.TICKLER_TASK_ASSIGNEE);
@@ -2060,7 +2076,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewEncounterWindowSize() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty width = this.userPropertyDAO.getProp(providerNo, "encounterWindowWidth");
@@ -2106,7 +2122,7 @@ public class ProviderProperty2Action extends ActionSupport {
         }
         String checkboxValue = request.getParameter("encounterWindowMaximize.checked");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty w = this.getEncounterWindowWidth();
@@ -2161,7 +2177,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewQuickChartSize() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty size = this.userPropertyDAO.getProp(providerNo, "quickChartSize");
@@ -2190,7 +2206,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty s = this.getQuickChartSize();
@@ -2220,7 +2236,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
     public String viewPatientNameLength() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty length = this.userPropertyDAO.getProp(providerNo, "patientNameLength");
@@ -2251,7 +2267,7 @@ public class ProviderProperty2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty s = this.getPatientNameLength();
 
@@ -2280,7 +2296,7 @@ public class ProviderProperty2Action extends ActionSupport {
     }
 
     public String viewDisplayDocumentAs() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty fmt = this.userPropertyDAO.getProp(providerNo, UserProperty.DISPLAY_DOCUMENT_AS);
 
@@ -2312,7 +2328,7 @@ public class ProviderProperty2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = this.getDisplayDocumentAsProperty();
@@ -2343,7 +2359,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
 
     public String viewHideOldEchartLinkInAppt() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.HIDE_OLD_ECHART_LINK_IN_APPT);
 
@@ -2378,7 +2394,7 @@ public class ProviderProperty2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty Uprop = this.getHideOldEchartLinkInApptProperty();
 
@@ -2413,7 +2429,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
 
     public String viewDashboardPrefs() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty prop = this.userPropertyDAO.getProp(providerNo, UserProperty.DASHBOARD_SHARE);
 
@@ -2449,7 +2465,7 @@ public class ProviderProperty2Action extends ActionSupport {
         }
         String checkboxValue = request.getParameter("dashboardShareProperty.checked");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         UserProperty Uprop = this.getDashboardShareProperty();
 
@@ -2573,7 +2589,7 @@ public class ProviderProperty2Action extends ActionSupport {
 
 
     public String viewPreventionPrefs() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         UserProperty prop = loadProperty(providerNo, UserProperty.PREVENTION_SSO_WARNING);
@@ -2642,7 +2658,7 @@ public class ProviderProperty2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String checkboxValue1 = request.getParameter("preventionSSOWarningProperty.checked");
