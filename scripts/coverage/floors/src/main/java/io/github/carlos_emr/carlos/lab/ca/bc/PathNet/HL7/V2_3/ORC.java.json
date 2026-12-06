@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/ORC.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "1bb0684b13db83b4529c9453fd257dd66a2fe492"
+  },
+  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+}
