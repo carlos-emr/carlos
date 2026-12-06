@@ -1,6 +1,6 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 name: Debian build and installed smoke
-run-name: Owned chart workflow qualification on the DOM-ready package
+run-name: Saved and maximized eChart windows on the reviewed installed package
 on:
   workflow_dispatch:
 permissions:
@@ -26,22 +26,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: f9b23f841b6583b2fa301cd771b0c901401e0633
+          ref: 1919c3317b63a3ed2de5b168b0992be8c0344258
           persist-credentials: false
-      - name: Verify the original package archive
+      - name: Verify the locked package build and its artifact
+        id: archive
         env:
           GH_TOKEN: ${{ github.token }}
-          ARCHIVE: '15980070975'
-          SOURCE_RUN: '47630045270'
-          DIGEST: 'sha256:c4bf1701227f0c7c4c4ee5b83106a7df4c1784ed9d73ab7f568829acd23a6fbb'
+          SOURCE_RUN: '47633877088'
+          SOURCE_COMMIT: '1919c3317b63a3ed2de5b168b0992be8c0344258'
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARCHIVE" |
-            jq -e --arg d "$DIGEST" --argjson r "$SOURCE_RUN" '.workflow_run.id==$r and .digest==$d and .name=="pr-debs" and (.expired|not)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
+            jq -e --arg sha "$SOURCE_COMMIT" '.head_sha == $sha and .event == "pull_request"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" |
+            jq -e --arg sha "$SOURCE_COMMIT" --argjson run "$SOURCE_RUN" '
+              [.artifacts[] | select(.name == "pr-debs" and .expired == false and
+                .workflow_run.id == $run and .workflow_run.head_sha == $sha and (.digest | test("^sha256:[a-f0-9]{64}$")))] |
+              select(length == 1) | .[0] | "id=\(.id)\ndigest=\(.digest)"' -r >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: 15980070975
-          run-id: 47630045270
+          artifact-ids: ${{ steps.archive.outputs.id }}
+          run-id: 47633877088
           github-token: ${{ github.token }}
           path: ${{ env.DEBS_DIR }}
           merge-multiple: true
@@ -62,39 +67,88 @@ jobs:
             python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
           fi
       - name: Install complete packages and reset the initial account
+        id: install
         run: bash scripts/deb-docker-validation.sh up
-      - name: Verify installed chart ownership, draft recovery, locking and save behaviour
+      - name: Exercise native saved and maximized chart windows
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cases=(echart-two-patient-isolation chart-session-state-two-window-isolation
-            echart-note-draft-recovery concurrency-chart-note-other-provider
-            concurrency-chart-note-takeover double-submit-chart-note chart-entry-appointment-ownership)
-          if [[ "$CARLOS_PROVINCE" == on ]]; then cases+=(authz-read-chart-note-history); fi
+          gh api --method GET "repos/$GITHUB_REPOSITORY/contents/scripts/installed-chart-window-sizing.js" \
+            -f ref="$GITHUB_SHA" --jq .content | base64 --decode > "$RUNNER_TEMP/sizing.js"
+          node --check "$RUNNER_TEMP/sizing.js"
+          docker cp "$RUNNER_TEMP/sizing.js" "$CONTAINER:/root/carlos/scripts/installed-chart-window-sizing.js"
+          result=0
+          for mode in saved maximized; do
+            docker exec -e MODE="$mode" "$CONTAINER" bash -c '
+              set -e
+              . /root/suite-env.sh
+              CARLOS_DISPOSABLE_HOST=true node scripts/installed-chart-window-sizing.js "$MODE"
+            ' > "$RUNNER_TEMP/private-sizing-$mode.log" 2>&1 || result=1
+            docker cp "$CONTAINER:/root/chart-sizing-$mode.json" "$RUNNER_TEMP/chart-sizing-$mode.json" || result=1
+            python3 - "$mode" "$RUNNER_TEMP/private-sizing-$mode.log" <<'PYOUT'
+          import pathlib,sys
+          messages=['Fresh dedicated test account already has window preferences','Dedicated sizing fixtures changed','Dedicated sizing preferences survived','Could not create the dedicated','Expected an editable clinical note','Expected the correct chart','Expected exactly one native window resize','wrong chart dimensions','Expected both measured sidebar columns','Expected the Master Record','The eChart navigation modules','Timeout','Loopback','The provider requires a program']
+          content=pathlib.Path(sys.argv[2]).read_text(errors='replace')
+          print(sys.argv[1], 'sizing diagnostic indices', [i for i,m in enumerate(messages) if m in content])
+          PYOUT
+          done
+          exit "$result"
+      - name: Exercise note draft recovery, saving and the clinical measurement graph
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cases=(echart-note-draft-recovery double-submit-chart-note measurement-plot-semantics)
           args=()
           for name in "${cases[@]}"; do args+=(--only "$name"); done
           result=0
           bash scripts/deb-docker-validation.sh suite "${args[@]}" >"$RUNNER_TEMP/private-suite.log" 2>&1 || result=$?
-          RESULT="$result" python3 - "${cases[@]}" <<'PYRESULT'
-          import json,os,pathlib,sys
+          RESULT="$result" python3 - "${cases[@]}" <<'PYOUT'
+          import json,os,pathlib,re,sys
           from xml.etree import ElementTree as ET
           root=pathlib.Path(os.environ['LOG_DIR'])
-          report,=root.glob('suite-*.xml');assert 0<report.stat().st_size<3*1024*1024
-          data=report.read_bytes();assert b'<!DOCTYPE' not in data and b'<!ENTITY' not in data
-          checks={};expected=set(sys.argv[1:])
+          report,=root.glob('suite-*.xml')
+          data=report.read_bytes()
+          assert 0<len(data)<3*1024*1024 and b'<!DOCTYPE' not in data and b'<!ENTITY' not in data
+          expected=set(sys.argv[1:])
+          checks={}
           for row in ET.fromstring(data).iter('testcase'):
-              name=row.get('name');assert row.get('classname')=='playwright-suite' and name in expected and name not in checks
+              name=row.get('name')
+              assert row.get('classname')=='playwright-suite' and name in expected and name not in checks
               checks[name]=all(row.find(k) is None for k in ('failure','error','skipped'))
           assert set(checks)==expected
-          out={'source':'f9b23f841b6583b2fa301cd771b0c901401e0633','province':os.environ['CARLOS_PROVINCE'],'checks':checks,'runnerPassed':os.environ['RESULT']=='0'}
-          (pathlib.Path(os.environ['RUNNER_TEMP'])/'chart-compatibility.json').write_text(json.dumps(out))
-          print(json.dumps(out));assert all(checks.values()) and out['runnerPassed']
-          PYRESULT
+          raw=(pathlib.Path(os.environ['RUNNER_TEMP'])/'private-suite.log').read_text(errors='replace')
+          known=['The Plot control did not answer with a PNG','Graph has invalid PNG bytes','Unexpected native graph dimensions','The eChart navigation modules','tesseract is required','Timeout']
+          statuses=[int(x) for x in re.findall(r'"status": ([1-5][0-9]{2}),\s*"method": "GET",\s*"url": "https?://[^"]+/encounter/GraphMeasurements(?:\?[^"]*)?"',raw)]
+          out={'runnerPassed':os.environ['RESULT']=='0','checks':checks,'signals':[i for i,m in enumerate(known) if m in raw],'plotStatuses':statuses}
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'chart-workflows.json').write_text(json.dumps(out))
+          assert out['runnerPassed'] and all(checks.values())
+          PYOUT
+      - name: Assemble the results
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          PACKAGE_ID: ${{ steps.archive.outputs.id }}
+          PACKAGE_DIGEST: ${{ steps.archive.outputs.digest }}
+        run: |
+          python3 - <<'PYOUT'
+          import json,os,pathlib
+          temp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          out={'source':'1919c3317b63a3ed2de5b168b0992be8c0344258','province':os.environ['CARLOS_PROVINCE'],
+               'packageId':int(os.environ['PACKAGE_ID']),'packageDigest':os.environ['PACKAGE_DIGEST']}
+          for name in ('chart-sizing-saved','chart-sizing-maximized','chart-workflows'):
+              p=temp/(name+'.json')
+              out[name]=json.loads(p.read_bytes()) if p.is_file() else None
+          (temp/'chart-sizing-results.json').write_text(json.dumps(out))
+          print(json.dumps(out))
+          assert all(out['chart-sizing-'+m]=={'mode':m,'passed':True} for m in ('saved','maximized'))
+          assert out['chart-workflows']['runnerPassed'] and all(out['chart-workflows']['checks'].values())
+          PYOUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && !cancelled()
         with:
-          name: chart-compatibility-${{ matrix.province }}
-          path: ${{ runner.temp }}/chart-compatibility.json
-          if-no-files-found: warn
+          name: installed-chart-sizing-${{ matrix.province }}
+          path: ${{ runner.temp }}/chart-sizing-results.json
+          if-no-files-found: error
           retention-days: 7
       - name: Remove the disposable installation
         if: always()
