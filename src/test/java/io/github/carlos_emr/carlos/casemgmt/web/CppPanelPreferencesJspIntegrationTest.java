@@ -92,7 +92,7 @@ class CppPanelPreferencesJspIntegrationTest {
     }
 
     @Test
-    void shouldUseTheApplicationDefaultOnlyWhenThereIsNoProviderRow() throws Exception {
+    void shouldUseTheApplicationDefault_whenTheProviderHasNoRow() throws Exception {
         String key = "echart.cpp.single_line";
         CarlosProperties config = CarlosProperties.getInstance();
         Object previous = config.setProperty(key, "true");
