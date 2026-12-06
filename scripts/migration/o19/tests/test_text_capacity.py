@@ -211,12 +211,22 @@ class TestOscarTextCapacity(TestCase):
 @skipUnless(os.environ.get("CARLOS_TEST_O19_REFERENCE_DB") and os.environ.get("CARLOS_TEST_MARIADB_SOCKET"),
             "requires a disposable migrated Ontario reference database")
 class TestReportedImportWidths(TestCase):
-    def test_adopted_lab_columns_keep_wider_types_and_existing_attributes(self):
+    def setUp(self):
+        self.client = ["mariadb", "--no-defaults", "--user=root", "--batch", "--raw", "--skip-column-names",
+                       "--default-character-set=utf8mb4", "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]]
+
+    def query(self, sql):
+        result = subprocess.run(self.client, input=sql, text=True, capture_output=True, check=True)
+        return [line.split("\t") for line in result.stdout.splitlines()]
+
+    def new_database(self):
         db = "width_" + uuid.uuid4().hex
-        client = ["mariadb", "--no-defaults", "--user=root", "--batch", "--skip-column-names",
-                  "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]]
-        subprocess.run(client, input=f"CREATE DATABASE {db}", text=True, check=True)
-        self.addCleanup(subprocess.run, client, input=f"DROP DATABASE {db}", text=True, check=True)
+        self.query(f"CREATE DATABASE {db} CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")
+        self.addCleanup(self.query, f"DROP DATABASE {db}")
+        return db
+
+    def test_adopted_lab_columns_keep_wider_types_and_existing_attributes(self):
+        db = self.new_database()
         common = ROOT / "database/mysql/migration/common"
         migration = next(common.glob("V1.0.59.63__*.sql")).read_text()
         cleanup = next(common.glob("V1.0.59.65__*.sql")).read_text()
@@ -232,23 +242,40 @@ class TestReportedImportWidths(TestCase):
             SELECT discipline FROM hl7TextInfo;
             SELECT CHAR_LENGTH(lab_type) FROM measurementMap;
         """
-        output = subprocess.run(client + [db], input=sql, text=True, capture_output=True, check=True).stdout
-        self.assertEqual(output.splitlines(), ["mediumtext\tNO\t'kept'\tutf8mb4_bin\tlocal", "kept", "512"])
+        self.assertEqual(self.query(f"USE {db};\n" + sql),
+                         [["mediumtext", "NO", "'kept'", "utf8mb4_bin", "local"], ["kept"], ["512"]])
+
+    def test_four_byte_literal_default_survives_widening_on_empty_and_populated_tables(self):
+        migration, = (ROOT / "database/mysql/migration/common").glob("V1.0.59.63__*.sql")
+        for populated in (True, False):
+            with self.subTest(populated=populated):
+                db = self.new_database()
+                self.query(f"CREATE TABLE {db}.hl7TextInfo (discipline VARCHAR(130) DEFAULT '🧪'); "
+                           f"CREATE TABLE {db}.measurementMap (lab_type VARCHAR(10))")
+                if populated:
+                    self.query(f"INSERT INTO {db}.hl7TextInfo VALUES (DEFAULT)")
+                self.query(f"USE {db};\n" + migration.read_text())
+                self.query(f"INSERT INTO {db}.hl7TextInfo VALUES (DEFAULT)")
+                self.assertEqual(self.query(f"SELECT HEX(discipline) FROM {db}.hl7TextInfo"),
+                                 [["F09FA7AA"]] * (2 if populated else 1))
+
+    def test_ambiguous_default_expression_is_refused_without_freezing_its_value(self):
+        db = self.new_database()
+        self.query(f"CREATE TABLE {db}.hl7TextInfo (discipline VARCHAR(130) DEFAULT (CONCAT('🧪', UUID()))); "
+                   f"CREATE TABLE {db}.measurementMap (lab_type VARCHAR(10))")
+        migration, = (ROOT / "database/mysql/migration/common").glob("V1.0.59.63__*.sql")
+        result = subprocess.run(self.client + [db], input=migration.read_text(), text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Cannot verify the default expression", result.stderr)
+        self.query(f"INSERT INTO {db}.hl7TextInfo VALUES (DEFAULT), (DEFAULT)")
+        self.assertEqual(self.query(f"SELECT COUNT(DISTINCT discipline), MIN(HEX(LEFT(discipline,1))) "
+                                    f"FROM {db}.hl7TextInfo"), [["2", "F09FA7AA"]])
 
     def test_beta10_refusals_and_lossless_beta11_copy_and_merge(self):
         reference = os.environ["CARLOS_TEST_O19_REFERENCE_DB"]
         self.assertRegex(reference, r"^[A-Za-z0-9_]+$")
-        src, dst = ("width_" + uuid.uuid4().hex for _ in range(2))
-        client = ["mariadb", "--no-defaults", "--user=root", "--batch", "--raw", "--skip-column-names",
-                  "--default-character-set=utf8mb4", "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]]
-
-        def query(sql):
-            result = subprocess.run(client, input=sql, text=True, capture_output=True, check=True)
-            return [line.split("\t") for line in result.stdout.splitlines()]
-
-        for db in (src, dst):
-            query(f"CREATE DATABASE `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")
-            self.addCleanup(query, f"DROP DATABASE `{db}`")
+        src, dst = self.new_database(), self.new_database()
+        query = self.query
         # The four identifiers and the mapping key reach the new boundary,
         # including a trailing blank. The discipline spans 80,000 UTF-8 bytes.
         identifier = "CONCAT('00', REPEAT('x',252),' ')"
@@ -299,6 +326,31 @@ class TestReportedImportWidths(TestCase):
             failure, = o19import.preflight_width_problems(ctx, names, [], None)
         self.assertIn("measurementMap.lab_type: 1 value(s)", failure)
         self.assertIn("255 characters (longest 256 characters)", failure)
+
+    def test_seeded_measurement_map_reports_byte_different_clinic_keys(self):
+        reference = os.environ["CARLOS_TEST_O19_REFERENCE_DB"]
+        self.assertRegex(reference, r"^[A-Za-z0-9_]+$")
+        src, dst = self.new_database(), self.new_database()
+        table = "measurementMap"
+        self.query(f"CREATE TABLE {dst}.{table} LIKE {reference}.{table}; "
+                   f"INSERT INTO {dst}.{table} SELECT * FROM {reference}.{table} WHERE lab_type='MDS' "
+                   "AND ident_code='-ESR' AND loinc_code='4537-7'; "
+                   f"CREATE TABLE {dst}.{table}__preseed AS SELECT * FROM {dst}.{table}; "
+                   f"CREATE TABLE {src}.{table} LIKE {dst}.{table}; "
+                   f"INSERT INTO {src}.{table} SELECT * FROM {dst}.{table}")
+        entry = o19map_schema.TABLES[table]
+        columns = o19etl.introspect_columns(self.query, dst)[table]
+        differences = o19etl.merge_differing_sql(table, entry, src, dst, columns, dst,
+                                                  select=o19etl.merge_differing_projection(entry))
+        self.assertEqual(self.query(differences), [])
+        self.query(f"UPDATE {src}.{table} SET lab_type=RPAD(lab_type,255,' ')")
+        ctx = {"query": self.query, "query_etl": self.query, "target_db": dst}
+        with mock.patch.object(o19import, "STAGING_SCHEMA", src):
+            self.assertEqual(o19import.preflight_width_problems(ctx, {table.lower(): table}, [], None), [])
+        merge = o19etl.merge_statement(table, entry, src, dst, columns, archive_schema=dst)
+        self.assertEqual(self.query(merge + "; SELECT ROW_COUNT()"), [["0"]])
+        self.assertEqual(self.query(f"SELECT HEX(lab_type) FROM {dst}.{table}"), [["4D4453"]])
+        self.assertEqual(self.query(differences), [["MDS" + " " * 252, "-ESR", "4537-7"]])
 
 
 @skipUnless(os.environ.get("CARLOS_TEST_O19_REFERENCE_DB")

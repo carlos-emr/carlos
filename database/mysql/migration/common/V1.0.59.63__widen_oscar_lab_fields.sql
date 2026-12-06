@@ -10,7 +10,8 @@ SQL SECURITY INVOKER
 widen: BEGIN
     DECLARE kind, charset_name, collation_name_, nullable VARCHAR(64);
     DECLARE width_ BIGINT;
-    DECLARE default_, extra_, comment_ TEXT;
+    DECLARE default_ LONGTEXT CHARACTER SET utf8mb4;
+    DECLARE extra_, comment_ TEXT CHARACTER SET utf8mb4;
     DECLARE problem VARCHAR(128);
     SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, CHARACTER_SET_NAME, COLLATION_NAME,
            IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT
@@ -28,6 +29,27 @@ widen: BEGIN
     IF COALESCE(extra_, '') <> '' THEN
         SET problem = CONCAT('Review extra column attributes before widening ', tbl, '.', col);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
+    END IF;
+    -- MariaDB's utf8mb3 information_schema can render a four-byte character
+    -- as '?'. For a quoted literal, DEFAULT(column) still has the original
+    -- bytes. The outer join also supplies one row when the table is empty.
+    IF LOCATE('?', comment_) > 0 THEN
+        SET problem = CONCAT('Cannot verify the column comment before widening ', tbl, '.', col);
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
+    END IF;
+    IF LOCATE('?', default_) > 0 THEN
+        IF LOCATE('mariadb', LOWER(VERSION())) = 0 OR default_ NOT REGEXP '^''([^'']|'''')*''$' THEN
+            SET problem = CONCAT('Cannot verify the default expression before widening ', tbl, '.', col);
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
+        END IF;
+        SET @o19_text_ddl = CONCAT('SELECT HEX(DEFAULT(t.`', REPLACE(col, '`', '``'),
+            '`)) INTO @o19_default_hex FROM (SELECT 1) one_row LEFT JOIN `',
+            REPLACE(tbl, '`', '``'), '` t ON FALSE');
+        PREPARE o19_widen FROM @o19_text_ddl;
+        EXECUTE o19_widen;
+        DEALLOCATE PREPARE o19_widen;
+        SET default_ = CONCAT('X''', @o19_default_hex, '''');
+        SET @o19_default_hex = NULL;
     END IF;
     -- MariaDB supplies the SQL spelling of a default. MySQL supplies the
     -- literal value. Parentheses allow a literal default on MySQL TEXT.

@@ -18169,7 +18169,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextInfo.java": {
-      "reason": "The lab report entity reads an 80,000-byte imported discipline and the Inbox renders the full observation description.",
+      "reason": "The lab report entity reads an 80,000-byte imported discipline. In both date modes the Inbox shows the full ORU_R01 observation description and abbreviates long unprefixed labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/LabResultDataUnitTest.java",

@@ -99,6 +99,10 @@ class LabResultDataUnitTest extends CarlosUnitTestBase {
 
         assertThat(lab.getDisciplineDisplayString()).isEqualTo(description);
         assertThat(lab.discipline).isEqualTo("ORU_R01:" + description);
+
+        lab.discipline = description;
+        assertThat(lab.getDisciplineDisplayString()).isEqualTo("Clinical c...");
+        assertThat(lab.discipline).isEqualTo(description);
     }
 
     private void registerCommonLabResultDataMocks() {

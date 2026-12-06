@@ -1153,7 +1153,7 @@ the additive billing audit migration does not permit a partial-copy bypass.
   Populated fields still require review of the retired workflow and
   `--accept dropped-columns`. The importer archives the original values.
 - *Values exceed the target limit* (Beta 10 reported *longer than the target
-  column*) blocks the copy. Beta 11 and carlos-ctl 1.3.8 show the column,
+  column*) blocks the copy. Beta 11 and carlos-ctl 1.3.9 show the column,
   affected count, longest value length and target capacity in the terminal and
   in `preflight.txt`. An ID range identifies the first affected scan window.
   Counts cover the full table. The four Ontario billing fields
@@ -1161,10 +1161,18 @@ the additive billing audit migration does not permit a partial-copy bypass.
   `billing_on_header.provider_reg_num` and `billing_on_header.specialty`,
   plus `measurementMap.lab_type` in both provinces, now hold 255 characters.
   Both provinces store `hl7TextInfo.discipline` as `MEDIUMTEXT` (16,777,215
-  bytes in the target encoding). If a value still exceeds a limit, report
+  bytes in the target encoding). The Inbox displays the full description
+  after an `ORU_R01:` prefix. It abbreviates long unprefixed labels while
+  retaining the complete stored discipline. If a value still exceeds a limit, report
   the column, count and lengths. Keep patient and billing values private.
 - For a Beta 10 run stopped before the copy, install the matching packages
-  and repeat the original import command with `--resume`. If someone added
+  and repeat the original import command with `--resume`. Package configuration
+  can defer Flyway and service startup when the import ledger owns the target.
+  On resume, the importer verifies the recognized schema transition, the
+  pre-copy ledger and the pristine target, then takes a recovery backup.
+  It runs the packaged Flyway migrations, validates the history and checks
+  the physical schema against the new contract before copying any rows.
+  Keep the ownership ledger in place throughout recovery. If someone added
   columns to `o19_import`, use `--resume --restage` with the original,
   unmodified bundle and its source digests. This rebuilds staging before
   copy. For a dry-run assessment, repeat the assessment from the original

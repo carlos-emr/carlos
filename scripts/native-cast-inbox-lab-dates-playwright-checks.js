@@ -94,7 +94,7 @@ async function workflow(s) {
 
   // The Date column is located by its header, not by position, so a re-ordered table cannot
   // make the check read the wrong cell.
-  async function ownedLabDate(from, to) {
+  async function ownedLabDate(from, to, expectedDiscipline) {
     // The sidebar collapses after a search, hiding the date pickers.
     if (!await inbox.locator('#inbox-sidebar').isVisible()) await inbox.locator('#inbox-sidebar-toggle').click();
     await pickDate(inbox, '#startDate', from);
@@ -108,24 +108,33 @@ async function workflow(s) {
     h.assert(column >= 0, 'The Inbox list has no Date column header');
     const cells = await row.locator('td').allTextContents();
     const discipline = headers.findIndex(text => /discipline/i.test(text));
-    h.assert(discipline >= 0 && cells[discipline].trim() === DISCIPLINE,
-      'The Inbox must show the complete imported observation discipline, including its final panel');
+    h.assert(discipline >= 0 && cells[discipline].trim() === expectedDiscipline,
+      'The Inbox discipline does not match the expected label for this report format');
     return (cells[column] || '').replace(/\s+/g, ' ').trim();
+  }
+
+  async function checkDisciplineFormats(from, to, checkDate) {
+    for (const [stored, displayed] of [['ORU_R01:' + DISCIPLINE, DISCIPLINE], [DISCIPLINE, 'Clinical c...']]) {
+      sql.execute('UPDATE hl7TextInfo SET discipline=? WHERE lab_no=? AND last_name=?', [stored, Number(labNo), marker]);
+      checkDate(await ownedLabDate(from, to, displayed));
+    }
   }
 
   await s.step('observation-date mode lists the owned lab with the stored test date verbatim', async () => {
     setPreference('serviceObservation');
-    const shown = await ownedLabDate('2026-01-31', '2026-02-02');
-    h.assert(shown === OBSERVED, `Observation-date mode shows "${shown}", expected the stored test date "${OBSERVED}"`);
+    await checkDisciplineFormats('2026-01-31', '2026-02-02', shown => {
+      h.assert(shown === OBSERVED, `Observation-date mode shows "${shown}", expected the stored test date "${OBSERVED}"`);
+    });
   });
 
   await s.step('received-date mode lists the owned lab with the message creation time as plain text', async () => {
     setPreference('receivedCreated');
-    const shown = await ownedLabDate('2026-03-03', '2026-03-05');
-    h.assert(!/T/.test(shown),
-      `Received-date mode shows the lab date as "${shown}": an ISO-8601 java.time text with a "T", not the "YYYY-MM-DD HH:MM:SS" `
-      + 'the document rows and LabResultData.getDateObj() expect (native DATETIME arrives as LocalDateTime)');
-    h.assert(/^2026-03-04 12:34:56(\.\d+)?$/.test(shown), `Received-date mode shows "${shown}", expected "${CREATED}"`);
+    await checkDisciplineFormats('2026-03-03', '2026-03-05', shown => {
+      h.assert(!/T/.test(shown),
+        `Received-date mode shows the lab date as "${shown}": an ISO-8601 java.time text with a "T", not the "YYYY-MM-DD HH:MM:SS" `
+        + 'the document rows and LabResultData.getDateObj() expect (native DATETIME arrives as LocalDateTime)');
+      h.assert(/^2026-03-04 12:34:56(\.\d+)?$/.test(shown), `Received-date mode shows "${shown}", expected "${CREATED}"`);
+    });
   });
 }
 
