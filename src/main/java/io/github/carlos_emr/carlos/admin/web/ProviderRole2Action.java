@@ -71,8 +71,12 @@ public class ProviderRole2Action extends ActionSupport {
      * Creates the action with Spring-managed collaborators for Struts instantiation.
      */
     public ProviderRole2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(UserAdminTargetValidator.class),
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /** Creates the action for callers that supply the privilege checker directly. */
+    public ProviderRole2Action(SecurityInfoManager securityInfoManager) {
+        this(securityInfoManager, SpringUtils.getBean(UserAdminTargetValidator.class),
                 SpringUtils.getBean(SecuserroleDao.class));
     }
 
