@@ -173,7 +173,9 @@ class ResultInventoryTest(unittest.TestCase):
                + first + second + '</testsuite></testsuites>')
         check = {"selectedProfile": "ON", "selection": ["drug", "health"]}
         path.write_text(xml)
-        self.assertEqual(gate.browser_results(path, check, self.root, require_all_selected=True)["tests"], 2)
+        result = gate.browser_results(path, check, self.root, require_all_selected=True)
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["tests"], 2)
         for old, new in ((second, ""), (second, first), (second, second.replace("drug", "unrequested")),
                          ('tests="2"', 'tests="3"'), ('failures="0"', 'failures="1"'),
                          ('skipped="0"', 'skipped="1"'), ('skipped="0"', 'skipped="0" errors="1"'),
