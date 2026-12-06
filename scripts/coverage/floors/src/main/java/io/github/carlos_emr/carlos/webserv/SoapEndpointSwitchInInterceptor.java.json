@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpointSwitchInInterceptor.java",
   "kind": "floor",
   "floor": {
-    "lines": 39.130434782608695,
-    "instructions": 56.86274509803921,
-    "branches": 55.0,
-    "sourceBlob": "2558b922357f58248d8bc1e49dc46d8c558a48e0"
+    "lines": 83.75,
+    "sourceBlob": "6903dcf68981f24b43aad0146861881886759b7a",
+    "instructions": 88.34,
+    "branches": 73.07
   },
-  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+  "evidenceSha256": "38eb99f25e3de69d1c9f22aa5112a62de59398b66b3dd301ac9139cd476a59ed"
 }

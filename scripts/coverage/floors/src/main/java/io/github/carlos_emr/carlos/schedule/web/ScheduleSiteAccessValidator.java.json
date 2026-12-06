@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleSiteAccessValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.09,
+    "sourceBlob": "8f7f93eaa352b2e63b5517c2dbc39b250d6dace7",
+    "instructions": 87.98,
+    "branches": 67.57
+  },
+  "evidenceSha256": "13389354adb54b6569f8ce2f65ea6b42bc8723b0b2f86766fb5789116e845a76"
+}

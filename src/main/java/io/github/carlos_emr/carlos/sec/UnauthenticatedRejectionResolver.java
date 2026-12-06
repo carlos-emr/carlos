@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -101,7 +102,7 @@ public final class UnauthenticatedRejectionResolver {
         if (statusCodeRoute) {
             writeStatusCodeRejection(request, response);
         } else {
-            response.sendRedirect(request.getContextPath() + LOGOUT_PATH);
+            response.sendRedirect(ContainerRequestPath.localPath(request, LOGOUT_PATH));
         }
 
         LOGGER.info(
@@ -223,10 +224,12 @@ public final class UnauthenticatedRejectionResolver {
 
     private static String normalizedPathWithinContext(HttpServletRequest request) {
         String normalizedUri = normalizedRequestUri(request);
-        String contextPath = request.getContextPath();
-        if (contextPath != null && !contextPath.isEmpty() && normalizedUri.startsWith(contextPath)) {
-            String withoutContext = normalizedUri.substring(contextPath.length());
-            return withoutContext.isEmpty() ? "/" : withoutContext;
+        String contextPath = ContainerRequestPath.contextPath(request);
+        if (!contextPath.isEmpty()) {
+            String withoutContext = ContainerRequestPath.stripContextPathAtSegmentBoundary(normalizedUri, contextPath);
+            if (withoutContext != null) {
+                return withoutContext.isEmpty() ? "/" : withoutContext;
+            }
         }
         return normalizedUri;
     }

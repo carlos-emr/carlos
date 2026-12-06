@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestCsrfRequestFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 82.95,
+    "sourceBlob": "017bd1d718513ff1acc4e69d016caff0277a6573",
+    "instructions": 84.54,
+    "branches": 65.5
+  },
+  "evidenceSha256": "f049a4aec090d66c3573f948ba55c17c8adbcbc0dea3bfc0eb360b471106c37c"
+}

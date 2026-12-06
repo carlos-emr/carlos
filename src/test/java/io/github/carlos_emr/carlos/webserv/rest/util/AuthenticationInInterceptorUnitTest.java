@@ -82,6 +82,12 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should run in Phase.READ ahead of JAXRSInInterceptor unmarshalling")
+    void shouldRegisterInReadPhase_aheadOfUnmarshalling() {
+        assertThat(interceptor.getPhase()).isEqualTo(org.apache.cxf.phase.Phase.READ);
+    }
+
+    @Test
     @DisplayName("should refuse an anonymous call with 401 and leave no HTTP session behind")
     void shouldRefuseWithoutCreatingSession_whenCallerIsAnonymous() {
         MockHttpServletRequest request = anonymousRequest(REMOTE_IP);
