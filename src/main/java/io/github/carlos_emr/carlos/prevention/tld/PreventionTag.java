@@ -38,6 +38,7 @@ import jakarta.servlet.jsp.tagext.TagSupport;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prevention.Prevention;
@@ -56,6 +57,7 @@ public class PreventionTag extends TagSupport {
     }
 
     public int doStartTag() throws JspException {
+        numWarnings = 0;
         Prevention p = PreventionData.getPrevention(LoggedInInfo.getLoggedInInfoFromSession(super.pageContext.getSession()), Integer.valueOf(demographicNo));
         try {
             PreventionDS pf = SpringUtils.getBean(PreventionDS.class);
@@ -63,7 +65,7 @@ public class PreventionTag extends TagSupport {
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
         }
-        ArrayList<String> warnings = p.getWarnings();
+        ArrayList<String> warnings = p != null ? p.getWarnings() : null;
 
         StringBuilder sb = new StringBuilder();
         if (warnings != null) {
@@ -78,7 +80,7 @@ public class PreventionTag extends TagSupport {
         try {
             JspWriter out = super.pageContext.getOut();
             if (numWarnings > 0)
-                out.print("<span style=\"color:red;\" title=\"" + title + "\">  ");
+                out.print("<span style=\"color:red;\" title=\"" + SafeEncode.forHtmlAttribute(title) + "\">  ");
             else
                 out.print("<span>  ");
         } catch (Exception eWriter) {

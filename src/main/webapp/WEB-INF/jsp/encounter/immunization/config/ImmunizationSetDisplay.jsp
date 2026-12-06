@@ -32,6 +32,7 @@
 <%@ page import="org.w3c.dom.*, io.github.carlos_emr.carlos.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetData" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilXML" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -79,12 +80,25 @@
 
                 document.getElementById(nodeName + '_label').textContent = label;
 
-                eval('frm.' + nodeName + '_givenDate').value = givenDate;
-                eval('frm.' + nodeName + '_refusedDate').value = refusedDate;
-                eval('frm.' + nodeName + '_lot').value = lot;
-                eval('frm.' + nodeName + '_provider').value = provider;
-                eval('frm.' + nodeName + '_comments').value = comments;
+                var setField = function (suffix, val) {
+                    var el = (frm && frm.elements && frm.elements[nodeName + suffix])
+                        || document.getElementById(nodeName + suffix);
+                    if (el) el.value = val;
+                };
+                setField('_givenDate', givenDate);
+                setField('_refusedDate', refusedDate);
+                setField('_lot', lot);
+                setField('_provider', provider);
+                setField('_comments', comments);
             }
+
+            document.addEventListener('click', function (ev) {
+                var btn = ev.target && ev.target.closest ? ev.target.closest('.imm-edit-trigger') : null;
+                if (btn) {
+                    ev.preventDefault();
+                    edit(btn.getAttribute('data-node-name') || '');
+                }
+            });
 
 
             function showSet(tblName, ev) {
@@ -146,7 +160,7 @@
                         Element column = (Element) columns.item(j);
 
                 %>
-                <td class="head"><%= column.getAttribute("name") %>&nbsp;</td>
+                <td class="head"><carlos:encode value='<%= column.getAttribute("name") %>' context="html"/>&nbsp;</td>
                 <%
 
                         colCount = j + 2;
@@ -175,7 +189,7 @@
             %>
 
             <tr>
-                <td class="head"><%= sName %>
+                <td class="head"><carlos:encode value='<%= sName %>' context="html"/>
                 </td>
                 <%
                     }
@@ -252,6 +266,7 @@
         }
 
         String genCell(String id, Element cell) {
+            String safeId = SafeEncode.forHtmlAttribute(id);
             String s = "<span style='width:100%'>";
 
             String givenDate = cell.getAttribute("givenDate");
@@ -261,20 +276,20 @@
             String provider = cell.getAttribute("providers").isEmpty() ? cell.getAttribute("provider") : cell.getAttribute("providers");
             String comments = cell.getAttribute("comments");
 
-            s += "<input type=hidden id='" + id + "_givenDate'>"
-                    + givenDate + "</input>"
-                    + "<input type=hidden id='" + id + "_refusedDate'>"
-                    + refusedDate + "</input>"
-                    + "<input type=hidden id='" + id + "_lot'>"
-                    + lot + "</input>"
-                    + "<input type=hidden id='" + id + "_provider'>"
-                    + provider + "</input>"
-                    + "<input type=hidden id='" + id + "_comments'>"
-                    + comments + "</input>";
+            s += "<input type=\"hidden\" id=\"" + safeId + "_givenDate\" name=\"" + safeId + "_givenDate\" value=\""
+                    + SafeEncode.forHtmlAttribute(givenDate) + "\" />"
+                    + "<input type=\"hidden\" id=\"" + safeId + "_refusedDate\" name=\"" + safeId + "_refusedDate\" value=\""
+                    + SafeEncode.forHtmlAttribute(refusedDate) + "\" />"
+                    + "<input type=\"hidden\" id=\"" + safeId + "_lot\" name=\"" + safeId + "_lot\" value=\""
+                    + SafeEncode.forHtmlAttribute(lot) + "\" />"
+                    + "<input type=\"hidden\" id=\"" + safeId + "_provider\" name=\"" + safeId + "_provider\" value=\""
+                    + SafeEncode.forHtmlAttribute(provider) + "\" />"
+                    + "<input type=\"hidden\" id=\"" + safeId + "_comments\" name=\"" + safeId + "_comments\" value=\""
+                    + SafeEncode.forHtmlAttribute(comments) + "\" />";
 
-            s += "<span id='" + id + "_label'>";
+            s += "<span id=\"" + safeId + "_label\">";
             if (givenDate.length() > 0) {
-                s += givenDate;
+                s += SafeEncode.forHtmlContent(givenDate);
             } else {
                 if (refusedDate.length() > 0) {
                     s += "Refused";
@@ -282,7 +297,9 @@
             }
             s += "</span>";
 
-            s += "<span style='width:100%; text-align:right'><a href=\"javascript:edit('" + id + "');\"><img border=0 src='../img/edit.gif' /></a></span>";
+            s += "<span style='width:100%; text-align:right'><button type=\"button\" class=\"imm-edit-trigger\" "
+                    + "style=\"border:0;background:transparent;padding:0;cursor:pointer;\" "
+                    + "data-node-name=\"" + safeId + "\"><img border=\"0\" src=\"../img/edit.gif\" alt=\"Edit\" /></button></span>";
 
             s += "</span>";
 

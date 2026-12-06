@@ -62,6 +62,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Department" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.EForm" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 
 <%
@@ -360,7 +361,8 @@
                 %>
                 <div class="alert alert-success">
                     <fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgSpecialistAdded">
-                        <fmt:param value="<%=added%>" />
+                        <%-- fmt:message does not escape its parameters; the name is user-entered. --%>
+                        <fmt:param value="<%= SafeEncode.forHtmlContent(added) %>" />
                     </fmt:message>
                 </div>
                 <% } %>

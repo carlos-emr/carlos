@@ -132,9 +132,11 @@
                                 <select name="identifier">
                                     <option value="0">None Selected</option>
 
-                                    <% for (EctMeasurementTypesBean measurementTypes : vec) { %>
-                                    <option value="<%=measurementTypes.getType()%>,FLOWSHEET,<%=measurementTypes.getTypeDisplayName()%>"><%=measurementTypes.getTypeDisplayName()%>
-                                        (<%=measurementTypes.getType()%>)
+                                    <% for (EctMeasurementTypesBean measurementTypes : vec) {
+                                        String optionVal = measurementTypes.getType() + ",FLOWSHEET," + measurementTypes.getTypeDisplayName();
+                                    %>
+                                    <option value="<carlos:encode value='<%= optionVal %>' context="htmlAttribute"/>"><carlos:encode value='<%= measurementTypes.getTypeDisplayName() %>' context="html"/>
+                                        (<carlos:encode value='<%= measurementTypes.getType() %>' context="html"/>)
                                     </option>
                                     <% } %>
                                 </select>
@@ -163,7 +165,7 @@
                             <td colspan="2">
                                 <ul>
                                     <% for (EctMeasurementTypesBean measurementTypes : vec) { %>
-                                    <li><%=measurementTypes.getTypeDisplayName()%> (<%=measurementTypes.getType()%>)
+                                    <li><carlos:encode value='<%= measurementTypes.getTypeDisplayName() %>' context="html"/> (<carlos:encode value='<%= measurementTypes.getType() %>' context="html"/>)
                                     </li>
                                     <% } %>
                                 </ul>

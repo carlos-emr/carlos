@@ -661,9 +661,12 @@ public class FlowSheetCustom2Action extends ActionSupport {
     /*first add it as a flowsheet into the current system.  The save it to the database so that it will be there on reboot */
     public String createNewFlowSheet() {
         logger.debug("IN create new flowsheet");
-        String demographicNo = Optional.ofNullable(request.getParameter("demographic")).orElse("0");
-        String scope = request.getParameter("scope");
-        validateCustomizationPermissions(scope, demographicNo);
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null
+                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                        && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.flowsheet", "w", null))) {
+            throw new SecurityException("missing required sec object (_admin.flowsheet)");
+        }
         //String name let oscar create the name
         String dxcodeTriggers = request.getParameter("dxcodeTriggers");
         String displayName = request.getParameter("displayName");

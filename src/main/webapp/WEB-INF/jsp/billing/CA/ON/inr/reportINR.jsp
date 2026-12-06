@@ -43,8 +43,14 @@
         }
 
         function jumpMenu(targ, selObj, restore) {
-            eval(targ + ".location='" + selObj.options[selObj.selectedIndex].value + "'");
-            if (restore) selObj.selectedIndex = 0;
+            var targets = { 'parent': window.parent, 'self': window, 'top': window.top };
+            var targetWindow = Object.prototype.hasOwnProperty.call(targets, targ) ? targets[targ] : null;
+            var dest = selObj && selObj.options && selObj.selectedIndex >= 0
+                ? selObj.options[selObj.selectedIndex].value : '';
+            if (targetWindow && dest && dest !== '#' && dest.charAt(0) === '/' && dest.charAt(1) !== '/') {
+                targetWindow.location.assign(dest);
+            }
+            if (restore && selObj) selObj.selectedIndex = 0;
         }
 
         var remote = null;

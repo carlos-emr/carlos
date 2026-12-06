@@ -151,6 +151,8 @@ class JspOutputEncodingPolicyUnitTest {
                 .map(match -> match.group(1).strip())
                 .filter(value -> !value.startsWith("SafeEncode.for"))
                 .filter(value -> !value.startsWith("io.github.carlos_emr.carlos.utility.SafeEncode.for"))
+                .filter(value -> !value.startsWith("FormPropertyEncoder.prop"))
+                .filter(value -> !value.startsWith("io.github.carlos_emr.carlos.form.FormPropertyEncoder.prop"))
                 .filter(value -> !value.equals("request.getContextPath()"))
                 .count();
     }
@@ -192,6 +194,9 @@ class JspOutputEncodingPolicyUnitTest {
                 <%= name %>
                 <carlos:encode value='<%= name %>'/>
                 <%= SafeEncode.forHtmlContent(name) %>
+                <%= FormPropertyEncoder.propAttr(props, "patientName") %>
+                <%= FormPropertyEncoder.propHtml(props, "comments") %>
+                <%= FormPropertyEncoder.propJs(props, "dateOfBirth") %>
                 <%= request.getContextPath() %>
                 <%-- <%= hidden %> --%>
                 """)).isEqualTo(1);

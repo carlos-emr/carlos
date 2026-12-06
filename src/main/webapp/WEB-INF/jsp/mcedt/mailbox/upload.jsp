@@ -39,6 +39,7 @@
 
 
 
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page
         import="java.io.*, java.util.*, java.sql.*, io.github.carlos_emr.carlos.integration.mcedt.mailbox.ActionUtils" %>
 <html>
@@ -158,8 +159,8 @@
         %>
         <tr>
             <td width="7%"><input type="checkbox" class="fileNames" name="choice" id="<%=i %>"
-                                  value="<%=file.getName() %>"> </input></td>
-            <td><%=file.getName() %>
+                                  value="<carlos:encode value='<%= file.getName() %>' context="htmlAttribute"/>"> </input></td>
+            <td><carlos:encode value='<%= file.getName() %>' context="html"/>
             </td>
             <td><select class="fileTypes">
                 <option value="CL" <%= (file.getName().startsWith("H") ? "selected" : "") %> >Claims</option>

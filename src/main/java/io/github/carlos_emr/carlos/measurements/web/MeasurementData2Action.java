@@ -40,6 +40,7 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -47,7 +48,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
@@ -99,6 +100,18 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class MeasurementData2Action extends ActionSupport {
     private static final String JSON_CONTENT_TYPE = "application/json; charset=UTF-8";
+    /** Strict allowlist for measurement type identifiers (alphanumeric, underscore, dot, hyphen). */
+    private static final Pattern VALID_MEASUREMENT_TYPE_PATTERN = Pattern.compile("^[A-Za-z0-9_.-]{1,50}$");
+
+    /**
+     * Validates that a measurement type code conforms to the strict identifier allowlist.
+     *
+     * @param type String candidate measurement type code (may be {@code null})
+     * @return boolean {@code true} if safe and well-formed, {@code false} otherwise
+     */
+    public static boolean isValidMeasurementType(String type) {
+        return type != null && VALID_MEASUREMENT_TYPE_PATTERN.matcher(type).matches();
+    }
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -192,8 +205,9 @@ public class MeasurementData2Action extends ActionSupport {
                 freshMap.put(tmp[x], true);
             }
         }
-        if (typeStr == null || typeStr.length() == 0) {
-            //error
+        if (typeStr == null || typeStr.isEmpty()) {
+            response.setContentType("application/javascript; charset=UTF-8");
+            return null;
         }
         String[] types = typeStr.split(",");
 
@@ -204,18 +218,24 @@ public class MeasurementData2Action extends ActionSupport {
 
         StringBuilder script = new StringBuilder();
         for (String key : measurementMap.keySet()) {
+            if (!isValidMeasurementType(key)) {
+                continue;
+            }
             Measurement value = measurementMap.get(key);
-            if ((freshMap.get(key) == null) || (freshMap.get(key) != null && value.getAppointmentNo() == Integer.parseInt(appointmentNo))) {
-                //script.append("jQuery(\"[measurement='"+key+"']\").val(\""+value.getDataField().replace("\n", "\\n")+"\").attr({itemtime: \"" + value.getCreateDate().getTime() + "\", appointment_no: \"" + value.getAppointmentNo() + "\"});\n");
-                script.append("jQuery(\"[measurement='" + key + "']\").val(\"" + Encode.forJavaScript(value.getDataField()) + "\").attr({itemtime: \"" + value.getCreateDate().getTime() + "\", appointment_no: \"" + value.getAppointmentNo() + "\"});\n");
+            if ((freshMap.get(key) == null) || (freshMap.get(key) != null && value.getAppointmentNo() == apptNo)) {
+                String safeKey = SafeEncode.forJavaScriptSource(key);
+                String safeDataField = SafeEncode.forJavaScriptSource(value.getDataField());
+                script.append("jQuery(\"[measurement='").append(safeKey).append("']\").val(\"")
+                        .append(safeDataField).append("\").attr({itemtime: \"").append(value.getCreateDate().getTime())
+                        .append("\", appointment_no: \"").append(value.getAppointmentNo()).append("\"});\n");
                 if (apptNo > 0 && apptNo == value.getAppointmentNo()) {
-                    script.append("jQuery(\"[measurement='" + key + "']\").addClass('examfieldwhite');\n");
+                    script.append("jQuery(\"[measurement='").append(safeKey).append("']\").addClass('examfieldwhite');\n");
                 }
                 if (prevApptNo > 0 && value.getAppointmentNo() == prevApptNo) {
-                    script.append("jQuery(\"[measurement='" + key + "']\").attr('prev_appt','true');\n");
+                    script.append("jQuery(\"[measurement='").append(safeKey).append("']\").attr('prev_appt','true');\n");
                 }
                 if (apptNo > 0 && value.getAppointmentNo() == apptNo) {
-                    script.append("jQuery(\"[measurement='" + key + "']\").attr('current_appt','true');\n");
+                    script.append("jQuery(\"[measurement='").append(safeKey).append("']\").attr('current_appt','true');\n");
                 }
                 if (key.equals("os_iop_applanation") || key.equals("od_iop_applanation")) {
                     if (applanationTs == null) {
@@ -322,7 +342,7 @@ public class MeasurementData2Action extends ActionSupport {
             MiscUtils.getLogger().error("Failed to save measurement - invalid date observed", e);
         }
 
-        if (!StringUtils.isNullOrEmpty(measurementType) && !StringUtils.isNullOrEmpty(measurementValue)) {
+        if (isValidMeasurementType(measurementType) && !StringUtils.isNullOrEmpty(measurementValue)) {
             Measurement measurement = new Measurement();
             measurement.setDataField(measurementValue);
             measurement.setType(measurementType);
@@ -367,8 +387,12 @@ public class MeasurementData2Action extends ActionSupport {
             while (e.hasMoreElements()) {
                 String key = (String) e.nextElement();
                 String values[] = request.getParameterValues(key);
-                if (key.equals("action") || key.equals("demographicNo") || key.equals("appointmentNo"))
+                if (key.equals("action") || key.equals("demographicNo") || key.equals("appointmentNo")
+                        || key.equals("json") || key.equals("CSRF-TOKEN"))
                     continue;
+                if (!isValidMeasurementType(key)) {
+                    continue;
+                }
                 //if(values.length>0 && values[0]!=null && values[0].length()>0) {
                 if (values.length > 0) {
                     measurements.put(key, values[0]);

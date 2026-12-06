@@ -242,19 +242,94 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should save the schedule of the requested patient, by the logged-in provider")
+    @DisplayName("should save the schedule of the requested patient using server-side XML and ignore forged xmlDoc")
     void shouldSaveScheduleOfRequestedPatient_whenAnotherChartWasEnteredLast() throws Exception {
         prepareScheduleSave();
         request.setParameter("demographic_no", A);
+        // Forged client xmlDoc attempts to inject script into column/row structure; server must ignore it.
+        request.setParameter("xmlDoc", UtilMisc.encode64("<immunizations><immunizationSet name=\"Injected\">"
+                + "<columnList><column name=\"');alert(1);//\"/></columnList>"
+                + "<row name=\"Forged\"><cell index=\"0\"/></row></immunizationSet></immunizations>"));
+        Immunizations current = new Immunizations();
+        current.setId(5);
+        current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\">"
+                + "<row name=\"Fixture vaccine\"><cell index=\"0\"/></row></immunizationSet></immunizations>");
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
-                (data, context) -> when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt()))
-                        .thenReturn(true))) {
+                (data, context) -> {
+                    when(data.getCurrentSchedule(A)).thenReturn(current);
+                    when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt()))
+                            .thenReturn(true);
+                })) {
             assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo("reload");
 
             EctImmImmunizationData data = schedules.constructed().getFirst();
+            verify(data).getCurrentSchedule(A);
             verify(data).saveImmunizations(eq(A), eq("999998"), contains("lot=\"FAKE-LOT\""), eq(5));
+            verify(data, never()).saveImmunizations(eq(A), anyString(), contains("alert(1)"), anyInt());
+            verify(data, never()).saveImmunizations(eq(A), anyString(), contains("Forged"), anyInt());
             verify(data, never()).saveImmunizations(eq(B), anyString(), anyString(), anyInt());
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"version mismatch", "no schedule", "null id", "null xml"})
+    @DisplayName("should return 409 conflict when server-side schedule is missing or version mismatches")
+    void shouldReturnConflict_whenServerScheduleVersionMismatches(String variant) throws Exception {
+        prepareScheduleSave();
+        request.setParameter("demographic_no", A);
+        Immunizations current;
+        switch (variant) {
+            case "no schedule" -> current = null;
+            case "null id" -> {
+                current = new Immunizations();
+                current.setId(null);
+                current.setImmunizations("<immunizations/>");
+            }
+            case "null xml" -> {
+                current = new Immunizations();
+                current.setId(5);
+                current.setImmunizations(null);
+            }
+            default -> {
+                current = new Immunizations();
+                current.setId(9);
+                current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\"/></immunizations>");
+            }
+        }
+
+        try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
+                (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            verify(schedules.constructed().getFirst(), never())
+                    .saveImmunizations(anyString(), anyString(), anyString(), anyInt());
+        }
+    }
+
+    @Test
+    @DisplayName("should populate blank row name from form parameter and preserve null-safe cell updates")
+    void shouldPopulateBlankRowName_whenSubmittedOnServerSchedule() throws Exception {
+        prepareScheduleSave();
+        request.setParameter("demographic_no", A);
+        request.setParameter("tdSet0_Row0_name_text", "Custom Vaccine");
+        Immunizations current = new Immunizations();
+        current.setId(5);
+        current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\">"
+                + "<row name=\"\"><cell index=\"0\"/><comments>old</comments></row>"
+                + "<row name=\"\"><cell index=\"0\"/></row>"
+                + "</immunizationSet></immunizations>");
+
+        try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
+                (data, context) -> {
+                    when(data.getCurrentSchedule(A)).thenReturn(current);
+                    when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
+                })) {
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo("reload");
+
+            verify(schedules.constructed().getFirst())
+                    .saveImmunizations(eq(A), eq("999998"), contains("name=\"Custom Vaccine\""), eq(5));
         }
     }
 

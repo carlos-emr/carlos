@@ -104,7 +104,7 @@
 
 
     <td>
-		<a href="javascript:void(0);" onclick="deleteProvider('${carlos:forJavaScript(provider.id)}');return false;"> Delete </a>
+		<a href="javascript:void(0);" onclick="deleteProvider('${carlos:forJavaScriptAttribute(provider.id)}');return false;"> Delete </a>
     </td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(provider.provider.formattedName))}" data-sort-type="${carlos:tableSortType(provider.provider.formattedName)}">${carlos:forHtml(provider.provider.formattedName)}</td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(provider.provider.phone))}" data-sort-type="${carlos:tableSortType(provider.provider.phone)}">${carlos:forHtml(provider.provider.phone)}</td>
@@ -113,11 +113,11 @@
 			<c:forEach var="team" items="${provider.teams}">
 				<tr>
 					<td>${carlos:forHtml(team.name)}</td>
-					<td><a href="javascript:void(0);" onclick="removeTeam('${carlos:forJavaScript(provider.id)}','${carlos:forJavaScript(team.id)}');return false;">Remove</a>
+					<td><a href="javascript:void(0);" onclick="removeTeam('${carlos:forJavaScriptAttribute(provider.id)}','${carlos:forJavaScriptAttribute(team.id)}');return false;">Remove</a>
 				</tr>
 			</c:forEach>
 		</table>
-		<select name="x" onchange="assignTeam('${carlos:forJavaScript(provider.id)}',this)">
+		<select name="x" onchange="assignTeam('${carlos:forJavaScriptAttribute(provider.id)}',this)">
 			<option value="" SELECTED></option>
 			<c:forEach var="team" items="${teams}">
 				<option value="${carlos:forHtmlAttribute(team.id)}">${carlos:forHtml(team.name)}</option>
@@ -125,7 +125,7 @@
 		</select>
     </td>
     <td>
-		<select name="x" onchange="assignRole('${carlos:forJavaScript(provider.id)}',this);">
+		<select name="x" onchange="assignRole('${carlos:forJavaScriptAttribute(provider.id)}',this);">
 			<option value="0">&nbsp;</option>
 			<c:forEach var="role" items="${roles}">
 				<c:choose>

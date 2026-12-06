@@ -296,7 +296,7 @@
             </tr>
         </table>
         <c:if test="${not empty type}">
-            <input type="hidden" name="type" value="${type}">
+            <input type="hidden" name="type" value="${carlos:forHtmlAttribute(type)}">
         </c:if>
     </form>
     </body>

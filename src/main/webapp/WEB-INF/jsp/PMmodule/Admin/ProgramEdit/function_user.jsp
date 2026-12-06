@@ -87,7 +87,7 @@
 
 
     <td>
-        <a onclick="deleteFunctionalUser('${carlos:forJavaScript(functional.id)}');return false;" href="javascript:void(0);">
+        <a onclick="deleteFunctionalUser('${carlos:forJavaScriptAttribute(functional.id)}');return false;" href="javascript:void(0);">
             Delete </a>
     </td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(functional.userType.name))}" data-sort-type="${carlos:tableSortType(functional.userType.name)}">${carlos:forHtml(functional.userType.name)}</td>
@@ -108,7 +108,7 @@
                     providerName = "";
                 }
             %>
-            <input type="text" name="providerName" size="30" value="<%=providerName%>"/>
+            <input type="text" name="providerName" size="30" value="<carlos:encode value='<%= providerName %>' context="htmlAttribute"/>"/>
             <input type="button" value="Search" onclick="search_provider(this.form.providerName.value);"/>
         </td>
     </tr>
@@ -117,8 +117,8 @@
         <td>
             <select name="function.userTypeId" id="function.userTypeId">
                 <c:forEach var="functionalUserType" items="${functionalUserTypes}">
-                    <option value="${functionalUserType.id}">
-                        ${functionalUserType.name}
+                    <option value="${carlos:forHtmlAttribute(functionalUserType.id)}">
+                        ${carlos:forHtml(functionalUserType.name)}
                     </option>
                 </c:forEach>
             </select>

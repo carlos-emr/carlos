@@ -527,4 +527,129 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("\"" + observed.getTime() + "\"", "\"dataField\":\"70\"");
     }
+
+    @Test
+    @DisplayName("should refuse malicious measurement type on saveMeasurement without persisting")
+    void shouldRejectInvalidType_whenSavingSingleMeasurement() throws Exception {
+        request.setMethod("POST");
+        measurement("saveMeasurement");
+        request.setParameter("type", "WT']\");alert(1);//");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        verifyNoInteractions(measurements);
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+    }
+
+    @Test
+    @DisplayName("should skip invalid measurement type keys and control params on saveValues")
+    void shouldSkipInvalidTypes_whenSavingBatchValues() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        request.setParameter("CSRF-TOKEN", "tok-123");
+        request.setParameter("BAD']\");alert(1);//", "99");
+        request.setParameter("WT", "72");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class);
+        verify(measurements).persist(saved.capture());
+        assertThat(saved.getValue().getType()).isEqualTo("WT");
+    }
+
+    @Test
+    @DisplayName("should skip invalid stored measurement keys and encode values in getLatestValues")
+    void shouldSkipInvalidKeys_whenRenderingLatestValuesScript() throws Exception {
+        patientRequest("getLatestValues", "1373");
+        request.setParameter("appointmentNo", "41");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        Measurement valid = new Measurement();
+        valid.setType("WT");
+        valid.setDataField("70\";alert(1);//");
+        valid.setAppointmentNo(41);
+        valid.setCreateDate(new Date());
+        valid.setDateObserved(new Date());
+        Measurement poisoned = new Measurement();
+        poisoned.setType("x']\");alert(document.domain);//");
+        poisoned.setDataField("1");
+        poisoned.setAppointmentNo(41);
+        poisoned.setCreateDate(new Date());
+        HashMap<String, Measurement> latest = new HashMap<>();
+        latest.put("WT", valid);
+        latest.put("x']\");alert(document.domain);//", poisoned);
+        when(measurements.getMeasurements(eq(1373), any(String[].class))).thenReturn(latest);
+
+        assertThat(run("getLatestValues")).isNull();
+
+        String body = response.getContentAsString();
+        assertThat(body).contains("jQuery(\"[measurement='WT']\")");
+        assertThat(body).doesNotContain("alert(document.domain)");
+        assertThat(body).contains("70\\\";alert(1)");
+    }
+
+    @Test
+    @DisplayName("should mark previous appointment measurements and apply fresh filter in getLatestValues")
+    void shouldMarkPreviousAppointmentAndFilterFresh_whenRenderingLatestValuesScript() throws Exception {
+        patientRequest("getLatestValues", "1373");
+        request.setParameter("appointmentNo", "41");
+        request.setParameter("fresh", "WT,BP");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+        io.github.carlos_emr.carlos.commn.model.Appointment current = new io.github.carlos_emr.carlos.commn.model.Appointment();
+        current.setId(41);
+        io.github.carlos_emr.carlos.commn.model.Appointment prior = new io.github.carlos_emr.carlos.commn.model.Appointment();
+        prior.setId(40);
+        when(appointments.getAppointmentHistory(1373)).thenReturn(List.of(current, prior));
+
+        Measurement priorBp = new Measurement();
+        priorBp.setType("BP");
+        priorBp.setDataField("120/80");
+        priorBp.setAppointmentNo(40);
+        priorBp.setCreateDate(new Date());
+        Measurement priorHr = new Measurement();
+        priorHr.setType("HR");
+        priorHr.setDataField("72");
+        priorHr.setAppointmentNo(40);
+        priorHr.setCreateDate(new Date());
+        Measurement currentWt = new Measurement();
+        currentWt.setType("WT");
+        currentWt.setDataField("70");
+        currentWt.setAppointmentNo(41);
+        currentWt.setCreateDate(new Date());
+
+        HashMap<String, Measurement> latest = new HashMap<>();
+        latest.put("BP", priorBp);
+        latest.put("HR", priorHr);
+        latest.put("WT", currentWt);
+        when(measurements.getMeasurements(eq(1373), any(String[].class))).thenReturn(latest);
+
+        assertThat(run("getLatestValues")).isNull();
+
+        String body = response.getContentAsString();
+        assertThat(body).contains("jQuery(\"[measurement='WT']\").val(\"70\")");
+        assertThat(body).contains("jQuery(\"[measurement='HR']\").attr('prev_appt','true')");
+        assertThat(body).doesNotContain("measurement='BP'");
+        assertThat(MeasurementData2Action.isValidMeasurementType(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should handle missing and empty types parameter cleanly on getLatestValues")
+    void shouldReturnEmptyScript_whenTypesParameterIsMissing() throws Exception {
+        request.setMethod("GET");
+        request.setParameter("action", "getLatestValues");
+        request.setParameter("demographicNo", "1373");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
+
+        assertThat(run("getLatestValues")).isNull();
+        assertThat(response.getContentType()).startsWith("application/javascript");
+        assertThat(response.getContentAsString()).isEmpty();
+
+        request.setParameter("types", "");
+        assertThat(run("getLatestValues")).isNull();
+        assertThat(response.getContentAsString()).isEmpty();
+    }
 }

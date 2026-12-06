@@ -179,19 +179,20 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
                     return "failure";
                 }
 
+                String submittedFileName = resolveOutboxFileName();
                 if (result.getResponse().get(0).getResult().getCode().equals("IEDTS0001")) {
                     ActionUtils.setUploadResourceId(request, result.getResponse().get(0).getResourceID());
                     CarlosProperties props = CarlosProperties.getInstance();
                     File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-                    File file = validatedOutboxFile(this.getFileName(), outboxDir);
+                    File file = validatedOutboxFile(submittedFileName, outboxDir);
                     ActionUtils.setSuccessfulUploads(request, file);
                 } else {
                     ActionUtils.setUploadResourceId(request, new BigInteger("-2"));
-                    result.getResponse().get(0).setDescription(this.getFileName()); //this is done because error response has null description
+                    result.getResponse().get(0).setDescription(submittedFileName); //this is done because error response has null description
                     ActionUtils.setSubmitResponseResults(request, result.getResponse().get(0)); // if upload fails, submission is also assumed failed
 
                 }
-                ActionUtils.setUploadedFileName(request, this.getFileName());
+                ActionUtils.setUploadedFileName(request, submittedFileName);
                 ActionUtils.setUploadResponseResults(request, result.getResponse().get(0));
 
                 return SUCCESS;
@@ -213,7 +214,8 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
             List<BigInteger> ids = new ArrayList<BigInteger>();
             ids.add(this.getResourceId());
             try {
-                EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(this.getFileName()));
+                String submittedFileName = resolveOutboxFileName();
+                EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(submittedFileName));
                 ResourceResult result;
 
                 try {
@@ -227,7 +229,7 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
                 }
 
                 if (!result.getResponse().get(0).getResult().getCode().equals("IEDTS0001")) {
-                    result.getResponse().get(0).setDescription(this.getFileName());
+                    result.getResponse().get(0).setDescription(submittedFileName);
                 }
                 ActionUtils.setSubmitResponseResults(request, result.getResponse().get(0));
                 ActionUtils.setUploadResourceId(request, new BigInteger("-1"));
@@ -338,7 +340,8 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
 
     public String deleteUpload() {
         try {
-            List<String> fileNames = Arrays.asList(this.getFileName().trim().split(","));
+            String submittedFileName = resolveOutboxFileName();
+            List<String> fileNames = Arrays.asList(submittedFileName.trim().split(","));
             CarlosProperties props = CarlosProperties.getInstance();
             File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
             for (String fileName : fileNames) {
@@ -360,8 +363,13 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
             addActionError(addUploadValidationError);
             return "failure";
         }
-        if (!ActionUtils.isOBECFile(this.getFileName()) && !ActionUtils.isOHIPFile(this.getFileName())) {
-            addActionError(getText("uploadAction.upload.add.failure", new String[]{this.getFileName() + " is not a supported file Name. Please upload only claim/OBEC files"}));
+        String uploadedName = this.getAddUploadFileFileName();
+        if (this.getAddUploadFile() == null || uploadedName == null || uploadedName.isBlank()) {
+            addActionError(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+            return "failure";
+        }
+        if (!ActionUtils.isOBECFile(uploadedName) && !ActionUtils.isOHIPFile(uploadedName)) {
+            addActionError(getText("uploadAction.upload.add.failure", new String[]{uploadedName + " is not a supported file Name. Please upload only claim/OBEC files"}));
             return "failure";
         } else {
             CarlosProperties props = CarlosProperties.getInstance();
@@ -375,11 +383,11 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
                 return "failure";
             }
             File outboxDir = PathValidationUtils.resolveConfiguredDirectory(outboxPath, "ONEDT_OUTBOX");
-            File myFile = validatedOutboxFile(this.getFileName(), outboxDir);
+            File myFile = validatedOutboxFile(uploadedName, outboxDir);
             try (FileOutputStream outputStream = new FileOutputStream(myFile)) {
                 outputStream.write(Files.readAllBytes(this.getAddUploadFile().toPath()));
                 outputStream.close();
-                addActionMessage(getText("uploadAction.upload.add.success", new String[]{this.getFileName() + " is succesfully added to the uploads list!"}));
+                addActionMessage(getText("uploadAction.upload.add.success", new String[]{uploadedName + " is succesfully added to the uploads list!"}));
             } catch (IOException e) {
                 logger.error("An error has occured with the addUpload file at  {}" + new Date(), LogSafe.exceptionTrace(e));
 
@@ -405,7 +413,7 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
         result.setResourceType(this.getResourceType());
         CarlosProperties props = CarlosProperties.getInstance();
         File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-        File file = validatedOutboxFile(this.getFileName(), outboxDir);
+        File file = validatedOutboxFile(resolveOutboxFileName(), outboxDir);
         try (FileInputStream fis = new FileInputStream(file)) {
             // available() is only an estimate and one read may stop short; an MCEDT upload must
             // carry the whole outbox file (#3027).
@@ -421,7 +429,7 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
 
     public List<UploadData> toUploadMultipe() {
         List<UploadData> results = new ArrayList<UploadData>();
-        List<String> fileNames = Arrays.asList(this.getFileName().trim().split(","));
+        List<String> fileNames = Arrays.asList(resolveOutboxFileName().trim().split(","));
         List<String> resourceTypes = Arrays.asList(this.getResourceType().trim().split(","));
         if (fileNames.size() == resourceTypes.size()) {
             CarlosProperties props = CarlosProperties.getInstance();
@@ -496,11 +504,14 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
         this.resourceType = resourceType;
     }
 
+    private String resolveOutboxFileName() {
+        return this.fileName != null ? this.fileName : request.getParameter("fileName");
+    }
+
     public String getFileName() {
         return fileName;
     }
 
-    @StrutsParameter
     public void setFileName(String fileName) {
         this.fileName = fileName;
     }

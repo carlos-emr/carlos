@@ -309,15 +309,15 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should deny createNewFlowSheet when demographic write is missing")
-    void shouldDenyCreateNewFlowSheet_whenDemographicWriteMissing() {
+    @DisplayName("should deny createNewFlowSheet when admin flowsheet write is missing")
+    void shouldDenyCreateNewFlowSheet_whenAdminFlowsheetWriteMissing() {
         allowPrivilege("_flowsheet", "w");
         addRequestParameter("method", "createNewFlowSheet");
         addRequestParameter("demographic", "0");
 
         assertThatThrownBy(() -> executeAction(new FlowSheetCustom2Action()))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("(_demographic)");
+                .hasMessageContaining("(_admin.flowsheet)");
         verify(mockFlowSheetCustomizationService, never()).validateScopePermission(any(LoggedInInfo.class), anyString());
         verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));
     }
@@ -355,13 +355,41 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should validate scope before createNewFlowSheet persists")
-    void shouldValidateScope_whenCreateNewFlowSheet() throws Exception {
+    @DisplayName("should deny createNewFlowSheet when caller lacks _admin or _admin.flowsheet write privilege")
+    void shouldThrowSecurityException_whenCreateNewFlowSheetLacksAdminPrivilege() {
         allowPrivilege("_flowsheet", "w");
         allowPrivilege("_demographic", "w");
         addRequestParameter("method", "createNewFlowSheet");
         addRequestParameter("demographic", "0");
-        addRequestParameter("scope", "clinic");
+        addRequestParameter("scope", "patient");
+        addRequestParameter("displayName", "Non-Admin Flow");
+
+        assertThatThrownBy(() -> executeAction(new TestableCreateNewFlowSheetAction()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.flowsheet)");
+
+        verify(mockFlowSheetUserCreatedDao, never()).persist(any());
+    }
+
+    @Test
+    @DisplayName("should deny createNewFlowSheet when session has no logged-in info")
+    void shouldThrowSecurityException_whenCreateNewFlowSheetHasNullSession() {
+        mockSession.clearAttributes();
+        addRequestParameter("method", "createNewFlowSheet");
+
+        assertThatThrownBy(() -> new TestableCreateNewFlowSheetAction().createNewFlowSheet())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.flowsheet)");
+
+        verify(mockFlowSheetUserCreatedDao, never()).persist(any());
+    }
+
+    @Test
+    @DisplayName("should allow createNewFlowSheet when caller holds _admin.flowsheet write privilege")
+    void shouldPersistNewFlowSheet_whenAdminFlowsheetWriteGranted() throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_admin.flowsheet", "w");
+        addRequestParameter("method", "createNewFlowSheet");
         addRequestParameter("displayName", "Clinic Diabetes Flow");
         addRequestParameter("dxcodeTriggers", "250");
         addRequestParameter("warningColour", "yellow");
@@ -370,9 +398,24 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         String result = executeAction(new TestableCreateNewFlowSheetAction());
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        InOrder inOrder = inOrder(mockFlowSheetCustomizationService, mockFlowSheetUserCreatedDao);
-        inOrder.verify(mockFlowSheetCustomizationService).validateScopePermission(any(LoggedInInfo.class), eq("clinic"));
-        inOrder.verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
+        verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
+    }
+
+    @Test
+    @DisplayName("should allow createNewFlowSheet when caller holds _admin write privilege")
+    void shouldPersistNewFlowSheet_whenAdminWriteGranted() throws Exception {
+        allowPrivilege("_flowsheet", "w");
+        allowPrivilege("_admin", "w");
+        addRequestParameter("method", "createNewFlowSheet");
+        addRequestParameter("displayName", "Admin Diabetes Flow");
+        addRequestParameter("dxcodeTriggers", "250");
+        addRequestParameter("warningColour", "yellow");
+        addRequestParameter("recommendationColour", "green");
+
+        String result = executeAction(new TestableCreateNewFlowSheetAction());
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
     }
 
     private static final class TestableFlowSheetCustom2Action extends FlowSheetCustom2Action {

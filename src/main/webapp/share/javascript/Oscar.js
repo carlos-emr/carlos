@@ -298,11 +298,24 @@ function oscarLog(str) {
 }
 
 
-//Can be use the enter key in a text box and call javacript function
-//example:  <itput type="text" onkeypress="return grabEnter(event,'ReferralScriptAttach1()')"/>
+//Can be use the enter key in a text box and call javascript function
+//example:  <input type="text" onkeypress="return grabEnter(event, ReferralScriptAttach1)"/>
+var GRAB_ENTER_ALLOWLIST = {
+    'ReferralScriptAttach1': true,
+    'ReferralScriptAttach2': true,
+    'OtherScriptAttach': true
+};
 function grabEnter(event, callb) {
     if ((window.event && window.event.keyCode == 13) || (event && event.which == 13)) {
-        eval(callb);
+        if (typeof callb === 'function') {
+            callb();
+        } else if (typeof callb === 'string') {
+            var fnName = callb.replace(/\s*\(\s*\)\s*;?\s*$/, '');
+            if (Object.prototype.hasOwnProperty.call(GRAB_ENTER_ALLOWLIST, fnName)
+                    && typeof window[fnName] === 'function') {
+                window[fnName]();
+            }
+        }
         return false;
     }
 }

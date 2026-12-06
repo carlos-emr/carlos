@@ -299,6 +299,34 @@ then
   fails=$((fails+1))
 fi
 
+stage_and_run \
+  "encoder-class-e-positive.jsp" \
+  "1" \
+  "Class E" \
+  "Class E positive fixture (forJavaScript in double-quoted event attr) is flagged" \
+  "WEB-INF/jsp/PMmodule/fixture.jsp"
+
+stage_and_run \
+  "encoder-class-e-negative.jsp" \
+  "0" \
+  "Result: PASS" \
+  "Class E negative fixture (forJavaScriptAttribute in event attr) passes" \
+  "WEB-INF/jsp/PMmodule/fixture.jsp"
+
+stage_and_run \
+  "encoder-class-f-positive.jsp" \
+  "1" \
+  "Class F" \
+  "Class F positive fixture (raw props.getProperty in clinical form) is flagged" \
+  "WEB-INF/jsp/form/formFixture.jsp"
+
+stage_and_run \
+  "encoder-class-f-negative.jsp" \
+  "0" \
+  "Result: PASS" \
+  "Class F negative fixture (FormPropertyEncoder in clinical form) passes" \
+  "WEB-INF/jsp/form/formFixture.jsp"
+
 if [[ $fails -eq 0 ]]; then
   echo "All encoder-null-safety lint fixtures pass."
   exit 0

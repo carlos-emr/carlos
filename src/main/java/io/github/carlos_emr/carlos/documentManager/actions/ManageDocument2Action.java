@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.documentManager.DocumentLink;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -60,6 +61,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -1273,7 +1275,10 @@ public class ManageDocument2Action extends ActionSupport {
         contentType = d.getContenttype();
         filename = d.getDocfilename();
 
-        Path file = PathValidationUtils.validateExistingPath(new File(DOCUMENT_DIR, filename), PathValidationUtils.resolveConfiguredDirectory(DOCUMENT_DIR, "DOCUMENT_DIR")).toPath();
+        String configuredDocumentDir = CarlosProperties.getInstance().getDocumentDirectory();
+        Path file = PathValidationUtils.validateExistingPath(
+                new File(configuredDocumentDir, filename),
+                PathValidationUtils.resolveConfiguredDirectory(configuredDocumentDir, "DOCUMENT_DIR")).toPath();
 
         if (Files.exists(file)) {
             contentBytes = Files.readAllBytes(file);
@@ -1285,11 +1290,17 @@ public class ManageDocument2Action extends ActionSupport {
             }
         }
 
+        response.setHeader("X-Content-Type-Options", "nosniff");
+
         if (docxml != null && !docxml.trim().equals("")) {
-            // Legacy OSCAR 12 stored HTML document body. Rendering it as HTML is the documented
-            // behaviour for this _edoc-gated display route; encoding would defeat the feature.
-            // Writer (not OutputStream) is required so LogoutBroadcastFilter can append the
-            // cross-window logout listener.
+            // Legacy OSCAR 12 stored HTML document body (including Add Link redirect pages).
+            // Unmodified DocumentLink redirect pages use a strict default-src 'none'/script-src 'none'
+            // policy so top-level <meta http-equiv="refresh"> still navigates in Chromium; every other
+            // stored HTML docxml response uses bare `sandbox` CSP (disabling scripts, forms, and origin).
+            boolean isVerifiedLinkRedirect = "link".equals(filename) && DocumentLink.isGeneratedRedirectHtml(docxml);
+            response.setHeader("Content-Security-Policy",
+                    isVerifiedLinkRedirect ? DocumentLink.LINK_REDIRECT_CSP : "sandbox");
+            request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
             String renderContentType = RequestNegotiation.isHtmlContentType(contentType)
                     ? contentType
                     : HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET;
@@ -1307,17 +1318,20 @@ public class ManageDocument2Action extends ActionSupport {
         // with no contentId and the request's demoNo (usually absent): one view counted twice, under
         // two spellings of the content type, the second not findable from the patient.
 
-        // Preserve the inline filename for both uploaded HTML and binary document display paths.
-        response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(filename) + "\"");
+        boolean isHtml = RequestNegotiation.isHtmlContentType(contentType);
+        boolean isActiveMarkup = isActiveMarkupContentType(contentType);
+        if (isHtml || isActiveMarkup) {
+            response.setHeader("Content-Security-Policy", "sandbox");
+        }
+        String dispositionType = isActiveMarkup ? "attachment" : "inline";
+        response.setHeader("Content-Disposition", dispositionType + "; filename=\"" + sanitizeHeaderValue(filename) + "\"");
         if (contentBytes == null) {
             response.setContentLength(0);
             return;
         }
-        if (RequestNegotiation.isHtmlContentType(contentType)) {
-            // Stored HTML document file (text/html content-type). Rendering the file contents as
-            // HTML is the documented behaviour for this _edoc-gated display route; encoding would
-            // defeat the feature. LogoutBroadcastFilter can only append the cross-window logout
-            // listener to writer-backed HTML, which is why this path uses the writer.
+        if (isHtml) {
+            // Stored HTML document file served under sandbox CSP (scripts/origin stripped).
+            request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
             HtmlResponse.writeStoredHtml(response, contentType, contentBytes);
             return;
         }
@@ -1328,6 +1342,25 @@ public class ManageDocument2Action extends ActionSupport {
             outs.write(contentBytes); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- binary document download with validated content-type
             outs.flush();
         }
+    }
+
+    /**
+     * Identifies non-HTML active markup MIME types (such as SVG, XHTML, and XML)
+     * that can execute script when rendered inline in an authenticated origin.
+     *
+     * @param contentType String stored MIME type, optionally with parameters
+     * @return boolean {@code true} if the MIME type requires sandbox CSP and attachment disposition
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static boolean isActiveMarkupContentType(String contentType) {
+        int semicolon = contentType.indexOf(';');
+        String mediaType = (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType)
+                .trim().toLowerCase(Locale.ROOT);
+        return "image/svg+xml".equals(mediaType)
+                || "application/xhtml+xml".equals(mediaType)
+                || "text/xml".equals(mediaType)
+                || "application/xml".equals(mediaType);
     }
 
     /**

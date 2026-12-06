@@ -44,7 +44,7 @@
 <%@ page contentType="text/html;charset=UTF-8" %>
 <%@ page import="org.owasp.encoder.Encode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<a href="#" onclick="popup('/demographic/DemographicEdit?demographic_no=${carlos:forJavaScript(carlos:forUriComponent(row.demographicNo))}')">x</a>
+<a href="#" onclick="popup('/demographic/DemographicEdit?demographic_no=${carlos:forJavaScriptAttribute(carlos:forUriComponent(row.demographicNo))}')">x</a>
 <span>${node:forValue(row.note)}</span>
 <span>${carlos:forHtmlContent('e:forHtml(example)')}</span>
 <span>\${e:forHtml(row.note)}</span>

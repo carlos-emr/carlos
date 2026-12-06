@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.share.gate;
 
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -29,6 +33,7 @@ import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -41,15 +46,89 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * so the gate accepts any caller with one of the read-capable privileges
  * already required by those entry points: {@code _appointment},
  * {@code _report}, {@code _admin.reporting}, {@code _billing},
- * {@code _admin.billing}, or {@code _admin}.
+ * {@code _admin.billing}, or {@code _admin}.</p>
+ *
+ * <p>Validates {@code urlfrom} (same-origin relative path via
+ * {@link RedirectValidationUtils}) and {@code param} (either a strict
+ * {@code &formdatebox=document.forms[N].<field>.value} descriptor or a safe
+ * query-parameter tail) so untrusted input never enters an unquoted
+ * JavaScript expression or cross-origin/script navigation.</p>
  *
  * <p>Distinct from {@code calendar.gate.ViewOscarCalendarPopup2Action}
  * which guards a different legacy date picker. Both are kept pending a
- * future consolidation.
+ * future consolidation.</p>
  */
 public final class ViewShareCalendarPopup2Action extends ActionSupport {
 
+    /** Prefix identifying a form-field write-back target in {@code param}. */
+    public static final String FORM_DATE_BOX_PREFIX = "&formdatebox=";
+
+    /** Strictly allows {@code document.forms[N].<identifier>.value}. */
+    private static final Pattern FORM_DATE_BOX_PATTERN =
+            Pattern.compile("^document\\.forms\\[([0-9]{1,3})\\]\\.([A-Za-z_][A-Za-z0-9_]{0,63})\\.value$");
+
+    /** Restricts non-formdatebox query suffixes appended to {@code urlfrom}. */
+    private static final Pattern SAFE_QUERY_TAIL_PATTERN =
+            Pattern.compile("^(?:&[A-Za-z0-9_.-]+=[A-Za-z0-9_.,:+/%-]*)*$");
+
+    /**
+     * Parsed, validated form-field target inside {@code opener.document.forms}.
+     *
+     * @param formIndex int non-negative index into {@code opener.document.forms}
+     * @param fieldName String validated element name inside {@code form.elements}
+     */
+    public record FormDateBoxTarget(int formIndex, String fieldName) {
+    }
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    /**
+     * Parses a {@code &formdatebox=...} parameter value into a validated
+     * {@link FormDateBoxTarget}.
+     *
+     * @param param String raw {@code param} query string (may be {@code null})
+     * @return Optional validated target when {@code param} matches the strict form-field grammar
+     */
+    public static Optional<FormDateBoxTarget> parseFormDateBoxTarget(String param) {
+        if (param == null || !param.startsWith(FORM_DATE_BOX_PREFIX)) {
+            return Optional.empty();
+        }
+        String expression = param.substring(FORM_DATE_BOX_PREFIX.length());
+        Matcher matcher = FORM_DATE_BOX_PATTERN.matcher(expression);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        return Optional.of(new FormDateBoxTarget(Integer.parseInt(matcher.group(1)), matcher.group(2)));
+    }
+
+    /**
+     * Validates that {@code urlfrom} is either blank (when {@code &formdatebox=} is used)
+     * or a safe same-origin relative redirect target accepted by
+     * {@link RedirectValidationUtils#isValidRelativeRedirect(String)}.
+     *
+     * @param urlfrom String candidate opener URL (may be {@code null})
+     * @return boolean {@code true} when safe for same-origin navigation
+     */
+    public static boolean isValidUrlFrom(String urlfrom) {
+        if (urlfrom == null || urlfrom.isEmpty()) {
+            return true;
+        }
+        return RedirectValidationUtils.isValidRelativeRedirect(urlfrom);
+    }
+
+    /**
+     * Validates that a non-{@code formdatebox} {@code param} tail contains only
+     * safe query key/value pairs (or is empty).
+     *
+     * @param param String candidate query tail (may be {@code null})
+     * @return boolean {@code true} when safe to append to a same-origin URL
+     */
+    public static boolean isValidQueryTail(String param) {
+        if (param == null || param.isEmpty()) {
+            return true;
+        }
+        return SAFE_QUERY_TAIL_PATTERN.matcher(param).matches();
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -69,6 +148,25 @@ public final class ViewShareCalendarPopup2Action extends ActionSupport {
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo,
                 "_appointment,_report,_admin.reporting,_billing,_admin.billing,_admin", "r", null)) {
             throw new SecurityException("missing required security object for share/CalendarPopup");
+        }
+
+        String urlfrom = request.getParameter("urlfrom");
+        if (!isValidUrlFrom(urlfrom)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid redirect target");
+            return NONE;
+        }
+
+        String param = request.getParameter("param");
+        if (param != null && param.startsWith(FORM_DATE_BOX_PREFIX)) {
+            Optional<FormDateBoxTarget> target = parseFormDateBoxTarget(param);
+            if (target.isEmpty()) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid target field");
+                return NONE;
+            }
+            request.setAttribute("calendarFormDateBoxTarget", target.get());
+        } else if (!isValidQueryTail(param)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid calendar parameter");
+            return NONE;
         }
         return SUCCESS;
     }

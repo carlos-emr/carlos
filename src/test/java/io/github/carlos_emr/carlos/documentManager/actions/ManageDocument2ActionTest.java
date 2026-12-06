@@ -2176,4 +2176,145 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).isEmpty();
     }
 
+    private Document prepareDisplayDocument(String filename, String contentType, String docxml) {
+        authorizeDescriptionSearch(java.util.Map.of(42, 10));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+        request.setMethod("GET");
+        request.setParameter("doc_no", "42");
+        Document doc = new Document(42);
+        doc.setDocfilename(filename);
+        doc.setContenttype(contentType);
+        doc.setDocxml(docxml);
+        doc.setRestrictToProgram(false);
+        doc.setStatus('A');
+        when(documentDao.find(42)).thenReturn(doc);
+        when(documentDao.getDocument("42")).thenReturn(doc);
+        when(ctlDocumentDao.getCtrlDocument(42)).thenReturn(patientLink(10));
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(10)));
+        return doc;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"link", "legacy.html"})
+    @DisplayName("should emit sandbox CSP, nosniff, and skip script injection for stored docxml")
+    void shouldSandboxDocxmlResponse_whenDisplayingStoredHtmlDocument(String filename) throws Exception {
+        prepareDisplayDocument(filename, "text/html",
+                "<!DOCTYPE html><html><body><script>alert(1)</script><p>Body</p></body></html>");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+        assertThat(response.getContentType()).startsWith("text/html");
+    }
+
+    @Test
+    @DisplayName("should emit strict no-script redirect CSP for unmodified DocumentLink docxml")
+    void shouldEmitStrictNoScriptCsp_whenDisplayingVerifiedDocumentLink() throws Exception {
+        String verifiedRedirect = io.github.carlos_emr.carlos.documentManager.DocumentLink
+                .toRedirectHtml("https://example.org/report?id=1&ready=1");
+        prepareDisplayDocument("link", "text/html", verifiedRedirect);
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.LINK_REDIRECT_CSP);
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    @DisplayName("should emit sandbox CSP and nosniff for file-backed text/html eDoc")
+    void shouldSandboxHtmlFileResponse_whenDisplayingUploadedHtmlDocument() throws Exception {
+        Files.writeString(tempDir.resolve("note.html"), "<html><body><script>alert(1)</script></body></html>");
+        prepareDisplayDocument("note.html", "text/html; charset=UTF-8", "");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("Content-Disposition")).startsWith("inline;");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"image/svg+xml", "image/svg+xml; charset=UTF-8", "application/xhtml+xml", "text/xml", "application/xml"})
+    @DisplayName("should emit sandbox CSP, nosniff, and attachment disposition for SVG/XML eDocs")
+    void shouldSandboxAndAttachActiveMarkup_whenDisplayingSvgOrXmlDocument(String contentType) throws Exception {
+        Files.writeString(tempDir.resolve("payload.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
+        prepareDisplayDocument("payload.svg", contentType, "");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;");
+    }
+
+    @Test
+    @DisplayName("should serve PDF inline with nosniff and without sandbox CSP")
+    void shouldServePdfInlineWithoutSandbox_whenDisplayingPdfDocument() throws Exception {
+        Files.write(tempDir.resolve("report.pdf"), "%PDF-1.4\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        prepareDisplayDocument("report.pdf", "application/pdf", "");
+
+        action.display();
+
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getHeader("Content-Disposition")).startsWith("inline;");
+    }
+
+    @Test
+    @DisplayName("should allow metadata save when documentDescription parameter is omitted")
+    void shouldAllowMetadataSave_whenDocumentDescriptionIsOmitted() {
+        Document document = prepareMetadata();
+        request.removeParameter("documentDescription");
+
+        metadata("legacy");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getDocdesc()).isNull();
+    }
+
+    @Test
+    @DisplayName("should bypass description length rejection and enforce PDF check when documentDescription is omitted")
+    void shouldRejectNonPdfWithoutLengthError_whenDocumentDescriptionIsOmitted() throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        createIncomingSource(incomingDir, "nodesc.txt", "plain-text-content");
+        setupSuccessfulAddIncomingRequest("nodesc.txt");
+        request.removeParameter("documentDescription");
+
+        assertThatThrownBy(() -> action.addIncomingDocument())
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("must be a PDF");
+    }
+
+    @Test
+    @DisplayName("should throw IllegalStateException when local eDoc file is missing and docxml is empty")
+    void shouldThrowIllegalStateException_whenLocalFileIsMissingAndDocxmlEmpty() {
+        prepareDisplayDocument("missing.pdf", "application/pdf", "");
+
+        assertThatThrownBy(() -> action.display())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Local document file is missing");
+    }
+
+    @Test
+    @DisplayName("should handle missing local non-PDF file cleanly when delegated from viewDocPage")
+    void shouldHandleMissingNonPdfFile_whenDelegatedFromViewDocPage() throws Exception {
+        prepareDisplayDocument("missing.png", "image/png", "");
+        request.setParameter("curPage", "1");
+
+        action.viewDocPage();
+
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
 }

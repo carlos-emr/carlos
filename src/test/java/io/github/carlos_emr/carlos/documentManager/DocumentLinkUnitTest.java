@@ -193,5 +193,21 @@ class DocumentLinkUnitTest {
                     .doesNotContain("url=https://example.org/it's")
                     .doesNotContain("href=\"https://example.org/it's");
         }
+
+        @Test
+        void shouldRecognizeOnlyUnmodifiedRedirectHtml_whenVerifyingStoredDocxml() {
+            String withQuery = DocumentLink.toRedirectHtml("https://example.org/a?b=1&c=2");
+            String withQuote = DocumentLink.toRedirectHtml("https://example.org/it's");
+            String truncated = withQuery.substring(0, withQuery.indexOf("\">\n</head>"));
+            String jsScheme = withQuery.replace("https://example.org/a?b=1&amp;c=2", "javascript:alert(1)");
+
+            assertThat(DocumentLink.isGeneratedRedirectHtml(withQuery)).isTrue();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(withQuote)).isTrue();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(withQuery + "<script>alert(1)</script>")).isFalse();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(truncated)).isFalse();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(jsScheme)).isFalse();
+            assertThat(DocumentLink.isGeneratedRedirectHtml("<html><body><script>alert(1)</script></body></html>")).isFalse();
+            assertThat(DocumentLink.isGeneratedRedirectHtml(null)).isFalse();
+        }
     }
 }

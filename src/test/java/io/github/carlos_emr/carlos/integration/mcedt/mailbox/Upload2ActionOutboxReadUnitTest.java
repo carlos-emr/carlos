@@ -122,6 +122,94 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
                 .hasMessage("Unable to read upload file");
     }
 
+    @Test
+    @DisplayName("should not expose setFileName as a @StrutsParameter")
+    void shouldNotAnnotateSetFileName_withStrutsParameter() throws Exception {
+        java.lang.reflect.Method setter = Upload2Action.class.getMethod("setFileName", String.class);
+        assertThat(setter.isAnnotationPresent(
+                org.apache.struts2.interceptor.parameter.StrutsParameter.class)).isFalse();
+    }
+
+    private static Upload2Action newTestableUploadAction() {
+        return new Upload2Action() {
+            @Override
+            public String getText(String key, String[] args) {
+                return key + ":" + (args != null && args.length > 0 ? args[0] : "");
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("should reject addUpload when no multipart file was uploaded even if fileName was set")
+    void shouldRejectAddUpload_whenOnlySpoofedFileNameProvided() throws Exception {
+        Upload2Action action = newTestableUploadAction();
+        action.setFileName("<img src=x onerror=alert(1)>");
+
+        assertThat(action.addUpload()).isEqualTo("failure");
+        assertThat(action.getActionErrors()).noneMatch(err -> err.contains("<img"));
+
+        java.nio.file.Path uploaded = outbox.resolve("tmp-upload.bin");
+        Files.writeString(uploaded, "sample");
+        Upload2Action blankName = newTestableUploadAction();
+        blankName.setAddUploadFile(uploaded.toFile());
+        blankName.setAddUploadFileFileName("   ");
+        assertThat(blankName.addUpload()).isEqualTo("failure");
+
+        Upload2Action nullName = newTestableUploadAction();
+        nullName.setAddUploadFile(uploaded.toFile());
+        nullName.setAddUploadFileFileName(null);
+        assertThat(nullName.addUpload()).isEqualTo("failure");
+
+        Upload2Action unsupported = newTestableUploadAction();
+        unsupported.setAddUploadFile(uploaded.toFile());
+        unsupported.setAddUploadFileFileName("notes.txt");
+        assertThat(unsupported.addUpload()).isEqualTo("failure");
+
+        Upload2Action validObec = newTestableUploadAction();
+        validObec.setAddUploadFile(uploaded.toFile());
+        validObec.setAddUploadFileFileName("OBECE123.TXT");
+        assertThat(validObec.addUpload()).isEqualTo("success");
+        assertThat(outbox.resolve("OBECE123.TXT")).exists();
+
+        Upload2Action validOhip = newTestableUploadAction();
+        validOhip.setAddUploadFile(uploaded.toFile());
+        validOhip.setAddUploadFileFileName("HA1234.001");
+        assertThat(validOhip.addUpload()).isEqualTo("success");
+        assertThat(outbox.resolve("HA1234.001")).exists();
+    }
+
+    @Test
+    @DisplayName("should still read outbox filename from request parameter when setter was not invoked")
+    void shouldReadOutboxFile_fromRequestParameterWhenSetterUnused() throws Exception {
+        byte[] content = pattern(64, 7);
+        Files.write(outbox.resolve("FAKE-PARAM.txt"), content);
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("fileName", "FAKE-PARAM.txt");
+        servlet.when(ServletActionContext::getRequest).thenReturn(req);
+
+        Upload2Action action = new Upload2Action();
+        action.setDescription("FAKE-PARAM.txt");
+        action.setResourceType("CL");
+
+        UploadData upload = action.toUpload();
+        assertThat(upload.getContent()).isEqualTo(content);
+    }
+
+    @Test
+    @DisplayName("should delete validated outbox file from request parameter when setter was not invoked")
+    void shouldDeleteOutboxFile_fromRequestParameterWhenSetterUnused() throws Exception {
+        java.nio.file.Path victim = outbox.resolve("FAKE-DEL.txt");
+        Files.writeString(victim, "sample");
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("fileName", "FAKE-DEL.txt");
+        servlet.when(ServletActionContext::getRequest).thenReturn(req);
+
+        Upload2Action action = newTestableUploadAction();
+
+        assertThat(action.deleteUpload()).isEqualTo("success");
+        assertThat(victim).doesNotExist();
+    }
+
     /** Non-zero bytes, so a zero-filled tail cannot pass for the real content. */
     private static byte[] pattern(int length, int seed) {
         byte[] bytes = new byte[length];

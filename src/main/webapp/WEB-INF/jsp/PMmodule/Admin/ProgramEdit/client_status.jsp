@@ -71,7 +71,7 @@ function add_status(form) {
 
 
     <td>
-		<a onclick="deleteStatus('${carlos:forJavaScript(status.id)}');return false;" href="javascript:void(0);"> Delete </a>
+		<a onclick="deleteStatus('${carlos:forJavaScriptAttribute(status.id)}');return false;" href="javascript:void(0);"> Delete </a>
     </td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(status.name))}" data-sort-type="${carlos:tableSortType(status.name)}">${carlos:forHtml(status.name)}</td>
 </tr></c:forEach></tbody>

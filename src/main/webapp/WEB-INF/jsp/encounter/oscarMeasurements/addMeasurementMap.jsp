@@ -135,10 +135,14 @@
                                     ArrayList measurements = mmc.getUnmappedMeasurements("");
                                     for (int i = 0; i < measurements.size(); i++) {
                                         HashMap ht = (HashMap) measurements.get(i);
-                                        String value = (String) ht.get("identifier") + "," + (String) ht.get("type") + "," + (String) ht.get("name");
+                                        String mId = (String) ht.get("identifier");
+                                        String mType = (String) ht.get("type");
+                                        String mName = ht.get("name") != null ? ((String) ht.get("name")).trim() : "";
+                                        String value = mId + "," + mType + "," + ht.get("name");
+                                        String displayLabel = "(" + mType + ") " + mId + " - " + mName;
                                 %>
-                                <option value="<%= value %>"
-                                        <%= value.equals(identifier) ? "selected" : "" %>><%= "(" + (String) ht.get("type") + ") " + (String) ht.get("identifier") + " - " + ((String) ht.get("name")).trim() %>
+                                <option value="<carlos:encode value='<%= value %>' context="htmlAttribute"/>"
+                                        <%= value.equals(identifier) ? "selected" : "" %>><carlos:encode value='<%= displayLabel %>' context="html"/>
                                 </option>
                                 <% }%>
                             </select></td>
@@ -159,8 +163,10 @@
                             <td class="Cell" width="80%"><select name="loinc_code">
                                 <option value="0">None Selected</option>
                                 <% List<MeasurementMap> loincCodes = mmc.getLoincCodes(searchstring);
-                                    for (MeasurementMap loincCode : loincCodes) {%>
-                                <option value="<%= loincCode.getLoincCode() %>"><%= loincCode.getLoincCode() + " - " + loincCode.getName().trim()%>
+                                    for (MeasurementMap loincCode : loincCodes) {
+                                        String loincDisplay = loincCode.getLoincCode() + " - " + (loincCode.getName() != null ? loincCode.getName().trim() : "");
+                                %>
+                                <option value="<carlos:encode value='<%= loincCode.getLoincCode() %>' context="htmlAttribute"/>"><carlos:encode value='<%= loincDisplay %>' context="html"/>
                                 </option>
                                 <% }%>
                             </select></td>

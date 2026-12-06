@@ -169,13 +169,13 @@
                             <td class="ButtonCell"><input type="button" value="REMAP"
                                                           onclick="remap('<carlos:encode value='<%= String.valueOf(mapping.getId()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getIdentCode() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getName() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getLabType() %>' context="javaScriptAttribute"/>')">
                             </td>
-                            <td class="TableCell"><%= mapping.getIdentCode() %>
+                            <td class="TableCell"><carlos:encode value='<%= mapping.getIdentCode() %>' context="html"/>
                             </td>
-                            <td class="TableCell"><%= mapping.getLoincCode() %>
+                            <td class="TableCell"><carlos:encode value='<%= mapping.getLoincCode() %>' context="html"/>
                             </td>
-                            <td class="TableCell"><%= mapping.getName() %>
+                            <td class="TableCell"><carlos:encode value='<%= mapping.getName() %>' context="html"/>
                             </td>
-                            <td class="TableCell"><%= mapping.getLabType() %>
+                            <td class="TableCell"><carlos:encode value='<%= mapping.getLabType() %>' context="html"/>
                             </td>
                         </tr>
                         <%}%>
