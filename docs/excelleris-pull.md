@@ -6,8 +6,8 @@ See the [setup and operations guide](https://github.com/carlos-emr/carlos-labpul
 for CARLOS and OSCAR 19 configuration, package installation, and scheduler migration.
 
 For a manual Python installation, use the same service account, configuration,
-and queue when switching commands. Let the previous run finish before enabling
-a new scheduler. The [previous manual-install guide](https://github.com/carlos-emr/carlos/blob/8398ce65a7015d00632a16caa3c3d12ba86e5c41/docs/excelleris-pull.md)
+and queue when switching commands. Disable the old cron entry or timer and let
+any active run finish before enabling the new schedule. The [previous manual-install guide](https://github.com/carlos-emr/carlos/blob/8398ce65a7015d00632a16caa3c3d12ba86e5c41/docs/excelleris-pull.md)
 remains available for rollback.
 
 The shell and Mule deployment uses [ExcellerisDownload.sh](../release/ExcellerisDownload.sh).

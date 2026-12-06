@@ -161,15 +161,19 @@ Then:
    `CARLOS_CTL_SKIP_ATTESTATION`. A green PR that used the pin's fallback
    commit validates source compatibility only; it does not establish that
    the required release asset exists. Publish the CLI release first, then
-   repeat this check. Then merge the preparation PR with a merge commit into
-   the publication target selected above.
+   repeat this check.
+
    Verify the published Lab Pull release named by `debian/carlos-labpull.pin`
-   before tagging CARLOS. The same check runs when attaching the package.
+   before merging the preparation PR. The same check runs when attaching the package.
 
    ```bash
    labpull_candidate_dir=$(mktemp -d)
    python3 scripts/ci/candidate_labpull_package.py --destination "$labpull_candidate_dir"
    ```
+
+   After both checks pass, merge the preparation PR with a merge commit into
+   the publication target selected above.
+
 4. Fetch the merged target and confirm that its head commit, `pom.xml` version,
    and SCM tag are the exact values intended for publication.
 5. Create and push an annotated tag on that exact commit. For example:

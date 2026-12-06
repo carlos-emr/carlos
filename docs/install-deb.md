@@ -124,8 +124,12 @@ gh attestation verify carlos-labpull_<labpull-version>_all.deb --repo carlos-emr
 
 The downloaded companion file must be listed explicitly in the local-file install
 command. With a configured APT index that includes `carlos-labpull`, APT can
-select it via the `carlos-emr` recommendation. Follow the [Lab Pull setup and
-migration guide](excelleris-pull.md) before enabling the timer.
+select it via the `carlos-emr` recommendation. APT uses the host's configured
+archives, trusted signing keys, and package priorities for that selection.
+Run `apt-cache policy carlos-labpull` to see the candidate version and archive.
+Use the verified local release files to install the exact package shipped with
+the CARLOS release. Follow the [Lab Pull setup and migration guide](excelleris-pull.md)
+before enabling the timer.
 
 `<version>` is the release's Debian version as it appears in the asset name,
 with dots throughout — for example `2026.08.0.alpha14`, giving
