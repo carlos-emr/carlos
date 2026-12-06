@@ -542,6 +542,18 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo("list");
         verify(issueAdminManager).saveIssueAdmin(org.mockito.ArgumentMatchers.argThat(i -> i != null && "Created issue".equals(i.getDescription())));
 
+        // save() with id <= 0 and non-null issueAdmins + null code also succeeds (covers issueAdmins != null && newCode == null)
+        when(issueAdminManager.getIssueAdmins()).thenReturn(List.of(existing));
+        assertThat(action.execute()).isEqualTo("list");
+
+        // save() updating existing issue with its own unchanged code succeeds (covers same-id match branch)
+        IssueAdminFormDto sameCodeDto = new IssueAdminFormDto();
+        sameCodeDto.setId(11L);
+        sameCodeDto.setCode("CODE_11");
+        sameCodeDto.setDescription("Updated self");
+        action.setIssueAdmin(sameCodeDto);
+        assertThat(action.execute()).isEqualTo("list");
+
         // save() duplicate code conflict -> returns "edit"
         Issue other = new Issue();
         other.setId(22L);

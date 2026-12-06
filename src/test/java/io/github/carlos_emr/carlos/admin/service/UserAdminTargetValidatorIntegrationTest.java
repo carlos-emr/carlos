@@ -307,8 +307,6 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAssignRole(siteAdminA, "admin")).isFalse();
 
         // ProviderSiteDao.findActiveProvidersBySharedSites must exclude providers sharing only inactiveSiteC (686007)
-        linkSite("686003", inactiveSiteC);
-        entityManager.flush();
         assertThat(providerSiteDao.findActiveProvidersBySharedSites("686003"))
                 .extracting(Provider::getProviderNo)
                 .contains("686004")

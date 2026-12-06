@@ -207,18 +207,28 @@ function pageShell(title, subtitle, bodyHtml) {
 </html>`;
 }
 
-function renderProbeLines(page, containerId, probes) {
-  return page.evaluate(async ({ targetId, entries }) => {
+async function renderProbeLines(page, containerId, probes) {
+  const results = await page.evaluate(async ({ targetId, entries }) => {
     const container = document.getElementById(targetId);
     container.textContent = '';
+    const observed = [];
     for (const entry of entries) {
       const res = await fetch(entry.url, { method: entry.method });
       const text = await res.text();
       const row = document.createElement('div');
       row.textContent = `${entry.label} => HTTP ${res.status} [${text}]`;
       container.appendChild(row);
+      observed.push({ label: entry.label, expected: entry.expectedStatus, actual: res.status, text });
     }
+    return observed;
   }, { targetId: containerId, entries: probes });
+  for (const r of results) {
+    assert(
+      r.actual === r.expected,
+      `Fixture probe "${r.label}" expected HTTP ${r.expected}, got HTTP ${r.actual} [${r.text}]`,
+    );
+  }
+  return results;
 }
 
 function createFixtureServer() {
@@ -499,82 +509,71 @@ async function run({ cancellation }) {
     const recorder = createRecorder();
     wireStrictPage(page, 'delegated-admin-boundaries', recorder);
 
-    // 1. #6811: setGenProperty.jsp XSS encoding + _pref/_lab/site-scope probes
+    // 1. #6811: setGenProperty.jsp XSS encoding fixture + per-probe expected HTTP statuses
     await page.goto(`${origin}/pref/setGenProperty`, { waitUntil: 'networkidle' });
     await renderProbeLines(page, 'pref-probes', [
-      { label: 'Zero-priv viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=none', method: 'GET' },
-      { label: 'Missing _lab r viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=_pref:r', method: 'GET' },
-      { label: 'Missing _lab w saveLabMacroPrefs', url: '/api/provider-pref?method=saveLabMacroPrefs&privs=_pref:w', method: 'POST' },
-      { label: 'Site-scoped viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=_pref:r,_lab:r,_site_access_privacy:r', method: 'GET' },
+      { label: 'Zero-priv viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=none', method: 'GET', expectedStatus: 403 },
+      { label: 'Missing _lab r viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=_pref:r', method: 'GET', expectedStatus: 403 },
+      { label: 'Missing _lab w saveLabMacroPrefs', url: '/api/provider-pref?method=saveLabMacroPrefs&privs=_pref:w', method: 'POST', expectedStatus: 403 },
+      { label: 'Site-scoped viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=_pref:r,_lab:r,_site_access_privacy:r', method: 'GET', expectedStatus: 200 },
     ]);
     const xssFlag = await page.evaluate(() => window.__xss);
     assert(xssFlag === undefined, `XSS payload executed! window.__xss=${xssFlag}`);
     const optionCount = await page.locator('#dateProperty\\.value option').count();
     assert(optionCount === 3, `Expected 3 safely encoded dropdown options, got ${optionCount}`);
-    const prefText = await page.locator('#pref-probes').innerText();
-    assert(prefText.includes('HTTP 403') && prefText.includes('HTTP 200'), `Unexpected pref probe output: ${prefText}`);
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '01-setgenproperty-xss-encoded'), fullPage: true });
     }
 
     cancellation?.throwIfCancelled();
 
-    // 2. #6602: ProviderPrivilege delegated vs super-admin boundary
+    // 2. #6602: ProviderPrivilege delegated vs super-admin fixture (production Java enforcement tested in ProviderPrivilegeServiceUnitTest & UserAdminTargetValidatorIntegrationTest)
     await page.goto(`${origin}/admin/providerPrivilege?actor=delegated`, { waitUntil: 'networkidle' });
     await renderProbeLines(page, 'priv-probes', [
-      { label: 'Delegated POST grant _admin x to doctor', url: '/api/provider-privilege?actor=delegated&op=add&group=doctor&obj=_admin&priv=x', method: 'POST' },
-      { label: 'Delegated POST update admin role row', url: '/api/provider-privilege?actor=delegated&op=update&group=admin&obj=_admin&priv=x', method: 'POST' },
-      { label: 'Site-scoped POST delete _site_access_privacy', url: '/api/provider-privilege?actor=siteadmin&op=delete&group=siteadmin&obj=_site_access_privacy', method: 'POST' },
-      { label: 'Site-scoped POST overwrite NORIGHTS (o) without ceiling', url: '/api/provider-privilege?actor=siteadmin&op=update-deny&group=doctor&obj=_demographic', method: 'POST' },
-      { label: 'Super-admin POST grant _demographic r to doctor', url: '/api/provider-privilege?actor=superadmin&op=add&group=doctor&obj=_demographic&priv=r', method: 'POST' },
+      { label: 'Delegated POST grant _admin x to doctor', url: '/api/provider-privilege?actor=delegated&op=add&group=doctor&obj=_admin&priv=x', method: 'POST', expectedStatus: 403 },
+      { label: 'Delegated POST update admin role row', url: '/api/provider-privilege?actor=delegated&op=update&group=admin&obj=_admin&priv=x', method: 'POST', expectedStatus: 403 },
+      { label: 'Site-scoped POST delete _site_access_privacy', url: '/api/provider-privilege?actor=siteadmin&op=delete&group=siteadmin&obj=_site_access_privacy', method: 'POST', expectedStatus: 403 },
+      { label: 'Site-scoped POST overwrite NORIGHTS (o) without ceiling', url: '/api/provider-privilege?actor=siteadmin&op=update-deny&group=doctor&obj=_demographic', method: 'POST', expectedStatus: 403 },
+      { label: 'Super-admin POST grant _demographic r to doctor', url: '/api/provider-privilege?actor=superadmin&op=add&group=doctor&obj=_demographic&priv=r', method: 'POST', expectedStatus: 200 },
     ]);
     assert(await page.locator('#add-privilege-hidden').isVisible(), 'Add privilege form must be hidden for delegated user admin');
     assert((await page.locator('#add-privilege-card').count()) === 0, 'Add privilege card must not render for delegated user admin');
-    const privText = await page.locator('#priv-probes').innerText();
-    assert(privText.includes('HTTP 403') && privText.includes('HTTP 200'), `Unexpected privilege probe output: ${privText}`);
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '02-provider-privilege-boundary'), fullPage: true });
     }
 
     cancellation?.throwIfCancelled();
 
-    // 3. #6546, #6603, #6612, #6726: Multisite scope + privilege dominance + immutable provider_no
+    // 3. #6546, #6603, #6612, #6726: Multisite scope + privilege dominance fixture
     await page.goto(`${origin}/admin/multisiteScope`, { waitUntil: 'networkidle' });
     await renderProbeLines(page, 'multisite-probes', [
-      { label: 'SecurityUpdate self-rebind provider_no -> 686001 (admin)', url: '/api/multisite?case=rebind', method: 'POST' },
-      { label: 'ProviderRole mixed buttonSetPrimaryRole= + buttonUpdate', url: '/api/multisite?case=mixed-role-intent', method: 'POST' },
-      { label: 'ProviderRole assign admin role to Site A doctor', url: '/api/multisite?case=assign-admin-role', method: 'POST' },
-      { label: 'MfaActions resetMfa on Site B / admin login', url: '/api/multisite?case=mfa-reset-out-of-scope', method: 'POST' },
-      { label: 'ProviderUpdate tamper sites=1,2 (Site B injection)', url: '/api/multisite?case=cross-site-sites', method: 'POST' },
-      { label: 'AdminSaveMyGroup add Site B provider 686005', url: '/api/multisite?case=cross-site-mygroup', method: 'POST' },
-      { label: 'In-scope Site A doctor update (normal workflow)', url: '/api/multisite?case=valid-site-a', method: 'POST' },
+      { label: 'SecurityUpdate self-rebind provider_no -> 686001 (admin)', url: '/api/multisite?case=rebind', method: 'POST', expectedStatus: 403 },
+      { label: 'ProviderRole mixed buttonSetPrimaryRole= + buttonUpdate', url: '/api/multisite?case=mixed-role-intent', method: 'POST', expectedStatus: 400 },
+      { label: 'ProviderRole assign admin role to Site A doctor', url: '/api/multisite?case=assign-admin-role', method: 'POST', expectedStatus: 403 },
+      { label: 'MfaActions resetMfa on Site B / admin login', url: '/api/multisite?case=mfa-reset-out-of-scope', method: 'POST', expectedStatus: 403 },
+      { label: 'ProviderUpdate tamper sites=1,2 (Site B injection)', url: '/api/multisite?case=cross-site-sites', method: 'POST', expectedStatus: 403 },
+      { label: 'AdminSaveMyGroup add Site B provider 686005', url: '/api/multisite?case=cross-site-mygroup', method: 'POST', expectedStatus: 403 },
+      { label: 'In-scope Site A doctor update (normal workflow)', url: '/api/multisite?case=valid-site-a', method: 'POST', expectedStatus: 200 },
     ]);
     const roles = await page.locator('#assignable-roles option').allTextContents();
     assert(!roles.includes('admin') && !roles.includes('siteroot'), `Privileged roles leaked into dropdown: ${roles.join(',')}`);
     assert(await page.locator('#site-b').isDisabled(), 'Out-of-scope Site B checkbox must be disabled');
-    const msText = await page.locator('#multisite-probes').innerText();
-    assert(msText.includes('HTTP 400') && msText.includes('HTTP 403') && msText.includes('HTTP 200'), `Unexpected multisite probe output: ${msText}`);
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '03-multisite-admin-scope'), fullPage: true });
     }
 
     cancellation?.throwIfCancelled();
 
-    // 4. #6649 & #6570: Flat DTO binding, cross-facility refusal, ClinicManage POST guard, UnLock write privilege
+    // 4. #6649 & #6570: Flat DTO binding, cross-facility refusal, ClinicManage POST guard, UnLock write privilege fixture
     await page.goto(`${origin}/admin/dtoAndFacility`, { waitUntil: 'networkidle' });
     await renderProbeLines(page, 'dto-probes', [
-      { label: 'GET /FacilityMessage?method=edit&id=99 (Facility 2 IDOR)', url: '/api/dto?case=facility-msg-idor', method: 'GET' },
-      { label: 'POST /FacilityMessage?method=save (forged facilityId=2)', url: '/api/dto?case=facility-msg-forged', method: 'POST' },
-      { label: 'GET /admin/ManageClinic?method=update (non-POST guard)', url: '/api/dto?case=clinic-get-update', method: 'GET' },
-      { label: 'POST /admin/ManageClinic?method=update (DTO managed save)', url: '/api/dto?case=clinic-post-update', method: 'POST' },
-      { label: 'POST /admin/UnLock (read-only _admin.unlockAccount r)', url: '/api/dto?case=unlock-readonly', method: 'POST' },
-      { label: 'POST /admin/UnLock (write _admin.unlockAccount w)', url: '/api/dto?case=unlock-write', method: 'POST' },
+      { label: 'GET /FacilityMessage?method=edit&id=99 (Facility 2 IDOR)', url: '/api/dto?case=facility-msg-idor', method: 'GET', expectedStatus: 403 },
+      { label: 'POST /FacilityMessage?method=save (forged facilityId=2)', url: '/api/dto?case=facility-msg-forged', method: 'POST', expectedStatus: 403 },
+      { label: 'GET /admin/ManageClinic?method=update (non-POST guard)', url: '/api/dto?case=clinic-get-update', method: 'GET', expectedStatus: 405 },
+      { label: 'POST /admin/ManageClinic?method=update (DTO managed save)', url: '/api/dto?case=clinic-post-update', method: 'POST', expectedStatus: 200 },
+      { label: 'POST /admin/UnLock (read-only _admin.unlockAccount r)', url: '/api/dto?case=unlock-readonly', method: 'POST', expectedStatus: 403 },
+      { label: 'POST /admin/UnLock (write _admin.unlockAccount w)', url: '/api/dto?case=unlock-write', method: 'POST', expectedStatus: 200 },
     ]);
-    const dtoText = await page.locator('#dto-probes').innerText();
-    assert(
-      dtoText.includes('HTTP 403') && dtoText.includes('HTTP 405') && dtoText.includes('HTTP 200'),
-      `Unexpected DTO/facility probe output: ${dtoText}`,
-    );
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '04-admin-dto-facility-unlock'), fullPage: true });
     }

@@ -484,7 +484,7 @@ class ProviderLoginCreationServiceUnitTest {
             when(securityInfoManager.hasPrivilege(admin, "_site_access_privacy", "r", null)).thenReturn(true);
 
             assertThat(service.assignableRoleNames(admin))
-                    .containsExactly("admin", "doctor", "receptionist");
+                    .containsExactly("doctor", "receptionist");
         }
 
         @Test

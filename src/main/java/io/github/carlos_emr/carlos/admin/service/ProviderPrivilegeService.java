@@ -23,9 +23,11 @@ package io.github.carlos_emr.carlos.admin.service;
 
 import java.text.MessageFormat;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -136,6 +138,7 @@ public class ProviderPrivilegeService {
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale != null ? locale : Locale.getDefault());
         String actorProviderNo = actor.getLoggedInProviderNo();
         StringBuilder msg = new StringBuilder();
+        Set<SecObjPrivilegePrimaryKey> seenInBatch = new HashSet<>();
 
         for (PrivilegeGrant grant : grants) {
             if (grant == null) {
@@ -152,7 +155,7 @@ public class ProviderPrivilegeService {
             String encodedObject = SafeEncode.forHtmlContent(objectName);
 
             SecObjPrivilegePrimaryKey pk = new SecObjPrivilegePrimaryKey(targetGroup, objectName);
-            if (secObjPrivilegeDao.find(pk) != null) {
+            if (!seenInBatch.add(pk) || secObjPrivilegeDao.find(pk) != null) {
                 logger.warn("Duplicate secObjPrivilege grant rejected for object {}", LogSafe.sanitize(objectName));
                 msg.append(MessageFormat.format(
                         bundle.getString("admin.providerPrivilege.msgUpdateFailed"),
@@ -174,7 +177,7 @@ public class ProviderPrivilegeService {
                     encodedGroup,
                     encodedObject,
                     SafeEncode.forHtml(privilege)));
-            LogAction.addLog(actorProviderNo, LogConst.ADD, LogConst.CON_PRIVILEGE,
+            LogAction.addLogSynchronous(actorProviderNo, LogConst.ADD, LogConst.CON_PRIVILEGE,
                     targetGroup + "|" + objectName + "|" + privilege, remoteIp);
         }
         return msg.toString();
@@ -201,8 +204,10 @@ public class ProviderPrivilegeService {
                                   String remoteIp,
                                   Locale locale) {
         requireAdminWrite(actor);
-        String targetGroup = StringUtils.trimToEmpty(roleUserGroup);
-        String targetObject = StringUtils.trimToEmpty(objectName);
+        String rawGroup = StringUtils.defaultString(roleUserGroup);
+        String rawObject = StringUtils.defaultString(objectName);
+        String targetGroup = rawGroup.trim();
+        String targetObject = rawObject.trim();
         String privilege = StringUtils.trimToEmpty(newPrivilege);
         validateMutationScope(actor, targetGroup, targetObject, privilege, true);
 
@@ -211,7 +216,7 @@ public class ProviderPrivilegeService {
         String encodedObject = SafeEncode.forHtmlContent(targetObject);
         String actorProviderNo = actor.getLoggedInProviderNo();
 
-        SecObjPrivilege sop = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(targetGroup, targetObject));
+        SecObjPrivilege sop = findExistingPrivilege(rawGroup, rawObject, targetGroup, targetObject);
         if (sop == null) {
             return MessageFormat.format(
                     bundle.getString("admin.providerPrivilege.msgUpdateFailed"),
@@ -228,7 +233,7 @@ public class ProviderPrivilegeService {
         sop.setPriority(parsePriority(newPriority));
         secObjPrivilegeDao.merge(sop);
 
-        LogAction.addLog(actorProviderNo, LogConst.UPDATE, LogConst.CON_PRIVILEGE,
+        LogAction.addLogSynchronous(actorProviderNo, LogConst.UPDATE, LogConst.CON_PRIVILEGE,
                 targetGroup + "|" + targetObject + "|" + privilege, remoteIp);
         return MessageFormat.format(
                 bundle.getString("admin.providerPrivilege.msgUpdated"),
@@ -254,8 +259,10 @@ public class ProviderPrivilegeService {
                                   String remoteIp,
                                   Locale locale) {
         requireAdminWrite(actor);
-        String targetGroup = StringUtils.trimToEmpty(roleUserGroup);
-        String targetObject = StringUtils.trimToEmpty(objectName);
+        String rawGroup = StringUtils.defaultString(roleUserGroup);
+        String rawObject = StringUtils.defaultString(objectName);
+        String targetGroup = rawGroup.trim();
+        String targetObject = rawObject.trim();
         validateMutationScope(actor, targetGroup, targetObject, null, false);
 
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale != null ? locale : Locale.getDefault());
@@ -263,7 +270,7 @@ public class ProviderPrivilegeService {
         String encodedObject = SafeEncode.forHtmlContent(targetObject);
         String actorProviderNo = actor.getLoggedInProviderNo();
 
-        SecObjPrivilege sop = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(targetGroup, targetObject));
+        SecObjPrivilege sop = findExistingPrivilege(rawGroup, rawObject, targetGroup, targetObject);
         if (sop == null) {
             return MessageFormat.format(
                     bundle.getString("admin.providerPrivilege.msgDeleteFailed"),
@@ -277,13 +284,22 @@ public class ProviderPrivilegeService {
         secObjPrivilegeDao.remove(sop.getId());
         archiveToRecycleBin(actorProviderNo, sop);
 
-        LogAction.addLog(actorProviderNo, LogConst.DELETE, LogConst.CON_PRIVILEGE,
+        LogAction.addLogSynchronous(actorProviderNo, LogConst.DELETE, LogConst.CON_PRIVILEGE,
                 targetGroup + "|" + targetObject, remoteIp);
         return MessageFormat.format(
                 bundle.getString("admin.providerPrivilege.msgDeleted"),
                 encodedGroup,
                 encodedObject,
                 SafeEncode.forHtml(oldPrivilege));
+    }
+
+    private SecObjPrivilege findExistingPrivilege(String rawGroup, String rawObject,
+                                                  String trimmedGroup, String trimmedObject) {
+        SecObjPrivilege exact = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(rawGroup, rawObject));
+        if (exact != null || (rawGroup.equals(trimmedGroup) && rawObject.equals(trimmedObject))) {
+            return exact;
+        }
+        return secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(trimmedGroup, trimmedObject));
     }
 
     /**

@@ -673,9 +673,52 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(providerDao.getProviders(true)).thenReturn(List.of(systemProvider));
             request.setMethod("POST");
             request.setParameter("labRecallDelegate.value", "-1");
-            assertThat(action.saveLabRecallPrefs()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.saveLabRecallPrefs()).isEqualTo("genLabRecallPrefs");
             assertThat(request.getAttribute("status")).isEqualTo("error");
             assertThat(request.getAttribute("providermsgSuccess")).isEqualTo("provider.setLabRecall.msgInvalidDelegate");
+        }
+
+        @Test
+        void shouldEnforceSiteScopeAcrossSelectedGroups_inGroupPreference2Action() {
+            io.github.carlos_emr.carlos.commn.dao.MyGroupDao myGroupDao =
+                    createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MyGroupDao.class);
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+
+            io.github.carlos_emr.carlos.commn.model.MyGroup inSite =
+                    new io.github.carlos_emr.carlos.commn.model.MyGroup();
+            inSite.setId(new io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey("G1", "101"));
+            io.github.carlos_emr.carlos.commn.model.MyGroup crossSite =
+                    new io.github.carlos_emr.carlos.commn.model.MyGroup();
+            crossSite.setId(new io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey("G1", "300"));
+            when(myGroupDao.getGroupByGroupNo("G1")).thenReturn(List.of(inSite, crossSite));
+            when(myGroupDao.getGroupByGroupNo("G_NULL")).thenReturn(null);
+            when(targetValidator.sharesActiveSiteWith(actor, "101")).thenReturn(true);
+            when(targetValidator.sharesActiveSiteWith(actor, "300")).thenReturn(false);
+
+            // Cross-site member in selected group aborts atomically before any merge()
+            request.setMethod("POST");
+            request.setParameter("method", "save");
+            request.setParameter("chosenForm", "ON");
+            request.setParameter("data", new String[]{"G_NULL", "G1"});
+            GroupPreference2Action crossSiteAction = new GroupPreference2Action();
+            assertThatThrownBy(crossSiteAction::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verify(myGroupDao, never()).merge(any());
+
+            // In-scope group and empty-group clear-form succeed and merge all rows
+            io.github.carlos_emr.carlos.commn.model.MyGroup clearedRow =
+                    new io.github.carlos_emr.carlos.commn.model.MyGroup();
+            clearedRow.setId(new io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey("", "101"));
+            when(myGroupDao.getGroupByGroupNo("G_OK")).thenReturn(List.of(inSite));
+            when(myGroupDao.getGroupByGroupNo("")).thenReturn(List.of(clearedRow));
+            request.setParameter("data", new String[]{"G_OK", ""});
+            assertThat(new GroupPreference2Action().execute()).isEqualTo("saved");
+            verify(myGroupDao).merge(inSite);
+            verify(myGroupDao).merge(clearedRow);
+            assertThat(inSite.getDefaultBillingForm()).isEqualTo("ON");
+            assertThat(clearedRow.getDefaultBillingForm()).isNull();
         }
     }
 }

@@ -231,6 +231,7 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should save a new facility posted by an administration writer")
     void shouldPersistFacility_whenSaveIsPostedWithAdministrationWrite() {
         dispatch("POST", "save");
+        request.removeParameter("id");
         grant("w");
         Facility current = new Facility("FAKE Current", "FAKE description");
         current.setId(1);
