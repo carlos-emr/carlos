@@ -26,6 +26,13 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     assert.match(rawParts[2],
       /<carlos:encode\s+value='<%=\s*limitedUseCode\.getUseId\(\)\s*%>'\s+context="html"\s*\/>/,
       'Visible LU code must use html encoding');
+    assert.match(source,
+      /<td>\s*<carlos:encode\s+value='<%=\s*limitedUseCode\.getTxt\(\)\s*%>'\s+context="html"\s*\/>\s*<\/td>/,
+      'LU description text must use html encoding');
+    assert.doesNotMatch(
+      source.replace(/<carlos:encode\s+value='<%=\s*limitedUseCode\.getTxt\(\)\s*%>'\s+context="html"\s*\/>/g, ''),
+      /limitedUseCode\.getTxt\(\)/,
+      'LU description text must not be rendered unencoded');
     const anchor = rawAnchor
       .replace(/<carlos:encode[^]*?\/>/g, tag => tag.includes('randomId') ? 'selected' : '123')
       .replace(/<%=\s*limitedUseCode\.getUseId\(\)\s*%>/g, '123');

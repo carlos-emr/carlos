@@ -25,7 +25,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/admin/facility/EditFacility.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/facility/ListFacilities.jsp
 23	0	src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf
-3	0	src/main/webapp/WEB-INF/jsp/admin/fixRolesOnNotes.jsp
+2	0	src/main/webapp/WEB-INF/jsp/admin/fixRolesOnNotes.jsp
 5	0	src/main/webapp/WEB-INF/jsp/admin/groupPreferences.jsp
 4	0	src/main/webapp/WEB-INF/jsp/admin/groupnoacl.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/jobTypes.jsp
@@ -44,7 +44,7 @@
 13	0	src/main/webapp/WEB-INF/jsp/admin/lotnrsearchresults.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageCSSStyles.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp
-7	0	src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp
+2	0	src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageFlowsheets.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageFlowsheetsUpload.jsp
 2	4	src/main/webapp/WEB-INF/jsp/admin/oscarLogging.jsp
@@ -202,8 +202,8 @@
 1	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp
 1	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/checklistedit.jsp
 1	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/riskedit.jsp
-2	4	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp
-2	2	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp
+0	4	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp
+0	2	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp
 1	1	src/main/webapp/WEB-INF/jsp/decision/antenatal/obarchecklistedit_99_12.jsp
 2	2	src/main/webapp/WEB-INF/jsp/decision/antenatal/obarriskedit_99_12.jsp
 5	0	src/main/webapp/WEB-INF/jsp/demographic/AddAlternateContact.jsp
@@ -218,7 +218,7 @@
 5	0	src/main/webapp/WEB-INF/jsp/demographic/contactSearch.jsp
 5	0	src/main/webapp/WEB-INF/jsp/demographic/demographicAudit.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/demographicCohort.jsp
-8	0	src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp
+3	0	src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp
 8	1	src/main/webapp/WEB-INF/jsp/demographic/demographicappthistory.jsp
 1	0	src/main/webapp/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp
 13	0	src/main/webapp/WEB-INF/jsp/demographic/demographiclabelprintsetting.jsp
@@ -227,7 +227,7 @@
 18	4	src/main/webapp/WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp
 10	7	src/main/webapp/WEB-INF/jsp/demographic/demographicsearch2reportresults.jsp
 17	1	src/main/webapp/WEB-INF/jsp/demographic/demographicsearchresults.jsp
-33	0	src/main/webapp/WEB-INF/jsp/demographic/demographicswipe.jsp
+2	0	src/main/webapp/WEB-INF/jsp/demographic/demographicswipe.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/displayFirstNationsModule.jsp
 109	6	src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp
 305	3	src/main/webapp/WEB-INF/jsp/demographic/edit-form-personal.jsp
@@ -387,7 +387,7 @@
 3	0	src/main/webapp/WEB-INF/jsp/form/formCounseling.jsp
 67	0	src/main/webapp/WEB-INF/jsp/form/formDischargeSummary.jsp
 50	0	src/main/webapp/WEB-INF/jsp/form/formDischargeSummaryPrint.jsp
-66	0	src/main/webapp/WEB-INF/jsp/form/formGrowth0_36.jsp
+41	0	src/main/webapp/WEB-INF/jsp/form/formGrowth0_36.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formGrowth0_36Print.jsp
 123	0	src/main/webapp/WEB-INF/jsp/form/formGrowthChart.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formGrowthChartPrint.jsp
@@ -571,10 +571,10 @@
 12	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp
 11	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarMeasurements/SelectCDMReport.jsp
-34	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp
+30	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp
 10	3	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportCalendarPopup.jsp
 6	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportCatchment.jsp
-15	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp
+8	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp
 7	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportFluBilling.jsp
 7	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportVisitControl.jsp
 7	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportVisit_lk.jspf
@@ -583,7 +583,7 @@
 2	4	src/main/webapp/WEB-INF/jsp/oscarReport/provider_service_report_export.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/provider_service_report_form.jsp
 5	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp
-4	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp
+3	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp
 4	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/listTemplates.jsp
 11	0	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp
 2	1	src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp
@@ -616,12 +616,12 @@
 2	0	src/main/webapp/WEB-INF/jsp/provider/infirmarydemographiclist.jsp
 2	0	src/main/webapp/WEB-INF/jsp/provider/infirmaryviewprogramlist.jsp
 33	0	src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp
-9	0	src/main/webapp/WEB-INF/jsp/provider/providerAddress.jsp
+1	0	src/main/webapp/WEB-INF/jsp/provider/providerAddress.jsp
 3	0	src/main/webapp/WEB-INF/jsp/provider/providerColourPicker.jsp
 3	0	src/main/webapp/WEB-INF/jsp/provider/providerFax.jsp
 1	0	src/main/webapp/WEB-INF/jsp/provider/providerPhone.jsp
 8	0	src/main/webapp/WEB-INF/jsp/provider/providerPrinter.jsp
-2	0	src/main/webapp/WEB-INF/jsp/provider/providerSignature.jsp
+1	0	src/main/webapp/WEB-INF/jsp/provider/providerSignature.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/provideraddstatus.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providerchangepassword.jsp
 2	0	src/main/webapp/WEB-INF/jsp/provider/providercontrol.jsp
@@ -659,7 +659,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/report/ClinicalExport.jsp
 79	0	src/main/webapp/WEB-INF/jsp/report/ClinicalReports.jsp
 5	0	src/main/webapp/WEB-INF/jsp/report/GenerateLetters.jsp
-3	0	src/main/webapp/WEB-INF/jsp/report/ManageLetters.jsp
 2	0	src/main/webapp/WEB-INF/jsp/report/PopulationReport.jsp
 2	3	src/main/webapp/WEB-INF/jsp/report/reportExport.jsp
 10	1	src/main/webapp/WEB-INF/jsp/report/reportFilter.jsp

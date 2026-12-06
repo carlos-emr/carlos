@@ -43,6 +43,8 @@ jobs:
         run: npm install --global npm@10.9.9 --ignore-scripts --no-audit --no-fund
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check literal workflow trigger paths against the checkout
+        run: node scripts/ci/check-workflow-paths.js
       # Several script tests read carlos-ctl, which is its own repository
       # since the split. Verify the source against debian/carlos-ctl.pin
       # before any tests read it.
