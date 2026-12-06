@@ -224,22 +224,23 @@ jobs:
           set -euo pipefail
           test "$CONTAINER" = carlos-pr-smoke
           rel=WEB-INF/jsp/provider/appointmentprovideradminday.jsp
-          docker cp "target/released-schedule/src/main/webapp/$rel" "$CONTAINER:/tmp/carlos-schedule-before.jsp"
+          docker exec "$CONTAINER" mkdir -p /root/carlos-schedule-timing
+          docker exec -i "$CONTAINER" tee /root/carlos-schedule-timing/before.jsp < "target/released-schedule/src/main/webapp/$rel" > /dev/null
           docker exec -i "$CONTAINER" bash -e <<'MEASURE'
           set -eo pipefail
           cd /root/carlos
           . /root/suite-env.sh
           jsp=/usr/share/carlos-emr/webapp/carlos/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
-          before=/tmp/carlos-schedule-before.jsp
-          after=/tmp/carlos-schedule-after.jsp
+          before=/root/carlos-schedule-timing/before.jsp
+          after=/root/carlos-schedule-timing/after.jsp
           cp -p "$jsp" "$after"
           printf '%s  %s\n' 89772096a0a978fc443f8da06bc433274aed6533c1a1788960364a46892d8f6f "$before" a2341bde8594e657041f7b1ceb3f8a0f42062621514dbeaa311e9fa1480966ac "$after" | sha256sum -c -
           restore() { cp -p "$after" "$jsp" && cmp "$after" "$jsp"; }
           trap restore EXIT
           for arm in before-1 after-1 after-2 before-2; do
             systemctl stop carlos-emr
-            cp "/tmp/carlos-schedule-${arm%-*}.jsp" "$jsp"
-            cmp "/tmp/carlos-schedule-${arm%-*}.jsp" "$jsp"
+            cp "/root/carlos-schedule-timing/${arm%-*}.jsp" "$jsp"
+            cmp "/root/carlos-schedule-timing/${arm%-*}.jsp" "$jsp"
             work=/var/lib/carlos-emr/catalina/work
             find "$work" -type f \( -name 'appointmentprovideradminday_jsp*.class' -o -name 'appointmentprovideradminday_jsp.java' \) -delete
             systemctl start carlos-emr
@@ -257,7 +258,8 @@ jobs:
           done
           MEASURE
           for arm in before-1 after-1 after-2 before-2; do
-            docker cp "$CONTAINER:/tmp/carlos-schedule-$arm.json" "$LOG_DIR/"
+            docker exec "$CONTAINER" cat "/tmp/carlos-schedule-$arm.json" > "$LOG_DIR/carlos-schedule-$arm.json"
+            jq -e --arg arm "$arm" '.arm == $arm and (.results | length) == 6 and all(.results[]; (.milliseconds | length) == 15)' "$LOG_DIR/carlos-schedule-$arm.json" > /dev/null
           done
       - name: Retain install and browser diagnostics
         if: always()
