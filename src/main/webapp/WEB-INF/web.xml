@@ -152,6 +152,8 @@
     <filter-mapping>
 		<filter-name>ResponseDefaultsFilter</filter-name>
 		<url-pattern>/*</url-pattern>
+		<dispatcher>REQUEST</dispatcher>
+		<dispatcher>ERROR</dispatcher>
 	</filter-mapping>
 
     <!-- CanonicalRequestPath refuses (400) a request whose raw path names something other than what
