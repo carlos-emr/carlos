@@ -61,7 +61,7 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReleaseIdleBytesAtExpiryWhileAnAcquiredDownloadFinishes() throws Exception {
+    void shouldReleaseIdleBytesAtExpiry_whileAnAcquiredDownloadFinishes() throws Exception {
         String csv = "x".repeat(1024 * 1024) + "\r\n";
         String token = ReportCsvDownloads.keep(store, session, PROVIDER, List.of(csv), csv.length(), START).token();
         long deadline = START + TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
@@ -86,7 +86,7 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepNewResultsWhenIdleExpiryRacesReportCreationAndSessionEnd() throws Exception {
+    void shouldKeepNewResults_whenIdleExpiryRacesCreationAndSessionEnd() throws Exception {
         String old = keep("old").token();
         MockHttpSession ending = new MockHttpSession();
         ReportCsvDownloads.keep(store, ending, PROVIDER, List.of("ending"), LIMIT, START + 1);
