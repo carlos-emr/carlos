@@ -233,4 +233,23 @@ class HRMDocumentToDemographicDaoAttachedQueryIntegrationTest {
         assertThat(reportIds(dao.findHRMDocumentsAttachedToConsultation("5"))).containsExactly(101);
         assertThat(reportIds(dao.findHRMDocumentsAttachedToEForm("5"))).containsExactly(104);
     }
+
+    @Test
+    @DisplayName("should list only the HRM attachments when other document types share the consultation or eForm")
+    void shouldListOnlyTheHrmAttachments_whenOtherDocumentTypesAreAttachedToo() {
+        // Document numbers of the other types are the numbers of linked reports on purpose: a type filter
+        // that let them through would list those reports.
+        for (int report : new int[] {101, 102, 103, 104, 105, 106, 107}) link(report);
+        attachToConsultation(5, 101, "H", null);
+        attachToConsultation(5, 102, "L", null);
+        attachToConsultation(5, 103, "D", null);
+        attachToConsultation(5, 104, "E", null);
+        attachToEForm(5, 105, "H", null);
+        attachToEForm(5, 106, "L", null);
+        attachToEForm(5, 107, "D", null);
+        manager.clear();
+
+        assertThat(reportIds(dao.findHRMDocumentsAttachedToConsultation("5"))).containsExactly(101);
+        assertThat(reportIds(dao.findHRMDocumentsAttachedToEForm("5"))).containsExactly(105);
+    }
 }
