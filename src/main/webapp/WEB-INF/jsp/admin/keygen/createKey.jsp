@@ -33,7 +33,7 @@
 
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ page import="java.io.*, io.github.carlos_emr.carlos.lab.ca.all.util.KeyPairGen" %>
+<%@ page import="java.io.*, jakarta.servlet.http.HttpServletResponse, io.github.carlos_emr.carlos.lab.ca.all.util.KeyPairGen" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
@@ -49,10 +49,12 @@
     if (!authed) {
         return;
     }
-%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
-<%
     String name = request.getParameter("name");
+    if (name != null && !"POST".equals(request.getMethod())) {
+        response.setHeader("Allow", "POST");
+        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        return;
+    }
     String type = request.getParameter("type");
     if (type != null && type.equals("OTHER"))
         type = request.getParameter("otherType");
@@ -128,6 +130,9 @@
                             }
                         }
                     }
+                    if (!"true".equals(error)) {
+                        return;
+                    }
                 }
             }
         }
@@ -137,7 +142,7 @@
         failDisplay = "block";
     }
 %>
-
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>

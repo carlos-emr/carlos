@@ -13,6 +13,18 @@ SPEC.loader.exec_module(GATE)
 
 
 class InstalledErrorFixtureTest(unittest.TestCase):
+    def test_tomcat_can_traverse_the_class_directory_under_the_private_lifecycle_umask(self):
+        previous = os.umask(0o077)
+        try:
+            with GATE.fault_routes(self.webapp, 'a' * 32, self.compiled):
+                directory = self.webapp / 'WEB-INF/classes/carlostest5794'
+                self.assertEqual(directory.stat().st_mode & 0o777, 0o755)
+                self.assertEqual((directory / self.compiled.name).stat().st_mode & 0o777, 0o644)
+        finally:
+            os.umask(previous)
+        self.assertEqual(self.descriptor.read_bytes(), self.original)
+        self.assertFalse((self.webapp / 'WEB-INF/classes/carlostest5794').exists())
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

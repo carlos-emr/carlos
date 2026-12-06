@@ -12,10 +12,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.stream.Stream;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -23,7 +21,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -31,14 +28,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /** Runs the real actions: an editor may be opened by GET, but every configuration write needs
  * administrator write permission and POST before parsing identifiers or touching stored data. */
-@Isolated("Replaces static consultation configuration security managers")
 @Tag("unit")
 @Tag("fast")
 @Tag("consultation")
@@ -50,7 +45,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
             EctConAddInstitution2Action.class, EctConAddDepartment2Action.class,
             EctConEditSpecialists2Action.class, EctConEditInstitutions2Action.class,
             EctConEditDepartments2Action.class);
-    private final Map<Class<?>, Object> previousSecurity = new HashMap<>();
     private MockedStatic<ServletActionContext> context;
     private MockedStatic<LoggedInInfo> sessions;
     private MockHttpServletRequest request;
@@ -88,16 +82,10 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(info);
-        for (Class<?> type : ACTIONS) {
-            previousSecurity.put(type, ReflectionTestUtils.getField(type, "securityInfoManager"));
-            ReflectionTestUtils.setField(type, "securityInfoManager", security);
-        }
     }
 
     @AfterEach
     void restore() {
-        previousSecurity.forEach((type, old) -> ReflectionTestUtils.setField(type, "securityInfoManager", old));
-        previousSecurity.clear();
         if (sessions != null) sessions.close();
         if (context != null) context.close();
     }
@@ -264,5 +252,56 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         verify(services).merge(referringDoctor.capture());
         assertThat(referringDoctor.getValue().getActive()).isEqualTo(ConsultationServiceDao.ACTIVE);
         assertThat(request.getAttribute("ENABLE_REQUEST_RESPONSE_UPDATED")).isEqualTo("updated");
+    }
+
+    @Test
+    void shouldRejectNonPostWithRawDeleteParamAndPreservePostWithDeleteParam_onEditActions() throws Exception {
+        for (Class<? extends ActionSupport> type : List.of(
+                EctConEditSpecialists2Action.class,
+                EctConEditInstitutions2Action.class,
+                EctConEditDepartments2Action.class)) {
+            response.reset();
+            request.removeAllParameters();
+            request.setMethod("GET");
+            request.setParameter("delete", "");
+            assertThat(type.getDeclaredConstructor().newInstance().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        }
+        assertNoStoredDataAccess();
+
+        ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+        specialist.setFirstName("Owned");
+        when(specialists.find(41)).thenReturn(specialist);
+        Institution inst = new Institution();
+        inst.setName("OwnedInst");
+        when(institutions.find(42)).thenReturn(inst);
+        Department dept = new Department();
+        dept.setName("KeepDept");
+        when(departments.find(43)).thenReturn(dept);
+
+        for (Class<? extends ActionSupport> type : List.of(
+                EctConEditSpecialists2Action.class,
+                EctConEditInstitutions2Action.class,
+                EctConEditDepartments2Action.class)) {
+            response.reset();
+            request.setMethod("POST");
+            request.removeAllParameters();
+            request.setParameter("delete", "");
+            ActionSupport postAction = type.getDeclaredConstructor().newInstance();
+            if (postAction instanceof EctConEditSpecialists2Action a) {
+                a.setSpecialists(new String[0]);
+                a.setSpecId("41");
+            }
+            if (postAction instanceof EctConEditInstitutions2Action a) {
+                a.setInstitutions(new String[0]);
+                a.setId("42");
+            }
+            if (postAction instanceof EctConEditDepartments2Action a) {
+                a.setSpecialists(new String[0]);
+                a.setId("43");
+            }
+            assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
     }
 }
