@@ -13,6 +13,7 @@
 package io.github.carlos_emr.carlos.login.gate;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -92,7 +93,7 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
         if (session == null || session.getAttribute("user") == null) {
             LOGGER.info("Rejected /select_facility: missing authenticated session, remote={}",
                     LogSafe.sanitize(request.getRemoteAddr()));
-            response.sendRedirect(request.getContextPath() + "/logoutPage");
+            response.sendRedirect(ContainerRequestPath.localPath(request, "/logoutPage"));
             return NONE;
         }
 
@@ -158,7 +159,7 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String redirectToFacilitySelection(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        response.sendRedirect(request.getContextPath() + "/select_facility");
+        response.sendRedirect(ContainerRequestPath.localPath(request, "/select_facility"));
         return NONE;
     }
 
@@ -167,7 +168,7 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
     private String redirectToLogoutAfterInvalidating(HttpSession session, HttpServletRequest request,
                                                      HttpServletResponse response) throws IOException {
         session.invalidate();
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        response.sendRedirect(ContainerRequestPath.localPath(request, "/logoutPage"));
         return NONE;
     }
 }

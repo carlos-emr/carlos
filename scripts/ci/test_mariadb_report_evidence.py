@@ -397,6 +397,34 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     finally:
                         report.write_text(original)
 
+    def test_both_provincial_schemas_require_the_stored_message_correction(self):
+        family = "StoredLabUploadIntegrationTest"
+        case = "shouldFileOnlyTheCorrection_whenTwoStoredMessagesCommitConcurrently"
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        checks = {check["id"]: check for check in plan["checks"]}
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], 1)
+        self.assertEqual(checks["java-all"]["requiredFamilies"]["LabMeasurementFilingConcurrencyIntegrationTest"], 5)
+        self.seed()
+        for mode, title in (("flyway", "Verify critical DAO paths against the Flyway schema"),
+                            ("bc-flyway", "Verify BC billing, encounter and day-sheet transactions against the Flyway schema")):
+            with self.subTest(mode=mode):
+                lane = checks["java-native-" + mode]
+                block = next(step for step in workflow.split("      - name: ") if step.startswith(title + "\n"))
+                self.assertIn(family, re.search(r"-Dtest=([^\s]+)", block).group(1).split(","))
+                selection = next(arg.removeprefix("-Dtest=") for arg in lane["command"] if arg.startswith("-Dtest="))
+                self.assertIn(family, selection.split(","))
+                self.assertEqual(lane["requiredFamilies"][family], 1)
+                report = self.reports / f"TEST-{self.suite(family)}-{mode}.xml"
+                original = report.read_text()
+                self.assertIn(f'name="{case}"', original)
+                report.write_text(original.replace(f'name="{case}"', 'name="unrelatedCase"'))
+                try:
+                    self.assert_refused(self.invoke(), f"Required MariaDB {mode} cases missing: {family}")
+                finally:
+                    report.write_text(original)
+
     def test_both_provinces_require_the_named_queue_and_schedule_regressions(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/maven-project.yml').read_text()

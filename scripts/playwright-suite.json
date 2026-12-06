@@ -20256,6 +20256,22 @@
       "notes": "#6642 / #6891: extracts shipped enforcing CSP policies from ResponseDefaultsFilter, EFormContentSecurityPolicy, and nginx carlos-emr-limits.conf and verifies real Chromium enforcement of form-action, base-uri, object-src, frame-ancestors, OAuth exact-origin callback redirects, and nonce script-src."
     },
     {
+      "name": "ws-rest-auth-csrf-path-hardening",
+      "script": "scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "WS_HARDENING_SCREENSHOT_DIR"
+      ],
+      "notes": "#6862 (#6567, #6589, #6591, #6801, #6776, #6655): read-only verification of Phase.READ /ws/rs early 401 auth, session REST CSRF protection, XML/JAXB error redaction, canonical context-path destinations, and ;jsessionid= POST enforcement on appointmentaddrecordprint."
+    },
+    {
       "name": "authz-rbac-precedence",
       "script": "scripts/authz-rbac-precedence-playwright-checks.js",
       "tiers": [

@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
+import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -46,13 +48,20 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.logging.log4j.Level;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -62,6 +71,7 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -806,6 +816,106 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).logFaxJob(loggedInInfo, faxJob, FaxManager.TransactionType.RX, 123);
     }
 
+    private static byte[] pdfWithPageWidths(int... widths) throws IOException {
+        try (PDDocument pdf = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            for (int width : widths) pdf.addPage(new PDPage(new PDRectangle(width, 720)));
+            pdf.save(output);
+            return output.toByteArray();
+        }
+    }
+
+    private void useCover(Path body, byte[] cover) throws Exception {
+        FaxDocumentManager documents = mock(FaxDocumentManager.class);
+        injectDependency(manager, "faxDocumentManager", documents);
+        when(documents.createCoverPage(eq(loggedInInfo), any(), anyInt())).thenReturn(cover);
+        when(nioFileManager.getOscarDocument(body)).thenReturn(body);
+    }
+
+    @Test
+    void shouldPreserveThePageOrder_whenMergingCoverAndClinicalBody(@TempDir Path directory) throws Exception {
+        Path body = directory.resolve("clinical.pdf");
+        byte[] original = pdfWithPageWidths(350, 420);
+        Files.write(body, original);
+        useCover(body, pdfWithPageWidths(260));
+        Path result = manager.addCoverPage(loggedInInfo, "See attached", body);
+        try (PDDocument joined = Loader.loadPDF(result.toFile())) {
+            assertThat(joined.getPages()).extracting(page -> page.getMediaBox().getWidth())
+                    .containsExactly(260f, 350f, 420f);
+        }
+        assertThat(Files.readAllBytes(body)).isEqualTo(original);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreserveTheOriginal_whenEitherRequiredSectionHasNoPages(boolean emptyBody, @TempDir Path directory) throws Exception {
+        Path body = directory.resolve("clinical.pdf");
+        byte[] original = emptyBody ? pdfWithPageWidths() : pdfWithPageWidths(420);
+        Files.write(body, original);
+        useCover(body, emptyBody ? pdfWithPageWidths(260) : pdfWithPageWidths());
+        assertThatThrownBy(() -> manager.addCoverPage(loggedInInfo, "See attached", body))
+                .isInstanceOf(IOException.class);
+        assertThat(Files.readAllBytes(body)).isEqualTo(original);
+        try (var files = Files.list(directory)) {
+            assertThat(files).containsExactly(body);
+        }
+        verifyNoInteractions(faxJobDao);
+    }
+
+    @Test
+    void shouldDiscardThePartialCover_whenTheClinicalStreamFailsMidRead(@TempDir Path directory) throws Exception {
+        Path body = directory.resolve("clinical.pdf");
+        byte[] original = pdfWithPageWidths(420);
+        Files.write(body, original);
+        useCover(body, pdfWithPageWidths(260));
+        try (var interrupted = new FilterInputStream(Files.newInputStream(body)) {
+            private boolean started;
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                if (started) throw new IOException("Interrupted clinical PDF read");
+                started = true;
+                return super.read(buffer, offset, Math.min(64, length));
+            }
+        }; var fileAccess = Mockito.mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("newInputStream") && body.equals(call.getArgument(0))) {
+                return interrupted;
+            }
+            return call.callRealMethod();
+        })) {
+            assertThatThrownBy(() -> manager.addCoverPage(loggedInInfo, "See attached", body))
+                    .isInstanceOf(IOException.class);
+        }
+        assertThat(Files.readAllBytes(body)).isEqualTo(original);
+        try (var files = Files.list(directory)) {
+            assertThat(files).containsExactly(body);
+        }
+        verifyNoInteractions(faxJobDao);
+    }
+
+    @Test
+    void shouldRemoveTheAttempt_whenTheSourceDisappearsOrStagingIsFull(@TempDir Path directory) throws Exception {
+        Path body = directory.resolve("clinical.pdf");
+        useCover(body, pdfWithPageWidths(260));
+        assertThatThrownBy(() -> manager.addCoverPage(loggedInInfo, "See attached", body))
+                .isInstanceOf(IOException.class);
+        try (var files = Files.list(directory)) {
+            assertThat(files).isEmpty();
+        }
+        byte[] original = pdfWithPageWidths(420);
+        Files.write(body, original);
+        try (var tempFiles = Mockito.mockStatic(PathValidationUtils.class, Mockito.CALLS_REAL_METHODS)) {
+            tempFiles.when(() -> PathValidationUtils.createSecureTempFile("pdf-merge-source-", ".pdf"))
+                    .thenThrow(new IOException("No space left on device"));
+            assertThatThrownBy(() -> manager.addCoverPage(loggedInInfo, "See attached", body))
+                    .isInstanceOf(RuntimeException.class);
+        }
+        try (var files = Files.list(directory)) {
+            assertThat(files).containsExactly(body);
+        }
+        assertThat(Files.readAllBytes(body)).isEqualTo(original);
+        verifyNoInteractions(faxJobDao);
+    }
+
     @Test
     @DisplayName("should delete the orphaned Cover_* file when PDF concatenation fails")
     void shouldDeleteOrphanCoverFile_whenConcatFails() throws Exception {
@@ -824,13 +934,8 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
             when(nioFileManager.getOscarDocument(any(Path.class))).thenReturn(currentDocument);
 
             try (MockedStatic<ConcatPDF> concatPdfMock = Mockito.mockStatic(ConcatPDF.class)) {
-                // Force the merge step itself to fail. ConcatPDF.concat(List, OutputStream) does not
-                // declare a checked exception - it catches PDFMergerUtility's IOException internally
-                // and wraps it as a RuntimeException (see ConcatPDF source) - so a RuntimeException is
-                // the faithful stand-in here. This exercises the catch block under test, not PDFBox's
-                // own corrupt-input skip-and-continue behavior (merely-corrupt bytes are silently
-                // skipped by ConcatPDF and never throw at all).
-                concatPdfMock.when(() -> ConcatPDF.concat(anyList(), any(OutputStream.class)))
+                // The merger wraps a staging or output I/O failure in a RuntimeException.
+                concatPdfMock.when(() -> ConcatPDF.concatRequired(anyList(), any(OutputStream.class)))
                         .thenThrow(new RuntimeException("simulated PDF merge failure"));
 
                 assertThatThrownBy(() -> manager.addCoverPage(loggedInInfo, "See attached", currentDocument))
