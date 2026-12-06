@@ -54,6 +54,9 @@ function observeDocument(fixture) {
   if (window.top !== window) return;
   performance.setResourceTimingBufferSize(1500);
   const first = {};
+  let observedFrames = 0;
+  let timer;
+  let frame;
   window.carlosStartupProbe = first;
   function visible(element) {
     if (!element || !element.getClientRects().length || getComputedStyle(element).visibility !== 'visible') return false;
@@ -88,6 +91,7 @@ function observeDocument(fixture) {
     return {
       note: !!first.note, editor: !!first.editor, allergies: !!first.allergies,
       alerts: !!first.alerts, sidebars: !!first.sidebars,
+      observerRan: observedFrames > 0, foreground: !document.hidden,
       pane: !!pane, card: cards.length > 0,
       matchingBody: cards.some(([c, b]) => c.innerText.includes(b)),
       visibleCard: cards.some(([c]) => visible(c)),
@@ -101,7 +105,9 @@ function observeDocument(fixture) {
       alertsLabel: !!alerts && [...alerts.querySelectorAll('a')].some(a => a.getClientRects().length && a.textContent.trim()),
     };
   };
-  function measure() {
+  function sample() {
+    observedFrames++;
+    if (document.hidden) return;
     const now = performance.timeOrigin + performance.now();
     const pane = document.getElementById('encMainDiv');
     if (!first.note && pane && fixture.recent.some(([id, body]) => {
@@ -115,16 +121,30 @@ function observeDocument(fixture) {
     const state = window.carlosNavbarLoadState;
     if (state) {
       const allergies = document.getElementById('allergies');
-      if (!first.allergies && state.modules.allergies?.status === 'loaded' && visible(allergies) &&
+      if (!first.allergies && state.modules?.allergies?.status === 'loaded' && visible(allergies) &&
           allergies.innerText.includes(fixture.allergy)) first.allergies = now;
       const alerts = [...document.querySelectorAll('#Guidelines a')].find(a => a.getClientRects().length && a.textContent.trim());
-      if (!first.alerts && state.modules.Guidelines?.status === 'loaded' && alerts) first.alerts = now;
-      if (!first.sidebars && state.scheduled && state.pending === 0 && !state.failed.length &&
+      if (!first.alerts && state.modules?.Guidelines?.status === 'loaded' && alerts) first.alerts = now;
+      if (!first.sidebars && state.scheduled && state.pending === 0 && state.failed?.length === 0 &&
           document.querySelector('#leftNavBar a') && document.querySelector('#rightNavBar a')) first.sidebars = now;
     }
-    if (Object.keys(first).length < 5) requestAnimationFrame(measure);
+    if (Object.keys(first).length === 5) {
+      clearInterval(timer);
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', sample);
+      window.removeEventListener('pageshow', sample);
+    }
   }
-  requestAnimationFrame(measure);
+  function sampleFrame() {
+    sample();
+    if (Object.keys(first).length < 5) frame = requestAnimationFrame(sampleFrame);
+  }
+  // A named clinical popup can navigate an initial document before its first
+  // animation callback. Preserve a live sampler throughout that transition.
+  document.addEventListener('visibilitychange', sample);
+  window.addEventListener('pageshow', sample);
+  timer = setInterval(sample, 50);
+  frame = requestAnimationFrame(sampleFrame);
 }
 
 async function measure(s, session, mode) {
@@ -147,8 +167,15 @@ async function measure(s, session, mode) {
     }, { once: true, capture: true });
   });
   let chart;
+  let activate;
+  const activateChart = page => {
+    activate = { page, done: page.bringToFront().then(() => true, () => false) };
+  };
+  s.context.once('page', activateChart);
   try {
     chart = await s.chart({ navbarTimeout: 30000 });
+    if (activate) h.assert(activate.page === chart && await activate.done, 'The clinical popup could not be foregrounded');
+    else await chart.bringToFront();
     try {
       await chart.waitForFunction(() => Object.keys(window.carlosStartupProbe || {}).length === 5, undefined, { timeout: 30000 });
     } catch (error) {
@@ -176,6 +203,7 @@ async function measure(s, session, mode) {
     for (const key of Object.keys(record.times)) record.times[key] = Math.round(record.times[key] * 10) / 10;
     return record;
   } finally {
+    s.context.removeListener('page', activateChart);
     if (chart && !chart.isClosed()) await closeChart(s, chart);
     if (routed) await s.context.unroute(icon, routeIcon);
   }

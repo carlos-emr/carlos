@@ -173,7 +173,7 @@ jobs:
               for (const reason of ["The chart milestones were not bound","Missing Master Record chart link","The eChart navigation modules failed","waitForFunction: Timeout","The installed chart did not load","The owned recent note page was not seeded","The provider requires a program"]) {
                 if (text.includes(reason)) console.log(reason);
               }
-              const fields = "note editor allergies alerts sidebars pane card matchingBody visibleCard form textarea visibleTextarea writable saveControl allergyModule allergyBody allergyTitle visibleAllergy alertsModule alertsLabel".split(" ");
+              const fields = "note editor allergies alerts sidebars observerRan foreground pane card matchingBody visibleCard form textarea visibleTextarea writable saveControl allergyModule allergyBody allergyTitle visibleAllergy alertsModule alertsLabel".split(" ");
               const pattern = new RegExp("^Startup flags " + fields.map(k => k + "=[01]").join(" ") + "$", "m");
               const flags = text.match(pattern);
               if (flags) console.log(flags[0]);
