@@ -179,7 +179,8 @@ class PortalMyCarlosPreparedInventoryUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return a copy that rejects an added or a removed key")
     void shouldReturnAnImmutableList_thatRejectsAddAndRemove() {
-        List<Key> result = cache.get(CLINIC, null, counting(new AtomicInteger(), List.of(FIRST)));
+        // A mutable source: a list that was already immutable would reject changes even without the copy.
+        List<Key> result = cache.get(CLINIC, null, counting(new AtomicInteger(), new ArrayList<>(List.of(FIRST))));
 
         assertThatThrownBy(() -> result.add(SECOND)).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> result.remove(0)).isInstanceOf(UnsupportedOperationException.class);
@@ -200,8 +201,8 @@ class PortalMyCarlosPreparedInventoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should rethrow a failed preparation as it was thrown and save nothing")
-    void shouldRethrowTheSameFailure_andSaveNothing() {
+    @DisplayName("should rethrow a failed preparation unchanged, and prepare on the next call")
+    void shouldRethrowTheSameFailure_andPrepareOnTheNextCall() {
         IllegalArgumentException failure = new IllegalArgumentException("preparation failed");
 
         assertThatThrownBy(() -> cache.get(CLINIC, null, () -> {
@@ -214,8 +215,8 @@ class PortalMyCarlosPreparedInventoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should rethrow an error from the preparation as it was thrown and save nothing")
-    void shouldRethrowTheSameError_andSaveNothing() {
+    @DisplayName("should rethrow an error from the preparation unchanged, and prepare on the next call")
+    void shouldRethrowTheSameError_andPrepareOnTheNextCall() {
         AssertionError error = new AssertionError("preparation error");
 
         assertThatThrownBy(() -> cache.get(CLINIC, null, () -> {
@@ -226,7 +227,7 @@ class PortalMyCarlosPreparedInventoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse a preparation that returns no list and save nothing")
+    @DisplayName("should refuse a preparation that returns no list, and prepare on the next call")
     void shouldRefuse_whenThePreparationReturnsNothing() {
         assertThatThrownBy(() -> cache.get(CLINIC, null, () -> null)).isInstanceOf(NullPointerException.class);
 
