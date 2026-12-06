@@ -387,15 +387,15 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             UserProperty maximizeP = uPropDao.getProp(providerNo, "encounterWindowMaximize");
 
             if (maximizeP != null && maximizeP.getValue().equals("yes")) {%>
-        <script> jQuery(window).on('load', function () {
+        <script> jQuery(document).ready(function () {
             window.resizeTo(screen.width, screen.height);
         });</script>
         <% } else if (widthP != null && !widthP.getValue().isEmpty() && heightP != null && !heightP.getValue().isEmpty()) {
             String width = widthP.getValue();
             String height = heightP.getValue();%>
-        <script> jQuery(window).on('load', function () {
-            window.resizeTo(<%=width%>, <%=height%>)
-        }) </script>
+        <script> jQuery(document).ready(function () {
+            window.resizeTo(<%=width%>, <%=height%>);
+        });</script>
         <% } %>
 
         <!-- Instead of importing cme.js using the CME tag (as done in Oscar19/OscarPro), we are opting to directly import cme.js without utilizing the CME tag. -->
