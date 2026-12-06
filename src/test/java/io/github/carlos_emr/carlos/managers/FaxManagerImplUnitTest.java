@@ -832,7 +832,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepTheCoverAndAllBodyPagesInOrder(@TempDir Path directory) throws Exception {
+    void shouldPreserveThePageOrder_whenMergingCoverAndClinicalBody(@TempDir Path directory) throws Exception {
         Path body = directory.resolve("clinical.pdf");
         byte[] original = pdfWithPageWidths(350, 420);
         Files.write(body, original);
@@ -847,7 +847,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRejectAnEmptyCoverOrBodyAndKeepTheOriginal(boolean emptyBody, @TempDir Path directory) throws Exception {
+    void shouldPreserveTheOriginal_whenEitherRequiredSectionHasNoPages(boolean emptyBody, @TempDir Path directory) throws Exception {
         Path body = directory.resolve("clinical.pdf");
         byte[] original = emptyBody ? pdfWithPageWidths() : pdfWithPageWidths(420);
         Files.write(body, original);
@@ -862,7 +862,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDiscardPartialCoverWhenTheClinicalStreamFailsMidRead(@TempDir Path directory) throws Exception {
+    void shouldDiscardThePartialCover_whenTheClinicalStreamFailsMidRead(@TempDir Path directory) throws Exception {
         Path body = directory.resolve("clinical.pdf");
         byte[] original = pdfWithPageWidths(420);
         Files.write(body, original);
@@ -893,7 +893,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRemoveTheAttemptIfTheSourceDisappearsOrStagingIsFull(@TempDir Path directory) throws Exception {
+    void shouldRemoveTheAttempt_whenTheSourceDisappearsOrStagingIsFull(@TempDir Path directory) throws Exception {
         Path body = directory.resolve("clinical.pdf");
         useCover(body, pdfWithPageWidths(260));
         assertThatThrownBy(() -> manager.addCoverPage(loggedInInfo, "See attached", body))
