@@ -46,7 +46,10 @@ public class DocumentMergeDemographicDAOImpl extends DocumentDaoImpl implements 
                                         final boolean includePublic, final boolean includeDeleted, final boolean includeActive, final EDocSort sort,
                                         final Date since) {
         List<Object[]> result = super.findDocuments(module, moduleid, docType, includePublic, includeDeleted,
-                includeActive, sort, null);
+                includeActive, sort, since);
+        // Public documents are already module-wide. A provider or other module ID
+        // is in a different namespace and must never be expanded as a patient.
+        if (includePublic || !Module.DEMOGRAPHIC.getName().equals(module)) return result;
         MergedDemographicTemplate<Object[]> template = new MergedDemographicTemplate<Object[]>() {
             @Override
             protected List<Object[]> findById(Integer demographic_no) {
