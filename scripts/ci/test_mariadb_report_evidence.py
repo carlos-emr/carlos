@@ -257,6 +257,41 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     # A method filter in these multi-class runs causes Surefire to omit nested JUnit tests.
                     self.assertFalse(any('#' in selector for selector in selectors))
 
+    def test_schedule_template_query_case_is_required_in_every_native_lane(self):
+        family = "ScheduleTemplateLoaderIntegrationTest"
+        method = "shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"
+        suite = "io.github.carlos_emr.carlos.appointment.service." + family
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        blocks = workflow.split("      - name: ")
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        checks = {check["id"]: check for check in plan["checks"]}
+        self.assertEqual(MODULE.BOUND_FAMILIES[family], suite)
+        self.assertEqual(MODULE.REQUIRED_CASES[family], {method})
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], 1)
+        self.seed()
+        for mode, title in (
+                ("generated", "Run existing DAO and critical transaction suites on physical MariaDB"),
+                ("flyway", "Verify critical DAO paths against the Flyway schema"),
+                ("bc-flyway", "Verify BC billing, encounter and day-sheet transactions against the Flyway schema"),
+                ("legacy", "Verify DAO integration with packaged legacy JDBC URLs")):
+            with self.subTest(mode=mode):
+                block = next(block for block in blocks if block.startswith(title + "\n"))
+                hosted = re.search(r"-Dtest=([^\s'\"\\]+)", block).group(1).split(",")
+                self.assertIn(family, hosted)
+                if mode == "legacy":
+                    self.assertIn("--schedule-legacy-reports target/surefire-mariadb-legacy-url", workflow)
+                    MODULE.verify_schedule_legacy(self.reports)
+                    report = self.reports / f"TEST-{suite}.xml"
+                    report.write_text(report.read_text().replace(method, "otherPassingCase"))
+                    with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC schedule case"):
+                        MODULE.verify_schedule_legacy(self.reports)
+                    continue
+                check = checks["java-native-" + mode]
+                self.assertEqual(check["requiredFamilies"][family], MODULE.REQUIRED[mode][family])
+                selector = next(arg for arg in check["command"] if arg.startswith("-Dtest="))
+                self.assertIn(family, selector.removeprefix("-Dtest=").split(","))
+
     def test_reporting_statement_limit_is_routed_to_the_required_physical_case(self):
         family = 'ReportConnectionLeaseIntegrationTest'
         case = 'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection'
@@ -541,10 +576,10 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.reports.mkdir()
         self.output = self.root / "summary.txt"
 
-    def invoke(self, optimized=False):
+    def invoke(self, optimized=False, extra_args=()):
         return subprocess.run([sys.executable, *(["-O"] if optimized else []),
                                str(Path(MODULE.__file__)), "--reports", str(self.reports),
-                               "--output", str(self.output)], capture_output=True, text=True, timeout=10)
+                               "--output", str(self.output), *extra_args], capture_output=True, text=True, timeout=10)
 
     def assert_refused(self, result, reason):
         self.assertNotEqual(result.returncode, 0)
@@ -632,6 +667,34 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         report.write_text(original.replace(method, "unrelatedPassingCase"))
         with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC timeline cases"):
             MODULE.verify_timeline_legacy(self.reports)
+
+    def test_legacy_cli_checks_both_schedule_and_timeline_before_writing_a_summary(self):
+        self.seed()
+        legacy = self.root / "legacy"
+        legacy.mkdir()
+        selections = (
+            (MODULE.SCHEDULE_TEMPLATE_FAMILY, "Missing legacy JDBC schedule case"),
+            (MODULE.TIMELINE_FAMILY, "Missing legacy JDBC timeline cases"),
+        )
+        for family, _ in selections:
+            filename = f"TEST-{MODULE.BOUND_FAMILIES[family]}.xml"
+            (legacy / filename).write_bytes((self.reports / filename).read_bytes())
+        flags = ("--schedule-legacy-reports", str(legacy), "--timeline-legacy-reports", str(legacy))
+        for family, reason in selections:
+            with self.subTest(family=family):
+                valid = self.invoke(extra_args=flags)
+                self.assertEqual(valid.returncode, 0, valid.stderr)
+                self.assertTrue(self.output.is_file())
+                report = legacy / f"TEST-{MODULE.BOUND_FAMILIES[family]}.xml"
+                original = report.read_text()
+                method = sorted(MODULE.REQUIRED_CASES[family])[0]
+                self.assertIn(method, original)
+                report.write_text(original.replace(method, "unrelatedPassingCase"))
+                try:
+                    self.assert_refused(self.invoke(extra_args=flags), reason)
+                    self.assertFalse(self.output.exists())
+                finally:
+                    report.write_text(original)
 
     def test_foreign_suite_cannot_supply_physical_case_identities(self):
         self.seed()

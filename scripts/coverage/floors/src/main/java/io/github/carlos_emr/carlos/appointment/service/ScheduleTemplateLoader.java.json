@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/service/ScheduleTemplateLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "cfd251184d729660e81386c7eebf02a2074dca4d",
+    "instructions": 100.0,
+    "branches": 100
+  },
+  "evidenceSha256": "a22ad5fab99eb79ce522641f0a30c338fe98798ce3128089386cb53ad889f5f9"
+}
