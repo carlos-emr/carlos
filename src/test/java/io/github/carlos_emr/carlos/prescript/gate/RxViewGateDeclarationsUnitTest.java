@@ -59,6 +59,11 @@ import static org.mockito.Mockito.when;
  * one that grants everything except them. The patient rules themselves (a patient must be named, the
  * patient-level right, access to the chart) are pinned for the patient gates in
  * {@code RxRequestedPatientAccessUnitTest}; this class pins what each gate asks for.</p>
+ *
+ * <p>The other eight prescription gates in this package ({@code ViewAddRxComment}, {@code ViewChartDrugProfile},
+ * {@code ViewCompleteMedRec}, {@code ViewEditFavorites}, {@code ViewPreview2}, {@code ViewRenalDosing},
+ * {@code ViewStaticScript}, {@code ViewUpdateForm}) each have their own {@code *2ActionUnitTest} and are
+ * not repeated here.</p>
  */
 @Tag("unit")
 @Tag("prescript")
@@ -96,6 +101,8 @@ class RxViewGateDeclarationsUnitTest {
                 Arguments.of(ViewSideLinksNoEditFavorites22Action.class, "_rx", "r", Kind.PATIENT),
                 Arguments.of(ViewTopLinks2Action.class, "_newCasemgmt.doctorName", "r", Kind.NONE),
                 Arguments.of(ViewUpdateHiddenResources2Action.class, "_rx", "w", Kind.POST_ONLY),
+                // Pinned as it is: this gate asks _rx read, while the old ViewPharmacy page asked _rx write.
+                // Whether the read right is intended is a question for the maintainers; see the pull request.
                 Arguments.of(ViewViewPharmacy2Action.class, "_rx", "r", Kind.PATIENT));
     }
 
