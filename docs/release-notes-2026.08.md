@@ -246,12 +246,11 @@ Audit purge now verifies and durably stores exact locked cohorts before deleting
 them. Failures retain recoverable backups and report partial completion explicitly.
 See [audit purge and recovery](audit-log-purge.md) for client/TLS prerequisites.
 
-Release automation now builds drafts and requires exact-tag qualification before
-publication, including direct Debian dispatches. Final artifact bytes are promoted
-without rebuilding. The existing incomplete release matrix continues to block
-readiness; this repair does not certify a release. See the
-[publication procedure](testing/release-publication.md). The published carlos-ctl
-pin, dependency floor and command interfaces are unchanged.
+A release tag builds the WAR and software bill of materials into a draft. The
+Debian workflow adds the packages, verifies their versions, checksums and
+provenance against the tagged build, and publishes the verified assets. An
+existing frozen draft can also use the full release qualification matrix. The
+[publication procedure](testing/release-publication.md) describes both paths.
 
 ## Measurement charts, CML revisions and CDM forms
 
