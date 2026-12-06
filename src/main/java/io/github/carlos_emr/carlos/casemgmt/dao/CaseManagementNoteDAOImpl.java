@@ -55,6 +55,7 @@ import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteListDTO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementSearchBean;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -159,6 +160,72 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         return (List<Provider>) JpqlQueryHelper.find(entityManager(), hql, uuid);
     }
 
+    // Load All requests may select far more notes than an ordinary 20-row page.
+    private static final int TIMELINE_BATCH_SIZE = 500;
+
+    @Override
+    public Map<Long, List<Provider>> getTimelineEditors(List<CaseManagementNote> notes) {
+        Map<Long, List<Provider>> result = new HashMap<>();
+        for (int start = 0; start < notes.size(); start += TIMELINE_BATCH_SIZE) {
+            List<CaseManagementNote> batch = notes.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, notes.size()));
+            Map<Long, String> revisions = new HashMap<>();
+            Map<Long, String> authors = new HashMap<>();
+            for (CaseManagementNote note : batch) {
+                if (result.containsKey(note.getId())) continue;
+                if (note.getUuid() != null && !note.getUuid().isBlank()) {
+                    revisions.put(note.getId(), note.getUuid());
+                } else if (note.getProviderNo() != null && !note.getProviderNo().isBlank()) {
+                    authors.put(note.getId(), note.getProviderNo());
+                } else {
+                    result.put(note.getId(), new ArrayList<>());
+                }
+            }
+            loadTimelineEditors(revisions, true, result);
+            loadTimelineEditors(authors, false, result);
+            for (CaseManagementNote note : batch) {
+                // A row can change or disappear between loading its body and reading its
+                // editors. Preserve the original snapshot's author or UUID in that case.
+                result.computeIfAbsent(note.getId(), ignored -> getEditors(note));
+            }
+        }
+        return result;
+    }
+
+    private void loadTimelineEditors(Map<Long, String> keys, boolean revisions, Map<Long, List<Provider>> result) {
+        if (keys.isEmpty()) return;
+        // Group by the selected primary key. UUID and provider matching must use the
+        // database collation, including legacy values that differ only by case.
+        String hql = revisions
+                ? "select distinct n.id, n.uuid, p from CaseManagementNote n "
+                    + "left join CaseManagementNote r on r.uuid = n.uuid left join Provider p on p.providerNo = r.providerNo "
+                    + "where n.id in :ids"
+                : "select n.id, n.providerNo, p from CaseManagementNote n "
+                    + "left join Provider p on p.providerNo = n.providerNo where n.id in :ids";
+        for (Object[] row : entityManager().createQuery(hql, Object[].class).setParameter("ids", keys.keySet()).getResultList()) {
+            Long id = (Long) row[0];
+            if (keys.get(id).equals(row[1])) {
+                List<Provider> editors = result.computeIfAbsent(id, ignored -> new ArrayList<>());
+                if (row[2] != null) editors.add((Provider) row[2]);
+            }
+        }
+    }
+
+    @Override
+    public Map<Long, List<CaseManagementIssue>> getTimelineIssues(List<Long> noteIds) {
+        Map<Long, List<CaseManagementIssue>> result = new HashMap<>();
+        List<Long> ids = noteIds.stream().distinct().toList();
+        for (int start = 0; start < ids.size(); start += TIMELINE_BATCH_SIZE) {
+            List<Long> batch = ids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, ids.size()));
+            var rows = entityManager().createQuery(
+                    "select n.id, i from CaseManagementNote n join n.issues i left join fetch i.issue where n.id in :ids", Object[].class)
+                    .setParameter("ids", batch).getResultList();
+            for (Object[] row : rows) {
+                result.computeIfAbsent((Long) row[0], ignored -> new ArrayList<>()).add((CaseManagementIssue) row[1]);
+            }
+        }
+        return result;
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Provider> getAllEditors(String demographicNo) {
@@ -239,7 +306,10 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     public List<CaseManagementNote> getNotes(List<Long> ids) {
         if (ids.size() == 0)
             return new ArrayList<CaseManagementNote>();
-        String hql = "SELECT n FROM CaseManagementNote n WHERE n.id IN (:ids)";
+        // A single collection join avoids multiplying extensions by issue links. Hibernate
+        // fetches the eager issue collections together for the selected body query.
+        String hql = "select n from CaseManagementNote n left join fetch n.provider "
+                + "left join fetch n.extend where n.id in (:ids)";
         Map<String, Object> params = new HashMap<>();
         params.put("ids", ids);
         @SuppressWarnings("unchecked")

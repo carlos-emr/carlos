@@ -11,8 +11,11 @@ from junit_evidence import EvidenceError, read_surefire
 UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
 UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
 PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
+TIMELINE_FAMILY = "TimelineNoteDaoIntegrationTest"
+TIMELINE_CLASS = "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegrationTest"
 SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
 BOUND_FAMILIES = {
+    TIMELINE_FAMILY: TIMELINE_CLASS,
     SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest",
     UNMERGE_FAMILY: UNMERGE_CLASS,
     PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
@@ -52,6 +55,16 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    TIMELINE_FAMILY: {
+        "shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries",
+        "shouldUseTheRecordedAuthorAndDatabaseCollation_forLegacyAndMixedCaseKeys",
+        "shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup",
+        "shouldAvoidAllQueries_whenThePageHasNoLocalOrGroupNotes",
+        "shouldBoundLargePageQueriesAndKeepEditorListsIndependent_acrossTheBatchBoundary",
+        "shouldFetchDistinctIssueDefinitionsInOneQuery_whenThePersistenceContextIsCold",
+        "shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter)",
+        "shouldHydrateIssuesOnlyForReturnedNotes_whenLatestNotesAreLimited",
+    },
     SCHEDULE_TEMPLATE_FAMILY: {"shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"},
     "UserPropertyDAOIntegrationTest": {
         "shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated",
@@ -378,7 +391,8 @@ REQUIRED_CASES = {
 # AbstractDaoFindAllOrderingIntegrationTest pins issue #5308 where it matters: MariaDB returns an
 # unordered page in secondary-index order, so its paging cases must execute on the physical server.
 # CaseManagementIssueDAO adds one duplicate-link case on the legacy Flyway schema only.
-REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
+REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
+                         "AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
                           "BilledProviderReportDaoIntegrationTest": 2,
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
@@ -415,7 +429,8 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "SpecialistContactEditPersisterIntegrationTest": 4,
                           SCHEDULE_TEMPLATE_FAMILY: 1,
                           "RptFormQueryIntegrationTest": 2},
-            "flyway": {**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
+            "flyway": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
+                         **CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
                        "BilledProviderReportDaoIntegrationTest": 2,
                        "LegacyLabNativeMariaDbIntegrationTest": 8, "ConsultationArchiveDaoIntegrationTest": 1,
                        "ArchiveAuditTimestampIntegrationTest": 2,
@@ -451,7 +466,8 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "SoapTokenHousekeepingDaoIntegrationTest": 8,
                        "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
                        "RehabStudyFormDaoIntegrationTest": 69},
-            "bc-flyway": {"FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementTransactionIntegrationTest": 2, "LabRoutingLookupDaoIntegrationTest": 6,
+            "bc-flyway": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
+                         "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementTransactionIntegrationTest": 2, "LabRoutingLookupDaoIntegrationTest": 6,
                            "LegacyLabNativeMariaDbIntegrationTest": 8,
                            "ConsultationArchiveDaoIntegrationTest": 1,
                            "ArchiveAuditTimestampIntegrationTest": 2,
@@ -509,6 +525,19 @@ BC_PHYSICAL_CASES = {
     'io.github.carlos_emr.carlos.commn.dao.AntenatalReportDaoIntegrationTest': (
         'shouldRetainPhysicalPlannerTextAndTinyintFlags_whenPatientOwnsTheForm',),
 }
+
+
+def verify_timeline_legacy(reports: Path) -> None:
+    if reports.is_symlink() or not reports.is_dir():
+        raise EvidenceError("Missing legacy JDBC timeline reports")
+    cases = read_surefire(reports / f"TEST-{TIMELINE_CLASS}.xml", TIMELINE_CLASS, "", [])
+    names = set()
+    for case in cases:
+        if case.classname != TIMELINE_CLASS or case.container or case.outcome != "pass" or case.name in names:
+            raise EvidenceError("Invalid legacy JDBC timeline case")
+        names.add(case.name)
+    if not REQUIRED_CASES[TIMELINE_FAMILY].issubset(names):
+        raise EvidenceError("Missing legacy JDBC timeline cases")
 
 
 def verify_schedule_legacy(reports: Path) -> None:
@@ -599,10 +628,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reports", type=Path, default=Path("target/surefire-reports"))
     parser.add_argument("--output", type=Path, default=Path("target/mariadb-dao-test-summary.txt"))
+    parser.add_argument("--timeline-legacy-reports", type=Path)
     parser.add_argument("--schedule-legacy-reports", type=Path)
     args = parser.parse_args(argv)
     args.output.unlink(missing_ok=True)
     try:
+        if args.timeline_legacy_reports is not None:
+            verify_timeline_legacy(args.timeline_legacy_reports)
         if args.schedule_legacy_reports is not None:
             verify_schedule_legacy(args.schedule_legacy_reports)
         print(json.dumps(verify(args.reports, args.output), indent=2))

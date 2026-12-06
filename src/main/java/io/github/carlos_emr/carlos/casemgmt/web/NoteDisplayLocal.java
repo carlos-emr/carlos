@@ -44,8 +44,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 
 public class NoteDisplayLocal implements NoteDisplay {
-    private CaseManagementIssueNotesDao caseManagementIssueNotesDao = (CaseManagementIssueNotesDao) SpringUtils.getBean(CaseManagementIssueNotesDao.class);
-
     private CaseManagementNote caseManagementNote;
     private boolean editable = false;
     private boolean readonly;
@@ -53,14 +51,18 @@ public class NoteDisplayLocal implements NoteDisplay {
     private String location;
     private boolean isCpp = false;
 
-    private List<CaseManagementIssue> caseManagementIssues;
+    private final List<CaseManagementIssue> caseManagementIssues;
 
     public NoteDisplayLocal(LoggedInInfo loggedInInfo, CaseManagementNote caseManagementNote) {
+        this(loggedInInfo, caseManagementNote, caseManagementNote.getId() == null ? List.of()
+                : SpringUtils.getBean(CaseManagementIssueNotesDao.class).getNoteIssues(caseManagementNote.getId().intValue()));
+    }
+
+    /** Build a display from the issue associations already read for the authorized page. */
+    public NoteDisplayLocal(LoggedInInfo loggedInInfo, CaseManagementNote caseManagementNote, List<CaseManagementIssue> issues) {
         this.caseManagementNote = caseManagementNote;
-        if (caseManagementNote.getId() != null) {
-            this.caseManagementIssues = caseManagementIssueNotesDao.getNoteIssues(getNoteId());
-            this.isCpp = calculateIsCpp();
-        }
+        this.caseManagementIssues = issues;
+        this.isCpp = calculateIsCpp();
         if (loggedInInfo != null)
             editable = !caseManagementNote.isSigned() || (loggedInInfo.getLoggedInProviderNo().equals(caseManagementNote.getProviderNo()) && !caseManagementNote.isLocked());
 

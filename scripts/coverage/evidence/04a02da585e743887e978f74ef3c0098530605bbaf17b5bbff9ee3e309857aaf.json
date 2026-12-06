@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "57fbc62eff8f32693758713e27773e51ac248779",
+  "comparisonSha256": "fc25904bdd241cbd5828e1e64e9771d4f707c3235ffdf730e31cd6014143e447",
+  "baselineCommit": "2364b4c123381a370d7bd90dd406fe55f6e18285",
+  "baselineSourceTree": "57fbc62eff8f32693758713e27773e51ac248779",
+  "baselineReportSha256": "5f3c0bf8c114378ef31db934c8533c4016a7728bdadc67058702bbe8eca1bb64",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 136,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementLegacyNoteRevisionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLegacyFlagsIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceFormDatesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceTimelineUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewFilterUnitTest"
+  ],
+  "baselineTestReportsSha256": "1bc23c0d7c03e6f7c216a777dc1cd7d93dfb8eeba3148ffd60c0f30cd3094f47",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAO.java": {
+      "lines": 100,
+      "sourceBlob": "5cdf95e751bbcba1905308102b4a86b3ddfb667c",
+      "instructions": 100,
+      "branches": 100
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "lines": 76.92,
+      "sourceBlob": "e2c2b7a8bdbe670d80745908d5ba05bd0a34c776",
+      "instructions": 77.67,
+      "branches": 93.75
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/impl/DefaultNoteService.java": {
+      "lines": 100.0,
+      "sourceBlob": "6b51ab6556527c88d638035896fcdce51ca881f8",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplayLocal.java": {
+      "lines": 100.0,
+      "sourceBlob": "ebb174fa2d31af86fd9458bc103b105fe4f029b9",
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

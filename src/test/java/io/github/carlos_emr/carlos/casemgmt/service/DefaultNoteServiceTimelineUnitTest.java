@@ -1,0 +1,332 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.casemgmt.service;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.common.EChartNoteEntry;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.service.impl.DefaultNoteService;
+import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
+import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
+import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Exercises the released selector, including its two callers' different pagination contracts. */
+class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
+    private static final int PATIENT = 101;
+    private static final String PROVIDER = "timeline-provider";
+    private static final Date TIE = Timestamp.valueOf("2026-01-01 10:00:00");
+    private final DefaultNoteService service = new DefaultNoteService();
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final CaseManagementNoteDAO notes = mock(CaseManagementNoteDAO.class);
+    private final CaseManagementManager manager = mock(CaseManagementManager.class);
+    private final CaseManagementIssueNotesDao issues = mock(CaseManagementIssueNotesDao.class);
+    private final BillingONCHeader1Dao billing = mock(BillingONCHeader1Dao.class);
+    private final GroupNoteDao groups = mock(GroupNoteDao.class);
+    private final NoteSelectionCriteria criteria = new NoteSelectionCriteria();
+    private final List<Map<String, Object>> metadata = new ArrayList<>();
+    private final Map<Long, CaseManagementNote> bodies = new LinkedHashMap<>();
+    private final ArrayList<HashMap<String, ? extends Object>> eforms = new ArrayList<>();
+    private final List<PatientForm> forms = new ArrayList<>();
+    private String province = "BC";
+
+    @BeforeEach
+    void configureSelector() {
+        criteria.setDemographicId(PATIENT);
+        criteria.setUserRole("doctor");
+        criteria.setUserName(PROVIDER);
+        criteria.setProgramId("1");
+        when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        when(manager.filterNotes1(eq(PROVIDER), anyCollection(), eq("1"))).thenAnswer(call -> {
+            Collection<EChartNoteEntry> entries = call.getArgument(1);
+            return entries.stream().filter(entry -> entry.getProgramId() != 99).toList();
+        });
+        when(notes.getRawNoteInfoMapByDemographic("101")).thenReturn(metadata);
+        when(notes.getNotes(anyList())).thenAnswer(call -> {
+            List<Long> ids = call.getArgument(0);
+            return new ArrayList<>(ids.stream().map(bodies::get).toList());
+        });
+        when(notes.getTimelineEditors(anyList())).thenAnswer(call -> {
+            Map<Long, List<Provider>> result = new HashMap<>();
+            for (var selected : call.<List<CaseManagementNote>>getArgument(0)) result.put(selected.getId(), List.of());
+            return result;
+        });
+        ReflectionTestUtils.setField(service, "caseManagementNoteDao", notes);
+        ReflectionTestUtils.setField(service, "groupNoteDao", groups);
+        ReflectionTestUtils.setField(service, "caseManagementManager", manager);
+        ReflectionTestUtils.setField(service, "billingONCHeader1Dao", billing);
+        ReflectionTestUtils.setField(service, "cmeIssueNotesDao", issues);
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(CaseManagementIssueNotesDao.class, issues);
+        registerMock(BillingONCHeader1Dao.class, billing);
+    }
+
+    private NoteSelectionResult select() {
+        var config = mock(CarlosProperties.class);
+        when(config.getProperty("billregion", "")).thenReturn(province);
+        try (var settings = mockStatic(CarlosProperties.class); var patientForms = mockStatic(EctFormData.class);
+                var eformData = mockStatic(EFormUtil.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(config);
+            patientForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(PATIENT))
+                    .thenAnswer(call -> new ArrayList<>(forms));
+            eformData.when(() -> EFormUtil.listPatientEFormsNoData("101", "doctor," + PROVIDER))
+                    .thenAnswer(call -> new ArrayList<>(eforms));
+            return service.findNotes(user, criteria);
+        }
+    }
+
+    private CaseManagementNote addLocal(int id, String uuid, Date observed, String provider, int program) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", (long) id);
+        row.put("uuid", uuid);
+        row.put("observation_date", observed);
+        row.put("providerNo", provider);
+        row.put("program_no", String.valueOf(program));
+        row.put("reporter_caisi_role", "1");
+        metadata.add(row);
+        var body = new CaseManagementNote();
+        body.setId((long) id);
+        body.setUuid(uuid);
+        body.setProviderNo(provider);
+        body.setNote("Synthetic note " + id);
+        body.setObservation_date(observed);
+        body.setDemographic_no("101");
+        bodies.put((long) id, body);
+        return body;
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 19, 20, 21, 40})
+    void shouldReturnTheExpectedIdsAndContinuation_forBothPaginationCallers(int size) {
+        var allIds = IntStream.rangeClosed(1, size).boxed().toList();
+        allIds.forEach(id -> addLocal(id, "uuid-" + id, new Date(id), PROVIDER, 1));
+        for (int offset : List.of(0, 20, 40, 60)) {
+            criteria.setFirstResult(offset);
+            criteria.setSliceFromEndOfList(true);
+            var chart = select();
+            int end = Math.max(0, size - offset);
+            assertThat(chart.getNotes()).extracting(NoteDisplay::getNoteId)
+                    .containsExactlyElementsOf(allIds.subList(Math.max(0, end - 20), end));
+            assertThat(chart.isMoreNotes()).isEqualTo(offset > 0);
+            criteria.setSliceFromEndOfList(false);
+            var rest = select();
+            assertThat(rest.getNotes()).extracting(NoteDisplay::getNoteId)
+                    .containsExactlyElementsOf(allIds.subList(Math.min(offset, size), Math.min(offset + 20, size)));
+            assertThat(rest.isMoreNotes()).isEqualTo(size - offset >= 20);
+        }
+    }
+
+    @Test
+    void shouldChooseLatestRowsBeforeAccessFiltering_forRevisionsAndLegacyNullUuids() {
+        addLocal(9, "hidden-revision", TIE, PROVIDER, 99);
+        addLocal(8, "hidden-revision", TIE, PROVIDER, 1);
+        addLocal(7, null, TIE, PROVIDER, 1).setSigned(true);
+        addLocal(6, null, TIE, PROVIDER, 1);
+        addLocal(5, "other", null, "other-provider", 1).setSigned(true);
+        var result = select();
+        assertThat(result.getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(7, 5);
+        assertThat(result.getNotes()).extracting(NoteDisplay::isEditable).containsExactly(true, false);
+        assertThat(result.getNotes()).extracting(NoteDisplay::getNote).containsExactly("Synthetic note 7", "Synthetic note 5");
+        verify(notes).getNotes(List.of(7L, 5L));
+    }
+
+    @Test
+    void shouldRetainSourceIdentityAndOrder_forTiesAcrossNotesFormsAndOntarioInvoices() {
+        addLocal(7, "local", TIE, PROVIDER, 1);
+        var eform = new HashMap<String, Object>();
+        eform.putAll(Map.of("fdid", "7", "formDate", "2026-01-01", "formTime", "10:00:00",
+                "formName", "Synthetic form", "formSubject", "Synthetic visit", "providerNo", PROVIDER));
+        eforms.add(eform);
+        forms.add(new PatientForm("BPMH", 7, PATIENT, null, new Timestamp(TIE.getTime())));
+        var invoice = mock(BillingONCHeader1.class);
+        when(invoice.getId()).thenReturn(7);
+        when(billing.getInvoicesMeta(PATIENT)).thenReturn(List.of(Map.of("id", 7, "billingDate", "2026-01-01",
+                "billing_time", "10:00:00", "provider_no", PROVIDER)));
+        when(billing.getInvoicesByIds(List.of(7))).thenAnswer(call -> new ArrayList<>(List.of(invoice)));
+        var bc = select().getNotes();
+        assertThat(bc).extracting(NoteDisplay::getNoteId).containsExactly(7, 7, 7);
+        assertThat(bc.get(0).getNote()).isEqualTo("Synthetic note 7");
+        assertThat(bc.get(1).isEformData()).isTrue();
+        assertThat(bc.get(2).isEncounterForm()).isTrue();
+        verify(billing, never()).getInvoicesMeta(PATIENT);
+        province = "ON";
+        var on = select().getNotes();
+        assertThat(on).extracting(NoteDisplay::getNoteId).containsExactly(7, 7, 7, 7);
+        assertThat(on.get(3).isInvoice()).isTrue();
+        assertThat(((NoteDisplayNonNote) on.get(3)).getLinkInfo()).contains("billing_no=7");
+    }
+
+    @Test
+    void shouldRecheckGroupAccessAndKeepTheSharedNoteReadOnly_onEveryRequest() {
+        var local = addLocal(11, "shared", TIE, PROVIDER, 1);
+        metadata.clear();
+        local.setDemographic_no("707");
+        var facility = new Facility();
+        facility.setEnableGroupNotes(true);
+        when(user.getCurrentFacility()).thenReturn(facility);
+        var link = new GroupNoteLink();
+        link.setNoteId(11);
+        link.setCreated(TIE);
+        when(groups.findLinksByDemographic(PATIENT)).thenReturn(List.of(link));
+        var result = select().getNotes();
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).isGroupNote()).isTrue();
+        assertThat(result.get(0).isReadOnly()).isTrue();
+        assertThat(result.get(0).getLocation()).isEqualTo("707");
+        facility.setEnableGroupNotes(false);
+        assertThat(select().getNotes()).isEmpty();
+    }
+
+    @Test
+    void shouldApplyProviderRoleIssueAndOpenDateBounds_beforeSlicing() {
+        addLocal(1, "a", new Date(1000), PROVIDER, 1);
+        addLocal(2, "b", new Date(2000), PROVIDER, 1);
+        addLocal(3, "c", new Date(3000), PROVIDER, 1);
+        addLocal(4, "d", new Date(2000), "other", 1);
+        addLocal(5, "e", new Date(2000), PROVIDER, 1);
+        metadata.get(4).put("reporter_caisi_role", "2");
+        criteria.setProviders(new ArrayList<>(List.of(PROVIDER)));
+        criteria.setRoles(new ArrayList<>(List.of("1")));
+        criteria.setIssues(new ArrayList<>(List.of("7")));
+        when(issues.getNoteIdsWhichHaveIssues(new String[]{"7"})).thenReturn(List.of(1, 2, 3, 4, 5));
+        criteria.setStartDate(new Date(1000));
+        criteria.setEndDate(new Date(3000));
+        criteria.setMaxResults(1);
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(2);
+        when(issues.getNoteIdsWhichHaveIssues(new String[]{"7"})).thenReturn(List.of(4));
+        assertThat(select().getNotes()).isEmpty();
+    }
+
+    @Test
+    void shouldPropagateHydrationFailureAndReloadTheEditedNote_onRetry() {
+        var body = addLocal(7, "editable", TIE, PROVIDER, 1);
+        when(notes.getNotes(List.of(7L))).thenThrow(new IllegalStateException("synthetic read failed"))
+                .thenAnswer(call -> new ArrayList<>(List.of(body)));
+        assertThatThrownBy(this::select).isInstanceOf(IllegalStateException.class);
+        body.setNote("Synthetic edited note");
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNote).containsExactly("Synthetic edited note");
+    }
+
+    @Test
+    void shouldKeepCollectionOrder_forNonDateSortsAndNullDatesLastForBothDateSorts() {
+        addLocal(3, "later", new Date(3000), PROVIDER, 1);
+        addLocal(2, "undated", null, PROVIDER, 1);
+        addLocal(1, "earlier", new Date(1000), PROVIDER, 1);
+        for (String sort : List.of("providerName", "programName", "roleName")) {
+            criteria.setNoteSort(sort);
+            assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(3, 2, 1);
+        }
+        criteria.setNoteSort("observation_date_desc");
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(3, 1, 2);
+        criteria.setNoteSort("observation_date_asc");
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(1, 3, 2);
+    }
+
+    @Test
+    void shouldSurfaceAMissingGroupBodyAndRetry_whenTheLinkChangesDuringLoading() {
+        var facility = new Facility();
+        facility.setEnableGroupNotes(true);
+        when(user.getCurrentFacility()).thenReturn(facility);
+        var link = new GroupNoteLink();
+        link.setNoteId(11);
+        link.setCreated(TIE);
+        when(groups.findLinksByDemographic(PATIENT)).thenReturn(List.of(link));
+        when(notes.getNotes(List.of(11L))).thenAnswer(call -> new ArrayList<>(bodies.values()));
+        assertThatThrownBy(this::select).isInstanceOf(RuntimeException.class);
+        var restored = addLocal(11, "restored-group", TIE, PROVIDER, 1);
+        metadata.clear();
+        restored.setDemographic_no("707");
+        var result = select().getNotes();
+        assertThat(result).extracting(NoteDisplay::getNote).containsExactly("Synthetic note 11");
+        assertThat(result.get(0).isReadOnly()).isTrue();
+    }
+
+    @Test
+    void shouldLoadIssueFlagsForAnExistingNote_whenTheCallerHasNoPreloadedAssociations() {
+        var note = new CaseManagementNote();
+        assertThat(new NoteDisplayLocal(null, note).isCpp()).isFalse();
+        verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
+
+        note.setId(8L);
+        var definition = new Issue();
+        definition.setCode("MedHistory");
+        var issue = new CaseManagementIssue();
+        issue.setIssue(definition);
+        when(issues.getNoteIssues(8)).thenReturn(List.of(issue));
+
+        var display = new NoteDisplayLocal(null, note);
+        assertThat(display.containsIssue("MedHistory")).isTrue();
+        assertThat(display.isCpp()).isTrue();
+        verify(issues).getNoteIssues(8);
+    }
+
+    @Test
+    void shouldRenderTheSelectedEditorsAndIssueFlags_withoutReadingAnInaccessibleProgramsNotes() {
+        var selected = addLocal(8, "visible", TIE, PROVIDER, 1);
+        addLocal(9, "hidden", TIE, PROVIDER, 99);
+        var author = new Provider();
+        author.setFirstName("Synthetic");
+        author.setLastName("Editor");
+        var definition = new Issue();
+        definition.setCode("MedHistory");
+        var link = new CaseManagementIssue();
+        link.setIssue(definition);
+        List<Long> editorNoteIds = new ArrayList<>();
+        when(notes.getTimelineEditors(anyList())).thenAnswer(call -> {
+            for (var note : call.<List<CaseManagementNote>>getArgument(0)) editorNoteIds.add(note.getId());
+            return Map.of(selected.getId(), List.of(author));
+        });
+        when(notes.getTimelineIssues(List.of(8L))).thenReturn(Map.of(8L, List.of(link)));
+        var page = select().getNotes();
+        assertThat(page).hasSize(1);
+        assertThat(page.get(0).getEditorNames()).containsExactly(author.getFormattedName());
+        assertThat(page.get(0).containsIssue("MedHistory")).isTrue();
+        assertThat(page.get(0).containsIssue("OMeds")).isFalse();
+        assertThat(page.get(0).isCpp()).isTrue();
+        assertThat(editorNoteIds).containsExactly(8L);
+        verify(notes).getTimelineEditors(anyList());
+        verify(notes).getTimelineIssues(List.of(8L));
+        verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
+    }
+
+}
