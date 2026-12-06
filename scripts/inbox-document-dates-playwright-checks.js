@@ -100,7 +100,8 @@ async function workflow(s) {
       await inbox.locator(selector).count() ? inbox.locator(selector).isChecked() : null));
     assert(rows.includes(`DOC:${documentNo}`),
       `Received-date search silently omitted the matching document (preference=${preference}, SQL match=${matchingDocument}, filters=${filters}, hidden=${hidden}, types=${types}, form=${form}, rows=${rows.length})`);
-    if (hospitalReport) assert(rows.includes(`HRM:${hospitalReport}`), 'The final-day hospital report was missing');
+    if (hospitalReport) assert(rows.includes(`HRM:${hospitalReport}`),
+      `The final-day hospital report was missing (preference=${preference}, filters=${filters}, hidden=${hidden}, types=${types}, dateRange=${form.slice(1)}, returnedTypes=${rows.map(row => row.split(':')[0])})`);
     const total = Number(await inbox.locator('#totalResultsCount').inputValue());
     assert(Number.isInteger(total) && total >= 1,
       `Received-date search found the document but the inbox count omitted it (total=${total})`);

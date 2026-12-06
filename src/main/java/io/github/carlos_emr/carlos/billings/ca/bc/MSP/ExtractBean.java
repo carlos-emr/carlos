@@ -494,6 +494,11 @@ public class ExtractBean extends Object implements Serializable {
         return amount;
     }
 
+    /** Seven decimal digits representing exact cents in a Teleplan claim record. */
+    public static String wireClaimAmount(String dollars) {
+        return Misc.forwardZero(claimAmount(dollars).movePointRight(2).toBigIntegerExact().toString(), 7);
+    }
+
     public String getClaimDetailRecord(Billingmaster bm, String LogNo) {
         String dataLine = Misc.forwardSpace(bm.getClaimcode(), 3)            //p00   3
                 + Misc.forwardSpace(bm.getDatacenter(), 5)           //p02   5
@@ -509,7 +514,7 @@ public class ExtractBean extends Object implements Serializable {
                 + Misc.forwardSpace(bm.getAfterHour(), 1)           //p24   1
                 + Misc.forwardZero(bm.getNewProgram(), 2)           //p25   2
                 + Misc.forwardZero(bm.getBillingCode(), 5)          //p26   5
-                + Misc.forwardZero(claimAmount(bm.getBillAmount()).movePointRight(2).toBigIntegerExact().toString(), 7)           //p27   7
+                + wireClaimAmount(bm.getBillAmount())           //p27   7
                 + Misc.forwardZero(bm.getPaymentMode(), 1)         //p28   1
                 + Misc.forwardSpace(bm.getServiceDate(), 8)        //p30   8
                 + Misc.forwardZero(bm.getServiceToDay(), 2)        //p32   2

@@ -114,6 +114,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
 
         submission = mock(TeleplanSubmission.class);
+        when(submission.getNumClaims()).thenReturn(1);
         providerData = mockConstruction(ProviderData.class, (mock, context) ->
                 when(mock.getProviderListWithInsuranceNo(anyString())).thenReturn(List.of("101")));
         writer = mockConstruction(TeleplanFileWriter.class, (mock, context) ->
@@ -192,6 +193,19 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         verify(writer.constructed().get(0)).getSubmission(any(), eq(false), any(ProviderData[].class), nullable(String.class));
         verify(submission).commit(startsWith("HJ"), nullable(String.class), eq("J"), eq("1"), nullable(String.class));
         assertThat(request.getAttribute("error")).isNull();
+    }
+
+    @Test
+    void shouldPreserveTheSequence_whenTheSelectionHasNoEligibleLines() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providers", PRACTITIONER);
+        when(submission.getNumClaims()).thenReturn(0);
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("error")).isEqualTo("No eligible claims in the selected Teleplan batch");
+        assertThat(billActivity.constructed()).isEmpty();
     }
 
     @Test
