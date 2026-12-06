@@ -355,7 +355,7 @@ public class LabDataController {
         Boolean isPaged = true;
         Boolean mixLabsAndDocs = true;
         Date startDate = convertDate(query.getStartDate());
-        Date endDate= convertDate(query.getEndDate());
+        Date endDate = convertDate(query.getEndDate());
         CommonLabResultData comLab = new CommonLabResultData();
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean("inboxResultsDao");
         ArrayList<LabResultData> labDocs = new ArrayList<LabResultData>();
@@ -381,10 +381,13 @@ public class LabDataController {
             labDocs.addAll(labs);
         }
         if ((query.getHrm() || all) && (query.getAbnormalBool() == null || !query.getAbnormalBool())) {
+            // HRM compares timestamps directly. The clinic date picker includes the whole final day.
+            Date newest = endDate == null ? null : Date.from(endDate.toInstant().atZone(ZoneId.systemDefault())
+                    .toLocalDate().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().minusMillis(1));
             HRMResultsData hrmResult = new HRMResultsData();
             String searchProvider = query.getProviderSearchFilter().equals(ProviderSearchFilter.ANY_PROVIDER) ? "" : query.getSearchProviderNo();
             labDocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProvider, query.getPatientFirstName(),
-                query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), startDate, endDate, isPaged, page, pageSize, acknowledgedSince));
+                query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), newest, startDate, isPaged, page, pageSize, acknowledgedSince));
         }
         return labDocs;
     }

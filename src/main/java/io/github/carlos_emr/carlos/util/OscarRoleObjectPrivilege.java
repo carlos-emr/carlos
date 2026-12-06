@@ -91,6 +91,19 @@ public class OscarRoleObjectPrivilege {
         return results;
     }
 
+    /** Each listed object is an alternative. A denial applies to the object on which it was assigned. */
+    @SuppressWarnings("unchecked")
+    public static boolean hasPrivilegeForAnyObject(String roleNames, String objectNames, String requestedRights) {
+        if (objectNames == null) return false;
+        List<String> objects = Arrays.stream(objectNames.split(",")).map(String::trim)
+                .filter(name -> !name.isEmpty()).toList();
+        for (Vector<Object> grants : getPrivilegeProps(objects).values()) {
+            if (checkPrivilege(roleNames, (Properties) grants.get(0), (List<String>) grants.get(1),
+                    (List<String>) grants.get(2), requestedRights)) return true;
+        }
+        return false;
+    }
+
     public static Vector<Object> getPrivilegeProp(String objName) {
         Properties prop = new Properties();
         Vector<String> roleInObj = new Vector<String>();

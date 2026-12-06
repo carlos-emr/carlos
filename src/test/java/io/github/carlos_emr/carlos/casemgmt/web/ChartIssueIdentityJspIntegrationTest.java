@@ -296,7 +296,7 @@ class ChartIssueIdentityJspIntegrationTest {
 
     /** The session and request state CaseManagementEntry2Action.edit() leaves before its view result. */
     private static void openClassicEditor(HttpServletRequest request) {
-        signIn(request);
+        signInToChart(request);
         CaseManagementEntryFormBean form = new CaseManagementEntryFormBean();
         List<CheckBoxBean> checklist = new ArrayList<>();
         checklist.add(issue(5101L, 41L, "FAKE Asthma", "local", false, false));

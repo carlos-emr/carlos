@@ -44,7 +44,7 @@
 
 <%
     BigInteger resourceIDBig = (BigInteger) session.getAttribute("resourceID");
-    String resourceID = resourceIDBig.toString();
+    String resourceID = resourceIDBig == null ? "0" : resourceIDBig.toString();
     List<DetailDataCustom> resourceList = (ArrayList<DetailDataCustom>) session.getAttribute("resourceList");
 %>
 
@@ -87,10 +87,10 @@
 
             function download() {
 
-                var resourceID = '<%= SafeEncode.forJavaScript(String.valueOf(session.getAttribute("resourceID"))) %>';
+                var resourceID = '<%= SafeEncode.forJavaScript(resourceID) %>';
                 //alert(resourceID);
 
-                if (resourceID != 0) {
+                if (resourceID !== '0') {
                     document.getElementById("resourceId").value = resourceID;
 
                     var method = jQuery("#method");
@@ -198,7 +198,7 @@
                 </button>
                     <%-- <button class="noBorder blackBox flatLink font12" onclick="window.close()">Close</button> --%>
                 <%} %>
-                <% if (resourceList != null && resourceID != "0") { %>
+                <% if (resourceList != null && !"0".equals(resourceID)) { %>
                 <!-- <button class="btn" onclick="return gobacktoedthome(this)">Cancel</button> -->
                 <!-- <button class="btn" onclick="window.close()">Cancel</button> -->
                 <%} %>

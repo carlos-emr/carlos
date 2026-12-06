@@ -32,7 +32,6 @@ import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.TypeListResult;
 import ca.ontario.health.edt.UpdateRequest;
 import ca.ontario.health.edt.UploadData;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -45,7 +44,7 @@ import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.*;
 /**
  * Defines utility methods for action classes.
  */
-class ActionUtils {
+public class ActionUtils {
 
     static Detail getDetails(HttpServletRequest request) {
         Detail result = (Detail) request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
@@ -98,7 +97,7 @@ class ActionUtils {
         return result;
     }
 
-    static List<BigInteger> getResourceIds(HttpServletRequest request) {
+    public static List<BigInteger> getResourceIds(HttpServletRequest request) {
         String[] resourceIds = request.getParameterValues(REQUEST_ATTR_KEY_RESOURCE_ID);
 
         List<BigInteger> ids = new ArrayList<BigInteger>();
@@ -107,7 +106,7 @@ class ActionUtils {
         }
 
         for (String i : resourceIds) {
-            ids.add(BigInteger.valueOf(ConversionUtils.fromIntString(i)));
+            ids.add(new BigInteger(i));
         }
         return ids;
     }

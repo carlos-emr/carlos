@@ -48,9 +48,6 @@ import jakarta.servlet.jsp.JspException;
 import jakarta.servlet.jsp.JspWriter;
 import jakarta.servlet.jsp.PageContext;
 import jakarta.servlet.jsp.tagext.Tag;
-import java.util.List;
-import java.util.Properties;
-import java.util.Vector;
 
 public class SecurityTag implements Tag {
     private PageContext pageContext;
@@ -120,8 +117,8 @@ public class SecurityTag implements Tag {
                     // do nothing.
                 }
             }
-            Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-            if (OscarRoleObjectPrivilege.checkPrivilege(currentRoles(request, roleName, actor), (Properties) v.get(0), (List<String>) v.get(1), (List<String>) v.get(2), rights)) {
+            String roles = currentRoles(request, roleName, actor);
+            if (OscarRoleObjectPrivilege.hasPrivilegeForAnyObject(roles, objectName, rights)) {
                 ret = EVAL_BODY_INCLUDE;
             } else {
                 ret = SKIP_BODY;

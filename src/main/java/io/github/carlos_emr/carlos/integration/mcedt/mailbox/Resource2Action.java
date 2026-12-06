@@ -174,12 +174,8 @@ public class Resource2Action extends ActionSupport {
 
 
     public String changeDisplay() throws Exception {
-        return reset();
-    }
-
-    private String reset() throws Exception {
         ActionUtils.removeDetails(request);
-        return execute();
+        return SUCCESS;
     }
 
 

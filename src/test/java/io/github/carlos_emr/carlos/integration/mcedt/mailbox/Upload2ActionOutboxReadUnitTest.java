@@ -6,12 +6,27 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import ca.ontario.health.edt.CommonResult;
+import ca.ontario.health.edt.EDTDelegate;
+import ca.ontario.health.edt.ResourceResult;
+import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.UploadData;
+import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
+import java.math.BigInteger;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,11 +64,14 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        createAndRegisterMock(UserPropertyDAO.class);
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(new MockHttpServletRequest());
         servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
         CarlosProperties config = mock(CarlosProperties.class);
         when(config.getProperty("ONEDT_OUTBOX", "")).thenReturn(outbox.toString());
+        when(config.getProperty("ONEDT_SENT", "")).thenReturn(outbox.resolve("sent").toString());
+        when(config.getProperty("mcedt.service.id")).thenReturn("000123");
         properties = mockStatic(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(config);
     }
@@ -66,6 +84,61 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         if (servlet != null) {
             servlet.close();
         }
+    }
+
+    @Test
+    void shouldListEachConfiguredMailboxOnceAndOrderResourceIdsNumerically() {
+        CarlosProperties config = CarlosProperties.getInstance();
+        when(config.getProperty("mcedt.service.id")).thenReturn("000123");
+        when(config.getProperty("mcedt.service.designated.ids")).thenReturn(null, "", " 000456,000123,000456 ");
+        assertThat(ActionUtils.getServiceIds()).containsExactly("000123");
+        assertThat(ActionUtils.getServiceIds()).containsExactly("000123");
+        assertThat(ActionUtils.getServiceIds()).containsExactly("000123", "000456");
+        var small = new DetailDataCustom();
+        small.setResourceID(BigInteger.valueOf(99));
+        var large = new DetailDataCustom();
+        large.setResourceID(new BigInteger("10000000000"));
+        assertThat(DetailDataCustom.ResourceIdComparator.compare(small, large)).isNegative();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"73,IEDTS0001,true", "73,REFUSED,false", "74,IEDTS0001,false"})
+    void shouldMoveTheClaimOnlyOnItsMatchingSubmissionReceipt(long replyId, String code, boolean sent)
+            throws Exception {
+        String filename = "FAKE.CLAIM";
+        byte[] claim = pattern(90, 4);
+        Files.write(outbox.resolve(filename), claim);
+        Files.createDirectories(outbox.resolve("sent"));
+        EDTDelegate delegate = mock(EDTDelegate.class);
+        when(delegate.upload(anyList())).thenReturn(receipt(73, "IEDTS0001", filename));
+        when(delegate.submit(List.of(BigInteger.valueOf(73)))).thenReturn(receipt(replyId, code, filename));
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
+            Upload2Action action = spy(new Upload2Action());
+            action.setFileName(filename);
+            action.setResourceType("CL");
+            doReturn("Synthetic disposition").when(action).getText(anyString(), any(String[].class));
+
+            action.uploadSubmitToMcedt();
+
+            verify(delegate).submit(List.of(BigInteger.valueOf(73)));
+            assertThat(Files.exists(outbox.resolve(filename))).isEqualTo(!sent);
+            assertThat(Files.exists(outbox.resolve("sent").resolve(filename))).isEqualTo(sent);
+            assertThat(Files.readAllBytes((sent ? outbox.resolve("sent") : outbox).resolve(filename))).isEqualTo(claim);
+        }
+    }
+
+    private static ResourceResult receipt(long resource, String code, String filename) {
+        ResponseResult response = new ResponseResult();
+        response.setResourceID(BigInteger.valueOf(resource));
+        response.setDescription(filename);
+        CommonResult result = new CommonResult();
+        result.setCode(code);
+        result.setMsg("Synthetic disposition");
+        response.setResult(result);
+        ResourceResult receipt = new ResourceResult();
+        receipt.getResponse().add(response);
+        return receipt;
     }
 
     @Test

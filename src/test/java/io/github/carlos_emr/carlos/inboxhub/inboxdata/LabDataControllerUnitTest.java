@@ -195,6 +195,28 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         return query;
     }
 
+    @Test
+    void shouldIncludeTheEndOfTheLastDay_whenSearchingHospitalReportsByDate() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        springUtilsMock.when(() -> SpringUtils.getBean("inboxResultsDao")).thenReturn(mock(InboxResultsDao.class));
+        LabDataController controller = new LabDataController();
+        InboxhubQuery query = allTypesQuery("N");
+        query.setHrm(true);
+        query.setStartDate("2026-03-03");
+        query.setEndDate("2026-03-05");
+        try (var labs = mockConstruction(CommonLabResultData.class);
+             var reports = mockConstruction(HRMResultsData.class)) {
+            controller.getLabData(null, query);
+            Date newest = new Date(controller.convertDate("2026-03-06").getTime() - 1);
+            verify(reports.constructed().get(0)).populateHRMdocumentsResultsData(isNull(), eq("999998"),
+                    eq(""), eq(""), eq(""), isNull(), eq("N"), eq(newest), eq(controller.convertDate("2026-03-03")),
+                    eq(true), eq(0), eq(20), isNull());
+        }
+    }
+
     /** The acknowledgement bound each source received: documents, labs, then HRM reports. */
     private List<Date> boundsPassedToEachSource(LabDataController controller, InboxhubQuery query) {
         // CommonLabResultData's static fields read these beans. Without them, a JVM where this is
