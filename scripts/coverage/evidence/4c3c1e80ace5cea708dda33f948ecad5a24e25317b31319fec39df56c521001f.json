@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "938b29ee41f43d05e927e656c92ef78355c42212",
+  "comparisonSha256": "8915859bac990195f6375ff67cdee97c240f476fe3dfb7ba223a69cf430620b8",
+  "baselineCommit": "f6144519025506a8df8c5747f3822d8da8378393",
+  "baselineSourceTree": "938b29ee41f43d05e927e656c92ef78355c42212",
+  "baselineReportSha256": "03b6974586e3170bcaf33893f10040cbfab28f01c602a2ca1bc87a9178c41cec",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 95,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFiles2ActionTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloadsUnitTest"
+  ],
+  "baselineTestReportsSha256": "9442316f375f2a8da97ce1efa219152f8cb1f8b50c5fe26bd2f33638c653fb2c",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportCsvDownloads.java": {
+      "lines": 95.88,
+      "sourceBlob": "1114d802789733de69499c78175ee54bc44781c2",
+      "instructions": 96.62,
+      "branches": 91.53
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFiles2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "7b7a00952b5d79820f9497cfe6b651e2bf711f0b",
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}
