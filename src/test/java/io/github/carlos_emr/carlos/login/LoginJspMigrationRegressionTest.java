@@ -518,7 +518,7 @@ class LoginJspMigrationRegressionTest {
                 .contains("LoginCredentialCache.getInstance().consume")
                 .contains("LoginCredentialCache.getInstance().store")
                 .contains("session.setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, token)")
-                .contains("response.sendRedirect(request.getContextPath() + \"/forcepasswordreset\")")
+                .contains("response.sendRedirect(ContainerRequestPath.localPath(request, \"/forcepasswordreset\"))")
                 .contains("hasValidLoginCredentialsToken")
                 .contains("loginFailedRedirectUrl")
                 .contains("URLEncoder.encode(errorMessage, StandardCharsets.UTF_8)")

@@ -51,11 +51,17 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAu
  * Admits a call to the session REST surface ({@code /ws/rs}) only when the caller's existing HTTP session
  * holds a signed-in user; anyone else gets a 401.
  *
+ * <p>Runs in {@link Phase#READ}, ahead of CXF's {@code JAXRSInInterceptor} ({@link Phase#UNMARSHAL}),
+ * matching {@code OAuthInterceptor}. Unauthenticated requests (valid routes, nonexistent routes,
+ * unsupported HTTP methods, {@code OPTIONS}, unsupported {@code Content-Type}, or malformed JSON/XML
+ * bodies) therefore fail with a uniform 401 before route dispatch, content negotiation, or
+ * Jackson/JAXB body unmarshalling can execute.</p>
+ *
  * <p>Refusing must cost an anonymous caller as little as possible: the lookup never creates a
  * session, and the synchronous {@code REST WS: NOT AUTHORIZED} audit rows are bounded per client address
  * and server-wide by a {@link FailureAuditBudget} with the same limits {@code OAuthInterceptor} applies to
  * {@code /ws/services}. When the budget closes, one {@code REST WS: NOT AUTHORIZED SUPPRESSED} row records
- * it, so the audit trail still shows a flood without one database write per request.
+ * it, so the audit trail still shows a flood without one database write per request.</p>
  */
 public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Message> {
 
@@ -73,7 +79,7 @@ public class AuthenticationInInterceptor extends AbstractPhaseInterceptor<Messag
     }
 
     AuthenticationInInterceptor(FailureAuditBudget failureAuditBudget) {
-        super(Phase.PRE_INVOKE);
+        super(Phase.READ);
         this.failureAuditBudget = failureAuditBudget;
     }
 
