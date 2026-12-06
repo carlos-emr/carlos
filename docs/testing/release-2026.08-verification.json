@@ -752,7 +752,8 @@
         "package-beta5-upgrade",
         "package-beta8-upgrade",
         "package-beta10-upgrade",
-        "packaged-o19-migrated"
+        "packaged-o19-migrated",
+        "package-beta10-o19-resume"
       ]
     },
     {
@@ -770,7 +771,7 @@
         "scripts/ci/test_installed_o19_manifests.py",
         "scripts/ci/test_upgrade_manifest_contract.py"
       ],
-      "implementation": "Run real clean-install, predecessor-upgrade, reconfigure and data-preserving reinstall on the supported packaged OS; reconcile main-only host/MariaDB recovery fixes. Test both app and DrugRef locks and the separately pinned candidate CLI and unchanged published predecessor CLIs.",
+      "implementation": "Run real clean-install, predecessor-upgrade, reconfigure and data-preserving reinstall on the supported packaged OS; reconcile main-only host/MariaDB recovery fixes. Test both app and DrugRef locks and the separately pinned candidate CLI and unchanged published predecessor CLIs. Qualify an OSCAR 19 import stopped before copy across the same upgrade on a pristine target.",
       "cases": "Installed version/build identity; MariaDB system tables and existing clinical datadir; IPv4/IPv6 nginx default sites; ports in use; cert renewal, service user/modes/paths; paused import guard; dependency-lock enforcement; app/DrugRef startup; failed configure and recovery; published predecessor version layouts; no source-copied fixtures substituted for package files.",
       "acceptance": "Fresh install and supported upgrade/reinstall preserve data, configuration and keys, restore service correctly, and exercise the actual built .deb/WAR and pinned CLI.",
       "requiredChecks": [
@@ -790,7 +791,8 @@
         "package-main-upgrade",
         "package-beta5-upgrade",
         "package-beta8-upgrade",
-        "package-beta10-upgrade"
+        "package-beta10-upgrade",
+        "package-beta10-o19-resume"
       ]
     },
     {
@@ -7902,6 +7904,53 @@
       "timeoutSeconds": 18000,
       "lifecycleRoles": [
         "beta10"
+      ],
+      "runtimeConstraints": {
+        "node": "22"
+      }
+    },
+    {
+      "id": "package-beta10-o19-resume",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "deploymentScope": "orchestrated-package-lifecycle",
+      "requiresEnvironment": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "CARLOS_PACKAGE_LIFECYCLE_CONFIG"
+      ],
+      "requiresExecutables": [
+        "docker",
+        "dpkg-deb",
+        "dpkg",
+        "node"
+      ],
+      "command": [
+        "python3",
+        "scripts/ci/run-package-lifecycle.py",
+        "--profile",
+        "{profile}",
+        "--artifact",
+        "{artifact}",
+        "--output",
+        "{run}/lifecycle-result.json",
+        "--role",
+        "o19-resume"
+      ],
+      "resultContract": {
+        "file": "lifecycle-result.json",
+        "assertions": [
+          "complete-lifecycle-core"
+        ]
+      },
+      "timeoutSeconds": 18000,
+      "lifecycleRoles": [
+        "o19-resume"
       ],
       "runtimeConstraints": {
         "node": "22"

@@ -15,7 +15,8 @@ from unittest.mock import patch
 import release_verification as gate
 from junit_evidence import EvidenceError
 from lifecycle_baselines import BASELINE_TAGS
-from package_lifecycle import CELL_ASSERTIONS, validate_config, validate_inventory, require_checkout_playwright
+from o19_package_lifecycle import OSCAR_COMMIT, contract_digest, pre_copy_state
+from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS, validate_config, validate_inventory, require_checkout_playwright
 
 
 class PackageLifecycleTest(unittest.TestCase):
@@ -325,7 +326,7 @@ class PackageLifecycleTest(unittest.TestCase):
             with self.assertRaises(EvidenceError):
                 validate_inventory(document, source, 'ON', 'c' * 64, root, gate.read_json, gate.digest, ['historical'], target_package_hash='d' * 64)
             path = root / 'plan.json'
-            for required in ('package-beta5-upgrade', 'package-beta8-upgrade', 'package-beta10-upgrade'):
+            for required in ('package-beta5-upgrade', 'package-beta8-upgrade', 'package-beta10-upgrade', 'package-beta10-o19-resume'):
                 plan = gate.read_json(gate.DEFAULT_PLAN)
                 plan['checks'] = [row for row in plan['checks'] if row['id'] != required]
                 path.write_text(json.dumps(plan))
@@ -399,7 +400,7 @@ class PackageLifecycleTest(unittest.TestCase):
     def fixture(self, root):
         source = {'commit': 'a' * 40, 'tree': 'b' * 40, 'clean': True}
         document = {'schemaVersion': 1, 'source': source, 'profile': 'ON', 'warSha256': 'c' * 64, 'targetPackageSha256': 'd' * 64, 'cells': []}
-        for role in ('clean', *BASELINE_TAGS):
+        for role in ('clean', *BASELINE_TAGS, 'o19-resume'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
                 'dependencyContract': {'floor': '1.3.9', 'installedCli': '1.3.9', 'olderCliRefused': True,
@@ -411,9 +412,14 @@ class PackageLifecycleTest(unittest.TestCase):
             if role != 'clean':
                 pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
                 baseline = next(row for row in (pins, *pins['additionalSupportedBaselines'])
-                                if row['tag'] == BASELINE_TAGS[role])
+                                if row['tag'] == BASELINE_TAGS['beta10' if role == 'o19-resume' else role])
                 cell['dependencyContract']['installedCli'] = baseline['cliVersion']
                 cell['initialDeployment']['packageSha256'] = next(a['sha256'] for a in baseline['assets'] if a['name'].startswith('carlos-emr_'))
+            if role == 'o19-resume':
+                cell['assertions'] = dict.fromkeys(RESUME_ASSERTIONS, True)
+                cell['o19Recovery'] = {'previousContract': baseline['o19ContractSha256']['ON'],
+                    'currentContract': contract_digest(gate.ROOT / 'database/mysql/schema-contract/on.json'),
+                    'sourceRevision': OSCAR_COMMIT}
             path = root / (role + '.json'); gate.write_json(path, cell)
             document['cells'].append({'role': role, 'path': path.name, 'sha256': gate.digest(path)})
         (root / 'lifecycle.json').write_text(json.dumps(document))
@@ -430,6 +436,34 @@ class PackageLifecycleTest(unittest.TestCase):
             for roles in (document['cells'][:2], [document['cells'][0], document['cells'][1], document['cells'][1]]):
                 broken = copy.deepcopy(document); broken['cells'] = roles
                 with self.assertRaises(EvidenceError): self.validate(root, source, broken)
+
+    def test_resume_refuses_a_partial_copy_or_unrelated_preflight_failure(self):
+        stage = {'phases': {'stage': {'status': 'done'}, 'backup': {'status': 'done'}}}
+        width = {'id': 'target-column-width', 'severity': 'blocker', 'detail': 'measurementMap.lab_type'}
+        with tempfile.TemporaryDirectory() as temporary, patch('o19_package_lifecycle.STATE', Path(temporary)):
+            pre_copy_state(stage, [width])
+            with self.assertRaises(EvidenceError):
+                pre_copy_state(stage, [width, {'id': 'unrelated', 'severity': 'blocker'}])
+            (Path(temporary) / 'etl-progress.json').write_text(json.dumps({'tables': {'appointment': 1}}))
+            with self.assertRaises(EvidenceError):
+                pre_copy_state(stage, [width])
+
+    def test_direct_upgrade_and_resumed_import_prove_independent_results(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, document = self.fixture(root)
+            row = next(r for r in document['cells'] if r['role'] == 'o19-resume')
+            path = root / row['path']
+            original = gate.read_json(path)
+            for section, field, invalid in [('assertions', 'deferred-package-upgrade', False),
+                    ('assertions', 'resumed-import-verified', False),
+                    ('o19Recovery', 'previousContract', '0' * 64), ('o19Recovery', 'currentContract', '0' * 64)]:
+                cell = copy.deepcopy(original)
+                cell[section][field] = invalid
+                path.write_text(json.dumps(cell))
+                row['sha256'] = gate.digest(path)
+                with self.subTest(field=field), self.assertRaises(EvidenceError):
+                    self.validate(root, source, document)
 
     def test_receipts_require_the_installed_cli_for_each_baseline_and_actual_refusal_below_the_floor(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -528,10 +562,11 @@ class PackageLifecycleTest(unittest.TestCase):
 sys.path.insert(0,sys.argv[1])
 import release_verification as gate
 from lifecycle_baselines import BASELINE_TAGS
-from package_lifecycle import CELL_ASSERTIONS
+from o19_package_lifecycle import OSCAR_COMMIT, contract_digest
+from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS
 directory=pathlib.Path(sys.argv[2]); artifact=pathlib.Path(sys.argv[3]); source=gate.source_identity(pathlib.Path.cwd())
 document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.digest(artifact),'targetPackageSha256':'d'*64,'cells':[]}
-for role in ['clean', *BASELINE_TAGS]:
+for role in ['clean', *BASELINE_TAGS, 'o19-resume']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
   'dependencyContract':{'floor':'1.3.9','installedCli':'1.3.9','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
@@ -539,9 +574,13 @@ for role in ['clean', *BASELINE_TAGS]:
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':
   pins=gate.read_json(gate.ROOT/'docs/testing/release-2026.08-lifecycle-baselines.json')
-  baseline=next(row for row in (pins, *pins['additionalSupportedBaselines']) if row['tag']==BASELINE_TAGS[role])
+  baseline=next(row for row in (pins, *pins['additionalSupportedBaselines']) if row['tag']==BASELINE_TAGS['beta10' if role == 'o19-resume' else role])
   cell['dependencyContract']['installedCli']=baseline['cliVersion']
   cell['initialDeployment']['packageSha256']=next(a['sha256'] for a in baseline['assets'] if a['name'].startswith('carlos-emr_'))
+ if role=='o19-resume':
+  cell['assertions']=dict.fromkeys(RESUME_ASSERTIONS,True)
+  cell['o19Recovery']={'previousContract':baseline['o19ContractSha256']['ON'],
+   'currentContract':contract_digest(gate.ROOT/'database/mysql/schema-contract/on.json'),'sourceRevision':OSCAR_COMMIT}
  path=directory/(role+'.json');gate.write_json(path,cell)
  document['cells'].append({'role':role,'path':path.name,'sha256':gate.digest(path)})
 gate.write_json(directory/'lifecycle.json',document)

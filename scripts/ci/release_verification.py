@@ -156,7 +156,8 @@ def load_plan(path=DEFAULT_PLAN, root=ROOT):
     if role_checks:
         expected_roles = {'package-clean-reinstall': ['clean'], 'package-main-upgrade': ['main'],
                           'package-beta5-upgrade': ['historical'], 'package-beta8-upgrade': ['previous'],
-                          'package-beta10-upgrade': ['beta10']}
+                          'package-beta10-upgrade': ['beta10'],
+                          'package-beta10-o19-resume': ['o19-resume']}
         required_checks = {name for workstream in work for name in workstream.get('requiredChecks', [])}
         if (role_checks != expected_roles or not set(role_checks) <= required_checks
                 or any(set(check.get('profiles', [])) != {'ON', 'BC'}

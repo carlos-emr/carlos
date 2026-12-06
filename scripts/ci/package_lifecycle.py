@@ -7,9 +7,13 @@ import subprocess
 from command_evidence import relative_file
 from junit_evidence import EvidenceError
 from installed_package_state import version_allowed
+from o19_package_lifecycle import OSCAR_COMMIT, contract_digest
 from lifecycle_baselines import BASELINE_TAGS, CANDIDATE_CLI_FLOOR, candidate_cli, required_baselines
 
-ROLES = {'clean', *BASELINE_TAGS}
+ROLES = {'clean', *BASELINE_TAGS, 'o19-resume'}
+RESUME_ASSERTIONS = {'ubuntu-systemd-prerequisite', 'pinned-installation', 'dependency-contract',
+    'pre-copy-refusal', 'deferred-package-upgrade', 'resumed-import-verified', 'candidate-application-bound',
+    'service-health', 'private-recovery-retained'}
 CELL_ASSERTIONS = {'ubuntu-systemd-prerequisite', 'pinned-installation', 'forced-first-login',
     'unchanged-client-before', 'real-transition', 'clinical-cleanup-preserved',
     'documents-cleanup-preserved', 'unchanged-client-after', 'candidate-application-bound',
@@ -36,6 +40,7 @@ def validate_inventory(document, source, profile, artifact_hash, directory, read
         raise EvidenceError('Lifecycle omitted or duplicated a required install/upgrade baseline')
     pins = read_json(Path(__file__).resolve().parents[2] / 'docs/testing/release-2026.08-lifecycle-baselines.json')
     baselines = dict(zip(BASELINE_TAGS, required_baselines(pins), strict=True))
+    baselines['o19-resume'] = baselines['beta10']
     predecessor_pins = {role: next(asset['sha256'] for asset in baseline['assets']
         if asset['name'].startswith('carlos-emr_')) for role, baseline in baselines.items()}
     predecessor_pins['clean'] = target_package_hash
@@ -46,13 +51,20 @@ def validate_inventory(document, source, profile, artifact_hash, directory, read
         if digest(path) != row.get('sha256'):
             raise EvidenceError('Lifecycle cell changed after collection')
         cell = read_json(path)
+        required_assertions = RESUME_ASSERTIONS if row['role'] == 'o19-resume' else CELL_ASSERTIONS
+        if row['role'] == 'o19-resume':
+            contract = Path(__file__).resolve().parents[2] / 'database/mysql/schema-contract' / (profile.lower() + '.json')
+            expected_recovery = {'previousContract': baselines['beta10']['o19ContractSha256'][profile],
+                                 'currentContract': contract_digest(contract), 'sourceRevision': OSCAR_COMMIT}
+            if cell.get('o19Recovery') != expected_recovery:
+                raise EvidenceError('OSCAR 19 resume is missing its published predecessor or candidate schema binding')
         assertions = cell.get('assertions', {})
         binding = cell.get('candidateDeployment', {})
         initial = cell.get('initialDeployment', {})
         dependency = cell.get('dependencyContract', {})
         if (cell.get('source') != source or cell.get('profile') != profile
                 or cell.get('role') != row['role'] or cell.get('warSha256') != artifact_hash
-                or set(assertions) != CELL_ASSERTIONS or any(value is not True for value in assertions.values())
+                or set(assertions) != required_assertions or any(value is not True for value in assertions.values())
                 or cell.get('failureType') is not None or cell.get('recoveryFailureType')
                 or initial.get('scope') != 'installed-package-application'
                 or not re.fullmatch('[0-9a-f]{64}', initial.get('packageSha256', ''))
