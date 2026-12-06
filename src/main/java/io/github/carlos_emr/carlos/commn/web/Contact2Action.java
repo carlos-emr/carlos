@@ -67,7 +67,9 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.BeanUtils;
@@ -155,13 +157,17 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String manage() {
-        String demographicNo = request.getParameter("demographic_no");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String rawDemographicNo = request.getParameter("demographic_no");
+        String demographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemographicNo);
+        if (demographicNo == null) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
-        List<DemographicContact> dcs = demographicContactDao.findByDemographicNoAndCategory(Integer.parseInt(demographicNo), DemographicContact.CATEGORY_PERSONAL);
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_demographic", "r");
+
+        int demographicId = Integer.parseInt(demographicNo);
+        List<DemographicContact> dcs = demographicContactDao.findByDemographicNoAndCategory(demographicId, DemographicContact.CATEGORY_PERSONAL);
         for (DemographicContact dc : dcs) {
             if (dc.getType() == (DemographicContact.TYPE_DEMOGRAPHIC)) {
                 dc.setContactName(demographicDao.getClientByDemographicNo(Integer.parseInt(dc.getContactId())).getFormattedName());

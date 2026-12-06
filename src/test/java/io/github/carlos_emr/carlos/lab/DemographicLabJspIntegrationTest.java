@@ -108,6 +108,10 @@ class DemographicLabJspIntegrationTest {
                 new Object[] {report(802, OLDER_OBR_DATE, "FAKE Lytes")}));
         when(HL7_REPORTS.findByDemographicId(PATIENT)).thenReturn(List.<Object[]>of(
                 new Object[] {report(803, NEWER_OBR_DATE, "FAKE TSH")}));
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        io.github.carlos_emr.carlos.model.security.Secuserrole doctorRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        doctorRole.setRoleName("doctor");
+        when(security.getRoles(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(doctorRole));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
@@ -115,7 +119,7 @@ class DemographicLabJspIntegrationTest {
                 .bean(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class))
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
                 .bean(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class))
-                .bean(SecurityInfoManager.class, mock(SecurityInfoManager.class))
+                .bean(SecurityInfoManager.class, security)
                 // Hl7textResultsData's static initializer
                 .bean(MeasurementsDeletedDao.class, mock(MeasurementsDeletedDao.class))
                 .bean(MeasurementDao.class, mock(MeasurementDao.class))

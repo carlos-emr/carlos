@@ -55,7 +55,8 @@
 
 
 <%@page import="java.util.ArrayList" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -117,7 +118,10 @@
             if (rxBean == null) {
                 rxBean = (RxSessionBean) pageContext.findAttribute("bean");
             }
-            SecurityManager securityManager = new SecurityManager();
+            String rxDemoNo = (rxBean != null && rxBean.getDemographicNo() > 0)
+                    ? String.valueOf(rxBean.getDemographicNo()) : null;
+            boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    loggedInInfo, roleName2$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
         %>
 
 
@@ -400,7 +404,7 @@
 							}
 						%>
                         </td>
-                        <%if (securityManager.hasWriteAccess("_rx", roleName2$, true)) {%>
+                        <%if (hasRxWriteAccess) {%>
                         <td>
                             <%
                                 if (drug.isLocal) {

@@ -60,7 +60,9 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -149,8 +151,14 @@ public class EFormPDFServlet extends HttpServlet {
         // the calling action now performs.
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, "_eform", "r", req.getParameter("demographic_no"))) {
+        String rawDemoNo = req.getParameter("demographic_no");
+        if (rawDemoNo != null && !rawDemoNo.isEmpty()) {
+            String canonicalDemoNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemoNo);
+            if (canonicalDemoNo == null) {
+                throw new SecurityException("missing required sec object (_eform)");
+            }
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalDemoNo, "_eform", "r");
+        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)) {
             throw new SecurityException("missing required sec object (_eform)");
         }
 

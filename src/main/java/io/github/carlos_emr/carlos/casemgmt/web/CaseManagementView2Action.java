@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.*;
 import io.github.carlos_emr.carlos.casemgmt.service.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import org.apache.struts2.ActionSupport;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -895,7 +894,7 @@ public class CaseManagementView2Action extends ActionSupport {
             addGroupNotes(loggedInInfo, notesToDisplay, demographicId, null);
 
             // add eforms to notes list as single line items
-            String roleName = (String) request.getSession().getAttribute("userrole") + "," + (String) request.getSession().getAttribute("user");
+            String roleName = resolveLiveRoleNamesWithProvider(loggedInInfo);
             ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEForms(EFormUtil.DATE, EFormUtil.CURRENT, demoNo, roleName);
 
             // add forms to notes list as single line items
@@ -1239,15 +1238,14 @@ public class CaseManagementView2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        String roleName = (String) request.getSession().getAttribute("userrole") + "," + (String) request.getSession().getAttribute("user");
-        SecurityManager securityManager = new SecurityManager();
+        String roleName = resolveLiveRoleNamesWithProvider(loggedInInfo);
         Set<String> checkedCodes = new HashSet<>();
         for (String code : codes) {
             if (StringUtils.isBlank(code)) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (checkedCodes.add(code) && !canReadIssueCode(code, roleName, securityManager)) {
+            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code, roleName)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
@@ -1267,7 +1265,7 @@ public class CaseManagementView2Action extends ActionSupport {
             // The issue lookup uses the database collation. Authorize the stored code as well
             // when its spelling differs from the request before using its ID to read any notes.
             String code = issue.getCode();
-            if (checkedCodes.add(code) && !canReadIssueCode(code, roleName, securityManager)) {
+            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code, roleName)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }
@@ -1359,10 +1357,28 @@ public class CaseManagementView2Action extends ActionSupport {
         return "listNotes";
     }
 
-    private boolean canReadIssueCode(String code, String roleName, SecurityManager securityManager) {
+    private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code, String roleName) {
         String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(code.toLowerCase(Locale.ROOT));
-        return securityManager.hasReadAccess("_" + code, roleName)
-                && (sectionPrivilege == null || hasPrivilege(sectionPrivilege, roleName));
+        boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                securityInfoManager(), loggedInInfo, "_casemgmt.notes", "_" + code,
+                SecurityInfoManager.READ, demoNo);
+        return issueAllowed && (sectionPrivilege == null || hasPrivilege(sectionPrivilege, roleName));
+    }
+
+    private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
+        StringJoiner joiner = new StringJoiner(",");
+        for (io.github.carlos_emr.carlos.model.security.Secuserrole role : securityInfoManager().getRoles(loggedInInfo)) {
+            if (StringUtils.isNotBlank(role.getRoleName())) {
+                joiner.add(role.getRoleName().trim());
+            }
+        }
+        return joiner.toString();
+    }
+
+    private String resolveLiveRoleNamesWithProvider(LoggedInInfo loggedInInfo) {
+        String roleCsv = resolveLiveRoleCsv(loggedInInfo);
+        String providerNo = loggedInInfo.getLoggedInProviderNo().trim();
+        return roleCsv.isEmpty() ? providerNo : roleCsv + "," + providerNo;
     }
 
     public String search() throws Exception {
@@ -1542,10 +1558,9 @@ public class CaseManagementView2Action extends ActionSupport {
         return view();
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public boolean hasPrivilege(String objectName, String roleName) {
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-        return OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
+        Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+        return OscarRoleObjectPrivilege.checkPrivilege(roleName, v, SecurityInfoManager.READ);
     }
 
     public static String getNoteColour(NoteDisplay noteDisplay) {
@@ -1776,8 +1791,8 @@ public class CaseManagementView2Action extends ActionSupport {
             criteria.setFirstResult(ConversionUtils.fromIntString(offset));
         }
         criteria.setDemographicId(ConversionUtils.fromIntString(demoNo));
-        criteria.setUserRole((String) request.getSession().getAttribute("userrole"));
-        criteria.setUserName((String) request.getSession().getAttribute("user"));
+        criteria.setUserRole(resolveLiveRoleCsv(loggedInInfo));
+        criteria.setUserName(loggedInInfo.getLoggedInProviderNo());
 
         // The editor's handoff is this patient's own: unkeyed, another chart's note list consumed
         // it (issue #4673). The filters applied here used to be copied into login-wide session

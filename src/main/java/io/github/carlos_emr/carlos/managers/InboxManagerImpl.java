@@ -40,7 +40,6 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Properties;
 import java.util.Vector;
 
 import org.apache.logging.log4j.Logger;
@@ -127,17 +126,13 @@ public class InboxManagerImpl implements InboxManager {
         if (searchProviderNo == null) {
             searchProviderNo = providerNo;
         }
-        String roleName = "";
+        List<String> activeRoleNames = new ArrayList<>();
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(searchProviderNo);
         for (SecUserRole r : roles) {
-            if (roleName.length() == 0) {
-                roleName = r.getRoleName();
-
-            } else {
-                roleName += "," + r.getRoleName();
+            if (r.getRoleName() != null) {
+                activeRoleNames.add(r.getRoleName());
             }
         }
-        roleName += "," + searchProviderNo;
 
         List<QueueDocumentLink> qd = queueDocumentLinkDAO.getQueueDocLinks();
         HashMap<String, String> docQueue = new HashMap<String, String>();
@@ -190,10 +185,14 @@ public class InboxManagerImpl implements InboxManager {
                     else if (queueIdInt == Queue.DEFAULT_QUEUE_ID && documentResultsDao.isSentToValidProvider(docid) && documentResultsDao.isSentToProvider(docid, searchProviderNo) && isSegmentIDUnique(validlabdocs, data)) {
                         validlabdocs.add(data);
                     }
-                    // if doc setn to non-default queue and valid providers, check if provider is in the queue or equal to the providers
+                    // if doc sent to non-default queue and valid providers, check if provider is in the queue or equal to the providers
                     else if (queueIdInt != Queue.DEFAULT_QUEUE_ID && documentResultsDao.isSentToValidProvider(docid)) {
-                        Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp("_queue." + queueid);
-                        if (OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) vec.get(0), (Vector) vec.get(1)) || documentResultsDao.isSentToProvider(docid, searchProviderNo)) {
+                        String queueObject = "_queue." + queueid;
+                        Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(queueObject);
+                        boolean queueAllowed = OscarRoleObjectPrivilege.evaluateRows(
+                                OscarRoleObjectPrivilege.extractRows(vec, queueObject), queueObject,
+                                searchProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
+                        if (queueAllowed || documentResultsDao.isSentToProvider(docid, searchProviderNo)) {
                             // labs is in providers's queue, do nothing
                             if (isSegmentIDUnique(validlabdocs, data)) {
                                 validlabdocs.add(data);
@@ -201,9 +200,13 @@ public class InboxManagerImpl implements InboxManager {
                         }
                     }
                     // if doc sent to non default queue and no valid providers, check if provider is in the non default queue
-                    else if (!queueid.equals(Queue.DEFAULT_QUEUE_ID) && !documentResultsDao.isSentToValidProvider(docid)) {
-                        Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp("_queue." + queueid);
-                        if (OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) vec.get(0), (Vector) vec.get(1))) {
+                    else if (queueIdInt != Queue.DEFAULT_QUEUE_ID && !documentResultsDao.isSentToValidProvider(docid)) {
+                        String queueObject = "_queue." + queueid;
+                        Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(queueObject);
+                        boolean queueAllowed = OscarRoleObjectPrivilege.evaluateRows(
+                                OscarRoleObjectPrivilege.extractRows(vec, queueObject), queueObject,
+                                searchProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
+                        if (queueAllowed) {
                             // labs is in providers's queue, do nothing
                             if (isSegmentIDUnique(validlabdocs, data)) {
                                 validlabdocs.add(data);
@@ -218,6 +221,7 @@ public class InboxManagerImpl implements InboxManager {
                 }
             }
         }
+        labdocs = validlabdocs;
 
         // Find the oldest lab returned in labdocs, use that as the limit date for the HRM query
         Date oldestLab = null;

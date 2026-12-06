@@ -75,7 +75,9 @@ public class SecUserRoleDaoImpl extends AbstractJpaDao implements SecUserRoleDao
             throw new IllegalArgumentException();
         }
 
-        String sSQL = "from Secuserrole s where s.providerNo = ?1";
+        // Only active (activeyn = 1) role assignments grant access; inactive (0) or legacy NULL
+        // rows must not authorize OAuth notes, inbox queues, or encounter views.
+        String sSQL = "from Secuserrole s where s.providerNo = ?1 and s.activeyn = 1";
         @SuppressWarnings("unchecked")
         List<Secuserrole> entities = (List<Secuserrole>) JpqlQueryHelper.find(entityManager(), sSQL, providerNo);
 

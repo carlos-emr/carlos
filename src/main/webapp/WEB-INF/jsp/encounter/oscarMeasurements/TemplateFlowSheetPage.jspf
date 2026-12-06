@@ -52,7 +52,8 @@
 
 
 <%-- CARLOS StringUtils used via FQ name to avoid conflict with apache commons lang3 StringUtils --%>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogAction" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogConst" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet" %>
@@ -352,8 +353,9 @@ div.headPrevention p {
 
     function fsPopup(width,height,url,windowName) {
     	<%
-    		SecurityManager securityMgr = new SecurityManager();
-    		if(securityMgr.hasWriteAccess("_flowsheet."+mFlowsheet.getName(),roleName$)) {
+    		if(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+    				LoggedInInfo.getLoggedInInfoFromSession(request), roleName$,
+    				"_flowsheet", "_flowsheet." + mFlowsheet.getName(), SecurityInfoManager.WRITE, null)) {
     	%>
 
 	var measurementPopup = popup(width,height,url,windowName);

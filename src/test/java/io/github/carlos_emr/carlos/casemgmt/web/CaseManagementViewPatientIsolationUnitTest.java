@@ -111,6 +111,9 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
+        io.github.carlos_emr.carlos.model.security.Secuserrole doctorRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        doctorRole.setRoleName("doctor");
+        when(security.getRoles(user)).thenReturn(List.of(doctorRole));
         action.securityInfoManager = security;
         // What the action used to fall back to: the other window's chart, opened last.
         session.setAttribute("casemgmt_DemoNo", "202");
@@ -406,12 +409,18 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     void shouldReturnForbidden_whenTheGenericIssueReadIsDenied() throws Exception {
         request.setParameter("demographicNo", "101");
         request.setParameter("issue_code", "SocHistory");
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        var overrideRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        overrideRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_SocHistory"));
+        overrideRow.setPrivilege("o");
+        overrideRow.setPriority(0);
+        when(privilegeDao.findByObjectNames(List.of("_SocHistory"))).thenReturn(List.of(overrideRow));
+        when(security.hasPrivilege(user, "_SocHistory", "r", "101")).thenReturn(false);
 
-        try (var guards = mockConstruction(SecurityManager.class)) {
-            assertThat(action.listNotes()).isEqualTo("none");
-            verify(guards.constructed().getFirst()).hasReadAccess("_SocHistory", "doctor,4249");
-        }
+        assertThat(action.listNotes()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        verify(security).hasPrivilege(user, "_SocHistory", "r", "101");
         verifyNoInteractions(manager);
     }
 
@@ -427,14 +436,12 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "listNotes");
         request.setParameter("demographicNo", "101");
         request.setParameter("issue_code", new String[]{"SocHistory", code});
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
         doReturn(false).when(action).hasPrivilege(privilege, "doctor,4249");
 
-        try (var guards = mockConstruction(SecurityManager.class,
-                (guard, context) -> when(guard.hasReadAccess(anyString(), eq("doctor,4249"))).thenReturn(true))) {
-            assertThat(action.execute()).isEqualTo("none");
-            verify(guards.constructed().getFirst()).hasReadAccess("_SocHistory", "doctor,4249");
-            verify(guards.constructed().getFirst()).hasReadAccess("_" + code, "doctor,4249");
-        }
+        assertThat(action.execute()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(request.getAttribute("Notes")).isNull();
@@ -446,16 +453,15 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     void shouldAuthorizeTheStoredCppCode_beforeReadingTheNotesForItsId() throws Exception {
         request.setParameter("demographicNo", "101");
         request.setParameter("issue_code", "MedHistory ");
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
         var issue = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
         issue.setCode("MedHistory");
         when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of(issue));
         doReturn(false).when(action).hasPrivilege("_newCasemgmt.medicalHistory", "doctor,4249");
 
-        try (var guards = mockConstruction(SecurityManager.class,
-                (guard, context) -> when(guard.hasReadAccess(anyString(), eq("doctor,4249"))).thenReturn(true))) {
-            assertThat(action.listNotes()).isEqualTo("none");
-            verify(guards.constructed().getFirst()).hasReadAccess("_MedHistory", "doctor,4249");
-        }
+        assertThat(action.listNotes()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(request.getAttribute("Notes")).isNull();
         verify(manager, never()).getActiveNotes(anyString(), any(String[].class));
@@ -466,6 +472,9 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "101");
         request.setParameter("providerNo", "4249");
         request.setParameter("issue_code", new String[]{"MedHistory", "MedHistory", "normal"});
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
         var first = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
         first.setId(73L);
         first.setCode("A&B;#+é");
@@ -478,13 +487,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
 
         doReturn(true).when(action).hasPrivilege("_newCasemgmt.medicalHistory", "doctor,4249");
-        try (var constructed = mockConstruction(SecurityManager.class,
-                (guard, context) -> when(guard.hasReadAccess(anyString(), eq("doctor,4249"))).thenReturn(true))) {
-            assertThat(action.listNotes()).isEqualTo("listNotes");
-            verify(constructed.constructed().getFirst()).hasReadAccess("_MedHistory", "doctor,4249");
-            verify(constructed.constructed().getFirst()).hasReadAccess("_normal", "doctor,4249");
-            verify(constructed.constructed().getFirst()).hasReadAccess("_A&B;#+é", "doctor,4249");
-        }
+        assertThat(action.listNotes()).isEqualTo("listNotes");
 
         assertThat(request.getAttribute("cppIssue")).isEqualTo(
                 "73;A%26B%3B%23%2B%C3%A9;%3Cunsafe%3E%3B%20plus%2B%20space;74;normal;plain");

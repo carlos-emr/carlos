@@ -22,8 +22,10 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -50,12 +52,13 @@ public class DemographicPdfLabel2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     /**
-     * Validates session and demographic read privileges, then forwards to the
-     * print-oriented demographic label JSP.
+     * Validates session, demographic read privileges, and canonical patient-record access
+     * (including {@code _demographic$N} and {@code _eChart$N} lockouts when {@code demographic_no}
+     * is supplied), then forwards to the print-oriented demographic label JSP.
      *
-     * @return {@link #SUCCESS} on successful authorization
+     * @return {@link #SUCCESS} on successful authorization, or {@link #NONE} on invalid patient ID
      * @throws SecurityException if the session is missing or the user lacks
-     *         {@code _demographic} read privilege
+     *         {@code _demographic} read privilege or patient record access
      */
     @Override
     public String execute() {
@@ -64,7 +67,14 @@ public class DemographicPdfLabel2Action extends ActionSupport {
             logger.warn("DemographicPdfLabel2Action: missing session");
             throw new SecurityException("missing required session");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        String rawDemoNo = request.getParameter("demographic_no");
+        if (rawDemoNo != null && !rawDemoNo.isEmpty()) {
+            String canonicalDemoNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemoNo);
+            if (canonicalDemoNo == null) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalDemoNo, "_demographic", "r");
+        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             logger.warn("DemographicPdfLabel2Action: provider {} lacks _demographic read privilege",
                     loggedInInfo.getLoggedInProviderNo());
             throw new SecurityException("missing required sec object (_demographic)");

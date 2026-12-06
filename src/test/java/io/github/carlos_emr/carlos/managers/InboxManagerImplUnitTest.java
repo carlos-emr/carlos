@@ -76,4 +76,92 @@ class InboxManagerImplUnitTest {
             assertThat(response.getOmittedDocumentRows()).isEqualTo(1);
         }
     }
+
+    @Test
+    void shouldHonorPriorityDenyAndActiveRoles_onNonDefaultDocumentQueues() {
+        var query = new InboxManagerQuery();
+        query.setView(InboxManager.DOCUMENTS);
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        doctorRole.setRoleName("doctor");
+        var nullNameRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        when(roles.getUserRoles("74")).thenReturn(List.of(doctorRole, nullNameRole));
+
+        var linkAllowed = new QueueDocumentLink();
+        linkAllowed.setDocId(60);
+        linkAllowed.setQueueId(5);
+        var linkDenied = new QueueDocumentLink();
+        linkDenied.setDocId(61);
+        linkDenied.setQueueId(6);
+        var linkValidProviderAllowed = new QueueDocumentLink();
+        linkValidProviderAllowed.setDocId(62);
+        linkValidProviderAllowed.setQueueId(5);
+        var linkUnassignedDenied = new QueueDocumentLink();
+        linkUnassignedDenied.setDocId(63);
+        linkUnassignedDenied.setQueueId(6);
+        when(queues.getQueueDocLinks()).thenReturn(List.of(linkAllowed, linkDenied, linkValidProviderAllowed, linkUnassignedDenied));
+        when(documents.isSentToValidProvider("60")).thenReturn(false);
+        when(documents.isSentToValidProvider("61")).thenReturn(true);
+        when(documents.isSentToProvider("61", "74")).thenReturn(false);
+        when(documents.isSentToValidProvider("62")).thenReturn(true);
+        when(documents.isSentToValidProvider("63")).thenReturn(false);
+
+        var secObjPrivilegeDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        var allowRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        allowRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.5"));
+        allowRow.setPrivilege("r");
+        allowRow.setPriority(0);
+        var denyRoleRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        denyRoleRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.6"));
+        denyRoleRow.setPrivilege("x");
+        denyRoleRow.setPriority(0);
+        var denyProviderRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        denyProviderRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("74", "_queue.6"));
+        denyProviderRow.setPrivilege("o");
+        denyProviderRow.setPriority(0);
+        when(secObjPrivilegeDao.findByObjectNames(List.of("_queue.5"))).thenReturn(List.of(allowRow));
+        when(secObjPrivilegeDao.findByObjectNames(List.of("_queue.6"))).thenReturn(List.of(denyRoleRow, denyProviderRow));
+
+        try (var spring = mockStatic(SpringUtils.class);
+             var labs = mockConstruction(CommonLabResultData.class);
+             var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
+                     reader.populateHRMdocumentsResultsData(user, "74", "N", null, null, true, 0, 20))
+                     .thenReturn(List.of()))) {
+            spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
+            spring.when(() -> SpringUtils.getBean(DocumentResultsDao.class)).thenReturn(documents);
+            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class))
+                    .thenReturn(secObjPrivilegeDao);
+
+            var doc60 = new LabResultData();
+            doc60.setSegmentID("60");
+            doc60.setAcknowledgedStatus("N");
+            doc60.setLabPatientId("13");
+            doc60.patientName = "Synthetic patient";
+            doc60.labType = "DOC";
+            var doc61 = new LabResultData();
+            doc61.setSegmentID("61");
+            doc61.setAcknowledgedStatus("N");
+            doc61.setLabPatientId("14");
+            doc61.patientName = "Synthetic patient 2";
+            doc61.labType = "DOC";
+            var doc62 = new LabResultData();
+            doc62.setSegmentID("62");
+            doc62.setAcknowledgedStatus("N");
+            doc62.setLabPatientId("15");
+            doc62.patientName = "Synthetic patient 3";
+            doc62.labType = "DOC";
+            var doc63 = new LabResultData();
+            doc63.setSegmentID("63");
+            doc63.setAcknowledgedStatus("N");
+            doc63.setLabPatientId("16");
+            doc63.patientName = "Synthetic patient 4";
+            doc63.labType = "DOC";
+            when(inbox.readDocumentResults("74", null, null, null, null, "N", true, 0, 20,
+                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(doc60, doc61, doc62, doc63), 0));
+
+            var response = manager.getInboxResults(user, query);
+
+            assertThat(response.getLabdocs()).containsExactlyInAnyOrder(doc60, doc62);
+        }
+    }
 }

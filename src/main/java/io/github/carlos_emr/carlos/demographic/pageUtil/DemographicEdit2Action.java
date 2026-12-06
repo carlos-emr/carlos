@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -158,19 +159,20 @@ public class DemographicEdit2Action extends ActionSupport {
             return ERROR;
         }
         String trimmedDemographicNo = demographic_no.trim();
-        try {
-            Integer.parseInt(trimmedDemographicNo);
-        } catch (NumberFormatException e) {
-            logger.warn("DemographicEdit2Action: non-numeric demographic_no='{}'",
+        String canonicalDemographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(trimmedDemographicNo);
+        if (canonicalDemographicNo == null) {
+            logger.warn("DemographicEdit2Action: non-canonical demographic_no='{}'",
                     LogSafe.sanitize(trimmedDemographicNo)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            addActionError("Invalid demographic_no: must be numeric");
+            addActionError("Invalid demographic_no: must be a canonical positive integer");
             return ERROR;
         }
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "r", trimmedDemographicNo)) {
-            auditRefusedOpen(loggedInInfo, trimmedDemographicNo);
+        int parsedDemographicNo = Integer.parseInt(canonicalDemographicNo);
+        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "r", canonicalDemographicNo)
+                || !securityInfoManager().isAllowedAccessToPatientRecord(loggedInInfo, parsedDemographicNo)) {
+            auditRefusedOpen(loggedInInfo, canonicalDemographicNo);
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        demographic_no = trimmedDemographicNo;
+        demographic_no = canonicalDemographicNo;
 
         CarlosProperties oscarProps = CarlosProperties.getInstance();
         String prov = StringUtils.trimToEmpty(oscarProps.getProperty("billregion", "")).toUpperCase();

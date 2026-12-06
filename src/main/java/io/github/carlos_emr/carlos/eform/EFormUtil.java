@@ -239,8 +239,8 @@ public class EFormUtil {
                     // ojectName: "_admin,_admin.eform"
                     // roleName: "doctor,admin"
                     String objectName = "_eform." + curForm.get("roleType");
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, v, SecurityInfoManager.READ)) {
                         continue;
                     }
                 }
@@ -318,8 +318,8 @@ public class EFormUtil {
                     // ojectName: "_admin,_admin.eform"
                     // roleName: "doctor,admin"
                     String objectName = "_eform." + tempRole;
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, v, SecurityInfoManager.READ)) {
                         continue;
                     }
                 }
@@ -363,8 +363,8 @@ public class EFormUtil {
                     // ojectName: "_admin,_admin.eform"
                     // roleName: "doctor,admin"
                     String objectName = "_eform." + tempRole;
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, v, SecurityInfoManager.READ)) {
                         continue;
                     }
                 }
@@ -435,8 +435,8 @@ public class EFormUtil {
                     // ojectName: "_admin,_admin.eform"
                     // roleName: "doctor,admin"
                     String objectName = "_eform." + tempRole;
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, v, SecurityInfoManager.READ)) {
                         continue;
                     }
                 }
@@ -813,8 +813,8 @@ public class EFormUtil {
 
     private static boolean canListRole(String role, String userRoles, boolean patient) {
         if (role.isEmpty() || (patient && "null".equals(role))) return true;
-        Vector privileges = OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role);
-        return OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) privileges.get(0), (Vector) privileges.get(1));
+        Vector<Object> privileges = OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + role);
+        return OscarRoleObjectPrivilege.checkPrivilege(userRoles, privileges, SecurityInfoManager.READ);
     }
 
     public static ArrayList<HashMap<String, ? extends Object>> listPatientEForms(LoggedInInfo loggedInInfo, String sortBy, String deleted, String demographic_no, String groupName, int offset, int numToReturn) {
@@ -1306,8 +1306,8 @@ public class EFormUtil {
                     // ojectName: "_admin,_admin.eform"
                     // roleName: "doctor,admin"
                     String objectName = "_eform." + tempRole;
-                    Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, (Properties) v.get(0), (Vector) v.get(1))) {
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    if (!OscarRoleObjectPrivilege.checkPrivilege(userRoles, v, SecurityInfoManager.READ)) {
                         continue;
                     }
                 }

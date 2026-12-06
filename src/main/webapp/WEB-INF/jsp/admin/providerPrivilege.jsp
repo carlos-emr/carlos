@@ -141,8 +141,9 @@
 
 // add the role list
     if (request.getParameter("submit") != null && request.getParameter("submit").equals("Add")) {
-        String roleUserGroup = request.getParameter("roleUserGroup");
-        if (roleUserGroup.equals("")) roleUserGroup = request.getParameter("roleUserGroup1");
+        String roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup"));
+        if (roleUserGroup.isEmpty()) roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup1"));
+        if (!roleUserGroup.isEmpty()) {
 
         Vector vecObjRowNo = new Vector();
         for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
@@ -168,7 +169,7 @@
             String priority = request.getParameter(prefix);
             if (objectName.equals("Name1")) objectName = request.getParameter("object$Name1").trim();
 
-            String encodedRoleUserGroup = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(roleUserGroup));
+            String encodedRoleUserGroup = SafeEncode.forHtmlContent(roleUserGroup);
             String encodedObjectName = SafeEncode.forHtmlContent(StringUtils.trimToEmpty(objectName));
             SecObjPrivilege sop = new SecObjPrivilege();
             sop.setId(new SecObjPrivilegePrimaryKey());
@@ -189,6 +190,7 @@
                 msg += java.text.MessageFormat.format(bundle.getString("admin.providerPrivilege.msgAdded"), encodedRoleUserGroup, encodedObjectName, SafeEncode.forHtml(privilege));
                 LogAction.addLog(curUser_no, LogConst.ADD, LogConst.CON_PRIVILEGE, roleUserGroup + "|" + encodedObjectName + "|" + privilege, ip);
             }
+        }
         }
     }
 

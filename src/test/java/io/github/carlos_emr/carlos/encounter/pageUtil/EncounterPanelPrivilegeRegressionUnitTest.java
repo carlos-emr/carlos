@@ -117,7 +117,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
         rolePrivilegeMock = mockStatic(OscarRoleObjectPrivilege.class);
-        when(secobjprivilegeDao.getByObjectNameAndRoles("_episode", List.of("doctor", "999998")))
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode"))
                 .thenReturn(List.of());
     }
 
@@ -179,7 +179,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         assertThat(dao.getRightHeadingID()).isEqualTo("episode");
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_eChart", "r", "123");
         verifyNoInteractions(episodeDao);
-        rolePrivilegeMock.verifyNoInteractions();
     }
 
     @Test
@@ -218,7 +217,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).contains("episode");
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_eChart", "r", "123");
         verifyNoInteractions(episodeDao);
-        rolePrivilegeMock.verifyNoInteractions();
     }
 
     @Test
@@ -239,7 +237,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(episodeDao);
         rolePrivilegeMock.verify(() -> OscarRoleObjectPrivilege.getPrivilegeProp(privilegeStub.objectName()));
         rolePrivilegeMock.verify(() -> OscarRoleObjectPrivilege.checkPrivilege(
-                ROLE_NAME, privilegeStub.properties(), privilegeStub.roles()));
+                ROLE_NAME, privilegeStub.privilegeConfig(), SecurityInfoManager.READ));
     }
 
     @ParameterizedTest
@@ -297,10 +295,11 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp(objectName))
                 .thenReturn(privilegeConfig);
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.checkPrivilege(ROLE_NAME, properties, roles))
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.checkPrivilege(
+                ROLE_NAME, privilegeConfig, SecurityInfoManager.READ))
                 .thenReturn(allowed);
 
-        return new PrivilegeStub(objectName, properties, roles);
+        return new PrivilegeStub(objectName, privilegeConfig);
     }
 
     @SuppressWarnings("deprecation")
@@ -311,7 +310,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         return bean;
     }
 
-    private record PrivilegeStub(String objectName, Properties properties, Vector<String> roles) {
+    private record PrivilegeStub(String objectName, Vector<Object> privilegeConfig) {
     }
 
     @ParameterizedTest
@@ -337,8 +336,8 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.decisionSupportAlerts"))
                 .thenReturn(privilege);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.checkPrivilege(
-                org.mockito.ArgumentMatchers.eq(ROLE_NAME), org.mockito.ArgumentMatchers.any(Properties.class),
-                org.mockito.ArgumentMatchers.any(Vector.class))).thenReturn(true);
+                org.mockito.ArgumentMatchers.eq(ROLE_NAME), org.mockito.ArgumentMatchers.same(privilege),
+                org.mockito.ArgumentMatchers.eq(SecurityInfoManager.READ))).thenReturn(true);
         // Stop at the real translation boundary, before unrelated database population.
         var observed = new HeadingObserved();
         doThrow(observed).when(panel).getText(key);
@@ -367,6 +366,120 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         private boolean wasInvoked() {
             return invoked;
+        }
+    }
+
+    @Test
+    @DisplayName("should enforce configured module override object through SecurityInfoManager")
+    @SuppressWarnings("deprecation")
+    void shouldEnforceConfiguredModuleOverride_whenModuleObjectHasRows() throws Exception {
+        EctSessionBean bean = encounterSession();
+        RecordingDisplayAction action = new RecordingDisplayAction();
+        request.getSession().setAttribute("EctSessionBean", bean);
+        request.setParameter("cmd", "episode");
+        request.setParameter("demographicNo", "123");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(true);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode"))
+                .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode", "doctor", "o", 0)));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
+
+        assertThat(action.execute()).isNull();
+        assertThat(action.wasInvoked()).isFalse();
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
+
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(true);
+        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.wasInvoked()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should resolve live active roles via SecurityInfoManager when getRoleNames called directly")
+    void shouldResolveLiveRoles_whenGetRoleNamesCalledDirectly() {
+        RecordingDisplayAction action = new RecordingDisplayAction();
+        assertThat(action.getRoleNames(request)).isEqualTo("doctor,999998");
+    }
+
+    @Test
+    @DisplayName("should gate EctDisplayMeasurements2Action flowsheets with optional per-flowsheet overrides")
+    @SuppressWarnings("deprecation")
+    void shouldGateMeasurementsFlowsheets_withOptionalPerFlowsheetOverrides() {
+        EctSessionBean bean = encounterSession();
+        bean.providerNo = "999998";
+        var dao = new NavBarDisplayDAO();
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)).thenReturn(true);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class));
+        var admissionDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.AdmissionDao.class);
+        when(admissionDao.getCurrentAdmissions(123)).thenReturn(List.of());
+        registerMock(io.github.carlos_emr.carlos.commn.dao.AdmissionDao.class, admissionDao);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao.class,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class,
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class));
+
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.tracker"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.allowedUni"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.deniedUni"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.allowedDx"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.deniedDx"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.allowedProg"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.deniedProg"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+
+        var config = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
+        when(config.getUniveralFlowsheets()).thenReturn(new java.util.ArrayList<>(List.of("allowedUni", "deniedUni")));
+        when(config.getFlowsheetsFromDxCodes(org.mockito.ArgumentMatchers.any())).thenReturn(new java.util.ArrayList<>(List.of("allowedDx", "deniedDx")));
+        when(config.getFlowsheetsFromPrograms(org.mockito.ArgumentMatchers.any())).thenReturn(new java.util.ArrayList<>(List.of("allowedProg", "deniedProg")));
+        when(config.getDisplayName(org.mockito.ArgumentMatchers.anyString())).thenAnswer(inv -> inv.getArgument(0));
+
+        io.github.carlos_emr.CarlosProperties props = io.github.carlos_emr.CarlosProperties.getInstance();
+        String prevTracker = props.getProperty("health_tracker");
+        props.setProperty("health_tracker", "true");
+        try (var cfgStatic = mockStatic(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
+             var dxMock = mockConstruction(io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler.class,
+                     (dx, ctx) -> when(dx.getActiveCodeListWithCodingSystem()).thenReturn(new Vector<>()));
+             var measMock = mockConstruction(io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler.class,
+                     (m, ctx) -> when(m.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
+            cfgStatic.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
+                    .thenReturn(config);
+            var spied = org.mockito.Mockito.spy(new EctDisplayMeasurements2Action());
+            org.mockito.Mockito.doReturn("Tracker").when(spied).getText(org.mockito.ArgumentMatchers.anyString());
+            assertThat(spied.getInfo(bean, request, dao)).isTrue();
+            List<String> titles = new java.util.ArrayList<>();
+            for (int i = 0; i < dao.numItems(); i++) {
+                titles.add(dao.getItem(i).getTitle());
+            }
+            assertThat(titles)
+                    .contains("Tracker", "allowedUni", "allowedDx", "allowedProg")
+                    .doesNotContain("deniedUni", "deniedDx", "deniedProg");
+        } finally {
+            if (prevTracker == null) {
+                props.remove("health_tracker");
+            } else {
+                props.setProperty("health_tracker", prevTracker);
+            }
         }
     }
 }

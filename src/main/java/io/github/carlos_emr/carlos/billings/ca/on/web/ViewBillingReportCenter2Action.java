@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingReportCenterViewModel;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.struts2.ActionSupport;
@@ -77,8 +78,7 @@ public class ViewBillingReportCenter2Action extends ActionSupport {
         // request.getRequestDispatcher("...").include before any other body
         // rendering; we replace it with a struts result so the redirect
         // happens before forwarding to the JSP at all.
-        String userRole = (String) request.getSession().getAttribute("userrole");
-        if (userRole != null && (userRole.indexOf("admin") >= 0 || userRole.indexOf("doctor") >= 0)) {
+        if (OscarRoleObjectPrivilege.hasExactActiveRole(securityInfoManager, loggedInInfo, "admin", "doctor")) {
             return "newReport";
         }
 

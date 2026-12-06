@@ -245,6 +245,8 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     private void allowRead(String demographicNo) {
         when(securityInfoManager.hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_eform"), eq("r"), eq(demographicNo))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(Integer.valueOf(demographicNo)))).thenReturn(true);
     }
 
     @Test
@@ -252,6 +254,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     void shouldSetInlineContentDisposition_whenStreamingPdf() throws Exception {
         EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/EFormPDFServlet");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("demographic_no", "123");
         allowRead("123");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -271,6 +274,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         // user generate a PDF for any patient.
         EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("demographic_no", "999");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -278,6 +282,55 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should reject non-canonical demographic_no aliases and patient-record lockouts")
+    void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingEFormPdf() {
+        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
+        when(securityInfoManager.hasPrivilege(
+                nullable(LoggedInInfo.class), eq("_eform"), eq("r"), eq("123"))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
+
+        for (String alias : java.util.List.of("00123", "+123", " 123", "123,_eform")) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/eform/createpdf");
+            LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), new LoggedInInfo());
+            req.setParameter("demographic_no", alias);
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            assertThatThrownBy(() -> servlet.doPost(req, resp))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(resp.getContentAsByteArray()).isEmpty();
+        }
+
+        MockHttpServletRequest lockedReq = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(lockedReq.getSession(), new LoggedInInfo());
+        lockedReq.setParameter("demographic_no", "123");
+        MockHttpServletResponse lockedResp = new MockHttpServletResponse();
+        assertThatThrownBy(() -> servlet.doPost(lockedReq, lockedResp))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        assertThat(lockedResp.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should enforce general _eform privilege when demographic_no is omitted or empty")
+    void shouldEnforceGeneralEFormPrivilege_whenDemographicNoOmittedOrEmpty() throws Exception {
+        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
+        MockHttpServletRequest omittedDenied = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(omittedDenied.getSession(), new LoggedInInfo());
+        assertThatThrownBy(() -> servlet.doPost(omittedDenied, new MockHttpServletResponse()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_eform");
+
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_eform"), eq("r"), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(true);
+        MockHttpServletRequest emptyAllowed = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(emptyAllowed.getSession(), new LoggedInInfo());
+        emptyAllowed.setParameter("demographic_no", "");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        servlet.doPost(emptyAllowed, resp);
+        assertThat(resp.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
     }
 
     /** The real servlet, with a servlet context so it can run outside a container. */

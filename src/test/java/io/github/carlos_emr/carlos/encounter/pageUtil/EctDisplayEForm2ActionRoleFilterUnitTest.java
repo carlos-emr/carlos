@@ -86,7 +86,7 @@ class EctDisplayEForm2ActionRoleFilterUnitTest extends CarlosUnitTestBase {
             forms.when(() -> EFormUtil.listEForms(EFormUtil.DATE, EFormUtil.CURRENT, ROLE_NAME)).thenReturn(new ArrayList<>());
             forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100)).thenReturn(List.of(open, restricted));
             privileges.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_eform.FAKE_ROLE")).thenReturn(rights);
-            privileges.when(() -> OscarRoleObjectPrivilege.checkPrivilege(eq(ROLE_NAME), any(Properties.class), anyList()))
+            privileges.when(() -> OscarRoleObjectPrivilege.checkPrivilege(eq(ROLE_NAME), eq(rights), eq(SecurityInfoManager.READ)))
                     .thenReturn(granted);
             var panel = new NavBarDisplayDAO();
 

@@ -106,11 +106,11 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
 
     @Override
     public List<SecObjPrivilege> findByObjectNames(Collection<String> objectNames) {
-        String sql = "select s FROM SecObjPrivilege s WHERE s.id.objectName IN (?1) order by s.priority desc";
+        String sql = "select s FROM SecObjPrivilege s WHERE s.id.objectName IN (?1) "
+                + "order by s.priority desc, s.id.objectName asc, s.id.roleUserGroup asc";
 
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, objectNames);
-
 
         List<SecObjPrivilege> result = query.getResultList();
 

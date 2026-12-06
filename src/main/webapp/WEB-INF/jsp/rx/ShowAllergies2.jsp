@@ -49,7 +49,9 @@
 <%@page import="org.owasp.encoder.Encode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass" %>
@@ -98,7 +100,7 @@
 <%
     RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
     request.setAttribute("patient", patient);
-    SecurityManager securityManager = new SecurityManager();
+    LoggedInInfo allergyLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 %>
 <html>
     <head>
@@ -728,7 +730,8 @@
                                                 </td>
                                                 <td>
                                                     <%
-                                                        if (securityManager.hasDeleteAccess("_allergies", roleName$)) {
+                                                        if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                                                                allergyLoggedInInfo, roleName$, "_allergy", "_allergies", SecurityInfoManager.DELETE, null)) {
                                                     %>
                                                     <%-- Inactivate for an active row, Reactivate (action=activate) for an inactive
                                                          one. Reactivate must not be the amendment dialogue: an amendment of an

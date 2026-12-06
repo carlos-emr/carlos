@@ -209,6 +209,8 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
 
     private void registerContactActionBeans() {
         mockRequest.setMethod("POST");
+        org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(ContactDao.class, mockContactDao);
         replaceSpringUtilsBean(ProfessionalContactDao.class, mockProfessionalContactDao);
@@ -1172,6 +1174,35 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             assertThat(own.isDeleted()).isFalse();
             verify(mockDemographicContactDao, never()).merge(any());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"012345", "+12345", " 12345", "12345,_demographic", "0", "-1"})
+    void shouldDenyManage_whenDemographicNoIsNonCanonicalAlias(String patient) {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", patient);
+        withContactDao(() -> {
+            Contact2Action action = new Contact2Action();
+            assertThatThrownBy(action::manage).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldDenyManage_whenPatientRecordAccessIsLockedOut() {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq(DEMOGRAPHIC_NO)))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NUMBER)))
+                .thenReturn(false);
+        withContactDao(() -> {
+            Contact2Action action = new Contact2Action();
+            assertThatThrownBy(action::manage)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("Patient record access denied");
+            verifyNoInteractions(mockDemographicContactDao);
         });
     }
 

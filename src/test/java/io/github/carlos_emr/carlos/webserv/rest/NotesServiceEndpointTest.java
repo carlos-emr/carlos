@@ -195,6 +195,33 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        @DisplayName("should ignore stale session userrole when active DB roles have been revoked")
+        void shouldReturnEmptyNotes_whenSessionUserRoleIsStaleAndDbRolesRevoked() {
+            Provider testProvider = new Provider();
+            testProvider.setProviderNo("100");
+            var staleSession = new org.springframework.mock.web.MockHttpSession();
+            staleSession.setAttribute("userrole", "doctor,admin");
+            staleSession.setAttribute("user", "100");
+            when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(testProvider);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("100");
+            when(mockLoggedInInfo.getSession()).thenReturn(staleSession);
+            // Active DB roles are now empty after revocation.
+            when(mockSecUserRoleDao.getUserRoles("100")).thenReturn(java.util.List.of());
+
+            ObjectNode body = objectMapper.createObjectNode();
+
+            Response response = request().path("/notes/456/all")
+                .query("numToReturn", 20)
+                .query("offset", 0)
+                .post(body);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            NoteSelectionTo1 result = response.readEntity(NoteSelectionTo1.class);
+            assertThat(result.getNotelist()).isEmpty();
+            org.mockito.Mockito.verifyNoInteractions(mockNoteService);
+        }
+
+        @Test
         @DisplayName("should write midnight and epoch-day note timestamps as epoch milliseconds")
         void shouldWriteNoteTimestampsAsEpochMillis_whenTheyFallOnMidnightOrEpochDay() {
             // Issue #3877: an observation date picked as a bare date is stored at midnight and used

@@ -77,7 +77,8 @@
 <%@page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.model.Issue" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
 <%
@@ -93,7 +94,6 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
 <%
 	} 
 }
-    SecurityManager securityManager = new SecurityManager();
     String roleName2$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed=true;
 %>
@@ -142,6 +142,8 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
 
 <%         
 	LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoFromSession(request);
+    boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            loggedInInfo, roleName2$, "_rx", null, SecurityInfoManager.WRITE, String.valueOf(demoNo));
     String providerNo = rxSessionBean.getProviderNo();
             //String reRxDrugId=request.getParameter("reRxDrugId");
             HashMap hm=(HashMap)session.getAttribute("profileViewSpec");
@@ -910,7 +912,7 @@ function renderRxStage() {
                     <table style="border-collapse: collapse">
                         <tr id="medicationManagementRow">
                             <td>
-							<%if(securityManager.hasWriteAccess("_rx",roleName2$,true)) {%>
+							<%if(hasRxWriteAccess) {%>
                                 <form action="${pageContext.request.contextPath}/rx/searchDrug"  onsubmit="return checkEnterSendRx();" style="display: inline; margin-bottom:0;" id="drugForm" name="drugForm" method="post">
                                     <input type="hidden" property="demographicNo" value="<%=Integer.toString(patient.getDemographicNo())%>" />
                                     <table>
@@ -1025,7 +1027,7 @@ function renderRxStage() {
                                                     &nbsp;
                                                     <a href="javascript:void(0)" onClick="printDrugProfile();"><fmt:message key="SearchDrug.Print"/></a>
                                                     &nbsp;
-													<%if(securityManager.hasWriteAccess("_rx",roleName2$,true)) {%>
+													<%if(hasRxWriteAccess) {%>
                                                     <a href="#" onclick="var rp=document.getElementById('reprint');rp.style.display=(rp.style.display==='none')?'':'none';return false;"><fmt:message key="SearchDrug.Reprint"/></a>
                                                     &nbsp;
                                                     <a href="javascript:void(0);" id="cmdRePrescribe" onclick="RePrescribeLongTerm();" style="width: 200px" ><fmt:message key="SearchDrug.msgReprescribeLongTermMed"/></a>

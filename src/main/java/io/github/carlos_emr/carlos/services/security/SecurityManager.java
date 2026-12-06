@@ -25,18 +25,20 @@
  */
 package io.github.carlos_emr.carlos.services.security;
 
-import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
-import java.util.Properties;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 
-import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
-import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
-
+/**
+ * Legacy security manager retained for compatibility while delegating all authorization
+ * decisions to the unified fail-closed, priority- and {@code o}-aware
+ * {@link OscarRoleObjectPrivilege} evaluator.
+ *
+ * <p>Missing {@code secObjPrivilege} rows always fail closed ({@code false}). New callers should
+ * inject {@link SecurityInfoManager} directly.</p>
+ */
 public class SecurityManager {
     public static final String ACCESS_NONE = "o";
     public static final String ACCESS_READ = "r";
@@ -58,85 +60,65 @@ public class SecurityManager {
         _userOrgAccessList = orgAccessList;
     }
 
-
+    /**
+     * Checks read access on {@code objectName} for {@code roleNames}, failing closed when no
+     * privilege rows exist and honoring explicit {@code o} denials and rule priorities.
+     *
+     * @param objectName String security object name
+     * @param roleNames  String comma-separated role list (and optional provider number)
+     * @return boolean {@code true} only when an applicable rule grants read access
+     */
     public boolean hasReadAccess(String objectName, String roleNames) {
-        boolean result = false;
-
-        SecobjprivilegeDao secobjprivilegeDao = (SecobjprivilegeDao) SpringUtils.getBean(SecobjprivilegeDao.class);
-
-        List<String> rl = new ArrayList<String>();
-        for (String tmp : roleNames.split(",")) {
-            rl.add(tmp);
-        }
-        List<Secobjprivilege> priv = secobjprivilegeDao.getByObjectNameAndRoles(objectName, rl);
-
-        if (priv.size() == 0) {
-            return true;
-        }
-        for (Secobjprivilege p : priv) {
-            if (p.getPrivilege_code().indexOf("r") != -1)
-                result = true;
-            if (p.getPrivilege_code().indexOf("x") != -1)
-                result = true;
-        }
-        return result;
+        return OscarRoleObjectPrivilege.checkPrivilegeForRoleString(objectName, roleNames, SecurityInfoManager.READ);
     }
 
+    /**
+     * Checks write access on {@code objectName} for {@code roleNames}, failing closed when no
+     * privilege rows exist and honoring explicit {@code o} denials and rule priorities.
+     *
+     * @param objectName String security object name
+     * @param roleNames  String comma-separated role list (and optional provider number)
+     * @return boolean {@code true} only when an applicable rule grants write access
+     */
     public boolean hasWriteAccess(String objectName, String roleNames) {
-        return hasWriteAccess(objectName, roleNames, false);
+        return hasWriteAccess(objectName, roleNames, true);
     }
 
+    /**
+     * Checks write access on {@code objectName} for {@code roleNames}. Always fails closed when
+     * no privilege rows exist; the legacy {@code required} parameter is retained for binary
+     * compatibility only.
+     *
+     * @param objectName String security object name
+     * @param roleNames  String comma-separated role list (and optional provider number)
+     * @param required   boolean retained for binary compatibility (always enforced fail-closed)
+     * @return boolean {@code true} only when an applicable rule grants write access
+     */
     public boolean hasWriteAccess(String objectName, String roleNames, boolean required) {
-        boolean result = false;
-
-        SecobjprivilegeDao secobjprivilegeDao = (SecobjprivilegeDao) SpringUtils.getBean(SecobjprivilegeDao.class);
-
-        List<String> rl = new ArrayList<String>();
-        for (String tmp : roleNames.split(",")) {
-            rl.add(tmp);
-        }
-        List<Secobjprivilege> priv = secobjprivilegeDao.getByObjectNameAndRoles(objectName, rl);
-
-        if (!required && priv.size() == 0) {
-            return true;
-        }
-        if (required && priv.size() == 0) {
-            return false;
-        }
-        for (Secobjprivilege p : priv) {
-            if (p.getPrivilege_code().indexOf("w") != -1)
-                result = true;
-            if (p.getPrivilege_code().indexOf("x") != -1)
-                result = true;
-        }
-        return result;
+        return OscarRoleObjectPrivilege.checkPrivilegeForRoleString(objectName, roleNames, SecurityInfoManager.WRITE);
     }
 
+    /**
+     * Checks delete access on {@code objectName} for {@code roleNames}, failing closed when no
+     * privilege rows exist and honoring explicit {@code o} denials and rule priorities.
+     *
+     * @param objectName String security object name
+     * @param roleNames  String comma-separated role list (and optional provider number)
+     * @return boolean {@code true} only when an applicable rule grants delete access
+     */
     public boolean hasDeleteAccess(String objectName, String roleNames) {
-        boolean result = false;
-
-        SecobjprivilegeDao secobjprivilegeDao = (SecobjprivilegeDao) SpringUtils.getBean(SecobjprivilegeDao.class);
-
-        List<String> rl = new ArrayList<String>();
-        for (String tmp : roleNames.split(",")) {
-            rl.add(tmp);
-        }
-        List<Secobjprivilege> priv = secobjprivilegeDao.getByObjectNameAndRoles(objectName, rl);
-
-        if (priv.size() == 0) {
-            return true;
-        }
-        for (Secobjprivilege p : priv) {
-            if (p.getPrivilege_code().indexOf("d") != -1)
-                result = true;
-            if (p.getPrivilege_code().indexOf("x") != -1)
-                result = true;
-        }
-        return result;
+        return OscarRoleObjectPrivilege.checkPrivilegeForRoleString(objectName, roleNames, SecurityInfoManager.DELETE);
     }
 
+    /**
+     * Checks read privilege on {@code objectName} for {@code roleName}, honoring priorities and
+     * explicit {@code o} denials.
+     *
+     * @param objectName String security object name
+     * @param roleName   String comma-separated role list (and optional provider number)
+     * @return boolean {@code true} only when an applicable rule grants read access
+     */
     public static boolean hasPrivilege(String objectName, String roleName) {
-        ArrayList<Object> v = OscarRoleObjectPrivilege.getPrivilegePropAsArrayList(objectName);
-        return OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (ArrayList<String>) v.get(1));
+        return OscarRoleObjectPrivilege.checkPrivilegeForRoleString(objectName, roleName, SecurityInfoManager.READ);
     }
 }

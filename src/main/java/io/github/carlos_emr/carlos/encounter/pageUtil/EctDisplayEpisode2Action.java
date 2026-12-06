@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-import java.util.Properties;
 import java.util.Vector;
 
 public class EctDisplayEpisode2Action extends EctDisplayAction {
@@ -46,9 +45,10 @@ public class EctDisplayEpisode2Action extends EctDisplayAction {
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         boolean a = true;
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.episode");
+        Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.episode");
         String roleName = getRoleNames(request);
-        a = OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
+        a = OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
+                io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
         if (!a) {
             return true;
         } else {

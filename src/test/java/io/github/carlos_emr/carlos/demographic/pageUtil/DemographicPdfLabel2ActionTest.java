@@ -99,4 +99,21 @@ class DemographicPdfLabel2ActionTest extends CarlosWebTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
     }
+
+    @Test
+    @DisplayName("should reject non-canonical demographic_no aliases and enforce patient record lockout")
+    void shouldRejectNonCanonicalOrLockedPatient_whenDemographicNoProvided() {
+        allowPrivilege("_demographic", "r");
+        for (String alias : java.util.List.of("00123", "+123", " 123", "42,_demographic")) {
+            addRequestParameter("demographic_no", alias);
+            assertThatThrownBy(() -> executeAction(action))
+                    .isInstanceOf(SecurityException.class);
+        }
+
+        addRequestParameter("demographic_no", "123");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+    }
 }

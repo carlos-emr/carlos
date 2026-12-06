@@ -51,7 +51,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import org.apache.logging.log4j.Logger;
 import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -207,8 +209,14 @@ public class FrmPDFServlet extends HttpServlet {
         // (EFormPDFServlet:149-152). One check covers every path: there is exactly one
         // demographic_no parameter, and the `multiple` loop below varies only the page index.
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, "_form", "r", req.getParameter("demographic_no"))) {
+        String rawDemoNo = req.getParameter("demographic_no");
+        if (rawDemoNo != null && !rawDemoNo.isEmpty()) {
+            String canonicalDemoNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemoNo);
+            if (canonicalDemoNo == null) {
+                throw new SecurityException("missing required sec object (_form)");
+            }
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalDemoNo, "_form", "r");
+        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }
         List<File> tempFiles = new ArrayList<>();

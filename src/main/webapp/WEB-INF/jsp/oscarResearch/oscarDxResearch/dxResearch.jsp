@@ -56,7 +56,9 @@
 --%>
 
 
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -80,10 +82,11 @@
     }
 
     boolean disable;
-    SecurityManager sm = new SecurityManager();
+    LoggedInInfo dxLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-    // Check to see if the currently logged in role has write access, if so, disable input fields present in the page
-    if (sm.hasWriteAccess("_dx.code", roleName$)) {
+    // Check to see if the currently logged in role has write access, if not, disable input fields present in the page
+    if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            dxLoggedInInfo, roleName$, "_dxresearch", "_dx.code", SecurityInfoManager.WRITE, null)) {
         disable = false;
     } else {
         disable = true;
@@ -94,7 +97,8 @@
 
     boolean showQuicklist = false;
 
-    if (sm.hasWriteAccess("_dx.quicklist", roleName$)) {
+    if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            dxLoggedInInfo, roleName$, "_dxresearch", "_dx.quicklist", SecurityInfoManager.WRITE, null)) {
         showQuicklist = true;
     }
 

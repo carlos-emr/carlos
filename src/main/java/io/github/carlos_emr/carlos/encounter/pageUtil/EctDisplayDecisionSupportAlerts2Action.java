@@ -36,7 +36,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import java.util.List;
-import java.util.Properties;
 import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,9 +66,10 @@ public class EctDisplayDecisionSupportAlerts2Action extends EctDisplayAction {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         boolean a = true;
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.decisionSupportAlerts");
+        Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.decisionSupportAlerts");
         String roleName = getRoleNames(request);
-        a = OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
+        a = OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
+                io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
         if (!a) {
             return true; //decisionSupportAlerts link won't show up on new CME screen.
         } else {

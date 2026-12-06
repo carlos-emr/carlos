@@ -110,12 +110,16 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = authenticatedRequest("123");
         when(securityInfoManager.hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThatCode(() -> servlet.doPost(request, response))
                 .doesNotThrowAnyException();
         verify(securityInfoManager).hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"));
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123));
     }
 
     @Test
@@ -165,6 +169,8 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(securityInfoManager.hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(true);
 
         servlet.doPost(request, response);
 
@@ -172,6 +178,48 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should reject non-canonical demographic_no aliases and patient-record lockouts")
+    void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingFormPdf() {
+        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
+        when(securityInfoManager.hasPrivilege(
+                nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
+
+        for (String alias : java.util.List.of("00123", "+123", " 123", "123,_form")) {
+            MockHttpServletResponse aliasResp = new MockHttpServletResponse();
+            assertThatThrownBy(() -> servlet.doPost(authenticatedRequest(alias), aliasResp))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(aliasResp.getContentAsByteArray()).isEmpty();
+        }
+
+        MockHttpServletResponse lockedResp = new MockHttpServletResponse();
+        assertThatThrownBy(() -> servlet.doPost(authenticatedRequest("123"), lockedResp))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        assertThat(lockedResp.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should enforce general _form privilege when demographic_no is omitted or empty")
+    void shouldEnforceGeneralFormPrivilege_whenDemographicNoOmittedOrEmpty() throws Exception {
+        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
+        MockHttpServletRequest omittedDenied = new MockHttpServletRequest("POST", "/form/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(omittedDenied.getSession(), new LoggedInInfo());
+        assertThatThrownBy(() -> servlet.doPost(omittedDenied, new MockHttpServletResponse()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_form");
+
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(true);
+        MockHttpServletRequest emptyAllowed = authenticatedRequest("");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        assertThatCode(() -> servlet.doPost(emptyAllowed, resp)).doesNotThrowAnyException();
+        verify(securityInfoManager, org.mockito.Mockito.times(2))
+                .hasPrivilege(nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.isNull());
     }
 
     /**

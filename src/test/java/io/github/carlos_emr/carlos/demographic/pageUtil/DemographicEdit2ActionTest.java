@@ -96,6 +96,8 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
 
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
+                .thenReturn(true);
         setSessionAttribute("user", TEST_PROVIDER);
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
@@ -238,6 +240,20 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             verify(mockDemographicDao, never()).getDemographic(anyString());
         }
+
+        @Test
+        @DisplayName("should deny when _eChart$N patient record lockout blocks access")
+        void shouldThrowSecurityException_whenPatientRecordAccessDenied() {
+            addRequestParameter("demographic_no", "12345");
+            allowPrivilege("_demographic", "r");
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 12345)).thenReturn(false);
+
+            assertThatThrownBy(() -> executeAction(action))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("missing required sec object (_demographic)");
+
+            verify(mockDemographicDao, never()).getDemographic(anyString());
+        }
     }
 
     @Nested
@@ -307,6 +323,16 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
             String result = executeAction(action);
 
             assertThat(result).isEqualTo(ActionSupport.ERROR);
+        }
+
+        @Test
+        @DisplayName("should return ERROR when demographic_no is non-canonical numeric alias or comma-injected")
+        void shouldReturnError_whenDemographicNoIsNonCanonicalAlias() throws Exception {
+            for (String candidate : List.of("00123", "+123", "0", "-1", "42,_demographic")) {
+                addRequestParameter("demographic_no", candidate);
+                assertThat(executeAction(action)).as("candidate %s", candidate).isEqualTo(ActionSupport.ERROR);
+            }
+            verify(mockDemographicDao, never()).getDemographic(anyString());
         }
     }
 

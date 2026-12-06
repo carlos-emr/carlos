@@ -29,7 +29,7 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -414,7 +414,7 @@ public class EctDisplayAction extends ActionSupport {
 
         NavBarDisplayDAO dao = resolveDisplayDao(cmd);
         String roleNames = resolveRoleNames(login);
-        if (!hasReadAccessForDisplayCommand(new SecurityManager(), cmd, roleNames)) {
+        if (!hasReadAccessForDisplayCommand(login, cmd, bean.demographicNo)) {
             return null;
         }
         // Module loaders must use the same identity even if logout invalidates the session
@@ -442,10 +442,16 @@ public class EctDisplayAction extends ActionSupport {
         return moduleLogin != null ? moduleLogin : LoggedInInfo.getLoggedInInfoFromSession(moduleRequest);
     }
 
-    /** Returns the authorized module's active roles and provider, or the direct caller's session roles. */
+    /** Returns the authorized module's active roles and provider, resolving live active DB roles when called directly. */
     protected String getRoleNames(HttpServletRequest moduleRequest) {
-        return moduleRoleNames != null ? moduleRoleNames
-                : moduleRequest.getSession().getAttribute("userrole") + "," + moduleRequest.getSession().getAttribute("user");
+        if (moduleRoleNames != null) {
+            return moduleRoleNames;
+        }
+        LoggedInInfo directLogin = getLoggedInInfo(moduleRequest);
+        if (directLogin != null && securityInfoManager != null && directLogin.getLoggedInProvider() != null) {
+            return resolveRoleNames(directLogin);
+        }
+        return moduleRequest.getSession().getAttribute("userrole") + "," + moduleRequest.getSession().getAttribute("user");
     }
 
     /** Returns the authorized module provider, preserving session lookup for direct module callers. */
@@ -618,11 +624,21 @@ public class EctDisplayAction extends ActionSupport {
         return roles.toString();
     }
 
-    /** Applies legacy module rights using the authorized login's active roles and provider number. */
-    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
-    private boolean hasReadAccessForDisplayCommand(SecurityManager securityMgr, String cmd, String roleNames) {
-        return securityMgr.hasReadAccess("_" + cmd.toLowerCase(), roleNames);
+    /**
+     * Enforces module-level read access through {@link SecurityInfoManager} using live active DB roles:
+     * {@code _eChart} read was already verified by {@link #ensureChartReadPrivilege}; if a module-specific
+     * security object ({@code "_" + cmd}) is configured in {@code secObjPrivilege} (such as {@code _episode},
+     * {@code _pregnancy}, {@code _rx}, {@code _tickler}, or {@code _hrm}), it is enforced fail-closed.
+     */
+    private boolean hasReadAccessForDisplayCommand(LoggedInInfo login, String cmd, String demographicNo) {
+        if (cmd == null || cmd.isBlank()) {
+            return true;
+        }
+        String moduleObject = "_" + cmd.toLowerCase(java.util.Locale.ROOT);
+        if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
+            return true;
+        }
+        return securityInfoManager.hasPrivilege(login, moduleObject, SecurityInfoManager.READ, demographicNo);
     }
 
     public String getCmd() {

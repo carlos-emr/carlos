@@ -124,10 +124,9 @@ public class PMMFilter implements Filter {
 
         session.setAttribute("program_domain", providerManager.getProgramDomain(oscarUser)); // nosemgrep: tainted-session-from-http-request -- DAO-sourced program domain list for authenticated provider
 
-        if (session.getAttribute("pmm_admin") == null) {
-            logger.debug("setting session variable: pmm_admin");
-            session.setAttribute("pmm_admin", Boolean.valueOf(secUserRoleDao.hasAdminRole(oscarUser))); // nosemgrep: tainted-session-from-http-request -- boolean derived from DAO-sourced role check on authenticated provider
-        }
+        // Refresh pmm_admin from live active DB roles on every request so role revocations take effect immediately.
+        logger.debug("refreshing session variable: pmm_admin");
+        session.setAttribute("pmm_admin", Boolean.valueOf(secUserRoleDao.hasAdminRole(oscarUser))); // nosemgrep: tainted-session-from-http-request -- boolean derived from DAO-sourced role check on authenticated provider
 		
 /* If the providers didn't have the role 'admin', he can still have the access to the administration links(eg. Add Program) on PMM.
  * Each link should be separately configurable under the role rights object screen.

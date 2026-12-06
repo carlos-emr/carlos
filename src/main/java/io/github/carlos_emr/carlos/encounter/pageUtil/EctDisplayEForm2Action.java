@@ -148,8 +148,9 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
                 // ojectName: "_admin, _admin.eform"
                 // roleName: "doctor, admin"
                 String objectName = "_eform." + eFormData.getRoleType();
-                Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                if (!OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1))) {
+                Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                if (!OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
+                        io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ)) {
                     continue;
                 }
             }

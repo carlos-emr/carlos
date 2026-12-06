@@ -886,17 +886,13 @@ public class DmsInboxManage2Action extends ActionSupport {
                 MiscUtils.getLogger().error("Failed to audit cross-provider inbox access", e);
             }
         }
-        StringBuilder roleName = new StringBuilder();
+        List<String> activeRoleNames = new ArrayList<>();
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(searchProviderNo);
         for (SecUserRole r : roles) {
-            if (roleName.length() != 0) {
-                roleName.append(',');
-            }
             if (r.getRoleName() != null) {
-                roleName.append(r.getRoleName());
+                activeRoleNames.add(r.getRoleName());
             }
         }
-        roleName.append("," + searchProviderNo);
 
         String patientIdNamesStr = "";
         List<QueueDocumentLink> qs = queueDocumentLinkDAO.getActiveQueueDocLink();
@@ -916,9 +912,12 @@ public class DmsInboxManage2Action extends ActionSupport {
         List<Integer> ListDocIds = new ArrayList<Integer>();
         for (QueueDocumentLink q : qs) {
             int qid = q.getQueueId();
-            List<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp("_queue." + qid);
-            // if queue is not default and providers doesn't have access to it, continue
-            if (qid != Queue.DEFAULT_QUEUE_ID && !OscarRoleObjectPrivilege.checkPrivilege(roleName.toString(), (Properties) vec.get(0), (List) vec.get(1))) {
+            String queueObject = "_queue." + qid;
+            List<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(queueObject);
+            // if queue is not default and provider doesn't have priority-honored read access to it, continue
+            if (qid != Queue.DEFAULT_QUEUE_ID && !OscarRoleObjectPrivilege.evaluateRows(
+                    OscarRoleObjectPrivilege.extractRows(vec, queueObject), queueObject,
+                    searchProviderNo, activeRoleNames, false, SecurityInfoManager.READ)) {
                 continue;
             }
             int docid = q.getDocId();
