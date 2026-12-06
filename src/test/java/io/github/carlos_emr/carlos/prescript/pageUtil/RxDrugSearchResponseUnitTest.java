@@ -5,11 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -108,6 +110,20 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(json.readTree(mockResponse.getContentAsString()).get("error").asText()).isEqualTo("search_unavailable");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"searchBrandName", "searchGenericName"})
+    void shouldReturnTheLegacyErrorResult_whenTheCategoryResponseCannotBeWritten(String method) throws Exception {
+        mockRequest.setParameter("method", method);
+        mockRequest.setParameter("wildcard", "false");
+        when(catalogue.list_search_element_select_categories(eq("SYNTH + &"), any(), eq(false))).thenReturn(new Vector<>());
+        var failedResponse = mock(HttpServletResponse.class);
+        when(failedResponse.getWriter()).thenThrow(new IOException("Synthetic response write failure"));
+        action.response = failedResponse;
+
+        assertThat(action.execute()).isEqualTo("error");
+        verify(failedResponse).getWriter();
     }
 
     @Test

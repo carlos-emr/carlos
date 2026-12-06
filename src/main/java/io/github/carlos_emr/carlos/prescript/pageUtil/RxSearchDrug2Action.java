@@ -150,7 +150,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
             logger.error("DrugRef search returned an invalid result envelope");
             return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
         }
-        response.setHeader("Cache-Control", "no-store");
+        preventResponseCaching();
         response.setCharacterEncoding("UTF-8");
         jsonify(results, response);
         return NONE;
@@ -162,14 +162,18 @@ public final class RxSearchDrug2Action extends ActionSupport {
         if ("0".equals(id)) return true; // DrugRef's localized no-match row.
         try {
             return Integer.parseInt(id) > 0 && row.get("name") instanceof String name && !name.isBlank();
-        } catch (NumberFormatException invalidId) {
+        } catch (NumberFormatException _) {
             return false;
         }
     }
 
+    private void preventResponseCaching() {
+        response.setHeader("Cache-Control", "no-store");
+    }
+
     private String writeSearchError(int status, String code) throws IOException {
         response.setStatus(status);
-        response.setHeader("Cache-Control", "no-store");
+        preventResponseCaching();
         JsonResponseWriter.write(response, Map.of("error", code));
         return NONE;
     }
@@ -188,7 +192,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
             jsonify(results, response);
         } catch (IOException e) {
             logger.error("Exception creating JSON Object for " + results, e);
-            return "error";
+            return ERROR;
         }
         return null;
     }
@@ -208,7 +212,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
             jsonify(results, response);
         } catch (IOException e) {
             logger.error("Exception creating JSON Object for " + results, e);
-            return "error";
+            return ERROR;
         }
         return null;
     }
@@ -225,7 +229,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Jackson ObjectNode serialization with application/json content type; no HTML rendering")
     private String getInactiveDate() throws IOException {
         response.setContentType("application/json");
-        response.setHeader("Cache-Control", "no-store");
+        preventResponseCaching();
         ObjectNode result = OBJECT_MAPPER.createObjectNode();
         try {
             Vector<?> dates = drugref.getInactiveDate(request.getParameter("din"));
