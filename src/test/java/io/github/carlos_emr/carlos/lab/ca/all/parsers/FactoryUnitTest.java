@@ -4,10 +4,12 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.atMostOnce;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
@@ -212,19 +214,21 @@ class FactoryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldParseOnlySuccessfulBundledMappings_whenContentChangesOrLoadFails() throws Exception {
-        Factory.BundledMappings mappings = new Factory.BundledMappings();
         String xml = "<handlers><handler name='First' className='a.B'/><handler name='FIRST' className='c.D'/>"
                 + "<handler name=' First ' className='c.E'/></handlers>";
+        var builder = spy(XmlUtils.createSecureSAXBuilder());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
+            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            Factory.BundledMappings mappings = new Factory.BundledMappings();
             for (int i = 0; i < 50; i++) {
                 assertThat(mappings.resolve(xmlStream(xml), "first")).isEqualTo("c.D");
             }
             assertThat(mappings.resolve(xmlStream(xml), " First ")).isEqualTo("c.E");
-            parser.verify(XmlUtils::createSecureSAXBuilder, times(1));
+            verify(builder).build(any(InputStream.class));
             assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.jdom2.JDOMException.class);
             assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.jdom2.JDOMException.class);
             assertThat(mappings.resolve(xmlStream(xml.replace("c.D", "c.Z")), "First")).isEqualTo("c.Z");
-            parser.verify(XmlUtils::createSecureSAXBuilder, times(4));
+            verify(builder, times(4)).build(any(InputStream.class));
         }
     }
 
@@ -233,7 +237,7 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRecognizeOnlyAnAvailableFilesystemPathForTheBundledConfiguration(@TempDir Path directory) throws Exception {
+    void shouldResolveTheBundledConfiguration_whenTheResourceIsAFile(@TempDir Path directory) throws Exception {
         Path root = Files.createDirectory(directory.resolve("test deployment"));
         String name = "io/github/carlos_emr/carlos/lab/ca/all/parsers/message_config.xml";
         Path mapping = root.resolve(name);
@@ -255,7 +259,7 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLogTheHandlerTypeWithoutIncludingTheClinicalMessage() {
+    void shouldLogOnlyTheHandlerType_whenInitializingAClinicalMessage() {
         String body = PathL7EmbeddedDocumentMessage.message().replace("PLAYWRIGHT^EXPORTLAB", "SYNTHETIC^LOGMARKER");
         try (LogCapture log = LogCapture.forLogger(Factory.class)) {
             assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(PATHL7Handler.class);
@@ -266,7 +270,7 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldUseTheSameUnicodeCaseComparisonForCachedAndLiveMappings() throws Exception {
+    void shouldPreserveUnicodeCaseComparison_forCachedAndLiveMappings() throws Exception {
         Factory.BundledMappings mappings = new Factory.BundledMappings();
         String handlers = "<handler name='Σ' className='a.Sigma'/><handler name='é' className='a.Accent'/>";
         for (String padding : List.of("", "x".repeat(70_000))) {
@@ -278,26 +282,31 @@ class FactoryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReadLargeLocalMappingsInFull_withoutRetainingThem() throws Exception {
-        Factory.BundledMappings mappings = new Factory.BundledMappings();
         String xml = "<handlers><!--" + "x".repeat(70_000) + "--><handler name='X' className='a.B'/></handlers>";
+        var builder = spy(XmlUtils.createSecureSAXBuilder());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
+            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            Factory.BundledMappings mappings = new Factory.BundledMappings();
             assertThat(mappings.resolve(xmlStream(xml), "X")).isEqualTo("a.B");
             assertThat(mappings.resolve(xmlStream(xml), "X")).isEqualTo("a.B");
-            parser.verify(XmlUtils::createSecureSAXBuilder, times(2));
+            verify(builder, times(2)).build(any(InputStream.class));
         }
     }
 
     @Test
-    void shouldInitializeFiftyDistinctHandlers_whenBundledMappingIsReused() {
+    void shouldInitializeFiftyDistinctHandlers_whenBundledMappingIsReused() throws Exception {
         Set<MessageHandler> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        var builder = spy(XmlUtils.createSecureSAXBuilder());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
+            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            Factory.BundledMappings cold = new Factory.BundledMappings();
             for (int i = 0; i < 50; i++) {
-                MessageHandler handler = Factory.getHandler("  pAtHl7  ", PathL7EmbeddedDocumentMessage.message());
+                MessageHandler handler = Factory.getHandler("  pAtHl7  ", PathL7EmbeddedDocumentMessage.message(), cold);
                 assertThat(handler).isInstanceOf(PATHL7Handler.class);
                 assertThat(handler.getOBXResult(0, 0)).isEqualTo("5.2");
                 assertThat(seen.add(handler)).isTrue();
             }
-            parser.verify(XmlUtils::createSecureSAXBuilder, atMostOnce());
+            verify(builder).build(any(InputStream.class));
         }
     }
 
