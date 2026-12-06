@@ -7,7 +7,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import jakarta.servlet.http.HttpServletResponse;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
@@ -15,17 +19,34 @@ import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The action authorizes first; this service loads detached rows before rendering the fixed template. */
+/**
+ * The action authorizes first; this service loads detached rows, applies patient lockout
+ * and site/team access privacy filtering (source #6628), and renders the fixed template.
+ */
 @Service
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class FixedDaySheetReportService {
     private final FixedJasperReportDao reports;
-    public FixedDaySheetReportService(FixedJasperReportDao reports) { this.reports = reports; }
+    private final ReportCohortAccessResolver cohortAccessResolver;
+
+    public FixedDaySheetReportService(FixedJasperReportDao reports) {
+        this(reports, null);
+    }
+
+    FixedDaySheetReportService(FixedJasperReportDao reports, ReportCohortAccessResolver cohortAccessResolver) {
+        this.reports = reports;
+        this.cohortAccessResolver = cohortAccessResolver;
+    }
 
     /** The single allowlist for bundled template names and their trusted resource paths. */
     public enum Style {
@@ -63,11 +84,33 @@ public class FixedDaySheetReportService {
      * @throws SecurityException if the configured override is not a permitted regular file
      */
     public void writePdf(HttpServletResponse response, String date, Style style) throws IOException, JRException, SQLException {
+        writePdf(null, response, date, style);
+    }
+
+    /**
+     * Renders a day-sheet PDF filtered by the caller's patient lockout and site/team
+     * access privacy scope.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated caller context (may be {@code null} for legacy callers)
+     * @param response HttpServletResponse receiving the validated PDF or no-content status
+     * @param date String strict ISO appointment date for bundled reports; overrides retain null compatibility
+     * @param style Style trusted bundled template selection
+     * @throws InvalidDateException if a bundled-report date is blank or malformed
+     * @throws IOException if template access, export, response I/O, or cleanup fails
+     * @throws JRException if Jasper compilation or filling fails
+     * @throws SQLException if the configured override query fails
+     * @throws SecurityException if the configured override is not permitted for the caller
+     */
+    public void writePdf(LoggedInInfo loggedInInfo, HttpServletResponse response, String date, Style style)
+            throws IOException, JRException, SQLException {
         // Keep the historical configured override and its SQL on the managed JDBC boundary.
         File override = PathValidationUtils.resolveConfiguredFile(
                 new File(System.getProperty("user.home"), "Addresslabel.xml").getPath(), "day sheet override");
         JasperPrint print;
         if (override.isFile()) {
+            if (loggedInInfo != null && isCallerRestricted(loggedInInfo)) {
+                throw new SecurityException("Custom day sheet override is not permitted under patient or site access restrictions");
+            }
             var parameters = new java.util.HashMap<String, Object>();
             parameters.put("input_date", date);
             try (InputStream input = Files.newInputStream(override.toPath())) {
@@ -80,6 +123,9 @@ public class FixedDaySheetReportService {
             try { selected = LocalDate.parse(date); }
             catch (java.time.DateTimeException | IllegalArgumentException _) { throw new InvalidDateException(); }
             var rows = reports.daySheet(selected);
+            if (loggedInInfo != null) {
+                rows = filterDaySheetRows(loggedInInfo, rows);
+            }
             try (InputStream input = getClass().getResourceAsStream(style.path)) {
                 if (input == null) throw new IOException("Missing day sheet template");
                 print = JasperFillManager.fillReport(JasperCompileManager.compileReport(input),
@@ -95,6 +141,57 @@ public class FixedDaySheetReportService {
             try { JasperExportManager.exportReportToPdfStream(print, output); }
             catch (JRException ex) { throw new IOException("Could not export day sheet", ex); }
         });
+    }
+
+    private ReportCohortAccessResolver resolver() {
+        return cohortAccessResolver != null ? cohortAccessResolver : ReportCohortAccessResolver.fromSpring();
+    }
+
+    private boolean isCallerRestricted(LoggedInInfo loggedInInfo) {
+        ReportCohortAccessResolver accessResolver = resolver();
+        if (accessResolver.resolveAllowedProviderNos(loggedInInfo).isPresent()) {
+            return true;
+        }
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        return !PatientReadAccess.deniedPatients(security, loggedInInfo, "_demographic", SecurityInfoManager.READ).isEmpty();
+    }
+
+    private List<FixedJasperReportDao.DaySheetRow> filterDaySheetRows(
+            LoggedInInfo loggedInInfo, List<FixedJasperReportDao.DaySheetRow> rows) {
+        if (rows.isEmpty()) {
+            return rows;
+        }
+        ReportCohortAccessResolver accessResolver = resolver();
+        Optional<Set<String>> allowedProviders = accessResolver.resolveAllowedProviderNos(loggedInInfo);
+        Optional<Set<String>> allowedSites = accessResolver.resolveAllowedSiteNames(loggedInInfo);
+
+        List<Integer> demographicIds = new ArrayList<>();
+        for (FixedJasperReportDao.DaySheetRow row : rows) {
+            if (row.demographicNo() != null && row.demographicNo() > 0) {
+                demographicIds.add(row.demographicNo());
+            }
+        }
+        Set<Integer> allowedDemographics = demographicIds.isEmpty()
+                ? Set.of()
+                : accessResolver.filterAllowedDemographics(loggedInInfo, demographicIds);
+
+        List<FixedJasperReportDao.DaySheetRow> permitted = new ArrayList<>(rows.size());
+        for (FixedJasperReportDao.DaySheetRow row : rows) {
+            if (row.demographicNo() != null && row.demographicNo() > 0
+                    && !allowedDemographics.contains(row.demographicNo())) {
+                continue;
+            }
+            if (allowedProviders.isPresent()
+                    && (row.providerNo() == null || !allowedProviders.get().contains(row.providerNo()))) {
+                continue;
+            }
+            if (allowedSites.isPresent() && row.location() != null && !row.location().isBlank()
+                    && !allowedSites.get().contains(row.location())) {
+                continue;
+            }
+            permitted.add(row);
+        }
+        return permitted;
     }
 
     /** A blank or malformed bundled-report date; the action maps this to HTTP 400. */

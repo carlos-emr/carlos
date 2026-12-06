@@ -55,7 +55,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         var service = mock(FixedDaySheetReportService.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        doThrow(FixedDaySheetReportService.InvalidDateException.class).when(service).writePdf(any(), any(), any());
+        doThrow(FixedDaySheetReportService.InvalidDateException.class).when(service).writePdf(any(), any(), any(), any());
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
         try (var servlet = mockStatic(ServletActionContext.class)) {
@@ -76,7 +76,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("input_date", "2025-01-01");
         request.setParameter("xmlStyle", "untrusted.xml");
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(allowed);
-        if (fails) doThrow(new java.io.IOException("synthetic export failure")).when(service).writePdf(any(), any(), any());
+        if (fails) doThrow(new java.io.IOException("synthetic export failure")).when(service).writePdf(any(), any(), any(), any());
         try (var context = mockStatic(ServletActionContext.class)) {
             context.when(ServletActionContext::getRequest).thenReturn(request);
             context.when(ServletActionContext::getResponse).thenReturn(response);
@@ -86,7 +86,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
                 verifyNoInteractions(service);
             } else {
                 assertThat(action.execute()).isEqualTo("none");
-                verify(service).writePdf(response, "2025-01-01", FixedDaySheetReportService.Style.LAB);
+                verify(service).writePdf(any(), eq(response), eq("2025-01-01"), eq(FixedDaySheetReportService.Style.LAB));
                 assertThat(response.getStatus()).isEqualTo(fails ? 500 : 200);
                 if (fails) {
                     assertThat(response.getContentAsByteArray()).isEmpty();

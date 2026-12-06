@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.dashboard.query.Column;
@@ -688,8 +689,37 @@ public class IndicatorTemplateXML {
         return providerNo;
     }
 
+    private static final Pattern PROVIDER_NO_PATTERN = Pattern.compile("^[A-Za-z0-9]{1,6}$");
+
+    /**
+     * Validates a dashboard provider identifier against the strict schema-width allowlist
+     * ({@code ^[A-Za-z0-9]{1,6}$}) or, when explicitly enabled for clinic-wide views,
+     * the exact wildcard literal {@code "%"}.
+     *
+     * @param providerNo    String the candidate provider number (may be {@code null})
+     * @param allowWildcard boolean whether the clinic-wide wildcard {@code "%"} is permitted
+     * @return String the validated provider number, or {@code null} when input is {@code null}
+     * @throws IllegalArgumentException if {@code providerNo} does not match the allowlist
+     */
+    public static String validateProviderNo(String providerNo, boolean allowWildcard) {
+        if (providerNo == null) {
+            return null;
+        }
+        if (allowWildcard && "%".equals(providerNo)) {
+            return providerNo;
+        }
+        if (!PROVIDER_NO_PATTERN.matcher(providerNo).matches()) {
+            throw new IllegalArgumentException("Invalid dashboard providerNo");
+        }
+        return providerNo;
+    }
+
+    public String getProviderNo() {
+        return providerNo;
+    }
+
     public void setProviderNo(String providerNo) {
-        this.providerNo = providerNo;
+        this.providerNo = validateProviderNo(providerNo, true);
     }
 
 

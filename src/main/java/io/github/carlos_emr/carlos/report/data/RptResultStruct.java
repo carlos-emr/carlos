@@ -37,7 +37,7 @@
 
 package io.github.carlos_emr.carlos.report.data;
 
-import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -45,6 +45,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.function.IntPredicate;
 
 public class RptResultStruct {
 
@@ -97,6 +98,24 @@ public class RptResultStruct {
      */
     public static StructuredResult getStructureWithCount(ResultSet rs, int maxOutputCharacters, int maxRows)
             throws SQLException {
+        return getStructureWithCount(rs, maxOutputCharacters, maxRows, -1, null);
+    }
+
+    /**
+     * Generates an encoded HTML table within output and row budgets, optionally filtering
+     * rows by a demographic identifier column predicate.
+     *
+     * @param rs                  ResultSet positioned before its first row
+     * @param maxOutputCharacters int maximum rendered HTML characters
+     * @param maxRows             int maximum rows to render
+     * @param demographicColumn   int 1-based column index of the demographic ID, or {@code -1} if unfiltered
+     * @param allowedDemographic  IntPredicate returning true when the row's demographic ID may be rendered
+     * @return StructuredResult encoded HTML markup, rendered row count, and truncation state
+     * @throws SQLException if the result set cannot be read
+     */
+    public static StructuredResult getStructureWithCount(ResultSet rs, int maxOutputCharacters, int maxRows,
+                                                         int demographicColumn, IntPredicate allowedDemographic)
+            throws SQLException {
         validateLimits(maxOutputCharacters, maxRows);
         LimitedHtmlBuilder html = new LimitedHtmlBuilder(maxOutputCharacters);
         ResultSetMetaData rsmd = rs.getMetaData();
@@ -112,13 +131,41 @@ public class RptResultStruct {
         boolean stopRendering = false;
         String rowColor = "rowColor1";
         while (!stopRendering && rowCount < maxRows && rs.next()) {
+            if (!isRowPermitted(rs, demographicColumn, allowedDemographic)) {
+                continue;
+            }
             rowCount++;
             stopRendering = !appendRow(html, rs, columnTypes, rowColor);
             rowColor = rowColor.equals("rowColor1") ? "rowColor2" : "rowColor1";
         }
-        boolean rowLimitReached = !stopRendering && rowCount == maxRows && rs.next();
+        boolean rowLimitReached = false;
+        if (!stopRendering && rowCount == maxRows) {
+            while (rs.next()) {
+                if (isRowPermitted(rs, demographicColumn, allowedDemographic)) {
+                    rowLimitReached = true;
+                    break;
+                }
+            }
+        }
         html.appendClosingMarkup(TABLE_END);
         return new StructuredResult(html.toString(), rowCount, html.isTruncated(), rowLimitReached);
+    }
+
+    private static boolean isRowPermitted(ResultSet rs, int demographicColumn, IntPredicate allowedDemographic)
+            throws SQLException {
+        if (demographicColumn <= 0 || allowedDemographic == null) {
+            return true;
+        }
+        String raw = rs.getString(demographicColumn);
+        if (raw == null) {
+            return false;
+        }
+        try {
+            int id = Integer.parseInt(raw.trim());
+            return id > 0 && allowedDemographic.test(id);
+        } catch (NumberFormatException _) {
+            return false;
+        }
     }
 
     private static void validateLimits(int maxOutputCharacters, int maxRows) {
@@ -231,14 +278,14 @@ public class RptResultStruct {
         }
 
         boolean appendEncoded(String value) {
-            return appendEncodedChunk(Encode.forHtml(value == null ? "" : value));
+            return appendEncodedChunk(SafeEncode.forHtmlContent(value));
         }
 
         boolean appendEncoded(Reader value) throws IOException {
             char[] buffer = new char[READ_BUFFER_SIZE];
             int read;
             while ((read = value.read(buffer)) != -1) {
-                if (!appendEncodedChunk(Encode.forHtml(new String(buffer, 0, read)))) {
+                if (!appendEncodedChunk(SafeEncode.forHtmlContent(new String(buffer, 0, read)))) {
                     return false;
                 }
             }
@@ -327,7 +374,7 @@ CSS:
             // use i+1 or else you're going to get an exception
             //  insert headings for table
             sb.append("<th class=\"reportHeader\">");
-            sb.append(Encode.forHtml(columnNames[i]));
+            sb.append(SafeEncode.forHtmlContent(columnNames[i]));
             sb.append(HEADER_END);
         }
         sb.append("</tr></thead><tbody>");
@@ -341,7 +388,7 @@ CSS:
                 for (int j = 0; j < columns; j++) {
                     sb.append("<td>");
                     String value = rs.getString(j + 1);
-                    sb.append(Encode.forHtml(value == null ? "" : value));
+                    sb.append(SafeEncode.forHtmlContent(value));
                     sb.append(CELL_END);
 
                 }

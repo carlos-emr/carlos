@@ -20,7 +20,6 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -28,25 +27,15 @@
  */
 package io.github.carlos_emr.carlos.integration.dashboard;
 
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-import org.apache.hc.client5.http.classic.methods.HttpPost;
-import org.apache.hc.client5.http.entity.UrlEncodedFormEntity;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.core5.http.HttpStatus;
-import org.apache.hc.core5.http.NameValuePair;
-import org.apache.hc.core5.http.message.BasicNameValuePair;
-import org.apache.logging.log4j.Logger;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.dashboard.display.beans.IndicatorBean;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandler;
 import io.github.carlos_emr.carlos.integration.dashboard.model.Clinic;
@@ -54,75 +43,195 @@ import io.github.carlos_emr.carlos.integration.dashboard.model.MetricData;
 import io.github.carlos_emr.carlos.integration.dashboard.model.MetricOwner;
 import io.github.carlos_emr.carlos.integration.dashboard.model.MetricSet;
 import io.github.carlos_emr.carlos.integration.dashboard.model.Name;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.entity.UrlEncodedFormEntity;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.http.HttpStatus;
+import org.apache.hc.core5.http.NameValuePair;
+import org.apache.hc.core5.http.message.BasicNameValuePair;
+import org.apache.hc.core5.util.Timeout;
+import org.apache.logging.log4j.Logger;
+import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.CarlosProperties;
-
+/**
+ * Publishes aggregate provider indicator counts to the configured Shared Outcomes Dashboard
+ * over HTTPS with strict timeouts, provider opt-in consent enforcement, active/shared template
+ * gating, and audit logging (issues #5335, #6659, #6820).
+ *
+ * @since 2016-09-01
+ */
 public class OutcomesDashboardUtils {
-    private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    private static Logger logger = MiscUtils.getLogger();
+    static final Timeout CONNECT_TIMEOUT = Timeout.ofSeconds(5);
+    static final Timeout SOCKET_TIMEOUT = Timeout.ofSeconds(10);
+    static final Timeout CONNECTION_REQUEST_TIMEOUT = Timeout.ofSeconds(5);
+    static final Timeout RESPONSE_TIMEOUT = Timeout.ofSeconds(10);
+
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final String AUDIT_CONTENT = "shared_outcomes_dashboard";
 
     private static DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
     private static ClinicDAO clinicDao = SpringUtils.getBean(ClinicDAO.class);
+    private static UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
+    private static Supplier<CloseableHttpClient> httpClientFactory = OutcomesDashboardUtils::buildDefaultHttpClient;
 
+    /**
+     * Checks whether the specified provider has explicitly opted into shared dashboard publishing
+     * via {@link UserProperty#DASHBOARD_SHARE}.
+     *
+     * @param dao        UserPropertyDAO used to look up the provider preference
+     * @param providerNo String the target provider number
+     * @return boolean true only when the stored preference is {@code "yes"} or {@code "true"}
+     */
+    public static boolean isDashboardSharingEnabled(UserPropertyDAO dao, String providerNo) {
+        if (dao == null || providerNo == null || providerNo.isBlank()) {
+            return false;
+        }
+        UserProperty property = dao.getProp(providerNo, UserProperty.DASHBOARD_SHARE);
+        if (property == null || property.getValue() == null) {
+            return false;
+        }
+        String normalized = property.getValue().trim();
+        return "yes".equalsIgnoreCase(normalized) || "true".equalsIgnoreCase(normalized);
+    }
+
+    /**
+     * Validates that the configured send URL uses {@code https://} with a non-blank host.
+     *
+     * @param configuredUrl String raw configured {@code shared_outcomes_dashboard_send_url}
+     * @return URI parsed HTTPS URI, or {@code null} if blank, malformed, or non-HTTPS
+     */
+    static URI parseHttpsSendUri(String configuredUrl) {
+        if (configuredUrl == null || configuredUrl.isBlank()) {
+            return null;
+        }
+        try {
+            URI uri = URI.create(configuredUrl.trim());
+            if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && !uri.getHost().isBlank()) {
+                return uri;
+            }
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * Builds the default Apache HttpClient 5 instance with strict connect, socket,
+     * connection-request, and response timeouts, and with redirects and retries disabled.
+     *
+     * @return CloseableHttpClient configured HTTP client
+     */
+    static CloseableHttpClient buildDefaultHttpClient() {
+        ConnectionConfig connectionConfig = ConnectionConfig.custom()
+                .setConnectTimeout(CONNECT_TIMEOUT)
+                .setSocketTimeout(SOCKET_TIMEOUT)
+                .build();
+        RequestConfig requestConfig = RequestConfig.custom()
+                .setConnectionRequestTimeout(CONNECTION_REQUEST_TIMEOUT)
+                .setResponseTimeout(RESPONSE_TIMEOUT)
+                .build();
+        return HttpClients.custom()
+                .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+                        .setDefaultConnectionConfig(connectionConfig)
+                        .build())
+                .setDefaultRequestConfig(requestConfig)
+                .disableRedirectHandling()
+                .disableAutomaticRetries()
+                .build();
+    }
 
     /**
      * Computes one provider's indicator panel and publishes it, as a metric set, to the shared
-     * outcomes dashboard configured in {@code shared_outcomes_dashboard_send_url}.
+     * outcomes dashboard configured in {@code shared_outcomes_dashboard_send_url} over HTTPS.
      *
-     * <p>Each call is one outbound HTTP POST. Nothing is sent, and {@code false} is returned, when
-     * the destination is not configured, when the provider is unknown or when the indicator cannot
+     * <p>Each call is one outbound HTTPS POST. Nothing is sent, and {@code false} is returned, when
+     * the destination is not configured or not HTTPS, when the provider is unknown or has not
+     * opted into sharing, when the template is inactive or not shared, or when the indicator cannot
      * be computed (the caller lacks {@code _dashboardDrilldown}); a destination that answers with
-     * anything but a 2xx status also yields {@code false}. The caller must report a {@code false}
-     * result rather than treat it as published.</p>
+     * anything but a 2xx status also yields {@code false}.</p>
      *
-     * @param x the logged-in user context
-     * @param provider the provider whose indicator is published
-     * @param indicatorTemplate the indicator template carrying the shared-metric mapping
-     * @return {@code true} only when the shared dashboard accepted the metric set
-     * @throws Exception when the template cannot be parsed or the destination cannot be reached
+     * @param x                 LoggedInInfo authenticated caller context
+     * @param provider          Provider whose aggregate counts are published
+     * @param indicatorTemplate IndicatorTemplate active, shared indicator template
+     * @return boolean true only when the destination answers with HTTP 2xx
+     * @throws IOException if the outbound HTTPS request or JSON serialization fails
      */
-    public static boolean sendProviderIndicatorData(LoggedInInfo x, Provider provider, IndicatorTemplate indicatorTemplate) throws Exception {
-        String sendUrl = CarlosProperties.getInstance().getProperty("shared_outcomes_dashboard_send_url");
-        if (sendUrl == null || sendUrl.isBlank()) {
+    public static boolean sendProviderIndicatorData(
+            LoggedInInfo x, Provider provider, IndicatorTemplate indicatorTemplate) throws IOException {
+        if (provider == null || indicatorTemplate == null) {
+            logger.warn("Shared outcomes dashboard publication skipped: provider or indicator template was not found");
+            return false;
+        }
+        String rawSendUrl = CarlosProperties.getInstance().getProperty("shared_outcomes_dashboard_send_url");
+        if (rawSendUrl == null || rawSendUrl.isBlank()) {
             logger.warn("Shared outcomes dashboard publication skipped: shared_outcomes_dashboard_send_url is not configured");
             return false;
         }
-        if (provider == null) {
-            logger.warn("Shared outcomes dashboard publication skipped: provider was not found");
+        URI sendUri = parseHttpsSendUri(rawSendUrl);
+        if (sendUri == null) {
+            logger.warn("Refused shared outcomes dashboard send: configured destination URL must use HTTPS");
+            auditAttempt(x, provider.getProviderNo(), indicatorTemplate.getId(), "refused_non_https_url");
+            return false;
+        }
+        if (!indicatorTemplate.isShared() || !indicatorTemplate.isActive()) {
+            logger.warn("Refused shared outcomes dashboard send for non-shared or inactive template");
+            auditAttempt(x, provider.getProviderNo(), indicatorTemplate.getId(), "refused_template_not_shared_active");
+            return false;
+        }
+        if (!isDashboardSharingEnabled(userPropertyDao, provider.getProviderNo())) {
+            logger.warn("Refused shared outcomes dashboard send: target provider has not enabled dashboard sharing");
+            auditAttempt(x, provider.getProviderNo(), indicatorTemplate.getId(), "refused_sharing_disabled");
+            return false;
+        }
+        if (indicatorTemplate.getTemplate() == null) {
             return false;
         }
 
-        SimpleDateFormat formatter = new SimpleDateFormat("MMM d, yyyy hh:mm:ss aaa");
+        IndicatorTemplateHandler ith = new IndicatorTemplateHandler(
+                x, indicatorTemplate.getTemplate().getBytes(StandardCharsets.UTF_8));
+        Document document = ith.getIndicatorTemplateDocument();
+        if (document == null) {
+            return false;
+        }
 
-        //logger.info("indicatorTemplate="+indicatorTemplate.toString());
-        IndicatorTemplateHandler ith = new IndicatorTemplateHandler(x, indicatorTemplate.getTemplate().getBytes());
-
-        //is there a mapping? read the XML template file for the sharedMetricSetName and sharedMappings
         String metricSetName = indicatorTemplate.getName();
-        NodeList nl = ith.getIndicatorTemplateDocument().getElementsByTagName("sharedMetricSetName");
+        NodeList nl = document.getElementsByTagName("sharedMetricSetName");
         if (nl != null && nl.getLength() > 0) {
             metricSetName = nl.item(0).getTextContent();
         }
 
         String metricDataId = "Result";
-        nl = ith.getIndicatorTemplateDocument().getElementsByTagName("sharedMetricDataId");
+        nl = document.getElementsByTagName("sharedMetricDataId");
         if (nl != null && nl.getLength() > 0) {
             metricDataId = nl.item(0).getTextContent();
         }
 
-        Map<String, String> mappings = new HashMap<String, String>();
-
-        nl = ith.getIndicatorTemplateDocument().getElementsByTagName("sharedMapping");
+        Map<String, String> mappings = new HashMap<>();
+        nl = document.getElementsByTagName("sharedMapping");
         for (int i = 0; i < nl.getLength(); i++) {
             Node n = nl.item(i);
             String fromLabel = n.getAttributes().getNamedItem("fromLabel").getNodeValue();
@@ -130,28 +239,61 @@ public class OutcomesDashboardUtils {
             mappings.put(fromLabel, toLabel);
         }
 
-
-        //run indicator
-        IndicatorBean indicatorBean = dashboardManager.getIndicatorPanelForProvider(x, provider.getProviderNo(), indicatorTemplate.getId());
+        IndicatorBean indicatorBean =
+                dashboardManager.getIndicatorPanelForProvider(x, provider.getProviderNo(), indicatorTemplate.getId());
         if (indicatorBean == null) {
-            // The manager returns null when the caller lacks _dashboardDrilldown read or the panel cannot be built.
-            logger.warn("Shared outcomes dashboard publication skipped: indicator panel {} was not produced", indicatorTemplate.getId());
+            logger.warn("Shared outcomes dashboard publication skipped: indicator panel was not produced");
             return false;
         }
 
-        //map results into Metric Set
+        ObjectNode data = buildPayload(provider, metricSetName, metricDataId, mappings, indicatorBean);
+
+        List<NameValuePair> urlParameters = new ArrayList<>();
+        urlParameters.add(new BasicNameValuePair("version", "1.1"));
+        urlParameters.add(new BasicNameValuePair("data", data.toString()));
+
+        HttpPost postMethod = new HttpPost(sendUri);
+        postMethod.setEntity(new UrlEncodedFormEntity(urlParameters, StandardCharsets.UTF_8));
+
+        // Redirects and retries are disabled: a 302 to a login page answering 200 must never count as accepted.
+        try (CloseableHttpClient httpClient = httpClientFactory.get()) {
+            int status = httpClient.execute(postMethod, response -> response.getCode());
+            auditAttempt(x, provider.getProviderNo(), indicatorTemplate.getId(), "http_" + status);
+            if (status >= HttpStatus.SC_SUCCESS && status < HttpStatus.SC_REDIRECTION) {
+                logger.info("Shared outcomes dashboard accepted the metric set with HTTP status {}", status);
+                return true;
+            }
+            logger.warn("Shared outcomes dashboard rejected the metric set with HTTP status {}", status);
+            return false;
+        } catch (IOException e) {
+            auditAttempt(x, provider.getProviderNo(), indicatorTemplate.getId(), "error_" + e.getClass().getSimpleName());
+            throw e;
+        }
+    }
+
+    private static void auditAttempt(LoggedInInfo loggedInInfo, String targetProviderNo,
+                                     Integer templateId, String outcome) {
+        String idStr = templateId == null ? "" : String.valueOf(templateId);
+        String detail = "targetProvider=" + targetProviderNo + "; templateId=" + idStr + "; outcome=" + outcome;
+        LogAction.addLog(loggedInInfo, LogConst.EXPORT, AUDIT_CONTENT, idStr, null, detail);
+    }
+
+    private static ObjectNode buildPayload(
+            Provider provider,
+            String metricSetName,
+            String metricDataId,
+            Map<String, String> mappings,
+            IndicatorBean indicatorBean) throws IOException {
+        SimpleDateFormat formatter = new SimpleDateFormat("MMM d, yyyy hh:mm:ss aaa");
         io.github.carlos_emr.carlos.commn.model.Clinic oClinic = clinicDao.getClinic();
         Clinic clinic = new Clinic();
         clinic.setApplication("oscar");
 
         String clinicIdentifier = CarlosProperties.getInstance().getProperty("shared_outcomes_dashboard_clinic_id");
-
-        if (clinicIdentifier == null || clinicIdentifier.length() == 0 || clinicIdentifier.length() > 42) {
+        if (clinicIdentifier == null || clinicIdentifier.isEmpty() || clinicIdentifier.length() > 42) {
             clinicIdentifier = oClinic.getClinicName();
         }
-
         clinic.setIdentifier(clinicIdentifier);
-
         clinic.setName(oClinic.getClinicName());
 
         MetricOwner metricOwner = new MetricOwner();
@@ -164,60 +306,31 @@ public class OutcomesDashboardUtils {
         metricOwner.setUsername(provider.getProviderNo());
 
         MetricSet metricSet = new MetricSet();
-		/*
-		metricSet.setName("OSCAR Metric Test");
-		metricSet.setDate(formatter.format(new Date()));
-		metricSet.getMetricData().add(createMetricData("Status","Up to date",200));
-		metricSet.getMetricData().add(createMetricData("Status","Overdue",200));
-		metricSet.getMetricData().add(createMetricData("Status","Not documented",400));
-		*/
-
         metricSet.setName(metricSetName);
         metricSet.setDate(formatter.format(new Date()));
 
         ObjectNode plots = (ObjectNode) objectMapper.readTree(indicatorBean.getOriginalJsonPlots());
-
         ArrayNode arr = (ArrayNode) plots.get("results");
-
-        for (int i = 0; i < arr.size(); i++) {
-            ObjectNode obj = (ObjectNode) arr.get(i);
-            String name = obj.fieldNames().next();
-            int value = obj.get(name).asInt();
-
-            //map name
-            if (mappings.get(name) != null) {
-                name = mappings.get(name);
+        if (arr != null) {
+            for (int i = 0; i < arr.size(); i++) {
+                ObjectNode obj = (ObjectNode) arr.get(i);
+                if (!obj.fieldNames().hasNext()) {
+                    continue;
+                }
+                String name = obj.fieldNames().next();
+                int value = obj.get(name).asInt();
+                if (mappings.get(name) != null) {
+                    name = mappings.get(name);
+                }
+                metricSet.getMetricData().add(createMetricData(metricDataId, name, value));
             }
-
-            metricSet.getMetricData().add(createMetricData(metricDataId, name, value));
         }
 
         ObjectNode data = objectMapper.createObjectNode();
         data.set("clinic", objectMapper.valueToTree(clinic));
         data.set("metricOwner", objectMapper.valueToTree(metricOwner));
         data.set("metricSet", objectMapper.valueToTree(metricSet));
-
-        List<NameValuePair> urlParameters = new ArrayList<NameValuePair>();
-        urlParameters.add(new BasicNameValuePair("version", "1.1"));
-        urlParameters.add(new BasicNameValuePair("data", data.toString()));
-
-        //send to shared dashboard
-        HttpPost postMethod = new HttpPost(sendUrl);
-        postMethod.setEntity(new UrlEncodedFormEntity(urlParameters, StandardCharsets.UTF_8));
-
-        // A redirect is never followed: HttpClient would turn a POST answered 302 into a GET and could end on a
-        // login page that answers 200, which must not count as the metric set being accepted.
-        try (CloseableHttpClient httpClient = HttpClients.custom().disableRedirectHandling().disableAutomaticRetries().build()) {
-            return httpClient.execute(postMethod, response -> {
-                int code = response.getCode();
-                if (code >= HttpStatus.SC_SUCCESS && code < HttpStatus.SC_REDIRECTION) {
-                    logger.info("Shared outcomes dashboard accepted the metric set with HTTP status {}", code);
-                    return true;
-                }
-                logger.warn("Shared outcomes dashboard rejected the metric set with HTTP status {}", code);
-                return false;
-            });
-        }
+        return data;
     }
 
     protected static MetricData createMetricData(String identifier, String label, int value) {
@@ -227,9 +340,6 @@ public class OutcomesDashboardUtils {
         n.setLabel(label);
         md.getName().add(n);
         md.setValue(value);
-
         return md;
     }
-
-
 }

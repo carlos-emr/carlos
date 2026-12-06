@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
@@ -30,6 +31,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 import org.apache.struts2.ActionSupport;
@@ -48,7 +50,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Unit tests for {@link OutcomesDashboard2Action}, the route behind the shared outcomes dashboard
- * refresh ({@code POST /web/dashboard/OutcomesDashboard}, issue #5335).
+ * refresh ({@code POST /web/dashboard/OutcomesDashboard}, issues #5335, #6659, #6820).
  *
  * <p>The publishing helper is replaced so no outbound HTTP is attempted; the helper itself is
  * covered by {@link OutcomesDashboardUtilsUnitTest}.</p>
@@ -69,6 +71,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private DashboardManager dashboards;
     private ProviderManager2 providers;
+    private UserPropertyDAO userPropertyDao;
     private Provider provider;
     private IndicatorTemplate library;
 
@@ -77,16 +80,20 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/web/dashboard/OutcomesDashboard");
         response = new MockHttpServletResponse();
         login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_dashboardDisplay", "r", null)).thenReturn(true);
         dashboards = createAndRegisterMock(DashboardManager.class);
         providers = createAndRegisterMock(ProviderManager2.class);
+        userPropertyDao = createAndRegisterMock(UserPropertyDAO.class);
         // OutcomesDashboardUtils resolves these beans when it is first loaded.
         createAndRegisterMock(ClinicDAO.class);
         library = new IndicatorTemplate();
         library.setId(17);
-        when(dashboards.getIndicatorLibrary(login)).thenReturn(List.of(library));
+        library.setShared(true);
+        library.setActive(true);
+        when(dashboards.getIndicatorLibrary(login, true)).thenReturn(List.of(library));
         provider = mock(Provider.class);
         when(providers.getProvider(login, "999998")).thenReturn(provider);
 
@@ -94,6 +101,8 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
         publisher = mockStatic(OutcomesDashboardUtils.class);
+        publisher.when(() -> OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, "999998"))
+                .thenReturn(true);
     }
 
     @AfterEach
@@ -109,7 +118,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
             @Override
             protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(
                     LoggedInInfo x, List<IndicatorTemplate> templates, String sharedMetricSetName) {
-                return known.contains(sharedMetricSetName) ? library : null;
+                return known.contains(sharedMetricSetName) && templates.contains(library) ? library : null;
             }
         };
     }
@@ -118,10 +127,14 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
         return Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
     }
 
-    private void postQueries(String... names) {
-        String list = String.join("\",\"", names);
+    private void postQueriesFor(String username, String... names) {
+        String list = names.length == 0 ? "" : "\"" + String.join("\",\"", names) + "\"";
         request.setParameter(
-                "data", encode("{\"username\":\"999998\",\"queryList\":[\"" + list + "\"]}"));
+                "data", encode("{\"username\":\"" + username + "\",\"queryList\":[" + list + "]}"));
+    }
+
+    private void postQueries(String... names) {
+        postQueriesFor("999998", names);
     }
 
     private JsonNode body() throws IOException {
@@ -208,13 +221,93 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("answers 403 when the manager withholds the indicator library")
     void shouldAnswerForbidden_whenIndicatorLibraryIsWithheld() throws Exception {
-        when(dashboards.getIndicatorLibrary(login)).thenReturn(null);
+        when(dashboards.getIndicatorLibrary(login, true)).thenReturn(null);
         postQueries("Metric A");
 
         assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(body().get("error").asText()).isEqualTo("forbidden");
+        verifyNothingPublished();
+    }
+
+    @Test
+    @DisplayName("refuses publishing another provider's metrics without _admin or _dashboardChgUser")
+    void shouldRefuseSpoofedUsername_whenCallerLacksDelegatePrivilege() throws Exception {
+        postQueriesFor("100001", "Metric A");
+
+        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(body().get("error").asText()).isEqualTo("forbidden");
+        verifyNoInteractions(dashboards, providers);
+        verifyNothingPublished();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin", "_dashboardChgUser"})
+    @DisplayName("permits publishing another opted-in provider's metrics when holding _admin or _dashboardChgUser")
+    void shouldPublishAnotherProvider_whenCallerHoldsDelegatePrivilegeAndTargetOptedIn(String privilege) throws Exception {
+        when(security.hasPrivilege(login, privilege, SecurityInfoManager.READ, null)).thenReturn(true);
+        Provider target = mock(Provider.class);
+        when(providers.getProvider(login, "100001")).thenReturn(target);
+        publisher.when(() -> OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, "100001"))
+                .thenReturn(true);
+        publisher.when(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, target, library))
+                .thenReturn(true);
+        postQueriesFor("100001", "Metric A");
+
+        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(body().get("published").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("refuses publication when the target provider has not opted into sharing")
+    void shouldRefusePublication_whenTargetProviderHasNotOptedIn() throws Exception {
+        publisher.when(() -> OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, "999998"))
+                .thenReturn(false);
+        postQueries("Metric A");
+
+        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(body().get("error").asText()).isEqualTo("sharing_not_enabled");
+        verifyNoInteractions(dashboards, providers);
+        verifyNothingPublished();
+    }
+
+    @Test
+    @DisplayName("rejects queryList exceeding MAX_QUERY_LIST_SIZE before looking up metrics")
+    void shouldRejectOversizedQueryList_whenExceedingBound() throws Exception {
+        String[] oversized = Collections.nCopies(OutcomesDashboard2Action.MAX_QUERY_LIST_SIZE + 1, "Metric A")
+                .toArray(String[]::new);
+        postQueries(oversized);
+
+        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(body().get("error").asText()).isEqualTo("invalid_request");
+        verifyNoInteractions(dashboards, providers);
+        verifyNothingPublished();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unshared", "inactive"})
+    @DisplayName("skips templates that are not both shared and active")
+    void shouldSkipTemplate_whenUnsharedOrInactive(String state) throws Exception {
+        if ("unshared".equals(state)) {
+            library.setShared(false);
+        } else {
+            library.setActive(false);
+        }
+        postQueries("Metric A");
+
+        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(body().get("published").asInt()).isZero();
         verifyNothingPublished();
     }
 
@@ -275,6 +368,7 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
                 encode("\"text\""),
                 encode("{\"queryList\":[\"Metric A\"]}"),
                 encode("{\"username\":\"999998\"}"),
+                encode("{\"username\":\"999998' OR 1=1\",\"queryList\":[\"Metric A\"]}"),
                 encode("{\"username\":999998,\"queryList\":[\"Metric A\"]}"),
                 encode("{\"username\":\"999998\",\"queryList\":\"Metric A\"}"),
                 encode("{\"username\":\"999998\",\"queryList\":[\"Metric A\",17]}"),

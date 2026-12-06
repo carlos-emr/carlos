@@ -20270,6 +20270,22 @@
         "WS_HARDENING_SCREENSHOT_DIR"
       ],
       "notes": "#6862 (#6567, #6589, #6591, #6801, #6776, #6655): read-only verification of Phase.READ /ws/rs early 401 auth, session REST CSRF protection, XML/JAXB error redaction, canonical context-path destinations, and ;jsessionid= POST enforcement on appointmentaddrecordprint."
+    },
+    {
+      "name": "report-dashboard-scratch-security",
+      "script": "scripts/report-dashboard-scratch-security-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "REPORT_SECURITY_SCREENSHOT_DIR"
+      ],
+      "notes": "#6882 (#6570, #6628, #6659, #6660, #6680, #6805, #6820): verifies shipped scratchpad UTF-8 byte counter and paginated listVersions history, report form XSS encoding / literal Set field exclusion / POST-only gate, and INR/ThirdApptTime reporter HTML encoding in headless Chromium."
     }
   ]
 }

@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -46,6 +47,30 @@ import java.util.List;
  */
 public interface ScratchPadDao extends AbstractDao<ScratchPad> {
 
+    /** Default page size for scratchpad version history listings. */
+    int DEFAULT_HISTORY_PAGE_SIZE = 50;
+
+    /** Hard upper bound for one page of scratchpad version history listings. */
+    int MAX_HISTORY_PAGE_SIZE = 200;
+
+    /**
+     * Lightweight projection of a scratchpad version carrying only its identifier and
+     * timestamp without loading {@code scratch_text} LOB payloads (source #6805).
+     *
+     * @param id       Integer unique revision identifier
+     * @param dateTime Date timestamp when the revision was created
+     */
+    record ScratchPadVersionSummary(Integer id, Date dateTime) { }
+
+    /**
+     * Bounded page of lightweight scratchpad version summaries with an exact {@code hasMore}
+     * indicator even when requesting {@link #MAX_HISTORY_PAGE_SIZE} entries.
+     *
+     * @param versions List of lightweight version summaries for the requested page
+     * @param hasMore  boolean true if additional older entries exist beyond this page
+     */
+    record ScratchPadHistoryPage(List<ScratchPadVersionSummary> versions, boolean hasMore) { }
+
     /**
      * Result of an atomic save; conflicting text is never persisted.
      *
@@ -56,23 +81,20 @@ public interface ScratchPadDao extends AbstractDao<ScratchPad> {
 
     /**
      * Serializes saves for a provider and inserts only when expectedId still names
-     * the current active version (zero for an empty history). Text is literal.
-     * An unchanged value returns the existing version without inserting a duplicate,
-     * including a retry of an older revision whose response was lost.
+     * the current active version (zero for an empty history). Text is literal and
+     * bounded to {@link ScratchPad#MAX_TEXT_UTF8_BYTES} UTF-8 bytes.
      *
      * @param providerNo provider that owns the scratchpad
      * @param expectedId expected current revision, or zero for empty history
      * @param text literal text to save, including an intentional empty value
      * @return saved/current version with the outcome of the revision check
-     * @throws IllegalArgumentException if the revision is negative, text is null, or provider does not exist
+     * @throws IllegalArgumentException if the revision is negative, text is null or exceeds
+     *                                  {@link ScratchPad#MAX_TEXT_UTF8_BYTES} UTF-8 bytes, or provider does not exist
      */
     SaveResult saveIfCurrent(String providerNo, int expectedId, String text);
 
     /**
      * Checks if a provider has any non-empty scratch pad content.
-     *
-     * <p>This method determines whether the provider's current scratch pad
-     * contains any text. Empty or whitespace-only content is considered unfilled.</p>
      *
      * @param providerNo String the unique provider identifier
      * @return boolean true if the scratch pad contains non-empty text, false otherwise
@@ -82,28 +104,40 @@ public interface ScratchPadDao extends AbstractDao<ScratchPad> {
     /**
      * Retrieves the most recent active scratch pad entry for a provider.
      *
-     * <p>Returns the latest scratch pad record with status=true for the specified provider.
-     * If no active scratch pad exists, returns null.</p>
-     *
      * @param providerNo String the unique provider identifier
      * @return ScratchPad the most recent active scratch pad entry, or null if none exists
      */
     ScratchPad findByProviderNo(String providerNo);
 
     /**
-     * Retrieves all historical scratch pad entries for a provider, filtered by date logic.
-     *
-     * <p>Returns scratch pad entries matching specific criteria:</p>
-     * <ul>
-     *   <li>All entries from today (current date)</li>
-     *   <li>From past dates, only the most recent entry per day (based on dateTime and id)</li>
-     * </ul>
-     *
-     * <p>This provides a historical view of the provider's scratch pad usage while avoiding
-     * multiple versions from the same day in the past. Results are ordered by dateTime descending.</p>
+     * Retrieves a bounded, paginated page of lightweight version summaries ({@code id} and
+     * {@code date_time} only, excluding {@code scratch_text}) for a provider: all active entries
+     * from today plus the latest active entry per prior calendar day, ordered newest first.
      *
      * @param providerNo String the unique provider identifier
-     * @return List&lt;ScratchPad&gt; list of filtered scratch pad entries, ordered by date descending
+     * @param offset     int zero-based starting offset (negative values treated as 0)
+     * @param limit      int maximum summaries to return (clamped to {@code [1, MAX_HISTORY_PAGE_SIZE]})
+     * @return List&lt;ScratchPadVersionSummary&gt; lightweight id/date summaries ordered descending
+     */
+    List<ScratchPadVersionSummary> findDateSummariesByProviderNo(String providerNo, int offset, int limit);
+
+    /**
+     * Retrieves one bounded page of lightweight version summaries together with an exact
+     * {@code hasMore} flag, including when {@code limit == MAX_HISTORY_PAGE_SIZE}.
+     *
+     * @param providerNo String the unique provider identifier
+     * @param offset     int zero-based starting offset (negative values treated as 0)
+     * @param limit      int requested page size (clamped to {@code [1, MAX_HISTORY_PAGE_SIZE]})
+     * @return ScratchPadHistoryPage bounded summaries and continuation flag
+     */
+    ScratchPadHistoryPage findDateSummaryPageByProviderNo(String providerNo, int offset, int limit);
+
+    /**
+     * Retrieves lightweight historical scratch pad version stubs ({@code id} and {@code dateTime}
+     * populated, {@code text} not loaded) bounded to {@link #MAX_HISTORY_PAGE_SIZE}.
+     *
+     * @param providerNo String the unique provider identifier
+     * @return List&lt;ScratchPad&gt; list of lightweight scratch pad stubs, ordered by date descending
      */
     List<ScratchPad> findAllDatesByProviderNo(String providerNo);
 }

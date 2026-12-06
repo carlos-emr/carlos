@@ -61,6 +61,15 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
     private static final boolean showNumbers = CarlosProperties.getInstance().getBooleanProperty("SHOW_INDICATOR_DASHBOARD_NUMBERS", "true");
 
     @Override
+    public List<?> execute() {
+        logger.info("Executing Indicator Query Thread " + Thread.currentThread().getName()
+                + "[" + Thread.currentThread().getId() + "]");
+        List<?> results = super.execute();
+        graphPlots(results);
+        return results;
+    }
+
+    @Override
     public List<?> execute(String query) {
 
         logger.info("Executing Indicator Query Thread " + Thread.currentThread().getName()
@@ -81,8 +90,9 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
 
     @Override
     public void setQuery(String query) {
-        String finalQuery = super.buildQuery(query);
-        super.setQuery(finalQuery);
+        BoundQuery built = super.buildBoundQuery(query);
+        super.setBoundQuery(built);
+        super.setQuery(built.sql());
     }
 
     public List<GraphPlot[]> getGraphPlots() {

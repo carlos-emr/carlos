@@ -25,9 +25,17 @@ import org.junit.jupiter.api.Test;
 class RptReportCreatorUnitTest {
 
     @Test
-    @DisplayName("should accept report SQL identifiers when identifier is valid")
+    @DisplayName("should accept bare report SQL identifiers when identifier is valid")
     void shouldAcceptReportSqlIdentifiers_whenIdentifierIsValid() {
-        assertThat(RptReportCreator.requireValidReportIdentifier("schema.formBCAR")).isEqualTo("schema.formBCAR");
+        assertThat(RptReportCreator.requireValidReportIdentifier("formBCAR")).isEqualTo("formBCAR");
+    }
+
+    @Test
+    @DisplayName("should reject dotted cross-schema report table identifiers")
+    void shouldRejectReportSqlIdentifiers_whenIdentifierContainsSchemaDot() {
+        assertThatThrownBy(() -> RptReportCreator.requireValidReportIdentifier("schema.formBCAR"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("Invalid report SQL identifier");
     }
 
     @Test
@@ -39,18 +47,14 @@ class RptReportCreatorUnitTest {
     }
 
     @Test
-    @DisplayName("should return trimmed report table identifier when value is padded")
+    @DisplayName("should return trimmed bare report table identifier when value is padded")
     void shouldReturnTrimmedReportIdentifier_whenValueIsPadded() {
-        // Matches RptFormQuery.validateTableName, which tolerates padded legacy
-        // configs, so the same reportConfig.table_name validates in both paths.
-        assertThat(RptReportCreator.requireValidReportIdentifier("  schema.formBCAR  ")).isEqualTo("schema.formBCAR");
+        assertThat(RptReportCreator.requireValidReportIdentifier("  formBCAR  ")).isEqualTo("formBCAR");
     }
 
     @Test
     @DisplayName("should reject report table identifiers with more than one dot")
     void shouldRejectReportIdentifiers_whenNameHasMultipleDots() {
-        // table_name qualifies columns in the SELECT list, so a multi-dot value
-        // would emit an invalid multi-part reference.
         assertThatThrownBy(() -> RptReportCreator.requireValidReportIdentifier("db.schema.formBCAR"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid report SQL identifier");

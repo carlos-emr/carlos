@@ -290,19 +290,19 @@
         <action name="report/ViewReportFilter" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/report/reportFilter.jsp</result>
         </action>
-        <action name="report/ViewReportFormCaption" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormCaption" class="io.github.carlos_emr.carlos.report.gate.ReportFormCaption2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormCaption.jsp</result>
         </action>
-        <action name="report/ViewReportFormConfig" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormConfig" class="io.github.carlos_emr.carlos.report.gate.ReportFormConfig2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormConfig.jsp</result>
         </action>
-        <action name="report/ViewReportFormDemoConfig" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormDemoConfig" class="io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfig2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormDemoConfig.jsp</result>
         </action>
-        <action name="report/ViewReportFormOrder" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormOrder" class="io.github.carlos_emr.carlos.report.gate.ReportFormOrder2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormOrder.jsp</result>
         </action>
-        <action name="report/ViewReportFormRecord" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormRecord" class="io.github.carlos_emr.carlos.report.gate.ReportFormRecord2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormRecord.jsp</result>
         </action>
         <action name="report/ViewReportResult" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">

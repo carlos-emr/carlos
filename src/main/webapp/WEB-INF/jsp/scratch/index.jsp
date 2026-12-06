@@ -31,6 +31,7 @@
 <!DOCTYPE HTML>
 <%@ page import="io.github.carlos_emr.carlos.scratch.ScratchData" %>
 <%@ page import="java.util.Map" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScratchPadDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ScratchPad" %>
 <%@ page import="java.util.List" %>
 <%@ page import="java.util.Date" %>
@@ -59,9 +60,11 @@
       text = hashtable.get("text");
       id   = hashtable.get("id");
   }
-  
 
-  List<ScratchPad> dateIdList= scratchData.getAllDates(user_no);
+  int pageSize = ScratchPadDao.DEFAULT_HISTORY_PAGE_SIZE;
+  ScratchPadDao.ScratchPadHistoryPage initialVersionsPage = scratchData.getDateSummaryPage(user_no, 0, pageSize);
+  boolean hasMoreVersions = initialVersionsPage.hasMore();
+  List<ScratchPadDao.ScratchPadVersionSummary> dateIdList = initialVersionsPage.versions();
 %>
 
 <html lang="${pageContext.request.locale.language}">
@@ -78,10 +81,26 @@
         let conflictBlocked = false;
         let saveUnconfirmed = false;
         let lastSavedText = "";
+        let nextVersionsOffset = <%= dateIdList.size() %>;
+        const maxScratchUtf8Bytes = <%= ScratchPad.MAX_TEXT_UTF8_BYTES %>;
+        const versionsPageSize = <%= pageSize %>;
         const scratchSaveUrl = "${carlos:forJavaScript(scratchUrl)}";
+        const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+        function measureUtf8Bytes(value) {
+            if (!value) return 0;
+            return utf8Encoder ? utf8Encoder.encode(value).length : value.length;
+        }
 
         function setDirty() {
-            dirty = saveUnconfirmed || document.getElementById('thetext').value !== lastSavedText;
+            const currentValue = document.getElementById('thetext').value;
+            const byteLen = measureUtf8Bytes(currentValue);
+            const byteCounter = document.getElementById('byteCounter');
+            if (byteCounter) {
+                byteCounter.textContent = byteLen.toLocaleString() + ' / ' + maxScratchUtf8Bytes.toLocaleString() + ' bytes';
+                byteCounter.style.color = byteLen > maxScratchUtf8Bytes ? '#b02a37' : '#666';
+            }
+            dirty = saveUnconfirmed || currentValue !== lastSavedText;
             document.getElementById('dirty').value = String(dirty);
             document.getElementById('savebutton').disabled = !dirty || isSaving || conflictBlocked;
             if (dirty) document.getElementById('lastSavedTimestamp').textContent = 'Unsaved changes';
@@ -156,6 +175,8 @@
                     conflictBlocked = xhr.status === 409;
                     if (conflictBlocked) {
                         showErrorMessage('Another window changed this scratchpad. Your unsaved text is still below. Open the current scratchpad, compare both notes, and copy over the changes you want to keep. This window will not overwrite the newer version.');
+                    } else if (xhr.status === 400 && xhr.responseJSON && xhr.responseJSON.message) {
+                        showErrorMessage(xhr.responseJSON.message + ' Your unsaved text has been kept.');
                     } else {
                         showErrorMessage(status === 'timeout'
                             ? 'Save timed out. Your unsaved text has been kept; please retry.'
@@ -192,6 +213,38 @@
             const win = window.open(scratchSaveUrl + '?method=showVersion&id=' + encodeURIComponent(id),
                 'scratchPadVersion', 'width=' + window.innerWidth + ',height=' + window.innerHeight + ',toolbar=no,scrollbars=yes');
             if (win) win.focus();
+        }
+
+        function loadOlderVersions() {
+            const btn = document.getElementById('loadMoreVersions');
+            if (!btn || btn.disabled) return;
+            btn.disabled = true;
+            $.ajax({
+                url: scratchSaveUrl,
+                type: 'GET',
+                data: { method: 'listVersions', offset: nextVersionsOffset, limit: versionsPageSize },
+                dataType: 'json',
+                success: function(result) {
+                    if (result && result.success === true && Array.isArray(result.versions)) {
+                        const versions = document.getElementById('scratchVersions');
+                        const existing = new Set(Array.from(versions.options).map(o => o.value));
+                        result.versions.forEach(function(item) {
+                            if (item && item.id && !existing.has(String(item.id))) {
+                                versions.add(new Option(item.label || item.id, String(item.id)));
+                                existing.add(String(item.id));
+                            }
+                        });
+                        nextVersionsOffset = typeof result.nextOffset === 'number'
+                            ? result.nextOffset
+                            : nextVersionsOffset + result.versions.length;
+                        btn.hidden = !result.hasMore;
+                    }
+                    btn.disabled = false;
+                },
+                error: function() {
+                    btn.disabled = false;
+                }
+            });
         }
     </script>
     <style>
@@ -296,9 +349,9 @@
 			<select id="scratchVersions" class="form-select" onChange="showVersion(this.options[this.selectedIndex].value)">
 				<option value="showVersion">Select Version to Display</option>
 				<% 
-				for( ScratchPad scratchPad : dateIdList ) {
-				    String strId = scratchPad.getId() + "";
-				    Date date = scratchPad.getDateTime();
+				for( ScratchPadDao.ScratchPadVersionSummary summary : dateIdList ) {
+				    String strId = summary.id() + "";
+				    Date date = summary.dateTime();
 				    
 				%>
 					<option value="<carlos:encode value='<%= strId %>' context="htmlAttribute"/>"><%=DateUtils.formatDateTime(date, request.getLocale())%></option>
@@ -306,8 +359,10 @@
 				}
 				%>
 			</select>
+            <button type="button" id="loadMoreVersions" class="btn btn-outline-secondary btn-sm" style="margin-top: 6px;" onclick="loadOlderVersions()" <%= hasMoreVersions ? "" : "hidden" %>>Load older versions</button>
 
             <div id="lastSavedTimestamp" style="color: #666; margin-top: 8px; min-height: 20px;"></div>
+            <div id="byteCounter" style="color: #666; margin-top: 4px;"></div>
 	    </td>
 
 		<td class="MainTableRightColumn" id="mainRight">

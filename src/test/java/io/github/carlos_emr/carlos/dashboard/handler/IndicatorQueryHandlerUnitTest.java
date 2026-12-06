@@ -152,9 +152,13 @@ class IndicatorQueryHandlerUnitTest {
     }
 
     @Test
-    @DisplayName("should return built query matching expected SQL string")
+    @DisplayName("should build parameterized JDBC query with ordered bind values")
     void shouldReturnBuiltQuery_matchingExpectedSqlString() {
-        assertThat(indicatorQueryHandler.getQuery()).isEqualTo(EXPECTED_QUERY);
+        AbstractQueryHandler.BoundQuery bound = indicatorQueryHandler.getBoundQuery();
+        assertThat(bound).isNotNull();
+        assertThat(indicatorQueryHandler.getQuery()).isEqualTo(bound.sql());
+        assertThat(bound.sql()).contains("providerNo LIKE ?").doesNotContain("${");
+        assertThat(bound.parameters()).containsExactly(2L, 0L, "12-12-2012", "", 250L, 30L, 75L);
     }
 
     @Test
