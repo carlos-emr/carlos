@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -48,7 +49,8 @@ import jakarta.servlet.http.HttpSessionBindingListener;
  *   <li>A query whose CSV is over the CSV limit is held back, as the report itself holds it back; its size is
  *       counted without encoding it.</li>
  *   <li>Results expire {@value #LIFETIME_MINUTES} minutes after the report ran. Every keep and every download
- *       drops the expired results of all sessions, and a session's results are released when it ends.</li>
+ *       drops the expired results of all sessions. A scheduled sweep also releases expired results while
+ *       the store is idle. Ending a session releases its results immediately.</li>
  * </ul>
  *
  * <p>Results are never written to disk: the session value is not {@link java.io.Serializable}, so a session
@@ -89,6 +91,15 @@ public final class ReportCsvDownloads {
     private ReportCsvDownloads() {
     }
 
+    /** Returns the web context's scheduled task. Each run releases expired CSV results from the process store. */
+    public static Runnable idleExpiryTask() {
+        return idleExpiryTask(PROCESS, System::nanoTime);
+    }
+
+    static Runnable idleExpiryTask(Store store, LongSupplier nanoTime) {
+        return () -> store.dropExpired(nanoTime.getAsLong());
+    }
+
     /**
      * Keeps the CSV of the report a reporter has just put on the request and replaces it with a token.
      *
@@ -101,6 +112,18 @@ public final class ReportCsvDownloads {
      * @param providerNo the signed-in provider who ran the report; only that provider can download the result
      */
     public static void offer(HttpServletRequest request, String providerNo) {
+        offer(request, providerNo, request.getSession(false));
+    }
+
+    /**
+     * Offers the generated CSVs to the session that authorized this report. A missing or invalidated session
+     * receives no download token. The raw CSV attributes are removed in either case.
+     *
+     * @param request the completed report request
+     * @param providerNo the provider who ran the report
+     * @param session the original authenticated session, or null if it has ended
+     */
+    public static void offer(HttpServletRequest request, String providerNo, HttpSession session) {
         boolean sequence = request.getAttribute("reportobject") instanceof ReportObject report && report.isSequence();
         List<String> names = new ArrayList<>();
         if (sequence) {
@@ -117,12 +140,9 @@ public final class ReportCsvDownloads {
             request.removeAttribute(name);
         }
         int maxCsvBytes = ReportResultBudget.Limits.configured().maxCsvBytes();
-        HttpSession session = request.getSession();
         Kept kept = keep(PROCESS, session, providerNo, csvs, maxCsvBytes, System.nanoTime());
         request.setAttribute(DOWNLOADS_ATTRIBUTE, kept.downloadable());
-        if (kept.token() != null) {
-            request.setAttribute(TOKEN_ATTRIBUTE, kept.token());
-        }
+        request.setAttribute(TOKEN_ATTRIBUTE, kept.token());
         for (int query = 0; query < csvs.size(); query++) {
             if (kept.withheld().get(query)) {
                 markWithheld(request, sequence ? "csvWithheld-" + query : "csvWithheld", maxCsvBytes);
@@ -178,7 +198,7 @@ public final class ReportCsvDownloads {
     /**
      * Keeps one report run's CSVs in {@code store} and returns its token. Empty and null CSVs offer no
      * download; a CSV over {@code maxCsvBytes} in UTF-8 is held back. Nothing is kept, and no token issued, when
-     * no query has a CSV.
+     * no query has a CSV or the session ended before the result could be stored.
      */
     static Kept keep(Store store, HttpSession session, String providerNo, List<String> csvs, int maxCsvBytes, long now) {
         byte[][] kept = new byte[csvs.size()][];
@@ -189,7 +209,7 @@ public final class ReportCsvDownloads {
             String csv = csvs.get(query);
             boolean present = csv != null && !csv.isEmpty();
             boolean over = present && utf8Length(csv, maxCsvBytes) < 0;
-            if (present && !over) {
+            if (present && !over && session != null) {
                 kept[query] = csv.getBytes(StandardCharsets.UTF_8);
                 bytes += kept[query].length;
             }
@@ -201,7 +221,10 @@ public final class ReportCsvDownloads {
             token = newToken();
             long sessionBudget = (long) MAX_RESULTS_PER_SESSION * maxCsvBytes;
             SessionResults results = results(session, store);
-            results.store.add(results, new Result(token, providerNo, now, kept, bytes), sessionBudget, now);
+            if (!results.store.add(results, new Result(token, providerNo, now, kept, bytes), sessionBudget, now)) {
+                token = null;
+                Collections.fill(downloadable, false);
+            }
         }
         return new Kept(token, Collections.unmodifiableList(downloadable), Collections.unmodifiableList(withheld));
     }
@@ -353,12 +376,12 @@ public final class ReportCsvDownloads {
         /**
          * Adds {@code result} to {@code owner}, first dropping every expired result, then the session's oldest
          * results beyond its bounds, then the oldest results of any session beyond the store's. The new result
-         * itself is always kept.
+         * itself is kept if its session still exists. Returns whether the result was stored.
          */
-        synchronized void add(SessionResults owner, Result result, long sessionBudget, long now) {
+        synchronized boolean add(SessionResults owner, Result result, long sessionBudget, long now) {
             dropExpired(now);
             if (owner.closed) {
-                return;
+                return false;
             }
             while (!owner.byToken.isEmpty() && (owner.byToken.size() >= MAX_RESULTS_PER_SESSION
                     || owner.bytes + result.bytes > sessionBudget)) {
@@ -372,6 +395,7 @@ public final class ReportCsvDownloads {
             owner.bytes += result.bytes;
             results.add(result);
             bytes += result.bytes;
+            return true;
         }
 
         /** The result {@code owner} holds under {@code token}, after dropping every expired result; else null. */
@@ -393,16 +417,22 @@ public final class ReportCsvDownloads {
             return bytes;
         }
 
-        private void dropExpired(long now) {
-            for (Result result : new ArrayList<>(results)) {
-                if (now - result.keptAt >= LIFETIME_NANOS) {
-                    drop(result);
+        private synchronized void dropExpired(long now) {
+            results.removeIf(result -> {
+                if (now - result.keptAt < LIFETIME_NANOS) {
+                    return false;
                 }
-            }
+                releasePayload(result);
+                return true;
+            });
         }
 
         private void drop(Result result) {
             results.remove(result);
+            releasePayload(result);
+        }
+
+        private void releasePayload(Result result) {
             bytes -= result.bytes;
             SessionResults owner = result.owner;
             if (owner.byToken.remove(result.token) != null) {

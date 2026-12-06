@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "339a58a95420b700edd4c748bf726e3a97c12094",
+  "comparisonSha256": "3f3a2e1241085070b44e91fab598f712fbc1a6650e985d3977b0992fa9ddff0a",
+  "baselineCommit": "b5caed1be7d2ba7e81e4755a89c24e824c840c92",
+  "baselineSourceTree": "339a58a95420b700edd4c748bf726e3a97c12094",
+  "baselineReportSha256": "7551cd5213bad16f6f4f7a8a328c4009b4023f6ea7bfef32ae3a02a8c76403fb",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 148,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementLegacyNoteRevisionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLegacyFlagsIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.model.CaseManagementEntityEqualityUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceFormDatesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceTimelineUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewFilterUnitTest"
+  ],
+  "baselineTestReportsSha256": "2702f1aa00fc5c770b552fba8579fe5c4392025b20a581e4e167ceba413ad616",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": {
+      "lines": 100.0,
+      "sourceBlob": "50a5972f1a49c443bc72fde3d14e5df5b2491206",
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}
