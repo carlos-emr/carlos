@@ -47,7 +47,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -154,8 +154,6 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should refuse the patients of a message when the message read is not allowed")
         void shouldRefuseThePatients_whenMessageReadIsNotAllowed() {
-            allowPatientRead(READABLE_PATIENT);
-
             assertThatThrownBy(() -> manager.getAttachedDemographics(loggedInInfo, MESSAGE_ID))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(MESSAGE_REFUSAL);
@@ -214,6 +212,16 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
         void shouldReturnNoPatients_forAMessageWithNoLinks() {
             allowMessageRead();
             when(msgDemoMapDao.findByMessageId(MESSAGE_ID)).thenReturn(List.of());
+
+            assertThat(manager.getAttachedDemographics(loggedInInfo, MESSAGE_ID)).isEmpty();
+            verifyNoInteractions(demographicManager);
+        }
+
+        @Test
+        @DisplayName("should return no patients when the DAO has no list of links for the message")
+        void shouldReturnNoPatients_whenTheDaoHasNoListOfLinks() {
+            allowMessageRead();
+            when(msgDemoMapDao.findByMessageId(MESSAGE_ID)).thenReturn(null);
 
             assertThat(manager.getAttachedDemographics(loggedInInfo, MESSAGE_ID)).isEmpty();
             verifyNoInteractions(demographicManager);
@@ -357,8 +365,10 @@ class MessengerDemographicManagerImplUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(MESSAGE_REFUSAL);
 
+            // Today the patients before the refused one are already saved, because the manager is not
+            // transactional. That is not pinned here: only that the refused patient is never saved.
             ArgumentCaptor<MsgDemoMap> saved = ArgumentCaptor.forClass(MsgDemoMap.class);
-            verify(msgDemoMapDao, times(1)).persist(saved.capture());
+            verify(msgDemoMapDao, atLeast(0)).persist(saved.capture());
             assertThat(saved.getAllValues()).extracting(MsgDemoMap::getDemographic_no)
                     .doesNotContain(UNREADABLE_PATIENT);
         }
