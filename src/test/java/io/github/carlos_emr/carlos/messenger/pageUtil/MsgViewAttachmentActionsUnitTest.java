@@ -246,6 +246,24 @@ class MsgViewAttachmentActionsUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isEqualTo(FORWARD_KEY);
     }
 
+    @Test
+    void shouldPassOnTheForwardingKey_whenItHoldsDashesUnderscoresAndDigits() throws Exception {
+        // A staging key is 22 URL-safe Base64 characters, so '-' and '_' belong to it as much as letters and digits.
+        String key = "Ab0-_".repeat(4) + "Ab";
+        assertThat(key).hasSize(22);
+        grantMessageRead();
+        MessageTbl message = new MessageTbl();
+        message.setAttachment("FAKE-ATTACHMENT");
+        lookupAnswers(message);
+        request.setParameter(MsgAttachmentStaging.KEY_PARAMETER, key);
+        MsgViewAttachment2Action action = new MsgViewAttachment2Action(securityInfoManager);
+        action.setAttachId("42");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isEqualTo(key);
+    }
+
     @ParameterizedTest(name = "key \"{0}\"")
     @MethodSource("keysWithoutTheShapeOfOne")
     void shouldNotPassOnTheForwardingKey_whenItLacksTheShapeOfOne(String key) throws Exception {
