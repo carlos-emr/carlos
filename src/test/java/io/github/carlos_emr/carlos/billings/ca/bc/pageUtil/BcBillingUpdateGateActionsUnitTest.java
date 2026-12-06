@@ -35,11 +35,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * The gate half of two BC billing "mutation gate" actions, {@link BillingDiagNewUpdate2Action} and
- * {@link BillingCodeNewUpdate2Action}: each refuses anything but a POST with a 405 and {@code Allow: POST} before it
- * asks about a privilege, then asks for {@code _billing} write, then forwards to the page that does the write.
+ * The gate half of four BC billing "mutation gate" actions: each refuses anything but a POST with a 405 and
+ * {@code Allow: POST} before it asks about a privilege, then asks for a privilege, then forwards to the page that
+ * does the write. Three ask for {@code _billing} write ({@link BillingDiagNewUpdate2Action},
+ * {@link BillingCodeNewUpdate2Action}, {@link ViewBillingReferCodeUpdate2Action}); {@link ViewBillingDiagUpdate2Action}
+ * takes {@code _admin.billing} write or {@code _admin} write.
  *
- * <p>Neither had a test: {@code BcBillingAdminPageGatesUnitTest} builds its gates from an explicit class
+ * <p>None of the four had a test: {@code BcBillingAdminPageGatesUnitTest} builds its gates from an explicit class
  * list that does not include them. Only the gate is pinned here. The write itself happens in the page the gate
  * forwards to and needs an end-to-end scenario, so nothing here fakes a DAO or claims the write is covered.
  * All values are made up.</p>
@@ -68,11 +70,13 @@ class BcBillingUpdateGateActionsUnitTest extends CarlosUnitTestBase {
     static Stream<Gate> billingWriteGates() {
         return Stream.of(
                 new Gate("BillingDiagNewUpdate2Action", BillingDiagNewUpdate2Action::new),
-                new Gate("BillingCodeNewUpdate2Action", BillingCodeNewUpdate2Action::new));
+                new Gate("BillingCodeNewUpdate2Action", BillingCodeNewUpdate2Action::new),
+                new Gate("ViewBillingReferCodeUpdate2Action", ViewBillingReferCodeUpdate2Action::new));
     }
 
     static Stream<Gate> allGates() {
-        return billingWriteGates();
+        return Stream.concat(billingWriteGates(),
+                Stream.of(new Gate("ViewBillingDiagUpdate2Action", ViewBillingDiagUpdate2Action::new)));
     }
 
     static Stream<Arguments> everyGateWithEveryRefusedMethod() {
@@ -110,7 +114,7 @@ class BcBillingUpdateGateActionsUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, object, level, null)).thenReturn(true);
     }
 
-    // ---- the method check ---------------------------------------------------------------------------------------
+    // ---- every gate: the method check -------------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0} refuses a {1}")
     @MethodSource("everyGateWithEveryRefusedMethod")
@@ -128,7 +132,7 @@ class BcBillingUpdateGateActionsUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(securityInfoManager);
     }
 
-    // ---- the _billing write check -------------------------------------------------------------------------------
+    // ---- the three _billing write gates -----------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("billingWriteGates")
@@ -165,5 +169,37 @@ class BcBillingUpdateGateActionsUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getHeader("Allow")).isNull();
+    }
+
+    // ---- ViewBillingDiagUpdate2Action: _admin.billing write or _admin write ------------------------------------
+
+    @Test
+    void shouldThrowSecurityException_whenAPostHoldsNeitherAdminBillingNorAdminWrite() {
+        // Holding _billing write, or only read on the two admin objects, is not enough for this page.
+        grant("_billing", "w");
+        grant("_admin.billing", "r");
+        grant("_admin", "r");
+        ViewBillingDiagUpdate2Action action = new ViewBillingDiagUpdate2Action();
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing or _admin)");
+
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin.billing", "w", null);
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin", "w", null);
+    }
+
+    @Test
+    void shouldForwardToSuccess_whenAPostHoldsAdminBillingWriteAlone() throws Exception {
+        grant("_admin.billing", "w");
+
+        assertThat(new ViewBillingDiagUpdate2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldForwardToSuccess_whenAPostHoldsAdminWriteAlone() throws Exception {
+        grant("_admin", "w");
+
+        assertThat(new ViewBillingDiagUpdate2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
     }
 }
