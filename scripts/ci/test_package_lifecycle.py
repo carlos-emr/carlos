@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import release_verification as gate
 from junit_evidence import EvidenceError
+from lifecycle_baselines import BASELINE_TAGS
 from package_lifecycle import CELL_ASSERTIONS, validate_config, validate_inventory, require_checkout_playwright
 
 
@@ -324,7 +325,7 @@ class PackageLifecycleTest(unittest.TestCase):
             with self.assertRaises(EvidenceError):
                 validate_inventory(document, source, 'ON', 'c' * 64, root, gate.read_json, gate.digest, ['historical'], target_package_hash='d' * 64)
             path = root / 'plan.json'
-            for required in ('package-beta5-upgrade', 'package-beta8-upgrade'):
+            for required in ('package-beta5-upgrade', 'package-beta8-upgrade', 'package-beta10-upgrade'):
                 plan = gate.read_json(gate.DEFAULT_PLAN)
                 plan['checks'] = [row for row in plan['checks'] if row['id'] != required]
                 path.write_text(json.dumps(plan))
@@ -398,7 +399,7 @@ class PackageLifecycleTest(unittest.TestCase):
     def fixture(self, root):
         source = {'commit': 'a' * 40, 'tree': 'b' * 40, 'clean': True}
         document = {'schemaVersion': 1, 'source': source, 'profile': 'ON', 'warSha256': 'c' * 64, 'targetPackageSha256': 'd' * 64, 'cells': []}
-        for role in ('clean', 'main', 'historical', 'previous'):
+        for role in ('clean', *BASELINE_TAGS):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
                 'dependencyContract': {'floor': '1.3.9', 'installedCli': '1.3.9', 'olderCliRefused': True,
@@ -409,8 +410,8 @@ class PackageLifecycleTest(unittest.TestCase):
                     'contentSha256': 'f' * 64}}
             if role != 'clean':
                 pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
-                baseline = {'main': pins, 'historical': pins['additionalSupportedBaselines'][0],
-                            'previous': pins['additionalSupportedBaselines'][1]}[role]
+                baseline = next(row for row in (pins, *pins['additionalSupportedBaselines'])
+                                if row['tag'] == BASELINE_TAGS[role])
                 cell['dependencyContract']['installedCli'] = baseline['cliVersion']
                 cell['initialDeployment']['packageSha256'] = next(a['sha256'] for a in baseline['assets'] if a['name'].startswith('carlos-emr_'))
             path = root / (role + '.json'); gate.write_json(path, cell)
@@ -509,7 +510,7 @@ class PackageLifecycleTest(unittest.TestCase):
                     for name in ('emr', 'drugref', 'ctl')}
         config = {'runtimeImage': 'sha256:' + 'a' * 64, 'caFile': '/FAKE/ca.pem',
                   'browserDirectory': '/FAKE/browser', 'packages': {key: packages for key in
-                    ('target', '2026.08.0-beta6', '2026.08.0-beta5', '2026.08.0-beta8')}}
+                    ('target', *BASELINE_TAGS.values())}}
         validate_config(config)
         for name, value in [('runtimeImage', 'ubuntu:26.04'), ('caFile', 'relative'), ('packages', {'target': packages})]:
             broken = copy.deepcopy(config); broken[name] = value
@@ -526,10 +527,11 @@ class PackageLifecycleTest(unittest.TestCase):
         producer.write_text('''import sys,json,pathlib
 sys.path.insert(0,sys.argv[1])
 import release_verification as gate
+from lifecycle_baselines import BASELINE_TAGS
 from package_lifecycle import CELL_ASSERTIONS
 directory=pathlib.Path(sys.argv[2]); artifact=pathlib.Path(sys.argv[3]); source=gate.source_identity(pathlib.Path.cwd())
 document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.digest(artifact),'targetPackageSha256':'d'*64,'cells':[]}
-for role in ['clean','main','historical','previous']:
+for role in ['clean', *BASELINE_TAGS]:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
   'dependencyContract':{'floor':'1.3.9','installedCli':'1.3.9','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
@@ -537,7 +539,7 @@ for role in ['clean','main','historical','previous']:
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':
   pins=gate.read_json(gate.ROOT/'docs/testing/release-2026.08-lifecycle-baselines.json')
-  baseline={'main':pins,'historical':pins['additionalSupportedBaselines'][0],'previous':pins['additionalSupportedBaselines'][1]}[role]
+  baseline=next(row for row in (pins, *pins['additionalSupportedBaselines']) if row['tag']==BASELINE_TAGS[role])
   cell['dependencyContract']['installedCli']=baseline['cliVersion']
   cell['initialDeployment']['packageSha256']=next(a['sha256'] for a in baseline['assets'] if a['name'].startswith('carlos-emr_'))
  path=directory/(role+'.json');gate.write_json(path,cell)
@@ -557,7 +559,7 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
                     for name in ('emr', 'drugref', 'ctl')}
         config = {'runtimeImage': 'sha256:' + 'a' * 64, 'caFile': '/FAKE/ca.pem',
             'browserDirectory': '/FAKE/browser', 'packages': {key: packages for key in
-                ('target', '2026.08.0-beta6', '2026.08.0-beta5', '2026.08.0-beta8')}}
+                ('target', *BASELINE_TAGS.values())}}
         config_path = helper.base / 'config.json'; gate.write_json(config_path, config)
         def collect():
             with patch.dict(os.environ, {'CARLOS_PACKAGE_LIFECYCLE_CONFIG': str(config_path)}):

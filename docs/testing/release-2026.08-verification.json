@@ -751,6 +751,7 @@
         "package-main-upgrade",
         "package-beta5-upgrade",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "packaged-o19-migrated"
       ]
     },
@@ -788,7 +789,8 @@
         "package-clean-reinstall",
         "package-main-upgrade",
         "package-beta5-upgrade",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ]
     },
     {
@@ -7859,6 +7861,53 @@
       }
     },
     {
+      "id": "package-beta10-upgrade",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "deploymentScope": "orchestrated-package-lifecycle",
+      "requiresEnvironment": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "CARLOS_PACKAGE_LIFECYCLE_CONFIG"
+      ],
+      "requiresExecutables": [
+        "docker",
+        "dpkg-deb",
+        "dpkg",
+        "node"
+      ],
+      "command": [
+        "python3",
+        "scripts/ci/run-package-lifecycle.py",
+        "--profile",
+        "{profile}",
+        "--artifact",
+        "{artifact}",
+        "--output",
+        "{run}/lifecycle-result.json",
+        "--role",
+        "beta10"
+      ],
+      "resultContract": {
+        "file": "lifecycle-result.json",
+        "assertions": [
+          "complete-lifecycle-core"
+        ]
+      },
+      "timeoutSeconds": 18000,
+      "lifecycleRoles": [
+        "beta10"
+      ],
+      "runtimeConstraints": {
+        "node": "22"
+      }
+    },
+    {
       "id": "fixture-ci-browser",
       "kind": "command",
       "profiles": [
@@ -11703,7 +11752,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11717,7 +11767,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11952,7 +12003,8 @@
       "checks": [
         "java-native-flyway",
         "java-native-bc-flyway",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T04",
@@ -12086,7 +12138,8 @@
       ],
       "checks": [
         "package-clean-reinstall",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T25",
@@ -12600,7 +12653,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12643,7 +12697,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12657,7 +12712,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12671,7 +12727,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12685,7 +12742,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12699,7 +12757,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12713,7 +12772,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12914,7 +12974,8 @@
       ],
       "checks": [
         "java-native-flyway",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T04",
@@ -13249,7 +13310,8 @@
         "node-all",
         "debian-python",
         "package-clean-reinstall",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26",
@@ -13269,6 +13331,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -13344,6 +13407,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -13392,6 +13456,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -18161,7 +18226,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T25",

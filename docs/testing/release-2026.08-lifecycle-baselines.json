@@ -10,7 +10,7 @@
     "ON",
     "BC"
   ],
-  "qualification": "Required on ON and BC: upgrade each published predecessor independently, including the reviewed beta6 main baseline, beta5 migration baseline and direct beta8 predecessor.",
+  "qualification": "Required on ON and BC: upgrade each published predecessor independently, including the reviewed beta6 main baseline, beta5 and beta8 historical baselines, and the direct beta10 predecessor.",
   "assets": [
     {
       "name": "carlos-2026.08.0-beta6.war",
@@ -108,6 +108,41 @@
       ],
       "packageVersion": "2026.08.0~beta8",
       "cliVersion": "1.3.5"
+    },
+    {
+      "tag": "2026.08.0-beta10",
+      "sourceCommit": "e82bfe3876f40800581c57d28b88adc8f1498d55",
+      "tagObject": "af8ec18c7e934e48c3633fdb10aad8e066365e0e",
+      "baselineRoles": [
+        "direct-predecessor"
+      ],
+      "provinces": [
+        "ON",
+        "BC"
+      ],
+      "purpose": "Verify the upgrade from the published beta10 application, DrugRef and CLI packages.",
+      "assets": [
+        {
+          "name": "carlos-ctl_1.3.7_all.deb",
+          "bytes": 396560,
+          "sha256": "1c5b5d8b0a0a8f13a99bdfc89c4b7f10107a2f0ebcb3218f1fd4941a04be9129",
+          "url": "https://github.com/carlos-emr/carlos/releases/download/2026.08.0-beta10/carlos-ctl_1.3.7_all.deb"
+        },
+        {
+          "name": "carlos-emr-drugref_2026.08.0.beta10_all.deb",
+          "bytes": 35150098,
+          "sha256": "4fd8d6fb2782d3864f0f8bc15667d2d4d1b1e688148b8f7286aae4020840f0e6",
+          "url": "https://github.com/carlos-emr/carlos/releases/download/2026.08.0-beta10/carlos-emr-drugref_2026.08.0.beta10_all.deb"
+        },
+        {
+          "name": "carlos-emr_2026.08.0.beta10_amd64.deb",
+          "bytes": 399234556,
+          "sha256": "a03b832ce89b9adfe8b07e968f9f4dcfab5bb4aff765c52a3e09684bfad05a5d",
+          "url": "https://github.com/carlos-emr/carlos/releases/download/2026.08.0-beta10/carlos-emr_2026.08.0.beta10_amd64.deb"
+        }
+      ],
+      "packageVersion": "2026.08.0~beta10",
+      "cliVersion": "1.3.7"
     }
   ],
   "candidateCli": {
