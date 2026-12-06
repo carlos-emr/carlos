@@ -55,15 +55,17 @@ We are especially interested in vulnerabilities that could:
 
 ## Supported Versions
 
-Security fixes for unreleased code are applied to `develop`. High-priority fixes for a
-supported release are applied to its `release/YYYY.MM` maintenance branch, published as
-a prerelease or patch as appropriate, and forward-merged into newer supported lines and
-`develop`. The active 2026.08 line is maintained on `release/2026.08` while development
-of 2026.09 continues on `develop`.
+Security fixes for development-only code are applied to `develop`. Fixes affecting an
+established or stabilizing release start on the oldest affected `release/YYYY.MM` branch
+and are forward-merged into newer affected lines and `develop`. Fixes for a supported
+release are published as a prerelease or patch as appropriate. The 2026.08 line is
+maintained on `release/2026.08`. The 2026.12 alpha1 snapshot is being stabilized
+on `release/2026.12`, which was cut from `develop`;
+it is not yet a published release. Normal development continues on `develop`.
 
 Prepare embargoed remediation through the private security-advisory workflow. At the
 coordinated disclosure point, land it on the oldest affected supported maintenance line,
-then forward-merge it into newer supported lines and `develop` while preserving the
+then forward-merge it into newer affected lines and `develop` while preserving the
 version and SCM metadata on each target. Existing release tags are never moved or reused.
 
 See the [release process](docs/release-process.md) for the maintenance, tagging, and

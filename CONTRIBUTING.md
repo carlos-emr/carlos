@@ -298,16 +298,21 @@ make install --run-integration-tests  # Integration tests (requires database)
 CARLOS uses `develop` as the default integration branch for the next release train.
 Normal feature and bug-fix pull requests target `develop`. High-priority fixes for a
 supported release start from and target the oldest affected `release/YYYY.MM`
-maintenance branch. Current-train release preparation and narrowly scoped
+maintenance branch. Approved stabilization work targets the applicable release
+branch. Current-train release preparation and narrowly scoped
 release-infrastructure corrections may target `main`. **Do not work directly on a protected
 branch** — always create a topic branch.
+
+For the 2026.12 alpha1 stabilization, start from and target `release/2026.12`.
+The 2026.08 maintenance branch remains `release/2026.08`. Normal development
+continues on `develop`.
 
 The canonical [release process](docs/release-process.md) defines CalVer versions, supported
 release lines, forward merges, snapshots, tags, and release publication.
 
 After an approved supported-release fix merges, maintainers forward-merge its maintenance
-branch into every newer supported line and then `develop`, preserving the version and SCM
-metadata on the target branch. Do not open duplicate cherry-pick PRs.
+branch into every newer affected release line and then `develop`, preserving the
+version and SCM metadata on the target branch. Do not open duplicate cherry-pick PRs.
 Published Flyway migration
 files are checksum-frozen; any migration-number collision must be resolved by renumbering
 only an unreleased migration on the newer target line.
@@ -326,14 +331,14 @@ work is ready for review.
 
 Both workflows end the same way: **all changes go through a reviewed pull request**.
 Use `develop` for normal work; maintainers will identify the applicable
-`release/YYYY.MM` branch for a supported-release fix. No one pushes directly to
-protected branches.
+`release/YYYY.MM` branch for stabilization work or a supported-release fix. No one
+pushes directly to protected branches.
 
 ### External Contributor Workflow (Fork-Based)
 
 Choose the base branch before starting: use `develop` for normal work, or the
-applicable `release/YYYY.MM` branch for an approved supported-release fix. Use
-the same value as `BASE_BRANCH` in the commands and pull-request target below.
+applicable `release/YYYY.MM` branch for approved stabilization or maintenance work.
+Use the same value as `BASE_BRANCH` in the commands and pull-request target below.
 
 1. **Fork** the CARLOS repository on GitHub and **clone your fork** locally
 2. **Add the upstream remote** so you can keep your fork up to date:
@@ -342,7 +347,7 @@ the same value as `BASE_BRANCH` in the commands and pull-request target below.
    ```
 3. **Sync your fork** before starting new work:
    ```bash
-   BASE_BRANCH=develop  # or release/YYYY.MM for an approved maintenance fix
+   BASE_BRANCH=develop  # or release/YYYY.MM for approved stabilization or maintenance
    git checkout "$BASE_BRANCH"
    git pull upstream "$BASE_BRANCH"
    git push origin "$BASE_BRANCH"
@@ -368,7 +373,7 @@ the same value as `BASE_BRANCH` in the commands and pull-request target below.
 1. **Clone** the CARLOS repository directly
 2. **Create a topic branch** from the selected base (never work directly on a protected branch):
    ```bash
-   BASE_BRANCH=develop  # or release/YYYY.MM for an approved maintenance fix
+   BASE_BRANCH=develop  # or release/YYYY.MM for approved stabilization or maintenance
    git checkout "$BASE_BRANCH"
    git pull origin "$BASE_BRANCH"
    git checkout -b feature/your-feature-name
@@ -385,9 +390,9 @@ the same value as `BASE_BRANCH` in the commands and pull-request target below.
 All changes — from internal and external contributors alike — must go through a pull
 request. Direct pushes to `develop`, `main`, and other protected branches are not allowed.
 
-- **Target `develop` for normal work**; use `release/YYYY.MM` only for an approved
-  supported-release fix; use `main` only for current-train release preparation or a
-  necessary, narrowly scoped release-infrastructure correction
+- **Target `develop` for normal work**; use `release/YYYY.MM` for approved
+  stabilization work or a supported-release fix; use `main` only for current-train
+  release preparation or a necessary, narrowly scoped release-infrastructure correction
 - **Keep snapshot metadata on work branches**; release preparation alone changes the
   project version and SCM tag to the exact release value
 - **Never create, move, delete, or reuse release tags**; maintainers create an annotated

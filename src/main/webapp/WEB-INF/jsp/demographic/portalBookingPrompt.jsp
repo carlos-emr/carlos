@@ -15,9 +15,10 @@
                                              the appointment's patient field, so the controls lock
                                              when that patient is changed before saving.
 
-    Security   : Renders nothing unless the user has _demographic read, circle-of-care access to
-                 the patient and _portal.booking_prompt read. The create controls also need
-                 _portal.booking_prompt write. The server action
+    Security   : Renders nothing unless the patient portal is configured
+                 (PatientPortalSettings.isConfigured()) and the user has _demographic read,
+                 circle-of-care access to the patient and _portal.booking_prompt read. The create
+                 controls also need _portal.booking_prompt write. The server action
                  (PortalBookingPrompt2Action) re-checks every request.
 
     Behaviour  : js/portalBookingPrompt.js loads the state through the action's panel method and
@@ -27,6 +28,7 @@
 
     @since 2026-10-01
 --%>
+<%@ page import="io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings" %>
 <%@ page import="io.github.carlos_emr.carlos.integration.patientportal.PortalStaffContextResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -35,6 +37,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
+    if (!PatientPortalSettings.isConfigured()) { return; }
     int portalPatient;
     try { portalPatient = Integer.parseInt(request.getParameter("portalBookingPatient")); }
     catch (NumberFormatException invalid) { return; }
