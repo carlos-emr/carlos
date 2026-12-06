@@ -323,6 +323,34 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
   h.assert(await editor.isEditable(), 'The saved current note is no longer editable');
 }
 
+// Use the same chart scope as the application when observing the browser's native request.
+function noteLockEndpoint(baseUrl, chartContext) {
+  const query = chartContext ? '?chartContext=' + encodeURIComponent(chartContext) : '';
+  return h.appUrl(baseUrl, '/CaseManagementEntry' + query);
+}
+
+// Enter through the actual clinician controller with the editor's authenticated cookies.
+// Reading its returned banner in a template cannot start another editor or its polling timers.
+async function enterChartInSession(chart, baseUrl, patient, entryProvider, ownName, otherName) {
+  const path = '/encounter/IncomingEncounter?demographicNo=' + encodeURIComponent(patient)
+    + '&providerNo=' + encodeURIComponent(entryProvider);
+  const response = await chart.context().request.get(h.appUrl(baseUrl, path), {timeout: TIMEOUT});
+  try {
+    h.assert(response.status() === 200, `Entering a chart answered HTTP ${response.status()}`);
+    const location = new URL(response.url());
+    h.assert(location.origin === baseUrl.origin && location.searchParams.get('demographicNo') === String(patient),
+      'Entering the chart returned a different patient or application');
+    const banner = await chart.evaluate(html => {
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      return template.content.querySelector('#header-top-row')?.textContent || '';
+    }, await response.text());
+    h.assert(banner.includes(ownName) && !banner.includes(otherName), 'The entered chart names another patient in its identity banner');
+  } finally {
+    await response.dispose();
+  }
+}
+
 // Runs in the departing test document. Chromium may omit Blob bytes from request events,
 // and routing a pagehide beacon may cancel its delivery. Observe its native arguments in place.
 function observeNoteLockBeacon({endpoint, receiptKey, patient, noteId, provider}) {
@@ -653,39 +681,23 @@ async function run(s) {
     return { namesA: namesA(text), namesB: namesB(text) };
   }
 
-  /**
-   * Open the other patient's chart afresh, in a window of its own, through the clinician's chart
-   * entry (IncomingEncounter), so the other patient is the login's most recently opened chart
-   * whatever the previous step did. That entry is what still rewrites the login-wide
-   * EctSessionBean; reloading a chart page or its navbar modules no longer does, so loading the
-   * chart URL alone would leave the session on whichever patient was entered last, and a step
-   * could pass only because an earlier step had pointed the session at its own patient. A new
-   * window rather than chartB.reload(): leaving a chart sends its note-lock release beacon, which
-   * the browser reports as an aborted ping and the strict recorder counts as a failure.
-   * entryProvider is the entry's providerNo: the provider whose day sheet the chart is opened from.
-   */
-  async function activateOther(chart, entryProvider = provider) {
-    const patient = new URL(chart.url()).searchParams.get('demographicNo');
-    h.assert(patient === String(A) || patient === String(B), 'The chart to select belongs to neither owned patient');
-    const fresh = await context.newPage();
-    await h.gotoApp(fresh, s.config.baseUrl,
-      `/encounter/IncomingEncounter?demographicNo=${encodeURIComponent(patient)}&providerNo=${encodeURIComponent(entryProvider)}`);
-    await waitForNavbars(fresh, TIMEOUT);
-    h.assert(new URL(fresh.url()).searchParams.get('demographicNo') === patient,
-      'Entering the other chart opened a different patient');
-    const banner = await bannerOwner(fresh);
-    h.assert(patient === String(A) ? banner.namesA && !banner.namesB : banner.namesB && !banner.namesA,
-      'The freshly entered chart names another patient in its identity banner');
+  // IncomingEncounter updates the login's most recently entered patient. Keep both live
+  // editors in place so their drafts and note locks survive each change of selection.
+  async function enterChartElsewhere(patient, entryProvider) {
+    const isA = String(patient) === String(A);
+    h.assert(isA || String(patient) === String(B), 'The requested chart belongs to neither owned patient');
+    await enterChartInSession(isA ? chartA : chartB, s.config.baseUrl, patient, entryProvider,
+      isA ? A_FIRST_NAME : B_FIRST_NAME, isA ? B_FIRST_NAME : A_FIRST_NAME);
   }
 
-  /** Enter a patient's chart for an entry provider as a window that is closed again would. */
-  async function enterChartElsewhere(patient, entryProvider) {
-    const entered = await context.request.get(h.appUrl(s.config.baseUrl,
-      `/encounter/IncomingEncounter?demographicNo=${encodeURIComponent(patient)}&providerNo=${encodeURIComponent(entryProvider)}`),
-    {failOnStatusCode: false});
-    try {
-      h.assert(entered.status() === 200, `Entering a chart answered HTTP ${entered.status()}`);
-    } finally { await entered.dispose(); }
+  async function activateOther(chart, entryProvider = provider) {
+    const patient = new URL(chart.url()).searchParams.get('demographicNo');
+    await enterChartElsewhere(patient, entryProvider);
+    await chart.bringToFront();
+    await waitForNavbars(chart, TIMEOUT);
+    const banner = await bannerOwner(chart);
+    h.assert(patient === String(A) ? banner.namesA && !banner.namesB : banner.namesB && !banner.namesA,
+      'The selected editor names another patient in its identity banner');
   }
 
   /**
@@ -1689,7 +1701,7 @@ async function run(s) {
     const onFailure = request => {
       if (releases.includes(request)) candidates.push({request, entry: recorder.requestFailures.at(-1)});
     };
-    const endpoint = new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry')).href;
+    const endpoint = noteLockEndpoint(s.config.baseUrl, await chartA.evaluate(() => window.carlosChartContext || ''));
     const receiptKey = `carlos-suite-lock-${crypto.randomUUID()}`;
     await chartA.evaluate(observeNoteLockBeacon, {endpoint, receiptKey, patient: A, noteId, provider});
     const isReleasePing = request => request.method() === 'POST' && request.resourceType() === 'ping'
@@ -1762,6 +1774,6 @@ async function workflow(s) {
 
 if (require.main === module) runWorkflow('echart-two-patient-isolation', workflow, { openPatient: true });
 module.exports = { workflow, patientStateQueries, readPatientState, assertPatientStateUnchanged,
-  invalidPatientParameters, assertRequestPatient, observeNoteLockBeacon, isOwnedLockRelease, consumeDeliveredLockReleases,
+  invalidPatientParameters, assertRequestPatient, noteLockEndpoint, enterChartInSession, observeNoteLockBeacon, isOwnedLockRelease, consumeDeliveredLockReleases,
   prepareVascularTrackerFixture, assertVitalsMoreHistory, saveCurrentChartNote,
   assertVtControlLabel, assertVascularTrackerAccessibility };

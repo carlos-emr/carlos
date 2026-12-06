@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {
   patientStateQueries, readPatientState, assertPatientStateUnchanged, invalidPatientParameters, assertRequestPatient,
-  observeNoteLockBeacon, isOwnedLockRelease, consumeDeliveredLockReleases, prepareVascularTrackerFixture, assertVitalsMoreHistory,
+  noteLockEndpoint, enterChartInSession, observeNoteLockBeacon, isOwnedLockRelease, consumeDeliveredLockReleases, prepareVascularTrackerFixture, assertVitalsMoreHistory,
   saveCurrentChartNote, assertVtControlLabel,
 } = require('./echart-two-patient-isolation-playwright-checks');
 
@@ -262,6 +262,51 @@ test('departing note-lock evidence uses the original beacon and retains only its
   assert.equal(fixture.navigator.sendBeacon(endpoint, correct), false);
   assert.equal(fixture.navigator.sendBeacon(endpoint, make(original.replace('noteId=3', 'noteId=21'))), true);
   assert.equal(fixture.sessionStorage.get(receiptKey), '[true,false,false,false]');
+});
+
+test('note-lock receipts bind to the exact chart scope and support the legacy unscoped endpoint', () => {
+  const base = new URL('https://fixture.invalid/carlos/');
+  const plain = base.href + 'CaseManagementEntry';
+  const scoped = noteLockEndpoint(base, 'chart A+/=');
+  assert.equal(scoped, plain + '?chartContext=chart%20A%2B%2F%3D');
+  assert.equal(noteLockEndpoint(base, ''), plain);
+  const other = noteLockEndpoint(base, 'chart B');
+  const fixture = {window: {Blob}, document: {baseURI: base.href}, URL, URLSearchParams, sessionStorage: new Map(),
+    navigator: {sendBeacon: () => true}};
+  fixture.sessionStorage.setItem = fixture.sessionStorage.set;
+  vm.runInNewContext(`(${observeNoteLockBeacon.toString()})`, fixture)({endpoint: scoped, receiptKey: 'own', patient: '1', noteId: '0', provider: '9'});
+  const body = new fixture.window.Blob(['method=releaseNoteLock&demographicNo=1&noteId=0&providerNo=9'],
+    {type: 'application/x-www-form-urlencoded'});
+  fixture.navigator.sendBeacon(other, body);
+  fixture.navigator.sendBeacon(plain, body);
+  assert.equal(fixture.sessionStorage.size, 0);
+  fixture.navigator.sendBeacon(scoped, body);
+  assert.equal(fixture.sessionStorage.get('own'), '[true]');
+});
+
+test('chart re-entry verifies the returned patient and releases every response while using the editor session', async () => {
+  const base = new URL('https://fixture.invalid/carlos');
+  let disposed = 0;
+  let banner = 'PatientAlpha';
+  let finalUrl = base.href + '/casemgmt/ViewForward?demographicNo=1';
+  let status = 200;
+  const response = {status: () => status, url: () => finalUrl, text: async () => '<html></html>', dispose: async () => { disposed++; }};
+  const request = {get: async url => {
+    assert.equal(url, base.href + '/encounter/IncomingEncounter?demographicNo=1&providerNo=9');
+    return response;
+  }};
+  const chart = {context: () => ({request}), evaluate: async (_read, html) => { assert.equal(html, '<html></html>'); return banner; }};
+  const enter = () => enterChartInSession(chart, base, '1', '9', 'PatientAlpha', 'PatientBravo');
+  await enter();
+  banner = 'PatientAlpha PatientBravo';
+  await assert.rejects(enter(), /identity banner/);
+  finalUrl = base.href + '/casemgmt/ViewForward?demographicNo=2';
+  await assert.rejects(enter(), /different patient/);
+  finalUrl = 'https://elsewhere.invalid/?demographicNo=1';
+  await assert.rejects(enter(), /different patient or application/);
+  status = 503;
+  await assert.rejects(enter(), /HTTP 503/);
+  assert.equal(disposed, 5);
 });
 
 function lockRelease(overrides = {}) {
