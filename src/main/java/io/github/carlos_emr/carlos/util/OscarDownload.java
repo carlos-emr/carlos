@@ -292,7 +292,7 @@ public class OscarDownload extends GenericDownload {
                                   String auditContent, File directory, String filename) throws IOException {
         Path path;
         try {
-            path = PathValidationUtils.validateExistingPath(new File(directory, filename), directory).toPath();
+            path = PathValidationUtils.validatePath(filename, directory).toPath();
         } catch (SecurityException rejected) {
             res.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
             return;
