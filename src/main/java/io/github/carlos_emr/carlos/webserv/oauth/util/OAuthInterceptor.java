@@ -133,8 +133,12 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
     @Autowired
     private ProviderDao providerDao;
 
-    @Autowired
     private AccountLivenessResolver accountLivenessResolver;
+
+    @Autowired
+    void setAccountLivenessResolver(AccountLivenessResolver accountLivenessResolver) {
+        this.accountLivenessResolver = accountLivenessResolver;
+    }
 
     @Resource
     private OAuth1SignatureVerifier verifier;

@@ -341,7 +341,7 @@ class OAuthInterceptorUnitTest {
         ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
         ReflectionTestUtils.setField(interceptor, "verifier", verifier);
         ReflectionTestUtils.setField(interceptor, "providerDao", providerDao);
-        ReflectionTestUtils.setField(interceptor, "accountLivenessResolver", liveness);
+        interceptor.setAccountLivenessResolver(liveness);
         return interceptor;
     }
 

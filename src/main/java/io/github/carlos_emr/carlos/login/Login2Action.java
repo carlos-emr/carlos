@@ -260,9 +260,6 @@ public final class Login2Action extends ActionSupport {
     /** Service coordinating session, SOAP token, and OAuth revocation on credential events */
     private final transient AccountAccessRevocationService accountAccessRevocationService;
 
-    /** Monotonic revocation epoch captured immediately before credential verification begins. */
-    private transient long authStartEpoch;
-
     /** Jackson ObjectMapper for JSON response serialization */
     private ObjectMapper objectMapper = new ObjectMapper();
 
@@ -644,7 +641,7 @@ public final class Login2Action extends ActionSupport {
                                            boolean isMobileOptimized, String submitType,
                                            boolean ajaxResponse) throws ServletException, IOException {
         // Credential provider authentication boundary.
-        this.authStartEpoch = accountAccessRevocationService.currentRevocationEpoch();
+        long authStartEpoch = accountAccessRevocationService.currentRevocationEpoch();
         String[] strAuth;
         try {
             strAuth = cl.auth(userName, password, pin, ip);
@@ -731,7 +728,8 @@ public final class Login2Action extends ActionSupport {
                     pendingExpectedHash = verifiedHash;
                     pendingNewHash = securityManager.encodePassword(password);
                 }
-                return beginPendingMfaChallenge(strAuth, security, ip, verifiedHash, pendingExpectedHash, pendingNewHash);
+                return beginPendingMfaChallenge(strAuth, security, ip, verifiedHash,
+                        pendingExpectedHash, pendingNewHash, authStartEpoch);
             }
 
             // Upgrade legacy/lower-cost hashes only AFTER active provider, forced reset,
@@ -741,7 +739,8 @@ public final class Login2Action extends ActionSupport {
                 logger.warn("Skipped or failed password hash upgrade for securityId={}", security.getId());
             }
 
-            return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse);
+            return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
+                    ajaxResponse, authStartEpoch);
 
         }
         // Authentication failure handling.
@@ -807,7 +806,8 @@ public final class Login2Action extends ActionSupport {
      */
     private String beginPendingMfaChallenge(String[] strAuth, Security security, String ip,
                                             String verifiedPasswordHash,
-                                            String pendingUpgradeExpectedHash, String pendingUpgradeNewHash) {
+                                            String pendingUpgradeExpectedHash, String pendingUpgradeNewHash,
+                                            long authStartEpoch) {
         HttpSession session = request.getSession(false);
         Map<String, String> oauthAuthorizationNonces =
                 OAuthAuthorizationSessionState.snapshotNonces(session);
@@ -838,7 +838,7 @@ public final class Login2Action extends ActionSupport {
         PendingMfaChallengeCache.PendingMfaChallenge challenge =
                 new PendingMfaChallengeCache.PendingMfaChallenge(
                         security.getSecurityNo(), security.getProviderNo(), strAuth, registrationSecret,
-                        verifiedPasswordHash, pendingUpgradeExpectedHash, pendingUpgradeNewHash);
+                        verifiedPasswordHash, pendingUpgradeExpectedHash, pendingUpgradeNewHash, authStartEpoch);
         String challengeToken = PendingMfaChallengeCache.getInstance().store(challenge);
         PendingMfaChallenges.stage(session, security.getProviderNo(), challengeToken, 0);
         request.setAttribute("securityId", String.valueOf(security.getSecurityNo()));
@@ -1035,7 +1035,8 @@ public final class Login2Action extends ActionSupport {
         // Success audit follows registration persistence so operators do not see a false success row
         // when the OTP was correct but the new secret could not be stored.
         LogAction.addLog(security.getProviderNo(), "login", "mfa_success", "mfa", ip);
-        return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse);
+        return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
+                ajaxResponse, terminalChallenge.authStartEpoch());
     }
 
     /**
@@ -1262,14 +1263,16 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param authStartEpoch revocation epoch captured before password verification
      * @return the result of {@link #populateAuthenticatedSession}
      * @throws IOException if redirecting or writing the response fails
      */
     private String completeAuthenticatedLogin(Security security, String[] strAuth, String ip,
                                               boolean isMobileOptimized, String submitType,
-                                              boolean ajaxResponse) throws IOException {
+                                              boolean ajaxResponse, long authStartEpoch) throws IOException {
         try {
-            return populateAuthenticatedSession(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse);
+            return populateAuthenticatedSession(security, strAuth, ip, isMobileOptimized, submitType,
+                    ajaxResponse, authStartEpoch);
         } catch (RuntimeException | IOException failure) {
             if (!signInAudited) {
                 try {
@@ -1309,6 +1312,7 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param authStartEpoch revocation epoch captured before password verification
      * @return Struts result name, {@link #NONE} after redirect, {@code error}, or null for AJAX
      * @throws IOException if redirecting or writing the response fails
      */
@@ -1317,7 +1321,7 @@ public final class Login2Action extends ActionSupport {
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String populateAuthenticatedSession(Security security, String[] strAuth, String ip,
                                                 boolean isMobileOptimized, String submitType,
-                                                boolean ajaxResponse) throws IOException {
+                                                boolean ajaxResponse, long authStartEpoch) throws IOException {
         HttpSession session = request.getSession(false);
         Map<String, String> oauthAuthorizationNonces =
                 OAuthAuthorizationSessionState.snapshotNonces(session);
@@ -1331,7 +1335,7 @@ public final class Login2Action extends ActionSupport {
         if (security != null) {
             this.userSessionManager.registerUserSession(security.getSecurityNo(), session);
             if (accountAccessRevocationService.wasRevokedSince(
-                    security.getSecurityNo(), security.getProviderNo(), this.authStartEpoch)) {
+                    security.getSecurityNo(), security.getProviderNo(), authStartEpoch)) {
                 this.userSessionManager.unregisterUserSession(security.getSecurityNo(), session);
                 session.invalidate();
                 logger.warn("Rejected in-flight login invalidated by concurrent revocation: securityId={}",

@@ -73,8 +73,14 @@ public class AuthorizeResource {
     @Context private HttpServletResponse response;
 
     @Inject  private OscarOAuthDataProvider provider;
-    @Inject  private ProviderDao providerDao;
-    @Inject  private SecurityDao securityDao;
+    private ProviderDao providerDao;
+    private SecurityDao securityDao;
+
+    @Inject
+    void setAccountDaos(ProviderDao providerDao, SecurityDao securityDao) {
+        this.providerDao = providerDao;
+        this.securityDao = securityDao;
+    }
 
     /** The CXF message being served. A field so a unit test can supply one outside a CXF chain. */
     private Supplier<Message> currentMessage = JAXRSUtils::getCurrentMessage;

@@ -691,8 +691,7 @@ class AuthorizeResourceUnitTest {
         ReflectionTestUtils.setField(resource, "request", request);
         ReflectionTestUtils.setField(resource, "response", response);
         ReflectionTestUtils.setField(resource, "provider", provider);
-        ReflectionTestUtils.setField(resource, "providerDao", providerDao);
-        ReflectionTestUtils.setField(resource, "securityDao", securityDao);
+        resource.setAccountDaos(providerDao, securityDao);
         return resource;
     }
 

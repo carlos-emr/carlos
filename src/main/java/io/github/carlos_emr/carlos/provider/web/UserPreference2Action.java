@@ -111,7 +111,7 @@ public class UserPreference2Action extends ActionSupport {
 
     @Override
     public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
@@ -126,7 +126,7 @@ public class UserPreference2Action extends ActionSupport {
         if (!inited) init();
         Map<String, String> prefs = new HashMap<String, String>();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         List<UserProperty> userProperties = userPropertyDao.getDemographicProperties(providerNo);
@@ -146,7 +146,7 @@ public class UserPreference2Action extends ActionSupport {
     }
 
     public String saveGeneral() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String warning = request.getParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
@@ -228,8 +228,16 @@ public class UserPreference2Action extends ActionSupport {
         return "form";
     }
 
-    private void changePassword(HttpServletRequest request) throws Exception {
+    private static LoggedInInfo requireLoggedInInfo(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException("missing logged-in provider");
+        }
+        return loggedInInfo;
+    }
+
+    private void changePassword(HttpServletRequest request) throws Exception {
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String currentPassword = getParameter(request, "current_password");

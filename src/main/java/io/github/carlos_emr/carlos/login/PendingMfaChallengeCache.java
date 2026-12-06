@@ -128,17 +128,19 @@ public final class PendingMfaChallengeCache {
      * {@code verifiedPasswordHash} pins the exact stored password hash verified before the MFA
      * challenge so a concurrent password rotation aborts completion. The optional password-upgrade
      * pair carries the expected prior stored value and newly computed BCrypt hash so legacy hash
-     * migration runs via conditional {@code UPDATE} only after OTP verification succeeds.</p>
+     * migration runs via conditional {@code UPDATE} only after OTP verification succeeds.
+     * The authentication epoch tracks revocation from the start of password verification.</p>
      */
     static record PendingMfaChallenge(Integer securityNo, String providerNo, String[] authResult,
                                       String registrationSecret,
                                       String verifiedPasswordHash,
                                       String pendingUpgradeExpectedHash,
-                                      String pendingUpgradeNewHash) {
+                                      String pendingUpgradeNewHash,
+                                      long authStartEpoch) {
 
         PendingMfaChallenge(Integer securityNo, String providerNo, String[] authResult,
                             String registrationSecret) {
-            this(securityNo, providerNo, authResult, registrationSecret, null, null, null);
+            this(securityNo, providerNo, authResult, registrationSecret, null, null, null, 0L);
         }
 
         PendingMfaChallenge {

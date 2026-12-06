@@ -84,6 +84,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
@@ -2905,7 +2906,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String token = PendingMfaChallengeCache.getInstance().store(
                 new PendingMfaChallengeCache.PendingMfaChallenge(
-                        12345, "999998", STR_AUTH, null, "OLD-LEGACY", "OLD-LEGACY", "{bcrypt}NEW"));
+                        12345, "999998", STR_AUTH, null, "OLD-LEGACY", "OLD-LEGACY", "{bcrypt}NEW", 0L));
         PendingMfaChallenges.stage(request.getSession(true), "999998", token, 0);
         pendingMfaTokens.add(token);
 
@@ -2935,7 +2936,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         String t1 = PendingMfaChallengeCache.getInstance().store(
                 new PendingMfaChallengeCache.PendingMfaChallenge(
-                        12345, "999998", STR_AUTH, "FAKE-REG-SECRET", ENCODED_OLD_PASSWORD, null, null));
+                        12345, "999998", STR_AUTH, "FAKE-REG-SECRET", ENCODED_OLD_PASSWORD, null, null, 0L));
         PendingMfaChallenges.stage(request.getSession(true), "999998", t1, 0);
         pendingMfaTokens.add(t1);
         Login2Action a1 = newAction(null, null, null);
@@ -2994,7 +2995,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         liveSec.setPassword("{bcrypt}FAKE-ROTATED-DURING-MFA");
         String t5 = PendingMfaChallengeCache.getInstance().store(
                 new PendingMfaChallengeCache.PendingMfaChallenge(
-                        12345, "999998", STR_AUTH, null, ENCODED_OLD_PASSWORD, null, null));
+                        12345, "999998", STR_AUTH, null, ENCODED_OLD_PASSWORD, null, null, 0L));
         PendingMfaChallenges.stage(request.getSession(true), "999998", t5, 0);
         pendingMfaTokens.add(t5);
         Login2Action a5 = newAction(null, null, null);
@@ -3007,7 +3008,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @DisplayName("should redact secrets from PendingMfaChallenge.toString and support evictBySecurityNo")
     void shouldRedactSecretsAndEvictBySecurityNo_inPendingMfaChallengeCache() {
         PendingMfaChallengeCache.PendingMfaChallenge c = new PendingMfaChallengeCache.PendingMfaChallenge(
-                777, "999998", STR_AUTH, "FAKE-BASE32-SEED", "FAKE-VERIFIED-PW", "FAKE-OLD-PW", "FAKE-NEW-HASH");
+                777, "999998", STR_AUTH, "FAKE-BASE32-SEED", "FAKE-VERIFIED-PW", "FAKE-OLD-PW", "FAKE-NEW-HASH", 0L);
         assertThat(c.toString())
                 .contains("777")
                 .contains("999998")
@@ -3026,6 +3027,54 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(PendingMfaChallengeCache.getInstance().evictBySecurityNo(777)).isGreaterThanOrEqualTo(1);
         assertThat(PendingMfaChallengeCache.getInstance().peek(token)).isNull();
         assertThat(PendingMfaChallengeCache.getInstance().peek(otherToken)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should complete MFA in a fresh action when password verification started after revocation")
+    void shouldCompleteMfaAcrossRequests_whenPasswordVerificationStartedAfterRevocation() throws Exception {
+        request.setRequestURI("/carlos/login");
+        request.removeParameter("forcedpasswordchange");
+        stubSuccessfulProviderLogin();
+        Security mfaUser = forcedResetSecurity();
+        mfaUser.setForcePasswordReset(Boolean.FALSE);
+        mfaUser.setUsingMfa(true);
+        when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(mfaUser));
+        when(securityDao.find(Integer.valueOf(12345))).thenReturn(mfaUser);
+        when(mfaManager.getMfaSecret(mfaUser)).thenReturn("JBSWY3DPEHPK3PXP");
+        long revokedAt = 5L;
+        when(accountAccessRevocationService.currentRevocationEpoch()).thenReturn(revokedAt);
+        when(accountAccessRevocationService.wasRevokedSince(eq(12345), eq("999998"), anyLong()))
+                .thenAnswer(call -> call.<Long>getArgument(2) < revokedAt);
+
+        String originalMfaProp = CarlosProperties.getInstance().getProperty("mfa.enabled");
+        CarlosProperties.getInstance().setProperty("mfa.enabled", "true");
+        try (MockedConstruction<LoginCheckLogin> mockedLogin = mockConstruction(LoginCheckLogin.class,
+                (mock, ctx) -> when(mock.auth(anyString(), anyString(), any(), anyString())).thenReturn(STR_AUTH));
+             MockedConstruction<TotpGenerator> totp = mockTotpReturning("123456")) {
+            Login2Action passwordAction = newAction(null, null, null);
+            passwordAction.setUsername(USERNAME);
+            passwordAction.setPassword(VALID_PASSWORD);
+            passwordAction.setPin("");
+            assertThat(passwordAction.execute()).isEqualTo("mfaHandler");
+
+            var mfaRequest = new MockHttpServletRequest("POST", "/carlos/mfa/loginMfa");
+            mfaRequest.setContextPath("/carlos");
+            mfaRequest.addHeader("user-agent", "Mozilla/5.0");
+            mfaRequest.addHeader("Accept", "text/html");
+            mfaRequest.setSession(request.getSession(false));
+            request = mfaRequest;
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mfaRequest);
+
+            Login2Action mfaAction = newAction(null, null, null);
+            submitMfaCode(mfaAction, "123456");
+            mfaAction.execute();
+
+            assertThat(mfaRequest.getSession(false)).isNotNull();
+            assertThat(mfaRequest.getSession(false).getAttribute("user")).isEqualTo("999998");
+            verify(accountAccessRevocationService).wasRevokedSince(12345, "999998", revokedAt);
+        } finally {
+            restoreProperty("mfa.enabled", originalMfaProp);
+        }
     }
 
     @Test
@@ -3090,7 +3139,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             // Also cover terminal challenge with non-null expected hash but null target hash.
             String token = PendingMfaChallengeCache.getInstance().store(
                     new PendingMfaChallengeCache.PendingMfaChallenge(
-                            12345, "999998", STR_AUTH, null, "OLD-ONLY", "OLD-ONLY", null));
+                            12345, "999998", STR_AUTH, null, "OLD-ONLY", "OLD-ONLY", null, 0L));
             PendingMfaChallenges.stage(request.getSession(true), "999998", token, 0);
             pendingMfaTokens.add(token);
 
