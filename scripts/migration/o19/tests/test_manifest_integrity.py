@@ -510,8 +510,11 @@ class TestPreflightDriftLock(unittest.TestCase):
             {t: e["charset_scan"] for t, e in schema["TABLES"].items()
              if e.get("charset_scan")})
         self.assertEqual(pf.STOCK_ROLE_NAMES, schema["STOCK_ROLE_NAMES"])
-        self.assertEqual(pf.LEGACY_PREVENTION_TYPES,
-                         sorted(schema["PREVENTION_TYPE_MAP"]))
+        generator = load_generator()
+        historical = generator.parse_prevention_type_map(generator.read_sql(generator.PREVENTION_TYPE_SCRIPT))
+        self.assertEqual(pf.LEGACY_PREVENTION_TYPES, sorted(historical))
+        self.assertEqual(schema["PREVENTION_TYPE_MAP"], {old: new for old, new in historical.items()
+                         if generator.EQUIVALENT_PREVENTION_CODES.get(old) == new})
 
     def _assert_all_profiles(self, pf, schema):
         default = schema["O19_PROFILE"]
