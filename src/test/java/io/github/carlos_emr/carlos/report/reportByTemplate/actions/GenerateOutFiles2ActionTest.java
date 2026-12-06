@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -36,6 +37,7 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 
 import org.apache.catalina.connector.ClientAbortException;
 import org.apache.struts2.ActionSupport;
@@ -50,6 +52,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -57,6 +60,7 @@ import org.springframework.mock.web.MockHttpSession;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -582,6 +586,45 @@ class GenerateOutFiles2ActionTest extends CarlosUnitTestBase {
             assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
             assertThat(retry.getStatus()).isEqualTo(200);
             assertThat(retry.getContentAsByteArray()).containsExactly(csv.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void shouldReturnALocalizedErrorAndAllowRetry_whenTheAcquiredStreamFailsOnItsFirstWrite() throws Exception {
+            String csv = "name\r\nZoë\r\n";
+            requestDownload("getCSV", runReport(csv), "0");
+            request.addHeader("Accept-Language", "fr-CA");
+            request.addPreferredLocale(Locale.CANADA_FRENCH);
+            FailingServletOutputStream stream = new FailingServletOutputStream(0);
+            ResponseSanitizationFilter filter = new ResponseSanitizationFilter();
+            filter.init(new MockFilterConfig());
+            filter.doFilter(request, response, (incoming, outgoing) -> {
+                assertThat(outgoing).isNotSameAs(response);
+                HttpServletResponse failingResponse = new HttpServletResponseWrapper((HttpServletResponse) outgoing) {
+                    @Override
+                    public ServletOutputStream getOutputStream() throws IOException {
+                        super.getOutputStream();
+                        return stream;
+                    }
+                };
+                servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(failingResponse);
+                assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            });
+            assertThat(stream.failed).isTrue();
+            assertThat(stream.transferred.size()).isZero();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(response.getCharacterEncoding()).isEqualToIgnoringCase("UTF-8");
+            assertThat(response.getContentAsString()).startsWith("Le téléchargement du rapport a échoué.")
+                    .doesNotContain("Zoë", "synthetic client disconnect");
+
+            MockHttpServletResponse retry = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(retry);
+            assertThat(new GenerateOutFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(retry.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(retry.getContentAsByteArray()).isEqualTo(csv.getBytes(StandardCharsets.UTF_8));
         }
 
         @Test
