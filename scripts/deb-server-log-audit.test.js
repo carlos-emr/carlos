@@ -386,3 +386,97 @@ test('only exact disposable fault routes and their fixture stack are explained',
     assert.equal(bad.status,1,bad.out);
   }
 });
+
+function observedFault(t) {
+  const directory = tmp(t);
+  const log = path.join(directory, 'synthetic.log');
+  const receipts = path.join(directory, 'receipts');
+  fs.mkdirSync(receipts, {mode: 0o700});
+  fs.writeFileSync(log, '');
+  const {startFaultObservation} = require('./lib/installed-fault-events');
+  return {
+    receipts,
+    mark: (type) => startFaultObservation(type, {CARLOS_PACKAGE_FAULT_RECEIPTS: receipts, LAB_UPLOAD_SERVER_LOG: log}),
+    append: (text) => fs.appendFileSync(log, text + '\n'),
+    inspect: (lines) => audit(t, lines, {args: ['--fault-receipts', receipts]}),
+  };
+}
+
+const invalidLabPair = [
+  '2026-12-05 18:00:01,100 ERROR upload.PhsStarHandler (PhsStarHandler.java:103) - Unexpected error.: ',
+  'ca.uhn.hl7v2.HL7Exception',
+  '  at ca.uhn.hl7v2.parser.XMLParser.parse:181',
+  'Caused by: org.xml.sax.SAXParseException',
+  '2026-12-05 18:00:01,101 ERROR pageUtil.InsideLabUpload2Action (InsideLabUpload2Action.java:205) - Error occurred while processing uploaded lab file: ',
+  'java.lang.RuntimeException',
+  'Caused by: ca.uhn.hl7v2.HL7Exception',
+  'Caused by: org.xml.sax.SAXParseException',
+].join('\n');
+
+test('qualifies only the two parser errors observed during one rejected lab upload', t => {
+  const fixture = observedFault(t);
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append(invalidLabPair);
+  confirm();
+  const owned = fixture.inspect([invalidLabPair]);
+  assert.equal(owned.status, 0, owned.err);
+  assert.match(owned.out, /owned request invalid-lab-parser/);
+  assert.match(owned.out, /owned request invalid-lab-upload/);
+  const elsewhere = invalidLabPair.replaceAll('18:00:01', '18:10:01');
+  assert.equal(fixture.inspect([invalidLabPair, elsewhere]).status, 1);
+  assert.equal(fixture.inspect([invalidLabPair, invalidLabPair]).status, 2);
+  assert.equal(fixture.inspect([elsewhere]).status, 2);
+  const receipt = fs.readFileSync(path.join(fixture.receipts, fs.readdirSync(fixture.receipts)[0]), 'utf8');
+  assert.doesNotMatch(receipt, /HL7|SAX|18:00:01|Unexpected|processing/);
+});
+
+test('requires a unique owned response and keeps unrelated errors surfaced', t => {
+  const fixture = observedFault(t);
+  const confirm = fixture.mark('invalid-lab');
+  const other = '2026-12-05 18:00:01,101 ERROR independent.Workflow (Workflow.java:7) - synthetic secret';
+  fixture.append(invalidLabPair + '\n' + other);
+  confirm();
+  const result = fixture.inspect([invalidLabPair, other]);
+  assert.equal(result.status, 1);
+  assert.match(result.out, /UNKNOWN.*independent.Workflow/);
+  assert.doesNotMatch(result.out, /synthetic secret/);
+  const partial = fixture.mark('invalid-lab');
+  fixture.append(invalidLabPair.split('2026-12-05 18:00:01,101')[0]);
+  assert.throws(partial, /could not be correlated/);
+  const duplicate = fixture.mark('invalid-lab');
+  fixture.append(invalidLabPair + '\n' + invalidLabPair);
+  assert.throws(duplicate, /Multiple/);
+});
+
+test('correlates a deliberate CPP rollback to the incident in its own HTTP response', t => {
+  const fixture = observedFault(t);
+  const id = '00000000-0000-4500-8000-000000000001';
+  const second = '00000000-0000-4500-8000-000000000002';
+  const cpp = incident => [
+    '2026-12-05 18:00:02,050 ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) - '
+      + 'Unhandled org.springframework.dao.DataAccessResourceFailureException [incident ' + incident + '] in action caseManagementEntry (POST) provider=synthetic',
+    'org.springframework.dao.DataAccessResourceFailureException',
+    'Caused by: org.hibernate.exception.JDBCConnectionException',
+    'Caused by: java.sql.SQLTransientConnectionException',
+  ].join('\n');
+  const confirm = fixture.mark('cpp-rollback');
+  fixture.append(cpp(id) + '\n' + cpp(second));
+  assert.throws(() => confirm('<p>Generic error</p>'), /identify its incident/);
+  confirm('<p id="incident-reference">Reference: <code>' + id + '</code><br/></p>');
+  assert.equal(fixture.inspect([cpp(id)]).status, 0);
+  const result = fixture.inspect([cpp(id), cpp(second)]);
+  assert.equal(result.status, 1);
+  assert.match(result.out, /UNKNOWN.*CarlosExceptionMappingInterceptor/);
+  assert.doesNotMatch(result.out, /provider=synthetic/);
+});
+
+test('an ordinary rejection without an error needs no exemption and a missing receipt directory fails', t => {
+  const fixture = observedFault(t);
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append('2026-12-05 18:00:01,001 INFO test.Validation (Validation.java:3) - rejected');
+  confirm();
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+  assert.equal(fixture.inspect([]).status, 0);
+  fs.rmdirSync(fixture.receipts);
+  assert.equal(fixture.inspect([]).status, 2);
+});

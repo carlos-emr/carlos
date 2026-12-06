@@ -68,6 +68,7 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const {createRoutingLockFixture} = require('./lib/lab-routing-fixture');
 const { PROVIDER_LINKING_RULES_LOCK } = require('./lib/document-fixture-allocation');
 const { serverLogFromEnvironment, verifyStorageFailureLog } = require('./lib/server-log');
+const { startFaultObservation } = require('./lib/installed-fault-events');
 
 const { createFaultReceipt, ownedTriggerStatements, observeOwnedTrigger, dropOwnedTrigger, normalize, sha } = require('./lib/lab-rollback-fault-proof');
 
@@ -126,6 +127,7 @@ async function uploadThroughPopup(session, filePath, fileName, proof, phase) {
   try {
     await popup.locator('#importFiles').setInputFiles(filePath);
     await popup.locator('#type').selectOption('CML');
+    const confirmFault = phase === 'invalid' && startFaultObservation('invalid-lab');
     if (proof) proof.request(phase, { startedAt: new Date().toISOString() });
     const [response] = await Promise.all([
       popup.waitForResponse((r) => r.request().method() === 'POST'
@@ -137,6 +139,7 @@ async function uploadThroughPopup(session, filePath, fileName, proof, phase) {
     const item = popup.locator('#file-list .file-item').filter({ hasText: fileName });
     await item.first().waitFor({ state: 'visible', timeout: 20000 });
     const outcome = (await item.first().locator('.upload-text').innerText()).trim();
+    if (confirmFault && outcome === 'Invalid lab') confirmFault();
     if (proof) {
       const actual = new URL(response.url());
       h.assert(actual.origin === new URL(session.config.baseUrl).origin
@@ -376,7 +379,7 @@ async function workflow(session, options = {}) {
     fs.writeFileSync(filePath, invalid);
     try {
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const status = await uploadThroughPopup(session, filePath, fileName);
+        const status = await uploadThroughPopup(session, filePath, fileName, null, 'invalid');
         h.assert(status === 'Invalid lab',
           `Invalid upload attempt ${attempt + 1} reported "${status}"`);
         h.assert(sql.value(`SELECT COUNT(*) FROM fileUploadCheck WHERE ${ownUpload}`) === '0',
