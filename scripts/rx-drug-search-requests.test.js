@@ -51,6 +51,7 @@ function fixture() {
         };
         assert.equal(options.type, 'POST');
         assert.equal(options.dataType, 'json');
+        assert.equal(options.timeout, 30000);
         requests.push(request);
         return request;
     };

@@ -24,7 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -57,7 +59,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     void shouldPerformAFreshAuthorizedSearch_whenTheTermAndModeAreRepeated(boolean exact) throws Exception {
         mockRequest.setParameter("wildcard", String.valueOf(exact));
         var row = new Hashtable<String, Object>(Map.of("id", 17, "name", "Synthetic product", "isInactive", true));
-        when(catalogue.list_drug_element3("SYNTH + &", exact)).thenReturn(new Vector<>(List.of(row)));
+        when(catalogue.searchDrugSuggestions("SYNTH + &", exact)).thenAnswer(call -> List.of(row));
         for (int i = 0; i < 2; i++) {
             startRequest();
             assertThat(action.execute()).isEqualTo("none");
@@ -65,14 +67,14 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
             assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(json.readTree(mockResponse.getContentAsString()).get("results").get(0)).isEqualTo(json.valueToTree(row));
         }
-        verify(catalogue, times(2)).list_drug_element3("SYNTH + &", exact);
+        verify(catalogue, times(2)).searchDrugSuggestions("SYNTH + &", exact);
         verify(mockSecurityInfoManager, times(2)).hasPrivilege(any(), eq("_rx"), eq("r"), isNull());
     }
 
     @Test
     void shouldKeepTheNoMatchSentinel_whenDrugRefCompletesTheSearch() throws Exception {
         var sentinel = new Hashtable<String, Object>(Map.of("id", 0, "name", "None found"));
-        when(catalogue.list_drug_element3("SYNTH + &", false)).thenReturn(new Vector<>(List.of(sentinel)));
+        when(catalogue.searchDrugSuggestions("SYNTH + &", false)).thenAnswer(call -> List.of(sentinel));
         assertThat(action.execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(json.readTree(mockResponse.getContentAsString()).at("/results/0/id").asInt()).isZero();
@@ -81,8 +83,8 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     @Test
     void shouldReturnJsonAndAllowRetry_whenTheCatalogueFailsOrReturnsNoEnvelope() throws Exception {
         var sentinel = new Hashtable<String, Object>(Map.of("id", 0, "name", "None found"));
-        when(catalogue.list_drug_element3("SYNTH + &", false)).thenThrow(new Exception("private diagnostic"))
-                .thenReturn(null).thenReturn(new Vector<>()).thenReturn(new Vector<>(List.of(sentinel)));
+        when(catalogue.searchDrugSuggestions("SYNTH + &", false)).thenThrow(new Exception("private diagnostic"))
+                .thenReturn(null).thenReturn(new Vector<>()).thenAnswer(call -> List.of(sentinel));
         for (int i = 0; i < 3; i++) {
             assertThat(action.execute()).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(503);
@@ -94,18 +96,32 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
         }
         assertThat(action.execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
-        verify(catalogue, times(4)).list_drug_element3("SYNTH + &", false);
+        verify(catalogue, times(4)).searchDrugSuggestions("SYNTH + &", false);
     }
 
     @Test
     void shouldShowTheSearchAsUnavailable_whenAnyRowCannotIdentifyAProduct() throws Exception {
         var valid = Map.of("id", "0123", "name", "Synthetic product");
         for (Object malformed : Arrays.asList(null, "unexpected", Map.of("name", "No ID"),
-                Map.of("id", ""), Map.of("id", "2147483648"), Map.of("id", "-4"),
-                Map.of("id", "1a"), Map.of("id", 42), Map.of("id", 42, "name", " "))) {
+                Map.of("id", "", "name", "Synthetic"), Map.of("id", "2147483648", "name", "Synthetic"), Map.of("id", "-4", "name", "Synthetic"),
+                Map.of("id", "1a", "name", "Synthetic"), Map.of("id", 42), Map.of("id", 42, "name", " "))) {
             startRequest();
             var rows = new Vector<>(Arrays.asList(valid, malformed));
-            when(catalogue.list_drug_element3("SYNTH + &", false)).thenReturn(rows);
+            when(catalogue.searchDrugSuggestions("SYNTH + &", false)).thenAnswer(call -> rows);
+            assertThat(action.execute()).isEqualTo("none");
+            assertThat(mockResponse.getStatus()).isEqualTo(503);
+            assertThat(json.readTree(mockResponse.getContentAsString()).get("error").asText()).isEqualTo("search_unavailable");
+        }
+    }
+
+    @Test
+    void shouldRejectAmbiguousOrUnnamedNoMatchRows() throws Exception {
+        var sentinel = Map.of("id", "0", "name", "None found");
+        var product = Map.of("id", 27, "name", "Synthetic product");
+        for (List<?> rows : List.of(List.of(Map.of("id", 0)), List.of(Map.of("id", 0, "name", " ")),
+                List.of(sentinel, product), List.of(product, sentinel), List.of(sentinel, sentinel))) {
+            startRequest();
+            when(catalogue.searchDrugSuggestions("SYNTH + &", false)).thenAnswer(call -> rows);
             assertThat(action.execute()).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(json.readTree(mockResponse.getContentAsString()).get("error").asText()).isEqualTo("search_unavailable");
@@ -128,8 +144,13 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldReturnForbiddenJsonWithoutReadingTheCatalogue_whenRxAccessIsDenied() throws Exception {
+        var observed = spy(mockRequest);
+        action.request = observed;
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");
+        var order = inOrder(mockSecurityInfoManager, observed);
+        order.verify(mockSecurityInfoManager).hasPrivilege(any(), eq("_rx"), eq("r"), isNull());
+        order.verify(observed).getParameter("method");
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
         assertThat(mockResponse.getCharacterEncoding()).isEqualTo("UTF-8");

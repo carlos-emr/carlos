@@ -2520,6 +2520,7 @@ function popForm2(scriptId, saveAndPrint){
 						const search = jQuery.ajax({
 							url: "${ctx}/rx/searchDrug",
 							type: "POST",
+							timeout: 30000,
 							data: parameters,
 							dataType: "json",
 							success: function (data) {

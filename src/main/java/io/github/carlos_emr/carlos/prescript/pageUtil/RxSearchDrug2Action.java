@@ -52,6 +52,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
 import java.util.Vector;
 
@@ -81,8 +82,9 @@ public final class RxSearchDrug2Action extends ActionSupport {
     public String execute()
             throws IOException, ServletException {
 
+        boolean canReadRx = securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null);
         String method = request.getParameter("method");
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null)) {
+        if (!canReadRx) {
             if ("searchAllCategories".equals(method)) {
                 return writeSearchError(HttpServletResponse.SC_FORBIDDEN, "search_forbidden");
             }
@@ -137,16 +139,15 @@ public final class RxSearchDrug2Action extends ActionSupport {
     public String searchAllCategories() throws IOException {
         logger.debug("Calling searchAllCategories");
         Parameter parameter = Parameter.from(request.getParameterMap());
-        Vector<?> results;
+        List<?> results;
         try {
-            results = drugref.list_drug_element3(parameter.searchString(), wildCardRight(parameter.wildcard()));
+            results = drugref.searchDrugSuggestions(parameter.searchString(), wildCardRight(parameter.wildcard()));
         } catch (Exception e) {
             logger.error("DrugRef search failed ({})", e.getClass().getSimpleName());
             return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
         }
-        // A successful search with no matches has a sentinel row with id 0. The XML-RPC
-        // adapter returns an empty vector when DrugRef faults without supplying a result.
-        if (results == null || results.isEmpty() || !results.stream().allMatch(RxSearchDrug2Action::isUsableSuggestion)) {
+        // A completed search can return one no-match placeholder or a list of named products.
+        if (results == null || results.isEmpty() || !results.stream().allMatch(row -> isUsableSuggestion(row, results.size() == 1))) {
             logger.error("DrugRef search returned an invalid result envelope");
             return writeSearchError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "search_unavailable");
         }
@@ -156,12 +157,13 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return NONE;
     }
 
-    private static boolean isUsableSuggestion(Object value) {
-        if (!(value instanceof Map<?, ?> row) || row.get("id") == null) return false;
+    private static boolean isUsableSuggestion(Object value, boolean onlyRow) {
+        if (!(value instanceof Map<?, ?> row) || row.get("id") == null
+                || !(row.get("name") instanceof String name) || name.isBlank()) return false;
         String id = row.get("id").toString();
-        if ("0".equals(id)) return true; // DrugRef's localized no-match row.
+        if ("0".equals(id)) return onlyRow;
         try {
-            return Integer.parseInt(id) > 0 && row.get("name") instanceof String name && !name.isBlank();
+            return Integer.parseInt(id) > 0;
         } catch (NumberFormatException _) {
             return false;
         }
@@ -273,7 +275,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return Boolean.FALSE;
     }
 
-    private static void jsonify(final Vector<?> data,
+    private static void jsonify(final List<?> data,
                                 final HttpServletResponse response) throws IOException {
 
         response.setContentType("application/json");
