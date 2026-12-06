@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -136,9 +135,10 @@ class HRMDownloadFile2ActionUnitTest {
         HRMDocumentDao docDao = mock(HRMDocumentDao.class);
         HRMDocument doc = new HRMDocument();
         doc.setReportFile("synthetic.xml");
-        when(docDao.findByKey(eq("abc123"), any())).thenReturn(List.of(doc));
+        when(docDao.findByHash("abc123")).thenReturn(List.of(42));
+        when(docDao.find(Integer.valueOf(42))).thenReturn(doc);
         HRMDocumentToDemographicDao linkDao = mock(HRMDocumentToDemographicDao.class);
-        when(linkDao.findByHrmDocumentId(any())).thenReturn(List.of());
+        when(linkDao.findByHrmDocumentId(eq(42))).thenReturn(List.of());
 
         HRMReport report = mock(HRMReport.class);
         when(report.isBinary()).thenReturn(true);

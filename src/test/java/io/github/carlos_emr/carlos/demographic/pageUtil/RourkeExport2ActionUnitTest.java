@@ -115,10 +115,8 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         byte[] bytes = {80, 75, 3, 4, 0, 1};
         Files.write(directory.resolve(FILE), bytes);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
-            logAction.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.READ), eq(LogConst.CON_DOCUMENT), eq(FILE), any()));
-        }
+        assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
+        logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.READ), eq(LogConst.CON_DOCUMENT), eq(FILE), any()));
         assertThat(response.getContentAsByteArray()).containsExactly(bytes);
         assertThat(response.getContentType()).isEqualTo("application/zip");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"" + FILE + "\"");

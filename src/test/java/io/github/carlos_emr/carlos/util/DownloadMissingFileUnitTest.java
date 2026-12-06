@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.util;
 
+import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.CarlosProperties;
 import org.junit.jupiter.api.Test;
@@ -45,7 +47,7 @@ class DownloadMissingFileUnitTest extends CarlosUnitTestBase {
         Files.write(directory.resolve("report.bin"), bytes);
         var response = download(backup, "report.bin");
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment;filename=\"report.bin\"");
+        assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"report.bin\"");
         assertThat(response.getHeader("Content-Length")).isEqualTo("4");
         assertThat(response.getContentAsByteArray()).containsExactly(bytes);
     }
@@ -105,18 +107,44 @@ class DownloadMissingFileUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        var fileAccess = mock(BillingOnFileAccessService.class);
+        registerMock(BillingOnFileAccessService.class, fileAccess);
+        when(fileAccess.downloadAccess(any(), any(), anyBoolean()))
+                .thenReturn(BillingOnFileAccessService.DownloadAccess.GRANTED);
+        registerMock(BillingFilenameImportDao.class, mock(BillingFilenameImportDao.class));
         var request = new MockHttpServletRequest("GET", backup ? "/servlet/BackupDownload" : "/servlet/OscarDownload");
         request.addParameter("filename", filename);
-        request.addParameter("homepath", "obecdownload");
+        request.addParameter("homepath", "ohipdownload");
         var session = request.getSession();
         session.setAttribute("user", "999998");
         session.setAttribute("backupfilepath", serverDirectory);
-        session.setAttribute("obecdownload", serverDirectory);
+        session.setAttribute("ohipdownload", serverDirectory);
         var response = new MockHttpServletResponse();
+        CarlosProperties props = CarlosProperties.getInstance();
+        String oldHome = props != null ? props.getProperty("HOME_DIR") : null;
+        String oldRegion = props != null ? props.getProperty("billregion") : null;
+        boolean realProps = props != null && !org.mockito.Mockito.mockingDetails(props).isMock();
+        if (realProps) {
+            props.setProperty("HOME_DIR", directory.toString());
+            props.setProperty("billregion", "ON");
+        }
         try (var info = mockStatic(LoggedInInfo.class)) {
             info.when(() -> LoggedInInfo.getLoggedInInfoFromSession(session)).thenReturn(mock(LoggedInInfo.class));
             GenericDownload servlet = backup ? new BackupDownload() : new OscarDownload();
             servlet.service(request, response);
+        } finally {
+            if (realProps) {
+                if (oldHome == null) {
+                    props.remove("HOME_DIR");
+                } else {
+                    props.setProperty("HOME_DIR", oldHome);
+                }
+                if (oldRegion == null) {
+                    props.remove("billregion");
+                } else {
+                    props.setProperty("billregion", oldRegion);
+                }
+            }
         }
         return response;
     }

@@ -22,7 +22,10 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"_report", "_admin.reporting", "_admin"})
     void shouldRefuseLegacyGeneration_whenOperatorOnlyHasReportingReadAccess(String reportingObject) {
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/genTeleplanGroupReport");
+        var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         var security = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
         when(security.hasPrivilege(any(), eq(reportingObject), eq("r"), isNull())).thenReturn(true);
         var service = createAndRegisterMock(io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportService.class);
         try (var servlet = mockStatic(ServletActionContext.class)) {
@@ -48,6 +51,7 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn("BC60");
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var security=createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
         when(security.hasPrivilege(any(),eq("_admin.billing"),eq("w"),isNull())).thenReturn(true);
         var service=createAndRegisterMock(io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportService.class);
         when(service.generate(any(),any())).thenThrow(new IllegalStateException("wrapper",new IllegalArgumentException(message)));

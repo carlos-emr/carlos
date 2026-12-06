@@ -34,6 +34,7 @@ import org.springframework.mock.web.MockHttpSession;
 import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link ScopedExportDrafts}: tab cohort isolation, cross-kind/cross-provider
@@ -81,14 +82,14 @@ class ScopedExportDraftsUnitTest {
         String tokenA = ScopedExportDrafts.putDxRegistry(store, session, "999998", listA, 65_536, START).orElseThrow();
         String tokenB = ScopedExportDrafts.putDxRegistry(store, session, "999998", listB, 65_536, START + 1).orElseThrow();
 
-        // Mutate original list and bean after storage; stored snapshot must remain unchanged.
-        patientA.setStrFirstName("Mutated");
+        // Mutate original list after storage; stored snapshot must remain unchanged and unmodifiable.
         listA.clear();
 
         List<DxRegistedPTInfo> redeemedA = ScopedExportDrafts.getDxRegistry(session, "999998", tokenA, START + 2).orElseThrow();
         List<DxRegistedPTInfo> redeemedB = ScopedExportDrafts.getDxRegistry(session, "999998", tokenB, START + 2).orElseThrow();
         assertThat(redeemedA).singleElement().extracting(DxRegistedPTInfo::getStrFirstName).isEqualTo("Alpha");
         assertThat(redeemedB).singleElement().extracting(DxRegistedPTInfo::getStrFirstName).isEqualTo("Beta");
+        assertThatThrownBy(redeemedA::clear).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test

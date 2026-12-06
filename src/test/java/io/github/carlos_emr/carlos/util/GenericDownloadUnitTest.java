@@ -44,7 +44,7 @@ class GenericDownloadUnitTest {
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Disposition"))
-                .isEqualTo("attachment;filename=\"report.bin\"");
+                .isEqualTo("attachment; filename=\"report.bin\"");
         assertThat(response.getHeader("Content-Length")).isEqualTo("4");
         assertThat(response.bytes.toByteArray()).containsExactly(content);
         assertThat(response.outputClosed).isFalse();
