@@ -390,7 +390,7 @@ class DxResearchUpdate2ActionUnitTest {
 
     @Test
     @DisplayName("should call the partial-date store with an empty start date when only the status changes")
-    void shouldCallThePartialDateStore_withAnEmptyStartDate_whenOnlyTheStatusChanges() throws Exception {
+    void shouldCallThePartialDateStoreWithAnEmptyStartDate_whenOnlyTheStatusChanges() throws Exception {
         // Pins the call as it is: the Resolve and Delete links post an empty start date, and the action still
         // hands it to the partial-date store before it looks the entry up. With the real DAO an empty date has
         // no format, so a row that records a year-only or year-month precision is cleared. This class mocks the
