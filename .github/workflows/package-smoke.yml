@@ -1,7 +1,7 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 name: Debian build and installed smoke
 
-run-name: Installed eChart startup measurements on release 2026.08
+run-name: Installed eChart DOM-ready startup measurements for release 2026.08
 on:
   workflow_dispatch:
 
@@ -50,7 +50,7 @@ jobs:
           done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
+          ref: cbba070faa7e2e61fb7b89c0a066832c92c725a3
           persist-credentials: false
       - name: Build both complete packages from source
         # checkout's temporary HOME does not configure Maven's later git child.
