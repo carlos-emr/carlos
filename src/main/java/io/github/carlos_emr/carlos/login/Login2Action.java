@@ -683,7 +683,7 @@ public final class Login2Action extends ActionSupport {
                     return NONE;
                 }
 
-                response.sendRedirect(request.getContextPath() + "/forcepasswordreset");
+                response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
                 return NONE;
             }
 
@@ -729,7 +729,7 @@ public final class Login2Action extends ActionSupport {
             }
 
             String oneIdKey = request.getParameter("nameId");
-            String newURL = request.getContextPath() + "/index?login=failed";
+            String newURL = ContainerRequestPath.localPath(request, "/index?login=failed");
             if (oneIdKey != null && !oneIdKey.equals("")) {
                 newURL += "&nameId=" + SafeEncode.forUriComponent(oneIdKey);
             }
@@ -1234,7 +1234,7 @@ public final class Login2Action extends ActionSupport {
         session.setAttribute("userfirstname", strAuth[1] != null ? strAuth[1].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
         session.setAttribute("userlastname", strAuth[2] != null ? strAuth[2].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
         session.setAttribute("userrole", strAuth[4] != null ? strAuth[4].trim() : ""); // nosemgrep: tainted-session-from-http-request -- role comes from authenticated LoginCheckLogin result
-        session.setAttribute("oscar_context_path", request.getContextPath()); // nosemgrep: tainted-session-from-http-request -- servlet context path is container-provided routing state
+        session.setAttribute("oscar_context_path", ContainerRequestPath.contextPath(request)); // nosemgrep: tainted-session-from-http-request -- servlet context path is container-provided routing state
         session.setAttribute("expired_days", strAuth[5] != null ? strAuth[5].trim() : ""); // nosemgrep: tainted-session-from-http-request -- password-expiry metadata comes from authenticated LoginCheckLogin result
         if (isMobileOptimized) {
             if ("Full".equalsIgnoreCase(submitType)) {
@@ -1324,7 +1324,7 @@ public final class Login2Action extends ActionSupport {
             auditSignIn(strAuth[0], "", ip);
             session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
             String facilityPath = "/select_facility?nextPage=";
-            String newURL = request.getContextPath() + facilityPath + SafeEncode.forUriComponent(where);
+            String newURL = ContainerRequestPath.localPath(request, facilityPath + SafeEncode.forUriComponent(where));
 
             response.sendRedirect(newURL);
             return NONE;
@@ -1427,11 +1427,11 @@ public final class Login2Action extends ActionSupport {
             viewAll = "0";
         }
 
-        return request.getContextPath()
-                + "/provider/providercontrol?year=" + now.get(Calendar.YEAR)
-                + "&month=" + (now.get(Calendar.MONTH) + 1)
-                + "&day=" + now.get(Calendar.DAY_OF_MONTH)
-                + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewAll;
+        return ContainerRequestPath.localPath(request,
+                "/provider/providercontrol?year=" + now.get(Calendar.YEAR)
+                        + "&month=" + (now.get(Calendar.MONTH) + 1)
+                        + "&day=" + now.get(Calendar.DAY_OF_MONTH)
+                        + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewAll);
     }
 
     /**
@@ -1486,7 +1486,7 @@ public final class Login2Action extends ActionSupport {
         if (session != null) {
             session.setAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR, errorMessage);
         }
-        response.sendRedirect(request.getContextPath() + "/forcepasswordreset");
+        response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
         return NONE;
     }
 
@@ -1499,8 +1499,8 @@ public final class Login2Action extends ActionSupport {
      * @return context-relative login failure URL including an encoded errormsg parameter
      */
     public static String loginFailedRedirectUrl(HttpServletRequest request, String errorMessage) {
-        return request.getContextPath() + "/loginfailed?errormsg="
-                + URLEncoder.encode(errorMessage, StandardCharsets.UTF_8);
+        return ContainerRequestPath.localPath(request, "/loginfailed?errormsg="
+                + URLEncoder.encode(errorMessage, StandardCharsets.UTF_8));
     }
 
     /**
