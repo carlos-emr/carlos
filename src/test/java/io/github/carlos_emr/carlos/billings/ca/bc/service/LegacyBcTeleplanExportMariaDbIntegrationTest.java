@@ -228,7 +228,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 + "VALUES (?,?,'W',985560,0,0,'20261101','50','1',?)", MASTER+10, BILL, wcbId);
         var statuses = "SELECT billingstatus FROM billingmaster WHERE billing_no=? ORDER BY billingmaster_no";
         var original = jdbc.queryForList(statuses, String.class, BILL);
-        assertThat(original).hasSize(2).containsOnly("O", "W");
+        assertThat(original).containsExactly("W", "W");
         assertThatThrownBy(this::simulateModernBatch).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A WCB invoice must have one open form and one eligible claim");
         assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("W");
