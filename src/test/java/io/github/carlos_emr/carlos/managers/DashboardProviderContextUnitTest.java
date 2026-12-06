@@ -52,7 +52,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         when(providerDao.providerExists(PROVIDER_B)).thenReturn(true);
         manager = new DashboardManagerImpl();
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
-        ReflectionTestUtils.setField(manager, "providerDao", providerDao);
+        manager.setProviderDao(providerDao);
     }
     @AfterEach void restore() {
         if (originalContext == null) ActionContext.clear(); else ActionContext.bind(originalContext);

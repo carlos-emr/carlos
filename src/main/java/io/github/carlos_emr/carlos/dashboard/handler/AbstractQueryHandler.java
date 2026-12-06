@@ -483,6 +483,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
      * so JSqlParser's {@code BETWEEN} lookahead can parse the outer query without hiding any column read.
      */
     private static String extractPureStrToDateCalls(String sql, List<String> extracted) {
+        java.util.Objects.requireNonNull(sql, "sql");
         String lower = asciiLower(sql);
         StringBuilder out = new StringBuilder(sql.length());
         int i = 0;

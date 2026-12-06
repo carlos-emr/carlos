@@ -81,7 +81,6 @@ public class DashboardManagerImpl implements DashboardManager {
     @Autowired
     private SecurityInfoManager securityInfoManager;
 
-    @Autowired(required = false)
     private ProviderDao providerDao;
     @Autowired
     private IndicatorTemplateDao indicatorTemplateDao;
@@ -97,6 +96,11 @@ public class DashboardManagerImpl implements DashboardManager {
     private Logger logger = MiscUtils.getLogger();
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Autowired(required = false)
+    void setProviderDao(ProviderDao providerDao) {
+        this.providerDao = providerDao;
+    }
 
     /**
      * Toggles the active status of a given class name.

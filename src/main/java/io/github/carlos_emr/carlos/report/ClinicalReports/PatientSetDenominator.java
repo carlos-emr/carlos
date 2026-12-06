@@ -72,6 +72,9 @@ public class PatientSetDenominator implements Denominator {
         DemographicSets demoSets = new DemographicSets();
         List<String> strNames = null;
         if (this.hasReplaceableValues()) {
+            if (replaceableValues == null) {
+                return List.of();
+            }
             strNames = new ArrayList<String>(replaceableValues.values());
             list = demoSets.getDemographicSet(strNames);
         } else {

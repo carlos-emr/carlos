@@ -298,6 +298,9 @@ public class OutcomesDashboardUtils {
             IndicatorBean indicatorBean) throws IOException {
         SimpleDateFormat formatter = new SimpleDateFormat("MMM d, yyyy hh:mm:ss aaa");
         io.github.carlos_emr.carlos.commn.model.Clinic oClinic = clinicDao.getClinic();
+        if (oClinic == null) {
+            throw new IOException("Shared outcomes clinic configuration is unavailable");
+        }
         Clinic clinic = new Clinic();
         clinic.setApplication("oscar");
 

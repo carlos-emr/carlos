@@ -99,6 +99,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private Provider provider;
     private DashboardManager dashboards;
+    private ClinicDAO clinicDao;
     private UserPropertyDAO userPropertyDao;
     private IndicatorTemplate template;
 
@@ -160,7 +161,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         dashboards = createAndRegisterMock(DashboardManager.class);
         // Parsing an indicator template loads the dashboard handlers, which bind this bean statically.
         createAndRegisterMock(DemographicExtDao.class);
-        ClinicDAO clinicDao = createAndRegisterMock(ClinicDAO.class);
+        clinicDao = createAndRegisterMock(ClinicDAO.class);
         Clinic clinic = new Clinic();
         clinic.setClinicName("Synthetic Clinic");
         when(clinicDao.getClinic()).thenReturn(clinic);
@@ -275,6 +276,19 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
                 .collect(Collectors.toMap(
                         p -> URLDecoder.decode(p[0], StandardCharsets.UTF_8),
                         p -> URLDecoder.decode(p[1], StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void shouldRefuseToShareMetrics_whenClinicConfigurationIsMissing() {
+        configureDestination();
+        producePanel("Local label", "7");
+        when(clinicDao.getClinic()).thenReturn(null);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("clinic configuration is unavailable");
+        assertThat(received).isEmpty();
     }
 
     @Test

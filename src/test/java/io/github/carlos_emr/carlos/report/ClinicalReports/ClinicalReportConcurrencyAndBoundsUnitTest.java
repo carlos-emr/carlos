@@ -105,6 +105,23 @@ class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnAnEmptyDenominator_whenThePatientSetSelectionIsMissing() {
+        var denominator = new PatientSetDenominator();
+
+        try (var sets = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.report.data.DemographicSets.class,
+                (data, context) -> when(data.getDemographicSet(List.of("Synthetic Set")))
+                        .thenReturn(List.of("101")))) {
+            assertThat(denominator.getDenominatorList()).isEmpty();
+
+            var selected = new Hashtable<String, String>();
+            selected.put("patientSet", "Synthetic Set");
+            denominator.setReplaceableValues(selected);
+            assertThat(denominator.getDenominatorList()).containsExactly("101");
+        }
+    }
+
+    @Test
     @DisplayName("should snapshot denominator metadata in ReportEvaluator so later mutations cannot alter name or CSV")
     void shouldPreserveSnapshottedMetadata_afterDenominatorIsMutated() {
         SQLDenominator denominator = new SQLDenominator();
