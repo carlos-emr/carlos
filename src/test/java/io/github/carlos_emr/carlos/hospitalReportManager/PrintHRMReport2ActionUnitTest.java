@@ -169,7 +169,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
         stageSingleHrmReport();
         try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class);
                 MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
-            concatPdfMock.when(() -> ConcatPDF.concat(any(ArrayList.class), any(OutputStream.class)))
+            concatPdfMock.when(() -> ConcatPDF.concatRequired(any(ArrayList.class), any(OutputStream.class)))
                     .thenAnswer(invocation -> {
                         ((OutputStream) invocation.getArgument(1)).write(PDF_BYTES);
                         return null;
@@ -250,7 +250,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(103)).thenReturn(List.of());
         try (MockedConstruction<HRMPDFCreator> creators = mockConstruction(HRMPDFCreator.class);
                 MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
-            concatPdfMock.when(() -> ConcatPDF.concat(any(ArrayList.class), any(OutputStream.class)))
+            concatPdfMock.when(() -> ConcatPDF.concatRequired(any(ArrayList.class), any(OutputStream.class)))
                     .thenAnswer(invocation -> {
                         ((OutputStream) invocation.getArgument(1)).write(PDF_BYTES);
                         return null;
@@ -344,7 +344,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class);
                 MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
-            concatPdfMock.when(() -> ConcatPDF.concat(any(ArrayList.class), any(OutputStream.class)))
+            concatPdfMock.when(() -> ConcatPDF.concatRequired(any(ArrayList.class), any(OutputStream.class)))
                     .thenAnswer(invocation -> {
                         ((OutputStream) invocation.getArgument(1)).write(PDF_BYTES);
                         return null;
@@ -366,7 +366,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
         stageSingleHrmReport();
         try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class);
                 MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
-            concatPdfMock.when(() -> ConcatPDF.concat(any(ArrayList.class), any(OutputStream.class)))
+            concatPdfMock.when(() -> ConcatPDF.concatRequired(any(ArrayList.class), any(OutputStream.class)))
                     .thenThrow(new RuntimeException("merge failed"));
 
             String result = new PrintHRMReport2Action().execute();
@@ -409,7 +409,7 @@ class PrintHRMReport2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<HRMPDFCreator> ignored = mockConstruction(HRMPDFCreator.class);
                 MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class);
                 LogCapture capture = LogCapture.forLogger(PrintHRMReport2Action.class)) {
-            concatPdfMock.when(() -> ConcatPDF.concat(any(ArrayList.class), any(OutputStream.class)))
+            concatPdfMock.when(() -> ConcatPDF.concatRequired(any(ArrayList.class), any(OutputStream.class)))
                     .thenThrow(new RuntimeException("merge failed after commit"));
 
             String result = new PrintHRMReport2Action().execute();

@@ -137,7 +137,7 @@ public class PrintHRMReport2Action extends ActionSupport {
                     osTemp.flush(); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- binary PDF temp stream
                 }
             }
-            ConcatPDF.concat(pdfDocs, response.getOutputStream());
+            ConcatPDF.concatRequired(pdfDocs, response.getOutputStream());
 
         } catch (SecurityException e) {
             throw e;

@@ -123,18 +123,24 @@ public class HRMDownloadFile2Action extends ActionSupport {
         }
 
         byte[] data = report.getBinaryContent();
+        if (data == null || data.length == 0) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        String originalExtension = report.getFileExtension();
+        String extension = originalExtension == null ? "" : originalExtension.strip();
 
 
-        String fileName = (report.getLegalLastName() + "-" + report.getLegalFirstName() + "-" + report.getFirstReportClass() + report.getFileExtension()).replaceAll("\\s", "_");
+        String fileName = (report.getLegalLastName() + "-" + report.getLegalFirstName() + "-" + report.getFirstReportClass() + extension).replaceAll("\\s", "_");
         
-        String contentType = switch (report.getFileExtension()) {
+        String contentType = switch (extension.toLowerCase(java.util.Locale.ROOT)) {
             case ".pdf" -> "application/pdf";
-            case ".tiff" -> "image/tiff";
+            case ".tif", ".tiff" -> "image/tiff";
             case ".rtf" -> "text/enriched";
-            case ".jpg" -> "image/jpeg";
+            case ".jpg", ".jpeg" -> "image/jpeg";
             case ".gif" -> "image/gif";
             case ".png" -> "image/png";
-            case ".html" -> "text/html";
+            case ".htm", ".html" -> "text/html";
             default -> "application/octet-stream";
         };
 

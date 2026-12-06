@@ -67,6 +67,7 @@ class MeasurementDSHelperUnitTest {
             MeasurementDSHelper helper = new MeasurementDSHelper();
 
             assertThat(helper.getDataAsDouble()).isEqualTo(-1.0);
+            assertThat(helper.hasProblem()).isTrue();
         }
 
         @Test
@@ -83,6 +84,7 @@ class MeasurementDSHelperUnitTest {
             MeasurementDSHelper helper = new MeasurementDSHelper();
 
             assertThat(helper.getNumberFromSplit("/", 0)).isEqualTo(-1.0);
+            assertThat(helper.hasProblem()).isTrue();
         }
 
         @Test
@@ -168,6 +170,21 @@ class MeasurementDSHelperUnitTest {
         @Test
         void shouldNotScale_forOtherMeasurementTypes() {
             assertThat(helperFor("BMI", "0.5").getDataAsDouble()).isEqualTo(0.5);
+        }
+
+        @Test
+        void shouldLeaveLowResultUnclassified_whenNumericMeasurementIsMissing() throws Exception {
+            String rule = new RuleBaseCreator().getRule("lowLdl", MeasurementDSHelper.class.getName(),
+                    java.util.List.of(new DSCondition("getDataAsDouble", "", "<", "2")),
+                    "m.setIndicationColor(\"IN_RANGE\");");
+            var rules = new RuleBaseCreator().getRuleBase("lowLdlMissingMeasurement", java.util.List.of(rule));
+            for (String missing : new String[] {null, "", "   ", "<", "not recorded", "NaN", "Infinity"}) {
+                MeasurementDSHelper helper = helperFor("LDL", missing);
+                assertThat(colourAfterFiring(rules, helper)).isNull();
+                assertThat(helper.getDataAsDouble()).isEqualTo(-1.0);
+                assertThat(helper.hasProblem()).isTrue();
+            }
+            assertThat(colourAfterFiring(rules, helperFor("LDL", "1.8"))).isEqualTo("IN_RANGE");
         }
 
         @Test
