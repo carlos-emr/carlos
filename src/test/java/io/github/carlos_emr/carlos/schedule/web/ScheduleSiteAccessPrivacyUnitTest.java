@@ -319,6 +319,27 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             setSessionAttribute("scheduleDateBeanProvider", CALLER_PROVIDER);
             assertThat(executeAction(new ScheduleDateSave2Action(mockSecurityInfoManager, mockOverrideService)))
                     .isEqualTo(ActionSupport.SUCCESS);
+
+            // Blank and NONE site names remain permitted as unscoped schedule reasons
+            ScheduleSiteAccessValidator.requireSiteNameAccess(
+                    mockSecurityInfoManager, mockSiteDao, mockLoggedInInfo, SAME_SITE_PROVIDER, "NONE");
+            ScheduleSiteAccessValidator.requireSiteNameAccess(
+                    mockSecurityInfoManager, mockSiteDao, mockLoggedInInfo, SAME_SITE_PROVIDER, "   ");
+
+            // Exact matching preserves stored site names containing surrounding whitespace
+            Site paddedSite = new Site("Clinic C ", "C", "#dddddd", (byte) 1);
+            paddedSite.setSiteId(3);
+            when(mockSiteDao.getActiveSitesByProviderNo(CALLER_PROVIDER)).thenReturn(List.of(paddedSite));
+            when(mockSiteDao.getActiveSitesByProviderNo(SAME_SITE_PROVIDER)).thenReturn(List.of(paddedSite));
+            ScheduleSiteAccessValidator.requireSiteNameAccess(
+                    mockSecurityInfoManager, mockSiteDao, mockLoggedInInfo, SAME_SITE_PROVIDER, "Clinic C ");
+
+            // Blank logged-in provider fails closed
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("  ");
+            assertThatThrownBy(() -> ScheduleSiteAccessValidator.requireProviderAccess(
+                    mockSecurityInfoManager, mockSiteDao, mockLoggedInInfo, SAME_SITE_PROVIDER, false))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_site_access_privacy)");
         }
     }
 }
