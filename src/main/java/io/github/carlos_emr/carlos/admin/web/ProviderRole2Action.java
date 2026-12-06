@@ -51,6 +51,9 @@ import org.apache.struts2.ServletActionContext;
  */
 public class ProviderRole2Action extends ActionSupport {
 
+    /** The target selected by one validated write control on the role form. */
+    public record RoleChange(String providerNo, String role, Integer assignmentId) { }
+
     /**
      * Parameters whose presence makes {@code providerRole.jsp} write: {@code submit} (Add or
      * Delete a role), {@code buttonUpdate} (change a role) and {@code buttonSetPrimaryRole}
@@ -145,6 +148,7 @@ public class ProviderRole2Action extends ActionSupport {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
 
+        Integer assignmentId = null;
         if (!isPrimaryRole) {
             String roleIdParam = request.getParameter("roleId");
             if (roleIdParam != null && !roleIdParam.isBlank()) {
@@ -153,7 +157,8 @@ public class ProviderRole2Action extends ActionSupport {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");
                     return NONE;
                 }
-                Secuserrole existing = secuserroleDao.findById(Integer.parseInt(trimmedRoleId));
+                assignmentId = Integer.valueOf(trimmedRoleId);
+                Secuserrole existing = secuserroleDao.findById(assignmentId);
                 if (existing == null || !Objects.equals(existing.getProviderNo(), targetProviderNo)) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Role does not belong to target provider");
                     return NONE;
@@ -165,6 +170,7 @@ public class ProviderRole2Action extends ActionSupport {
             }
         }
 
+        request.setAttribute("clinicRoleChange", new RoleChange(targetProviderNo, targetRoleName, assignmentId));
         return SUCCESS;
     }
 }

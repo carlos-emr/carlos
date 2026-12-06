@@ -177,6 +177,7 @@ public class ProviderLoginCreationService {
      */
     public void createLoginWithRole(LoggedInInfo loggedInInfo, Security login, String roleName) {
         Objects.requireNonNull(loggedInInfo, "loggedInInfo");
+        secRoleDao.lockRoleAdministration();
         SecRole role = roleName == null ? null : secRoleDao.findByName(roleName);
         if (role == null) {
             throw new UnknownRoleException();

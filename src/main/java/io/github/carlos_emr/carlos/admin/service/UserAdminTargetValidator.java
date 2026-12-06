@@ -376,6 +376,31 @@ public class UserAdminTargetValidator {
     }
 
     /**
+     * Rechecks the actor, target, and stored assignment under the same lock and transaction as
+     * the role and program-membership writes. Passes the stored former role to the audit writer.
+     */
+    @Transactional
+    public String changeStaffRole(LoggedInInfo actor, String providerNo, String newRole, Integer assignmentId,
+                                  java.util.function.Function<String, String> save) {
+        secRoleDao.lockRoleAdministration();
+        if (actor == null || (!isFullAdmin(actor)
+                && !securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", SecurityInfoManager.WRITE, null))
+                || !mayAdministerProvider(actor, providerNo)
+                || (newRole != null && !"-".equals(newRole) && !mayAssignRole(actor, newRole))) {
+            throw new SecurityException(OUT_OF_SCOPE);
+        }
+        String formerRole = null;
+        if (assignmentId != null) {
+            SecUserRole current = secUserRoleDao.find(assignmentId.longValue());
+            if (current == null || !providerNo.equals(current.getProviderNo()) || !mayAssignRole(actor, current.getRoleName())) {
+                throw new SecurityException(OUT_OF_SCOPE);
+            }
+            formerRole = current.getRoleName();
+        }
+        return save.apply(formerRole);
+    }
+
+    /**
      * Returns the configured role names the actor is permitted to assign.
      *
      * <p>Excludes {@code multioffice.admin.role.name} for multisite site-scoped administrators,
