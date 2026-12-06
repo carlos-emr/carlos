@@ -50,6 +50,20 @@ const {
   wireStrictPage,
 } = require('./lib/playwright-harness');
 
+function setCookieNames(response) {
+  return response.headersArray()
+    .filter(({ name }) => name.toLowerCase() === 'set-cookie')
+    .map(({ value }) => value.match(/^\s*([!#$%&'*+.^_`|~\da-z-]+)\s*=/i)?.[1])
+    .filter(Boolean);
+}
+
+function assertNoSessionCookie(names, description) {
+  assert(
+    !names.some((name) => name.toUpperCase() === 'JSESSIONID'),
+    `${description} minted a session cookie (cookie names: ${JSON.stringify(names)})`,
+  );
+}
+
 async function cleanup(state) {
   if (state.browser) {
     await state.browser.close();
@@ -74,13 +88,7 @@ async function main(state = {}) {
   ]) {
     const resp = await anon.get(app(path), { failOnStatusCode: false, maxRedirects: 0 });
     assert(resp.status() === 200, `expected 200 for ${path}, got ${resp.status()}`);
-    const setCookies = resp.headersArray()
-      .filter((h) => h.name.toLowerCase() === 'set-cookie')
-      .map((h) => h.value);
-    assert(
-      !setCookies.some((c) => /JSESSIONID/i.test(c)),
-      `anonymous locale probe ${path} minted a session cookie: ${JSON.stringify(setCookies)}`,
-    );
+    assertNoSessionCookie(setCookieNames(resp), `anonymous locale probe ${path}`);
     if (path.startsWith('/status/SessionHeartbeat')) {
       const body = await resp.text();
       assert(body.includes('"valid":false'), `expected valid:false heartbeat, got ${body}`);
@@ -97,13 +105,7 @@ async function main(state = {}) {
     [401, 403, 413, 429].includes(oauthAnon.status()),
     `expected 401/403/413/429 for anonymous POST /ws/oauth/authorize, got ${oauthAnon.status()}`,
   );
-  const oauthAnonCookies = oauthAnon.headersArray()
-    .filter((h) => h.name.toLowerCase() === 'set-cookie')
-    .map((h) => h.value);
-  assert(
-    !oauthAnonCookies.some((c) => /JSESSIONID/i.test(c)),
-    `anonymous POST /ws/oauth/authorize minted a session cookie: ${JSON.stringify(oauthAnonCookies)}`,
-  );
+  assertNoSessionCookie(setCookieNames(oauthAnon), 'anonymous POST /ws/oauth/authorize');
 
   // #6677: oversized (>16 KiB) POST /ws/oauth/authorize must be rejected with 401/413/429 without a session.
   const oauthOversized = await anon.post(app('/ws/oauth/authorize'), {
@@ -115,13 +117,7 @@ async function main(state = {}) {
     [401, 403, 413, 429].includes(oauthOversized.status()),
     `expected 401/403/413/429 for oversized POST /ws/oauth/authorize, got ${oauthOversized.status()}`,
   );
-  const oauthOversizedCookies = oauthOversized.headersArray()
-    .filter((h) => h.name.toLowerCase() === 'set-cookie')
-    .map((h) => h.value);
-  assert(
-    !oauthOversizedCookies.some((c) => /JSESSIONID/i.test(c)),
-    `oversized POST /ws/oauth/authorize minted a session cookie: ${JSON.stringify(oauthOversizedCookies)}`,
-  );
+  assertNoSessionCookie(setCookieNames(oauthOversized), 'oversized POST /ws/oauth/authorize');
 
   // #6676: inbound multipart SOAP POST must be rejected with 415 (or WAF 400/403), never 200/500.
   const soapMultipart = await anon.post(app('/ws/LoginService'), {
@@ -163,11 +159,8 @@ async function main(state = {}) {
   wireStrictPage(page, 'anonymous-login', recorder);
 
   await page.goto(app('/index?request_locale=en'), { waitUntil: 'domcontentloaded' });
-  const cookiesPreLogin = await context.cookies();
-  assert(
-    !cookiesPreLogin.some((c) => c.name === 'JSESSIONID'),
-    `visiting /index?request_locale=en minted JSESSIONID: ${JSON.stringify(cookiesPreLogin)}`,
-  );
+  const cookieNamesPreLogin = (await context.cookies()).map(({ name }) => name);
+  assertNoSessionCookie(cookieNamesPreLogin, 'visiting /index?request_locale=en');
   await screenshot(page, screenshotDir, 'preauth-login-no-session');
 
   // Normal clinical workflow: authenticate and verify authenticated heartbeat succeeds.
