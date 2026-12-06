@@ -154,6 +154,8 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         existing.setReason("edited by a stale form");
         existing.setNotes("");
         existing.setResources("");
+        existing.setLocation("");
+        existing.setRemarks("");
         existing.setUrgency("");
         existing.setUpdateDateTime(new Date(Long.parseLong(RENDERED_VERSION) + 1000));
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);

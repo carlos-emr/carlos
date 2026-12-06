@@ -62,6 +62,24 @@ class OscarRoleObjectPrivilegeCheckPrivilegeUnitTest {
     }
 
     @Test
+    void samePriorityRoleDecisionsAreIndependentOfRowOrderAndSpelling() {
+        Properties rows = privileges("Nurse", "o", "doctor", "x");
+        for (List<String> order : List.of(List.of("Nurse", "doctor"), List.of("doctor", "Nurse"))) {
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege(" doctor, nurse ", rows, order,
+                    List.of("1", "1"), "r")).isFalse();
+        }
+    }
+
+    @Test
+    void individualAndClinicWidePatientLocksAreRetained() {
+        for (String individual : List.of("999998", "_all")) {
+            Properties rows = privileges("doctor", "x", individual, "|o|");
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege(SEEDED_LOGIN, rows,
+                    List.of("doctor", individual), List.of("1", "0"), "r")).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("should deny read when the login's only row is the seeded doctor o")
     void shouldDenyRead_whenSeededDoctorRowIsBareO() {
         boolean granted = OscarRoleObjectPrivilege.checkPrivilege(SEEDED_LOGIN, privileges("doctor", "o"), List.of("doctor"));

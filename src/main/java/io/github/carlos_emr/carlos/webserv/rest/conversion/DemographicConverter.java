@@ -155,7 +155,7 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         try {
             t.setDateOfBirth(d.getBirthDay().getTime());
         } catch (Exception e) {
-            logger.warn("Unable to parse date: " + d.getBirthDayAsString());
+            logger.warn("Unable to parse demographic birth date");
         }
         t.setDobYear(d.getYearOfBirth());
         t.setDobMonth(d.getMonthOfBirth());

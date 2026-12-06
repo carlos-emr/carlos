@@ -195,6 +195,8 @@ public class ConsultRequestDaoIntegrationTest extends CarlosTestBase {
             EntityDataGenerator.generateTestDataForModelClass(patient);
             patient.setDemographicNo(null);
             hibernateTemplate.save(patient);
+            hibernateTemplate.flush();
+            assertThat(patient.getDemographicNo()).isPositive();
             Date today = new Date();
             ConsultationRequest referral = createConsultRequest(-1, patient.getDemographicNo(), today,
                     today, "1", "clinical", "1");

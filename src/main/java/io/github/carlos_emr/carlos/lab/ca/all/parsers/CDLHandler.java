@@ -145,16 +145,7 @@ public class CDLHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        try {
-            if (getOBXAbnormalFlag(i, j).equals("A")) {
-                return (true);
-            } else {
-                return (false);
-            }
-
-        } catch (Exception e) {
-            return (false);
-        }
+        return MessageHandler.isAbnormalFlag(getOBXAbnormalFlag(i, j));
     }
 
     public String getOBXAbnormalFlag(int i, int j) {

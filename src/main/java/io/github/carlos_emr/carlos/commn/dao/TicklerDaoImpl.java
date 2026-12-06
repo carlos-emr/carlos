@@ -340,6 +340,18 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
     }
 
     @Override
+    public List<Object[]> getDueTicklerCountsByPatient(String assignedTo) {
+        boolean all = "all".equalsIgnoreCase(assignedTo);
+        String assigned = all ? "" : " and (t.taskAssignedTo = :assigned or t.taskAssignedTo = 'All Providers')";
+        var query = entityManager.createQuery("select t.demographicNo, count(t) from Tickler t"
+                + " where t.status = 'A' and t.serviceDate <= :today" + assigned
+                + " group by t.demographicNo", Object[].class);
+        query.setParameter("today", new Date());
+        if (!all) query.setParameter("assigned", assignedTo);
+        return query.getResultList();
+    }
+
+    @Override
     public int getActiveTicklerCount(String providerNo) {
         Query query = entityManager.createQuery("select count(t) FROM Tickler t where t.status = 'A' and t.serviceDate <= ?1 and (t.taskAssignedTo  = ?2 or t.taskAssignedTo='All Providers')");
         query.setParameter(1, new Date());

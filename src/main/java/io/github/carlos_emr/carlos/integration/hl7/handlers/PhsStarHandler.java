@@ -53,12 +53,12 @@ import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.commn.model.OtherId;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -88,7 +88,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
     AdmissionDao admissionDao = (AdmissionDao) SpringUtils.getBean(AdmissionDao.class);
-    OscarLogDao logDao = (OscarLogDao) SpringUtils.getBean(OscarLogDao.class);
 
     public PhsStarHandler() {
         // default
@@ -114,10 +113,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
             logger.debug("MRN found in message");
             List<Demographic> records = demographicDao.getClientsByChartNo(mrn.getId());
             if (records.size() == 1) {
-                logger.debug("Found demographic:" + records.get(0).getDemographicNo());
                 return records.get(0).getDemographicNo();
             } else if (records.size() > 1) {
-                logger.debug("Found multiple demographics with MRN " + mrn.getId());
                 throw new HL7Exception("Found multiple records with same MRN!!!! - " + mrn.getId());
             }
         }
@@ -129,7 +126,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
             logger.debug("Temporary MRN found in message");
             OtherId otherId = OtherIdManager.searchTable(OtherIdManager.DEMOGRAPHIC, "TMR", internalIds.get("TMR").getId());
             if (otherId != null) {
-                logger.debug("Found demographic:" + otherId.getTableId());
                 return Integer.parseInt(otherId.getTableId());
             }
         }
@@ -141,7 +137,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
             logger.debug("Health Card found in message");
             List<Demographic> records = demographicDao.getClientsByHealthCard(hc.getId(), hc.getAuthority());
             if (records.size() == 1) {
-                logger.debug("Found demographic:" + records.get(0).getDemographicNo());
                 return records.get(0).getDemographicNo();
             } else if (records.size() > 1) {
                 // Do NOT log or embed the health card number / authority (PHI) — including in the
@@ -163,7 +158,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
      * @throws HL7Exception
      */
     private Integer createDemographic() throws HL7Exception {
-        logger.info("creating new patient record for " + getLastName() + "," + getFirstName());
+        logger.info("creating new patient record for");
         Demographic demo = new Demographic();
         demo.setLastName(getLastName());
         demo.setFirstName(getFirstName());
@@ -215,7 +210,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
         demographicDao.saveClient(demo);
 
         Integer demographicNo = demo.getDemographicNo();
-        logger.debug("new patient saved with demographicNo=" + demographicNo);
 
         //save temporary MRN if available
         PatientId tempMrn = internalIds.get("TMR");
@@ -238,10 +232,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
      * @throws HL7Exception
      */
     private void updateDemographic(Integer demographicNo) throws HL7Exception {
-        logger.info("Updating patient record " + demographicNo);
         Demographic demo = demographicDao.getClientByDemographicNo(demographicNo);
         if (demo == null) {
-            logger.error("couldn't find the patient record to update - " + demographicNo);
+            logger.error("couldn't find the patient record to update");
             throw new HL7Exception("couldn't find the record to update - " + demographicNo);
         }
 
@@ -322,7 +315,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
             provider = providerDao.getProvider(otherId.getTableId());
         }
         if (provider == null) {
-            logger.error("Unable to match providers..cannot make appointment - " + getApptPractitionerNo());
+            logger.error("Unable to match providers..cannot make appointment");
             throw new HL7Exception("Unable to match providers..cannot make appointment - " + getApptPractitionerNo());
         }
         //create appt
@@ -339,8 +332,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
         appt.setType(getApptType());
         appt.setReason(getApptReason());
 
-        logger.info("resource unit = " + getApptResourceUnit());
-        logger.info("procedure = " + getProcedureName());
 
         //String programId = findProgram(getApptResourceUnit(),getProcedureName());
 		/*
@@ -421,7 +412,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         admission.setTeamId(0);
         admission.setRadioDischargeReason("0");
         admissionDao.saveAdmission(admission);
-        logger.info("admission made to program " + p.getName() + " for " + demographic.getFormattedName());
+        logger.info("admission made to program");
     }
 
     /**
@@ -463,12 +454,10 @@ public class PhsStarHandler extends BasePhsStarHandler {
             provider = providerDao.getProvider(pOtherId.getTableId());
         }
         if (provider == null) {
-            logger.error("Unable to match providers..cannot make appointment - " + getApptPractitionerNo());
+            logger.error("Unable to match providers..cannot make appointment");
             throw new HL7Exception("Unable to match providers..cannot make appointment - " + getApptPractitionerNo());
         }
 
-        logger.info("resource unit = " + getApptResourceUnit());
-        logger.info("procedure = " + getProcedureName());
 //		String programId = findProgram(getApptResourceUnit(),getProcedureName());
         // Resolve and validate the program first: its HL7Exception must fire before anything is
         // archived or changed, or the archive would gain a version that was never replaced.
@@ -728,6 +717,10 @@ public class PhsStarHandler extends BasePhsStarHandler {
      * Logic to choose which message type we have, and to handle it.
      */
     public void init(String hl7Body) throws HL7Exception {
+        init(hl7Body, null, null);
+    }
+
+    public void init(String hl7Body, LoggedInInfo actor, String ipAddress) throws HL7Exception {
         Parser p = new GenericParser();
         p.setValidationContext(new NoValidation());
         String message = hl7Body.replace("\n", "\r\n");
@@ -741,9 +734,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         String triggerEvent = t.get("/MSH-9-2");
         String controlId = t.get("/MSH-10-1");
 
-        logger.info("hl7 message id is " + controlId);
-        logger.info("\n" + hl7Body);
-        logger.info("msg = " + msgType + " " + triggerEvent);
+        logger.info("Processing incoming PHS/STAR message");
 
         //ADT A14 is PENDING ADMIT
         if (msgType.equals("ADT") && triggerEvent.equals("A14")) {
@@ -764,7 +755,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
                 return;
             }
             updateDemographic(demographicNo);
-            this.logPatientMessage(controlId, msgType + "^" + triggerEvent, hl7Body, demographicNo);
+            logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
         //SIU S12 is NEW APPOINTMENT
@@ -777,7 +768,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
             }
 
             createNewAppointment(demographicNo);
-            this.logPatientMessage(controlId, msgType + "^" + triggerEvent, hl7Body, demographicNo);
+            logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
         //SIU S13 is RESCHEDULED APPOINTMENT
@@ -785,7 +776,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
             logger.info("Reschedule Appointment");
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             rescheduleAppointment();
-            this.logPatientMessage(controlId, msgType + "^" + triggerEvent, hl7Body, demographicNo);
+            logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
         //SIU S14 is CHANGED APPOINTMENT
@@ -793,7 +784,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
             logger.info("Change Appointment");
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             rescheduleAppointment();
-            this.logPatientMessage(controlId, msgType + "^" + triggerEvent, hl7Body, demographicNo);
+            logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
 
@@ -808,7 +799,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
             logger.info("cancel appointment");
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             updateAppointmentStatus("C");
-            this.logPatientMessage(controlId, msgType + "^" + triggerEvent, hl7Body, demographicNo);
+            logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
 
@@ -835,7 +826,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
                 }
             }
 
-            this.logPatientMessage(controlId, msgType + "^" + triggerEvent, hl7Body, demographicNo);
+            logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
 
@@ -843,7 +834,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         if (msgType.equals("ADT") && triggerEvent.equals("A03")) {
             Integer demographicNo = this.doKeyMatching(extractInternalPatientIds());
             updateAppointmentStatus("E");
-            this.logPatientMessage(controlId, msgType + "^" + triggerEvent, hl7Body, demographicNo);
+            logPatientMessage(actor, ipAddress, controlId, msgType, triggerEvent, demographicNo);
         }
 
         //MFN M02 is Master file - staff practitioner
@@ -1133,14 +1124,12 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     }
 
-    protected void logPatientMessage(String messageId, String messageType, String message, int demographicNo) {
-        OscarLog log = new OscarLog();
-        log.setAction("incoming_hl7");
-        log.setContentId(messageId);
-        log.setContent(messageType);
-        log.setData(message);
-        log.setDemographicId(demographicNo);
-        logDao.persist(log);
+    protected void logPatientMessage(LoggedInInfo actor, String ipAddress, String messageId,
+                                     String type, String event, int demographicNo) {
+        String code = type.matches("[A-Z0-9]{3}") && event.matches("[A-Z0-9]{3}") ? type + "^" + event : "HL7";
+        String correlation = org.apache.commons.lang3.StringUtils.left(messageId, 80);
+        LogAction.addLog(actor == null ? null : actor.getLoggedInProviderNo(), "incoming_hl7", code,
+                correlation, ipAddress, Integer.toString(demographicNo), null);
     }
 
     //PV1-7
@@ -1249,12 +1238,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
         patientType = getValueAndTryGroup("/PV1-18", "INSURANCE");
         location = getValueAndTryGroup("/PV2-23-3", "INSURANCE");
 
-        logger.info("service=" + service);
-        logger.info("patientType=" + patientType);
-        logger.info("location=" + location);
 
         if (service.length() == 0 || patientType.length() == 0 || location.length() == 0) {
-            logger.warn("Did not have all information to determine program - " + service + "," + patientType + "," + location);
+            logger.warn("Did not have all information to determine program");
             return null;
         }
 

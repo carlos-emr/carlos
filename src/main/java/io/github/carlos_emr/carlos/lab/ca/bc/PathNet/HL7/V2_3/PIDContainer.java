@@ -66,7 +66,7 @@ public class PIDContainer extends Node {
         } else if (this.obr != null) {
             return this.obr.Parse(line);
         }
-        logger.error("Error During Parsing, Unknown Line - oscar.PathNet.HL7.V2_3.PIDContainer - Message: " + line);
+        logger.error("Unrecognized HL7 segment ({} characters)", line.length());
         return null;
     }
 

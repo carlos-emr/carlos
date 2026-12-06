@@ -410,7 +410,16 @@ public class TicklerManagerImpl implements TicklerManager {
 
     @Override
     public int getActiveTicklerCount(LoggedInInfo loggedInInfo, String providerNo) {
-        return ticklerDao.getActiveTicklerCount(providerNo);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", PRIVILEGE_READ, null)) return 0;
+        int count = 0;
+        for (Object[] group : ticklerDao.getDueTicklerCountsByPatient(providerNo)) {
+            Integer patient = (Integer) group[0];
+            if (patient == null || (securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient)
+                    && securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", PRIVILEGE_READ, patient.toString()))) {
+                count += ((Number) group[1]).intValue();
+            }
+        }
+        return count;
     }
 
     @Override

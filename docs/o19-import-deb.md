@@ -1324,3 +1324,10 @@ non-expiring grants. Preflight blocks grants without their original client or
 provider; credential acknowledgement cannot override that ownership check.
 Review the [OAuth continuity and cutover checks](oauth-o19-compatibility.md)
 before go-live; token preservation does not require displaying tokens in the UI.
+
+
+### Reviewing imported vaccination codes and consent
+
+Preflight lists counts for each legacy prevention code. The import renames equivalent products such as Flu to Inf, keeps the original code and prevention ID in `o19_archive.prevention_type_original`, and leaves ambiguous products as recorded. Review those entries before relying on recalls.
+
+When a consent decision changes, the importer writes `consent-review.tsv` in the private import state directory. The clinic privacy lead should compare the patient and consent type, the original flags and the proposed retirement against the source record. Record the reviewer and date in the clinic migration handover. After approval, resume with `--accept review-consent`. The EMR retains the flags and reasons in `Consent_migration_audit`.

@@ -46,6 +46,10 @@ async function workflow(s) {
       ${q(marker+' Workflow')},${patient},${q(marker+' '+label)},${q(marker+' '+label+' notes')},'','','','t',NOW(),NOW(),${q(actor.username)},${provider}); SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(ids[label]),'Seeded source has no appointment identity');
   }
+  const chartNumber = 'FAKE-' + marker.slice(-10);
+  const previousChart = sql.value(`SELECT IFNULL(HEX(chart_no),'NULL') FROM demographic WHERE demographic_no=${patient}`);
+  s.cleanup(() => sql.execute(`UPDATE demographic SET chart_no=${previousChart === 'NULL' ? 'NULL' : "UNHEX(" + q(previousChart) + ")"} WHERE demographic_no=${patient}`));
+  sql.execute(`UPDATE demographic SET chart_no=${q(chartNumber)} WHERE demographic_no=${patient}`);
   const full=id=>sql.rows(`SELECT * FROM appointment WHERE appointment_no=${id}`);
   const archive=id=>sql.rows(`SELECT * FROM appointmentArchive WHERE appointment_no=${id} ORDER BY id`);
   const control=JSON.stringify({row:full(ids.control),archive:archive(ids.control)});
@@ -76,6 +80,7 @@ async function workflow(s) {
   }
   async function copyOrCut(id,cut) {
     const page=await edit(id);
+    h.assert(await page.locator('[name="chart_no"]').inputValue() === chartNumber,'The source editor lost the alphanumeric chart number');
     await Promise.all([schedule.waitForEvent('framenavigated',{predicate:frame=>frame===schedule.mainFrame()}),
       page.waitForEvent('close'),page.locator(cut?'a.btn:has(i.fa-scissors)':'a.btn:has(i.fa-copy)').click()]);
     await schedule.waitForLoadState('networkidle');

@@ -353,11 +353,8 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     public int getOBRCommentCount(int i) {
         try {
-            if (!getOBRComment(i, 0).equals("")) {
-                return (1);
-            } else {
-                return (0);
-            }
+            int segments = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getNTEReps();
+            return segments == 1 && getOBRComment(i, 0).isEmpty() ? 0 : segments;
         } catch (Exception e) {
             return (0);
         }
@@ -366,7 +363,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
     //NTE-3 for OBR group
     public String getOBRComment(int i, int j) {
         try {
-            return (getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getNTE(j).getComment(0).getValue()));
+            return (MessageHandler.commentText(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getNTE(j).getComment()));
         } catch (Exception e) {
             return ("");
         }
@@ -817,11 +814,8 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     public int getOBXCommentCount(int i, int j) {
         try {
-            if (!getOBXComment(i, j, 0).equals("")) {
-                return (1);
-            } else {
-                return (0);
-            }
+            int segments = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getNTEReps();
+            return segments == 1 && getOBXComment(i, j, 0).isEmpty() ? 0 : segments;
         } catch (Exception e) {
             return (0);
         }
@@ -829,7 +823,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     public String getOBXComment(int i, int j, int k) {
         try {
-            return (getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getNTE(k).getComment(0).getValue()));
+            return (MessageHandler.commentText(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getNTE(k).getComment()));
         } catch (Exception e) {
             return ("");
         }

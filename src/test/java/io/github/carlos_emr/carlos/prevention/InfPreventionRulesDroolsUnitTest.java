@@ -101,6 +101,36 @@ class InfPreventionRulesDroolsUnitTest {
     }
 
     @Test
+    void refusedAndIneligibleVisitsDoNotCountAsPerformedVaccinations() {
+        Prevention patient = patient(65);
+        Date date = monthsAgo(1);
+        for (int status : new int[]{1, 2}) {
+            var row = new io.github.carlos_emr.carlos.commn.model.Prevention();
+            row.setPreventionType("Inf");
+            row.setPreventionDate(date);
+            if (status == 1) row.setRefused(true);
+            else row.setIneligible(true);
+            patient.addPreventionItem(new PreventionItem(row,
+                    io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO.from(date, null)));
+        }
+        assertThat(patient.getNumberOfPreventionType("Inf")).isZero();
+        assertThat(patient.getLastPreventionDate("Inf")).isNull();
+        assertThat(fluReminders(patient)).isEqualTo(1);
+    }
+
+    @Test
+    void screeningWarningsFollowTheRecordedFollowUpDate() {
+        for (String type : new String[]{"HPV-CERVIX", "LDCT"}) {
+            for (int next : new int[]{-1, 1}) {
+                Prevention patient = patient(60);
+                patient.addPreventionItem(new PreventionItem(type, monthsAgo(2), "0", monthsAgo(next)));
+                fluReminders(patient);
+                assertThat(patient.getWarningMsgs().containsKey(type)).isEqualTo(next == 1);
+            }
+        }
+    }
+
+    @Test
     void shouldRemind_whenTheLastInfWasTwoYearsAgo() {
         assertThat(fluReminders(patient(70, "Inf", 24))).isEqualTo(1);
     }
