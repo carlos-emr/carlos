@@ -1,17 +1,22 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
+import java.io.Writer;
 import java.lang.management.ManagementFactory;
 import java.sql.ResultSet;
 import java.sql.SQLTimeoutException;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.commons.dbcp2.BasicDataSource;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-/** Standalone, small-heap probe; requires a disposable MariaDB database with sequence tables. */
+/** Standalone small-heap report probe. JDBC scenarios use a disposable MariaDB database with sequence tables. */
 public final class ReportTemplateBudgetProbe {
     private ReportTemplateBudgetProbe() {
     }
@@ -20,7 +25,7 @@ public final class ReportTemplateBudgetProbe {
      * Runs one synthetic scenario against a disposable MariaDB schema with sequence tables.
      * Requires REPORT_PROBE_JDBC_URL, REPORT_PROBE_USER and REPORT_PROBE_PASSWORD.
      *
-     * @param args one scenario: 10, 10000, 100000, large-cell, timeout, stream-timeout or maximums (every
+     * @param args one scenario: idle-expiry (in memory), 10, 10000, 100000, large-cell, timeout, stream-timeout or maximums (every
      *             other carlos.properties limit at its maximum and the CSV at its 5 MiB default, so the
      *             held-back path runs at scale, #5849; run it with a larger heap, see the doc)
      * @throws Exception if configuration, JDBC access or rendering fails
@@ -28,6 +33,10 @@ public final class ReportTemplateBudgetProbe {
      */
     public static void main(String[] args) throws Exception {
         String scenario = args[0];
+        if ("idle-expiry".equals(scenario)) {
+            checkIdleExpiry();
+            return;
+        }
         BasicDataSource source = new BasicDataSource();
         source.setMaxTotal(1);
         source.setMaxWait(java.time.Duration.ofSeconds(2));
@@ -110,6 +119,33 @@ public final class ReportTemplateBudgetProbe {
         }
         if (scenario.equals("maximums") && !(outcome.startsWith("complete") && outcome.endsWith("csvWithheld=true"))) {
             throw new AssertionError("Expected the report to complete with its CSV held back");
+        }
+    }
+
+    private static void checkIdleExpiry() throws Exception {
+        int size = 2 * 1024 * 1024;
+        String csv = "x".repeat(size - 2) + "\r\n";
+        long start = System.nanoTime();
+        long deadline = start + TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
+        var clock = new AtomicLong(deadline - 1);
+        var store = new ReportCsvDownloads.Store(ReportCsvDownloads.heapBudget(Runtime.getRuntime().maxMemory()));
+        var downloading = new MockHttpSession();
+        String token = ReportCsvDownloads.keep(store, downloading, "1", List.of(csv), size, start).token();
+        ReportCsvDownloads.keep(store, new MockHttpSession(), "2", List.of(csv), size, start);
+        Runnable sweep = ReportCsvDownloads.idleExpiryTask(store, clock::get);
+        try (var reader = ReportCsvDownloads.find(downloading, "1", token, null, clock.get()).orElseThrow().reader()) {
+            if (reader.read() != 'x') throw new AssertionError("Transfer did not begin");
+            sweep.run();
+            long before = store.bytes();
+            clock.set(deadline);
+            sweep.run();
+            long after = store.bytes();
+            long transferred = 1 + reader.transferTo(Writer.nullWriter());
+            System.out.printf("scenario=idle-expiry before_bytes=%d after_bytes=%d active_transfer_bytes=%d%n",
+                    before, after, transferred);
+            if (before != 2L * size || after != 0 || transferred != size || downloading.isInvalid()) {
+                throw new AssertionError("Incorrect idle expiry, session state or active download length");
+            }
         }
     }
 }

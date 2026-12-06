@@ -19,6 +19,12 @@ SPEC.loader.exec_module(MODULE)
 
 # Keep these fixture identities independent of the verifier's requirements: a
 # deleted requirement must break the negative control, not delete the test too.
+TIMELINE_COLD_CASES = {
+    "shouldFetchDistinctIssueDefinitionsInOneQuery_whenThePersistenceContextIsCold",
+    "shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter)",
+    "shouldHydrateIssuesOnlyForReturnedNotes_whenLatestNotesAreLimited",
+}
+
 GROWTH_REQUIRED_CASES = {
     "shouldRetainCommittedFormAndLogSafely_whenArchiveReadOrWriteFails(boolean)[1]",
     "shouldRetainCommittedFormAndLogSafely_whenArchiveReadOrWriteFails(boolean)[2]",
@@ -604,10 +610,10 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.reports.mkdir()
         self.output = self.root / "summary.txt"
 
-    def invoke(self, optimized=False):
+    def invoke(self, optimized=False, extra_args=()):
         return subprocess.run([sys.executable, *(["-O"] if optimized else []),
                                str(Path(MODULE.__file__)), "--reports", str(self.reports),
-                               "--output", str(self.output)], capture_output=True, text=True, timeout=10)
+                               "--output", str(self.output), *extra_args], capture_output=True, text=True, timeout=10)
 
     def assert_refused(self, result, reason):
         self.assertNotEqual(result.returncode, 0)
@@ -685,6 +691,58 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     finally:
                         report.write_text(original)
 
+    def test_legacy_url_requires_every_timeline_case(self):
+        self.seed()
+        report = self.reports / f"TEST-{MODULE.TIMELINE_CLASS}.xml"
+        MODULE.verify_timeline_legacy(self.reports)
+        original = report.read_text()
+        for method in TIMELINE_COLD_CASES | {"shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup"}:
+            with self.subTest(method=method):
+                self.assertIn(method, original)
+                report.write_text(original.replace(method, "unrelatedPassingCase"))
+                with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC timeline cases"):
+                    MODULE.verify_timeline_legacy(self.reports)
+
+    def test_timeline_release_floors_cover_the_dao_and_service_regressions(self):
+        plan = Path(__file__).resolve().parents[2] / "docs/testing/release-2026.08-verification.json"
+        checks = {c["id"]: c for c in json.loads(plan.read_text())["checks"]}
+        family = MODULE.TIMELINE_FAMILY
+        required = len(MODULE.REQUIRED_CASES[family])
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], required)
+        self.assertEqual(checks["java-all"]["requiredFamilies"]["DefaultNoteServiceTimelineUnitTest"], 14)
+        for mode in ("generated", "flyway", "bc-flyway"):
+            with self.subTest(mode=mode):
+                self.assertEqual(MODULE.REQUIRED[mode][family], required)
+                self.assertEqual(checks["java-native-" + mode]["requiredFamilies"][family], required)
+
+    def test_legacy_cli_checks_both_schedule_and_timeline_before_writing_a_summary(self):
+        self.seed()
+        legacy = self.root / "legacy"
+        legacy.mkdir()
+        selections = (
+            (MODULE.SCHEDULE_TEMPLATE_FAMILY, "Missing legacy JDBC schedule case"),
+            (MODULE.TIMELINE_FAMILY, "Missing legacy JDBC timeline cases"),
+        )
+        for family, _ in selections:
+            filename = f"TEST-{MODULE.BOUND_FAMILIES[family]}.xml"
+            (legacy / filename).write_bytes((self.reports / filename).read_bytes())
+        flags = ("--schedule-legacy-reports", str(legacy), "--timeline-legacy-reports", str(legacy))
+        for family, reason in selections:
+            with self.subTest(family=family):
+                valid = self.invoke(extra_args=flags)
+                self.assertEqual(valid.returncode, 0, valid.stderr)
+                self.assertTrue(self.output.is_file())
+                report = legacy / f"TEST-{MODULE.BOUND_FAMILIES[family]}.xml"
+                original = report.read_text()
+                method = sorted(MODULE.REQUIRED_CASES[family])[0]
+                self.assertIn(method, original)
+                report.write_text(original.replace(method, "unrelatedPassingCase"))
+                try:
+                    self.assert_refused(self.invoke(extra_args=flags), reason)
+                    self.assertFalse(self.output.exists())
+                finally:
+                    report.write_text(original)
+
     def test_foreign_suite_cannot_supply_physical_case_identities(self):
         self.seed()
         for family, names in MODULE.BC_PHYSICAL_CASES.items():
@@ -717,7 +775,8 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 ]
             else:
                 families = [("CaseManagementNoteLegacyFlagsMariaDbIntegrationTest", LEGACY_NOTE_FLAG_REQUIRED_CASES)]
-            for family, names in families + [("SoapTokenHousekeepingDaoIntegrationTest", TOKEN_REQUIRED_CASES),
+            for family, names in families + [(MODULE.TIMELINE_FAMILY, TIMELINE_COLD_CASES),
+                                  ("SoapTokenHousekeepingDaoIntegrationTest", TOKEN_REQUIRED_CASES),
                                   ("DemographicMergeMariaDbIntegrationTest", MERGE_REQUIRED_CASES),
                                   ("DemographicWebUnmergeIntegrationTest", UNMERGE_REQUIRED_CASES),
                                   ("SiteRenameClockMariaDbIntegrationTest", SITE_CLOCK_REQUIRED_CASES),
