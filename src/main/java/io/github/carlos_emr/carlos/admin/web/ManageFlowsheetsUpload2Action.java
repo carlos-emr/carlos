@@ -64,7 +64,23 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
     private static final String INVALID_FLOWSHEET_MESSAGE =
             "Flowsheet upload failed: invalid flowsheet definition.";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ManageFlowsheetsUpload2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ManageFlowsheetsUpload2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
     private File uploadedFile;
     private String uploadValidationError;
 

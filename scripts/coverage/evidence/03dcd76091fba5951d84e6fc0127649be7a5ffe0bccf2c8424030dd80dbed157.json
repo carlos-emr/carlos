@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "071d5a7ad22b80de08155dcde2733c17e29eed3b",
+  "comparisonSha256": "4f2361bfb21bc2cab6799ee8f0eb750ff4806b93604e3fb9ccf003c6c96cd689",
+  "baselineCommit": "f77ab701aa9151b51897172c96b64e370550ab23",
+  "baselineSourceTree": "071d5a7ad22b80de08155dcde2733c17e29eed3b",
+  "baselineReportSha256": "d72b32babe824acfca4aae4e3c16228b798d22be7361b20437a48e5a6eacc35c",
+  "baselineLane": "Focused OpenJDK 25.0.5.1 and Maven Surefire tests with JaCoCo 0.8.16 for OrganizationMessage2Action.view null-session guard",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/www/OrganizationMessage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "181bcd5f49522f543af7832be3e293ea3b71d9ac"
+    }
+  }
+}

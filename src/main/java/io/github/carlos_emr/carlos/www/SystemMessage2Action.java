@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 public class SystemMessage2Action extends MessageBannerAction {
@@ -92,6 +94,11 @@ public class SystemMessage2Action extends MessageBannerAction {
 
     @Override
     public String save() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
 
         SystemMessage msg = this.getSystem_message();
         msg.setCreationDate(new Date());

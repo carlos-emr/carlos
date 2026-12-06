@@ -105,8 +105,28 @@ public class MsgCreateMessage2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private MessengerDemographicManager messengerDemographicManager = SpringUtils.getBean(MessengerDemographicManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient MessengerDemographicManager messengerDemographicManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MsgCreateMessage2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(MessengerDemographicManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param messengerDemographicManager MessengerDemographicManager the injected collaborator
+     */
+    public MsgCreateMessage2Action(SecurityInfoManager securityInfoManager,
+            MessengerDemographicManager messengerDemographicManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.messengerDemographicManager = messengerDemographicManager;
+    }
 
     /**
      * Main execution method that processes and sends the message.

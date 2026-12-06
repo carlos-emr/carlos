@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,10 +41,29 @@ import org.apache.struts2.ServletActionContext;
  */
 public class UpdateDemographicProvider2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
-    private final io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService reassignments =
-            SpringUtils.getBean(io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService.class);
+    private final transient io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService reassignments;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public UpdateDemographicProvider2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param reassignments DemographicProviderReassignmentService the injected collaborator
+     */
+    public UpdateDemographicProvider2Action(SecurityInfoManager securityInfoManager,
+            io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService reassignments) {
+        this.securityInfoManager = securityInfoManager;
+        this.reassignments = reassignments;
+    }
 
     @Override
     public String execute() throws Exception {
@@ -59,7 +79,7 @@ public class UpdateDemographicProvider2Action extends ActionSupport {
             var response = ServletActionContext.getResponse();
             if (!"POST".equals(request.getMethod())) {
                 response.setHeader("Allow", "POST");
-                response.sendError(405, "POST required");
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
                 return NONE;
             }
             // The blocking CSRFGuard filter validates all POSTs to this route.
