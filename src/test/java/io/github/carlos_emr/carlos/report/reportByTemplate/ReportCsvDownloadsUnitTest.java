@@ -78,7 +78,7 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
             assertThat(ReportCsvDownloads.find(session, PROVIDER, token, null, deadline)).isEmpty();
             StringWriter remainder = new StringWriter();
             reader.transferTo(remainder);
-            assertThat(remainder.toString()).isEqualTo(csv.substring(1));
+            assertThat(remainder).hasToString(csv.substring(1));
         }
         session.invalidate();
         sweep.run();
