@@ -396,6 +396,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @CsvSource({
                 "GET, /ws/service",
                 "GET, /ws/oauth/authorize",
+                "HEAD, /ws/oauth/authorize",
                 "POST, /ws/services-legacy"
         })
         @DisplayName("should audit rejected token authentication")
