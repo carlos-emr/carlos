@@ -21,7 +21,7 @@ public final class EFormContentSecurityPolicy {
     public static final String RENDERED_FORM =
             "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
             + "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
-            + "frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'";
+            + "frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
 
     private EFormContentSecurityPolicy() {
     }

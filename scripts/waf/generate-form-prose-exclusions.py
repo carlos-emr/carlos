@@ -347,11 +347,12 @@ def render(groups):
                      f'    "id:{rule_id},phase:{phase},pass,nolog,chain"',
                      '    SecRule REQUEST_METHOD "@streq POST" \\']
             if form_class:
-                lines += ['        "chain"',
-                          f'        SecRule ARGS:form_class "@streq {form_class}" \\']
+                lines += ['        "t:none,chain"',
+                          '        SecRule &ARGS:form_class "@eq 1" "t:none,chain"',
+                          f'        SecRule ARGS:/\\A(?-i:form_class)\\z/ "@streq {form_class}" \\']
                 indent = "            "
                 if level:
-                    lines += ['            "chain"',
+                    lines += ['            "t:none,chain"',
                               f'            SecRule TX:executing_paranoia_level "@ge {level}" \\']
                     indent += "    "
             else:
