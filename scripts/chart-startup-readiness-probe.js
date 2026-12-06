@@ -75,6 +75,32 @@ function observeDocument(fixture) {
     }
     return right > left && bottom > top;
   }
+  // Only fixed boolean flags leave this document if a real milestone times out.
+  window.carlosStartupDiagnostics = () => {
+    const pane = document.getElementById('encMainDiv');
+    const cards = fixture.recent.map(([id, body]) => [document.getElementById('n' + id), body])
+      .filter(([card]) => card && pane?.contains(card));
+    const form = document.getElementById('caseManagementEntryForm');
+    const editor = form?.querySelector('textarea[name="caseNote_note"]');
+    const state = window.carlosNavbarLoadState;
+    const allergy = document.getElementById('allergies');
+    const alerts = document.getElementById('Guidelines');
+    return {
+      note: !!first.note, editor: !!first.editor, allergies: !!first.allergies,
+      alerts: !!first.alerts, sidebars: !!first.sidebars,
+      pane: !!pane, card: cards.length > 0,
+      matchingBody: cards.some(([c, b]) => c.innerText.includes(b)),
+      visibleCard: cards.some(([c]) => visible(c)),
+      form: !!form, textarea: !!editor, visibleTextarea: visible(editor),
+      writable: !!editor && !editor.disabled && !editor.readOnly,
+      saveControl: !!form?.querySelector('#saveImg, #signSaveImg'),
+      allergyModule: state?.modules?.allergies?.status === 'loaded',
+      allergyBody: !!allergy?.innerText.includes(fixture.allergy),
+      allergyTitle: !!allergy && [...allergy.querySelectorAll('a[title]')].some(a => a.title.includes(fixture.allergy)),
+      visibleAllergy: visible(allergy), alertsModule: state?.modules?.Guidelines?.status === 'loaded',
+      alertsLabel: !!alerts && [...alerts.querySelectorAll('a')].some(a => a.getClientRects().length && a.textContent.trim()),
+    };
+  };
   function measure() {
     const now = performance.timeOrigin + performance.now();
     const pane = document.getElementById('encMainDiv');
@@ -123,7 +149,13 @@ async function measure(s, session, mode) {
   let chart;
   try {
     chart = await s.chart({ navbarTimeout: 30000 });
-    await chart.waitForFunction(() => Object.keys(window.carlosStartupProbe || {}).length === 5, undefined, { timeout: 30000 });
+    try {
+      await chart.waitForFunction(() => Object.keys(window.carlosStartupProbe || {}).length === 5, undefined, { timeout: 30000 });
+    } catch (error) {
+      const flags = await chart.evaluate(() => window.carlosStartupDiagnostics?.());
+      if (flags) console.log('Startup flags ' + Object.entries(flags).map(([k, v]) => k + '=' + Number(v)).join(' '));
+      throw error;
+    }
     const start = await s.master.evaluate(() => window.carlosStartupClick);
     const record = await chart.evaluate(({ start, iconPath }) => {
       const nav = performance.getEntriesByType('navigation')[0];
