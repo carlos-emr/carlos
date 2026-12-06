@@ -9,6 +9,7 @@ Run (from the repository root):
 
 import os
 import re
+import shutil
 import socket
 import stat
 import subprocess
@@ -160,10 +161,12 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         )
         install_shim.chmod(0o755)
 
-    def run_catalina_block(self):
+    def run_catalina_block(self, mountinfo_path=None):
         block = extract_catalina_base_block()
         # Relocate the fixed log path so we stay strictly inside self.root.
         block = block.replace("/var/log/carlos-emr/tomcat", str(self.tomcat_logs))
+        if mountinfo_path is not None:
+            block = block.replace("/proc/self/mountinfo", str(mountinfo_path))
         script = f'set -eu\nSTATE="{self.state}"\nCONF_DIR="{self.conf_dir}"\n{block}\n'
         env = {
             "PATH": f"{self.shim_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
@@ -174,6 +177,7 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=15,
+            check=False,
         )
 
     def recorded_installs(self):
@@ -424,6 +428,172 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
             if line.startswith(f"FIND -P {lib} -mindepth 1 -user carlos")
         )
         self.assertLess(install_idx, find_idx)
+
+    def _install_rm_recorder(self, log_path):
+        real_rm = shutil.which("rm") or "/usr/bin/rm"
+        rm_shim = self.shim_dir / "rm"
+        rm_shim.write_text(
+            "#!/bin/sh\n"
+            "set -eu\n"
+            f'printf "%s\\n" "$*" >> "{log_path}"\n'
+            f'exec "{real_rm}" "$@"\n',
+            encoding="utf-8",
+        )
+        rm_shim.chmod(0o755)
+
+    def test_upgrade_refuses_direct_mountpoint_at_conf_or_logs_without_deleting(self):
+        for link_name, filename, content in (
+            ("logs", "audit.log", "audit-history"),
+            ("conf", "server.xml", "<OperatorServer/>"),
+        ):
+            with self.subTest(link_name=link_name):
+                catalina = self.state / "catalina"
+                mounted_dir = catalina / link_name
+                if mounted_dir.is_symlink():
+                    mounted_dir.unlink()
+                elif mounted_dir.exists():
+                    shutil.rmtree(mounted_dir)
+                mounted_dir.mkdir(parents=True, exist_ok=True)
+                preserved = mounted_dir / filename
+                preserved.write_text(content, encoding="utf-8")
+
+                mountpoint_log = self.root / f"mountpoint-{link_name}.log"
+                rm_log = self.root / f"rm-{link_name}.log"
+                self._install_rm_recorder(rm_log)
+                mp_shim = self.shim_dir / "mountpoint"
+                mp_shim.write_text(
+                    "#!/bin/sh\n"
+                    f'printf "%s\\n" "$*" >> "{mountpoint_log}"\n'
+                    "last=''\n"
+                    'for arg in "$@"; do last="$arg"; done\n'
+                    f'[ "$last" = "{mounted_dir}" ] && exit 0\n'
+                    "exit 1\n",
+                    encoding="utf-8",
+                )
+                mp_shim.chmod(0o755)
+
+                result = self.run_catalina_block()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("has a mounted filesystem", result.stderr)
+                self.assertIn("refusing to delete", result.stderr)
+                self.assertIn(f"-q --nofollow -- {mounted_dir}", mountpoint_log.read_text(encoding="utf-8"))
+                self.assertFalse(mounted_dir.is_symlink())
+                self.assertEqual(preserved.read_text(encoding="utf-8"), content)
+                rm_calls = rm_log.read_text(encoding="utf-8").splitlines() if rm_log.exists() else []
+                self.assertFalse(any(str(mounted_dir) in call for call in rm_calls))
+
+                # Clean up real dir for the next subTest iteration.
+                shutil.rmtree(mounted_dir)
+
+    def test_upgrade_refuses_mountpoint_at_or_beneath_logs_detected_via_mountinfo(self):
+        # Force mountpoint(1) to return 1 so detection is exercised solely via
+        # /proc/self/mountinfo (as happens for nested mounts beneath logs).
+        mp_shim = self.shim_dir / "mountpoint"
+        mp_shim.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        mp_shim.chmod(0o755)
+
+        cases = (
+            ("direct", "", ""),
+            ("nested", "archive", "archive"),
+            ("nested-space", "legacy audit", "legacy\\040audit"),
+        )
+        for label, rel_subdir, escaped_subdir in cases:
+            with self.subTest(case=label):
+                catalina = self.state / "catalina"
+                logs_dir = catalina / "logs"
+                if logs_dir.is_symlink():
+                    logs_dir.unlink()
+                elif logs_dir.exists():
+                    shutil.rmtree(logs_dir)
+                logs_dir.mkdir(parents=True)
+                sibling = logs_dir / "local.log"
+                sibling.write_text("untouched-sibling", encoding="utf-8")
+                mount_dir = logs_dir / rel_subdir if rel_subdir else logs_dir
+                mount_dir.mkdir(parents=True, exist_ok=True)
+                audit_file = mount_dir / "audit-2025.log"
+                audit_file.write_text("preserved-audit-history", encoding="utf-8")
+
+                real_logs = os.path.realpath(logs_dir)
+                mountinfo_target = f"{real_logs}/{escaped_subdir}" if escaped_subdir else real_logs
+                mountinfo = self.root / f"mountinfo-{label}"
+                mountinfo.write_text(
+                    "1 0 8:1 / / rw,relatime - ext4 /dev/sda1 rw\n"
+                    f"42 1 8:2 / {mountinfo_target} rw,relatime - ext4 /dev/sdb1 rw\n",
+                    encoding="utf-8",
+                )
+                rm_log = self.root / f"rm-mountinfo-{label}.log"
+                self._install_rm_recorder(rm_log)
+
+                result = self.run_catalina_block(mountinfo_path=mountinfo)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("has a mounted filesystem", result.stderr)
+                self.assertIn(os.path.realpath(mount_dir), result.stderr)
+                self.assertFalse(logs_dir.is_symlink())
+                self.assertEqual(sibling.read_text(encoding="utf-8"), "untouched-sibling")
+                self.assertEqual(audit_file.read_text(encoding="utf-8"), "preserved-audit-history")
+                rm_calls = rm_log.read_text(encoding="utf-8").splitlines() if rm_log.exists() else []
+                self.assertFalse(any(str(logs_dir) in call for call in rm_calls))
+
+    def test_upgrade_fails_closed_when_mountinfo_unreadable_or_empty(self):
+        mp_shim = self.shim_dir / "mountpoint"
+        mp_shim.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        mp_shim.chmod(0o755)
+
+        empty_mountinfo = self.root / "empty-mountinfo"
+        empty_mountinfo.write_text("", encoding="utf-8")
+        missing_mountinfo = self.root / "no-such-mountinfo"
+
+        for label, mountinfo_path in (("missing", missing_mountinfo), ("empty", empty_mountinfo)):
+            with self.subTest(case=label):
+                catalina = self.state / "catalina"
+                logs_dir = catalina / "logs"
+                if logs_dir.is_symlink():
+                    logs_dir.unlink()
+                elif logs_dir.exists():
+                    shutil.rmtree(logs_dir)
+                logs_dir.mkdir(parents=True)
+                audit_file = logs_dir / "audit.log"
+                audit_file.write_text("must-survive", encoding="utf-8")
+                rm_log = self.root / f"rm-failclosed-{label}.log"
+                self._install_rm_recorder(rm_log)
+
+                result = self.run_catalina_block(mountinfo_path=mountinfo_path)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("could not verify mountpoints", result.stderr)
+                self.assertFalse(logs_dir.is_symlink())
+                self.assertEqual(audit_file.read_text(encoding="utf-8"), "must-survive")
+                rm_calls = rm_log.read_text(encoding="utf-8").splitlines() if rm_log.exists() else []
+                self.assertFalse(any(str(logs_dir) in call for call in rm_calls))
+
+    def test_upgrade_replaces_non_mounted_conf_and_logs_with_one_file_system_and_ignores_symlink_to_mount(self):
+        catalina = self.state / "catalina"
+        (catalina / "conf").mkdir(parents=True)
+        (catalina / "conf/server.xml").write_text("<RogueServer/>", encoding="utf-8")
+        (catalina / "logs/sub").mkdir(parents=True)
+        (catalina / "logs/rogue.log").write_text("tampered", encoding="utf-8")
+        # A symlink inside a planted logs directory pointing to `/` (a mountpoint)
+        # or to an external directory must neither block cleanup nor touch targets.
+        (catalina / "logs/root-link").symlink_to("/")
+        outside = self.root / "outside-keep"
+        outside.mkdir()
+        outside_marker = outside / "keep"
+        outside_marker.write_text("intact", encoding="utf-8")
+        (catalina / "logs/outside-link").symlink_to(outside)
+
+        rm_log = self.root / "rm-non-mounted.log"
+        self._install_rm_recorder(rm_log)
+
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((catalina / "conf").is_symlink())
+        self.assertEqual(os.readlink(catalina / "conf"), str(self.conf_dir / "tomcat"))
+        self.assertTrue((catalina / "logs").is_symlink())
+        self.assertEqual(os.readlink(catalina / "logs"), str(self.tomcat_logs))
+        self.assertEqual(outside_marker.read_text(encoding="utf-8"), "intact")
+
+        rm_calls = rm_log.read_text(encoding="utf-8").splitlines()
+        self.assertIn(f"-rf --one-file-system -- {catalina}/conf", rm_calls)
+        self.assertIn(f"-rf --one-file-system -- {catalina}/logs", rm_calls)
 
 
 class TestTomcatLauncherBoundaries(unittest.TestCase):

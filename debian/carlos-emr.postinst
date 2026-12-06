@@ -734,14 +734,103 @@ case "$1" in
         # logs). Replace any non-symlink path (such as a real directory
         # planted before an upgrade) and pass -T so ln can never silently
         # create a nested symlink inside an existing directory.
+        #
+        # Never recursively remove a mountpoint or a directory containing a
+        # mountpoint (such as a legacy log volume mounted at or beneath
+        # catalina/logs): check mountpoint(1), st_dev boundaries, and
+        # /proc/self/mountinfo before deleting, fail closed if any mount is
+        # present or mount state cannot be verified, and pass
+        # --one-file-system to rm as defense in depth.
         for catalina_link_spec in \
             "conf:${CONF_DIR}/tomcat" \
             "logs:/var/log/carlos-emr/tomcat"; do
             catalina_link="${STATE}/catalina/${catalina_link_spec%%:*}"
             catalina_target="${catalina_link_spec#*:}"
             if [ -e "${catalina_link}" ] && [ ! -L "${catalina_link}" ]; then
+                catalina_mount_hit=""
+                if command -v mountpoint >/dev/null 2>&1 \
+                    && mountpoint -q --nofollow -- "${catalina_link}" 2>/dev/null; then
+                    catalina_mount_hit="${catalina_link}"
+                else
+                    catalina_mount_rc=0
+                    catalina_mount_hit="$(python3 -c '
+import os, re, stat, sys
+
+target = os.path.normpath(sys.argv[1])
+parent = os.path.dirname(target)
+try:
+    target_stat = os.lstat(target)
+    parent_stat = os.lstat(parent)
+except OSError as exc:
+    print(f"stat error: {exc}", file=sys.stderr)
+    sys.exit(2)
+
+if stat.S_ISLNK(target_stat.st_mode):
+    print(f"unexpected symlink at {target}", file=sys.stderr)
+    sys.exit(2)
+
+if target_stat.st_dev != parent_stat.st_dev:
+    print(target.encode("utf-8", "replace").decode("utf-8"))
+    sys.exit(0)
+
+canonical = os.fsencode(os.path.join(os.path.realpath(parent), os.path.basename(target)))
+prefix = canonical + b"/"
+try:
+    with open("/proc/self/mountinfo", "rb") as fh:
+        raw_lines = list(fh)
+except OSError as exc:
+    print(f"cannot read /proc/self/mountinfo: {exc}", file=sys.stderr)
+    sys.exit(2)
+
+parsed_entries = 0
+for raw_line in raw_lines:
+    parts = raw_line.rstrip(b"\r\n").split(b" ")
+    if len(parts) < 5:
+        continue
+    parsed_entries += 1
+    mnt = re.sub(rb"\\([0-3][0-7]{2})", lambda m: bytes([int(m.group(1), 8)]), parts[4]).rstrip(b"/") or b"/"
+    if mnt == canonical or mnt.startswith(prefix):
+        print(mnt.decode("utf-8", "replace"))
+        sys.exit(0)
+
+if parsed_entries == 0:
+    print("empty /proc/self/mountinfo", file=sys.stderr)
+    sys.exit(2)
+
+if stat.S_ISDIR(target_stat.st_mode):
+    stack = [target]
+    while stack:
+        current = stack.pop(-1)
+        try:
+            with os.scandir(current) as it:
+                for entry in it:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        entry_stat = entry.stat(follow_symlinks=False)
+                        if entry_stat.st_dev != target_stat.st_dev:
+                            print(entry.path.encode("utf-8", "replace").decode("utf-8"))
+                            sys.exit(0)
+                        stack.append(entry.path)
+        except OSError as exc:
+            print(f"walk error under {current}: {exc}", file=sys.stderr)
+            sys.exit(2)
+' "${catalina_link}")" || catalina_mount_rc=$?
+                    if [ "${catalina_mount_rc}" -ne 0 ]; then
+                        echo "carlos-emr: ERROR: could not verify mountpoints under ${catalina_link}; refusing to recursively remove it." >&2
+                        echo "carlos-emr: ERROR: Inspect ${catalina_link}, ensure nothing is mounted there, migrate or remove it by hand," >&2
+                        echo "carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr" >&2
+                        exit 1
+                    fi
+                fi
+                if [ -n "${catalina_mount_hit}" ]; then
+                    echo "carlos-emr: ERROR: ${catalina_link} has a mounted filesystem at ${catalina_mount_hit}; refusing to delete it." >&2
+                    echo "carlos-emr: ERROR: Migrate any needed files to ${catalina_target}, unmount ${catalina_mount_hit} and remove ${catalina_link}," >&2
+                    echo "carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr" >&2
+                    exit 1
+                fi
                 echo "carlos-emr: WARNING: replacing unexpected non-symlink path at ${catalina_link} with symlink to ${catalina_target}." >&2
-                rm -rf -- "${catalina_link}"
+                rm -rf --one-file-system -- "${catalina_link}"
             fi
             ln -sfnT "${catalina_target}" "${catalina_link}"
         done
