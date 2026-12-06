@@ -57,7 +57,8 @@ import static org.mockito.Mockito.when;
  *
  * <p>This class pins the action as it is. The action does not look at the HTTP method itself; the
  * request-method refusal of {@code method=update} sent as a GET lives in
- * {@code HttpMethodGuardFilter}, so no test here sends a GET to the save path.</p>
+ * {@code HttpMethodGuardFilter}, so no test here sends a GET to the save path. Not pinned either: a
+ * non-numeric {@code clinic.id}, which makes {@code Integer.parseInt} throw out of {@code execute()}.</p>
  */
 @Tag("unit")
 @Tag("security")
@@ -114,7 +115,9 @@ class ClinicManage2ActionUnitTest {
 
     @Test
     @DisplayName("should ask for the _admin object with the write right")
-    void shouldAskForAdminWrite_beforeAnythingElse() throws Exception {
+    void shouldAskForAdminWrite_whenTheActionRuns() throws Exception {
+        // Only that the question is asked, with this object and right. That it is asked before the
+        // clinic is read or saved is pinned by the refusal test above (nothing touches the DAO).
         try (Scenario scenario = new Scenario("GET")) {
             scenario.grantAdminWrite();
             when(scenario.clinicDAO.getClinic()).thenReturn(new Clinic());
