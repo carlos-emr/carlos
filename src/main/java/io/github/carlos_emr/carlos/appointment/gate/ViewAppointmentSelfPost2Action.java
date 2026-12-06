@@ -30,9 +30,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -126,24 +128,38 @@ public final class ViewAppointmentSelfPost2Action extends ActionSupport {
         // Block GET/HEAD when the request would trigger a mutation:
         //  - appointmentaddrecordprint always persists on every hit
         //  - the three group-records JSPs persist when the "groupappt" param is present
-        String uri = request.getRequestURI();
-        boolean alwaysMutates = uri != null && uri.endsWith("/appointmentaddrecordprint");
+        // Use the canonical container path (decoded, stripped of ;jsessionid= and trailing slashes)
+        // so URL rewriting or path decorations cannot bypass POST enforcement or token claiming.
+        String canonicalPath = canonicalRoutePath(request);
+        boolean alwaysMutates = canonicalPath.endsWith("/appointmentaddrecordprint");
         boolean groupapptMutation = request.getParameter("groupappt") != null;
         if ((alwaysMutates || groupapptMutation) && !"POST".equalsIgnoreCase(method)) {
-            MiscUtils.getLogger().warn("Denied appointment self-post: mutation intent on {} requires POST, got {}",
-                    uri, method);
+            MiscUtils.getLogger().warn("Denied appointment self-post: mutation intent on {} requires POST, got {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitizeUri(canonicalPath), LogSafe.sanitize(method));
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Mutation requires POST");
             return NONE;
         }
         // Only the Group Appointment page carries this token; the repeat-booking pages keep their own
         // handling of a repeated group action (RecurringAppointmentService).
-        String groupOperation = uri != null && uri.endsWith("/appointmentgrouprecords")
+        String groupOperation = canonicalPath.endsWith("/appointmentgrouprecords")
                 ? AppointmentGroupSubmission.operation(request) : null;
         if (groupOperation != null) {
             return groupWrite(request, response, groupOperation);
         }
         return SUCCESS;
+    }
+
+    /**
+     * Resolves the canonical in-context route without path parameters (such as {@code ;jsessionid=})
+     * or trailing slashes so route-based method and token guards match the action Struts executes.
+     */
+    static String canonicalRoutePath(HttpServletRequest request) {
+        String path = ContainerRequestPath.stripPathParameters(ContainerRequestPath.of(request));
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        return path;
     }
 
     /**

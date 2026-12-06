@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ec47cf8070993c0b08d764e9af01e6d236a1050d",
+  "comparisonSha256": "073605bac584a2a419a2c6970b4aaf9f47ec1b7b6ed83b498892451bba2e7ade",
+  "baselineCommit": "fb4388e02899f3474530ae7297eb28315058cbc0",
+  "baselineSourceTree": "ec47cf8070993c0b08d764e9af01e6d236a1050d",
+  "baselineReportSha256": "f8f57c2e9513ee44931261ea984821784a4779b7d1c7a27f78960b65e8712fe2",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 36,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResourceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest"
+  ],
+  "baselineTestReportsSha256": "ff76e616b31a14ce83ce86048bd4c98d84ff20e172575b14c3f7749dcdc2cb00",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "sourceBlob": "d91882e636d80923db517aa85e19e24d608a526a",
+      "instructions": 100.0,
+      "branches": 93.75
+    }
+  }
+}

@@ -12,7 +12,9 @@ UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
 UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
 PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
 SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
+STORED_UPLOAD_FAMILY = "StoredLabUploadIntegrationTest"
 BOUND_FAMILIES = {
+    STORED_UPLOAD_FAMILY: "io.github.carlos_emr.carlos.lab.ca.all." + STORED_UPLOAD_FAMILY,
     SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest",
     UNMERGE_FAMILY: UNMERGE_CLASS,
     PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
@@ -52,6 +54,7 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    STORED_UPLOAD_FAMILY: {"shouldFileOnlyTheCorrection_whenTwoStoredMessagesCommitConcurrently"},
     SCHEDULE_TEMPLATE_FAMILY: {"shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"},
     "UserPropertyDAOIntegrationTest": {
         "shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated",
@@ -425,6 +428,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                        "FormBPMHDaoPersistenceIntegrationTest": 2,
                        "SpecialistContactEditPersisterIntegrationTest": 4,
                        SCHEDULE_TEMPLATE_FAMILY: 1,
+                       STORED_UPLOAD_FAMILY: 1,
                        "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                        "CaseManagementIssueDAOIntegrationTest": 22,
@@ -461,6 +465,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                            "FormBPMHDaoPersistenceIntegrationTest": 2,
                            "SpecialistContactEditPersisterIntegrationTest": 4,
                            SCHEDULE_TEMPLATE_FAMILY: 1,
+                           STORED_UPLOAD_FAMILY: 1,
                            "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                            "BcBillingNativeMariaDbIntegrationTest": 22,

@@ -169,6 +169,11 @@ def run_lifecycle():
                 # Wait for systemd's explicit ready/degraded state, never a blind sleep.
                 code = docker('exec', name, 'systemctl', 'is-system-running', '--wait', timeout=90)
                 if code not in (0, 1): raise EvidenceError('Lifecycle systemd did not become ready')
+                # Use the same policy interface as the installed-package smoke runner so the
+                # package can load its Chromium profile on kernels that restrict user namespaces.
+                if docker('exec', '-e', 'CARLOS_DISPOSABLE_HOST=true', name,
+                          'bash', '/source/scripts/ci/prepare-container-securityfs.sh'):
+                    raise EvidenceError('Could not prepare the lifecycle cell for the sandboxed renderer')
                 code = docker('exec', '-w', '/source', name, 'python3',
                     'scripts/ci/run-package-lifecycle-cell.py', '--context', '/qualification/context.json', timeout=5400)
                 # Return only this owned evidence tree to the host user. No
