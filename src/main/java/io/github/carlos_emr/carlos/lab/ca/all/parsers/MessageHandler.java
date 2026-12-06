@@ -138,7 +138,9 @@ public interface MessageHandler {
     /** Preserve all populated NTE-3 repetitions in their transmitted order. */
     static String commentText(ca.uhn.hl7v2.model.Primitive[] values) {
         return java.util.Arrays.stream(values).map(ca.uhn.hl7v2.model.Primitive::getValue)
-                .filter(text -> text != null && !text.isEmpty()).collect(java.util.stream.Collectors.joining("\n"));
+                .filter(text -> text != null && !text.isEmpty())
+                .map(text -> text.replace("\\.br\\", "<br />"))
+                .collect(java.util.stream.Collectors.joining("\n"));
     }
 
     /** HL7 OBX-8 numeric and qualitative abnormal or critical flags used by these feeds. */
