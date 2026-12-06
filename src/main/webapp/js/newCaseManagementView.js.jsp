@@ -3103,7 +3103,7 @@ function updateCPPNote() {
 
         updatedNoteId = -1;
         clearAutoSaveTimer();
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
         var saveConfirmed = false;
         CarlosAjax.request(
             url,
@@ -3231,7 +3231,7 @@ function updateCPPNote() {
 
         var url = chartActionUrl("/CaseManagementEntry");
 
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
         var noteLockConflict = false;
 
         CarlosAjax.request(
@@ -3342,7 +3342,7 @@ function updateCPPNote() {
         // (the saving status shows, and Save, Sign and Bill wait), so the submission carries
         // the note as it was when Sign & Save was chosen and no other save starts meanwhile.
         clearAutoSaveTimer();
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
         noteSignPreflightPending = true;
         whenStillSignedIn(function () {
             // A disabled control is left out of a form submission: restore them first. A key
@@ -3452,8 +3452,8 @@ function updateCPPNote() {
     var closeWithoutSaveMsg;
     function closeEnc(e) {
         Event.stop(e);
-        // The editor cannot display the queued text until the signing check settles.
-        if (heldNoteInsertions.length) {
+        // An unconfirmed save or incoming clinical text must settle before Close discards the editor.
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
             alert(noteSavingMessage);
             return false;
         }
@@ -3631,6 +3631,7 @@ function updateCPPNote() {
     var pendingIssueDeletes = new Set();
     var queuedNoteSave = null;
     var noteSwitchSavePending = false;
+    var noteSaveAwaitingConfirmation = false;
     var noteSavingMessage = "${carlos:forJavaScriptBlock(noteSavingLabel)}";
     var noteChangedDuringSignMessage = "${carlos:forJavaScriptBlock(noteChangedDuringSignLabel)}";
     var sessionEndedNotSavedError = "${carlos:forJavaScriptBlock(sessionEndedNotSavedText)}";
@@ -3730,11 +3731,12 @@ function updateCPPNote() {
             .then(settle);
     }
 
-    function beginNoteSwitchSave() {
+    function beginNoteSwitchSave(protectNoteOnClose) {
         noteSwitchSavePending = true;
         var form = document.forms["caseManagementEntryForm"];
         // The first chart load runs before the note form has been rendered.
         if (!form) return function () { noteSwitchSavePending = false; };
+        noteSaveAwaitingConfirmation = Boolean(protectNoteOnClose);
         // The toolbar's Save, Sign & Save, Sign, Bill and Attach are <input type="image">,
         // which form.elements leaves out: hold them too.
         var images = form.querySelectorAll ? Array.from(form.querySelectorAll('input[type="image"]')) : [];
@@ -3749,6 +3751,7 @@ function updateCPPNote() {
         form.setAttribute("aria-busy", "true");
         return function () {
             noteSwitchSavePending = false;
+            noteSaveAwaitingConfirmation = false;
             controls.forEach(function (entry) { entry.control.disabled = entry.disabled; });
             if (status) status.textContent = previousStatus;
             form.removeAttribute("aria-busy");
@@ -4989,7 +4992,7 @@ function autoSave() {
     }
 
     window.addEventListener("beforeunload", function (event) {
-        if (heldNoteInsertions.length) {
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
             event.preventDefault();
             event.returnValue = true;
         }

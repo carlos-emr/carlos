@@ -133,7 +133,11 @@ async function workflow(s) {
         }
         const conflict=await consumeOwnedConflict(s,mark,responses,text,count);
         h.assert(dialogs.length<=1&&dialogs.every(dialog=>dialog.type==='alert'&&(dialog.text===savingMessage||(conflict&&[lockLost,saveError+' 409'].filter(value=>typeof value==='string'&&value.length>0).includes(dialog.text)))),'Rapid activation raised an unrelated dialog');
-        if (!chart.isClosed()){await chart.waitForLoadState('networkidle');await chart.close();}
+        if (!chart.isClosed()) {
+          if (verb === 'Save') await chart.waitForFunction(() => !window.noteSwitchSavePending);
+          await chart.waitForLoadState('networkidle');
+          await chart.close();
+        }
         const reopened=await s.chart(),id=sql.value(`SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like} ORDER BY note_id DESC LIMIT 1`);
         h.assert(/^[1-9]\d*$/.test(id),'Saved rapid note has no identity');
         const card=reopened.locator(`#encMainDiv #n${id}`);await card.waitFor({state:'visible'});
@@ -152,21 +156,39 @@ async function workflow(s) {
         if (!shouldSign && mode.key === 'slowResubmit') {
           const amendment = text + '\nFollow-up booked';
           await editor.fill(amendment);
-          const [saved] = await Promise.all([
-            reopened.waitForResponse(r => r.request().method() === 'POST' &&
-              new URL(r.url()).pathname.endsWith('/CaseManagementEntry') &&
-              new URLSearchParams(r.request().postData() || '').get('method') === 'save'),
-            reopened.locator('#saveImg').click(),
-          ]);
-          h.assert(saved.ok(), 'The edit could not be saved');
+          const resume = await armSlowServer(s.context, route);
+          const isSave = r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
+            && new URLSearchParams(r.postData() || '').get('method') === 'save';
+          try {
+            const [request] = await Promise.all([
+              reopened.waitForRequest(isSave),
+              reopened.locator('#saveImg').click(),
+            ]);
+            const protectedDuringSave = await reopened.evaluate(() => {
+              const leave = new Event('beforeunload', {cancelable: true});
+              window.dispatchEvent(leave);
+              return leave.defaultPrevented;
+            });
+            h.assert(protectedDuringSave, 'Closing the chart would abandon an unconfirmed amendment');
+            const saved = await request.response();
+            h.assert(saved && saved.ok() && await saved.finished() === null, 'The amendment save did not finish');
+            await reopened.waitForFunction(() => !window.noteSwitchSavePending);
+          } finally {
+            await resume();
+          }
           const revised = sql.rows(`SELECT HEX(note) FROM casemgmt_note
             WHERE demographic_no=${patient} AND uuid=(SELECT uuid FROM casemgmt_note WHERE note_id=${id})
             ORDER BY note_id DESC LIMIT 1`);
           h.assert(revised.length === 1 && Buffer.from(revised[0][0], 'hex').toString('utf8') === amendment,
             'Editing a reopened note did not preserve the complete original and amendment');
         }
-        await reopened.waitForFunction(()=>!window.autoSaveXhr&&!window.autoSaveOperation);
-        await reopened.evaluate(()=>{if(typeof clearAutoSaveTimer==='function')clearAutoSaveTimer();});
+        // Finish the native requests before test teardown closes this editor. Clearing
+        // the timer and checking its in-flight request must happen in the same turn.
+        await reopened.waitForFunction(() => {
+          if (window.noteSwitchSavePending || window.autoSaveXhr || window.autoSaveOperation) return false;
+          window.clearTimeout(window.autoSaveTimer);
+          return true;
+        });
         await reopened.waitForLoadState('networkidle');
         await reopened.close();await sleep(500);
         }finally{chart.off('response',observed);posts.stop();if(disarm)await disarm();}
