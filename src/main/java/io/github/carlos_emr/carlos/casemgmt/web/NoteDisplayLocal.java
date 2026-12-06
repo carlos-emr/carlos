@@ -51,7 +51,7 @@ public class NoteDisplayLocal implements NoteDisplay {
     private String location;
     private boolean isCpp = false;
 
-    private List<CaseManagementIssue> caseManagementIssues;
+    private final List<CaseManagementIssue> caseManagementIssues;
 
     public NoteDisplayLocal(LoggedInInfo loggedInInfo, CaseManagementNote caseManagementNote) {
         this(loggedInInfo, caseManagementNote, caseManagementNote.getId() == null ? List.of()
