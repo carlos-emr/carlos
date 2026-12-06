@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ObecData.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.88,
+    "sourceBlob": "25e24b381698dbf9ce11af4fab3bd3ba4e9a3ba4",
+    "instructions": 84.09,
+    "branches": 50.0
+  },
+  "evidenceSha256": "424feb5778711e69b59663fa5f2aed16c539f832a28981cf6436e834dee8f9ab"
+}
