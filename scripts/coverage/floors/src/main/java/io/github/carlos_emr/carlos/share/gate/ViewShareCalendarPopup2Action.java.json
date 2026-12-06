@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/share/gate/ViewShareCalendarPopup2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "02b73fb95fd062ff9323c2ecb66e9b0a8d7a4822",
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "cbcc2f9ec93470931ef656039c760e46715a2a1cf28b216b72194a5a18d725cd"
+}

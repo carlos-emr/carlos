@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/clinical/gate/ViewMeasurementMap2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "3653ff56018c490b9e6e77b86d9a608772780a78",
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "cbcc2f9ec93470931ef656039c760e46715a2a1cf28b216b72194a5a18d725cd"
+}
