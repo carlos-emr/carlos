@@ -44,6 +44,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * {@code Delete} name.
  */
 @Tag("unit")
+@Tag("report")
 class RptDemographQueryFavouriteDelete2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String PARAMETER = "queryFavourite";
@@ -118,6 +119,8 @@ class RptDemographQueryFavouriteDelete2ActionUnitTest extends CarlosUnitTestBase
 
         // "0" is archived: the list asks for "1".
         assertThat(favourite.getArchived()).isEqualTo("0");
+        // Only the flag changes: the row keeps its name.
+        assertThat(favourite.getQueryName()).isEqualTo("FAKE saved query 5");
         verify(favourites).merge(favourite);
     }
 
