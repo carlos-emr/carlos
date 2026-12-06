@@ -479,15 +479,16 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             month[11] = "<fmt:message key="share.CalendarPopUp.msgDec"/>";
 
 
-            jQuery(window).on("load", function () {
-
+            // The blocking chart and CSRFGuard scripts are installed before DOM ready.
+            // The clinical panes can start while the remaining images are loading.
+            jQuery(document).ready(function () {
                 viewFullChart(false);
-
                 var navBars = new navBarLoader();
                 navBars.load();
-
                 getPreferenceBasedEChart();
+            });
 
+            jQuery(window).on("load", function () {
                 Calendar.setup({
                     inputField: "printStartDate",
                     ifFormat: "%d-%b-%Y",
@@ -642,7 +643,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             <%--
                 newCaseManagementView.jsp supplies the CPP summary boxes and the empty #notCPP
                 container. The clinical notes panel (ChartNotes.jsp) is deliberately NOT included
-                here: the window load handler above calls viewFullChart(false), which POSTs to
+                here: the DOM-ready handler above calls viewFullChart(false), which POSTs to
                 CaseManagementEntry (method=edit, chain=list) and renders ChartNotes.jsp into
                 #notCPP with the state only that path prepares (entry form bean, restored draft,
                 note lock, filter lists). Filter and save reloads replace #notCPP the same way.
