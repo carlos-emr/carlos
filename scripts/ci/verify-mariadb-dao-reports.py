@@ -14,8 +14,10 @@ PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
 TIMELINE_FAMILY = "TimelineNoteDaoIntegrationTest"
 TIMELINE_CLASS = "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegrationTest"
 SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
+STORED_UPLOAD_FAMILY = "StoredLabUploadIntegrationTest"
 BOUND_FAMILIES = {
     TIMELINE_FAMILY: TIMELINE_CLASS,
+    STORED_UPLOAD_FAMILY: "io.github.carlos_emr.carlos.lab.ca.all." + STORED_UPLOAD_FAMILY,
     SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest",
     UNMERGE_FAMILY: UNMERGE_CLASS,
     PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
@@ -65,6 +67,7 @@ REQUIRED_CASES = {
         "shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter)",
         "shouldHydrateIssuesOnlyForReturnedNotes_whenLatestNotesAreLimited",
     },
+    STORED_UPLOAD_FAMILY: {"shouldFileOnlyTheCorrection_whenTwoStoredMessagesCommitConcurrently"},
     SCHEDULE_TEMPLATE_FAMILY: {"shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"},
     "UserPropertyDAOIntegrationTest": {
         "shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated",
@@ -440,6 +443,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "FormBPMHDaoPersistenceIntegrationTest": 2,
                        "SpecialistContactEditPersisterIntegrationTest": 4,
                        SCHEDULE_TEMPLATE_FAMILY: 1,
+                       STORED_UPLOAD_FAMILY: 1,
                        "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                        "CaseManagementIssueDAOIntegrationTest": 22,
@@ -477,6 +481,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            "FormBPMHDaoPersistenceIntegrationTest": 2,
                            "SpecialistContactEditPersisterIntegrationTest": 4,
                            SCHEDULE_TEMPLATE_FAMILY: 1,
+                           STORED_UPLOAD_FAMILY: 1,
                            "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                            "BcBillingNativeMariaDbIntegrationTest": 22,
