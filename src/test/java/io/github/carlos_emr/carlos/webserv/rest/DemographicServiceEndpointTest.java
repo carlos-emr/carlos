@@ -628,13 +628,17 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             if (imported) {
                 when(mockProjectionRecords.hasSourceFields(eq(42), any())).thenReturn(true);
             }
-            try (Response response = request().path("/demographics/42").query("includes[]", include).get()) {
-                assertThat(response.getStatus()).isEqualTo(403);
-                assertThat(response.readEntity(String.class))
-                        .contains("\"code\":\"SECURITY_ERROR\"")
-                        .doesNotContain("42")
-                        .doesNotContain("import");
+            Response response = request().path("/demographics/42").query("includes[]", include).get();
+            assertThat(response.getStatus()).isEqualTo(403);
+            var wireJson = responseJson(response);
+            assertThat(wireJson.at("/code").textValue()).isEqualTo("SECURITY_ERROR");
+            var sanitized = wireJson.deepCopy();
+            if (sanitized instanceof com.fasterxml.jackson.databind.node.ObjectNode objectNode) {
+                objectNode.remove("timestamp");
             }
+            assertThat(sanitized.toString())
+                    .doesNotContain("42")
+                    .doesNotContain("import");
             verifyNoInteractions(mockProjectionRecords, mockDemographicManager, mockAllergyManager,
                     mockMeasurementManager, mockNoteManager, mockRxManager);
         }

@@ -317,11 +317,11 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse authenticated cross-site JSON POST and headerless form POST with 403 CSRF_FORBIDDEN")
     void shouldReturn403_whenSessionWriteViolatesCsrfPolicy() {
-        WebClient client = client();
+        // Cross-site JSON POST (sibling subdomain: Sec-Fetch-Site: same-site)
+        WebClient crossSiteClient = client();
         try {
-            // Cross-site JSON POST (sibling subdomain: Sec-Fetch-Site: same-site)
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/json"));
-            try (Response r = client.replacePath("/probe/json")
+            try (Response r = crossSiteClient.replacePath("/probe/json")
                     .type(MediaType.APPLICATION_JSON)
                     .header("Sec-Fetch-Site", "same-site")
                     .header("Origin", "https://sibling.clinic.example")
@@ -329,17 +329,22 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                 assertThat(r.getStatus()).isEqualTo(403);
                 assertThat(r.readEntity(String.class)).contains("\"code\":\"CSRF_FORBIDDEN\"");
             }
+        } finally {
+            crossSiteClient.close();
+        }
 
-            // Form-encoded POST without X-Requested-With or CSRF-TOKEN
+        // Form-encoded POST without X-Requested-With or CSRF-TOKEN (fresh client with no inherited headers)
+        WebClient formClient = client();
+        try {
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/form"));
-            try (Response r = client.replacePath("/probe/form")
+            try (Response r = formClient.replacePath("/probe/form")
                     .type(MediaType.APPLICATION_FORM_URLENCODED)
                     .post(Entity.form(new Form("jobId", "7")))) {
                 assertThat(r.getStatus()).isEqualTo(403);
                 assertThat(r.readEntity(String.class)).contains("\"code\":\"CSRF_FORBIDDEN\"");
             }
         } finally {
-            client.close();
+            formClient.close();
         }
         assertThat(JSON_CREATOR_CALLS.get()).isZero();
         assertThat(RESOURCE_CALLS.get()).isZero();
@@ -348,12 +353,12 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should admit authenticated same-origin AJAX form POST and JSON POST")
     void shouldReturn200_whenAuthenticatedSessionWriteIsCsrfValid() {
-        WebClient client = client();
+        WebClient formClient = client();
         try {
             MockHttpServletRequest formReq = authenticatedRequest("POST", "/probe/form");
             formReq.addHeader("X-Requested-With", "XMLHttpRequest");
             CURRENT_REQUEST.set(formReq);
-            try (Response r = client.replacePath("/probe/form")
+            try (Response r = formClient.replacePath("/probe/form")
                     .type(MediaType.APPLICATION_FORM_URLENCODED)
                     .header("Origin", "https://emr.clinic.example")
                     .header("Sec-Fetch-Site", "same-origin")
@@ -362,9 +367,14 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                 assertThat(r.getStatus()).isEqualTo(200);
                 assertThat(r.readEntity(String.class)).contains("\"jobId\":\"42\"");
             }
+        } finally {
+            formClient.close();
+        }
 
+        WebClient jsonClient = client();
+        try {
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/json"));
-            try (Response r = client.replacePath("/probe/json")
+            try (Response r = jsonClient.replacePath("/probe/json")
                     .type(MediaType.APPLICATION_JSON)
                     .header("Origin", "https://emr.clinic.example")
                     .header("Sec-Fetch-Site", "same-origin")
@@ -373,7 +383,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                 assertThat(r.readEntity(String.class)).contains("\"received\":\"ok\"");
             }
         } finally {
-            client.close();
+            jsonClient.close();
         }
         assertThat(JSON_CREATOR_CALLS.get()).isEqualTo(1);
         assertThat(RESOURCE_CALLS.get()).isEqualTo(2);

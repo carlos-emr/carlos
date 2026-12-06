@@ -17,7 +17,7 @@
     "scripts/annotation-navigation-guard.test.js": "d6c459c4a361042d08e45bdfb064f0727ddb52e41daeaf4983959b0c593cb719",
     "scripts/annotation-status-visibility.test.js": "4137f433ba961d7584d6bb4afb204456511a8090c7ef86cc7842ca5780f149b3",
     "scripts/annual-health-print-route.test.js": "cab8b90ae631369d1e57ceb1ac6249659a687d0b4e2a054ee0c0f46e33eb93e2",
-    "scripts/anonymous-access-refused.test.js": "6a33f391c8e77380b38438f9071838f9def8db64835a89f7d56fed6735eb73bc",
+    "scripts/anonymous-access-refused.test.js": "1bdba3b31d44d920146a30fa7d512233928c7ad2d8057928439e0c100bef37fe",
     "scripts/apcache-lookup-query.test.js": "1ef36f895b7912165bb820a1360182062a2036bc1b21a7fdf48994fe52729429",
     "scripts/apcache-negative-fault-proof.test.js": "d604bdaedbc4efaee247759fe76cf87f9965ba0edbbe319ec880f2caad26c19a",
     "scripts/app-findings-log.test.js": "0ec248a08c4d2b07df49af0e82c0a22587f61f473572130b210447d083172933",

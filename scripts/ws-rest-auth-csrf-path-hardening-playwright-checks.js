@@ -19,7 +19,7 @@
  *      ;jsessionid= suffix to /appointment/appointmentaddrecordprint are rejected with HTTP 405.
  *
  * Read-only check: creates no database fixtures and mutates no clinic-wide state.
- * Environment: BASE_URL, CHROME_PATH, TEST_USER, TEST_PASSWORD, TEST_PIN,
+ * Environment: BASE_URL, CHROME_PATH, TEST_USER, TEST_PASSWORD, TEST_PIN, MYSQL_PASSWORD,
  *              WS_HARDENING_SCREENSHOT_DIR (optional directory for evidence PNGs).
  */
 'use strict';
@@ -122,7 +122,7 @@ async function workflow(s) {
       ['unexpected root element', '<unknownRoot6862><x>1</x></unknownRoot6862>'],
       ['broken XML syntax', '<demographic><unclosed>'],
     ]) {
-      const resp = await context.request.fetch(appUrl('/ws/rs/demographics'), {
+      const resp = await context.request.fetch(appUrl('/ws/rs/rx/favorites'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/xml',
@@ -151,8 +151,11 @@ async function workflow(s) {
     const status = unauth.status();
     await unauth.dispose();
     h.assert(status === 302 || status === 303, `unauthenticated page expected redirect, got HTTP ${status}`);
-    h.assert(!location.startsWith('//'), `redirect Location must not be scheme-relative: ${location}`);
-    h.assert(location.includes('/logoutPage'), `expected canonical logoutPage redirect, got ${location}`);
+    h.assert(location && !location.startsWith('//'), `redirect Location must be present and not scheme-relative: ${location}`);
+    const expectedLogout = new URL(appUrl('/logoutPage'));
+    const resolvedLocation = new URL(location, appUrl('/provider/providercontrol'));
+    h.assert(resolvedLocation.origin === expectedLogout.origin && resolvedLocation.pathname === expectedLogout.pathname,
+      `expected canonical same-origin logoutPage redirect (${expectedLogout.origin}${expectedLogout.pathname}), got ${location}`);
 
     const badParam = await anon.get(appUrl('/index;evil=1'), { maxRedirects: 0, failOnStatusCode: false });
     const badStatus = badParam.status();

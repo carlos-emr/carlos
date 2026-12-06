@@ -139,16 +139,15 @@ public final class ScheduleSiteAccessValidator {
                 || targetProviderNo == null || targetProviderNo.isBlank()) {
             throw new SecurityException("missing required sec object (_site_access_privacy)");
         }
-        String normalizedSiteName = siteName.trim();
         SiteDao resolvedDao = siteDao != null ? siteDao : SpringUtils.getBean(SiteDao.class);
         List<Site> callerSites = resolvedDao.getActiveSitesByProviderNo(currentProviderNo);
-        if (SiteChoice.offeredOrNull(normalizedSiteName, callerSites) == null) {
+        if (SiteChoice.offeredOrNull(siteName, callerSites) == null) {
             throw new SecurityException("missing required sec object (_site_access_privacy)");
         }
         String target = targetProviderNo.trim();
         if (!currentProviderNo.equals(target)) {
             List<Site> targetSites = resolvedDao.getActiveSitesByProviderNo(target);
-            if (SiteChoice.offeredOrNull(normalizedSiteName, targetSites) == null) {
+            if (SiteChoice.offeredOrNull(siteName, targetSites) == null) {
                 throw new SecurityException("missing required sec object (_site_access_privacy)");
             }
         }
