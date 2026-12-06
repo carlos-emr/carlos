@@ -62,6 +62,13 @@ class OscarRoleObjectPrivilegeCheckPrivilegeUnitTest {
     }
 
     @Test
+    void equalPriorityProviderGrantCanOverrideASeededGenericDenial() {
+        Properties rows = privileges("doctor", "|o|", "999998", "|r|");
+        assertThat(OscarRoleObjectPrivilege.checkPrivilege(SEEDED_LOGIN, rows, List.of("doctor", "999998"),
+                List.of("0", "0"), "r")).isTrue();
+    }
+
+    @Test
     void samePriorityRoleDecisionsAreIndependentOfRowOrderAndSpelling() {
         Properties rows = privileges("Nurse", "o", "doctor", "x");
         for (List<String> order : List.of(List.of("Nurse", "doctor"), List.of("doctor", "Nurse"))) {

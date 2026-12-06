@@ -187,6 +187,19 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
     // findActiveByDocumentNo
     // ========================================================================
 
+    @Test
+    void reportsReceivedExcludeDeletedFilesAndRetiredPatientLinks() {
+        entityManager.persist(new io.github.carlos_emr.carlos.commn.model.Provider(
+                PROVIDER_NO, "Reviewer", "doctor", "F", "", "Synthetic"));
+        Document visible = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+        createDocumentWithCtl("lab", PROVIDER_NO, 'D', DEMO_ID);
+        Document moved = createAndPersist("lab", PROVIDER_NO, 'A');
+        createCtlDocument("demographic", DEMO_ID, moved.getDocumentNo()).setStatus("D");
+        entityManager.flush();
+        assertThat(documentDao.findConstultDocsDocsAndProvidersByModule(DocumentDao.Module.DEMOGRAPHIC, DEMO_ID))
+                .extracting(row -> ((Document) row[0]).getDocumentNo()).containsExactly(visible.getDocumentNo());
+    }
+
     @Nested
     @DisplayName("findActiveByDocumentNo")
     @Tag("read")

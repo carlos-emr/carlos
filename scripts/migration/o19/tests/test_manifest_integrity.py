@@ -339,14 +339,16 @@ class TestSchemaManifest(unittest.TestCase):
         self.assertNotIn("'_admin.pmm'", exclude)  # seeded by CARLOS
 
     def test_prevention_map_case_collisions_are_the_known_ones(self):
-        # 'dTaP'/'dTap' -> 'Tdap' collide case-insensitively with the valid
+        # 'dTap' -> 'Tdap' collides case-insensitively with the valid
         # pediatric code 'DTaP'; the importer and preflight compare BINARY,
         # so the collision is harmless — pin it so a new one is noticed
         known = {k.casefold(): k for k in o19map_schema.KNOWN_PREVENTION_TYPES}
         case_only = sorted(k for k in o19map_schema.PREVENTION_TYPE_MAP
                            if k.casefold() in known and known[k.casefold()]
                            != k)
-        self.assertEqual(case_only, ["dTaP", "dTap"])
+        self.assertEqual(case_only, ["dTap"])
+        for ambiguous in ("Pneumococcus", "Pneu", "dTaP", "Pneu-C-7"):
+            self.assertNotIn(ambiguous, o19map_schema.PREVENTION_TYPE_MAP)
         self.assertEqual(o19map_schema.PREVENTION_TYPE_MAP["Flu"], "Inf")
 
     def test_startup_created_rows_name_copy_tables(self):

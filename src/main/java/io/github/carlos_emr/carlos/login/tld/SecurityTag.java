@@ -30,8 +30,15 @@
 
 package io.github.carlos_emr.carlos.login.tld;
 
-import org.springframework.context.ApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 
@@ -64,9 +71,34 @@ public class SecurityTag implements Tag {
         return this.parentTag;
     }
 
+    private record RequestRoles(String provider, Set<String> names) {}
+
+    /** A new HTTP request observes role revocation even while the same session remains open. */
+    private static String currentRoles(HttpServletRequest request, String requested, LoggedInInfo actor) {
+        String provider = actor.getLoggedInProviderNo();
+        String key = SecurityTag.class.getName() + ".roles";
+        RequestRoles roles = (RequestRoles) request.getAttribute(key);
+        if (roles == null || !roles.provider().equals(provider)) {
+            Set<String> held = new HashSet<>();
+            held.add(provider.trim().toLowerCase(Locale.ROOT));
+            var manager = SpringUtils.getBean(SecurityInfoManager.class);
+            for (var role : manager.getRoles(actor)) {
+                if (role.getRoleName() != null) held.add(role.getRoleName().trim().toLowerCase(Locale.ROOT));
+            }
+            roles = new RequestRoles(provider, held);
+            request.setAttribute(key, roles);
+        }
+        Set<String> held = roles.names();
+        return Arrays.stream(requested.split(",")).map(String::trim)
+                .filter(name -> !name.isEmpty() && held.contains(name.toLowerCase(Locale.ROOT)))
+                .collect(Collectors.joining(","));
+    }
+
     public int doStartTag() throws JspException {
         int ret = 0;
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+        HttpServletRequest request = (HttpServletRequest) pageContext.getRequest();
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (actor == null || actor.getLoggedInProviderNo() == null) return SKIP_BODY;
         /*TODO: temporily allow current sec work, the if statement should be removed */
         if (roleName == null)
         {
@@ -86,7 +118,8 @@ public class SecurityTag implements Tag {
                     // do nothing.
                 }
             }
-            if (OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (List<String>) v.get(1), (List<String>) v.get(2), rights)) {
+            Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+            if (OscarRoleObjectPrivilege.checkPrivilege(currentRoles(request, roleName, actor), (Properties) v.get(0), (List<String>) v.get(1), (List<String>) v.get(2), rights)) {
                 ret = EVAL_BODY_INCLUDE;
             } else {
                 ret = SKIP_BODY;
