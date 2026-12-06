@@ -323,6 +323,38 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
   h.assert(await editor.isEditable(), 'The saved current note is no longer editable');
 }
 
+// Runs in the departing test document. Chromium may omit Blob bytes from request events,
+// and routing a pagehide beacon may cancel its delivery. Observe its native arguments in place.
+function observeNoteLockBeacon({endpoint, receiptKey, patient, noteId, provider}) {
+  const owned = new WeakSet();
+  const identity = [['method', 'releaseNoteLock'], ['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]];
+  window.Blob = new Proxy(window.Blob, {
+    construct(target, args, newTarget) {
+      const blob = Reflect.construct(target, args, newTarget);
+      const [parts] = args;
+      if (blob.type === 'application/x-www-form-urlencoded' && Array.isArray(parts)
+          && parts.length === 1 && typeof parts[0] === 'string') {
+        const data = new URLSearchParams(parts[0]);
+        if (identity.every(([name, expected]) => data.getAll(name).length === 1 && data.get(name) === String(expected))) {
+          owned.add(blob);
+        }
+      }
+      return blob;
+    },
+  });
+  const original = navigator.sendBeacon;
+  const results = [];
+  navigator.sendBeacon = function (url, body) {
+    const accepted = Reflect.apply(original, this, arguments);
+    if (new URL(url, document.baseURI).href === endpoint) {
+      results.push(accepted && owned.has(body));
+      // Only booleans cross the document navigation. The actual bytes go only to the application.
+      sessionStorage.setItem(receiptKey, JSON.stringify(results));
+    }
+    return accepted;
+  };
+}
+
 function isOwnedLockRelease(request, patient, noteId, provider) {
   const data = new URLSearchParams(request.postData() || '');
   return request.method() === 'POST' && request.resourceType() === 'ping'
@@ -1537,12 +1569,12 @@ async function run(s) {
     return {popup, form};
   }
 
-  async function saveAndExitVascularTracker(popup, form, expectedId) {
-    // Both listeners precede the native submit: the completion document closes its own window.
+  async function saveAndExitVascularTracker(popup, form, expectedId, {expectRecovery = false} = {}) {
+    // An editable owning chart receives the reference. A navigated opener leaves it available to copy.
     const posted = popup.waitForResponse(response => response.request().method() === 'POST'
       && new URL(response.url()).pathname.endsWith('/form/SubmitForm'), {timeout: TIMEOUT});
-    const closed = popup.waitForEvent('close', {timeout: TIMEOUT});
-    posted.catch(() => {}); closed.catch(() => {});
+    const closed = expectRecovery ? null : popup.waitForEvent('close', {timeout: TIMEOUT});
+    posted.catch(() => {}); closed?.catch(() => {});
     const dialogs = await h.withExpectedDialogs(popup, async () => {
       await form.locator('input[type="submit"][onclick*="onSaveExit();"]').first().click()
         .catch(error => { if (!popup.isClosed()) throw error; });
@@ -1554,7 +1586,14 @@ async function run(s) {
     assertRequestPatient(response.request(), A);
     h.assert(data.get('submit') === 'exit' && data.get('value(formId)') === expectedId,
       'Save & Exit did not submit the reopened A form through the native control');
-    await closed;
+    if (expectRecovery) {
+      const reference = popup.locator('#encounterFormRecovery #encounterFormReference[readonly]');
+      await reference.waitFor({state: 'visible', timeout: TIMEOUT});
+      h.assert(await reference.inputValue() === 'See Vascular Tracker Template',
+        'The saved form did not present its exact reference for manual insertion');
+    } else {
+      await closed;
+    }
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Save & Exit did not ask for confirmation exactly once');
     return data;
   }
@@ -1634,7 +1673,7 @@ async function run(s) {
       'Save & Exit fabricated a measurement from a retained iEx or WHR value');
   });
 
-  await s.step('A form saved after its opener navigates to B closes without changing B\'s current note or clinical rows', async () => {
+  await s.step('A form saved after its opener navigates to B retains its reference without changing B\'s current note or clinical rows', async () => {
     const {popup, form} = await reopenVascularTracker(chartA, 'A-vascular-tracker-foreign-opener', entered.A.form);
     await form.locator('[name="value(WTValue)"]').fill('63.4');
     await form.locator('[name="value(WTComments)"]').fill(`${marker}-A-vt-after-navigation`);
@@ -1650,16 +1689,15 @@ async function run(s) {
     const onFailure = request => {
       if (releases.includes(request)) candidates.push({request, entry: recorder.requestFailures.at(-1)});
     };
-    // Chromium omits an unintercepted Blob beacon's body from request events. A temporary
-    // pass-through exposes its real bytes without rewriting the request or mocking its response.
-    const releaseEndpoint = new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'));
-    const releaseUrl = url => url.origin === releaseEndpoint.origin && url.pathname === releaseEndpoint.pathname;
-    const passReleaseThrough = async route => {
-      const request = route.request();
-      if (isOwnedLockRelease(request, A, noteId, provider) && request.frame().page() === chartA) releases.push(request);
-      await route.continue();
-    };
-    await context.route(releaseUrl, passReleaseThrough);
+    const endpoint = new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry')).href;
+    const receiptKey = `carlos-suite-lock-${crypto.randomUUID()}`;
+    await chartA.evaluate(observeNoteLockBeacon, {endpoint, receiptKey, patient: A, noteId, provider});
+    const isReleasePing = request => request.method() === 'POST' && request.resourceType() === 'ping'
+      && request.url() === endpoint && request.frame().page() === chartA;
+    const onRequest = request => { if (isReleasePing(request)) releases.push(request); };
+    chartA.on('request', onRequest);
+    const release = chartA.waitForRequest(isReleasePing, {timeout: TIMEOUT});
+    release.catch(() => {});
     chartA.on('requestfailed', onFailure);
     try {
       // Real navigation preserves the popup's WindowProxy opener while replacing its patient/document.
@@ -1668,7 +1706,15 @@ async function run(s) {
       h.assert(new URL(chartA.url()).searchParams.get('demographicNo') === B
         && await chartA.locator('#caseManagementEntryForm [name="demographicNo"]').inputValue() === B,
       'The form opener did not actually navigate to B');
-      h.assert(releases.length > 0, 'Navigation did not send A\'s explicit note-lock release');
+      const ping = await release;
+      const receipt = await chartA.evaluate(key => {
+        const value = sessionStorage.getItem(key);
+        sessionStorage.removeItem(key);
+        return value;
+      }, receiptKey);
+      h.assert(receipt === '[true]' && releases.length === 1 && releases[0] === ping
+        && (ping.postData() === null || isOwnedLockRelease(ping, A, noteId, provider)),
+      'Navigation did not queue exactly one real beacon for the departing note lock');
       await expectValue(sql, lockQuery, '0', 'Navigation left A\'s note lock behind');
       h.assert(JSON.stringify(sql.rows(otherLockQuery)) === JSON.stringify(otherLocks),
         'Releasing A\'s note lock changed B\'s note locks');
@@ -1678,7 +1724,7 @@ async function run(s) {
       consumeDeliveredLockReleases(recorder, candidates);
     } finally {
       chartA.off('requestfailed', onFailure);
-      await context.unroute(releaseUrl, passReleaseThrough);
+      chartA.off('request', onRequest);
     }
     const editor = chartA.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
     // Settle B's own draft through its native Save before protecting every B row. Otherwise a
@@ -1688,7 +1734,7 @@ async function run(s) {
     const before = snapshot(B);
     const previousForm = sql.rows(`SELECT * FROM formVTForm WHERE ID=${entered.A.form}`);
     h.assert(await popup.evaluate(() => window.opener.demographicNo) === B, 'The A form lost its actual B opener');
-    await saveAndExitVascularTracker(popup, form, entered.A.form);
+    await saveAndExitVascularTracker(popup, form, entered.A.form, {expectRecovery: true});
     h.assert(await editor.inputValue() === currentNote, 'A\'s completion text contaminated B\'s current note');
     const measurements = `type='WT' AND comments=${q(`${marker}-A-vt-after-navigation`)} AND demographicNo IN (${patients})`;
     await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE ${measurements}`, '1', 'The foreign-opener save lost A\'s measurement');
@@ -1699,6 +1745,7 @@ async function run(s) {
     h.assert(JSON.stringify(sql.rows(`SELECT * FROM formVTForm WHERE ID=${entered.A.form}`)) === JSON.stringify(previousForm),
       'The foreign-opener save changed the prior A form revision');
     assertPatientStateUnchanged(before, snapshot(B), 'A\'s form completion in a B opener');
+    await popup.close();
   });
 }
 
@@ -1715,6 +1762,6 @@ async function workflow(s) {
 
 if (require.main === module) runWorkflow('echart-two-patient-isolation', workflow, { openPatient: true });
 module.exports = { workflow, patientStateQueries, readPatientState, assertPatientStateUnchanged,
-  invalidPatientParameters, assertRequestPatient, isOwnedLockRelease, consumeDeliveredLockReleases,
+  invalidPatientParameters, assertRequestPatient, observeNoteLockBeacon, isOwnedLockRelease, consumeDeliveredLockReleases,
   prepareVascularTrackerFixture, assertVitalsMoreHistory, saveCurrentChartNote,
   assertVtControlLabel, assertVascularTrackerAccessibility };

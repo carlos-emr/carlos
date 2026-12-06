@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {
   patientStateQueries, readPatientState, assertPatientStateUnchanged, invalidPatientParameters, assertRequestPatient,
-  isOwnedLockRelease, consumeDeliveredLockReleases, prepareVascularTrackerFixture, assertVitalsMoreHistory,
+  observeNoteLockBeacon, isOwnedLockRelease, consumeDeliveredLockReleases, prepareVascularTrackerFixture, assertVitalsMoreHistory,
   saveCurrentChartNote, assertVtControlLabel,
 } = require('./echart-two-patient-isolation-playwright-checks');
 
@@ -239,6 +239,29 @@ test('native note Save refuses a noneditable chart before dispatch', async () =>
   await assert.rejects(saveCurrentChartNote(f.chart, f.sql, '123', f.raw), /not editable/);
   assert.deepEqual(f.events, []);
   assert.deepEqual(f.queries, []);
+});
+
+test('departing note-lock evidence uses the original beacon and retains only its matched result', async () => {
+  const base = 'https://fixture.invalid/carlos/';
+  const endpoint = base + 'CaseManagementEntry';
+  const receiptKey = 'test-receipt';
+  const fixture = {window: {Blob}, document: {baseURI: base}, URL, URLSearchParams, sessionStorage: new Map()};
+  const calls = [];
+  fixture.sessionStorage.setItem = fixture.sessionStorage.set;
+  fixture.navigator = {sendBeacon(url, body) { calls.push({url, body}); return calls.length !== 4; }};
+  vm.runInNewContext(`(${observeNoteLockBeacon.toString()})`, fixture)({endpoint, receiptKey, patient: '123', noteId: '3', provider: '999'});
+  const original = 'method=releaseNoteLock&demographicNo=123&noteId=3&providerNo=999&other=private';
+  const make = text => new fixture.window.Blob([text], {type: 'application/x-www-form-urlencoded'});
+  const correct = make(original);
+  assert.equal(fixture.navigator.sendBeacon('Other', correct), true);
+  assert.equal(fixture.sessionStorage.size, 0);
+  assert.equal(fixture.navigator.sendBeacon('CaseManagementEntry', correct), true);
+  assert.equal(calls[1].body, correct);
+  assert.equal(await calls[1].body.text(), original);
+  assert.equal(fixture.navigator.sendBeacon(endpoint, make(original + '&noteId=21')), true);
+  assert.equal(fixture.navigator.sendBeacon(endpoint, correct), false);
+  assert.equal(fixture.navigator.sendBeacon(endpoint, make(original.replace('noteId=3', 'noteId=21'))), true);
+  assert.equal(fixture.sessionStorage.get(receiptKey), '[true,false,false,false]');
 });
 
 function lockRelease(overrides = {}) {
