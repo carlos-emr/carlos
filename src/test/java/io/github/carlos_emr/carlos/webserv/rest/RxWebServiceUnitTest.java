@@ -597,7 +597,7 @@ class RxWebServiceUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({",D,json,2,30,", ",D,xml,0,,", "7.0,D,xml,2,30,P67D", "1,W,json,1,,P14D",
+    @CsvSource({",D,json,2,30,", ",D,xml,0,,", "7,,json,0,,", "7.0,D,xml,2,30,P67D", "1,W,json,1,,P14D",
             "1,M,json,0,,P1M", "1,Y,xml,0,,P1Y", "7,X,json,0,,", "as directed,D,xml,0,,",
             "0,D,json,0,,", "1.5,D,json,0,,", "2147483647,D,json,0,,"})
     void shouldRequireAnEndDate_whenTheImportedRenewalHasNoRepresentableTreatmentCourse(

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c9bc490be018f03435c17096d8c4df7adcd18ae3",
+  "comparisonSha256": "fe1ca64acbcd89b042e5868a4ad90b09f8bf6ca43a40e5d4ebc23fd2943b80e6",
+  "baselineCommit": "20a1df12c0d8993d6832e7b02384119305e143eb",
+  "baselineSourceTree": "c9bc490be018f03435c17096d8c4df7adcd18ae3",
+  "baselineReportSha256": "86bdeda6b3aecf17767fd9e91c4e7b8fca91edcdcd66fd1e817c40524934adee",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 819,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.ClinicalProseWafExclusionRegressionTest",
+    "io.github.carlos_emr.carlos.app.FormProseWafExclusionRegressionTest",
+    "io.github.carlos_emr.carlos.app.RateLimitFilterTest",
+    "io.github.carlos_emr.carlos.app.ReportAuthoringWafExclusionRegressionTest",
+    "io.github.carlos_emr.carlos.app.StrutsGlobalConfigUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartPrintReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicyUnitTest",
+    "io.github.carlos_emr.carlos.utility.CrossOriginOpenerPolicyFilterIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.ResponseDefaultsFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.ResponseFilterLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.StandaloneCspIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResourceUnitTest"
+  ],
+  "baselineTestReportsSha256": "3fb4a7df8f066260fef3083e1ca105e891f0a41fd6fc9ce972daf96a58f13d60",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/RateLimitFilter.java": {
+      "lines": 100.0,
+      "sourceBlob": "db0d5bce3764cc968ab73290122b86f59f7471f3",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormContentSecurityPolicy.java": {
+      "lines": 100.0,
+      "sourceBlob": "0dea68cab20a72cb05dfbb2f360e18bc377d7818",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 100.0,
+      "sourceBlob": "9f228477df07712166ccdc52f1dd7aa49f2902e8",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilterResponseWrapper.java": {
+      "lines": 100.0,
+      "sourceBlob": "1d6cd112cc96eea984562fe7e666dc8e219f6254",
+      "instructions": 100.0,
+      "branches": 88.23
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 94.44,
+      "sourceBlob": "e25772b5094aa1ce9a54000c7ed03a500a38df7d",
+      "instructions": 97.46,
+      "branches": 85.0
+    }
+  }
+}

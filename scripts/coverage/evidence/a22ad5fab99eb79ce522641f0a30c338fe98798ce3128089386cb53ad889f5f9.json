@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4d70327d89e13e90b8f05e9411c937c2e77fa422",
+  "comparisonSha256": "dfc8d2ab3141f79d53917996e8805db4b77088bd5c103cebffeba96535bad92c",
+  "baselineCommit": "e1afc80a72552c0b9842c0490fea2f8ea4f33530",
+  "baselineSourceTree": "4d70327d89e13e90b8f05e9411c937c2e77fa422",
+  "baselineReportSha256": "b13cc88fdd9a4571658c0de1be5bbe8094ec9782d2de3377a409492677b33a55",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderUnitTest",
+    "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "9a60d613cbf6603e114999012f3562ba0e6d7462b124ad6de2b839c6cc1a4175",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/ScheduleTemplateLoader.java": {
+      "lines": 100.0,
+      "sourceBlob": "cfd251184d729660e81386c7eebf02a2074dca4d",
+      "instructions": 100.0,
+      "branches": 100
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "lines": 0.0,
+      "sourceBlob": "64ec9ac8c3f170f5e79c9d86890ec542bc815243",
+      "instructions": 0.0,
+      "branches": 0.0
+    }
+  }
+}

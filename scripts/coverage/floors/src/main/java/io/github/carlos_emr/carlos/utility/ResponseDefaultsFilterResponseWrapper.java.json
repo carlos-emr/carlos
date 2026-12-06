@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilterResponseWrapper.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "3d2f80d3de35928ed49014c12ac11869f49675ee",
+    "instructions": 100.0,
+    "branches": 97.72
+  },
+  "evidenceSha256": "744aabcc28105978325b99bc055c48cd4aca1f3b30029e442682df71bb219a68"
+}
