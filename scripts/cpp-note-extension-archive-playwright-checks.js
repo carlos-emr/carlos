@@ -77,6 +77,7 @@ const {
   sqlString, withExpectedDialogs,
 } = require('./lib/playwright-harness');
 const { randomBytes } = require('node:crypto');
+const { startFaultObservation } = require('./lib/installed-fault-events');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { createOwnedPatient, newOwnedMarker, removeOwnedPatient } = require('./lib/owned-patient');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
@@ -798,6 +799,7 @@ async function main() {
         // A refused CPP save reports through the CPP editor's own message (newCaseManagementView.js.jsp).
         const expectedAlert = await chartPage.evaluate(() => cppSaveError + ' 500');
         const failedAction = await chartPage.locator('#frmIssueNotes').evaluate(form => form.action);
+        const confirmFault = startFaultObservation('cpp-rollback');
         let failed;
         const dialogs = await withExpectedDialogs(chartPage, async () => {
           [failed] = await Promise.all([
@@ -830,6 +832,7 @@ async function main() {
         const bad = recorder.badResponses.slice(badBefore);
         assert(bad.length === 1 && bad[0].url === failed.url() && bad[0].method === 'POST' && bad[0].status === 500,
           'the rollback probe produced an unexpected HTTP failure');
+        if (confirmFault) await confirmFault(await failed.text());
         recorder.badResponses.splice(badBefore, 1);
         for (let index = recorder.consoleIssues.length - 1; index >= consoleBefore; index--) {
           const entry = recorder.consoleIssues[index];

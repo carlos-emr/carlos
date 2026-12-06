@@ -74,6 +74,8 @@
     <filter-mapping>
         <filter-name>ResponseDefaultsFilter</filter-name>
         <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+        <dispatcher>ERROR</dispatcher>
     </filter-mapping>
 
     <!-- ==================== WAF & Edge Path Layer (runs before monitoring & app filters) ====================
