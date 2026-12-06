@@ -245,6 +245,45 @@ class TestReportedImportWidths(TestCase):
         self.assertEqual(self.query(f"USE {db};\n" + sql),
                          [["mediumtext", "NO", "'kept'", "utf8mb4_bin", "local"], ["kept"], ["512"]])
 
+    def test_adopted_question_mark_comment_survives_widening_verbatim(self):
+        db = self.new_database()
+        self.query(f"CREATE TABLE {db}.hl7TextInfo (discipline VARCHAR(100)); "
+                   f"CREATE TABLE {db}.measurementMap (lab_type VARCHAR(10) COMMENT 'Which lab?')")
+        migration, = (ROOT / "database/mysql/migration/common").glob("V1.0.59.63__*.sql")
+        self.query(f"USE {db};\n" + migration.read_text())
+        self.assertEqual(self.query(f"SELECT COLUMN_TYPE, COLUMN_COMMENT FROM information_schema.COLUMNS "
+                                    f"WHERE TABLE_SCHEMA='{db}' AND TABLE_NAME='measurementMap'"),
+                         [["varchar(255)", "Which lab?"]])
+
+    def test_incompatible_later_definition_is_refused_before_any_widening(self):
+        db = self.new_database()
+        self.query(f"CREATE TABLE {db}.hl7TextInfo (discipline VARCHAR(100)); "
+                   f"CREATE TABLE {db}.measurementMap (lab_type INT)")
+        migration, = (ROOT / "database/mysql/migration/common").glob("V1.0.59.63__*.sql")
+        before = self.query(f"SHOW CREATE TABLE {db}.hl7TextInfo; SHOW CREATE TABLE {db}.measurementMap")
+        result = subprocess.run(self.client + [db], input=migration.read_text(), text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("measurementMap.lab_type", result.stderr)
+        self.assertEqual(self.query(f"SHOW CREATE TABLE {db}.hl7TextInfo; SHOW CREATE TABLE {db}.measurementMap"), before)
+
+    def test_invalid_last_billing_field_preserves_all_ontario_definitions(self):
+        db = self.new_database()
+        self.query(f"CREATE TABLE {db}.hl7TextInfo (discipline MEDIUMTEXT); "
+                   f"CREATE TABLE {db}.measurementMap (lab_type VARCHAR(255)); "
+                   f"CREATE TABLE {db}.billing_on_cheader1 (hin CHAR(10)); "
+                   f"CREATE TABLE {db}.billing_on_filename (providerohipno VARCHAR(6)); "
+                   f"CREATE TABLE {db}.billing_on_header (provider_reg_num VARCHAR(6), specialty INT)")
+        root = ROOT / "database/mysql/migration"
+        common, = (root / "common").glob("V1.0.59.63__*.sql")
+        ontario, = (root / "on").glob("V1.0.59.64__*.sql")
+        self.query(f"USE {db};\n" + common.read_text())
+        definitions = "; ".join(f"SHOW CREATE TABLE {db}.billing_on_{suffix}" for suffix in ("cheader1", "filename", "header"))
+        before = self.query(definitions)
+        result = subprocess.run(self.client + [db], input=ontario.read_text(), text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("billing_on_header.specialty", result.stderr)
+        self.assertEqual(self.query(definitions), before)
+
     def test_four_byte_literal_default_survives_widening_on_empty_and_populated_tables(self):
         migration, = (ROOT / "database/mysql/migration/common").glob("V1.0.59.63__*.sql")
         for populated in (True, False):

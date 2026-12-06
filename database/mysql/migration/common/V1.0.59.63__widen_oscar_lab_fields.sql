@@ -5,7 +5,7 @@ SET @o19_saved_mode = @@SESSION.sql_mode;
 SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO';
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_o19_text_63(
-    IN tbl VARCHAR(64), IN col VARCHAR(64), IN long_label BOOLEAN)
+    IN tbl VARCHAR(64), IN col VARCHAR(64), IN long_label BOOLEAN, IN apply_change BOOLEAN)
 SQL SECURITY INVOKER
 widen: BEGIN
     DECLARE kind, charset_name, collation_name_, nullable VARCHAR(64);
@@ -30,13 +30,10 @@ widen: BEGIN
         SET problem = CONCAT('Review extra column attributes before widening ', tbl, '.', col);
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
     END IF;
-    -- MariaDB's utf8mb3 information_schema can render a four-byte character
-    -- as '?'. For a quoted literal, DEFAULT(column) still has the original
-    -- bytes. The outer join also supplies one row when the table is empty.
-    IF LOCATE('?', comment_) > 0 THEN
-        SET problem = CONCAT('Cannot verify the column comment before widening ', tbl, '.', col);
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = problem;
-    END IF;
+    -- COLUMN_COMMENT contains the stored identifier metadata, including literal
+    -- punctuation. In contrast, a four-byte data default can be rendered as
+    -- '?' by information_schema even though DEFAULT(column) retains its bytes.
+    -- The outer join also supplies one row when the table is empty.
     IF LOCATE('?', default_) > 0 THEN
         IF LOCATE('mariadb', LOWER(VERSION())) = 0 OR default_ NOT REGEXP '^''([^'']|'''')*''$' THEN
             SET problem = CONCAT('Cannot verify the default expression before widening ', tbl, '.', col);
@@ -64,12 +61,17 @@ widen: BEGIN
              ELSE CONCAT(' DEFAULT ', QUOTE(default_)) END,
         IF(COALESCE(comment_, '') = '', '', CONCAT(' COMMENT ', QUOTE(comment_))));
     PREPARE o19_widen FROM @o19_text_ddl;
-    EXECUTE o19_widen;
+    IF apply_change THEN
+        EXECUTE o19_widen;
+    END IF;
     DEALLOCATE PREPARE o19_widen;
     SET @o19_text_ddl = NULL;
 END$$
 DELIMITER ;
 SET SESSION sql_mode = @o19_saved_mode;
 SET @o19_saved_mode = NULL;
-CALL carlos_widen_o19_text_63('hl7TextInfo', 'discipline', TRUE);
-CALL carlos_widen_o19_text_63('measurementMap', 'lab_type', FALSE);
+-- Check every affected definition before the first implicitly committed ALTER.
+CALL carlos_widen_o19_text_63('hl7TextInfo', 'discipline', TRUE, FALSE);
+CALL carlos_widen_o19_text_63('measurementMap', 'lab_type', FALSE, FALSE);
+CALL carlos_widen_o19_text_63('hl7TextInfo', 'discipline', TRUE, TRUE);
+CALL carlos_widen_o19_text_63('measurementMap', 'lab_type', FALSE, TRUE);
