@@ -1,0 +1,366 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.www;
+
+import java.util.List;
+
+import jakarta.persistence.Entity;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
+import io.github.carlos_emr.carlos.commn.dao.FacilityMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.dto.ClinicFormDto;
+import io.github.carlos_emr.carlos.commn.dto.FacilityFormDto;
+import io.github.carlos_emr.carlos.commn.dto.FacilityMessageFormDto;
+import io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.FacilityMessage;
+import io.github.carlos_emr.carlos.commn.web.ClinicManage2Action;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.services.IssueAdminManager;
+import io.github.carlos_emr.carlos.services.LookupManager;
+import io.github.carlos_emr.carlos.services.OrganizationMessageManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests verifying AUTH20-MED-07 (#6649):
+ * <ul>
+ *   <li>All five admin actions bind flat non-entity DTOs instead of JPA {@code @Entity} types.</li>
+ *   <li>{@link OrganizationMessage2Action} enforces strict {@code currentFacility} isolation.</li>
+ *   <li>{@link ClinicManage2Action} enforces POST on {@code method=update} and updates only the managed clinic row.</li>
+ * </ul>
+ *
+ * @since 2026-12-06
+ */
+@Tag("unit")
+@Tag("security")
+@Tag("admin")
+@DisplayName("Admin DTO binding, cross-facility message scoping, and ClinicManage POST guard (#6649)")
+class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
+
+    private SecurityInfoManager securityInfoManager;
+    private OrganizationMessageManager organizationMessageManager;
+    private FacilityDao facilityDao;
+    private FacilityMessageDao facilityMessageDao;
+    private ProgramManager programManager;
+    private ProgramManager2 programManager2;
+    private IssueAdminManager issueAdminManager;
+    private SecRoleDao secRoleDao;
+    private ClinicDAO clinicDAO;
+    private EFormDao eFormDao;
+
+    private LoggedInInfo loggedInInfo;
+    private Facility facilityOne;
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private MockedStatic<ServletActionContext> servletCtx;
+    private MockedStatic<LoggedInInfo> loggedInInfoStatic;
+
+    @BeforeEach
+    void setUp() {
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        organizationMessageManager = createAndRegisterMock(OrganizationMessageManager.class);
+        facilityDao = createAndRegisterMock(FacilityDao.class);
+        facilityMessageDao = createAndRegisterMock(FacilityMessageDao.class);
+        programManager = createAndRegisterMock(ProgramManager.class);
+        programManager2 = createAndRegisterMock(ProgramManager2.class);
+        issueAdminManager = createAndRegisterMock(IssueAdminManager.class);
+        secRoleDao = createAndRegisterMock(SecRoleDao.class);
+        clinicDAO = createAndRegisterMock(ClinicDAO.class);
+        eFormDao = createAndRegisterMock(EFormDao.class);
+        createAndRegisterMock(AdmissionDao.class);
+        createAndRegisterMock(DemographicDao.class);
+        createAndRegisterMock(LookupManager.class);
+
+        facilityOne = new Facility("FAKE Clinic One", "Primary test clinic");
+        facilityOne.setId(1);
+        loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(loggedInInfo.getCurrentFacility()).thenReturn(facilityOne);
+
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+
+        request = new MockHttpServletRequest("POST", "/FacilityMessage");
+        request.getSession().setAttribute("currentFacility", facilityOne);
+        response = new MockHttpServletResponse();
+        servletCtx = mockStatic(ServletActionContext.class);
+        servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
+        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        loggedInInfoStatic = mockStatic(LoggedInInfo.class);
+        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(loggedInInfo);
+    }
+
+    @AfterEach
+    void tearDown() {
+        loggedInInfoStatic.close();
+        servletCtx.close();
+    }
+
+    @Test
+    @DisplayName("should bind non-entity DTO types on all five Struts actions")
+    void shouldBindNonEntityDtoTypes_onAllFiveAdminActions() throws Exception {
+        assertThat(OrganizationMessage2Action.class.getMethod("getFacility_message").getReturnType())
+                .isEqualTo(FacilityMessageFormDto.class)
+                .satisfies(type -> assertThat(type.isAnnotationPresent(Entity.class)).isFalse());
+        assertThat(io.github.carlos_emr.carlos.facility.FacilityManager2Action.class.getMethod("getFacility").getReturnType())
+                .isEqualTo(FacilityFormDto.class)
+                .satisfies(type -> assertThat(type.isAnnotationPresent(Entity.class)).isFalse());
+        assertThat(io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action.class.getMethod("getFacility").getReturnType())
+                .isEqualTo(FacilityFormDto.class)
+                .satisfies(type -> assertThat(type.isAnnotationPresent(Entity.class)).isFalse());
+        assertThat(IssueAdmin2Action.class.getMethod("getIssueAdmin").getReturnType())
+                .isEqualTo(IssueAdminFormDto.class)
+                .satisfies(type -> assertThat(type.isAnnotationPresent(Entity.class)).isFalse());
+        assertThat(ClinicManage2Action.class.getMethod("getClinic").getReturnType())
+                .isEqualTo(ClinicFormDto.class)
+                .satisfies(type -> assertThat(type.isAnnotationPresent(Entity.class)).isFalse());
+    }
+
+    @Test
+    @DisplayName("should refuse cross-facility read in OrganizationMessage2Action.edit()")
+    void shouldRefuseCrossFacilityEdit_inOrganizationMessage2Action() {
+        FacilityMessage otherFacilityMsg = new FacilityMessage();
+        otherFacilityMsg.setId(99);
+        otherFacilityMsg.setFacilityId(2);
+        otherFacilityMsg.setMessage("Other clinic notice");
+        when(organizationMessageManager.getMessage("99")).thenReturn(otherFacilityMsg);
+
+        request.setMethod("GET");
+        request.setParameter("method", "edit");
+        request.setParameter("id", "99");
+
+        OrganizationMessage2Action action = new OrganizationMessage2Action();
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("facility scope");
+    }
+
+    @Test
+    @DisplayName("should refuse cross-facility facilityId or message id overwrite in OrganizationMessage2Action.save()")
+    void shouldRefuseCrossFacilitySave_inOrganizationMessage2Action() {
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+
+        // Attempt 1: forged facilityId=2
+        OrganizationMessage2Action forgedFacility = new OrganizationMessage2Action();
+        FacilityMessageFormDto dto = new FacilityMessageFormDto();
+        dto.setFacilityId(2);
+        dto.setMessage("Injected notice");
+        forgedFacility.setFacility_message(dto);
+        assertThatThrownBy(forgedFacility::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("facility scope");
+
+        // Attempt 2: forged existing message id belonging to facility 2
+        FacilityMessage foreign = new FacilityMessage();
+        foreign.setId(55);
+        foreign.setFacilityId(2);
+        when(organizationMessageManager.getMessage("55")).thenReturn(foreign);
+
+        OrganizationMessage2Action forgedId = new OrganizationMessage2Action();
+        FacilityMessageFormDto dto2 = new FacilityMessageFormDto();
+        dto2.setId(55);
+        dto2.setFacilityId(1);
+        dto2.setMessage("Overwrite attempt");
+        forgedId.setFacility_message(dto2);
+        assertThatThrownBy(forgedId::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("facility scope");
+
+        verify(organizationMessageManager, never()).saveFacilityMessage(any());
+    }
+
+    @Test
+    @DisplayName("should save new message bound strictly to currentFacility in OrganizationMessage2Action")
+    void shouldPersistCurrentFacilityMessage_whenDtoIsValid() {
+        Program ownedProgram = new Program();
+        ownedProgram.setId(7);
+        when(programManager.getPrograms(1)).thenReturn(List.of(ownedProgram));
+        when(facilityDao.find(1)).thenReturn(facilityOne);
+        when(organizationMessageManager.getMessagesByFacilityIdOrNull(1)).thenReturn(List.of());
+
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+        request.setParameter("expiry_hour", "14");
+        request.setParameter("expiry_minute", "30");
+
+        OrganizationMessage2Action action = new OrganizationMessage2Action() {
+            @Override
+            public String getText(String key) {
+                return key;
+            }
+        };
+        FacilityMessageFormDto dto = new FacilityMessageFormDto();
+        dto.setMessage("Clinic hours updated");
+        dto.setExpiry_day("2027-01-15");
+        dto.setProgramId(7);
+        action.setFacility_message(dto);
+
+        assertThat(action.execute()).isEqualTo("list");
+
+        ArgumentCaptor<FacilityMessage> saved = ArgumentCaptor.forClass(FacilityMessage.class);
+        verify(organizationMessageManager).saveFacilityMessage(saved.capture());
+        assertThat(saved.getValue().getFacilityId()).isEqualTo(1);
+        assertThat(saved.getValue().getFacilityName()).isEqualTo("FAKE Clinic One");
+        assertThat(saved.getValue().getProgramId()).isEqualTo(7);
+        assertThat(saved.getValue().getMessage()).isEqualTo("Clinic hours updated");
+    }
+
+    @Test
+    @DisplayName("should preserve non-allowlisted entity fields when updating via PMmodule FacilityManager2Action")
+    void shouldPreserveNonAllowlistedFields_whenUpdatingFacility() {
+        Facility managed = new Facility("Old Name", "Old Desc");
+        managed.setId(5);
+        managed.setDisabled(false);
+        when(facilityDao.find((Object) Integer.valueOf(5))).thenReturn(managed);
+        when(facilityDao.findAll(true)).thenReturn(List.of(managed));
+
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+        request.setParameter("facility.hic", "on");
+        io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action action =
+                new io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action() {
+                    @Override
+                    public String getText(String key, String defaultValue) {
+                        return key;
+                    }
+                };
+        FacilityFormDto dto = new FacilityFormDto();
+        dto.setId(5);
+        dto.setName("Updated Name");
+        dto.setDescription("Updated Desc");
+        action.setFacility(dto);
+
+        assertThat(action.execute()).isEqualTo("list");
+        verify(facilityDao).merge(managed);
+        assertThat(managed.getName()).isEqualTo("Updated Name");
+        assertThat(managed.isHic()).isTrue();
+        assertThat(managed.isDisabled()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should preserve non-allowlisted Issue fields when updating via IssueAdmin2Action")
+    void shouldPreserveNonAllowlistedFields_whenUpdatingIssue() {
+        Issue managed = new Issue();
+        managed.setId(11L);
+        managed.setCode("OLD_CODE");
+        managed.setType(Issue.SYSTEM);
+        managed.setPriority("high");
+        managed.setSortOrderId(9);
+        when(issueAdminManager.getIssueAdmin("11")).thenReturn(managed);
+        when(issueAdminManager.getIssueAdmins()).thenReturn(List.of(managed));
+
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+        IssueAdmin2Action action = new IssueAdmin2Action() {
+            @Override
+            public String getText(String key) {
+                return key;
+            }
+        };
+        IssueAdminFormDto dto = new IssueAdminFormDto();
+        dto.setId(11L);
+        dto.setCode("NEW_CODE");
+        dto.setDescription("Updated description");
+        dto.setRole("doctor");
+        action.setIssueAdmin(dto);
+
+        assertThat(action.execute()).isEqualTo("list");
+        verify(issueAdminManager).saveIssueAdmin(managed);
+        assertThat(managed.getCode()).isEqualTo("NEW_CODE");
+        assertThat(managed.getType()).isEqualTo(Issue.SYSTEM);
+        assertThat(managed.getPriority()).isEqualTo("high");
+        assertThat(managed.getSortOrderId()).isEqualTo(9);
+    }
+
+    @Test
+    @DisplayName("should reject GET on ClinicManage2Action method=update with 405 and update only managed clinic on POST")
+    void shouldEnforcePostAndManagedClinicUpdate_inClinicManage2Action() throws Exception {
+        request.setMethod("GET");
+        request.setParameter("method", "update");
+        ClinicManage2Action getAction = new ClinicManage2Action();
+
+        assertThat(getAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(clinicDAO);
+
+        Clinic managed = new Clinic();
+        managed.setId(1);
+        managed.setStatus("A");
+        when(clinicDAO.getClinic()).thenReturn(managed);
+
+        request.setMethod("POST");
+        request.setParameter("method", "update");
+        request.setParameter("clinic.id", "9999");
+        ClinicManage2Action postAction = new ClinicManage2Action();
+        ClinicFormDto dto = new ClinicFormDto();
+        dto.setClinicName("FAKE Updated Clinic");
+        dto.setClinicCity("Hamilton");
+        dto.setStatus("A");
+        postAction.setClinic(dto);
+
+        assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(clinicDAO).save(managed);
+        assertThat(managed.getId()).isEqualTo(1);
+        assertThat(managed.getClinicName()).isEqualTo("FAKE Updated Clinic");
+        assertThat(managed.getClinicCity()).isEqualTo("Hamilton");
+    }
+}

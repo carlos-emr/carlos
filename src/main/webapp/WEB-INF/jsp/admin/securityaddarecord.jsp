@@ -91,11 +91,15 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.www.admin.SecurityAddSecurityHelper" %>
 <%
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
     SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     CarlosProperties op = CarlosProperties.getInstance();
 %>
@@ -303,9 +307,10 @@
                             // install where the admin holds _site_access_privacy renders an empty dropdown.
                             if (isSiteAccessPrivacy && IsPropertiesOn.isMultisitesEnable()) {
                                 for (Provider p : providerSiteDao.findActiveProvidersBySharedSites(curProvider_no)) {
-                                    if (!providerNosWithLogin.contains(p.getProviderNo())) {
+                                    if (!providerNosWithLogin.contains(p.getProviderNo())
+                                            && targetValidator.mayAdministerProvider(loggedInInfo, p.getProviderNo())) {
                         %>
-                        <option value="<%=p.getProviderNo()%>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
+                        <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                         </option>
                         <%
                                 }
@@ -314,9 +319,10 @@
 
                         } else {
                             for (Provider p : providerDao.getActiveProviders()) {
-                                if (!providerNosWithLogin.contains(p.getProviderNo())) {
+                                if (!providerNosWithLogin.contains(p.getProviderNo())
+                                        && targetValidator.mayAdministerProvider(loggedInInfo, p.getProviderNo())) {
                         %>
-                        <option value="<%=p.getProviderNo()%>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
+                        <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                         </option>
                         <%
                                     }

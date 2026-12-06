@@ -30,7 +30,9 @@ package io.github.carlos_emr.carlos.www;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
+import org.apache.commons.lang3.StringUtils;
 
 import io.github.carlos_emr.carlos.services.OrganizationMessageManager;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -38,6 +40,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityMessageDao;
+import io.github.carlos_emr.carlos.commn.dto.FacilityMessageFormDto;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.FacilityMessage;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
@@ -66,11 +69,8 @@ public class OrganizationMessage2Action extends MessageBannerAction {
 
     @Override
     public String list() {
-        //List activeMessages = mgr.getMessages();
-        Facility facility = (Facility) request.getSession().getAttribute("currentFacility");
-        Integer facilityId = null;
-        if (facility != null)
-            facilityId = facility.getId();
+        Facility facility = resolveCurrentFacility();
+        Integer facilityId = facility != null ? facility.getId() : null;
 
         List<FacilityMessage> activeMessages = mgr.getMessagesByFacilityIdOrNull(facilityId);
 
@@ -93,30 +93,30 @@ public class OrganizationMessage2Action extends MessageBannerAction {
 
     @Override
     public String edit() {
+        Facility currentFacility = requireCurrentFacility();
         String messageId = request.getParameter("id");
 
-        //List facilities = programProviderDAO.getFacilitiesInProgramDomain(providerNo);
         List<Facility> facilities = new ArrayList<Facility>();
-        facilities.add((Facility) request.getSession().getAttribute("currentFacility"));
+        facilities.add(currentFacility);
 
         // nosemgrep: tainted-session-from-http-request -- facilities list is sourced from existing session attribute (currentFacility), not raw user input
         request.getSession().setAttribute("facilities", facilities);
 
-        List<Program> programs = programManager.getPrograms(((Facility) request.getSession().getAttribute("currentFacility")).getId());
-
+        List<Program> programs = programManager.getPrograms(currentFacility.getId());
         request.setAttribute("programs", programs);
 
-
-        if (messageId != null) {
+        if (messageId != null && !messageId.isBlank()) {
             FacilityMessage msg = mgr.getMessage(messageId);
 
             if (msg == null) {
                 addActionMessage(getText("system_message.missing"));
                 return list();
             }
-            this.setFacility_message(msg);
+            if (!Objects.equals(msg.getFacilityId(), currentFacility.getId())) {
+                throw new SecurityException("Facility message is outside current facility scope");
+            }
+            this.setFacility_message(FacilityMessageFormDto.from(msg));
         }
-
 
         return "edit";
     }
@@ -128,15 +128,81 @@ public class OrganizationMessage2Action extends MessageBannerAction {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        FacilityMessage msg = this.getFacility_message();
-        msg.setCreationDate(new Date());
-        Integer facilityId = msg.getFacilityId().intValue();
-        String facilityName = "";
-        if (facilityId != null && facilityId.intValue() != 0)
-            facilityName = facilityDao.find(facilityId).getName();
-        msg.setFacilityName(facilityName);
+        Facility currentFacility = requireCurrentFacility();
+        Integer currentFacilityId = currentFacility.getId();
 
-        mgr.saveFacilityMessage(msg);
+        FacilityMessageFormDto dto = this.getFacility_message();
+        if (dto == null) {
+            dto = new FacilityMessageFormDto();
+        }
+
+        if (dto.getFacilityId() != null && dto.getFacilityId() != 0
+                && !Objects.equals(dto.getFacilityId(), currentFacilityId)) {
+            throw new SecurityException("Facility message is outside current facility scope");
+        }
+
+        Integer targetId = dto.getId();
+        if (targetId == null) {
+            String rawId = StringUtils.trimToNull(request.getParameter("id"));
+            if (rawId != null) {
+                try {
+                    targetId = Integer.valueOf(rawId);
+                } catch (NumberFormatException e) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+            }
+        }
+
+        FacilityMessage entity;
+        if (targetId != null && targetId > 0) {
+            entity = mgr.getMessage(String.valueOf(targetId));
+            if (entity == null || !Objects.equals(entity.getFacilityId(), currentFacilityId)) {
+                throw new SecurityException("Facility message is outside current facility scope");
+            }
+        } else {
+            entity = new FacilityMessage();
+        }
+
+        Integer programId = dto.getProgramId();
+        if (programId != null && programId > 0) {
+            List<Program> facilityPrograms = programManager.getPrograms(currentFacilityId);
+            boolean belongsToFacility = facilityPrograms != null
+                    && facilityPrograms.stream().anyMatch(p -> p != null && Objects.equals(p.getId(), programId));
+            if (!belongsToFacility) {
+                throw new SecurityException("Program is outside current facility scope");
+            }
+            entity.setProgramId(programId);
+        } else {
+            entity.setProgramId(null);
+        }
+
+        entity.setMessage(dto.getMessage());
+        if (StringUtils.isNotBlank(dto.getExpiry_day())) {
+            entity.setExpiry_day(dto.getExpiry_day().trim());
+        }
+        String expiryHour = StringUtils.isNotBlank(dto.getExpiry_hour())
+                ? dto.getExpiry_hour()
+                : request.getParameter("expiry_hour");
+        if (StringUtils.isNotBlank(expiryHour)) {
+            entity.setExpiry_hour(expiryHour.trim());
+        }
+        String expiryMinute = StringUtils.isNotBlank(dto.getExpiry_minute())
+                ? dto.getExpiry_minute()
+                : request.getParameter("expiry_minute");
+        if (StringUtils.isNotBlank(expiryMinute)) {
+            entity.setExpiry_minute(expiryMinute.trim());
+        }
+
+        entity.setCreationDate(new Date());
+        entity.setFacilityId(currentFacilityId);
+        Facility managedFacility = facilityDao.find(currentFacilityId);
+        String facilityName = managedFacility != null
+                ? StringUtils.defaultString(managedFacility.getName())
+                : StringUtils.defaultString(currentFacility.getName());
+        entity.setFacilityName(facilityName);
+
+        mgr.saveFacilityMessage(entity);
 
         addActionMessage(getText("system_message.saved"));
         return list();
@@ -144,13 +210,8 @@ public class OrganizationMessage2Action extends MessageBannerAction {
 
     @Override
     public String view() {
-
-        //String providerNo = (String)request.getSession().getAttribute("user");
-        //List messages = programProviderDAO.getFacilityMessagesInProgramDomain(providerNo);
-        Facility facility = (Facility) request.getSession().getAttribute("currentFacility");
-        Integer facilityId = null;
-        if (facility != null)
-            facilityId = facility.getId();
+        Facility facility = resolveCurrentFacility();
+        Integer facilityId = facility != null ? facility.getId() : null;
         Integer programId = null;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
@@ -167,15 +228,33 @@ public class OrganizationMessage2Action extends MessageBannerAction {
         return "view";
     }
 
-    private FacilityMessage facility_message;
+    private Facility resolveCurrentFacility() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo != null && loggedInInfo.getCurrentFacility() != null) {
+            return loggedInInfo.getCurrentFacility();
+        }
+        return request.getSession() != null
+                ? (Facility) request.getSession().getAttribute("currentFacility")
+                : null;
+    }
+
+    private Facility requireCurrentFacility() {
+        Facility currentFacility = resolveCurrentFacility();
+        if (currentFacility == null || currentFacility.getId() == null) {
+            throw new SecurityException("missing current facility context");
+        }
+        return currentFacility;
+    }
+
+    private FacilityMessageFormDto facility_message = new FacilityMessageFormDto();
 
     @StrutsParameter(depth = 1)
-    public FacilityMessage getFacility_message() {
+    public FacilityMessageFormDto getFacility_message() {
         return facility_message;
     }
 
     @StrutsParameter
-    public void setFacility_message(FacilityMessage facility_message) {
+    public void setFacility_message(FacilityMessageFormDto facility_message) {
         this.facility_message = facility_message;
     }
 }

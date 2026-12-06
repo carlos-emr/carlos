@@ -105,8 +105,9 @@ class ProviderProperty2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should still run a write dispatch on POST")
+    @DisplayName("should still run a write dispatch on POST when _pref w is granted")
     void shouldRunWriteDispatch_onPost() {
+        when(security.hasPrivilege(login, "_pref", SecurityInfoManager.WRITE, null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/setProviderStaleDate");
         request.setParameter("method", "remove");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -118,13 +119,41 @@ class ProviderProperty2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should keep the view dispatches open to GET")
+    @DisplayName("should keep the view dispatches open to GET when _pref r is granted")
     void shouldOpenViewDispatch_onGet() {
+        when(security.hasPrivilege(login, "_pref", SecurityInfoManager.READ, null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/setProviderStaleDate");
         request.setParameter("method", "viewDefaultSex");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThat(actionFor(request, response).execute()).isNotEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("should refuse GET view dispatch when _pref r is missing")
+    void shouldThrowSecurityException_whenPrefReadMissing() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/setProviderStaleDate");
+        request.setParameter("method", "viewDefaultSex");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> actionFor(request, response).execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_pref)");
+        verifyNoInteractions(properties);
+    }
+
+    @Test
+    @DisplayName("should refuse POST write dispatch when _pref w is missing")
+    void shouldThrowSecurityException_whenPrefWriteMissing() {
+        when(security.hasPrivilege(login, "_pref", SecurityInfoManager.READ, null)).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/setProviderStaleDate");
+        request.setParameter("method", "remove");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> actionFor(request, response).execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_pref)");
+        verifyNoInteractions(properties);
     }
 }

@@ -33,8 +33,9 @@ import org.apache.commons.lang3.StringUtils;
  * <p>Multisite deployments hide the "super root" role named by the
  * {@code multioffice.admin.role.name} property from site-restricted
  * administrators, so that an administrator scoped to one office cannot hand
- * out installation-wide authority. That narrowing is presentation only — the
- * Assign Role POST handler does not re-check it.</p>
+ * out installation-wide authority. The Assign Role and Login Creation POST
+ * handlers re-check assignable roles and privilege dominance server-side
+ * through {@code UserAdminTargetValidator} and {@code ProviderRole2Action}.</p>
  *
  * <p>The narrowing applies <em>only</em> when multisites is enabled. Upstream
  * introduced it with the multi-office feature (2010) and granted

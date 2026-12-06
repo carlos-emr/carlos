@@ -83,7 +83,7 @@ public class DeleteMyGroupMembers2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin)");
         }
 
-        myGroupMembershipService.deleteSelectedMembers(request.getParameterMap());
+        myGroupMembershipService.deleteSelectedMembers(loggedInInfo, request.getParameterMap());
         response.sendRedirect(request.getContextPath() + GROUP_LIST_ROUTE);
         return NONE;
     }

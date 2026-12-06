@@ -36,7 +36,9 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@ page import="java.util.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.web.AdminNewGroup2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
@@ -50,6 +52,8 @@
 --%>
 <%
     ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     boolean membersDeleted = request.getAttribute(AdminNewGroup2Action.MEMBERS_DELETED_ATTRIBUTE) != null;
 
     String curProvider_no = (String) session.getAttribute("user");
@@ -145,11 +149,15 @@
 
             <tbody>
             <%
-                // find all active providers
+                // find all active providers (filtered to shared active sites when site-scoped)
                 int i = 0;
                 List<ProviderData> providerList = providerDao.findAll(false);
+                boolean siteScoped = targetValidator.isSiteScoped(loggedInInfo);
 
                 for (ProviderData provider : providerList) {
+                    if (siteScoped && !targetValidator.sharesActiveSiteWith(loggedInInfo, provider.getId())) {
+                        continue;
+                    }
                     i++;
             %>
             <tr class="<%=i%2==0?"":"table-info"%>">

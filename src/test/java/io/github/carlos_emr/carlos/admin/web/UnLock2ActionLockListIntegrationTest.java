@@ -70,6 +70,7 @@ class UnLock2ActionLockListIntegrationTest extends CarlosUnitTestBase {
         LoggedInInfo login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("900001");
         when(privileges.hasPrivilege(login, "_admin.unlockAccount", "r", null)).thenReturn(true);
+        when(privileges.hasPrivilege(login, "_admin.unlockAccount", "w", null)).thenReturn(true);
         when(privileges.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(true);
         registerMock(SecurityInfoManager.class, privileges);
         registerMock(SecurityDao.class, accounts);

@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -31,6 +32,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -60,6 +62,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     private final SecurityDao securityDao = mock(SecurityDao.class);
     private final SecurityManager securityManager = mock(SecurityManager.class);
     private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
+    private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
     private MockedStatic<ServletActionContext> servletActionContext;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -68,6 +71,9 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(true);
+        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
+        when(targetValidator.isSuperAdmin(any())).thenReturn(true);
         login = new Security();
         login.setSecurityNo(41);
         login.setUserName("pwlogin");
@@ -118,7 +124,10 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return new SecurityUpdate2Action(methodSecurity, new SecurityRecordUpdateService(securityDao, securityManager)).execute();
+        return new SecurityUpdate2Action(
+                methodSecurity,
+                new SecurityRecordUpdateService(securityDao, securityManager, targetValidator),
+                targetValidator).execute();
     }
 
     @Test
@@ -223,6 +232,32 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("security_no", "77");
         execute();
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
+        verify(securityDao, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldRejectUpdateWithSecurityException_whenTargetLoginIsOutsideScope() {
+        when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(false);
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).findForUpdate(any());
+        verify(securityDao, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldRejectUpdateWithSecurityException_whenSubmittedProviderNoIsOutsideScope() {
+        when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(true);
+        when(targetValidator.mayAdministerProvider(any(), anyString())).thenReturn(false);
+        request.setParameter("provider_no", "999998");
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).findForUpdate(any());
         verify(securityDao, never()).saveEntity(any());
     }
 }

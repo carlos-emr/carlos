@@ -67,7 +67,8 @@ class DemographicProviderReassignmentTransactionIntegrationTest extends CarlosTe
         var providers=mock(ProviderManager2.class);var old=new Provider();old.setProviderNo("999998");
         when(providers.getProvider(user,"999998")).thenReturn(old);
         var replacement=new Provider();replacement.setProviderNo("999997");when(providers.getProvider(user,"999997")).thenReturn(replacement);
-        var service=new DemographicProviderReassignmentService(manager,providers,security);
+        var targetValidator=mock(UserAdminTargetValidator.class);
+        var service=new DemographicProviderReassignmentService(manager,providers,security,targetValidator);
         assertThat(service.reassign(user,"UpdateMrp","999998","999997","A","Z")).isEqualTo(1);
         assertThat(service.reassign(user,"UpdateResident","999998","999997","A","Z")).isEqualTo(1);
         entityManager.flush();

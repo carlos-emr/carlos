@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.config.MethodSecurityConfig;
@@ -97,6 +98,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private SecurityDao mockSecurityDao;
+    @Mock private UserAdminTargetValidator mockTargetValidator;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
@@ -111,6 +113,8 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(SecurityDao.class, mockSecurityDao);
+        registerMock(UserAdminTargetValidator.class, mockTargetValidator);
+        when(mockTargetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
@@ -143,7 +147,8 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
     }
 
     private SecurityDelete2Action createAction() {
-        return new SecurityDelete2Action(mockSecurityDao, new CarlosMethodSecurity(mockSecurityInfoManager));
+        return new SecurityDelete2Action(
+                mockSecurityDao, new CarlosMethodSecurity(mockSecurityInfoManager), mockTargetValidator);
     }
 
     @Nested
@@ -354,6 +359,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.getBeanFactory().registerSingleton("securityInfoManager", mockSecurityInfoManager);
         context.getBeanFactory().registerSingleton("securityDao", mockSecurityDao);
+        context.getBeanFactory().registerSingleton("userAdminTargetValidator", mockTargetValidator);
         context.register(MethodSecurityConfig.class, CarlosMethodSecurity.class, SecurityDelete2Action.class);
         context.refresh();
         return context;
@@ -497,6 +503,23 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
                 .contains("O'Brien & <Co>")
                 .doesNotContain("&amp;")
                 .doesNotContain("&lt;");
+        }
+
+        @Test
+        @DisplayName("should throw SecurityException without removing when target provider is outside scope")
+        void shouldThrowSecurityException_whenTargetProviderIsOutsideScope() {
+            SecurityDelete2Action action = createActionWithPrivilege();
+            mockRequest.setParameter("keyword", "42");
+
+            Security entity = mock(Security.class);
+            when(entity.getProviderNo()).thenReturn("999998");
+            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockTargetValidator.mayAdministerProvider(mockLoggedInInfo, "999998")).thenReturn(false);
+
+            assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verify(mockSecurityDao, never()).remove(any());
         }
     }
 }

@@ -502,6 +502,34 @@ class AppointmentType2ActionUnitTest extends CarlosWebTestBase {
         verify(appointmentTypeDao, never()).remove(org.mockito.ArgumentMatchers.anyInt());
     }
 
+    @Test
+    void shouldRejectCaller_whenOnlyClinicalAppointmentWriteIsGranted() {
+        denyPrivilege("_admin.schedule", "w");
+        denyPrivilege("_admin", "w");
+        allowPrivilege("_appointment", "w");
+        configureSave("30");
+        action.setName("Blocked Type");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.schedule or _admin)");
+        verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin.schedule", "_admin"})
+    void shouldAllowCaller_whenAdminScheduleOrFullAdminWriteIsGranted(String secObject) throws Exception {
+        denyPrivilege("_admin.schedule", "w");
+        denyPrivilege("_admin", "w");
+        denyPrivilege("_appointment", "w");
+        allowPrivilege(secObject, "w");
+        configureSave("30");
+        action.setName("Allowed Type");
+
+        assertThat(executeAction(action)).isEqualTo("redirect");
+        verify(appointmentTypeDao).persist(org.mockito.ArgumentMatchers.any());
+    }
+
     private void configureSave(String duration) {
         mockRequest.setMethod("POST");
         addRequestParameter("oper", "save");

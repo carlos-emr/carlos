@@ -133,9 +133,9 @@
                 <% } else { %>
                 <select name="dateProperty.value" id="dateProperty.value">
                     <c:forEach var="dropOpt" items="${dropOpts}">
-                        <option value="${dropOpt.value}" 
+                        <option value="${carlos:forHtmlAttribute(dropOpt.value)}"
                             <c:if test="${dropOpt.value == dateProperty.value}">selected</c:if>>
-                            ${dropOpt.label}
+                            ${carlos:forHtml(dropOpt.label)}
                         </option>
                     </c:forEach>
                 </select>

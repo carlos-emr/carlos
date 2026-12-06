@@ -101,6 +101,8 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
     private ProviderDao providerDao;
     @Autowired
     private ProviderSiteDao providerSiteDao;
+    @Autowired
+    private UserAdminTargetValidator targetValidator;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -145,7 +147,7 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
         programId = program.getId().longValue();
 
         service = new ProviderLoginCreationService(securityDao, secuserroleDao, secRoleDao,
-                programDao, programProviderDao, providerDao, providerSiteDao, securityInfoManager);
+                programDao, programProviderDao, providerDao, providerSiteDao, securityInfoManager, targetValidator);
     }
 
     @AfterEach
@@ -229,10 +231,11 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @DisplayName("should treat an active provider as eligible and an unknown one as not")
+    @DisplayName("should treat an active provider as eligible for an authorized admin and refuse unknown or null actor")
     void shouldJudgeProviderEligibility_forStandaloneInstall() {
-        assertThat(service.isEligibleProvider(null, PROVIDER_NO)).isTrue();
-        assertThat(service.isEligibleProvider(null, "926899")).isFalse();
+        assertThat(service.isEligibleProvider(admin, PROVIDER_NO)).isTrue();
+        assertThat(service.isEligibleProvider(admin, "926899")).isFalse();
+        assertThat(service.isEligibleProvider(null, PROVIDER_NO)).isFalse();
     }
 
     @Test

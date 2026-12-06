@@ -49,8 +49,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>Replaces the legacy {@code /admin/clinicNbrManage.json.jsp} which performed
  * DAO writes with no application-level authorization check. All mutating
- * dispatches now require {@code _admin w} (or {@code _admin.userAdmin w})
- * privilege and POST.</p>
+ * dispatches now require full {@code _admin w} privilege and POST.</p>
  *
  * @since 2026-05-19
  */
@@ -100,8 +99,8 @@ public class ClinicNbrManage2Action extends ActionSupport {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
 
-        if (!methodSecurity.hasAdminWrite()) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
+        if (!methodSecurity.hasPrivilege("_admin", "w")) {
+            throw new SecurityException("missing required sec object (_admin)");
         }
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {

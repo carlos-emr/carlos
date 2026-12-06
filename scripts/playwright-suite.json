@@ -20238,6 +20238,22 @@
         "FRONT_DOOR_ISOLATION_SCREENSHOT_DIR"
       ],
       "notes": "Read-only #6679: verifies packaged nginx front door redirects / and /favicon.ico, serves /carlos and authenticated CARLOS login under hardened CATALINA_BASE and ReadWritePaths, returns 404 for unknown top-level paths outside /, /favicon.ico, and /carlos, and returns 400 on dot/matrix escape probes."
+    },
+    {
+      "name": "delegated-admin-boundaries",
+      "script": "scripts/delegated-admin-boundaries-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "DELEGATED_ADMIN_SCREENSHOT_DIR"
+      ],
+      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): verifies setGenProperty.jsp OWASP XSS encoding in Chromium, ProviderPrivilegeService delegation and _admin write enforcement, multisite site-scope and privilege-dominance boundaries, flat DTO binding with cross-facility refusal, ClinicManage POST guard, and UnLock write privilege."
     }
   ]
 }

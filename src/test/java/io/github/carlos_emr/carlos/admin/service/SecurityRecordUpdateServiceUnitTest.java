@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.admin.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -47,12 +48,13 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
 
     private final SecurityDao securityDao = mock(SecurityDao.class);
     private final SecurityManager securityManager = mock(SecurityManager.class);
+    private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
     private SecurityRecordUpdateService service;
     private Security login;
 
     @BeforeEach
     void setUp() {
-        service = new SecurityRecordUpdateService(securityDao, securityManager);
+        service = new SecurityRecordUpdateService(securityDao, securityManager, targetValidator);
         login = new Security();
         login.setSecurityNo(SECURITY_NO);
         login.setUserName("pwlogin");
@@ -211,5 +213,53 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     void shouldNotNameTheCredentials_whenTheCommandIsPrinted() {
         assertThat(form(null, 0, false, TYPED_PASSWORD, "4321").toString())
                 .doesNotContain(TYPED_PASSWORD, "4321").contains("41");
+    }
+
+    @Test
+    void shouldRejectProviderNoChange_whenActorIsNotSuperAdmin() {
+        io.github.carlos_emr.carlos.utility.LoggedInInfo delegatedAdmin =
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(targetValidator.mayAdministerProvider(delegatedAdmin, "700123")).thenReturn(true);
+        when(targetValidator.isSuperAdmin(delegatedAdmin)).thenReturn(false);
+        SecurityRecordUpdateCommand rebind = new SecurityRecordUpdateCommand(
+                SECURITY_NO, "pwlogin", "999998", 0, "2100-01-01",
+                true, "1", "1", UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
+
+        assertThatThrownBy(() -> service.update(delegatedAdmin, rebind))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        assertThat(login.getProviderNo()).isEqualTo("700123");
+        verify(securityDao, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldAllowProviderNoChange_whenActorIsSuperAdmin() {
+        io.github.carlos_emr.carlos.utility.LoggedInInfo superAdmin =
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(targetValidator.mayAdministerProvider(superAdmin, "700123")).thenReturn(true);
+        when(targetValidator.isSuperAdmin(superAdmin)).thenReturn(true);
+        SecurityRecordUpdateCommand rebind = new SecurityRecordUpdateCommand(
+                SECURITY_NO, "pwlogin", "700999", 0, "2100-01-01",
+                true, "1", "1", UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
+
+        Outcome outcome = service.update(superAdmin, rebind);
+
+        assertThat(outcome).isEqualTo(Outcome.SAVED);
+        assertThat(login.getProviderNo()).isEqualTo("700999");
+        verify(securityDao).saveEntity(login);
+    }
+
+    @Test
+    void shouldRejectUpdate_whenStoredLoginOwnerIsOutsideActorScope() {
+        io.github.carlos_emr.carlos.utility.LoggedInInfo delegatedAdmin =
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(targetValidator.mayAdministerProvider(delegatedAdmin, "700123")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.update(delegatedAdmin, form(SecurityEditVersion.of(login), 1, false, UNCHANGED, "****")))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).saveEntity(any());
     }
 }

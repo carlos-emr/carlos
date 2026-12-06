@@ -1,0 +1,405 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.admin.web;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProvider2Action;
+import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurity2Action;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.web.GroupPreference2Action;
+import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
+import io.github.carlos_emr.carlos.managers.MfaManager;
+import io.github.carlos_emr.carlos.managers.ProviderManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action;
+import io.github.carlos_emr.carlos.security.MfaActions2Action;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.util.LabelValueBean;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Security boundary unit tests across admin role/provider/group/MFA/preference actions
+ * covering #6546, #6603, #6612, #6726, and #6811.
+ *
+ * @since 2026-12-06
+ */
+@Tag("unit")
+@Tag("security")
+@Tag("admin")
+@DisplayName("Admin privilege ceiling, multisite scope, and preference security")
+@Isolated("Temporarily sets multisites property")
+class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
+
+    private SecurityInfoManager securityInfoManager;
+    private UserAdminTargetValidator targetValidator;
+    private SecuserroleDao secuserroleDao;
+    private LoggedInInfo actor;
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private MockedStatic<ServletActionContext> servletCtx;
+    private MockedStatic<LoggedInInfo> loggedInInfoStatic;
+    private String previousMultisites;
+
+    @BeforeEach
+    void setUp() {
+        previousMultisites = CarlosProperties.getInstance().getProperty("multisites");
+        CarlosProperties.getInstance().setProperty("multisites", "on");
+
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        targetValidator = createAndRegisterMock(UserAdminTargetValidator.class);
+        secuserroleDao = createAndRegisterMock(SecuserroleDao.class);
+        actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("100");
+
+        request = new MockHttpServletRequest("POST", "/admin/test");
+        response = new MockHttpServletResponse();
+        servletCtx = mockStatic(ServletActionContext.class);
+        servletCtx.when(ServletActionContext::getRequest).thenReturn(request);
+        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        loggedInInfoStatic = mockStatic(LoggedInInfo.class);
+        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(actor);
+    }
+
+    @AfterEach
+    void tearDown() {
+        loggedInInfoStatic.close();
+        servletCtx.close();
+        if (previousMultisites == null) {
+            CarlosProperties.getInstance().remove("multisites");
+        } else {
+            CarlosProperties.getInstance().setProperty("multisites", previousMultisites);
+        }
+    }
+
+    @Nested
+    @DisplayName("ProviderRole2Action server-side validation")
+    class ProviderRoleValidation {
+
+        @BeforeEach
+        void grantUserAdmin() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+        }
+
+        @Test
+        void shouldRefuseOutOfScopeProvider_whenSubmittingRoleAdd() {
+            request.setParameter("submit", "Add");
+            request.setParameter("providerId", "999998");
+            request.setParameter("roleNew", "doctor");
+            when(targetValidator.mayAdministerProvider(actor, "999998")).thenReturn(false);
+
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+
+            assertThatThrownBy(action::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldRefuseUnassignableRole_whenSubmittingPrimaryRoleChange() {
+            request.setParameter("buttonSetPrimaryRole", "Update Primary EMR Role");
+            request.setParameter("primaryRoleProvider", "200");
+            request.setParameter("primaryRoleRole", "admin");
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "admin")).thenReturn(false);
+
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+
+            assertThatThrownBy(action::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldRejectWith400_whenRoleIdBelongsToDifferentProvider() throws Exception {
+            request.setParameter("buttonUpdate", "Update");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "doctor");
+            request.setParameter("roleId", "77");
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+            Secuserrole other = new Secuserrole();
+            other.setId(77);
+            other.setProviderNo("300");
+            other.setRoleName("nurse");
+            when(secuserroleDao.findById(77)).thenReturn(other);
+
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        }
+
+        @Test
+        void shouldRejectWith400_whenRoleIdIsNonNumeric() throws Exception {
+            request.setParameter("submit", "Delete");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "-");
+            request.setParameter("roleId", "not-a-number");
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        }
+
+        @Test
+        void shouldAllowInScopeRoleUpdate_whenRoleIdMatchesTargetProvider() throws Exception {
+            request.setParameter("buttonUpdate", "Update");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "nurse");
+            request.setParameter("roleId", "77");
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "nurse")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+            Secuserrole owned = new Secuserrole();
+            owned.setId(77);
+            owned.setProviderNo("200");
+            owned.setRoleName("doctor");
+            when(secuserroleDao.findById(77)).thenReturn(owned);
+
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+    }
+
+    @Nested
+    @DisplayName("Provider, site, group, view-gate, and MFA scope checks")
+    class TargetAndSiteBoundaries {
+
+        @Test
+        void shouldRefuseCrossSiteSites_inProviderAddAndProviderUpdate() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignSites(actor, List.of(1, 2))).thenReturn(false);
+
+            request.setParameter("provider_no", "200");
+            request.setParameter("sites", new String[]{"1", "2"});
+
+            ProviderAddARecord2Action addAction = new ProviderAddARecord2Action(securityInfoManager, targetValidator);
+            ProviderUpdate2Action updateAction = new ProviderUpdate2Action(securityInfoManager, targetValidator);
+
+            assertThatThrownBy(addAction::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            assertThatThrownBy(updateAction::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldRefuseOutOfScopeProvider_inViewGatesAndMfaReset() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            when(targetValidator.mayAdministerLogin(actor, 42)).thenReturn(false);
+            when(targetValidator.mayAdministerProvider(actor, "999998")).thenReturn(false);
+
+            request.setMethod("GET");
+            request.setParameter("keyword", "42");
+            assertThatThrownBy(() -> new ViewSecurityUpdateSecurity2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            request.setParameter("keyword", "999998");
+            assertThatThrownBy(() -> new ViewProviderUpdateProvider2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            SecurityManager securityManager = mock(SecurityManager.class);
+            MfaManager mfaManager = mock(MfaManager.class);
+            Security adminSec = new Security();
+            adminSec.setProviderNo("999998");
+            when(securityManager.find(actor, 42)).thenReturn(adminSec);
+
+            request.setMethod("POST");
+            request.setParameter("method", MfaActions2Action.METHOD_RESET_MFA);
+            request.setParameter("securityId", "42");
+            MfaActions2Action mfaAction = new MfaActions2Action(
+                    securityManager, mfaManager, securityInfoManager, targetValidator);
+
+            assertThatThrownBy(mfaAction::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verifyNoInteractions(mfaManager);
+        }
+
+        @Test
+        void shouldRefuseCrossSiteMember_inAdminSaveMyGroup() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.schedule.groupCreate", "w", null)).thenReturn(true);
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+            when(targetValidator.sharesActiveSiteWith(actor, "300")).thenReturn(false);
+            request.setParameter("data", new String[]{"1"});
+            request.setParameter("provider_no1", "300");
+
+            AdminSaveMyGroup2Action action = new AdminSaveMyGroup2Action(securityInfoManager, targetValidator);
+
+            assertThatThrownBy(action::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldRequireFullAdminWriteAndPostForSave_inGroupPreference2Action() {
+            MyGroupDao myGroupDao = createAndRegisterMock(MyGroupDao.class);
+            when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
+
+            request.setMethod("POST");
+            request.setParameter("method", "save");
+            GroupPreference2Action blocked = new GroupPreference2Action();
+            assertThatThrownBy(blocked::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin)");
+
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            request.setMethod("GET");
+            GroupPreference2Action getSave = new GroupPreference2Action();
+            assertThat(getSave.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            verifyNoInteractions(myGroupDao);
+        }
+    }
+
+    @Nested
+    @DisplayName("ProviderProperty2Action lab privileges, site filtering, and JSP encoding (#6811)")
+    class ProviderPreferencesHardening {
+
+        private UserPropertyDAO userPropertyDAO;
+        private ProviderDao providerDao;
+        private ProviderSiteDao providerSiteDao;
+        private ProviderManager2 providerManager2;
+
+        @BeforeEach
+        void setUpPrefs() {
+            userPropertyDAO = createAndRegisterMock(UserPropertyDAO.class);
+            providerDao = createAndRegisterMock(ProviderDao.class);
+            providerSiteDao = createAndRegisterMock(ProviderSiteDao.class);
+            providerManager2 = createAndRegisterMock(ProviderManager2.class);
+        }
+
+        @Test
+        void shouldThrowSecurityException_whenLabPrivilegesMissingForLabPreferenceMethods() {
+            when(securityInfoManager.hasPrivilege(actor, "_pref", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_lab", "r", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilege(actor, "_lab", "w", null)).thenReturn(false);
+
+            ProviderProperty2Action action = new ProviderProperty2Action();
+            action.init();
+
+            assertThatThrownBy(action::viewLabRecall)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_lab)");
+            assertThatThrownBy(action::viewLabMacroPrefs)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_lab)");
+            assertThatThrownBy(action::saveLabMacroPrefs)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_lab)");
+            assertThatThrownBy(action::viewHl7LabResultPrefs)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_lab)");
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void shouldFilterProviderDropdownsBySharedSite_whenSiteAccessPrivacyIsActive() {
+            when(securityInfoManager.hasPrivilege(actor, "_lab", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(true);
+            Provider shared = new Provider();
+            shared.setProviderNo("101");
+            shared.setLastName("FAKE-Shared");
+            shared.setFirstName("Doc");
+            shared.setStatus("1");
+            when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(List.of(shared));
+
+            ProviderProperty2Action action = new ProviderProperty2Action();
+            action.init();
+
+            assertThat(action.viewLabRecall()).isEqualTo("genLabRecallPrefs");
+            List<LabelValueBean> recallProviders = (List<LabelValueBean>) request.getAttribute("providerSelect");
+            assertThat(recallProviders).extracting(LabelValueBean::getValue).containsExactly("", "101");
+
+            assertThat(action.viewTicklerTaskAssignee()).isEqualTo(ActionSupport.SUCCESS);
+            List<LabelValueBean> ticklerProviders = (List<LabelValueBean>) request.getAttribute("providerSelect");
+            assertThat(ticklerProviders).extracting(LabelValueBean::getValue).containsExactly("", "101");
+            verify(providerDao, never()).getProviders(true);
+        }
+
+        @Test
+        void shouldEncodeDropdownOptionsWithCarlosHelpers_inSetGenPropertyJsp() throws Exception {
+            String jsp = Files.readString(
+                    Path.of("src/main/webapp/WEB-INF/jsp/provider/setGenProperty.jsp"), StandardCharsets.UTF_8);
+            assertThat(jsp)
+                    .contains("${carlos:forHtmlAttribute(dropOpt.value)}")
+                    .contains("${carlos:forHtml(dropOpt.label)}")
+                    .doesNotContain("value=\"${dropOpt.value}\"");
+        }
+    }
+}

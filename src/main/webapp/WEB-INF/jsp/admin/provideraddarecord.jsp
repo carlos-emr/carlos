@@ -74,6 +74,8 @@
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.SxmlMisc" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
     if (!"POST".equals(request.getMethod())) {
         response.setHeader("Allow", "POST");
@@ -82,6 +84,20 @@
     }
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (IsPropertiesOn.isMultisitesEnable() && targetValidator.isSiteScoped(loggedInInfo)) {
+        String[] requestedSites = request.getParameterValues("sites");
+        if (requestedSites != null) {
+            List<Integer> requestedSiteIds = new ArrayList<>();
+            for (String rawSite : requestedSites) {
+                requestedSiteIds.add(Integer.valueOf(rawSite.trim()));
+            }
+            if (!targetValidator.mayAssignSites(loggedInInfo, requestedSiteIds)) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+        }
+    }
     boolean alreadyExists = false;
 %>
 <html>
@@ -209,12 +225,20 @@
 
                 if (isOk && IsPropertiesOn.isMultisitesEnable()) {
                     String[] sites = request.getParameterValues("sites");
-                    if (sites != null)
+                    if (sites != null) {
+                        Set<Integer> persistedSites = new LinkedHashSet<>();
                         for (int i = 0; i < sites.length; i++) {
-                            ProviderSite ps = new ProviderSite();
-                            ps.setId(new ProviderSitePK(p.getProviderNo(), Integer.parseInt(sites[i])));
-                            providerSiteDao.persist(ps);
+                            Integer siteId = Integer.valueOf(sites[i].trim());
+                            if (!targetValidator.mayAssignSite(loggedInInfo, siteId)) {
+                                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                            }
+                            if (persistedSites.add(siteId)) {
+                                ProviderSite ps = new ProviderSite();
+                                ps.setId(new ProviderSitePK(p.getProviderNo(), siteId));
+                                providerSiteDao.persist(ps);
+                            }
                         }
+                    }
                 }
 
                 if (isOk) {

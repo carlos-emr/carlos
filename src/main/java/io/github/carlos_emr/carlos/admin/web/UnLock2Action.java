@@ -44,9 +44,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Admin action for unlocking locked user accounts.
  *
- * <p>Requires any of {@code _admin r}, {@code _admin.userAdmin r}, or
+ * <p>Viewing the lock list requires any of {@code _admin r}, {@code _admin.userAdmin r}, or
  * {@code _admin.unlockAccount r} privilege. On POST with a {@code submit} parameter,
- * unlocks the specified username via {@link LoginCheckLogin} and adds an audit log entry.
+ * requires the corresponding write privilege ({@code _admin w}, {@code _admin.userAdmin w}, or
+ * {@code _admin.unlockAccount w}), unlocks the specified username via {@link LoginCheckLogin},
+ * and adds an audit log entry.
  * On a multisite installation with site-access privacy, both listing and unlocking are restricted
  * to accounts sharing a site with the administrator, but only in username lock mode
  * ({@code login_lock=true}). In the default IP-based mode the lock list is keyed by client
@@ -111,6 +113,11 @@ public class UnLock2Action extends ActionSupport {
 
         String submit = request.getParameter("submit");
         if ("POST".equalsIgnoreCase(request.getMethod()) && submit != null) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)
+                    && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", SecurityInfoManager.WRITE, null)
+                    && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.unlockAccount", SecurityInfoManager.WRITE, null)) {
+                throw new SecurityException("missing required sec object (_admin, _admin.userAdmin, or _admin.unlockAccount)");
+            }
             String userName = request.getParameter("userName");
             if (userName != null && !userName.isEmpty()) {
                 if (isSiteAccessPrivacy && !permittedUsers.contains(LoginCheckLogin.foldUserName(userName))) {
