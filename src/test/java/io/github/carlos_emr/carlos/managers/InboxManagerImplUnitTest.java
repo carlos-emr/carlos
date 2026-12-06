@@ -99,12 +99,24 @@ class InboxManagerImplUnitTest {
         var linkUnassignedDenied = new QueueDocumentLink();
         linkUnassignedDenied.setDocId(63);
         linkUnassignedDenied.setQueueId(6);
-        when(queues.getQueueDocLinks()).thenReturn(List.of(linkAllowed, linkDenied, linkValidProviderAllowed, linkUnassignedDenied));
+        var linkDirectProviderInDeniedQueue = new QueueDocumentLink();
+        linkDirectProviderInDeniedQueue.setDocId(64);
+        linkDirectProviderInDeniedQueue.setQueueId(6);
+        var linkDefaultUnassigned = new QueueDocumentLink();
+        linkDefaultUnassigned.setDocId(65);
+        linkDefaultUnassigned.setQueueId(io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID);
+        when(queues.getQueueDocLinks()).thenReturn(List.of(
+                linkAllowed, linkDenied, linkValidProviderAllowed, linkUnassignedDenied,
+                linkDirectProviderInDeniedQueue, linkDefaultUnassigned));
         when(documents.isSentToValidProvider("60")).thenReturn(false);
         when(documents.isSentToValidProvider("61")).thenReturn(true);
         when(documents.isSentToProvider("61", "74")).thenReturn(false);
         when(documents.isSentToValidProvider("62")).thenReturn(true);
         when(documents.isSentToValidProvider("63")).thenReturn(false);
+        when(documents.isSentToValidProvider("64")).thenReturn(true);
+        when(documents.isSentToProvider("64", "74")).thenReturn(true);
+        when(documents.isSentToValidProvider("65")).thenReturn(true);
+        when(documents.isSentToProvider("65", "74")).thenReturn(false);
 
         var secObjPrivilegeDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         var allowRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
@@ -156,12 +168,24 @@ class InboxManagerImplUnitTest {
             doc63.setLabPatientId("16");
             doc63.patientName = "Synthetic patient 4";
             doc63.labType = "DOC";
+            var doc64 = new LabResultData();
+            doc64.setSegmentID("64");
+            doc64.setAcknowledgedStatus("N");
+            doc64.setLabPatientId("17");
+            doc64.patientName = "Synthetic patient 5";
+            doc64.labType = "DOC";
+            var doc65 = new LabResultData();
+            doc65.setSegmentID("65");
+            doc65.setAcknowledgedStatus("N");
+            doc65.setLabPatientId("18");
+            doc65.patientName = "Synthetic patient 6";
+            doc65.labType = "DOC";
             when(inbox.readDocumentResults("74", null, null, null, null, "N", true, 0, 20,
-                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(doc60, doc61, doc62, doc63), 0));
+                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(doc60, doc61, doc62, doc63, doc64, doc65), 0));
 
             var response = manager.getInboxResults(user, query);
 
-            assertThat(response.getLabdocs()).containsExactlyInAnyOrder(doc60, doc62);
+            assertThat(response.getLabdocs()).containsExactlyInAnyOrder(doc60, doc62, doc64);
         }
     }
 }

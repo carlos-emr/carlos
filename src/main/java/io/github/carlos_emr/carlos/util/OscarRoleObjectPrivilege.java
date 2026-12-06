@@ -538,9 +538,6 @@ public class OscarRoleObjectPrivilege {
     }
 
     private static Set<String> parseRoleSet(String roleName) {
-        if (roleName == null || roleName.isBlank()) {
-            return Collections.emptySet();
-        }
         Set<String> roles = new LinkedHashSet<>();
         for (String token : roleName.split(",")) {
             String normalized = normalizeRole(token);
@@ -929,9 +926,6 @@ public class OscarRoleObjectPrivilege {
     private static boolean evaluateRoleCsv(List<PrivilegeRow> rows, String objectExpression,
                                            String roleNameCsv, boolean isPatientSpecific,
                                            String rightCustom) {
-        if (StringUtils.isBlank(roleNameCsv) || StringUtils.isBlank(rightCustom)) {
-            return false;
-        }
         if (isSyntheticPseudoRole(roleNameCsv)) {
             return evaluatePseudoRole(rows, objectExpression, roleNameCsv, rightCustom);
         }
@@ -957,9 +951,6 @@ public class OscarRoleObjectPrivilege {
     }
 
     private static boolean isNumericProviderToken(String token) {
-        if (token == null || token.isEmpty()) {
-            return false;
-        }
         int start = token.charAt(0) == '-' ? 1 : 0;
         if (start == token.length()) {
             return false;

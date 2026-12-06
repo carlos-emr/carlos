@@ -1410,14 +1410,20 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should fail closed when general or patient privilege vectors are null or incomplete")
         void shouldFailClosed_whenPrivilegeVectorsAreNullOrIncomplete() {
+            when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO))
+                    .thenReturn(List.of(createRole(TEST_PROVIDER_NO, "   "), createRole(TEST_PROVIDER_NO, ROLE_DOCTOR)));
             try (var policy = mockStatic(OscarRoleObjectPrivilege.class)) {
                 policy.when(() -> OscarRoleObjectPrivilege.normalizeRole(any())).thenCallRealMethod();
                 policy.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(any())).thenCallRealMethod();
                 policy.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_demographic")).thenReturn(null).thenReturn(new Vector<>());
-                policy.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_demographic$99")).thenReturn(null).thenReturn(new Vector<>());
+                policy.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_demographic$99"))
+                        .thenReturn(null).thenReturn(new Vector<>())
+                        .thenReturn(null).thenReturn(new Vector<>());
 
                 assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", null)).isFalse();
                 assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", null)).isFalse();
+                assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "99")).isFalse();
+                assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "99")).isFalse();
                 assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 99)).isFalse();
                 assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 99)).isFalse();
             }

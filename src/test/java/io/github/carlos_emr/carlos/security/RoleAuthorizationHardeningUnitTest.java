@@ -221,5 +221,22 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
             verify(programManager).getAllPrograms();
             verify(programManager, never()).getProgramDomain(any());
         }
+
+        @Test
+        @DisplayName("should fall back to session user when LoggedInInfo has no provider number")
+        void shouldFallbackToSessionUser_whenLoggedInInfoLacksProviderNo() {
+            LoggedInInfo noProviderInfo = new LoggedInInfo();
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), noProviderInfo);
+            when(securityInfoManager.hasPrivilege(eq(noProviderInfo), eq("_pmm"), eq("r"), isNull()))
+                    .thenReturn(true);
+            when(securityInfoManager.getRoles(noProviderInfo)).thenReturn(List.of());
+
+            ProgramManager2Action action = new ProgramManager2Action();
+            String result = action.list();
+
+            assertThat(result).isEqualTo("list");
+            verify(programManager).getProgramDomain(PROVIDER_NO);
+            verify(programManager, never()).getAllPrograms();
+        }
     }
 }

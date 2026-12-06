@@ -199,8 +199,8 @@ public class InboxManagerImpl implements InboxManager {
                             }
                         }
                     }
-                    // if doc sent to non default queue and no valid providers, check if provider is in the non default queue
-                    else if (queueIdInt != Queue.DEFAULT_QUEUE_ID && !documentResultsDao.isSentToValidProvider(docid)) {
+                    // if doc sent to non default queue and no valid providers (isSentToValidProvider already checked above), check if provider is in the non default queue
+                    else if (queueIdInt != Queue.DEFAULT_QUEUE_ID) {
                         String queueObject = "_queue." + queueid;
                         Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(queueObject);
                         boolean queueAllowed = OscarRoleObjectPrivilege.evaluateRows(

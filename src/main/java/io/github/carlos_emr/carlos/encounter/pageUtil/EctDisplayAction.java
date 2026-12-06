@@ -631,7 +631,7 @@ public class EctDisplayAction extends ActionSupport {
      * {@code _pregnancy}, {@code _rx}, {@code _tickler}, or {@code _hrm}), it is enforced fail-closed.
      */
     private boolean hasReadAccessForDisplayCommand(LoggedInInfo login, String cmd, String demographicNo) {
-        if (cmd == null || cmd.isBlank()) {
+        if (cmd.isBlank()) {
             return true;
         }
         String moduleObject = "_" + cmd.toLowerCase(java.util.Locale.ROOT);

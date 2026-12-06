@@ -222,6 +222,24 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        @DisplayName("should return empty notes without querying roles when provider number is null or blank")
+        void shouldReturnEmptyNotes_whenLoggedInProviderNoIsNullOrBlank() {
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(null).thenReturn("   ");
+
+            for (int i = 0; i < 2; i++) {
+                Response response = request().path("/notes/456/all")
+                    .query("numToReturn", 20)
+                    .query("offset", 0)
+                    .post(objectMapper.createObjectNode());
+
+                assertThat(response.getStatus()).isEqualTo(200);
+                NoteSelectionTo1 result = response.readEntity(NoteSelectionTo1.class);
+                assertThat(result.getNotelist()).isEmpty();
+            }
+            org.mockito.Mockito.verifyNoInteractions(mockSecUserRoleDao, mockNoteService);
+        }
+
+        @Test
         @DisplayName("should write midnight and epoch-day note timestamps as epoch milliseconds")
         void shouldWriteNoteTimestampsAsEpochMillis_whenTheyFallOnMidnightOrEpochDay() {
             // Issue #3877: an observation date picked as a bare date is stored at midnight and used

@@ -474,6 +474,19 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
             assertThat(titles)
                     .contains("Tracker", "allowedUni", "allowedDx", "allowedProg")
                     .doesNotContain("deniedUni", "deniedDx", "deniedProg");
+
+            // Also cover tracker denied when health_tracker=true and _flowsheet.tracker is denied.
+            rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                    org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.tracker"),
+                    org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+            var deniedTrackerDao = new NavBarDisplayDAO();
+            assertThat(spied.getInfo(bean, request, deniedTrackerDao)).isTrue();
+            List<String> deniedTitles = new java.util.ArrayList<>();
+            for (int i = 0; i < deniedTrackerDao.numItems(); i++) {
+                deniedTitles.add(deniedTrackerDao.getItem(i).getTitle());
+            }
+            assertThat(deniedTitles).doesNotContain("Tracker").contains("allowedUni");
         } finally {
             if (prevTracker == null) {
                 props.remove("health_tracker");
@@ -481,5 +494,32 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 props.setProperty("health_tracker", prevTracker);
             }
         }
+    }
+
+    @Test
+    @DisplayName("should fall back to session role string when direct login lacks provider and allow blank cmd")
+    void shouldFallbackToSessionRolesAndAllowBlankCmd_whenDirectLoginLacksProvider() throws Exception {
+        RecordingDisplayAction action = new RecordingDisplayAction();
+        LoggedInInfo incomplete = new LoggedInInfo();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), incomplete);
+        assertThat(action.getRoleNames(request)).isEqualTo("doctor,999998");
+
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+        var blankCmdAction = new EctDisplayAction() {
+            @Override
+            public boolean getInfo(EctSessionBean bean, HttpServletRequest req, NavBarDisplayDAO dao) {
+                return true;
+            }
+
+            @Override
+            public String getCmd() {
+                return "   ";
+            }
+        };
+        request.setParameter("cmd", "   ");
+        request.setParameter("demographicNo", "123");
+        request.getSession().setAttribute("EctSessionBean", encounterSession());
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(true);
+        assertThat(blankCmdAction.execute()).isEqualTo("success");
     }
 }

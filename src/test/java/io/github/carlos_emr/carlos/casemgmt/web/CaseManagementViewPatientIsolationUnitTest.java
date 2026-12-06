@@ -528,4 +528,34 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(CaseManagementView2Action.offersDraftRestore(session, "101")).isFalse();
         assertThat(CaseManagementView2Action.offersDraftRestore(session, "101")).isTrue();
     }
+
+    @Test
+    void shouldHonorPriorityNoRightsAndHandleBlankOrEmptyActiveRoles_inCaseManagementView() throws Exception {
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        var denyRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        denyRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("restricted", "_newCasemgmt.medicalHistory"));
+        denyRow.setPrivilege("o");
+        denyRow.setPriority(1);
+        var grantRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        grantRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_newCasemgmt.medicalHistory"));
+        grantRow.setPrivilege("x");
+        grantRow.setPriority(0);
+        when(privilegeDao.findByObjectNames(List.of("_newCasemgmt.medicalHistory"))).thenReturn(List.of(denyRow, grantRow));
+        when(privilegeDao.findByObjectNames(List.of("_other"))).thenReturn(List.of());
+
+        assertThat(action.hasPrivilege("_newCasemgmt.medicalHistory", "doctor,restricted")).isFalse();
+        assertThat(action.hasPrivilege("_newCasemgmt.medicalHistory", "doctor")).isTrue();
+
+        // Blank role name + empty active role list hits resolveLiveRoleCsv / resolveLiveRoleNamesWithProvider branches.
+        var blankRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        blankRole.setRoleName("   ");
+        when(security.getRoles(user)).thenReturn(List.of(blankRole));
+        request.setParameter("demographicNo", "101");
+        request.setParameter("providerNo", "4249");
+        request.setParameter("issue_code", "other");
+        when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of());
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
+        assertThat(action.listNotes()).isEqualTo("listNotes");
+    }
 }

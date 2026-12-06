@@ -467,13 +467,121 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
             assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", p, List.of("doctor"))).isTrue();
             assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", p, List.of("doctor"), "w")).isFalse();
             assertThat(OscarRoleObjectPrivilege.checkPrivilege("", p, List.of("doctor"), null, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", null, List.of("doctor"), null, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", p, null, null, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", p, List.of(), null, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", p, List.of("doctor"), null, "")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", p, List.of("unmatched"), null, "r")).isFalse();
+            Properties allP = new Properties();
+            allP.setProperty("_all", "|or|");
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("_all", allP, List.of("_all"), null, "or")).isTrue();
             assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", (List<Object>) null, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", List.of(new Properties()), "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("", List.of(p, List.of("doctor")), "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilege("doctor", List.of(p, List.of("doctor")), "")).isFalse();
             assertThat(OscarRoleObjectPrivilege.checkPrivilegeForRoleString("", "doctor", "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilegeForRoleString("_obj", "", "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilegeForRoleString("_obj", "doctor", "")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.checkPrivilegeForRoleString("_obj", " , ", "r")).isFalse();
             assertThat(OscarRoleObjectPrivilege.hasExactActiveRole(null, null, "admin")).isFalse();
             SecurityInfoManager emptySim = mock(SecurityInfoManager.class);
             LoggedInInfo info = mock(LoggedInInfo.class);
+            assertThat(OscarRoleObjectPrivilege.hasExactActiveRole(emptySim, null, "admin")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.hasExactActiveRole(emptySim, info)).isFalse();
+            assertThat(OscarRoleObjectPrivilege.hasExactActiveRole(emptySim, info, (String[]) null)).isFalse();
+            when(emptySim.getRoles(info)).thenReturn(null);
+            assertThat(OscarRoleObjectPrivilege.hasExactActiveRole(emptySim, info, "admin")).isFalse();
             when(emptySim.getRoles(info)).thenReturn(List.of());
             assertThat(OscarRoleObjectPrivilege.hasExactActiveRole(emptySim, info, "admin")).isFalse();
+            Secuserrole blankRole = new Secuserrole();
+            blankRole.setRoleName("   ");
+            Secuserrole docRole = new Secuserrole();
+            docRole.setRoleName("doctor");
+            java.util.List<Secuserrole> mixedRoles = new java.util.ArrayList<>();
+            mixedRoles.add(null);
+            mixedRoles.add(blankRole);
+            mixedRoles.add(docRole);
+            when(emptySim.getRoles(info)).thenReturn(mixedRoles);
+            assertThat(OscarRoleObjectPrivilege.hasExactActiveRole(emptySim, info, "", "doctor")).isTrue();
+        }
+
+        @Test
+        @DisplayName("should cover multi-object misses, only-token tie-breaking, single-role general NORIGHTS, and blank DAO rows")
+        void shouldCoverRemainingEdgeCases_forMultiObjectOnlyTokensAndBlankRows() {
+            // Blank/null role in DAO row hits recordLegacyProperty empty-key guard and toPrivilegeRow null guards.
+            SecObjPrivilege blankRoleRow = row("   ", "_edge", "r", 0);
+            SecObjPrivilege nullIdRow = new SecObjPrivilege();
+            SecObjPrivilege lowerGrant = row("doctor", "_edge", "r", 0);
+            SecObjPrivilege tieDeny = row("doctor", "_edge", "o", 0);
+            SecObjPrivilege higherGrant = row("doctor", "_edge", "w", 2);
+            when(mockPrivilegeDao.findByObjectNames(List.of("_edge")))
+                    .thenReturn(List.of(blankRoleRow, nullIdRow, lowerGrant, tieDeny, higherGrant));
+            Vector<Object> edgeVec = OscarRoleObjectPrivilege.getPrivilegeProp("_edge");
+            assertThat(edgeVec).hasSize(4);
+
+            // Empty object expression in getPrivilegeProp and null DAO return in getPrivilegeRows.
+            assertThat(OscarRoleObjectPrivilege.getPrivilegeProp(" , ").get(3)).asList().isEmpty();
+            when(mockPrivilegeDao.findByObjectNames(List.of("_nullList"))).thenReturn(null);
+            assertThat(OscarRoleObjectPrivilege.getPrivilegeRows("_nullList")).isEmpty();
+
+            // Legacy extractRows with empty roleInObj and non-PrivilegeRow entries in index 3.
+            assertThat(OscarRoleObjectPrivilege.extractRows(List.of(new Properties(), List.of()), "_x")).isEmpty();
+            assertThat(OscarRoleObjectPrivilege.extractRows(List.of(new Properties(), List.of(), List.of(), List.of("notARow")), "_x")).isEmpty();
+            Properties dupProps = new Properties();
+            dupProps.setProperty("Doctor", "r");
+            dupProps.setProperty(" doctor ", "o");
+            dupProps.setProperty("   ", "x");
+            assertThat(OscarRoleObjectPrivilege.extractRows(List.of(dupProps, List.of("Doctor"), List.of()), null)).hasSize(1);
+
+            // Single-role general NORIGHTS ("o" only -> no grant tokens) hits anyGrantToken == false and hasGrantToken == false.
+            List<PrivilegeRow> onlyNoRights = List.of(new PrivilegeRow("_admin.only", "doctor", "o", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(onlyNoRights, "_admin.only", "999998", List.of("doctor"), false, "o")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(onlyNoRights, "_admin.only", "999998", List.of("doctor"), false, "r")).isFalse();
+
+            // Multi-object evaluateRows returning false when neither object matches, plus patient object$N inside multi-object.
+            List<PrivilegeRow> multiDenied = List.of(
+                    new PrivilegeRow("_a$5", "doctor", "o", 0),
+                    new PrivilegeRow("_b", "nurse", "r", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(multiDenied, "_a$5,_b", "999998", List.of("doctor"), false, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(List.of(), "_a", "999998", List.of("doctor"), false, "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(multiDenied, "_a$5", "999998", null, false, "")).isFalse();
+
+            // Provider has "r" row, roleRows is empty, requesting "w" -> hits evaluateRowsForRight(empty) returning NO_MATCH.
+            List<PrivilegeRow> providerReadOnly = List.of(new PrivilegeRow("_obj", "999998", "r", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(providerReadOnly, "_obj", "999998", List.of(), false, "w")).isFalse();
+            List<PrivilegeRow> elevatedProviderRead = List.of(new PrivilegeRow("_obj", "999998", "r", 2));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(elevatedProviderRead, "_obj", "999998", List.of(), false, "w")).isFalse();
+
+            // Sorting two role rows where one carries an only-token (|or|) and the other carries plain w hits hasOnlyToken true+false.
+            List<PrivilegeRow> onlyVsWrite = List.of(
+                    new PrivilegeRow("_obj", "doctor", "w", 0),
+                    new PrivilegeRow("_obj", "capped", "|or|", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(onlyVsWrite, "_obj", "999998", List.of("doctor", "capped"), false, "w")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(onlyVsWrite, "_obj", "999998", List.of("doctor", "capped"), false, "r")).isTrue();
+
+            // Multi-object evaluatePseudoRole returning false when no object matches, and single-object when no row matches pseudo-role.
+            List<PrivilegeRow> pseudoMiss = List.of(
+                    new PrivilegeRow("_a", "doctor", "r", 0),
+                    new PrivilegeRow("_b", "_all", "o", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluatePseudoRole(pseudoMiss, "_a,_b", "_principal", "ow")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluatePseudoRole(pseudoMiss, "_a,_b", "_all", "w")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluatePseudoRole(null, "_a", "_all", "r")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluatePseudoRole(pseudoMiss, "_a", "_all", "")).isFalse();
+
+            // checkPrivilegeForRoleString with synthetic pseudo-role "_all" hits evaluateRoleCsv -> isSyntheticPseudoRole.
+            when(mockPrivilegeDao.findByObjectNames(List.of("_eChart$77")))
+                    .thenReturn(List.of(row("_all", "_eChart$77", "|or|", 0)));
+            assertThat(OscarRoleObjectPrivilege.checkPrivilegeForRoleString("_eChart$77", "_all", "or")).isTrue();
+
+            // hasEveryoneNoRights / isReadOnlyForEveryone null & _all:o edge cases.
+            assertThat(OscarRoleObjectPrivilege.hasEveryoneNoRights(null)).isFalse();
+            assertThat(OscarRoleObjectPrivilege.hasEveryoneNoRights(List.of())).isFalse();
+            assertThat(OscarRoleObjectPrivilege.isReadOnlyForEveryone(null)).isFalse();
+            assertThat(OscarRoleObjectPrivilege.isReadOnlyForEveryone(List.of(new PrivilegeRow("_x", "_all", "o", 0)))).isFalse();
+            assertThat(OscarRoleObjectPrivilege.isReadOnlyForEveryone(List.of(new PrivilegeRow("_x", "doctor", "|or|", 0)))).isFalse();
+
+            // Explicit o<right> mismatch where stored privilege is "or" and requested right is "ow".
+            assertThat(OscarRoleObjectPrivilege.checkRights("or", "ow")).containsExactly(false, true);
         }
     }
 }
