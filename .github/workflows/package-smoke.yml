@@ -188,7 +188,7 @@ jobs:
           fi
           bash scripts/deb-docker-validation.sh suite \
             "${cpp_checks[@]}" \
-            --only application-health --only drug-search --only schedule-links --only schedule-month-week-links \
+            --only application-health --only drug-search --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read \
