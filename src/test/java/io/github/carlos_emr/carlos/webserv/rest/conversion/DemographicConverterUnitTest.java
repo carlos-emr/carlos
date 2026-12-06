@@ -32,6 +32,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer;
 
@@ -60,6 +61,19 @@ class DemographicConverterUnitTest {
         d.setMonthOfBirth("01");
         d.setDateOfBirth("15");
         return d;
+    }
+
+    @Test
+    void shouldReportAnUnusableBirthDateWithoutLoggingPatientData() {
+        Demographic patient = demographicWithValidBirthDate();
+        patient.setYearOfBirth("SYNTHETIC-INVALID-YEAR");
+        try (LogCapture log = LogCapture.forLogger(DemographicConverter.class)) {
+            DemographicTo1 result = converter.getAsTransferObject(null, patient);
+            assertThat(result.getDateOfBirth()).isNull();
+            assertThat(log.messages()).contains("Unable to parse demographic birth date")
+                    .allSatisfy(message -> assertThat(message).doesNotContain(patient.getYearOfBirth()));
+            assertThat(log.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+        }
     }
 
     @Test

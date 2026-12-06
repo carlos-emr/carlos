@@ -28,10 +28,13 @@ import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Unit tests for {@link MessageHandler#isOBXEmbeddedDocument(int, int)}: embedded documents are
@@ -43,6 +46,24 @@ import org.junit.jupiter.api.Test;
 @Tag("fast")
 @Tag("lab")
 class MessageHandlerEmbeddedDocumentUnitTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"HH", "LL", "AA", "C", ">", "<"})
+    void shouldDistinguishCriticalAndNormalObservationsInTheSameReport(String criticalFlag) throws Exception {
+        String message = String.join("\r",
+                "MSH|^~\\&|LAB|TEST|CARLOS|TEST|20261023090000||ORU^R01|SYNTHETIC|P|2.3",
+                "PID|1||1234||SYNTHETIC^PATIENT",
+                "OBR|1||TEST01|PANEL^Chemistry",
+                "OBX|1|NM|TEST1^First observation||12|mg/L||" + criticalFlag + "|||F",
+                "OBX|2|NM|TEST2^Second observation||5|mg/L||N|||F");
+        for (MessageHandler handler : List.of(new CDLHandler(), new CLSHandler())) {
+            handler.init(message);
+            assertThat(handler.getOBXAbnormalFlag(0, 0)).isEqualTo(criticalFlag);
+            assertThat(handler.isOBXAbnormal(0, 0)).isTrue();
+            assertThat(handler.getOBXAbnormalFlag(0, 1)).isEqualTo("N");
+            assertThat(handler.isOBXAbnormal(0, 1)).isFalse();
+        }
+    }
 
     @Test
     void keepsOrderAndObservationCommentsAndTransmittedCriticalFlags() throws Exception {
