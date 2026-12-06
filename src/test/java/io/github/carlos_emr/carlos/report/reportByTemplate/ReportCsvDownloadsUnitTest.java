@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import java.io.Serializable;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,10 +13,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -54,6 +59,57 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
 
     private String find(String token, String index) {
         return text(ReportCsvDownloads.find(session, PROVIDER, token, index, START));
+    }
+
+    @Test
+    void shouldReleaseIdleBytesAtExpiry_whileAnAcquiredDownloadFinishes() throws Exception {
+        String csv = "x".repeat(1024 * 1024) + "\r\n";
+        String token = ReportCsvDownloads.keep(store, session, PROVIDER, List.of(csv), csv.length(), START).token();
+        long deadline = START + TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
+        AtomicLong now = new AtomicLong(deadline - 1);
+        Runnable sweep = ReportCsvDownloads.idleExpiryTask(store, now::get);
+        sweep.run();
+        assertThat(store.bytes()).isEqualTo(1_048_578);
+        try (var reader = ReportCsvDownloads.find(session, PROVIDER, token, null, now.get()).orElseThrow().reader()) {
+            assertThat(reader.read()).isEqualTo('x');
+            now.set(deadline);
+            sweep.run();
+            assertThat(store.bytes()).as("expired process and session payloads before the next request").isZero();
+            assertThat(session.isInvalid()).isFalse();
+            assertThat(ReportCsvDownloads.find(session, PROVIDER, token, null, deadline)).isEmpty();
+            StringWriter remainder = new StringWriter();
+            reader.transferTo(remainder);
+            assertThat(remainder).hasToString(csv.substring(1));
+        }
+        session.invalidate();
+        sweep.run();
+        assertThat(store.bytes()).isZero();
+    }
+
+    @Test
+    void shouldKeepNewResults_whenIdleExpiryRacesCreationAndSessionEnd() throws Exception {
+        String old = keep("old").token();
+        MockHttpSession ending = new MockHttpSession();
+        ReportCsvDownloads.keep(store, ending, PROVIDER, List.of("ending"), LIMIT, START + 1);
+        long deadline = START + TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
+        Runnable sweep = ReportCsvDownloads.idleExpiryTask(store, () -> deadline);
+        CountDownLatch start = new CountDownLatch(1);
+        String fresh;
+        try (var threads = Executors.newFixedThreadPool(3)) {
+            var expiry = threads.submit(() -> { start.await(); sweep.run(); return null; });
+            var logout = threads.submit(() -> { start.await(); ending.invalidate(); return null; });
+            var saved = threads.submit(() -> {
+                start.await();
+                return keep(deadline, "fresh").token();
+            });
+            start.countDown();
+            expiry.get(5, TimeUnit.SECONDS);
+            logout.get(5, TimeUnit.SECONDS);
+            fresh = saved.get(5, TimeUnit.SECONDS);
+        }
+        assertThat(store.bytes()).isEqualTo(5);
+        assertThat(ReportCsvDownloads.find(session, PROVIDER, old, null, deadline)).isEmpty();
+        assertThat(text(ReportCsvDownloads.find(session, PROVIDER, fresh, null, deadline))).isEqualTo("fresh");
     }
 
     private static String text(Optional<ReportCsvDownloads.Csv> csv) {
@@ -309,6 +365,25 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should offer no download when a report finishes after logout")
+    void shouldOfferNoDownload_whenTheReportFinishesAfterLogout() {
+        MockHttpSession ending = new MockHttpSession();
+        var earlier = ReportCsvDownloads.keep(store, ending, PROVIDER, List.of("earlier"), LIMIT, START);
+        var active = keep("other");
+        ending.invalidate();
+
+        var discarded = ReportCsvDownloads.keep(store, ending, PROVIDER,
+                List.of("late", "over-the-limit"), LIMIT, START);
+
+        assertThat(discarded.token()).isNull();
+        assertThat(discarded.downloadable()).containsExactly(false, false);
+        assertThat(discarded.withheld()).containsExactly(false, true);
+        assertThat(ReportCsvDownloads.find(ending, PROVIDER, earlier.token(), null, START)).isEmpty();
+        assertThat(text(ReportCsvDownloads.find(session, PROVIDER, active.token(), null, START))).isEqualTo("other");
+        assertThat(store.bytes()).isEqualTo(5);
+    }
+
+    @Test
     @DisplayName("should count UTF-8 bytes exactly as String.getBytes encodes them, and stop once over the limit")
     void shouldCountUtf8Bytes_asGetBytesEncodesThem() {
         for (String csv : new String[] {"", "abc", "é", "１２", "\uD83D\uDE00", "a\uD83Db", "\uDE00", "x\uD83D", "Zoë,\"q\"\r\n"}) {
@@ -337,6 +412,23 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
     class Offer {
 
         private final MockHttpServletRequest request = new MockHttpServletRequest();
+
+        @BeforeEach
+        void useExistingSession() {
+            request.setSession(session);
+        }
+
+        @Test
+        void shouldClearRawCsvAndPriorToken_whenNoSessionRemains() {
+            session.invalidate();
+            request.setAttribute("csv", "synthetic\r\n");
+            request.setAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE, "previous");
+            ReportCsvDownloads.offer(request, PROVIDER);
+            assertThat(request.getSession(false)).isNull();
+            assertThat(request.getAttribute("csv")).isNull();
+            assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
+            assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isEqualTo(List.of(false));
+        }
 
         private ReportObject report(boolean sequence) {
             ReportObject report = mock(ReportObject.class);

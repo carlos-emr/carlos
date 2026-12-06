@@ -126,8 +126,10 @@ result is always kept whole, so one sequence whose queries' CSVs add up to more 
 bound is kept by itself (its size is bounded by the shared HTML limit, as above). A query
 over the CSV limit is measured without being encoded and held back. A run with nothing to
 download keeps nothing and drops nothing: older results stay downloadable from their own
-pages. Every report run and every download drops the expired results of all sessions; a
-session's results are released when the user signs out or the session times out, and are
+pages. Storing a downloadable result or looking up a result in an existing store drops expired results across sessions. Spring also sweeps
+the store every minute while the web application is running, including periods with no
+report traffic. Downloads acquired before expiry can finish. A session's results are
+released when the user signs out or the session times out, and are
 never written to disk: the session value is not `Serializable` (session persistence is also
 off in the packaged Tomcat). At the 5 MiB default a user who runs reports holds about
 15 MiB at most (more only while their newest result is one larger sequence); at the
@@ -147,10 +149,12 @@ synthetic rows without patient fixtures. Set `REPORT_PROBE_JDBC_URL`,
 repository root:
 
 ```sh
-mvn -DskipTests package dependency:build-classpath -Dmdep.outputFile=/tmp/report-budget.classpath
+mvn -DskipTests package dependency:build-classpath -DincludeScope=test -Dmdep.outputFile=/tmp/report-budget.classpath
 probe_cp="target/classes:$(cat /tmp/report-budget.classpath)"
 mkdir -p /tmp/report-budget-probe
 javac -cp "$probe_cp" -d /tmp/report-budget-probe scripts/report-budget-probe/ReportTemplateBudgetProbe.java
+java -Xmx64m -cp "/tmp/report-budget-probe:$probe_cp" \
+  io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateBudgetProbe idle-expiry
 for scenario in 10 10000 100000 large-cell timeout stream-timeout; do
   java -Xmx128m -cp "/tmp/report-budget-probe:$probe_cp" \
     io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateBudgetProbe "$scenario"
@@ -161,8 +165,11 @@ java -Xmx512m -cp "/tmp/report-budget-probe:$probe_cp" \
   io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateBudgetProbe maximums
 ```
 
-Each scenario uses a fresh JVM. The probe warms the connection, requests a GC,
-resets heap-pool peak counters, and reports elapsed time and the sum of heap-pool
+Each scenario uses a fresh JVM. The in-memory idle expiry scenario drives the store's
+monotonic clock through the 30-minute boundary with two open sessions. It checks
+that the store releases 4 MiB and that an in-flight 2 MiB read completes. The
+JDBC scenarios warm the connection, request a GC,
+reset heap-pool peak counters, and report elapsed time and the sum of heap-pool
 peak usage. Pool peaks need not occur at the same instant, so this sum is a
 conservative diagnostic, rather than a precise simultaneous live-set measurement.
 The two timeout cases deliberately use a one-second JDBC deadline to keep the

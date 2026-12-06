@@ -26,12 +26,19 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -58,6 +65,7 @@ import org.w3c.dom.NodeList;
  */
 @Tag("unit")
 @Tag("config")
+@Isolated("Observes idle expiry in the scheduled process-wide CSV store")
 @DisplayName("Spring XML class references and removed dead code")
 class SpringXmlClassReferenceUnitTest {
 
@@ -198,28 +206,57 @@ class SpringXmlClassReferenceUnitTest {
     }
 
     @Test
-    @DisplayName("should run configured Oscar jobs while lab measurement recovery is busy")
+    @DisplayName("should run Oscar jobs and idle CSV expiry while lab recovery is busy and stop both registrations on shutdown")
     void shouldRunConfiguredJobsWhileLabRecoveryIsBusy() throws Exception {
         String taskNamespace = "http://www.springframework.org/schema/task";
         Document document = parse(RESOURCES.resolve("applicationContext.xml"));
         Element root = document.getDocumentElement();
         for (Node child = root.getFirstChild(); child != null;) {
             Node next = child.getNextSibling();
-            if (!taskNamespace.equals(child.getNamespaceURI())) root.removeChild(child);
+            boolean expiryFactory = child instanceof Element element && "reportCsvExpiry".equals(element.getAttribute("id"));
+            if (!taskNamespace.equals(child.getNamespaceURI()) && !expiryFactory) root.removeChild(child);
             child = next;
         }
         // Start the actual fixed-delay registration immediately to hold a recovery batch in flight.
         Element task = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(0);
         assertThat(task.getAttribute("method")).isEqualTo("recoverPendingFilings");
         task.setAttribute("initial-delay", "0");
+        Element expiry = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(1);
+        assertThat(expiry).as("idle CSV expiry is registered").isNotNull();
+        assertThat(expiry.getAttribute("ref")).isEqualTo("reportCsvExpiry");
+        assertThat(expiry.getAttribute("fixed-delay")).isEqualTo("60000");
+        expiry.setAttribute("initial-delay", "0");
+        expiry.setAttribute("fixed-delay", "10");
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var oscarJobRan = new CountDownLatch(1);
+        var csvSwept = new CountDownLatch(1);
+        List<ScheduledTask> registered = new ArrayList<>();
+        var idleSession = new MockHttpSession();
         try (var context = new GenericApplicationContext()) {
+            // Seed the real factory's store before starting Spring. Reading the token would itself purge it.
+            Object store = ReflectionTestUtils.getField(ReportCsvDownloads.class, "PROCESS");
+            long expiredAtStart = System.nanoTime() - TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
+            ReflectionTestUtils.invokeMethod(ReportCsvDownloads.class, "keep", store, idleSession,
+                    "synthetic", List.of("abc"), 3, expiredAtStart);
+            Object sessionResults = idleSession.getAttribute("carlos.reportByTemplate.csvDownloads");
+            assertThat(sessionResults).isNotNull();
+            assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).isEqualTo(3L);
             context.getBeanFactory().registerSingleton("labMeasurementFilingService", new Object() {
                 public void recoverPendingFilings() throws InterruptedException {
                     started.countDown();
                     release.await();
+                }
+            });
+            context.getBeanFactory().addBeanPostProcessor(new BeanPostProcessor() {
+                @Override
+                public Object postProcessAfterInitialization(Object bean, String name) {
+                    if (!"reportCsvExpiry".equals(name)) return bean;
+                    Runnable sweep = (Runnable) bean;
+                    return (Runnable) () -> {
+                        sweep.run();
+                        if (started.getCount() == 0) csvSwept.countDown();
+                    };
                 }
             });
             new XmlBeanDefinitionReader(context).registerBeanDefinitions(document, null);
@@ -228,10 +265,17 @@ class SpringXmlClassReferenceUnitTest {
                 assertThat(started.await(5, TimeUnit.SECONDS)).as("recovery began").isTrue();
                 context.getBean(TaskScheduler.class).schedule(oscarJobRan::countDown, Instant.now());
                 assertThat(oscarJobRan.await(5, TimeUnit.SECONDS)).as("Oscar job ran during recovery").isTrue();
+                assertThat(csvSwept.await(5, TimeUnit.SECONDS)).as("real report store swept during recovery").isTrue();
+                assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).as("scheduled removal of idle bytes").isEqualTo(0L);
+                context.getBeansOfType(ScheduledTaskRegistrar.class).values()
+                        .forEach(registrar -> registered.addAll(registrar.getScheduledTasks()));
             } finally {
                 release.countDown();
             }
+        } finally {
+            idleSession.invalidate();
         }
+        assertThat(registered).hasSize(2).allMatch(scheduled -> scheduled.nextExecution() == null);
     }
 
     @Test
