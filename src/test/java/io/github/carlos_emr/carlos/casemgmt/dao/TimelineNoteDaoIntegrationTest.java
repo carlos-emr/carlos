@@ -56,9 +56,8 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         return providers.stream().map(Provider::getProviderNo).toList();
     }
 
-    @Test
-    void shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries() {
-        var definition = createIssue("TL67", "Synthetic timeline issue");
+    private CaseManagementIssue linkedIssue(String code) {
+        var definition = createIssue(code, "Synthetic timeline issue");
         var issue = new CaseManagementIssue();
         issue.setDemographic_no(Integer.valueOf(PATIENT));
         issue.setIssue_id(definition.getId());
@@ -66,6 +65,12 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         issue.setProgram_id(0);
         issue.setUpdate_date(new Date());
         entityManager.persist(issue);
+        return issue;
+    }
+
+    @Test
+    void shouldPreserveEditorsAndIssuesForTwentyNotes_withBoundedPageQueries() {
+        var issue = linkedIssue("TL67");
         var page = new ArrayList<CaseManagementNote>();
         for (int index = 0; index < 20; index++) {
             var current = note("tl-revision-" + index, FIRST);
@@ -100,6 +105,32 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
             }
             assertThat(actualEditors).doesNotContainKey(outside.getId());
             assertThat(actualIssues).doesNotContainKey(outside.getId());
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
+    }
+
+    @Test
+    void shouldFetchDistinctIssueDefinitionsInOneQuery_whenThePersistenceContextIsCold() {
+        var expectedCodes = new HashMap<Long, String>();
+        for (int index = 0; index < 8; index++) {
+            var current = note("tl-cold-" + index, FIRST);
+            String code = "TLC" + index;
+            current.getIssues().add(linkedIssue(code));
+            expectedCodes.put(current.getId(), code);
+        }
+        entityManager.flush();
+        entityManager.clear();
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            var results = caseManagementNoteDAO.getTimelineIssues(List.copyOf(expectedCodes.keySet()));
+            assertThat(results).containsOnlyKeys(expectedCodes.keySet());
+            expectedCodes.forEach((id, code) -> assertThat(results.get(id))
+                    .singleElement().satisfies(issue -> assertThat(issue.getIssue().getCode()).isEqualTo(code)));
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(1);
         } finally {
             stats.setStatisticsEnabled(wasEnabled);
         }

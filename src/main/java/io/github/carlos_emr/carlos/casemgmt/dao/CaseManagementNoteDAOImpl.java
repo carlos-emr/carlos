@@ -216,7 +216,8 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         List<Long> ids = noteIds.stream().distinct().toList();
         for (int start = 0; start < ids.size(); start += TIMELINE_BATCH_SIZE) {
             List<Long> batch = ids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, ids.size()));
-            var rows = entityManager().createQuery("select n.id, i from CaseManagementNote n join n.issues i where n.id in :ids", Object[].class)
+            var rows = entityManager().createQuery(
+                    "select n.id, i from CaseManagementNote n join n.issues i left join fetch i.issue where n.id in :ids", Object[].class)
                     .setParameter("ids", batch).getResultList();
             for (Object[] row : rows) {
                 result.computeIfAbsent((Long) row[0], ignored -> new ArrayList<>()).add((CaseManagementIssue) row[1]);
