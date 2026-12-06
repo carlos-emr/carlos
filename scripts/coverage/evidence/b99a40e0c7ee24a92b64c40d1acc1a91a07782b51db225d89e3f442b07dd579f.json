@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b050a9128a63f1dbed59f47befbbe0e94d7d5b8a",
+  "comparisonSha256": "76803e9897ffa1323c6afaca010893f5c40291b4ff843dd4b5676016e0f48b17",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java": {
+      "lines": 54.43037974683544,
+      "instructions": 43.87417218543046,
+      "branches": 36.36363636363637,
+      "sourceBlob": "73c77bccb081d4e887bdff95980165c4efdd2cb6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java": {
+      "lines": 100.0,
+      "instructions": 98.55072463768116,
+      "branches": 72.22222222222223,
+      "sourceBlob": "ecc154d7bb8f42bfd847eb7d148df741e0e8f408"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "03c809e7ea5a98a5844b07b707a00fee0e00ee0a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "e4b8117bbfcf7dc10bb5034dc095fa68d3eeac80"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptUtil.java": {
+      "lines": 74.24242424242425,
+      "instructions": 81.44927536231884,
+      "branches": 54.0,
+      "sourceBlob": "2a2a3f9521c71f566e57735fded13dcdd5a8607f"
+    }
+  },
+  "baselineCommit": "570e9cccaa0b835c1e08c771af8542747314e672",
+  "baselineSourceTree": "b050a9128a63f1dbed59f47befbbe0e94d7d5b8a",
+  "baselineReportSha256": "c02940539ea5b4a26a4dbe6f7ca359ca4b4039dc4006c7522bdd7934f75a125e",
+  "baselineLane": "Focused Java 25 SonarCloud reliability and security verification suite (#6951)",
+  "baselineTestCounts": {
+    "tests": 605,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "116039b3da12fe0e7d809b819c76d4811657038757c3a92c844d7246b04d9e81",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}
