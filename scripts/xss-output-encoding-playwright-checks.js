@@ -455,9 +455,9 @@ h.runCheck({
     const rawTypeInDateFn = extractFunction(calendarPopupSrc, 'typeInDate');
     const buildTypeInDateForField = (fieldName) => rawTypeInDateFn
       .replace(/<%[\s\S]*?if \(formDateBoxTarget\.isPresent\(\)\)[\s\S]*?%>/, '')
-      .replace(/<%[\s\S]*?else if \(!urlfrom\.isEmpty\(\)\)[\s\S]*?%>/, '')
       .replace(/<%= target\.formIndex\(\) %>/g, '0')
       .replace(/<carlos:encode value='<%= target\.fieldName\(\) %>' context="javaScriptBlock"\/>/g, fieldName)
+      .replace(/<%\s*\}\s*else if \(!urlfrom\.isEmpty\(\)\)[\s\S]*?%>/, '')
       .replace(/opener\.location\.href[\s\S]*?<%  \}  %>/, '');
     const typeInDateValidSrc = buildTypeInDateForField('xml_vdate');
     const typeInDateProtoSrc = buildTypeInDateForField('__proto__');
