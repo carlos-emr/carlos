@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.impl.DefaultNoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
+import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
@@ -278,6 +279,25 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         var result = select().getNotes();
         assertThat(result).extracting(NoteDisplay::getNote).containsExactly("Synthetic note 11");
         assertThat(result.get(0).isReadOnly()).isTrue();
+    }
+
+    @Test
+    void shouldLoadIssueFlagsForAnExistingNote_whenTheCallerHasNoPreloadedAssociations() {
+        var note = new CaseManagementNote();
+        assertThat(new NoteDisplayLocal(null, note).isCpp()).isFalse();
+        verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
+
+        note.setId(8L);
+        var definition = new Issue();
+        definition.setCode("MedHistory");
+        var issue = new CaseManagementIssue();
+        issue.setIssue(definition);
+        when(issues.getNoteIssues(8)).thenReturn(List.of(issue));
+
+        var display = new NoteDisplayLocal(null, note);
+        assertThat(display.containsIssue("MedHistory")).isTrue();
+        assertThat(display.isCpp()).isTrue();
+        verify(issues).getNoteIssues(8);
     }
 
     @Test

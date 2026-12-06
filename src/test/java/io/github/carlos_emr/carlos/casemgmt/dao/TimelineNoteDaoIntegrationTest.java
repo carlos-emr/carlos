@@ -112,13 +112,19 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         var legacy = note(null, FIRST.toLowerCase(java.util.Locale.ROOT));
         var blanks = note("   ", SECOND);
         var missing = note("", "t67x99");
+        var blankAuthor = note(null, " ");
+        var absentAuthor = note(null, "");
         entityManager.flush();
-        var page = List.of(upper, lower, legacy, blanks, missing);
+        entityManager.detach(absentAuthor);
+        absentAuthor.setProviderNo(null);
+        var page = List.of(upper, lower, legacy, blanks, missing, blankAuthor, absentAuthor);
         var grouped = caseManagementNoteDAO.getTimelineEditors(page);
         for (var current : page) {
             assertThat(editors(grouped.get(current.getId()))).containsExactlyElementsOf(editors(caseManagementNoteDAO.getEditors(current)));
         }
         assertThat(grouped.get(missing.getId())).isEmpty();
+        assertThat(grouped.get(blankAuthor.getId())).isEmpty();
+        assertThat(grouped.get(absentAuthor.getId())).isEmpty();
         var association = caseManagementNoteDAO.getTimelineIssues(List.of(upper.getId(), upper.getId()));
         assertThat(association).isEmpty();
     }
