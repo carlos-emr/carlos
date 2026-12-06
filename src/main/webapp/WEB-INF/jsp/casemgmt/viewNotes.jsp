@@ -132,7 +132,17 @@
 <%
     List<CaseManagementNoteExt> noteExts = (List<CaseManagementNoteExt>)request.getAttribute("NoteExts");
     List<CaseManagementNote> notes = (List<CaseManagementNote>) request.getAttribute("Notes");
-    if (notes != null) {
+    if (notes != null && !notes.isEmpty()) {
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        CppPreferencesUIBean prefsBean = new CppPreferencesUIBean(providerNo);
+        prefsBean.loadValues();
+        // The single-line setting has its own first-row lookup on legacy duplicate properties.
+        boolean singleLine = Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("echart.cpp.single_line", "false"));
+        UserPropertyDAO userPropertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
+        UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.CPP_SINGLE_LINE);
+        if (prop != null) {
+            singleLine = "yes".equals(prop.getValue());
+        }
         for (int i = 0; i < notes.size(); i++) {
             CaseManagementNote note = notes.get(i);
 %>
@@ -145,9 +155,6 @@
     <% } %>
 
 <%
-            CppPreferencesUIBean prefsBean = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
-            prefsBean.loadValues();
-
             String addlData = CaseManagementViewAction.getCppAdditionalData(note.getId(), (String) request.getAttribute("cppIssue"), noteExts, prefsBean);
             String strNoteExts = getNoteExts(note.getId(), noteExts);
 
@@ -159,12 +166,6 @@
 
             String htmlNoteTxt = SafeEncode.forHtml(note.getNote() + addlData);
 
-            boolean singleLine = Boolean.valueOf(CarlosProperties.getInstance().getProperty("echart.cpp.single_line", "false"));
-            UserPropertyDAO userPropertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-            UserProperty prop = userPropertyDao.getProp(loggedInInfo.getLoggedInProviderNo(), UserProperty.CPP_SINGLE_LINE);
-            if (prop != null) {
-                singleLine = "yes".equals(prop.getValue());
-            }
             if (singleLine) {
                 if (htmlNoteTxt.indexOf("\n") != -1) {
                     htmlNoteTxt = htmlNoteTxt.substring(0, htmlNoteTxt.indexOf("\n")) + "...";
