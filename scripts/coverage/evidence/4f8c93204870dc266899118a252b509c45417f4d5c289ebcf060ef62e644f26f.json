@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ad3babc20e6526563dc6be9615a85a12b18f5ea3",
+  "comparisonSha256": "55a37f9e1dac3da8357ddbbe85b75673bf16f8a90ec2d1b91499b12f8f130acf",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5dcdf9f1778f7a4bd32f8dc45a41d5079edc38b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosI18nInterceptor.java": {
+      "lines": 90.9090909090909,
+      "instructions": 91.66666666666667,
+      "branches": 73.52941176470588,
+      "sourceBlob": "1f6739afbf6def9f040e0fa973815e2e9a5c2af6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosMonitoringFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fac45a0d371a5434768d30a9a2d2bcb291785645"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContextFilter.java": {
+      "lines": 100.0,
+      "instructions": 97.95918367346938,
+      "branches": 91.66666666666667,
+      "sourceBlob": "6993164149dda0572cc8f5322299dfb745b29850"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "42ede599a8b351982f5cd9ed0229134acffcbe7e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/OscarSessionListener.java": {
+      "lines": 70.58823529411765,
+      "instructions": 74.64788732394366,
+      "branches": 80.0,
+      "sourceBlob": "263b4bf63f5d584421ed21e896b7cf514d0f031e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/AllergyWs.java": {
+      "lines": 55.0,
+      "instructions": 60.638297872340424,
+      "branches": 41.666666666666664,
+      "sourceBlob": "5e9233663e8457430916fc4b7e4ed2487baed3ef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/AuthenticationInWSS4JInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "70ea8426cd2883f5d296aa8335be43a200b9803e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java": {
+      "lines": 33.333333333333336,
+      "instructions": 37.142857142857146,
+      "branches": 100.0,
+      "sourceBlob": "9e6438475f43074b650195e9b9c508bf07c86ef1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DemographicWs.java": {
+      "lines": 90.0,
+      "instructions": 91.84549356223177,
+      "branches": 88.46153846153847,
+      "sourceBlob": "d73adc2a7c6492e3287baa66072576a58a41679b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DocumentWs.java": {
+      "lines": 94.28571428571429,
+      "instructions": 94.5945945945946,
+      "branches": 50.0,
+      "sourceBlob": "c09fb56bcb6eb64e331de41d21b82de6f61ca7f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/FacilityWs.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f73e0a8fbdf0594a3191b2598ca554fb5ace78d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/LabUploadWs.java": {
+      "lines": 45.45454545454545,
+      "instructions": 45.45454545454545,
+      "branches": 100.0,
+      "sourceBlob": "22957d5cc6bb5d7fbadb04d8e8ded1dbb8910ba8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/LoginWs.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7fed9f91386165283702e0662e36c7492068dc3f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MeasurementWs.java": {
+      "lines": 66.66666666666667,
+      "instructions": 66.07142857142857,
+      "branches": 50.0,
+      "sourceBlob": "ff7238e17c9a10665e6dd04e2ce33357cfaae99c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/PrescriptionWs.java": {
+      "lines": 57.142857142857146,
+      "instructions": 67.6470588235294,
+      "branches": 50.0,
+      "sourceBlob": "0ba17aae70eac73db59e561d7cc09dc6e23a2426"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/PreventionWs.java": {
+      "lines": 70.58823529411765,
+      "instructions": 70.32967032967034,
+      "branches": 58.333333333333336,
+      "sourceBlob": "31731e9ba2b6760c1147af1c32cdb7fae213b467"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ProgramWs.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "4627d092aa85b5f9045af081e4cc0aee9f0f3ed2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ProviderWs.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2371eb1d19461e67742cecc587fbe886cb96cd0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleWs.java": {
+      "lines": 57.47126436781609,
+      "instructions": 63.46938775510204,
+      "branches": 40.0,
+      "sourceBlob": "ae56186a9cfa5500b0ebb08957e4d39bf61b8a9d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAttachmentSpillDirectory.java": {
+      "lines": 77.27272727272727,
+      "instructions": 77.65957446808511,
+      "branches": 64.28571428571429,
+      "sourceBlob": "59c0337ada636b8a7339e45f73e4bb8f2c860718"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestGuardInInterceptor.java": {
+      "lines": 82.26950354609929,
+      "instructions": 86.71586715867159,
+      "branches": 73.27586206896552,
+      "sourceBlob": "4ec6d31a4c2bf37db83ac38a143c1b818fa54a6b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SystemInfoWs.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f04aebdda265679820f0f16ce7131cb92c2ead33"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "abeb786c367b66d4f98da52d5b9c7cc8bde84f7a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestGuardInInterceptor.java": {
+      "lines": 71.07438016528926,
+      "instructions": 71.96969696969697,
+      "branches": 60.18518518518518,
+      "sourceBlob": "f2f2edbb159153cbf24d74748225c744a7fb551a"
+    }
+  },
+  "baselineCommit": "eb19a4e90929fa7be7cf0d46200fa8c5f8e71dd1",
+  "baselineSourceTree": "ad3babc20e6526563dc6be9615a85a12b18f5ea3",
+  "baselineReportSha256": "7834c7a5b81cc5164a5ca21d33d810cab4f648cce63003696413eebc749abd43",
+  "baselineLane": "Focused Java 25 Ubuntu 26.04 pre-authentication DoS hardening unit and embedded Tomcat/CXF/Struts integration suite (#6854)",
+  "baselineTestCounts": {
+    "tests": 1199,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "c421add12d09316d7e9603cf310fb29768993feb593a9eb28e69fc8a61ceb5b6",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}

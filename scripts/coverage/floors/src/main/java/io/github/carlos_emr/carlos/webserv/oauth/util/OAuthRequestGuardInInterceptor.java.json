@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestGuardInInterceptor.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 71.07438016528926,
+    "instructions": 71.96969696969697,
+    "branches": 60.18518518518518,
+    "sourceBlob": "f2f2edbb159153cbf24d74748225c744a7fb551a"
+  },
+  "evidenceSha256": "4f8c93204870dc266899118a252b509c45417f4d5c289ebcf060ef62e644f26f"
+}
