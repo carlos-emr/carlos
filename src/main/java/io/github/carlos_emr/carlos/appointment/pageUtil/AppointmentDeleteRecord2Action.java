@@ -56,12 +56,25 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class AppointmentDeleteRecord2Action extends ActionSupport {
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final ScheduleManager scheduleManager;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ScheduleManager scheduleManager;
 
     /** Struts creates this action through its no-argument constructor. */
     public AppointmentDeleteRecord2Action() {
-        this.scheduleManager = SpringUtils.getBean(ScheduleManager.class);
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ScheduleManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param scheduleManager ScheduleManager schedule and appointment archive manager
+     */
+    public AppointmentDeleteRecord2Action(SecurityInfoManager securityInfoManager,
+            ScheduleManager scheduleManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.scheduleManager = scheduleManager;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

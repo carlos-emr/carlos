@@ -119,9 +119,13 @@ function strutsActions(directory = STRUTS_DIR) {
  * (`class="securityDelete2Action"`). Both forms are live in struts-admin.xml, so
  * matching only the FQCN silently drops those routes from the check.
  */
+const SPRING_BEAN_OVERRIDES = {
+  'io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action': 'demographicMergeMutation2Action',
+};
+
 function routesForClass(className, actions) {
   const simple = className.split('.').pop();
-  const bean = simple.charAt(0).toLowerCase() + simple.slice(1);
+  const bean = SPRING_BEAN_OVERRIDES[className] || (simple.charAt(0).toLowerCase() + simple.slice(1));
   return actions
     .filter((action) => action.declared === className || action.declared === bean)
     .map((action) => action.route);

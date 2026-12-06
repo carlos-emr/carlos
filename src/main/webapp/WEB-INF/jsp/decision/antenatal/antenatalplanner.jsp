@@ -30,7 +30,10 @@
 --%>
 
 <%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
+    if (session.getAttribute("user") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
     String demographic_no = request.getParameter("demographic_no") != null ? request.getParameter("demographic_no") : ("null");
     String form_no = request.getParameter("formId") != null ? request.getParameter("formId") : ("0");
     String query_name = request.getParameter("query_name") != null ? request.getParameter("query_name") : ("");
@@ -43,7 +46,9 @@
 <jsp:useBean id="checklist" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Desaprisk" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DesapriskDao" %>
 <%@ page import="io.github.carlos_emr.SxmlMisc" %>
@@ -108,16 +113,14 @@
 
         //get the risk data from table desaprisk for other risk factors
         Desaprisk darp = desapriskDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+        String checkedFieldsJson = "[]";
 
         HashMap dataMap = new HashMap();
         if (darp != null) {
             String risk_content = darp.getRiskContent();
             String checklist_content = darp.getChecklistContent();
-    %>
-    <script type="text/javascript">
-        xmlText = "<xml><planner><%=risk_content%><%=checklist_content%></planner></xml>";
-    </script>
-    <%
+            checkedFieldsJson = AntenatalPlannerCheckedFields.toJsonArray(risk_content, checklist_content);
+
             //set the riskdata bean from xml file
             Properties savedar1risk1 = risks.getRiskName(riskFileLocation); //risk_55
             StringBuffer tt;
@@ -131,6 +134,7 @@
 
         }
     %>
+    <div id="checked_fields" data-checked-fields="<carlos:encode value='<%= checkedFieldsJson %>' context="htmlAttribute"/>" hidden></div>
     <table bgcolor='silver' width='100%'>
         <tr>
             <td align="left">
@@ -138,7 +142,7 @@
                 <input type="submit" name="submit" value="Save and Exit"/>
                 <input type="button" value="  Exit  " onclick="javascript:return onExit();"/>
                 <input type="button" name="action" value="Print"
-                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&formId=<carlos:encode value='<%= form_no %>' context="uriComponent"/>');return false;"/>
+                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= SafeEncode.forUriComponent(demographic_no) %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= SafeEncode.forUriComponent(form_no) %>' context="javaScriptAttribute"/>');return false;"/>
             </td>
             <td align="right">
                 <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarriskedit_99_12');return false;">Edit OB Risks</a> |
@@ -204,7 +208,7 @@ else {
                 <input type="submit" name="submit" value="Save and Exit"/>
                 <input type="button" value="  Exit  " onclick="javascript:return onExit();"/>
                 <input type="button" name="action" value="Print"
-                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= form_no %>' context="javaScriptAttribute"/>');return false;"/>
+                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= SafeEncode.forUriComponent(demographic_no) %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= SafeEncode.forUriComponent(form_no) %>' context="javaScriptAttribute"/>');return false;"/>
             </td>
             <td align="right">
                 <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarriskedit_99_12');return false;">Edit OB Risks</a> |
@@ -215,36 +219,30 @@ else {
 
 </form>
 <script type="text/javascript">
-    // code for IE
-    //console.log(xmlText);
-    if (window.ActiveXObject) {
-        var doc = new ActiveXObject("Microsoft.XMLDOM");
-        doc.async = "false";
-        doc.loadXML(xmlText);
-    }
-// code for Mozilla, Firefox, Opera, etc.
-    else {
-        var parser = new DOMParser();
-        var doc = parser.parseFromString(xmlText, "text/xml");
-    }
-
-    //console.log(doc.nodeName+" "+doc.nodeType);
-
-
-    var x = doc.getElementsByTagName("planner");
-
-    //console.log(x.nodeName);
-    for (var i = 0; i < x.length; i++) {
-        //console.log("WHAT IS X "+x[i]);
-        var childs = x[i].childNodes;
-        //console.log("WHAT IS "+childs);
-        for (var j = 0; j < childs.length; j++) {
-            //console.log(childs[j].nodeName);
-            var ele = document.getElementById(childs[j].nodeName);
-            ele.checked = true;
+    (function () {
+        var dataEl = document.getElementById("checked_fields");
+        if (!dataEl || !dataEl.dataset.checkedFields) {
+            return;
         }
-    }
-
+        var ids;
+        try {
+            ids = JSON.parse(dataEl.dataset.checkedFields);
+        } catch (e) {
+            return;
+        }
+        if (!Array.isArray(ids)) {
+            return;
+        }
+        for (var i = 0; i < ids.length; i++) {
+            if (typeof ids[i] !== "string") {
+                continue;
+            }
+            var ele = document.getElementById(ids[i]);
+            if (ele && ele.type === "checkbox") {
+                ele.checked = true;
+            }
+        }
+    })();
 </script>
 </body>
 </html>
