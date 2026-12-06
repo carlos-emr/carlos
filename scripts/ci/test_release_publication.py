@@ -150,6 +150,55 @@ class ReleasePublicationTest(unittest.TestCase):
         with self.assertRaisesRegex(gate.EvidenceError, "checksum"):
             gate.candidate(assets, tag, self.source, self.root)
 
+    def test_labpull_asset_requires_tagged_pin_correct_metadata_and_checksum(self):
+        assets, tag = self.make_candidate()
+        staging = self.root / "labpull/DEBIAN"
+        staging.mkdir(parents=True)
+        staging.chmod(0o755)
+        control = staging / "control"
+        deb = assets / "carlos-labpull_2.0.0_all.deb"
+        checksum = assets / (deb.name + ".sha256")
+
+        def build(version):
+            control.write_text(f"Package: carlos-labpull\nVersion: {version}\nArchitecture: all\n"
+                               "Maintainer: Synthetic <fake@example.invalid>\nDescription: synthetic fixture\n")
+            subprocess.run(["dpkg-deb", "--build", "--root-owner-group", str(staging.parent), str(deb)],
+                           check=True, stdout=subprocess.DEVNULL)
+            checksum.write_text(f"{gate.digest(deb)}  {deb.name}\n")
+
+        build("2.0.0")
+        with self.assertRaisesRegex(gate.EvidenceError, "Candidate package set"):
+            gate.candidate(assets, tag, self.source, self.root)
+        (self.root / "debian/carlos-labpull.pin").write_text("tag=2.0.0\n")
+        frozen = gate.candidate(assets, tag, self.source, self.root)
+        self.assertEqual(frozen["assets"][deb.name], gate.digest(deb))
+        build("2.0.1")
+        with self.assertRaisesRegex(gate.EvidenceError, "incorrect version"):
+            gate.candidate(assets, tag, self.source, self.root)
+        build("2.0.0")
+        checksum.unlink()
+        with self.assertRaisesRegex(gate.EvidenceError, "incomplete"):
+            gate.candidate(assets, tag, self.source, self.root)
+        deb.unlink()
+        with self.assertRaisesRegex(gate.EvidenceError, "missing required Debian packages"):
+            gate.candidate(assets, tag, self.source, self.root)
+
+    def test_labpull_attestation_requires_release_workflow_and_exact_tag(self):
+        (self.root / "debian").mkdir()
+        (self.root / "debian/carlos-labpull.pin").write_text("tag=2.0.0\n")
+        assets = self.root / "assets"
+        assets.mkdir()
+        asset = assets / "carlos-labpull_2.0.0_all.deb"
+        asset.touch()
+        with patch.object(gate.subprocess, "run") as run:
+            gate.verify_provenance("org/repo", self.source, assets, self.root)
+        run.assert_called_once_with(
+            ["gh", "attestation", "verify", str(asset), "--repo", "carlos-emr/carlos-labpull",
+             "--signer-workflow", "carlos-emr/carlos-labpull/.github/workflows/release.yml",
+             "--source-ref", "refs/tags/2.0.0"],
+            check=True,
+        )
+
     def test_local_debian_prerelease_names_with_published_checksum_names_are_valid(self):
         assets, tag = self.make_candidate()
         for published in sorted(assets.glob("carlos-emr*.deb")):

@@ -209,7 +209,8 @@ Recommends:
 # logrotate consumes /etc/logrotate.d/carlos-emr; without it the ModSecurity
 # audit log grows unbounded, so this is a strong recommendation rather than a
 # suggestion.
- logrotate
+ logrotate,
+ carlos-labpull
 Suggests:
  fail2ban,
  nftables

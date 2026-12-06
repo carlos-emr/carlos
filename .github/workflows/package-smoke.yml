@@ -166,6 +166,10 @@ jobs:
             debian/fetch-carlos-ctl.sh "$DEBS_DIR"
             python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
           fi
+      - name: Obtain the verified Lab Pull companion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/candidate_labpull_package.py --destination "$DEBS_DIR"
       - name: Install complete packages and reset the initial account
         run: bash scripts/deb-docker-validation.sh up
       - name: Verify the installed report lease upgrade
@@ -190,6 +194,9 @@ jobs:
             --only lab-version-ingestion --only lab-qualified-results \
             --only report-cdm --only cdm-measurement-report \
             --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
+      - name: Verify signed lab import and retry through the front door
+        if: matrix.province == 'on'
+        run: bash scripts/deb-docker-validation.sh suite --only lab-upload-signed-feed
       - name: Capture server errors after an installed browser failure
         if: failure() && steps.installed_browser.outcome == 'failure'
         run: |

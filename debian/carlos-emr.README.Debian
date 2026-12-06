@@ -80,6 +80,12 @@ Verify, then install:
   sudo apt install --no-remove ./carlos-emr_<version>_amd64.deb \
       ./carlos-emr-drugref_<version>_all.deb ./carlos-ctl_<ctl-version>_all.deb
 
+For Excelleris lab pulls, fetch carlos-labpull_<labpull-version>_all.deb
+and its .sha256 from the same release. Verify the checksum and the attestation
+from carlos-emr/carlos-labpull, then append the local .deb to the install
+command. See https://github.com/carlos-emr/carlos-labpull/blob/main/docs/excelleris-pull.md
+for configuration and scheduler migration.
+
 Releases up to and including 2026.08.0-alpha13 publish carlos-emr as _all.deb
 and the renderer as a real carlos-emr-eform-renderer_<version>_amd64.deb; adjust
 the names above for those. Releases 2026.08.0-alpha14 through alpha17 also

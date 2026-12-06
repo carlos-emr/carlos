@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 
 from candidate_cli_package import specification as cli_specification, verify_package as verify_cli_package
+import candidate_labpull_package as labpull
 from cds_war_manifest import build_manifest
 from junit_evidence import EvidenceError
 from release_deployment import PACKAGE_TRANSFORMS, package_contents
@@ -75,10 +76,13 @@ def candidate(assets, tag, source, root=ROOT):
     for name, filename in PACKAGE_TRANSFORMS.items():
         file = root / filename
         expected[name] = {"bytes": file.stat().st_size, "sha256": digest(file)}
-    packages = set(re.findall(r"^Package:\s*(\S+)", (root / "debian/control").read_text(), re.M))
+    versions = dict.fromkeys(re.findall(r"^Package:\s*(\S+)", (root / "debian/control").read_text(), re.M), version)
     ctl = cli_specification(root)
     verify_cli_package(assets / ctl['name'], ctl)
-    packages.add("carlos-ctl")
+    versions["carlos-ctl"] = ctl["version"]
+    labpull_version = labpull.pinned_version(root)
+    if labpull_version is not None:
+        versions["carlos-labpull"] = labpull_version
     seen = set()
     payload_names = {war.name}
     emr_package_hash = None
@@ -86,7 +90,7 @@ def candidate(assets, tag, source, root=ROOT):
         fields = subprocess.check_output(["dpkg-deb", "-f", str(deb), "Package", "Version", "Architecture"], text=True)
         fields = dict(line.split(": ", 1) for line in fields.splitlines())
         package = fields.get("Package")
-        if package not in packages or package in seen or fields.get("Version") != (ctl['version'] if package == "carlos-ctl" else version):
+        if package not in versions or package in seen or fields.get("Version") != versions[package]:
             raise EvidenceError("Candidate package set has a duplicate, missing or incorrect version")
         if fields.get("Architecture") != ("amd64" if package == "carlos-emr" else "all"):
             raise EvidenceError("Candidate package architecture differs from the supported release")
@@ -100,7 +104,7 @@ def candidate(assets, tag, source, root=ROOT):
             emr_package_hash = digest(deb)
             if package_contents(deb, emr_package_hash)["entries"] != expected:
                 raise EvidenceError("Final Debian application differs from the qualified WAR and reviewed transforms")
-    if seen != packages:
+    if seen != versions.keys():
         raise EvidenceError("Candidate is missing required Debian packages")
     sbom = assets / f"carlos-{tag}-cyclonedx.json"
     if read_json(sbom).get("bomFormat") != "CycloneDX":
@@ -175,10 +179,16 @@ def verify_draft_assets(repo, tag, verified_assets):
         raise EvidenceError("Draft assets changed after verification")
 
 
-def verify_provenance(repo, source, assets):
+def verify_provenance(repo, source, assets, root=ROOT):
     """Metadata inside an archive alone cannot prove which source built it."""
     for file in sorted(assets.iterdir()):
         if file.name.endswith(".sha256"):
+            continue
+        if file.name.startswith("carlos-labpull_") and file.suffix == ".deb":
+            version = labpull.pinned_version(root)
+            if version is None or file.name != labpull.package_name(version):
+                raise EvidenceError("Unexpected Carlos Lab Pull asset for provenance verification")
+            labpull.verify_provenance(file, version)
             continue
         if file.name.startswith("carlos-ctl_") and file.suffix == ".deb":
             command = ["gh", "attestation", "verify", str(file), "--repo", "carlos-emr/carlos-ctl"]

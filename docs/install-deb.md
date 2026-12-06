@@ -15,6 +15,7 @@ an administration tool — a working, secured EMR from `apt install`.
 | `carlos-emr` | CARLOS on a dedicated Tomcat 11 instance, MariaDB with least-privilege accounts, an nginx front door running ModSecurity 3 + OWASP CRS in blocking mode, HTTPS (self-signed by default, Let's Encrypt on request), and nightly restic backups with a weekly restore drill |
 | `carlos-ctl` | The `carlos-ctl` administration command (`check`, logs, restarts, schema migrations, certificates, the WAF, backups, the OSCAR 19 import). Its own package, built and released from [carlos-emr/carlos-ctl](https://github.com/carlos-emr/carlos-ctl); `carlos-emr` depends on it, and every CARLOS release re-attaches the pinned `carlos-ctl` release so one download page carries the whole install |
 | `carlos-emr-drugref` | DrugRef2, the drug and drug-interaction reference CARLOS queries when prescribing — co-deployed, loopback-only, with the Health Canada Drug Product Database seed loaded on install |
+| `carlos-labpull` | Recommended companion for [Excelleris lab pulls](excelleris-pull.md). A site enables its schedule after configuring the clinic's credentials. |
 
 ## Requirements
 
@@ -112,6 +113,24 @@ sudo apt install --no-remove ./carlos-emr_<version>_amd64.deb \
                  ./carlos-emr-drugref_<version>_all.deb
 ```
 
+For Excelleris lab pulls, download the `carlos-labpull` package and checksum from
+the same release and append `./carlos-labpull_<labpull-version>_all.deb` to the
+install command. The companion has its own version. Verify it before including it.
+
+```bash
+sha256sum -c carlos-labpull_<labpull-version>_all.deb.sha256
+gh attestation verify carlos-labpull_<labpull-version>_all.deb --repo carlos-emr/carlos-labpull
+```
+
+The downloaded companion file must be listed explicitly in the local-file install
+command. With a configured APT index that includes `carlos-labpull`, APT can
+select it via the `carlos-emr` recommendation. APT uses the host's configured
+archives, trusted signing keys, and package priorities for that selection.
+Run `apt-cache policy carlos-labpull` to see the candidate version and archive.
+Use the verified local release files to install the exact package shipped with
+the CARLOS release. Follow the [Lab Pull setup and migration guide](excelleris-pull.md)
+before enabling the timer.
+
 `<version>` is the release's Debian version as it appears in the asset name,
 with dots throughout — for example `2026.08.0.alpha14`, giving
 `carlos-emr_2026.08.0.alpha14_amd64.deb`. `<ctl-version>` is the `carlos-ctl`
@@ -160,6 +179,7 @@ What each package is for:
 | `carlos-emr` | The EMR itself: application, database schema, nginx front door, WAF, TLS, backups, and the browser that turns saved eForms into PDFs (eForm print, fax and archive have no other path). | No. |
 | `carlos-ctl` | The administration command; `carlos-emr` depends on it (its installer runs `carlos-ctl` verbs). | No — apt refuses to install `carlos-emr` without it. |
 | `carlos-emr-drugref` | Drug and interaction lookups when prescribing. | Only if you never prescribe — searches return nothing without it. |
+| `carlos-labpull` | Scheduled Excelleris pull and upload. | Yes, sites select it when using Excelleris. |
 
 apt may print this while installing local files. It is harmless:
 
@@ -476,6 +496,9 @@ version. For the standard installation this means all three files (the
 already have, apt reports it as already the newest and moves on).
 If you intentionally omitted DrugRef, supply only the packages you use and
 add `--no-install-recommends` to keep it absent.
+If you use Carlos Lab Pull, include its verified companion `.deb` when updating
+it. The companion versions independently. Sites with a manual Excelleris
+installation should follow the [scheduler migration instructions](excelleris-pull.md).
 Offering only a newer main package
 can cause apt to propose removing a companion. Keep `--no-remove` so that
 proposal fails instead of removing prescription lookup.

@@ -28,7 +28,9 @@ and provenance attestations), plus the pinned `carlos-ctl` package, that set up 
 x86-64 machine: the application, MariaDB, an nginx +
 ModSecurity web application firewall, HTTPS, scheduled encrypted backups,
 eForm PDF rendering, and the `carlos-ctl` administration tool — with every
-long-running component under an unprivileged account.
+long-running component under an unprivileged account. Releases that carry
+[`carlos-labpull`](docs/excelleris-pull.md) also include the optional Excelleris
+lab pull package.
 
 ```bash
 sudo apt install ./carlos-emr_<version>_amd64.deb \
@@ -36,6 +38,9 @@ sudo apt install ./carlos-emr_<version>_amd64.deb \
                  ./carlos-emr-drugref_<version>_all.deb
 sudo carlos-ctl check
 ```
+
+For Excelleris lab pulls, add the verified `./carlos-labpull_<labpull-version>_all.deb`
+to the same install command and follow the [setup guide](docs/excelleris-pull.md).
 
 Full install and quickstart guide: **[docs/install-deb.md](docs/install-deb.md)**;
 administration reference: **[carlos-ctl](https://github.com/carlos-emr/carlos-ctl/blob/main/docs/carlos-ctl.md)**

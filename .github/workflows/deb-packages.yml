@@ -200,6 +200,16 @@ jobs:
                 missing_pkgs="$missing_pkgs carlos-ctl($ctl_tag)"
               fi
             fi
+            if [ -f debian/carlos-labpull.pin ]; then
+              labpull_name="$(python3 scripts/ci/candidate_labpull_package.py)"
+              assets="$(printf '%s\n' "$info" | tail -n +2)"
+              for asset in "$labpull_name" "$labpull_name.sha256"; do
+                if ! printf '%s\n' "$assets" | grep -qxF "$asset"; then
+                  state=missing
+                  missing_pkgs="$missing_pkgs $asset"
+                fi
+              done
+            fi
           fi
           case "$state" in
             draft|none)
@@ -355,6 +365,14 @@ jobs:
           python3 scripts/ci/candidate_cli_package.py verify --destination /tmp/carlos-ctl
           cp /tmp/carlos-ctl/carlos-ctl_*_all.deb /tmp/carlos-ctl/carlos-ctl_*_all.deb.sha256 release-assets/
           ls -la release-assets
+
+      - name: Add the pinned carlos-labpull package to the release assets
+        if: env.SKIP != 'true' && env.QUALIFICATION_RUN == ''
+        run: |
+          set -euo pipefail
+          if [ -f debian/carlos-labpull.pin ]; then
+            python3 scripts/ci/candidate_labpull_package.py --destination release-assets
+          fi
 
       - name: Upload and verify the release assets
         if: env.SKIP != 'true' && env.QUALIFICATION_RUN == ''
