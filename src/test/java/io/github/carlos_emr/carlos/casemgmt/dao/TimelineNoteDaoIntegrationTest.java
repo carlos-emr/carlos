@@ -139,6 +139,38 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
     }
 
     @Test
+    void shouldHydrateIssuesOnlyForReturnedNotes_whenLatestNotesAreLimited() {
+        var expected = new ArrayList<Long>();
+        for (int i = 0; i < 10; i++) {
+            var current = note("tl-limit-" + i, FIRST);
+            current.setObservation_date(new Date(1_750_000_000_000L + i * 60_000L));
+            current.getIssues().add(linkedIssue("TLL" + i));
+            expected.addFirst(current.getId());
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            var notes = caseManagementNoteDAO.getNotesByDemographic(PATIENT, 2);
+            assertThat(notes).extracting(CaseManagementNote::getId).containsExactlyElementsOf(expected.subList(0, 2));
+            assertThat(notes).allSatisfy(note -> {
+                assertThat(org.hibernate.Hibernate.isInitialized(note.getIssues())).isTrue();
+                assertThat(note.getIssues()).hasSize(1);
+            });
+            assertThat(notes).extracting(note -> note.getIssues().iterator().next().getIssue().getCode())
+                    .containsExactly("TLL9", "TLL8");
+            assertThat(stats.getEntityStatistics(CaseManagementIssue.class.getName()).getLoadCount())
+                    .as("issue entities hydrated for the two returned notes").isEqualTo(2);
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
+    }
+
+    @Test
     void shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter reporter) {
         var expected = new HashMap<Long, String>();
         for (int index = 0; index < 20; index++) {

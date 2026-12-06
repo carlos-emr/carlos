@@ -643,5 +643,124 @@ class TestRouterModel(unittest.TestCase):
         self.assertEqual(answer("/carlos/provider/providercontrol"), proxied())
 
 
+class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
+    """Pins the #6777 IPv6 /64 rate-limit key mapping and #6642 enforcing
+    form-action CSP policy in carlos-emr-limits.conf and carlos-emr-headers.conf."""
+
+    HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"
+
+    def test_every_limit_zone_keys_on_normalized_ipv6_prefix_variable(self):
+        text = LIMITS.read_text(encoding="utf-8")
+        self.assertRegex(text, r"map\s+\$binary_remote_addr\s+\$carlos_rate_limit_key\s*\{")
+        self.assertIn(r'"~\A(?s)\x00{10}\xff\xff(.{4})\z" $1;', text)
+        self.assertIn(r'"~\A(?s)(.{8}).{8}\z"             $1;', text)
+        zones = re.findall(r"^limit_(?:req|conn)_zone\s+(\S+)\s+zone=(\w+):", text, re.M)
+        self.assertGreaterEqual(len(zones), 9)
+        for key, name in zones:
+            with self.subTest(zone=name):
+                self.assertEqual(key, "$carlos_rate_limit_key")
+
+    def test_headers_snippet_and_csp_map_enforce_form_action_with_exact_route_exceptions(self):
+        headers = self.HEADERS.read_text(encoding="utf-8")
+        self.assertRegex(
+            headers,
+            re.compile(r"^add_header\s+Content-Security-Policy\s+\$carlos_enforcing_csp\s+always;", re.M),
+        )
+
+        limits = parse(tokenize(LIMITS.read_text(encoding="utf-8")))[0]
+        csp_maps = [children for name, args, children in limits
+                    if name == "map" and args == ["$uri", "$carlos_enforcing_csp"]]
+        self.assertEqual(len(csp_maps), 1)
+        entries = [(d, args[0]) for d, args, _ in csp_maps[0]]
+        defaults = [val for pat, val in entries if pat == "default"]
+        self.assertEqual(
+            defaults,
+            ["frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"],
+        )
+
+        def resolve_csp(uri: str) -> str:
+            for pat, val in entries:
+                if pat.startswith("~*") and re.search(pat[2:], uri, re.IGNORECASE):
+                    return val
+            return defaults[0]
+
+        for path in ("/carlos/login", "/carlos/provider/providercontrol",
+                     "/carlos/ws/oauth/authorizeEvil", "/carlos/common/OntarioMDRedirectEvil"):
+            with self.subTest(path=path):
+                self.assertIn("form-action 'self'", resolve_csp(path))
+
+        for path in ("/carlos/ws/oauth/authorize", "/carlos/ws/oauth/authorize/",
+                     "/carlos;x=1/ws/oauth/authorize"):
+            with self.subTest(path=path):
+                policy = resolve_csp(path)
+                self.assertEqual(policy, "frame-ancestors 'self'; base-uri 'self'; object-src 'none'")
+
+        for path in ("/carlos/common/OntarioMDRedirect", "/carlos/common;x=1/OntarioMDRedirect"):
+            with self.subTest(path=path):
+                policy = resolve_csp(path)
+                self.assertEqual(
+                    policy,
+                    "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca",
+                )
+
+    def test_preinst_and_postinst_detect_nginx_limit_zone_key_changes_for_restart(self):
+        """Nginx rejects SIGHUP reload when an existing limit_req_zone or limit_conn_zone
+        changes its key expression; preinst/postinst must detect the change and restart."""
+        import subprocess
+        import tempfile
+
+        preinst = ROOT / "debian" / "carlos-emr.preinst"
+        postinst = ROOT / "debian" / "carlos-emr.postinst"
+        postinst_text = postinst.read_text(encoding="utf-8")
+        # Extract the exact nginx_limit_zones_changed() function from postinst.
+        fn_match = re.search(
+            r"^nginx_limit_zones_changed\(\)\s*\{.*?^\}",
+            postinst_text,
+            re.M | re.S,
+        )
+        self.assertIsNotNone(fn_match, "nginx_limit_zones_changed helper missing from postinst")
+        self.assertIn('if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then', postinst_text)
+        self.assertIn("NGINX_ACTION=restart", postinst_text)
+
+        new_limits = LIMITS.read_text(encoding="utf-8")
+        old_limits = new_limits.replace("$carlos_rate_limit_key", "$binary_remote_addr")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            limits_path = Path(tmp) / "carlos-emr-limits.conf"
+            state_path = Path(tmp) / "preinst-nginx-limit-zones"
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "CARLOS_ALLOW_UPGRADE_DURING_CDS_IMPORT": "1",
+                "CARLOS_NGINX_LIMITS_CONF": str(limits_path),
+                "CARLOS_NGINX_LIMITS_STATE": str(state_path),
+            }
+
+            # Case 1: upgrade from $binary_remote_addr -> $carlos_rate_limit_key => changed (rc 0)
+            limits_path.write_text(old_limits, encoding="utf-8")
+            pre = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0~beta9"],
+                                 capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre.returncode, 0, pre.stderr)
+            self.assertTrue(state_path.is_file())
+
+            limits_path.write_text(new_limits, encoding="utf-8")
+            probe = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe.returncode, 0, "changed zone keys must trigger nginx restart")
+            self.assertFalse(state_path.exists(), "postinst check must clean up state file")
+
+            # Case 2: subsequent upgrade with identical zone keys => unchanged (rc 1 -> reload)
+            pre2 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0~beta10"],
+                                  capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre2.returncode, 0, pre2.stderr)
+            probe2 = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe2.returncode, 1, "identical zone keys must keep graceful reload")
+            self.assertFalse(state_path.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -63,6 +63,7 @@ REQUIRED_CASES = {
         "shouldBoundLargePageQueriesAndKeepEditorListsIndependent_acrossTheBatchBoundary",
         "shouldFetchDistinctIssueDefinitionsInOneQuery_whenThePersistenceContextIsCold",
         "shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter)",
+        "shouldHydrateIssuesOnlyForReturnedNotes_whenLatestNotesAreLimited",
     },
     SCHEDULE_TEMPLATE_FAMILY: {"shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"},
     "UserPropertyDAOIntegrationTest": {

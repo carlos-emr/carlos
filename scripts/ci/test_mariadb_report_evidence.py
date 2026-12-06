@@ -22,6 +22,7 @@ SPEC.loader.exec_module(MODULE)
 TIMELINE_COLD_CASES = {
     "shouldFetchDistinctIssueDefinitionsInOneQuery_whenThePersistenceContextIsCold",
     "shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter)",
+    "shouldHydrateIssuesOnlyForReturnedNotes_whenLatestNotesAreLimited",
 }
 
 GROWTH_REQUIRED_CASES = {

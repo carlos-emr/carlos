@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {
   patientStateQueries, readPatientState, assertPatientStateUnchanged, invalidPatientParameters, assertRequestPatient,
-  noteLockEndpoint, enterChartInSession, observeNoteLockBeacon, isOwnedLockRelease, consumeDeliveredLockReleases, prepareVascularTrackerFixture, assertVitalsMoreHistory,
+  noteLockEndpoint, enterChartInSession, observeNoteLockBeacon, isOwnedLockRelease, observeRequestEnd, consumeDeliveredLockReleases, prepareVascularTrackerFixture, assertVitalsMoreHistory,
   saveCurrentChartNote, assertVtControlLabel,
 } = require('./echart-two-patient-isolation-playwright-checks');
 
@@ -375,6 +375,31 @@ test('the unload proof matches the captured positive saved revision and rejects 
   assert.equal(isOwnedLockRelease(releaseSaved, '123', '0', '999'), false);
   assert.equal(isOwnedLockRelease(releaseSaved, '123', '19', '999'), false);
   assert.equal(isOwnedLockRelease(lockRelease(), '123', '18', '999'), false);
+});
+
+test('a departing lock observes the exact request finishing or failing after headers', async () => {
+  const {EventEmitter} = require('node:events');
+  for (const event of ['requestfinished', 'requestfailed']) {
+    const page = new EventEmitter();
+    const target = lockRelease();
+    const observation = observeRequestEnd(page, request => request === target, 1000);
+    page.emit('response', {request: () => target});
+    page.emit(event, lockRelease());
+    assert.equal(page.listenerCount('requestfailed'), 1);
+    page.emit(event, target);
+    assert.equal(await observation.promise, target);
+    assert.equal(page.listenerCount('requestfinished'), 0);
+    assert.equal(page.listenerCount('requestfailed'), 0);
+  }
+});
+
+test('a missing note-lock terminal event times out and detaches both listeners', async () => {
+  const {EventEmitter} = require('node:events');
+  const page = new EventEmitter();
+  const observation = observeRequestEnd(page, () => true, 10);
+  await assert.rejects(observation.promise, /did not finish or fail in time/);
+  assert.equal(page.listenerCount('requestfinished'), 0);
+  assert.equal(page.listenerCount('requestfailed'), 0);
 });
 
 test('delivered unload consumption removes only the captured abandoned ping and preserves unrelated failures', () => {

@@ -1162,4 +1162,264 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
         verify(chain,org.mockito.Mockito.times(enforce ? 1 : 2)).doFilter(request,response);
     }
 
+    // -------------------------------------------------------------------------
+    // IPv4 / IPv6 normalization & prefix aggregation (#6777 / #6891)
+    // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("IPv4/IPv6 key normalization and prefix aggregation")
+    class IpKeyNormalization {
+
+        @Test
+        @DisplayName("should aggregate distinct IPv6 interface identifiers within the same /64 prefix")
+        void shouldAggregateIpv6Clients_withinSameSlash64Prefix() throws Exception {
+            initFilter(true, 2, 60);
+
+            HttpServletResponse res1 = mock(HttpServletResponse.class);
+            HttpServletResponse res2 = mock(HttpServletResponse.class);
+            HttpServletResponse res3 = mock(HttpServletResponse.class);
+            HttpServletResponse otherPrefixRes = mock(HttpServletResponse.class);
+
+            filter.doFilter(requestForIp("2001:db8:abcd:1234::1"), res1, chain);
+            filter.doFilter(requestForIp("2001:0db8:abcd:1234:ffff:eeee:dddd:cccc"), res2, chain);
+            filter.doFilter(requestForIp("2001:db8:abcd:1234::9999"), res3, chain);
+            filter.doFilter(requestForIp("2001:db8:abcd:1235::1"), otherPrefixRes, chain);
+
+            verify(res1, never()).sendError(anyInt(), anyString());
+            verify(res2, never()).sendError(anyInt(), anyString());
+            verify(res3).sendError(eq(429), anyString());
+            verify(otherPrefixRes, never()).sendError(anyInt(), anyString());
+            assertThat(filter.getCounters().keySet()).containsExactlyInAnyOrder(
+                    "2001:db8:abcd:1234:0:0:0:0/64",
+                    "2001:db8:abcd:1235:0:0:0:0/64");
+        }
+
+        @Test
+        @DisplayName("should unwrap IPv4-mapped IPv6 addresses onto the same IPv4 /32 bucket")
+        void shouldShareIpv4Bucket_forIpv4AndIpv4MappedIpv6() throws Exception {
+            initFilter(true, 2, 60);
+
+            HttpServletResponse res1 = mock(HttpServletResponse.class);
+            HttpServletResponse res2 = mock(HttpServletResponse.class);
+            HttpServletResponse res3 = mock(HttpServletResponse.class);
+            HttpServletResponse adjacentRes = mock(HttpServletResponse.class);
+
+            filter.doFilter(requestForIp("192.0.2.10"), res1, chain);
+            filter.doFilter(requestForIp("::ffff:192.0.2.10"), res2, chain);
+            filter.doFilter(requestForIp("0:0:0:0:0:ffff:192.0.2.10"), res3, chain);
+            filter.doFilter(requestForIp("192.0.2.11"), adjacentRes, chain);
+
+            verify(res1, never()).sendError(anyInt(), anyString());
+            verify(res2, never()).sendError(anyInt(), anyString());
+            verify(res3).sendError(eq(429), anyString());
+            verify(adjacentRes, never()).sendError(anyInt(), anyString());
+            assertThat(filter.getCounters().keySet()).containsExactlyInAnyOrder("192.0.2.10", "192.0.2.11");
+        }
+
+        @Test
+        @DisplayName("should respect configurable WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH and fall back to 64 on invalid values")
+        void shouldConfigureIpv6PrefixLength_andFallbackWhenInvalid() throws Exception {
+            when(mockProperties.getProperty(RateLimitFilter.IPV6_PREFIX_LENGTH_PROPERTY)).thenReturn("48");
+            initFilter(true, 1, 60);
+            assertThat(filter.getIpv6PrefixLength()).isEqualTo(48);
+
+            HttpServletResponse res1 = mock(HttpServletResponse.class);
+            HttpServletResponse res2 = mock(HttpServletResponse.class);
+            filter.doFilter(requestForIp("2001:db8:abcd:0001::1"), res1, chain);
+            filter.doFilter(requestForIp("2001:db8:abcd:0002::9"), res2, chain);
+            verify(res2).sendError(eq(429), anyString());
+            assertThat(filter.getCounters().keySet()).containsExactly("2001:db8:abcd:0:0:0:0:0/48");
+
+            // Out-of-range, blank, and non-numeric values fall back cleanly to /64
+            for (String invalid : new String[]{"   ", "0", "129", "-1", "not-a-number"}) {
+                filter.destroy();
+                filter = new RateLimitFilter();
+                when(mockProperties.getProperty(RateLimitFilter.IPV6_PREFIX_LENGTH_PROPERTY)).thenReturn(invalid);
+                initFilter(true, 10, 60);
+                assertThat(filter.getIpv6PrefixLength()).as("invalid prefix %s", invalid).isEqualTo(64);
+            }
+        }
+
+        @Test
+        @DisplayName("should match exempt IPs by exact host address before IPv6 /64 prefix masking")
+        void shouldMatchExemptIpsByExactHost_beforeIpv6PrefixMasking() throws Exception {
+            initFilter(true, 1, 60);
+
+            // Both loopback forms (::1 and expanded, plus IPv4-mapped loopback) are exempt
+            for (String loopback : new String[]{"127.0.0.1", "::ffff:127.0.0.1", "::1", "0:0:0:0:0:0:0:1"}) {
+                HttpServletResponse res = mock(HttpServletResponse.class);
+                filter.doFilter(requestForIp(loopback), res, chain);
+                filter.doFilter(requestForIp(loopback), res, chain);
+                verify(res, never()).sendError(anyInt(), anyString());
+            }
+
+            // Blank remoteAddr is not exempt
+            HttpServletResponse blankRes = mock(HttpServletResponse.class);
+            filter.doFilter(requestForIp("   "), blankRes, chain);
+            filter.doFilter(requestForIp("   "), blankRes, chain);
+            verify(blankRes).sendError(eq(429), anyString());
+
+            // ::2 shares ::/64 with ::1, so it MUST NOT inherit ::1's exemption
+            HttpServletResponse nonLoopbackRes = mock(HttpServletResponse.class);
+            filter.doFilter(requestForIp("::2"), nonLoopbackRes, chain);
+            filter.doFilter(requestForIp("::2"), nonLoopbackRes, chain);
+            verify(nonLoopbackRes).sendError(eq(429), anyString());
+        }
+
+        @Test
+        @DisplayName("should handle brackets, IPv6 zone IDs, non-IP strings, non-byte-aligned prefixes, and blanks safely")
+        void shouldNormalizeEdgeCaseIpInputs_withoutThrowing() throws Exception {
+            assertThat(RateLimitFilter.normalizeRateLimitKey("[2001:db8:1:2::5]", 64))
+                    .isEqualTo("2001:db8:1:2:0:0:0:0/64");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("[unclosed", 64)).isEqualTo("[unclosed");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("fe80::1%eth0", 64))
+                    .isEqualTo("fe80:0:0:0:0:0:0:0/64");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("host%1", 64)).isEqualTo("host%1");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("2001:db8:abcd:ffff::1", 52))
+                    .isEqualTo("2001:db8:abcd:f000:0:0:0:0/52");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("2001:db8::1", 128))
+                    .isEqualTo("2001:db8:0:0:0:0:0:1/128");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("2001:db8::1", -8))
+                    .isEqualTo("0:0:0:0:0:0:0:0/1");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("2001:db8::1", 256))
+                    .isEqualTo("2001:db8:0:0:0:0:0:1/128");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("not-an-ip", 64)).isEqualTo("not-an-ip");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("   ", 64)).isEmpty();
+            assertThat(RateLimitFilter.normalizeRateLimitKey(null, 64)).isEmpty();
+            assertThat(RateLimitFilter.canonicalExactIp("::ffff:10.1.2.3")).isEqualTo("10.1.2.3");
+            assertThat(RateLimitFilter.canonicalExactIp("not-an-ip")).isEqualTo("not-an-ip");
+            assertThat(RateLimitFilter.canonicalExactIp(null)).isEmpty();
+
+            // Leading-comma X-Forwarded-For (empty first hop) and repeated trusted-proxy mismatch suppression
+            when(mockProperties.getProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY)).thenReturn("10.0.0.1");
+            initFilter(true, 10, 60);
+            HttpServletRequest emptyFirstHop = requestForIp("10.0.0.1");
+            when(emptyFirstHop.getHeader("X-Forwarded-For")).thenReturn(" , 203.0.113.5");
+            filter.doFilter(emptyFirstHop, mock(HttpServletResponse.class), chain);
+            assertThat(filter.forwardedAddressWarningIpCount()).isZero();
+
+            HttpServletRequest mismatchReq = requestForIp("10.0.0.1");
+            when(mismatchReq.getHeader("X-Forwarded-For")).thenReturn("203.0.113.5");
+            filter.doFilter(mismatchReq, mock(HttpServletResponse.class), chain);
+            filter.doFilter(mismatchReq, mock(HttpServletResponse.class), chain);
+            assertThat(filter.forwardedAddressWarningIpCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("should safely report empty state when filter is disabled")
+        void shouldReturnEmptyState_whenDisabled() throws Exception {
+            initFilterDisabled();
+            assertThat(filter.getCounters()).isEmpty();
+            assertThat(filter.forwardedAddressWarningIpCount()).isZero();
+            filter.evictStaleCounters();
+            filter.destroy();
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Bounded Caffeine eviction & concurrency (#6777 / #6891)
+    // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("Bounded Caffeine eviction under contention")
+    class BoundedCaffeineEviction {
+
+        @Test
+        @DisplayName("should keep counter cache bounded under concurrent rotating clients without losing hot-client enforcement")
+        void shouldStayBoundedAndRetainHotClient_underConcurrentRotatingTraffic() throws Exception {
+            when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn("enforce");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn("5");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS")).thenReturn("60");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_PATHS")).thenReturn("");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn("127.0.0.1,::1");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS")).thenReturn("300");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MAX_COUNTERS")).thenReturn("64");
+            filter.init(mock(FilterConfig.class));
+
+            // Warm cache to capacity so Caffeine's W-TinyLFU frequency sketch is active (as on a live server at capacity)
+            for (int i = 1; i <= 64; i++) {
+                filter.doFilter(requestForIp("198.51.101." + i), mock(HttpServletResponse.class), chain);
+            }
+            filter.evictStaleCounters();
+
+            // Prime a hot client well past its limit so W-TinyLFU records high frequency and promotes it
+            HttpServletResponse hotResp = mock(HttpServletResponse.class);
+            for (int i = 0; i < 12; i++) {
+                filter.doFilter(requestForIp("198.51.100.42"), hotResp, chain);
+            }
+            verify(hotResp, org.mockito.Mockito.atLeastOnce()).sendError(eq(429), anyString());
+            filter.evictStaleCounters();
+
+            // Flood concurrently from 8 threads x 40 rotating single-hit IPs (320 > maxCounterEntries)
+            int threadCount = 8;
+            var pool = java.util.concurrent.Executors.newFixedThreadPool(threadCount);
+            try {
+                java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+                for (int t = 0; t < threadCount; t++) {
+                    final int threadIdx = t;
+                    futures.add(pool.submit(() -> {
+                        for (int i = 1; i <= 40; i++) {
+                            try {
+                                filter.doFilter(
+                                        requestForIp("203.0." + threadIdx + "." + i),
+                                        mock(HttpServletResponse.class),
+                                        mock(FilterChain.class));
+                            } catch (Exception e) {
+                                throw new RuntimeException(e);
+                            }
+                        }
+                    }));
+                }
+                for (var f : futures) {
+                    f.get();
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+
+            assertThat(filter.getCounters().size()).isLessThanOrEqualTo(64);
+            assertThat(filter.getCounters()).containsKey("198.51.100.42");
+            HttpServletResponse postFloodResp = mock(HttpServletResponse.class);
+            filter.doFilter(requestForIp("198.51.100.42"), postFloodResp, chain);
+            verify(postFloodResp).sendError(eq(429), anyString());
+        }
+
+        @Test
+        @DisplayName("should expire shorter global counters independently of longer path-tier windows")
+        void shouldExpireEachTierIndependently_withPerEntryCounterExpiry() throws Exception {
+            var fakeNow = new java.util.concurrent.atomic.AtomicLong(10_000L);
+            filter.setClock(fakeNow::get);
+            initFilterWithPaths(true, 10, 1, "/login=5/60");
+
+            HttpServletRequest loginReq = requestForIp("198.51.100.77");
+            when(loginReq.getRequestURI()).thenReturn("/carlos/login");
+            filter.doFilter(loginReq, mock(HttpServletResponse.class), chain);
+            assertThat(filter.getCounters()).containsKeys("198.51.100.77", "198.51.100.77|/login");
+
+            // After 2.5s the 1s global counter is stale (> 2s) while the 60s /login counter stays live (< 120s)
+            fakeNow.addAndGet(2_500L);
+            filter.evictStaleCounters();
+            assertThat(filter.getCounters()).doesNotContainKey("198.51.100.77");
+            assertThat(filter.getCounters()).containsKey("198.51.100.77|/login");
+
+            // Exercise all three Expiry callbacks directly and verify monotonic ticker against backward steps
+            var expiry = new RateLimitFilter.CounterExpiry();
+            var shortCounter = new RateLimitFilter.FixedWindowCounter(10, 1_000L, fakeNow::get);
+            long expectedNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(2L);
+            assertThat(expiry.expireAfterCreate("k", shortCounter, 0L)).isEqualTo(expectedNanos);
+            assertThat(expiry.expireAfterUpdate("k", shortCounter, 0L, 0L)).isEqualTo(expectedNanos);
+            assertThat(expiry.expireAfterRead("k", shortCounter, 0L, 0L)).isEqualTo(expectedNanos);
+
+            var steppingClock = new java.util.concurrent.atomic.AtomicLong(5_000L);
+            var ticker = RateLimitFilter.monotonicClockTicker(steppingClock::get);
+            assertThat(ticker.read()).isZero();
+            steppingClock.set(6_500L);
+            long t1 = ticker.read();
+            assertThat(t1).isEqualTo(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(1_500L));
+            steppingClock.set(4_000L);
+            assertThat(ticker.read()).isEqualTo(t1);
+        }
+    }
+
 }

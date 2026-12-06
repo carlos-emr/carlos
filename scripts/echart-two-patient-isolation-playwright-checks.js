@@ -400,6 +400,33 @@ function isOwnedLockRelease(request, patient, noteId, provider) {
       .every(([name, value]) => data.getAll(name).length === 1 && data.get(name) === String(value));
 }
 
+// Observe both terminal events before navigation can discard the old document.
+function observeRequestEnd(page, matches, timeout) {
+  let stop;
+  const promise = new Promise((resolve, reject) => {
+    const finish = request => {
+      if (matches(request)) {
+        stop();
+        resolve(request);
+      }
+    };
+    const timer = setTimeout(() => {
+      stop();
+      reject(new Error('The departing note-lock request did not finish or fail in time'));
+    }, timeout);
+    stop = () => {
+      clearTimeout(timer);
+      page.off('requestfinished', finish);
+      page.off('requestfailed', finish);
+    };
+    page.on('requestfinished', finish);
+    page.on('requestfailed', finish);
+  });
+  // Navigation and the delivery checks can still be running when the timeout expires.
+  promise.catch(() => {});
+  return {promise, stop};
+}
+
 // After the SQL checks, match the recorder's own request object to the departing chart's
 // delivered release. Other pings can share its URL and error text during navigation.
 function consumeDeliveredLockReleases(recorder, releases) {
@@ -1712,6 +1739,7 @@ async function run(s) {
       && request.url() === endpoint && request.frame().page() === chartA;
     const onRequest = request => { if (isReleasePing(request)) releases.push(request); };
     chartA.on('request', onRequest);
+    const terminal = observeRequestEnd(chartA, request => request === releases[0], TIMEOUT);
     const release = chartA.waitForRequest(isReleasePing, {timeout: TIMEOUT});
     release.catch(() => {});
     try {
@@ -1733,16 +1761,13 @@ async function run(s) {
       await expectValue(sql, lockQuery, '0', 'Navigation left A\'s note lock behind');
       h.assert(JSON.stringify(sql.rows(otherLockQuery)) === JSON.stringify(otherLocks),
         'Releasing A\'s note lock changed B\'s note locks');
-      // The browser can report the delivered beacon as aborted only after A's document is gone:
-      // wait until each release has settled, so that its report is in before it is excused.
-      // The document may disappear before Playwright can retrieve the response.
-      // The strict recorder still retains every failure other than this delivered native ping.
-      const response = await ping.response().catch(() => null);
-      if (response) await response.finished().catch(() => null);
+      // The recorder must see the native request settle before its delivered abort can be consumed.
+      h.assert(await terminal.promise === ping, 'The terminal event belonged to a different request');
       const failure = ping.failure();
       h.assert(!failure || failure.errorText === 'net::ERR_ABORTED', 'The delivered lock request had an unexpected network error');
       consumeDeliveredLockReleases(recorder, releases);
     } finally {
+      terminal.stop();
       chartA.off('request', onRequest);
     }
     const editor = chartA.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
@@ -1781,6 +1806,6 @@ async function workflow(s) {
 
 if (require.main === module) runWorkflow('echart-two-patient-isolation', workflow, { openPatient: true });
 module.exports = { workflow, patientStateQueries, readPatientState, assertPatientStateUnchanged,
-  invalidPatientParameters, assertRequestPatient, noteLockEndpoint, enterChartInSession, observeNoteLockBeacon, isOwnedLockRelease, consumeDeliveredLockReleases,
+  invalidPatientParameters, assertRequestPatient, noteLockEndpoint, enterChartInSession, observeNoteLockBeacon, isOwnedLockRelease, observeRequestEnd, consumeDeliveredLockReleases,
   prepareVascularTrackerFixture, assertVitalsMoreHistory, saveCurrentChartNote,
   assertVtControlLabel, assertVascularTrackerAccessibility };
