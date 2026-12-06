@@ -81,6 +81,34 @@ if report.is_file():
         assert name in allowed and name not in checks and case.get('classname')=='playwright-suite'
         checks[name]=all(case.find(tag) is None for tag in ('failure','error','skipped'))
 info['afterBrowser']=checks
+if checks.get('error-sanitization') is False:
+    import ast
+    text=(w/'client-after.log').read_text(errors='replace')
+    assert len(text)<8*1024*1024
+    paths=['scripts/ci/run-installed-error-sanitization.py','scripts/ci/installed_front_door.py',
+           'scripts/error-sanitization-playwright-checks.js','scripts/lib/playwright-harness.js']
+    frames=set()
+    for source in paths:
+        path=pathlib.Path(source)
+        lines=path.read_text().splitlines()
+        pattern=re.escape(path.name)+r'(?::|", line )(\d{1,5})'
+        for index in re.findall(pattern,text):
+            if 1<=int(index)<=len(lines):frames.add((source,int(index)))
+        if path.suffix=='.py':
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node,ast.Raise) and isinstance(node.exc,ast.Call) and node.exc.args:
+                    message=node.exc.args[0]
+                    if isinstance(message,ast.Constant) and isinstance(message.value,str) and len(message.value)>18 and message.value in text:
+                        frames.add((source,node.lineno))
+        else:
+            for index,line in enumerate(lines,1):
+                for message in re.findall(r"""['"]([^'"\n]{24,170})['"]""",line):
+                    if message in text and ' ' in message:frames.add((source,index))
+    info['diagnosticSourceLines']=sorted(frames)
+    categories={'missing-file':'FileNotFoundError','permission-denied':'PermissionError','readiness-deadline':'readiness deadline',
+        'compiler-error':'javac:','missing-module':'ModuleNotFoundError','command-failure':'CalledProcessError',
+        'timeout':'TimeoutError','runtime-error':'RuntimeError','access-denied':'Permission denied'}
+    info['diagnosticCategories']=[k for k,value in categories.items() if value in text]
 (w/'public.json').write_text(json.dumps(info))
 PY
 exit "$status"

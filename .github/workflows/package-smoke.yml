@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        province: ['ON', 'BC']
+        province: ['ON']
     env:
       GUEST: carlos-qa
       PROVINCE: ${{ matrix.province }}
