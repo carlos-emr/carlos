@@ -20222,6 +20222,22 @@
       ],
       "fixtures": "Owned FAKE- patient, temporary encounterForm G36 registration, one throwawayLoginFixture login, synthetic formGrowth0_36 and desaprisk rows, and snapshotted/restored clinic property rows (resource_baseurl, resource_helpHtml); cleanup removes all owned rows and restores the property snapshot with zero residue. Clinic-wide property rows are shared, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "#3056 (#2766, #2775, #2773, #2778, #2776, #2426, #5837, #5962): exercises provider signature/address encoding, HelpHtmlSanitizer on clinic help HTML, ProviderView2Action POST/allowlist checks, preference_action 400 guard, swipe card encoding, Growth 0-36 form attribute encoding, and JSON-backed antenatal planner checkbox restoration."
+    },
+    {
+      "name": "front-door-context-isolation",
+      "script": "scripts/front-door-context-isolation-playwright-checks.js",
+      "tiers": [
+        "front-door"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "FRONT_DOOR_ISOLATION_SCREENSHOT_DIR"
+      ],
+      "notes": "Read-only #6679: verifies packaged nginx front door redirects / and /favicon.ico, serves /carlos and authenticated CARLOS login under hardened CATALINA_BASE and ReadWritePaths, returns 404 for unknown top-level paths outside /, /favicon.ico, and /carlos, and returns 400 on dot/matrix escape probes."
     }
   ]
 }
