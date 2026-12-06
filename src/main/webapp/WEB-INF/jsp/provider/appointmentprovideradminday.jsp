@@ -30,7 +30,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLookup" %>
+<%@ page import="io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoader" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 
@@ -868,7 +868,7 @@
 
 //set timecode bean
         String bgcolordef = "#486ebd";
-        ScheduleTemplateLookup scheduleTemplates = new ScheduleTemplateLookup(scheduleDateDao);
+        ScheduleTemplateLoader scheduleTemplates = new ScheduleTemplateLoader(scheduleDateDao);
         String[] param3 = new String[2];
         param3[0] = strDate;
         for (nProvider = 0; nProvider < numProvider; nProvider++) {
@@ -1682,6 +1682,15 @@
                                 param1[0] = strDate; //strYear+"-"+strMonth+"-"+strDay;
                                 param1[1] = curProvider_no[nProvider];
 
+                                ScheduleDate sd = scheduleDateDao.findByProviderNoAndDate(curProvider_no[nProvider], ConversionUtils.fromDateString(strDate));
+
+                                //viewall function - when viewall=0, hide other providers without a schedule
+                                //but always show the logged-in provider's own schedule (not grayed out)
+                                if (request.getParameter("viewall") == null || request.getParameter("viewall").equals("0")) {
+                                    if (sd == null || "0".equals(String.valueOf(sd.getAvailable()))) {
+                                        if (nProvider != me) continue;
+                                    }
+                                }
                                 List<Appointment> appointments = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
                                 Integer appointmentCount = 0;
 
@@ -1693,15 +1702,6 @@
                                     }
                                 }
 
-                                ScheduleDate sd = scheduleDateDao.findByProviderNoAndDate(curProvider_no[nProvider], ConversionUtils.fromDateString(strDate));
-
-                                //viewall function - when viewall=0, hide other providers without a schedule
-                                //but always show the logged-in provider's own schedule (not grayed out)
-                                if (request.getParameter("viewall") == null || request.getParameter("viewall").equals("0")) {
-                                    if (sd == null || "0".equals(String.valueOf(sd.getAvailable()))) {
-                                        if (nProvider != me) continue;
-                                    }
-                                }
                                 bColor = bColor ? false : true;
                         %>
                         <td valign="top" width="<%=isWeekView?100/7:100/numProvider%>%">

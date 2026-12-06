@@ -11,9 +11,9 @@ from junit_evidence import EvidenceError, read_surefire
 UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
 UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
 PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
-SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLookupIntegrationTest"
+SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
 BOUND_FAMILIES = {
-    SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLookupIntegrationTest",
+    SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest",
     UNMERGE_FAMILY: UNMERGE_CLASS,
     PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
     "UserPropertyDAOIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.UserPropertyDAOIntegrationTest",

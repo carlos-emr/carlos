@@ -258,7 +258,7 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     self.assertFalse(any('#' in selector for selector in selectors))
 
     def test_schedule_template_query_case_is_required_in_every_native_lane(self):
-        family = "ScheduleTemplateLookupIntegrationTest"
+        family = "ScheduleTemplateLoaderIntegrationTest"
         method = "shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"
         suite = "io.github.carlos_emr.carlos.appointment.service." + family
         root = Path(__file__).resolve().parents[2]
