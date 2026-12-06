@@ -259,8 +259,14 @@ class UserAdminTargetValidatorUnitTest {
                     .containsExactly("200");
             assertThat(validator.filterAdministrableProviderNos(actor, List.of())).isEmpty();
             assertThat(validator.filterAdministrableProviderNos(null, List.of("200"))).isEmpty();
+            assertThat(validator.assignedActiveSiteIds(null)).isEmpty();
+            assertThat(validator.sharesActiveSiteWith(null, "200")).isFalse();
             when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of());
             assertThat(validator.filterAdministrableProviderNos(actor, List.of("200"))).isEmpty();
+            assertThat(validator.sharesActiveSiteWith(actor, "200")).isFalse();
+            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(false);
+            assertThat(validator.filterAdministrableProviderNos(actor, java.util.Arrays.asList("200", null)))
+                    .containsExactly("200");
         }
 
         @Test

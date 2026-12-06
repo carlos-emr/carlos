@@ -139,6 +139,8 @@ class DemographicProviderReassignmentServiceUnitTest {
         allowPatient(101);Demographic patient=new Demographic();patient.setDemographicNo(101);
         when(demographics.getDemographicsNameRangeByProvider(user,old,"^[A-Z]")).thenReturn(List.of(patient));
         assertThat(service.reassign(user,"UpdateMrp","999998","","A","Z")).isEqualTo(1);
+        assertThat(service.reassign(user,"UpdateMrp","","999997","A","Z")).isZero();
+        assertThat(service.reassign(user,"UpdateResident","999998","999997","A","Z")).isZero();
         assertThatThrownBy(()->service.reassign(user,"UpdateResident","","999997","A","Z"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);

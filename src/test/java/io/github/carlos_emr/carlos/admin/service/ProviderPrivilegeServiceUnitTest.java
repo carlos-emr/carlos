@@ -360,16 +360,18 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         existing.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
         when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
 
-        // Existing row + same-batch duplicate on a new object: second duplicate is rejected without double persist
+        // Existing row + null/blank grants + same-batch duplicate on a new object
         String result = service.addPrivileges(
                 actor,
                 "doctor",
-                List.of(
+                java.util.Arrays.asList(
+                        null,
+                        new PrivilegeGrant("   ", "r", "0"),
                         new PrivilegeGrant("_demographic", "r", "0"),
                         new PrivilegeGrant("_billing", "r", "0"),
                         new PrivilegeGrant("_billing", "r", "0")),
                 "192.0.2.50",
-                Locale.ENGLISH);
+                null);
 
         verify(secObjPrivilegeDao, org.mockito.Mockito.times(1)).persist(any());
         assertThat(result).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");

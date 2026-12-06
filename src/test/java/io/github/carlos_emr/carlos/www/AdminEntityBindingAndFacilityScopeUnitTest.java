@@ -381,9 +381,10 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
             }
         };
 
-        // edit() with blank id skips lookup
+        // edit() with null id and blank id skips lookup
         request.setMethod("GET");
         request.setParameter("method", "edit");
+        assertThat(action.execute()).isEqualTo("edit");
         request.setParameter("id", "   ");
         assertThat(action.execute()).isEqualTo("edit");
 
@@ -438,6 +439,11 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         request.removeParameter("facility_message.expiry_day");
         request.removeParameter("facility_message.expiry_hour");
         request.removeParameter("facility_message.expiry_minute");
+        request.setParameter("expiry_hour", "");
+        request.setParameter("expiry_minute", "");
+        assertThat(action.execute()).isEqualTo("list");
+        request.removeParameter("expiry_hour");
+        request.removeParameter("expiry_minute");
 
         FacilityMessageFormDto missingIdDto = new FacilityMessageFormDto();
         missingIdDto.setId(404);
@@ -595,6 +601,18 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         assertThat(pmAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
+        // PMmodule save(): blank request id fallback skips lookup and creates via persist
+        response = new MockHttpServletResponse();
+        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("id", "   ");
+        pmAction.setFacility(null);
+        org.mockito.Mockito.doAnswer(inv -> {
+            Facility f = inv.getArgument(0);
+            f.setId(100);
+            return null;
+        }).when(facilityDao).persist(any(Facility.class));
+        assertThat(pmAction.execute()).isEqualTo("list");
+
         // PMmodule save(): valid request id fallback when dto.id is null -> updates existing facility
         response = new MockHttpServletResponse();
         servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
@@ -613,13 +631,8 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         // PMmodule save(): null dto (create new with persist), missing targetId -> list, id=0 -> persist
         request.removeParameter("id");
         pmAction.setFacility(null);
-        org.mockito.Mockito.doAnswer(inv -> {
-            Facility f = inv.getArgument(0);
-            f.setId(100);
-            return null;
-        }).when(facilityDao).persist(any(Facility.class));
         assertThat(pmAction.execute()).isEqualTo("list");
-        verify(facilityDao, org.mockito.Mockito.times(1)).persist(any(Facility.class));
+        verify(facilityDao, org.mockito.Mockito.times(2)).persist(any(Facility.class));
 
         FacilityFormDto missingDto = new FacilityFormDto();
         missingDto.setId(404);
@@ -633,7 +646,7 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         Facility noIdCurrent = new Facility("NoId", "");
         when(loggedInInfo.getCurrentFacility()).thenReturn(noIdCurrent);
         assertThat(pmAction.execute()).isEqualTo("list");
-        verify(facilityDao, org.mockito.Mockito.times(2)).persist(any(Facility.class));
+        verify(facilityDao, org.mockito.Mockito.times(3)).persist(any(Facility.class));
 
         zeroDto.setRegistrationIntake(7);
         pmAction.setFacility(zeroDto);
@@ -660,21 +673,27 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         assertThat(facAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
-        // facility save(): null dto creates via persist
+        // facility save(): blank request id fallback skips lookup and creates via persist
         response = new MockHttpServletResponse();
         servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
-        request.removeParameter("id");
+        request.setParameter("id", "   ");
         facAction.setFacility(null);
         when(loggedInInfo.getCurrentFacility()).thenReturn(null);
         assertThat(facAction.execute()).isEqualTo("list");
-        verify(facilityDao, org.mockito.Mockito.times(4)).persist(any(Facility.class));
+        verify(facilityDao, org.mockito.Mockito.times(5)).persist(any(Facility.class));
+
+        // facility save(): null dto without id creates via persist
+        request.removeParameter("id");
+        facAction.setFacility(null);
+        assertThat(facAction.execute()).isEqualTo("list");
+        verify(facilityDao, org.mockito.Mockito.times(6)).persist(any(Facility.class));
 
         FacilityFormDto facZero = new FacilityFormDto();
         facZero.setId(0);
         facAction.setFacility(facZero);
         when(loggedInInfo.getCurrentFacility()).thenReturn(noIdCurrent);
         assertThat(facAction.execute()).isEqualTo("list");
-        verify(facilityDao, org.mockito.Mockito.times(5)).persist(any(Facility.class));
+        verify(facilityDao, org.mockito.Mockito.times(7)).persist(any(Facility.class));
 
         FacilityFormDto facMissing = new FacilityFormDto();
         facMissing.setId(404);
