@@ -5,6 +5,7 @@ const h=require('./lib/playwright-harness');
 const ui=require('./lib/playwright-ui');
 const {runWorkflow}=require('./lib/workflow-session');
 const {throwawayLoginFixture}=require('./lib/throwaway-login-fixture');
+const {createRecoverablePatientFixture,newOwnedMarker}=require('./lib/owned-patient');
 const q=h.sqlString,NAME='appointment-cut-recovery';
 
 async function workflow(s) {
@@ -93,6 +94,47 @@ async function workflow(s) {
     h.assert(await page.locator('#duration').inputValue()==='15','Clipboard duration changed');
   }
   let moved;
+  await s.step('a rejected Copy for a second patient cannot auto-paste the previous patient into Add Appointment',async()=>{
+    const second=createRecoverablePatientFixture({sql,marker:newOwnedMarker(),provider:actor.providerNo});
+    const browser=s.context.browser();
+    s.cleanup(()=>second.cleanup({browserClosed:!browser.isConnected()}));
+    const patientB=second.create();
+    await copyOrCut(ids.snapshot,false);
+    sql.execute(`UPDATE appointment SET demographic_no=${patientB} WHERE appointment_no=${ids.control}
+      AND provider_no=${provider} AND demographic_no=${patient}`);
+    try {
+      const rejected=await edit(ids.control);
+      h.assert(await rejected.locator('#demographic_no').inputValue()===patientB,'The second editor did not load its own patient');
+      await rejected.locator('input[name="appointment_date"]').fill('');
+      const refusedRoute='/appointment/appointmentcopyrecord';
+      const beforeResponses=recorder.badResponses.length,beforeConsole=recorder.consoleIssues.length;
+      const [response]=await Promise.all([
+        rejected.waitForResponse(result=>result.request().method()==='POST'&&new URL(result.url()).pathname.endsWith(refusedRoute)),
+        rejected.locator('a.btn:has(i.fa-copy)').click(),
+      ]);
+      h.assert(response.status()===409,'Copy without a date was not refused');
+      await rejected.waitForLoadState('networkidle');
+      for(let i=recorder.badResponses.length-1;i>=beforeResponses;i--){
+        const entry=recorder.badResponses[i];
+        if(entry.status===409&&entry.method==='POST'&&entry.url===response.url())recorder.badResponses.splice(i,1);
+      }
+      for(let i=recorder.consoleIssues.length-1;i>=beforeConsole;i--){
+        const entry=recorder.consoleIssues[i];
+        if(/status of 409\b/.test(entry.text)&&entry.location?.url===response.url())recorder.consoleIssues.splice(i,1);
+      }
+      await rejected.close();
+
+      const page=await destination('13:45');
+      h.assert(await page.locator('#demographic_no').inputValue()!==patient
+        && await page.locator('textarea[name="notes"]').inputValue()!==marker+' snapshot notes',
+      'The rejected Copy auto-pasted the previous patient into the next booking');
+      h.assert(await page.evaluate(()=>localStorage.getItem('copyPaste'))==='0','The rejected Copy armed automatic Paste');
+      await page.close();
+    } finally {
+      sql.execute(`UPDATE appointment SET demographic_no=${patient} WHERE appointment_no=${ids.control}
+        AND provider_no=${provider} AND demographic_no=${patientB}`);
+    }
+  });
   await s.step('native Cut immediately archives the complete original and removes it before any destination exists',async()=>{
     h.assert(sql.value(`SELECT reasonCode IS NULL FROM appointment WHERE appointment_no=${ids.recover}`)==='1','The archive comparison cannot discard a populated reason code');
     const before=originalSource(ids.recover);
