@@ -88,6 +88,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-06
  */
 @Tag("unit")
+@Tag("web")
 @Tag("security")
 @Tag("admin")
 @DisplayName("Admin DTO binding, cross-facility message scoping, and ClinicManage POST guard (#6649)")
@@ -362,6 +363,11 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         assertThat(managed.getId()).isEqualTo(1);
         assertThat(managed.getClinicName()).isEqualTo("FAKE Updated Clinic");
         assertThat(managed.getClinicCity()).isEqualTo("Hamilton");
+
+        // Deactivation status 'I' is also accepted
+        dto.setStatus("I");
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(managed.getStatus()).isEqualTo("I");
     }
 
     @Test
@@ -413,13 +419,24 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         when(organizationMessageManager.getMessagesByFacilityIdOrNull(1)).thenReturn(List.of());
         assertThat(action.execute()).isEqualTo("list");
 
-        // save() with targetId <= 0 creates new; targetId not found throws SecurityException
+        // save() with targetId <= 0 creates new; explicitly cleared expiry fields reset stale values
         request.removeParameter("id");
+        request.setParameter("facility_message.expiry_day", "");
+        request.setParameter("facility_message.expiry_hour", "");
+        request.setParameter("facility_message.expiry_minute", "");
         FacilityMessageFormDto zeroIdDto = new FacilityMessageFormDto();
         zeroIdDto.setId(0);
         zeroIdDto.setMessage("New msg");
+        zeroIdDto.setExpiry_day("");
+        zeroIdDto.setExpiry_hour("");
+        zeroIdDto.setExpiry_minute("");
         action.setFacility_message(zeroIdDto);
         assertThat(action.execute()).isEqualTo("list");
+        verify(organizationMessageManager, org.mockito.Mockito.atLeastOnce())
+                .saveFacilityMessage(org.mockito.ArgumentMatchers.argThat(m -> m != null && "New msg".equals(m.getMessage())));
+        request.removeParameter("facility_message.expiry_day");
+        request.removeParameter("facility_message.expiry_hour");
+        request.removeParameter("facility_message.expiry_minute");
 
         FacilityMessageFormDto missingIdDto = new FacilityMessageFormDto();
         missingIdDto.setId(404);
@@ -513,14 +530,16 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         action.setIssueAdmin(null);
         assertThat(action.execute()).isEqualTo("list");
 
-        // save() with id <= 0 and null issueAdmins / null code
+        // save() with id <= 0 and null issueAdmins / null code persists new issue
         request.removeParameter("id");
         IssueAdminFormDto zeroDto = new IssueAdminFormDto();
         zeroDto.setId(0L);
         zeroDto.setCode(null);
+        zeroDto.setDescription("Created issue");
         action.setIssueAdmin(zeroDto);
         when(issueAdminManager.getIssueAdmins()).thenReturn(null);
         assertThat(action.execute()).isEqualTo("list");
+        verify(issueAdminManager).saveIssueAdmin(org.mockito.ArgumentMatchers.argThat(i -> i != null && "Created issue".equals(i.getDescription())));
 
         // save() duplicate code conflict -> returns "edit"
         Issue other = new Issue();
@@ -535,7 +554,7 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should cover PMmodule and facility FacilityManager2Action create, missing, null DTO, and session refresh branches")
+    @DisplayName("should cover PMmodule and facility FacilityManager2Action create, id fallback, contact fields, missing, null DTO, and session refresh branches")
     void shouldCoverBothFacilityManagerActionBranches_forCreateMissingAndSessionRefresh() {
         // PMmodule FacilityManager2Action branches
         io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action pmAction =
@@ -555,17 +574,39 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         assertThat(pmAction.delete()).isEqualTo("list");
         assertThat(pmAction.add()).isEqualTo("edit");
 
-        // PMmodule save(): null dto (create new with persist), missing targetId -> list, id=0 -> persist, negative/positive registrationIntake, null currentFacility
+        // PMmodule save(): invalid request id fallback -> 400
         request.setMethod("POST");
         request.setParameter("method", "save");
+        request.setParameter("id", "bad-id");
         pmAction.setFacility(null);
+        assertThat(pmAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+        // PMmodule save(): valid request id fallback when dto.id is null -> updates existing facility
+        response = new MockHttpServletResponse();
+        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        Facility pmExisting = new Facility("PM Existing", "Old");
+        pmExisting.setId(7);
+        when(facilityDao.find((Object) Integer.valueOf(7))).thenReturn(pmExisting);
+        request.setParameter("id", "7");
+        FacilityFormDto pmFallbackDto = new FacilityFormDto();
+        pmFallbackDto.setName("PM Updated");
+        pmAction.setFacility(pmFallbackDto);
         when(loggedInInfo.getCurrentFacility()).thenReturn(null);
+        assertThat(pmAction.execute()).isEqualTo("list");
+        verify(facilityDao).merge(pmExisting);
+        assertThat(pmExisting.getName()).isEqualTo("PM Updated");
+
+        // PMmodule save(): null dto (create new with persist), missing targetId -> list, id=0 -> persist
+        request.removeParameter("id");
+        pmAction.setFacility(null);
         org.mockito.Mockito.doAnswer(inv -> {
             Facility f = inv.getArgument(0);
             f.setId(100);
             return null;
         }).when(facilityDao).persist(any(Facility.class));
         assertThat(pmAction.execute()).isEqualTo("list");
+        verify(facilityDao, org.mockito.Mockito.times(1)).persist(any(Facility.class));
 
         FacilityFormDto missingDto = new FacilityFormDto();
         missingDto.setId(404);
@@ -579,6 +620,7 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         Facility noIdCurrent = new Facility("NoId", "");
         when(loggedInInfo.getCurrentFacility()).thenReturn(noIdCurrent);
         assertThat(pmAction.execute()).isEqualTo("list");
+        verify(facilityDao, org.mockito.Mockito.times(2)).persist(any(Facility.class));
 
         zeroDto.setRegistrationIntake(7);
         pmAction.setFacility(zeroDto);
@@ -597,33 +639,52 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         assertThat(facAction.edit()).isEqualTo("list");
         assertThat(facAction.delete()).isEqualTo("list");
 
+        // facility save(): invalid request id fallback -> 400
         request.setMethod("POST");
         request.setParameter("method", "save");
+        request.setParameter("id", "bad-id");
+        facAction.setFacility(null);
+        assertThat(facAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+        // facility save(): null dto creates via persist
+        response = new MockHttpServletResponse();
+        servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
+        request.removeParameter("id");
         facAction.setFacility(null);
         when(loggedInInfo.getCurrentFacility()).thenReturn(null);
         assertThat(facAction.execute()).isEqualTo("list");
+        verify(facilityDao, org.mockito.Mockito.times(4)).persist(any(Facility.class));
 
         FacilityFormDto facZero = new FacilityFormDto();
         facZero.setId(0);
         facAction.setFacility(facZero);
         when(loggedInInfo.getCurrentFacility()).thenReturn(noIdCurrent);
         assertThat(facAction.execute()).isEqualTo("list");
+        verify(facilityDao, org.mockito.Mockito.times(5)).persist(any(Facility.class));
 
         FacilityFormDto facMissing = new FacilityFormDto();
         facMissing.setId(404);
         facAction.setFacility(facMissing);
         assertThat(facAction.execute()).isEqualTo("list");
 
+        // facility save(): request id fallback + optional contact fields preserved/updated + session refresh
         Facility existingFac = new Facility("Existing", "Desc");
         existingFac.setId(1);
         when(facilityDao.find((Object) Integer.valueOf(1))).thenReturn(existingFac);
         when(loggedInInfo.getCurrentFacility()).thenReturn(facilityOne);
+        request.setParameter("id", "1");
         FacilityFormDto facUpdate = new FacilityFormDto();
-        facUpdate.setId(1);
         facUpdate.setName("Refreshed");
+        facUpdate.setContactName("Dr. FAKE");
+        facUpdate.setContactEmail("fake@example.invalid");
+        facUpdate.setContactPhone("555-0100");
         facAction.setFacility(facUpdate);
         assertThat(facAction.execute()).isEqualTo("list");
         verify(facilityDao).merge(existingFac);
+        assertThat(existingFac.getContactName()).isEqualTo("Dr. FAKE");
+        assertThat(existingFac.getContactEmail()).isEqualTo("fake@example.invalid");
+        assertThat(existingFac.getContactPhone()).isEqualTo("555-0100");
         assertThat(request.getSession().getAttribute("currentFacility")).isSameAs(existingFac);
     }
 }

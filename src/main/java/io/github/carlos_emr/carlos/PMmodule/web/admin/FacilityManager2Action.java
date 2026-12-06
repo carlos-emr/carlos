@@ -279,6 +279,17 @@ public class FacilityManager2Action extends ActionSupport {
         }
 
         Integer targetId = dto.getId();
+        if (targetId == null) {
+            String rawId = request.getParameter("id");
+            if (rawId != null && !rawId.isBlank()) {
+                try {
+                    targetId = Integer.valueOf(rawId.trim());
+                } catch (NumberFormatException e) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+            }
+        }
         boolean isUpdate = targetId != null && targetId > 0;
         Facility facility;
         if (isUpdate) {

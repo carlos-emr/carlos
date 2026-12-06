@@ -60,6 +60,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-06
  */
 @Tag("unit")
+@Tag("service")
 @Tag("security")
 @Tag("admin")
 @DisplayName("UserAdminTargetValidator")
@@ -236,29 +237,48 @@ class UserAdminTargetValidatorUnitTest {
         }
 
         @Test
-        void shouldRestrictSiteAssignmentAndSuperRootRole_forSiteScopedAdmin() {
+        void shouldRestrictSiteAssignmentAdminRoleAndUnrestrictedAdminTargets_forSiteScopedAdmin() {
+            when(secObjPrivilegeDao.findByObjectNames(UserAdminTargetValidator.PRIVILEGED_ADMIN_OBJECTS))
+                    .thenReturn(List.of(privilege("custom_super", "_admin", "w")));
+            when(secUserRoleDao.getUserRoles("210")).thenReturn(List.of(userRole("210", "admin", true)));
+            when(siteDao.getActiveSitesByProviderNo("210")).thenReturn(List.of(site(1)));
+
             assertThat(validator.mayAssignSite(actor, 1)).isTrue();
             assertThat(validator.mayAssignSite(actor, 2)).isFalse();
             assertThat(validator.mayAssignSites(actor, List.of(1))).isTrue();
             assertThat(validator.mayAssignSites(actor, List.of(1, 2))).isFalse();
             assertThat(validator.mayAssignRole(actor, "siteroot")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "admin")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "custom_super")).isFalse();
             assertThat(validator.mayAssignRole(actor, "doctor")).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "210")).isFalse();
+
+            // Batch filtering hoists actor lookups and matches per-target decisions
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "doctor", true)));
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("200", "200", "210", "300", "-1", " ")))
+                    .containsExactly("200");
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of())).isEmpty();
+            assertThat(validator.filterAdministrableProviderNos(null, List.of("200"))).isEmpty();
+            when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of());
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("200"))).isEmpty();
         }
 
         @Test
-        void shouldProtectAdminAndPrivacyObjectsAndEnforcePrivilegeCeiling_forNonSuperAdmin() {
+        void shouldProtectCaseInsensitiveCommaAndScopedObjects_forNonSuperAdmin() {
             assertThat(validator.isProtectedSecurityObject("_admin")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_ADMIN")).isTrue();
             assertThat(validator.isProtectedSecurityObject("_admin.billing")).isTrue();
-            assertThat(validator.isProtectedSecurityObject("_all")).isTrue();
-            assertThat(validator.isProtectedSecurityObject("_site_access_privacy")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_ALL")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_SITE_ACCESS_PRIVACY")).isTrue();
             assertThat(validator.isProtectedSecurityObject("_team_access_privacy")).isTrue();
             assertThat(validator.isProtectedSecurityObject("_site_access_privacy$12")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_demographic,_admin")).isTrue();
             assertThat(validator.isProtectedSecurityObject("_demographic")).isFalse();
 
             assertThat(validator.isPrivilegedRoleGroup("admin")).isTrue();
             assertThat(validator.isPrivilegedRoleGroup("ADMIN")).isTrue();
-            assertThat(validator.isPrivilegedRoleGroup("_principal")).isTrue();
-            assertThat(validator.isPrivilegedRoleGroup("siteroot")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("_PRINCIPAL")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("SiteRoot")).isTrue();
             assertThat(validator.isPrivilegedRoleGroup("doctor")).isFalse();
 
             when(securityInfoManager.hasPrivilege(actor, "_demographic", "r", null)).thenReturn(true);
@@ -267,7 +287,15 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_admin", "r")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic,_admin", "r")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_site_access_privacy", "o")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$", "r")).isFalse();
+
+            // Scoped $ override uses hasPrivilegeReadOnly so patient-specific deny overrides base grant
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "123")).thenReturn(false);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "456")).thenReturn(true);
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$123", "r")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$456", "r")).isTrue();
         }
     }
 }

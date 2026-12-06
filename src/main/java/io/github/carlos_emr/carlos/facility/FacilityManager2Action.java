@@ -159,6 +159,17 @@ public class FacilityManager2Action extends ActionSupport {
         }
 
         Integer targetId = dto.getId();
+        if (targetId == null) {
+            String rawId = request.getParameter("id");
+            if (rawId != null && !rawId.isBlank()) {
+                try {
+                    targetId = Integer.valueOf(rawId.trim());
+                } catch (NumberFormatException e) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+            }
+        }
         boolean isUpdate = targetId != null && targetId > 0;
         Facility facility;
         if (isUpdate) {
@@ -172,6 +183,15 @@ public class FacilityManager2Action extends ActionSupport {
 
         facility.setName(dto.getName());
         facility.setDescription(dto.getDescription());
+        if (dto.getContactName() != null) {
+            facility.setContactName(dto.getContactName());
+        }
+        if (dto.getContactEmail() != null) {
+            facility.setContactEmail(dto.getContactEmail());
+        }
+        if (dto.getContactPhone() != null) {
+            facility.setContactPhone(dto.getContactPhone());
+        }
         facility.setOrgId(dto.getOrgId());
         facility.setSectorId(dto.getSectorId());
         facility.setRxInteractionWarningLevel(dto.getRxInteractionWarningLevel());

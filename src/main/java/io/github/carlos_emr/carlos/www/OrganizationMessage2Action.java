@@ -180,18 +180,26 @@ public class OrganizationMessage2Action extends MessageBannerAction {
         entity.setMessage(dto.getMessage());
         if (StringUtils.isNotBlank(dto.getExpiry_day())) {
             entity.setExpiry_day(dto.getExpiry_day().trim());
+        } else if (request.getParameter("facility_message.expiry_day") != null) {
+            entity.setExpiryDate(new Date());
         }
         String expiryHour = StringUtils.isNotBlank(dto.getExpiry_hour())
                 ? dto.getExpiry_hour()
                 : request.getParameter("expiry_hour");
         if (StringUtils.isNotBlank(expiryHour)) {
             entity.setExpiry_hour(expiryHour.trim());
+        } else if (request.getParameter("facility_message.expiry_hour") != null
+                || request.getParameter("expiry_hour") != null) {
+            entity.setExpiry_hour("0");
         }
         String expiryMinute = StringUtils.isNotBlank(dto.getExpiry_minute())
                 ? dto.getExpiry_minute()
                 : request.getParameter("expiry_minute");
         if (StringUtils.isNotBlank(expiryMinute)) {
             entity.setExpiry_minute(expiryMinute.trim());
+        } else if (request.getParameter("facility_message.expiry_minute") != null
+                || request.getParameter("expiry_minute") != null) {
+            entity.setExpiry_minute("0");
         }
 
         entity.setCreationDate(new Date());

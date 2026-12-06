@@ -132,13 +132,15 @@ class DemographicProviderReassignmentServiceUnitTest {
         when(demographics.getDemographicsNameRangeByProvider(user,old,"^[A-Z]")).thenReturn(List.of(patient));
         assertThat(service.reassign(user,"UpdateMrp","999998","999997","A","Z")).isEqualTo(1);
     }
-    @Test void shouldAllowEmptyReplacementOrSourceProvider_whenActorIsSiteScoped() {
+    @Test void shouldAllowEmptyReplacementOnMrpAndRejectBlankOldProviderOnNonMrp_whenActorIsSiteScoped() {
         when(targetValidator.isSiteScoped(user)).thenReturn(true);
         when(targetValidator.sharesActiveSiteWith(user,"999998")).thenReturn(true);
         when(targetValidator.sharesActiveSiteWith(user,"999997")).thenReturn(true);
         allowPatient(101);Demographic patient=new Demographic();patient.setDemographicNo(101);
         when(demographics.getDemographicsNameRangeByProvider(user,old,"^[A-Z]")).thenReturn(List.of(patient));
         assertThat(service.reassign(user,"UpdateMrp","999998","","A","Z")).isEqualTo(1);
-        assertThat(service.reassign(user,"UpdateResident","","999997","A","Z")).isZero();
+        assertThatThrownBy(()->service.reassign(user,"UpdateResident","","999997","A","Z"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
     }
 }

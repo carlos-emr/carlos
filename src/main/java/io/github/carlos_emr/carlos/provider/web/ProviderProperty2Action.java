@@ -1839,11 +1839,11 @@ public class ProviderProperty2Action extends ActionSupport {
         boolean invalidDelegate = false;
 
 
-        // Validate delegate is an active provider (and shares an active site under _site_access_privacy)
+        // Validate delegate is an active non-system provider (and shares an active site under _site_access_privacy)
         if (!delete) {
             List<Provider> activeProviders = activeProvidersForDropdown(loggedInInfo, providerNo);
-            boolean validDelegate = activeProviders.stream()
-                .anyMatch(p -> p.getProviderNo().equals(delegate));
+            boolean validDelegate = !delegate.startsWith("-")
+                    && activeProviders.stream().anyMatch(p -> delegate.equals(p.getProviderNo()));
 
             if (!validDelegate) {
                 MiscUtils.getLogger().warn("Invalid or inactive provider selected as lab recall delegate");

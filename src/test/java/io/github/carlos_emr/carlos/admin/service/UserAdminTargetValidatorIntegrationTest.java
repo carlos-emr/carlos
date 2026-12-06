@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.ProviderSitePK;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
@@ -75,6 +76,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @since 2026-12-06
  */
 @Tag("integration")
+@Tag("service")
 @Tag("security")
 @Tag("admin")
 @Transactional
@@ -197,10 +199,11 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         if (secRoleDao.findByName(roleName) != null) {
             return;
         }
-        entityManager.createNativeQuery("MERGE INTO secrole (role_no, role_name) KEY(role_no) VALUES (?1, ?2)")
-                .setParameter(1, roleNo)
-                .setParameter(2, roleName)
-                .executeUpdate();
+        SecRole role = new SecRole();
+        role.setName(roleName);
+        role.setDescription("Test role " + roleNo);
+        secRoleDao.persist(role);
+        entityManager.flush();
     }
 
     private void savePrivilege(String roleGroup, String obj, String priv) {
@@ -292,6 +295,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         assertThat(validator.isSiteScoped(siteAdminA)).isTrue();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686004")).isTrue();
+        assertThat(validator.mayAdministerProvider(siteAdminA, "686001")).isFalse();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686005")).isFalse();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686006")).isFalse();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686007")).isFalse();
@@ -300,6 +304,15 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAssignSite(siteAdminA, activeSiteB)).isFalse();
         assertThat(validator.mayAssignSite(siteAdminA, inactiveSiteC)).isFalse();
         assertThat(validator.mayAssignRole(siteAdminA, "siteroot6860")).isFalse();
+        assertThat(validator.mayAssignRole(siteAdminA, "admin")).isFalse();
+
+        // ProviderSiteDao.findActiveProvidersBySharedSites must exclude providers sharing only inactiveSiteC (686007)
+        linkSite("686003", inactiveSiteC);
+        entityManager.flush();
+        assertThat(providerSiteDao.findActiveProvidersBySharedSites("686003"))
+                .extracting(Provider::getProviderNo)
+                .contains("686004")
+                .doesNotContain("686005", "686007");
 
         assertThatThrownBy(() -> privilegeService.deletePrivilege(
                 siteAdminA, "siteadmin6860", "_site_access_privacy", "192.0.2.10", Locale.ENGLISH))

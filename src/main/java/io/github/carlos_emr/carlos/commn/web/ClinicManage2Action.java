@@ -103,8 +103,8 @@ public class ClinicManage2Action extends ActionSupport {
         entity.setClinicProvince(dto.getClinicProvince());
         entity.setClinicDelimPhone(dto.getClinicDelimPhone());
         entity.setClinicDelimFax(dto.getClinicDelimFax());
-        if ("A".equals(dto.getStatus())) {
-            entity.setStatus("A");
+        if ("A".equals(dto.getStatus()) || "I".equals(dto.getStatus())) {
+            entity.setStatus(dto.getStatus());
         }
         clinicDAO.save(entity);
         this.setClinic(ClinicFormDto.from(entity));

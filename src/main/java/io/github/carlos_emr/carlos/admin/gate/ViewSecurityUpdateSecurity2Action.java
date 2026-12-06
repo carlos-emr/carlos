@@ -13,19 +13,21 @@
 package io.github.carlos_emr.carlos.admin.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 /**
  * View gate for {@code admin/securityupdatesecurity.jsp}. Requires {@code r} on {@code _admin}
  * or {@code _admin.userAdmin} and enforces {@link UserAdminTargetValidator#mayAdministerLogin}
- * when a numeric {@code keyword} (security record ID) is supplied.
+ * when a {@code keyword} (security record ID) is supplied.
  *
  * @since 2026-04-13
  */
@@ -57,6 +59,7 @@ public final class ViewSecurityUpdateSecurity2Action extends ActionSupport {
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean authorized = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
@@ -67,13 +70,27 @@ public final class ViewSecurityUpdateSecurity2Action extends ActionSupport {
         }
 
         String keyword = request.getParameter("keyword");
-        if (keyword != null && keyword.trim().matches("\\d{1,9}")) {
-            Integer securityNo = Integer.valueOf(keyword.trim());
+        if (StringUtils.isNotBlank(keyword)) {
+            Integer securityNo = parseSecurityNo(keyword);
+            if (securityNo == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid security record identifier");
+                return NONE;
+            }
             if (!targetValidator.mayAdministerLogin(loggedInInfo, securityNo)) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
         }
 
         return SUCCESS;
+    }
+
+    private static Integer parseSecurityNo(String raw) {
+        String trimmed = raw.trim();
+        try {
+            int parsed = Integer.parseInt(trimmed);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

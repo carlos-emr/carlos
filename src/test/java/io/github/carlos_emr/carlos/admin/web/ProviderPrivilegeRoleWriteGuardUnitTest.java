@@ -234,6 +234,16 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             grant(object, "w");
             request.setMethod("POST");
             request.addParameter(param, "Add");
+            if ("buttonUpdate".equals(param)) {
+                request.addParameter("providerId", "200");
+                request.addParameter("roleId", "10");
+                io.github.carlos_emr.carlos.model.security.Secuserrole owned =
+                        new io.github.carlos_emr.carlos.model.security.Secuserrole();
+                owned.setId(10);
+                owned.setProviderNo("200");
+                owned.setRoleName("doctor");
+                when(secuserroleDao.findById(10)).thenReturn(owned);
+            }
 
             assertThat(new ProviderRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);

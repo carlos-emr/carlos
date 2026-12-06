@@ -204,9 +204,24 @@ public class SecurityUpdate2Action extends ActionSupport {
 
     /** The posted {@code security_no}, or {@code null} when it names no possible login. */
     private static Integer securityNo(String value) {
-        if (value == null || !value.trim().matches("\\d{1,9}")) {
+        if (value == null) {
             return null;
         }
-        return Integer.valueOf(value.trim());
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < '0' || c > '9') {
+                return null;
+            }
+        }
+        try {
+            int parsed = Integer.parseInt(trimmed);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

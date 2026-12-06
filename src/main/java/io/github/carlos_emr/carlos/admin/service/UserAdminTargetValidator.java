@@ -271,8 +271,11 @@ public class UserAdminTargetValidator {
         if (target == null) {
             return false;
         }
-        Set<String> privilegedGroups = fullAdminGrantingGroups();
-        if (privilegedGroups.contains(target)) {
+        return holdsFullAdminAuthority(target, fullAdminGrantingGroups());
+    }
+
+    private boolean holdsFullAdminAuthority(String target, Set<String> privilegedGroupsLower) {
+        if (privilegedGroupsLower.contains(target.toLowerCase(Locale.ROOT))) {
             return true;
         }
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(target);
@@ -287,7 +290,8 @@ public class UserAdminTargetValidator {
             if (roleName == null) {
                 continue;
             }
-            if (isBuiltInAdminRole(roleName) || privilegedGroups.contains(roleName)) {
+            String roleLower = roleName.toLowerCase(Locale.ROOT);
+            if (ADMIN_ROLE_NAME.equals(roleLower) || privilegedGroupsLower.contains(roleLower)) {
                 return true;
             }
         }
@@ -307,15 +311,23 @@ public class UserAdminTargetValidator {
         if (superRootRole == null || target == null) {
             return false;
         }
+        return holdsSuperRootRole(target, superRootRole.toLowerCase(Locale.ROOT));
+    }
+
+    private boolean holdsSuperRootRole(String target, String superRootLower) {
+        if (superRootLower == null) {
+            return false;
+        }
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(target);
         if (roles == null) {
             return false;
         }
         for (SecUserRole role : roles) {
-            if (role != null
-                    && Boolean.TRUE.equals(role.getActive())
-                    && superRootRole.equals(StringUtils.trimToNull(role.getRoleName()))) {
-                return true;
+            if (role != null && Boolean.TRUE.equals(role.getActive())) {
+                String assigned = StringUtils.trimToNull(role.getRoleName());
+                if (assigned != null && superRootLower.equals(assigned.toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
             }
         }
         return false;
@@ -348,10 +360,71 @@ public class UserAdminTargetValidator {
                 return false;
             }
         }
-        if (!fullAdmin && holdsFullAdminAuthority(target)) {
+        // Only unrestricted super-admins (handled above) may administer accounts holding full _admin/_all authority.
+        if (holdsFullAdminAuthority(target)) {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Batch-filters a collection of candidate provider numbers to those the actor is permitted
+     * to administer, hoisting shared actor-level lookups (privilege flags, active actor sites,
+     * full-admin privilege groups, and super-root role name) once for the entire page.
+     *
+     * @param actor       LoggedInInfo the acting administrator
+     * @param providerNos Collection&lt;String&gt; candidate provider numbers
+     * @return Set&lt;String&gt; subset of {@code providerNos} that {@code actor} may administer
+     */
+    public Set<String> filterAdministrableProviderNos(LoggedInInfo actor, Collection<String> providerNos) {
+        if (actor == null || providerNos == null || providerNos.isEmpty()) {
+            return Collections.emptySet();
+        }
+        boolean fullAdmin = isFullAdmin(actor);
+        boolean siteScoped = isSiteScoped(actor);
+        Set<String> allowed = new HashSet<>();
+        if (fullAdmin && !siteScoped) {
+            for (String p : providerNos) {
+                if (p != null) {
+                    allowed.add(p);
+                }
+            }
+            return allowed;
+        }
+
+        Set<Integer> actorSites = siteScoped ? assignedActiveSiteIds(actor.getLoggedInProviderNo()) : Collections.emptySet();
+        if (siteScoped && actorSites.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<String> privilegedGroupsLower = fullAdminGrantingGroups();
+        String superRoot = siteScoped ? superRootRoleName() : null;
+        String superRootLower = superRoot != null ? superRoot.toLowerCase(Locale.ROOT) : null;
+
+        Set<String> seen = new HashSet<>();
+        for (String raw : providerNos) {
+            String target = StringUtils.trimToNull(raw);
+            if (target == null || target.startsWith("-") || !seen.add(raw)) {
+                continue;
+            }
+            if (siteScoped) {
+                Set<Integer> targetSites = assignedActiveSiteIds(target);
+                boolean sharesSite = false;
+                for (Integer siteId : targetSites) {
+                    if (actorSites.contains(siteId)) {
+                        sharesSite = true;
+                        break;
+                    }
+                }
+                if (!sharesSite || holdsSuperRootRole(target, superRootLower)) {
+                    continue;
+                }
+            }
+            if (holdsFullAdminAuthority(target, privilegedGroupsLower)) {
+                continue;
+            }
+            allowed.add(raw);
+        }
+        return allowed;
     }
 
     /**
@@ -378,9 +451,9 @@ public class UserAdminTargetValidator {
     /**
      * Returns the configured role names the actor is permitted to assign.
      *
-     * <p>Excludes {@code multioffice.admin.role.name} for multisite site-scoped administrators,
-     * and excludes {@code admin} as well as any role granting {@code _admin} or {@code _all}
-     * for callers lacking full {@code _admin w}.</p>
+     * <p>Only unrestricted super-administrators ({@code _admin w} without multisite
+     * {@code _site_access_privacy}) may assign {@code admin}, the configured super-root role,
+     * or any role granting {@code _admin} or {@code _all}.</p>
      *
      * @param actor LoggedInInfo the acting administrator
      * @return List&lt;String&gt; assignable role names in configured display order; never {@code null}
@@ -407,15 +480,19 @@ public class UserAdminTargetValidator {
                 IsPropertiesOn.isMultisitesEnable(),
                 CarlosProperties.getInstance().getProperty(MULTIOFFICE_ADMIN_ROLE_PROP, ""));
 
-        if (isFullAdmin(actor)) {
+        if (isSuperAdmin(actor)) {
             return filtered;
         }
 
-        Set<String> privilegedGroups = fullAdminGrantingGroups();
+        Set<String> privilegedGroupsLower = fullAdminGrantingGroups();
         List<String> ceilingFiltered = new ArrayList<>(filtered.size());
         for (String roleName : filtered) {
             String trimmed = StringUtils.trimToNull(roleName);
-            if (trimmed == null || isBuiltInAdminRole(trimmed) || privilegedGroups.contains(trimmed)) {
+            if (trimmed == null) {
+                continue;
+            }
+            String roleLower = trimmed.toLowerCase(Locale.ROOT);
+            if (ADMIN_ROLE_NAME.equals(roleLower) || privilegedGroupsLower.contains(roleLower)) {
                 continue;
             }
             ceilingFiltered.add(roleName);
@@ -449,19 +526,21 @@ public class UserAdminTargetValidator {
         if (normalized == null) {
             return true;
         }
-        if (isBuiltInAdminRole(normalized) || PRINCIPAL_ROLE_GROUP.equals(normalized)) {
+        String lower = normalized.toLowerCase(Locale.ROOT);
+        if (ADMIN_ROLE_NAME.equals(lower) || PRINCIPAL_ROLE_GROUP.equals(lower)) {
             return true;
         }
         String superRoot = superRootRoleName();
-        if (superRoot != null && superRoot.equals(normalized)) {
+        if (superRoot != null && superRoot.toLowerCase(Locale.ROOT).equals(lower)) {
             return true;
         }
-        return fullAdminGrantingGroups().contains(normalized);
+        return fullAdminGrantingGroups().contains(lower);
     }
 
     /**
      * Checks whether {@code objectName} names a protected administrative or access-privacy
-     * security object that only an unrestricted super-administrator may mutate.
+     * security object (or a malformed comma-delimited multi-object expression) that only
+     * an unrestricted super-administrator may mutate.
      *
      * @param objectName String the {@code secObjPrivilege.objectName} value
      * @return boolean {@code true} when modifying this security object requires super-admin authority
@@ -481,6 +560,11 @@ public class UserAdminTargetValidator {
     /**
      * Checks whether the actor holds at least the requested privilege ceiling on {@code objectName}.
      *
+     * <p>When {@code objectName} carries a {@code $} resource suffix (e.g. {@code _demographic$123}),
+     * evaluates the actor's effective privilege through {@link SecurityInfoManager#hasPrivilegeReadOnly}
+     * with the resource suffix so resource-specific overrides and {@code NORIGHTS} denies take
+     * precedence without mutating session account-lock state.</p>
+     *
      * @param actor      LoggedInInfo the acting administrator
      * @param objectName String the target security object name
      * @param privilege  String the requested privilege characters (e.g. {@code r}, {@code w}, {@code x}, {@code o})
@@ -493,7 +577,17 @@ public class UserAdminTargetValidator {
         if (actor == null || isProtectedSecurityObject(objectName)) {
             return false;
         }
-        String base = baseObjectName(objectName);
+        String trimmedObj = StringUtils.trimToNull(objectName);
+        if (trimmedObj == null || trimmedObj.indexOf(',') >= 0) {
+            return false;
+        }
+        int dollarIdx = trimmedObj.indexOf('$');
+        String baseObj = dollarIdx >= 0 ? trimmedObj.substring(0, dollarIdx).trim() : trimmedObj;
+        String resourceSuffix = dollarIdx >= 0 ? trimmedObj.substring(dollarIdx + 1).trim() : null;
+        if (baseObj.isEmpty() || (dollarIdx >= 0 && (resourceSuffix == null || resourceSuffix.isEmpty()))) {
+            return false;
+        }
+
         String normalized = StringUtils.trimToEmpty(privilege).toLowerCase(Locale.ROOT).replace("|", "");
         if (normalized.isEmpty()) {
             return false;
@@ -505,15 +599,15 @@ public class UserAdminTargetValidator {
                     // Explicit deny (NORIGHTS) on a non-protected object does not escalate privileges.
                 }
                 case 'r', 'u', 'w', 'd' -> {
-                    if (!securityInfoManager.hasPrivilege(actor, base, String.valueOf(c), null)) {
+                    if (!actorHoldsRight(actor, baseObj, String.valueOf(c), resourceSuffix)) {
                         return false;
                     }
                 }
                 case 'x' -> {
-                    if (!securityInfoManager.hasPrivilege(actor, base, SecurityInfoManager.READ, null)
-                            || !securityInfoManager.hasPrivilege(actor, base, SecurityInfoManager.UPDATE, null)
-                            || !securityInfoManager.hasPrivilege(actor, base, SecurityInfoManager.WRITE, null)
-                            || !securityInfoManager.hasPrivilege(actor, base, SecurityInfoManager.DELETE, null)) {
+                    if (!actorHoldsRight(actor, baseObj, SecurityInfoManager.READ, resourceSuffix)
+                            || !actorHoldsRight(actor, baseObj, SecurityInfoManager.UPDATE, resourceSuffix)
+                            || !actorHoldsRight(actor, baseObj, SecurityInfoManager.WRITE, resourceSuffix)
+                            || !actorHoldsRight(actor, baseObj, SecurityInfoManager.DELETE, resourceSuffix)) {
                         return false;
                     }
                 }
@@ -523,6 +617,13 @@ public class UserAdminTargetValidator {
             }
         }
         return true;
+    }
+
+    private boolean actorHoldsRight(LoggedInInfo actor, String baseObj, String right, String resourceSuffix) {
+        if (resourceSuffix != null) {
+            return securityInfoManager.hasPrivilegeReadOnly(actor, baseObj, right, resourceSuffix);
+        }
+        return securityInfoManager.hasPrivilege(actor, baseObj, right, null);
     }
 
     /**
@@ -558,14 +659,10 @@ public class UserAdminTargetValidator {
             }
             String group = StringUtils.trimToNull(row.getId().getRoleUserGroup());
             if (group != null && isGrantingPrivilege(row.getPrivilege())) {
-                groups.add(group);
+                groups.add(group.toLowerCase(Locale.ROOT));
             }
         }
         return groups;
-    }
-
-    private static boolean isBuiltInAdminRole(String roleName) {
-        return ADMIN_ROLE_NAME.equals(roleName.toLowerCase(Locale.ROOT));
     }
 
     private static String superRootRoleName() {
@@ -575,11 +672,11 @@ public class UserAdminTargetValidator {
 
     private static String baseObjectName(String objectName) {
         String trimmed = StringUtils.trimToNull(objectName);
-        if (trimmed == null) {
+        if (trimmed == null || trimmed.indexOf(',') >= 0) {
             return null;
         }
         int dollarIdx = trimmed.indexOf('$');
         String base = dollarIdx >= 0 ? trimmed.substring(0, dollarIdx).trim() : trimmed;
-        return base.isEmpty() ? null : base;
+        return base.isEmpty() ? null : base.toLowerCase(Locale.ROOT);
     }
 }

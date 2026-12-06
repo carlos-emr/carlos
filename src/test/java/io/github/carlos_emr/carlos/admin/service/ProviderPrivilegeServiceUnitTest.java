@@ -35,7 +35,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -72,6 +71,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-06
  */
 @Tag("unit")
+@Tag("service")
 @Tag("security")
 @Tag("admin")
 @DisplayName("ProviderPrivilegeService and ProviderPrivilege2Action security")
@@ -294,12 +294,72 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should return safe message without leaking database details on duplicate privilege insert")
-    void shouldReturnSafeFailureMessage_whenPersistThrowsDataIntegrityViolation() {
+    @DisplayName("should refuse non-super-admin overwriting explicit NORIGHTS deny row or modifying row above ceiling")
+    void shouldRefuseOverwritingDenyOrHigherPrivilegeRow_whenNonSuperAdminLacksCeiling() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(false);
+        when(targetValidator.isSiteScoped(actor)).thenReturn(false);
+        when(targetValidator.isPrivilegedRoleGroup("doctor")).thenReturn(false);
+        when(targetValidator.isProtectedSecurityObject("_demographic")).thenReturn(false);
+        when(secRoleDao.findByName("doctor")).thenReturn(mock(SecRole.class));
+        when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+        when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).thenReturn(true);
+        when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).thenReturn(false);
+        when(targetValidator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).thenReturn(false);
+
+        // Overwriting explicit NORIGHTS ('o') row without full 'x' ceiling -> refused
+        SecObjPrivilege denyRow = new SecObjPrivilege();
+        denyRow.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
+        denyRow.setPrivilege("o");
+        denyRow.setPriority(5);
+        when(secObjPrivilegeDao.find(denyRow.getId())).thenReturn(denyRow);
+
+        assertThatThrownBy(() -> service.updatePrivilege(
+                actor, "doctor", "_demographic", "r", "0", "192.0.2.50", Locale.ENGLISH))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        verify(secObjPrivilegeDao, never()).merge(any());
+
+        // Deleting existing 'w' grant row when actor lacks 'w' ceiling -> refused
+        SecObjPrivilege writeRow = new SecObjPrivilege();
+        writeRow.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
+        writeRow.setPrivilege("w");
+        writeRow.setPriority(0);
+        when(secObjPrivilegeDao.find(writeRow.getId())).thenReturn(writeRow);
+
+        assertThatThrownBy(() -> service.deletePrivilege(
+                actor, "doctor", "_demographic", "192.0.2.50", Locale.ENGLISH))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        verify(secObjPrivilegeDao, never()).remove(any());
+        verifyNoInteractions(recycleBinDao);
+    }
+
+    @Test
+    @DisplayName("should refuse multisite site-scoped admin mutating clinic-wide global SecRole rows")
+    void shouldRefuseGlobalRoleMutation_whenActorIsSiteScoped() {
+        when(targetValidator.isFullAdmin(actor)).thenReturn(true);
+        when(targetValidator.isSuperAdmin(actor)).thenReturn(false);
+        when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+        when(targetValidator.isPrivilegedRoleGroup("doctor")).thenReturn(false);
+        when(targetValidator.isProtectedSecurityObject("_demographic")).thenReturn(false);
+        when(secRoleDao.findByName("doctor")).thenReturn(mock(SecRole.class));
+
+        assertThatThrownBy(() -> service.addPrivileges(
+                actor, "doctor", List.of(new PrivilegeGrant("_demographic", "r", "0")), "192.0.2.50", Locale.ENGLISH))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        verifyNoInteractions(secObjPrivilegeDao, recycleBinDao);
+    }
+
+    @Test
+    @DisplayName("should return safe failure message without triggering rollback-only exception on duplicate privilege")
+    void shouldReturnSafeFailureMessage_whenPrivilegeRowAlreadyExists() {
         when(targetValidator.isFullAdmin(actor)).thenReturn(true);
         when(targetValidator.isSuperAdmin(actor)).thenReturn(true);
-        doThrow(new DataIntegrityViolationException("Duplicate entry 'doctor-_demographic' for key 'PRIMARY'"))
-                .when(secObjPrivilegeDao).persist(any(SecObjPrivilege.class));
+        SecObjPrivilege existing = new SecObjPrivilege();
+        existing.setId(new SecObjPrivilegePrimaryKey("doctor", "_demographic"));
+        when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
 
         String result = service.addPrivileges(
                 actor,
@@ -308,6 +368,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                 "192.0.2.50",
                 Locale.ENGLISH);
 
+        verify(secObjPrivilegeDao, never()).persist(any());
         assertThat(result).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");
     }
 

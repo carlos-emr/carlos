@@ -92,12 +92,13 @@
     for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
         allRoleNamesSet.add(secRole.getName());
     }
+    boolean isSiteScoped = targetValidator.isSiteScoped(loggedInInfo);
     Vector<String> vecRoleName = new Vector<String>();
     if (isSuperAdmin) {
         for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
             vecRoleName.add(secRole.getName());
         }
-    } else {
+    } else if (!isSiteScoped) {
         for (String assignableRole : targetValidator.assignableRoleNames(loggedInInfo)) {
             if (!targetValidator.isPrivilegedRoleGroup(assignableRole)) {
                 vecRoleName.add(assignableRole);
@@ -135,8 +136,16 @@
     Vector<String> vecProviderName = new Vector<String>();
     Vector<String> vecProviderNo = new Vector<String>();
     List<ProviderData> providers = providerDataDao.findAllOrderByLastName();
+    Set<String> allowedProviderIds = null;
+    if (!isSuperAdmin && providers != null) {
+        List<String> candidateIds = new ArrayList<String>(providers.size());
+        for (ProviderData provider : providers) {
+            candidateIds.add(provider.getId());
+        }
+        allowedProviderIds = targetValidator.filterAdministrableProviderNos(loggedInInfo, candidateIds);
+    }
     for (ProviderData provider : providers) {
-        if (isSuperAdmin || targetValidator.mayAdministerProvider(loggedInInfo, provider.getId())) {
+        if (isSuperAdmin || (allowedProviderIds != null && allowedProviderIds.contains(provider.getId()))) {
             vecProviderNo.add(provider.getId());
             vecProviderName.add(provider.getLastName() + "," + provider.getFirstName());
         }
@@ -342,9 +351,11 @@
                     <%
                         String rawRoleUser = (vec.get(i)).getProperty("rawRoleUserGroup", "");
                         String rawObj = (vec.get(i)).getProperty("rawObjectName", "");
+                        boolean isGlobalRoleRow = allRoleNamesSet.contains(rawRoleUser);
                         boolean canMutateRow = isFullAdmin && (isSuperAdmin
                                 || (!targetValidator.isPrivilegedRoleGroup(rawRoleUser)
-                                        && !targetValidator.isProtectedSecurityObject(rawObj)));
+                                        && !targetValidator.isProtectedSecurityObject(rawObj)
+                                        && (!isSiteScoped || !isGlobalRoleRow)));
                         if (canMutateRow && !rawRoleUser.equals("admin") && !rawObj.equals("_admin")) {
                     %> <input
                         type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"> <input

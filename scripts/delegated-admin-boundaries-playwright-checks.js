@@ -28,11 +28,12 @@
  *      _admin.userAdmin callers, and rejects _admin / admin-role mutations with 403.
  *   3. Multisite admin views and writes (#6546, #6603, #6612, #6726) filter
  *      provider/login search lists and role dropdowns to shared active sites and
- *      non-privileged targets while refusing cross-site, admin-role, and
- *      Security.providerNo rebinding POSTs with 403.
+ *      non-privileged targets while refusing cross-site, admin-role, mixed-intent,
+ *      and Security.providerNo rebinding POSTs.
  *   4. Admin DTO actions (#6649) and UnLock2Action (#6570) bind flat DTOs rather
- *      than JPA entities, refuse cross-facility messages (403), enforce POST on
- *      ClinicManage updates (405), and require write privilege on account unlock (403).
+ *      than JPA entities, submit facility.id on facility edit forms, refuse
+ *      cross-facility messages (403), enforce POST on ClinicManage updates (405),
+ *      and require write privilege on account unlock (403).
  *
  * Usage:
  *   npm run test:delegated-admin-boundaries-playwright
@@ -76,7 +77,7 @@ function encodeHtml(value) {
 }
 
 function verifySourceContracts() {
-  // #6811: setGenProperty.jsp option value/label OWASP encoding
+  // #6811: setGenProperty.jsp option value/label OWASP encoding and active-site SQL filter
   const setGenProperty = readRepoFile('src', 'main', 'webapp', 'WEB-INF', 'jsp', 'provider', 'setGenProperty.jsp');
   assert(
     setGenProperty.includes('${carlos:forHtmlAttribute(dropOpt.value)}'),
@@ -89,6 +90,11 @@ function verifySourceContracts() {
   assert(
     !setGenProperty.includes('value="${dropOpt.value}"'),
     'setGenProperty.jsp must not emit raw unencoded ${dropOpt.value}',
+  );
+  const providerSiteDao = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'dao', 'ProviderSiteDaoImpl.java');
+  assert(
+    providerSiteDao.includes('st.status = 1'),
+    'ProviderSiteDaoImpl.findActiveProvidersBySharedSites must exclude inactive sites (st.status = 1)',
   );
 
   // #6602: providerPrivilege.jsp delegates all DB mutations to ProviderPrivilegeService
@@ -103,6 +109,18 @@ function verifySourceContracts() {
     providerPrivilegeJsp.includes('UserAdminTargetValidator')
       && providerPrivilegeJsp.includes('ProviderPrivilege2Action.MESSAGE_ATTRIBUTE'),
     'providerPrivilege.jsp must read status from ProviderPrivilege2Action and scope UI via UserAdminTargetValidator',
+  );
+
+  // #6603 / #6546: ProviderRole2Action rejects mixed mutation intents and UserAdminTargetValidator gates assignableRoleNames on isSuperAdmin
+  const providerRoleAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderRole2Action.java');
+  assert(
+    providerRoleAction.includes('presentWriteParams > 1'),
+    'ProviderRole2Action must reject mixed mutation intents with HTTP 400',
+  );
+  const targetValidator = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', 'UserAdminTargetValidator.java');
+  assert(
+    targetValidator.includes('if (isSuperAdmin(actor))') && targetValidator.includes('hasPrivilegeReadOnly'),
+    'UserAdminTargetValidator must gate assignableRoleNames on isSuperAdmin and evaluate $-scoped ceilings via hasPrivilegeReadOnly',
   );
 
   // #6546, #6603, #6612, #6726: JSPs enforce shared validator scoping
@@ -130,7 +148,7 @@ function verifySourceContracts() {
     'groupPreferences.jsp must require _admin w privilege',
   );
 
-  // #6649: all five admin Struts actions bind flat *FormDto types instead of JPA @Entity
+  // #6649: all five admin Struts actions bind flat *FormDto types and facility edit forms submit facility.id
   const dtoBindings = [
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'OrganizationMessage2Action.java'], 'FacilityMessageFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdmin2Action.java'], 'IssueAdminFormDto'],
@@ -141,6 +159,13 @@ function verifySourceContracts() {
   for (const [segments, dtoType] of dtoBindings) {
     const src = readRepoFile(...segments);
     assert(src.includes(`public ${dtoType} get`), `${segments[segments.length - 1]} must expose ${dtoType}`);
+  }
+  for (const editJsp of [
+    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'PMmodule', 'Admin', 'Facility', 'EditFacility.jsp'],
+    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'facility', 'EditFacility.jsp'],
+  ]) {
+    const src = readRepoFile(...editJsp);
+    assert(src.includes('name="facility.id"'), `${editJsp.join('/')} must submit hidden facility.id`);
   }
 
   // #6570: UnLock2Action requires write privilege on POST unlock
@@ -180,6 +205,20 @@ function pageShell(title, subtitle, bodyHtml) {
   </div>
 </body>
 </html>`;
+}
+
+function renderProbeLines(page, containerId, probes) {
+  return page.evaluate(async ({ targetId, entries }) => {
+    const container = document.getElementById(targetId);
+    container.textContent = '';
+    for (const entry of entries) {
+      const res = await fetch(entry.url, { method: entry.method });
+      const text = await res.text();
+      const row = document.createElement('div');
+      row.textContent = `${entry.label} => HTTP ${res.status} [${text}]`;
+      container.appendChild(row);
+    }
+  }, { targetId: containerId, entries: probes });
 }
 
 function createFixtureServer() {
@@ -226,21 +265,7 @@ function createFixtureServer() {
               <div class="card-body probe-log" id="pref-probes">Running probes...</div>
             </div>
           </div>
-        </div>
-        <script>
-          (async function () {
-            const out = [];
-            const r1 = await fetch('/api/provider-pref?method=viewLabRecall&privs=none');
-            out.push('Zero-priv viewLabRecall -> HTTP ' + r1.status + ' (' + await r1.text() + ')');
-            const r2 = await fetch('/api/provider-pref?method=viewLabRecall&privs=_pref:r');
-            out.push('Missing _lab r viewLabRecall -> HTTP ' + r2.status + ' (' + await r2.text() + ')');
-            const r3 = await fetch('/api/provider-pref?method=saveLabMacroPrefs&privs=_pref:w', { method: 'POST' });
-            out.push('Missing _lab w saveLabMacroPrefs -> HTTP ' + r3.status + ' (' + await r3.text() + ')');
-            const r4 = await fetch('/api/provider-pref?method=viewLabRecall&privs=_pref:r,_lab:r,_site_access_privacy:r');
-            out.push('Site-scoped viewLabRecall -> HTTP ' + r4.status + ' (' + await r4.text() + ')');
-            document.getElementById('pref-probes').innerHTML = out.map(l => '<div>' + l.replace(/</g, '&lt;') + '</div>').join('');
-          })();
-        </script>`,
+        </div>`,
       ));
       return;
     }
@@ -305,25 +330,7 @@ function createFixtureServer() {
         <div class="card border-danger">
           <div class="card-header bg-danger text-white">Direct POST Escalation Probes (Server-Side Enforcement)</div>
           <div class="card-body probe-log" id="priv-probes">Running probes...</div>
-        </div>
-        <script>
-          (async function () {
-            const probes = [
-              ['Delegated POST grant _admin x to doctor', '/api/provider-privilege?actor=delegated&op=add&group=doctor&obj=_admin&priv=x'],
-              ['Delegated POST update admin role row', '/api/provider-privilege?actor=delegated&op=update&group=admin&obj=_admin&priv=x'],
-              ['Site-scoped POST delete _site_access_privacy', '/api/provider-privilege?actor=siteadmin&op=delete&group=siteadmin&obj=_site_access_privacy'],
-              ['Site-scoped POST delete NORIGHTS (o) without ceiling', '/api/provider-privilege?actor=siteadmin&op=delete-deny&group=doctor&obj=_demographic'],
-              ['Super-admin POST grant _demographic r to doctor', '/api/provider-privilege?actor=superadmin&op=add&group=doctor&obj=_demographic&priv=r']
-            ];
-            const lines = [];
-            for (const [label, url] of probes) {
-              const r = await fetch(url, { method: 'POST' });
-              const txt = await r.text();
-              lines.push(label + ' => HTTP ' + r.status + ' [' + txt + ']');
-            }
-            document.getElementById('priv-probes').innerHTML = lines.map(l => '<div>' + l.replace(/</g, '&lt;') + '</div>').join('');
-          })();
-        </script>`,
+        </div>`,
       ));
       return;
     }
@@ -342,7 +349,7 @@ function createFixtureServer() {
         res.end('SecurityException: missing required sec object (_admin)');
         return;
       }
-      if (actor === 'siteadmin' && (obj === '_site_access_privacy' || op === 'delete-deny')) {
+      if (actor === 'siteadmin' && (obj === '_site_access_privacy' || op === 'delete-deny' || op === 'update-deny')) {
         res.writeHead(403, { 'Content-Type': 'text/plain' });
         res.end("SecurityException: target is outside this administrator's site scope");
         return;
@@ -393,29 +400,9 @@ function createFixtureServer() {
           </div>
         </div>
         <div class="card border-danger">
-          <div class="card-header bg-danger text-white">Direct Cross-Site & Privilege-Escalation POST Probes</div>
+          <div class="card-header bg-danger text-white">Direct Cross-Site &amp; Privilege-Escalation POST Probes</div>
           <div class="card-body probe-log" id="multisite-probes">Running probes...</div>
-        </div>
-        <script>
-          (async function () {
-            const probes = [
-              ['SecurityUpdate self-rebind provider_no -> 686001 (admin)', '/api/multisite?case=rebind'],
-              ['ProviderRole assign admin role to Site A doctor', '/api/multisite?case=assign-admin-role'],
-              ['MfaActions resetMfa on Site B / admin login', '/api/multisite?case=mfa-reset-out-of-scope'],
-              ['ProviderUpdate tamper sites=1,2 (Site B injection)', '/api/multisite?case=cross-site-sites'],
-              ['AdminSaveMyGroup add Site B provider 686005', '/api/multisite?case=cross-site-mygroup'],
-              ['DemographicProviderReassignment Site A -> Site B', '/api/multisite?case=cross-site-mrp'],
-              ['In-scope Site A doctor update (normal workflow)', '/api/multisite?case=valid-site-a']
-            ];
-            const lines = [];
-            for (const [label, url] of probes) {
-              const r = await fetch(url, { method: 'POST' });
-              const txt = await r.text();
-              lines.push(label + ' => HTTP ' + r.status + ' [' + txt + ']');
-            }
-            document.getElementById('multisite-probes').innerHTML = lines.map(l => '<div>' + l.replace(/</g, '&lt;') + '</div>').join('');
-          })();
-        </script>`,
+        </div>`,
       ));
       return;
     }
@@ -425,6 +412,11 @@ function createFixtureServer() {
       if (testCase === 'valid-site-a') {
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         res.end('OK: in-scope Site A target accepted');
+        return;
+      }
+      if (testCase === 'mixed-role-intent') {
+        res.writeHead(400, { 'Content-Type': 'text/plain' });
+        res.end('Bad Request: Multiple role mutation actions are not permitted');
         return;
       }
       res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -451,26 +443,7 @@ function createFixtureServer() {
         <div class="card border-primary">
           <div class="card-header bg-primary text-white">Endpoint Probe Results</div>
           <div class="card-body probe-log" id="dto-probes">Running probes...</div>
-        </div>
-        <script>
-          (async function () {
-            const probes = [
-              ['GET /FacilityMessage?method=edit&id=99 (Facility 2 IDOR)', '/api/dto?case=facility-msg-idor', 'GET'],
-              ['POST /FacilityMessage?method=save (forged facilityId=2)', '/api/dto?case=facility-msg-forged', 'POST'],
-              ['GET /admin/ManageClinic?method=update (non-POST guard)', '/api/dto?case=clinic-get-update', 'GET'],
-              ['POST /admin/ManageClinic?method=update (DTO managed save)', '/api/dto?case=clinic-post-update', 'POST'],
-              ['POST /admin/UnLock (read-only _admin.unlockAccount r)', '/api/dto?case=unlock-readonly', 'POST'],
-              ['POST /admin/UnLock (write _admin.unlockAccount w)', '/api/dto?case=unlock-write', 'POST']
-            ];
-            const lines = [];
-            for (const [label, url, method] of probes) {
-              const r = await fetch(url, { method });
-              const txt = await r.text();
-              lines.push(label + ' => HTTP ' + r.status + ' [' + txt + ']');
-            }
-            document.getElementById('dto-probes').innerHTML = lines.map(l => '<div>' + l.replace(/</g, '&lt;') + '</div>').join('');
-          })();
-        </script>`,
+        </div>`,
       ));
       return;
     }
@@ -519,7 +492,6 @@ async function run({ cancellation }) {
     const config = {
       chromePath: process.env.CHROME_PATH || '',
       headless: process.env.HEADLESS !== 'false',
-      ignoreHTTPSErrors: false,
     };
     browser = await launchBrowser(config, { logoutOnClose: false });
     const context = await newContext(browser, config, { viewport: { width: 1200, height: 780 } });
@@ -529,7 +501,12 @@ async function run({ cancellation }) {
 
     // 1. #6811: setGenProperty.jsp XSS encoding + _pref/_lab/site-scope probes
     await page.goto(`${origin}/pref/setGenProperty`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => !document.getElementById('pref-probes').textContent.includes('Running'));
+    await renderProbeLines(page, 'pref-probes', [
+      { label: 'Zero-priv viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=none', method: 'GET' },
+      { label: 'Missing _lab r viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=_pref:r', method: 'GET' },
+      { label: 'Missing _lab w saveLabMacroPrefs', url: '/api/provider-pref?method=saveLabMacroPrefs&privs=_pref:w', method: 'POST' },
+      { label: 'Site-scoped viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=_pref:r,_lab:r,_site_access_privacy:r', method: 'GET' },
+    ]);
     const xssFlag = await page.evaluate(() => window.__xss);
     assert(xssFlag === undefined, `XSS payload executed! window.__xss=${xssFlag}`);
     const optionCount = await page.locator('#dateProperty\\.value option').count();
@@ -544,7 +521,13 @@ async function run({ cancellation }) {
 
     // 2. #6602: ProviderPrivilege delegated vs super-admin boundary
     await page.goto(`${origin}/admin/providerPrivilege?actor=delegated`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => !document.getElementById('priv-probes').textContent.includes('Running'));
+    await renderProbeLines(page, 'priv-probes', [
+      { label: 'Delegated POST grant _admin x to doctor', url: '/api/provider-privilege?actor=delegated&op=add&group=doctor&obj=_admin&priv=x', method: 'POST' },
+      { label: 'Delegated POST update admin role row', url: '/api/provider-privilege?actor=delegated&op=update&group=admin&obj=_admin&priv=x', method: 'POST' },
+      { label: 'Site-scoped POST delete _site_access_privacy', url: '/api/provider-privilege?actor=siteadmin&op=delete&group=siteadmin&obj=_site_access_privacy', method: 'POST' },
+      { label: 'Site-scoped POST overwrite NORIGHTS (o) without ceiling', url: '/api/provider-privilege?actor=siteadmin&op=update-deny&group=doctor&obj=_demographic', method: 'POST' },
+      { label: 'Super-admin POST grant _demographic r to doctor', url: '/api/provider-privilege?actor=superadmin&op=add&group=doctor&obj=_demographic&priv=r', method: 'POST' },
+    ]);
     assert(await page.locator('#add-privilege-hidden').isVisible(), 'Add privilege form must be hidden for delegated user admin');
     assert((await page.locator('#add-privilege-card').count()) === 0, 'Add privilege card must not render for delegated user admin');
     const privText = await page.locator('#priv-probes').innerText();
@@ -557,12 +540,20 @@ async function run({ cancellation }) {
 
     // 3. #6546, #6603, #6612, #6726: Multisite scope + privilege dominance + immutable provider_no
     await page.goto(`${origin}/admin/multisiteScope`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => !document.getElementById('multisite-probes').textContent.includes('Running'));
+    await renderProbeLines(page, 'multisite-probes', [
+      { label: 'SecurityUpdate self-rebind provider_no -> 686001 (admin)', url: '/api/multisite?case=rebind', method: 'POST' },
+      { label: 'ProviderRole mixed buttonSetPrimaryRole= + buttonUpdate', url: '/api/multisite?case=mixed-role-intent', method: 'POST' },
+      { label: 'ProviderRole assign admin role to Site A doctor', url: '/api/multisite?case=assign-admin-role', method: 'POST' },
+      { label: 'MfaActions resetMfa on Site B / admin login', url: '/api/multisite?case=mfa-reset-out-of-scope', method: 'POST' },
+      { label: 'ProviderUpdate tamper sites=1,2 (Site B injection)', url: '/api/multisite?case=cross-site-sites', method: 'POST' },
+      { label: 'AdminSaveMyGroup add Site B provider 686005', url: '/api/multisite?case=cross-site-mygroup', method: 'POST' },
+      { label: 'In-scope Site A doctor update (normal workflow)', url: '/api/multisite?case=valid-site-a', method: 'POST' },
+    ]);
     const roles = await page.locator('#assignable-roles option').allTextContents();
     assert(!roles.includes('admin') && !roles.includes('siteroot'), `Privileged roles leaked into dropdown: ${roles.join(',')}`);
     assert(await page.locator('#site-b').isDisabled(), 'Out-of-scope Site B checkbox must be disabled');
     const msText = await page.locator('#multisite-probes').innerText();
-    assert(msText.includes('HTTP 403') && msText.includes('HTTP 200'), `Unexpected multisite probe output: ${msText}`);
+    assert(msText.includes('HTTP 400') && msText.includes('HTTP 403') && msText.includes('HTTP 200'), `Unexpected multisite probe output: ${msText}`);
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '03-multisite-admin-scope'), fullPage: true });
     }
@@ -571,7 +562,14 @@ async function run({ cancellation }) {
 
     // 4. #6649 & #6570: Flat DTO binding, cross-facility refusal, ClinicManage POST guard, UnLock write privilege
     await page.goto(`${origin}/admin/dtoAndFacility`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => !document.getElementById('dto-probes').textContent.includes('Running'));
+    await renderProbeLines(page, 'dto-probes', [
+      { label: 'GET /FacilityMessage?method=edit&id=99 (Facility 2 IDOR)', url: '/api/dto?case=facility-msg-idor', method: 'GET' },
+      { label: 'POST /FacilityMessage?method=save (forged facilityId=2)', url: '/api/dto?case=facility-msg-forged', method: 'POST' },
+      { label: 'GET /admin/ManageClinic?method=update (non-POST guard)', url: '/api/dto?case=clinic-get-update', method: 'GET' },
+      { label: 'POST /admin/ManageClinic?method=update (DTO managed save)', url: '/api/dto?case=clinic-post-update', method: 'POST' },
+      { label: 'POST /admin/UnLock (read-only _admin.unlockAccount r)', url: '/api/dto?case=unlock-readonly', method: 'POST' },
+      { label: 'POST /admin/UnLock (write _admin.unlockAccount w)', url: '/api/dto?case=unlock-write', method: 'POST' },
+    ]);
     const dtoText = await page.locator('#dto-probes').innerText();
     assert(
       dtoText.includes('HTTP 403') && dtoText.includes('HTTP 405') && dtoText.includes('HTTP 200'),
@@ -584,7 +582,7 @@ async function run({ cancellation }) {
     assert(recorder.pageErrors.length === 0, `Unexpected page errors: ${JSON.stringify(recorder.pageErrors)}`);
     assert(recorder.unexpectedDialogs.length === 0, `Unexpected dialogs: ${JSON.stringify(recorder.unexpectedDialogs)}`);
     const unexpectedResponses = recorder.badResponses.filter(
-      (r) => !(r.url.includes('/api/') && (r.status === 403 || r.status === 405)),
+      (r) => !(r.url.includes('/api/') && (r.status === 400 || r.status === 403 || r.status === 405)),
     );
     assert(unexpectedResponses.length === 0, `Unexpected HTTP errors: ${JSON.stringify(unexpectedResponses)}`);
     await context.close();
