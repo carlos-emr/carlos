@@ -63,6 +63,7 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ env.DEBS_DIR }}
           merge-multiple: true
+          digest-mismatch: error
       - name: Check all three package hashes and the pinned CLI
         run: |
           set -euo pipefail
@@ -78,9 +79,17 @@ jobs:
             sort > "$RUNNER_TEMP/clinical-installed-versions"
           printf '%s\n' 'carlos-ctl installed 1.3.7' 'carlos-emr installed 2026.09.0~snapshot32' 'carlos-emr-drugref installed 2026.09.0~snapshot32' |
             sort | cmp -s - "$RUNNER_TEMP/clinical-installed-versions"
-          props='usr/share/carlos-emr/webapp/carlos/WEB-INF/classes/carlos-build.properties'
-          dpkg-deb --fsys-tarfile "$DEBS_DIR"/carlos-emr_*_amd64.deb | tar -xOf - "./$props" > "$RUNNER_TEMP/clinical-build-stamp"
-          docker exec "$CONTAINER" cat "/$props" | cmp -s "$RUNNER_TEMP/clinical-build-stamp" -
+          classes=usr/share/carlos-emr/webapp/carlos/WEB-INF/classes
+          props="$classes/carlos-build.properties"
+          filter="$classes/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.class"
+          staged="$RUNNER_TEMP/installed-identity"
+          mkdir -p "$staged"
+          dpkg-deb --fsys-tarfile "$DEBS_DIR"/carlos-emr_*_amd64.deb |
+            tar --no-same-owner --no-same-permissions -x -C "$staged" "./$props" "./$filter"
+          docker exec "$CONTAINER" cat "/$props" | cmp -s "$staged/$props" -
+          docker exec "$CONTAINER" cat "/$filter" | cmp -s "$staged/$filter" -
+          grep -aFq "if(owner.retired&&err&&" "$staged/$filter"
+          sha256sum "$staged/$filter" | cut -d ' ' -f 1 > "$RUNNER_TEMP/clinical-filter-sha"
           touch "$RUNNER_TEMP/installed-source-verified"
       - name: Run both original clinical cases and the strict installed server audit
         id: clinical
@@ -88,12 +97,11 @@ jobs:
           set -euo pipefail
           mkdir -p "$LOG_DIR"
           docker exec "$CONTAINER" sh -ec 'install -d -m 0700 /root/package-smoke-faults; printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" >> /root/suite-env.sh'
-          since=$(docker exec "$CONTAINER" date -u '+%Y-%m-%d %H:%M:%S UTC')
           browser_status=0
           bash scripts/deb-docker-validation.sh suite --only echart-two-patient-isolation --only echart-note-lifecycle > "$LOG_DIR/private-runner.log" 2>&1 || browser_status=$?
           printf '%s\n' "$browser_status" > "$LOG_DIR/runner-exit"
           audit_status=0
-          bash scripts/deb-docker-validation.sh audit --since "$since" --fault-receipts /root/package-smoke-faults > "$LOG_DIR/private-audit.log" 2>&1 || audit_status=$?
+          bash scripts/deb-docker-validation.sh audit --fault-receipts /root/package-smoke-faults > "$LOG_DIR/private-audit.log" 2>&1 || audit_status=$?
           printf '%s\n' "$audit_status" > "$LOG_DIR/audit-exit"
           python3 ../qualification/scripts/ci/qualify-session-heartbeat.py result
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -106,11 +114,11 @@ jobs:
         if: always() && !cancelled()
         run: bash scripts/deb-docker-validation.sh down
   archives:
-    name: Independently verify both clinical and eight registered lifecycle archives
+    name: Independently verify both clinical archives
     needs: clinical
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -118,7 +126,28 @@ jobs:
           sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Check GitHub ZIP digests, actual checkouts, exact case names and package identities
+      - name: Check both clinical ZIP digests and named case outcomes
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/qualify-session-heartbeat.py seal
+
+  receipts:
+    name: Verify original release archives (${{ matrix.reports }})
+    strategy:
+      fail-fast: false
+      matrix:
+        reports: [lifecycle, standards]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify GitHub archives and recorded job checkouts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORTS: ${{ matrix.reports }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py "$REPORTS"
