@@ -269,6 +269,32 @@ class LabViewGatesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAnswer405_whenTheLinkRequestIdIsOnlyWhitespaceInAGet() throws Exception {
+        // LinkReq.jsp takes its write path for any linkReqId that is not null and not of length 0 (so for " "
+        // too), so the gate must count such an id as a trigger as well.
+        grant("w");
+        request.addParameter("linkReqId", " ");
+
+        assertThat(new ViewLinkReq2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("writeGates")
+    void shouldForwardToSuccess_whenAMutationParameterArrivesInALowerCasePost(Gate gate) throws Exception {
+        // Today's behaviour, pinned as such: the method name is compared without regard to case. Whether a
+        // lower-case method should be refused instead is a question for the maintainers, not a defect shown here.
+        grant("w");
+        request.setMethod("post");
+        request.addParameter("submit", "1");
+
+        assertThat(gate.factory().get().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+    }
+
+    @Test
     void shouldForwardToSuccess_whenTheLinkRequestIdIsEmptyInAGet() throws Exception {
         // ViewLinkReq's page writes only when linkReqId is non-empty, so an empty one is no trigger.
         grant("w");
