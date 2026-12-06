@@ -1,145 +1,14 @@
 # Disposable qualification on the integrated release. All cells use the same original WAR, packages and runtime image.
 name: Debian build and installed smoke
-run-name: Release 2026.08 lifecycle on Ubuntu 26.04
+run-name: Recheck the installed Ubuntu release lifecycle with the original package artifacts
 on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    name: Source build with dependency locks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    container:
-      image: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
-      options: --volume /etc/ssl/certs/ca-certificates.crt:/run/carlos-ci-ca.crt:ro
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Install Ubuntu 26.04 build dependencies
-        run: |
-          set -euo pipefail
-          test -s /run/carlos-ci-ca.crt
-          printf '%s\n' 'Acquire::https::CaInfo "/run/carlos-ci-ca.crt";' \
-            'Acquire::Retries "3";' 'Acquire::https::Timeout "30";' \
-            'Acquire::https::No-Cache "true";' \
-            > /etc/apt/apt.conf.d/80-carlos-ci
-          sed -i -e 's#http://#https://#g' \
-            -e 's#https://security.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' \
-            /etc/apt/sources.list.d/ubuntu.sources
-          for attempt in 1 2 3; do
-            apt-get -o Acquire::Retries=3 -o Acquire::http::No-Cache=true \
-              -o Acquire::https::No-Cache=true -o Acquire::By-Hash=force -o APT::Update::Error-Mode=any update \
-              && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::https::No-Cache=true install -y --no-install-recommends \
-                build-essential debhelper devscripts lintian fakeroot maven \
-                openjdk-25-jdk-headless tomcat11 git ca-certificates curl xz-utils unzip \
-                python3 python3-bcrypt groff-base \
-              && break
-            test "$attempt" -lt 3 || exit 1
-            rm -rf /var/lib/apt/lists/*
-            sleep 2
-          done
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
-          persist-credentials: false
-      - name: Build both complete packages from source
-        # checkout's temporary HOME does not configure Maven's later git child.
-        # Trust exactly this CI checkout through inherited command-scope config.
-        env:
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: safe.directory
-          GIT_CONFIG_VALUE_0: ${{ github.workspace }}
-        run: |
-          set -euo pipefail
-          # debian/rules runs a bare mvn, so put the Maven Central rate-limit wrapper
-          # first: on a Central 429 it caps Maven's backoff and retries once through
-          # the Google Cloud mirror. That is safe only because this job holds no token
-          # (scripts/ci/test_ci_maven_rate_limit.py); the release builds hold tokens
-          # and keep plain Maven.
-          export PATH="$GITHUB_WORKSPACE/.github/actions/dev-container/bin:$PATH"
-          test "$(command -v mvn)" = "$GITHUB_WORKSPACE/.github/actions/dev-container/bin/mvn"
-          # Exercise the shipping debian/rules pipeline, including both Maven
-          # locks, the pinned renderer and every WAR/staging guard.
-          dpkg-buildpackage -us -uc -b
-          lintian --fail-on error ../carlos-emr_*.changes
-          mkdir -p target/pr-debs
-          cp ../carlos-emr_*_amd64.deb ../carlos-emr-drugref_*_all.deb target/pr-debs/
-          cd target/pr-debs
-          sha256sum ./*.deb > SHA256SUMS
-      - name: Read the independent companion candidate
-        id: cli
-        run: python3 scripts/ci/candidate_cli_package.py describe --github-output "$GITHUB_OUTPUT"
-      - name: Check out the exact reviewed companion source
-        if: steps.cli.outputs.source_built == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: carlos-emr/carlos-ctl
-          # Manual/default-branch jobs must not execute a runtime-selected external ref.
-          # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: 1cceef2b960f93cebc278f46ccf54b3be9885696
-          path: target/companion-cli/source
-          persist-credentials: false
-      - name: Build and verify the companion package from source
-        if: steps.cli.outputs.source_built == 'true'
-        run: |
-          python3 scripts/ci/candidate_cli_package.py build \
-            --source target/companion-cli/source --destination target/pr-debs
-          (cd target/pr-debs && sha256sum ./*.deb > SHA256SUMS)
-      - name: Retain candidate packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pr-debs
-          path: target/pr-debs/
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Retain the original WAR from the same Debian build
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: lifecycle-war
-          path: target/carlos-2026.08.0-beta11-SNAPSHOT.war
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 3
-
-  runtime:
-    name: Prepare one Ubuntu 26.04 test runtime
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
-          persist-credentials: false
-          sparse-checkout: |
-            docs/testing/package-lifecycle-runtime.Dockerfile
-            scripts/ci/requirements.txt
-          sparse-checkout-cone-mode: false
-      - name: Build the documented systemd runtime and bind its identity
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/runtime/scripts/ci" "$RUNNER_TEMP/image"
-          cp scripts/ci/requirements.txt "$RUNNER_TEMP/runtime/scripts/ci/"
-          sed -e 's|^FROM ubuntu:26.04$|FROM ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b|' \
-              -e 's|apt-get -o Acquire::https::CaInfo|apt-get -o Acquire::Retries=3 -o Acquire::https::CaInfo|g' \
-              docs/testing/package-lifecycle-runtime.Dockerfile > "$RUNNER_TEMP/runtime/Dockerfile"
-          docker build --secret id=proxy_ca,src=/etc/ssl/certs/ca-certificates.crt \
-            --iidfile "$RUNNER_TEMP/image/id" -t carlos-lifecycle:6668 "$RUNNER_TEMP/runtime"
-          docker save carlos-lifecycle:6668 | zstd -T0 -3 -o "$RUNNER_TEMP/image/runtime.tar.zst"
-          (cd "$RUNNER_TEMP/image" && sha256sum runtime.tar.zst > SHA256SUMS)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: lifecycle-runtime
-          path: ${{ runner.temp }}/image/
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 3
-
   lifecycle:
     name: Ubuntu 26.04 lifecycle (${{ matrix.province }}, ${{ matrix.role }})
-    needs: [build, runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 115
     strategy:
@@ -147,7 +16,7 @@ jobs:
       max-parallel: 2
       matrix:
         province: [BC, ON]
-        role: [clean, main, historical, previous]
+        role: [clean]
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
       EXCLUSIVE: '1'
@@ -158,6 +27,19 @@ jobs:
         run: |
           echo "CARLOS_PACKAGE_LIFECYCLE_CONFIG=$RUNNER_TEMP/lifecycle-private/config.json" >> "$GITHUB_ENV"
           echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/lifecycle-browsers" >> "$GITHUB_ENV"
+      - name: Bind the original build artifacts to their retained identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for pin in \
+            '15976187114 pr-debs ef327e6826095ecccfb935c8898328e62c602abd0e20c964376253484b57427f' \
+            '15975774116 lifecycle-war 5a74059fb1acd85213b052dafaeea3191621e8852fe6f94ff984c11f6682c0ec' \
+            '15975396235 lifecycle-runtime 67b2543fad093c8c99841065462242c711c7e9e15cf216af428eaae5132ec555'; do
+            read -r id name sha <<< "$pin"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" |
+              jq -e --arg name "$name" --arg digest "sha256:$sha" '.workflow_run.id == 47619978089 and .name == $name and .digest == $digest and .expired == false' >/dev/null
+          done
       - name: Check out the exact application source used by the package build
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -178,14 +60,20 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: pr-debs
+          run-id: 47619978089
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/candidates
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: lifecycle-war
+          run-id: 47619978089
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/war
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: lifecycle-runtime
+          run-id: 47619978089
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/image
       - name: Verify inputs and install the checkout's locked browser
         working-directory: source

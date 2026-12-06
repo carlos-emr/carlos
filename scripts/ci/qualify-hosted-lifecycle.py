@@ -54,6 +54,40 @@ def prepare(private_dir, temp_dir):
     gate.write_json(private_dir / "config.json", config)
 
 
+def canary_diagnostics(directory):
+    path = directory / "unchanged-upgrade-client.json"
+    if not path.is_file():
+        return {"resultPresent": False}
+    client = gate.read_json(path)
+    if client.get("name") != "deb-upgrade-canaries" or client.get("outcome") not in ("FAIL", "PASS", "SKIP"):
+        raise ValueError("Unexpected unchanged client result")
+    stages = {
+        "create retained appointment-add through the UI": "create-appointment",
+        "create retained tickler-add through the UI": "create-tickler",
+        "create retained note-save through the UI": "create-note",
+        "create retained rx-save through the UI": "create-prescription",
+        "upgrade the packages and verify the pre/post installation contract": "install-and-compare",
+        "sign in again and reopen the retained patient, tasks, chart note and prescription": "reopen-after-install",
+    }
+    detail = str(client.get("detail") or "").lower()
+    signals = {
+        "timeout": ("timeout", "timed out"),
+        "database": ("database query", "database connection"),
+        "dialog": ("dialog",),
+        "http": ("http ", "response",),
+        "browserConsole": ("console",),
+        "process": ("exit code", "exited",),
+        "frontDoor": ("login", "sign in",),
+        "packageInstall": ("installation", "installer"),
+    }
+    return {
+        "resultPresent": True, "outcome": client["outcome"],
+        "stage": stages.get(client.get("failedStep"), "unclassified"),
+        "cleanupFailed": client.get("cleanupFailed") is True,
+        "signals": {name: any(word in detail for word in words) for name, words in signals.items()},
+    }
+
+
 def summarize(private_dir, temp_dir, source):
     profile, role = os.environ["PROVINCE"], os.environ["ROLE"]
     if profile not in ("ON", "BC") or role not in {"clean", *BASELINE_TAGS}:
@@ -74,6 +108,8 @@ def summarize(private_dir, temp_dir, source):
             reason = cell.get("failureReason") or ""
             if re.fullmatch(r"Lifecycle phase failed: [a-z][a-z0-9-]{0,60}", reason):
                 result["phase"] = reason.removeprefix("Lifecycle phase failed: ")
+                if result["phase"] == "unchanged-upgrade-client":
+                    result["canary"] = canary_diagnostics(cell_path.parent)
         receipt = gate.read_json(evidence / "receipt.json")
         if receipt["assertions"]["complete-lifecycle-core"] is not True:
             raise ValueError("The release lifecycle controller rejected this cell")
