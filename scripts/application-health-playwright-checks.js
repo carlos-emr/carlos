@@ -221,13 +221,21 @@ legacyHarness.runLegacyCheck('application-health',async context=>{
       });
       try {
         const page = await heartbeatContext.newPage();
-        wirePage(page, 'schedule-heartbeat');
-        await checkHeartbeatOnReload(page, appUrl('/provider/providercontrol'),
-          appUrl('/status/SessionHeartbeat?autoRefresh=true'));
+        try {
+          wirePage(page, 'schedule-heartbeat');
+          await checkHeartbeatOnReload(page, appUrl('/provider/providercontrol'),
+            appUrl('/status/SessionHeartbeat?autoRefresh=true'));
+        } finally {
+          await page.close();
+        }
         // The negative control owns its failing route and uses a separate page.
         const faultPage = await heartbeatContext.newPage();
-        await checkLiveHeartbeatWarning(faultPage, appUrl('/provider/providercontrol'),
-          appUrl('/status/SessionHeartbeat?autoRefresh=true'));
+        try {
+          await checkLiveHeartbeatWarning(faultPage, appUrl('/provider/providercontrol'),
+            appUrl('/status/SessionHeartbeat?autoRefresh=true'));
+        } finally {
+          await faultPage.close();
+        }
       } finally {
         await heartbeatContext.close();
       }
