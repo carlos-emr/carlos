@@ -113,12 +113,12 @@ jobs:
       - name: Remove the disposable installation
         if: always() && !cancelled()
         run: bash scripts/deb-docker-validation.sh down
-  archives:
+  clinical_results:
     name: Independently verify both clinical archives
     needs: clinical
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -126,17 +126,26 @@ jobs:
           sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Check both clinical ZIP digests and named case outcomes
+      - name: Bind exact artifact IDs to their producing jobs
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py prepare clinical
+      - name: Download and authenticate archives for this clinical run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          artifact-ids: ${{ steps.inputs.outputs.current }}
+          path: ${{ runner.temp }}/qualified-artifacts/${{ github.run_id }}
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Verify source identities and the archived assertions
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/qualify-session-heartbeat.py seal
-
-  receipts:
-    name: Verify original release archives (${{ matrix.reports }})
-    strategy:
-      fail-fast: false
-      matrix:
-        reports: [lifecycle, standards]
+  lifecycle:
+    name: Verify the eight registered lifecycle archives
     runs-on: ubuntu-24.04
     timeout-minutes: 85
     steps:
@@ -146,8 +155,95 @@ jobs:
           sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Verify GitHub archives and recorded job checkouts
+      - name: Bind exact artifact IDs to their producing jobs
+        id: inputs
         env:
           GH_TOKEN: ${{ github.token }}
-          REPORTS: ${{ matrix.reports }}
-        run: python3 scripts/ci/qualify-session-heartbeat.py "$REPORTS"
+        run: python3 scripts/ci/qualify-session-heartbeat.py prepare lifecycle
+      - name: Download and authenticate archives for 47676583867
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47676583867
+          artifact-ids: ${{ steps.inputs.outputs.run_47676583867 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47676583867
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Verify source identities and the archived assertions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py lifecycle
+  standards:
+    name: Verify the six ordinary provincial package runs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Bind exact artifact IDs to their producing jobs
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py prepare standards
+      - name: Download and authenticate archives for 47676164054
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47676164054
+          artifact-ids: ${{ steps.inputs.outputs.run_47676164054 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47676164054
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download and authenticate archives for 47678300949
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47678300949
+          artifact-ids: ${{ steps.inputs.outputs.run_47678300949 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47678300949
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download and authenticate archives for 47678485428
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47678485428
+          artifact-ids: ${{ steps.inputs.outputs.run_47678485428 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47678485428
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download and authenticate archives for 47678684579
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47678684579
+          artifact-ids: ${{ steps.inputs.outputs.run_47678684579 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47678684579
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download and authenticate archives for 47681485197
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47681485197
+          artifact-ids: ${{ steps.inputs.outputs.run_47681485197 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47681485197
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download and authenticate archives for 47682521607
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47682521607
+          artifact-ids: ${{ steps.inputs.outputs.run_47682521607 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47682521607
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Verify source identities and the archived assertions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py standards

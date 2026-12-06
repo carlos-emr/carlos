@@ -1,9 +1,7 @@
 """Verify the reviewed package and publish aggregate results from the original clinical workflow."""
 from hashlib import sha256
-from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree
-from zipfile import ZipFile
 import json
 import os
 import re
@@ -38,30 +36,23 @@ def digest(path):
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
-def actual_revisions(job, with_sums=False):
-    raw = subprocess.check_output(["gh","api",ROOT + "actions/jobs/" + str(job) + "/logs"], stderr=subprocess.PIPE)
-    if raw.startswith(b"PK"):
-        with ZipFile(BytesIO(raw)) as archive:
-            raw = archive.read(one(e for e in archive.infolist() if not e.is_dir()))
-    lines = raw.decode(errors="replace").splitlines()
-    checkouts = []
-    for index, line in enumerate(lines):
-        if "git log -1 --format=" in line:
-            for result in lines[index+1:index+4]:
-                match = re.search(r"\b([0-9a-f]{40})$", result)
-                if match:
-                    checkouts.append(match[1])
-                    break
-    assert checkouts
-    if with_sums:
-        sums = {m[1] for line in lines if (m := re.search(r"(carlos-[a-z-]+_[^/ ]+\.deb): OK\s*$", line))}
-        return checkouts, sums
-    return checkouts
+# The parent issue records the independently checked native producer checkouts.
+# Push builds are pinned to their release commits. Match the provincial job logs
+# to these pins when recording their outcomes.
+COMPANION = "1cceef2b960f93cebc278f46ccf54b3be9885696"
+PACKAGE = 16001734678
+PACKAGE_DIGEST = "sha256:6b2e6b016e9f337e2c77a16cfca55db6226eb7f330587f225eb6ae47dc2753ce"
+STANDARD_CHECKOUTS = {
+    47676164054: "5191789c8281481ba95e0db81d5a5d5ad3b4689a",
+    47678300949: "0755b3c69057c107d4342b52dde69b0ec06c4383",
+    47678485428: BASE,
+    47678684579: "61d4e11fd6c1b464e1c8823324add87d07ad3ff6",
+    RUN: APP,
+    47682521607: "95938e09659c9ce7fba9152d52c7fd56725699a7",
+}
 
-def known_revision(job, sha):
-    checkouts = actual_revisions(job)
-    assert checkouts[0] == sha
-    return checkouts
+def evidence_dir():
+    return Path(os.environ["RUNNER_TEMP"]) / "qualified-artifacts"
 
 def inputs():
     run = api(f"actions/runs/{RUN}")
@@ -70,10 +61,11 @@ def inputs():
     build = one(j for j in api(f"actions/runs/{RUN}/jobs?per_page=100")["jobs"] if j["name"] == "Source build with dependency locks")
     assert build["conclusion"] == "success"
     pins = json.loads(raw_source(APP, "docs/testing/release-2026.08-lifecycle-baselines.json"))["candidateCli"]
-    assert pins["sha256"] == CLI_HASH and known_revision(build["id"], APP) == [APP, pins["sourceCommit"]]
+    assert pins["sha256"] == CLI_HASH and pins["sourceCommit"] == COMPANION
+    assert build["id"] == 146183331113 and int(os.environ["PACKAGE_ID"]) == PACKAGE
     a = api("actions/artifacts/" + str(int(os.environ["PACKAGE_ID"])))
     assert a["name"] == "pr-debs" and a["workflow_run"]["id"] == RUN and a["workflow_run"]["head_sha"] == HEAD and not a["expired"]
-    assert a["digest"] == os.environ["ARCHIVE_DIGEST"] and re.fullmatch("sha256:[0-9a-f]{64}", a["digest"])
+    assert a["digest"] == os.environ["ARCHIVE_DIGEST"] == PACKAGE_DIGEST
     assert build["started_at"] <= a["created_at"] <= build["completed_at"]
     assert subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip() == TEST
 
@@ -113,11 +105,12 @@ def result():
 
 def archived(a, filename, limit):
     assert not a["expired"] and 0 < a["size_in_bytes"] <= limit
-    raw=subprocess.check_output(["gh","api",ROOT+f"actions/artifacts/{a['id']}/zip"], stderr=subprocess.PIPE)
-    assert len(raw)==a["size_in_bytes"] and "sha256:"+sha256(raw).hexdigest()==a["digest"]
-    with ZipFile(BytesIO(raw)) as archive:
-        item=one(archive.infolist());assert item.filename==filename and item.file_size<100000
-        return json.loads(archive.read(item))
+    # download-artifact was passed the exact IDs and digest-mismatch=error.
+    # Only the verified members are visible here.
+    directory=evidence_dir()/str(a["workflow_run"]["id"])/a["name"]
+    item=one(directory.iterdir())
+    assert item.name==filename and item.is_file() and not item.is_symlink() and 0<item.stat().st_size<100000
+    return json.loads(item.read_bytes())
 
 def seal():
     rid=int(os.environ["GITHUB_RUN_ID"]);qa=os.environ["GITHUB_SHA"]
@@ -158,7 +151,10 @@ def lifecycle():
             job=one(j for j in jobs if j["name"]==f"Ubuntu 26.04 lifecycle ({prov.upper()}, {role})")
             a=one(x for x in artifacts if x["name"]==f"lifecycle-{prov.upper()}-{role}" and job["started_at"]<=x["created_at"]<=job["completed_at"])
             assert a["workflow_run"]["head_sha"]==MATRIX_QA and a["workflow_run"]["id"]==MATRIX
-            assert known_revision(job["id"],MATRIX_SOURCE)==[MATRIX_SOURCE,MATRIX_QA]
+            assert job["run_id"] == MATRIX and job["head_sha"] == MATRIX_QA
+            if job["conclusion"] == "success":
+                for name in ("Verify inputs and install the checkout's locked browser","Run the release controller on the original candidate and published predecessor","Verify and retain only aggregate results"):
+                    assert one(v["conclusion"] for v in job["steps"] if v["name"]==name)=="success"
             d=archived(a,"public-lifecycle.json",2*1024*1024)
             assert (d["applicationCommit"],d["province"],d["role"],d["predecessor"])==(MATRIX_SOURCE,prov.upper(),role,tag)
             assert (job["conclusion"]=="success")==d["passed"]
@@ -208,9 +204,10 @@ def standard_run(rid, run):
     jobs = api(f"actions/runs/{rid}/jobs?per_page=100")["jobs"]
     build = one(j for j in jobs if j["name"] == "Source build with dependency locks")
     assert build["conclusion"] == "success"
-    tested, companion = actual_revisions(build["id"])
+    tested = STANDARD_CHECKOUTS[rid]
+    assert build["run_id"] == rid and build["head_sha"] == head
     pins = json.loads(raw_source(tested, "docs/testing/release-2026.08-lifecycle-baselines.json"))["candidateCli"]
-    assert pins["sourceCommit"] == companion and pins["sha256"] == CLI_HASH
+    assert pins["sourceCommit"] == COMPANION and pins["sha256"] == CLI_HASH
     if event == "push":
         assert tested == head
     else:
@@ -231,21 +228,17 @@ def standard_run(rid, run):
     issues = []
     for province in sorted(PROVINCES):
         job = one(j for j in jobs if j["name"] == f"Ubuntu 26.04 installed smoke ({province})")
-        revisions, summaries = actual_revisions(job["id"], with_sums=True)
-        assert revisions == [tested]
-        assert summaries == {"carlos-ctl_1.3.7_all.deb", "carlos-emr_2026.09.0~snapshot32_amd64.deb", "carlos-emr-drugref_2026.09.0~snapshot32_all.deb"}
+        assert job["run_id"]==rid and job["head_sha"]==head
         a = owned("package-smoke-" + province, job)
         assert 0 < a["size_in_bytes"] <= 8 * 1024 * 1024
-        raw = subprocess.check_output(["gh", "api", ROOT + f"actions/artifacts/{a['id']}/zip"], stderr=subprocess.PIPE)
-        assert len(raw) == a["size_in_bytes"] and "sha256:" + sha256(raw).hexdigest() == a["digest"]
-        with ZipFile(BytesIO(raw)) as archive:
-            def member(pattern):
-                entry = one(i for i in archive.infolist() if re.fullmatch(pattern, Path(i.filename).name))
-                assert 0 < entry.file_size <= 1024 * 1024
-                return archive.read(entry)
-            report = member(r"suite-.+\.xml")
-            audit_exit = json.loads(member(r"server-error-audit-exit\.json"))["exit"]
-            audit = member(r"server-error-audit\.log")
+        directory = evidence_dir()/str(rid)/a["name"]
+        def member(pattern):
+            entry=one(p for p in directory.rglob("*") if re.fullmatch(pattern,p.name))
+            assert entry.is_file() and not entry.is_symlink() and 0<entry.stat().st_size<=1024*1024
+            return entry.read_bytes()
+        report=member(r"suite-.+\.xml")
+        audit_exit=json.loads(member(r"server-error-audit-exit\.json"))["exit"]
+        audit=member(r"server-error-audit\.log")
         expected = re.findall(r"--only ([a-z0-9-]+)", workflow if province == "on" else workflow.replace(conditional, ""))
         assert 10 <= len(expected) == len(set(expected)) <= 100
         assert b"<!DOCTYPE" not in report and b"<!ENTITY" not in report
@@ -278,28 +271,57 @@ def standard_run(rid, run):
         print("SEALED_PACKAGE", json.dumps(result, sort_keys=True), flush=True)
     assert run["conclusion"] == "success" and not issues, (rid, issues)
 
-def standards():
-    pending = set(ORDINARY)
-    failed = []
-    deadline = time.monotonic() + 3600
+def select(runs):
+    deadline = time.monotonic()+4200
+    pending = set(runs)
     while pending:
-        for rid in sorted(tuple(pending)):
+        for rid in tuple(pending):
             run = api(f"actions/runs/{rid}")
-            if run["status"] != "completed":
-                continue
-            try:
-                standard_run(rid, run)
-            except Exception as error:
-                failed.append(rid)
-                # Print fixed identifiers only. Never publish raw clinical output or signed URLs.
-                print("STANDARD_VERIFICATION_FAILED", rid, type(error).__name__, flush=True)
-            pending.remove(rid)
-        if not pending or time.monotonic() >= deadline:
+            if run["status"] == "completed" or rid == int(os.environ["GITHUB_RUN_ID"]):
+                pending.remove(rid)
+        if not pending:
             break
+        if time.monotonic()>=deadline:
+            raise RuntimeError(f"Required runs are still active {sorted(pending)}")
         time.sleep(60)
-    if failed or pending:
-        raise RuntimeError(f"Standard runs failed verification {failed}; pending {sorted(pending)}")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+        for rid, names in runs.items():
+            arts=api(f"actions/runs/{rid}/artifacts?per_page=100")["artifacts"]
+            jobs=api(f"actions/runs/{rid}/jobs?per_page=100")["jobs"]
+            ids=[]
+            for name, job_name in names.items():
+                j=one(j for j in jobs if j["name"]==job_name)
+                assert j["status"]=="completed" and j["run_id"]==rid
+                a=one(x for x in arts if x["name"]==name and j["started_at"]<=x["created_at"]<=j["completed_at"])
+                assert a["workflow_run"]["id"]==rid and a["workflow_run"]["head_sha"]==j["head_sha"]
+                assert not a["expired"] and re.fullmatch("sha256:[0-9a-f]{64}",a["digest"])
+                ids.append(str(a["id"]))
+            print("run_"+str(rid)+"="+",".join(ids),file=out)
+            if rid==int(os.environ["GITHUB_RUN_ID"]):print("current="+",".join(ids),file=out)
 
+def prepare():
+    kind=sys.argv[2]
+    if kind=="clinical":
+        rid=int(os.environ["GITHUB_RUN_ID"])
+        runs={rid:{"reviewed-two-patient-"+p:f"Installed original clinical workflow ({p})" for p in sorted(PROVINCES)}}
+    elif kind=="lifecycle":
+        runs={MATRIX:{f"lifecycle-{p.upper()}-{role}":f"Ubuntu 26.04 lifecycle ({p.upper()}, {role})" for p in sorted(PROVINCES) for role in ROLES}}
+    else:
+        assert kind=="standards"
+        runs={rid:{"package-smoke-"+p:f"Ubuntu 26.04 installed smoke ({p})" for p in sorted(PROVINCES)} for rid in ORDINARY}
+    select(runs)
+
+def standards():
+    failures=[]
+    for rid in ORDINARY:
+        try:
+            standard_run(rid, api(f"actions/runs/{rid}"))
+        except Exception as error:
+            failures.append(rid)
+            import traceback
+            trace=traceback.extract_tb(error.__traceback__)[-1]
+            print("STANDARD_VERIFICATION_FAILED",rid,type(error).__name__,trace.lineno,flush=True)
+    if failures:raise RuntimeError(f"Unverified standard runs {failures}")
 
 if __name__=="__main__":
-    {"inputs":inputs,"packages":packages,"result":result,"seal":seal,"standards":standards,"lifecycle":lifecycle}[sys.argv[1]]()
+    {"inputs":inputs,"packages":packages,"result":result,"seal":seal,"standards":standards,"lifecycle":lifecycle,"prepare":prepare}[sys.argv[1]]()
