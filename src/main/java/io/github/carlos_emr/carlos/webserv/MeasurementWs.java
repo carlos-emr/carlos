@@ -39,7 +39,6 @@ import jakarta.jws.WebService;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
@@ -50,7 +49,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class MeasurementWs extends AbstractWs {
     private static final String MEASUREMENT_OBJECT = "_measurement";
 

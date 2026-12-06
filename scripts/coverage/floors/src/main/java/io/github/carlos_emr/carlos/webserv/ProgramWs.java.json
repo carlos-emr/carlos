@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/ProgramWs.java",
   "kind": "floor",
   "floor": {
-    "lines": 58.8235294117647,
-    "instructions": 44.0,
-    "branches": 25.0,
-    "sourceBlob": "7790eb71dea92f6edc3094dce23f966d72f1f032"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 87.5,
+    "sourceBlob": "4627d092aa85b5f9045af081e4cc0aee9f0f3ed2"
   },
-  "evidenceSha256": "90b52d58fdc2f0f6a0ddaccb625236818d7c998fa198164bb6bad3faede4d35e"
+  "evidenceSha256": "4f8c93204870dc266899118a252b509c45417f4d5c289ebcf060ef62e644f26f"
 }

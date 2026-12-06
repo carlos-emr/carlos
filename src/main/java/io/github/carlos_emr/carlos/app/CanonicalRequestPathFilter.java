@@ -47,14 +47,20 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * name while the container runs another. Refusing the aliases at the edge closes that whole class,
  * whatever a later component reads.</p>
  *
+ * <p>Before inspecting the in-context path, the filter validates that the raw request URI matches
+ * the configured {@link ServletContext#getContextPath()} on a path segment boundary (covering root
+ * and non-root deployments as well as a trailing {@code ;jsessionid=}), and refuses non-canonical
+ * or mismatched request context paths and leading double-slash prefixes on root deployments.</p>
+ *
  * <p>Refused in the path below the context path: any path parameter except a trailing
  * {@code ;jsessionid=} (CARLOS tracks sessions by cookie only, but a stale link may carry one);
  * a backslash; a {@code .} or {@code ..} segment; a control character; a malformed escape; and an
  * escape that decodes to {@code . / \ % ;} or a control character. Ordinary escapes such as
- * {@code %20} pass, because REST clients send them in {@code /ws/rs} path parameters. So does
- * {@code //}: Tomcat merges it before mapping and nothing in CARLOS judges the raw path any more,
- * while legacy pages build some links by concatenation. Packaged installs also set Tomcat's
- * {@code rejectSuspiciousURIs}; this filter gives a plain WAR deployment the same edge.</p>
+ * {@code %20} pass, because REST clients send them in {@code /ws/rs} path parameters. So does an
+ * internal {@code //} after the first segment: Tomcat merges it before mapping and nothing in
+ * CARLOS judges the raw path any more, while legacy pages build some links by concatenation.
+ * Packaged installs also set Tomcat's {@code rejectSuspiciousURIs}; this filter gives a plain WAR
+ * deployment the same edge.</p>
  *
  * @since 2026-12-04
  */
@@ -66,10 +72,18 @@ public final class CanonicalRequestPathFilter extends HttpFilter {
     private static final Pattern TRAILING_SESSION_ID =
             Pattern.compile(";jsessionid=[^/;]*$", Pattern.CASE_INSENSITIVE);
 
+    /** Configured context path captured from {@link ServletContext} on init, or null if not initialized. */
+    private volatile String configuredContextPath;
+
+    @Override
+    public void init() throws ServletException {
+        configuredContextPath = ContainerRequestPath.configuredContextPath(getServletContext());
+    }
+
     @Override
     protected void doFilter(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        String reason = rejectionReason(pathBelowContext(request));
+        String reason = validateRequestPath(request, configuredContextPath);
         if (reason == null) {
             chain.doFilter(request, response);
             return;
@@ -79,15 +93,53 @@ public final class CanonicalRequestPathFilter extends HttpFilter {
         response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request path");
     }
 
-    static String pathBelowContext(HttpServletRequest request) {
+    static String validateRequestPath(HttpServletRequest request, String configuredContext) {
         String uri = request.getRequestURI();
         if (uri == null) {
-            return "";
+            return null;
         }
-        String contextPath = request.getContextPath();
-        return contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)
-                ? uri.substring(contextPath.length())
-                : uri;
+        String rawRequestContext = request.getContextPath();
+        if (rawRequestContext != null && !rawRequestContext.isEmpty()
+                && !ContainerRequestPath.isCanonicalContextPath(rawRequestContext)) {
+            return "non-canonical-context-path";
+        }
+        String authoritativeContext = authoritativeContextPath(configuredContext, request);
+        if (authoritativeContext != null && rawRequestContext != null
+                && !authoritativeContext.equals(rawRequestContext)) {
+            return "context-path-mismatch";
+        }
+        String effectiveContext = authoritativeContext != null
+                ? authoritativeContext
+                : ContainerRequestPath.normalizeContextPath(rawRequestContext);
+        String belowContext = ContainerRequestPath.stripContextPathAtSegmentBoundary(uri, effectiveContext);
+        if (belowContext == null) {
+            return "context-path-mismatch";
+        }
+        if (effectiveContext.isEmpty() && belowContext.startsWith("//")) {
+            return "leading-double-slash";
+        }
+        return rejectionReason(belowContext);
+    }
+
+    private static String authoritativeContextPath(String configuredContext, HttpServletRequest request) {
+        if (configuredContext != null) {
+            return ContainerRequestPath.normalizeContextPath(configuredContext);
+        }
+        String scPath = ContainerRequestPath.configuredContextPath(request.getServletContext());
+        return (scPath == null || scPath.isEmpty()) ? null : scPath;
+    }
+
+    /**
+     * Extracts the raw path below the request's canonical context path at a segment boundary,
+     * returning {@code null} when the raw URI does not match the context path on a segment boundary.
+     *
+     * @param request HttpServletRequest the incoming HTTP request
+     * @return String the path below context, or {@code null} on context-path mismatch
+     */
+    static String pathBelowContext(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String effectiveContext = ContainerRequestPath.contextPath(request);
+        return ContainerRequestPath.stripContextPathAtSegmentBoundary(uri, effectiveContext);
     }
 
     /**

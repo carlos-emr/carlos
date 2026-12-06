@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAttachmentSpillDirectory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 77.27272727272727,
+    "instructions": 77.65957446808511,
+    "branches": 64.28571428571429,
+    "sourceBlob": "1deb62c6264a79c14d02e893499f9aad4345dbd5"
+  },
+  "evidenceSha256": "a0cef52f1794d8a21da2adccca8b7604f646b76b75291c0b5ded1b256eaa13e3"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/app/CarlosI18nInterceptor.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.9090909090909,
+    "instructions": 91.66666666666667,
+    "branches": 73.52941176470588,
+    "sourceBlob": "1f6739afbf6def9f040e0fa973815e2e9a5c2af6"
+  },
+  "evidenceSha256": "4f8c93204870dc266899118a252b509c45417f4d5c289ebcf060ef62e644f26f"
+}

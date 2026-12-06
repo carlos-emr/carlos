@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b9b44a72a8b2d4ca86a4c4b2beaf9b6ddae9d001"
+  },
+  "evidenceSha256": "63f50612f53272441c4adc4819602653a834216b26da43e28856caf7c9c8c7d0"
+}

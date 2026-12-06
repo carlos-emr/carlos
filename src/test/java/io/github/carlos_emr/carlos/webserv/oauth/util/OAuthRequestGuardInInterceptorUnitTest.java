@@ -1,0 +1,300 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.webserv.oauth.util;
+
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
+import jakarta.servlet.http.HttpServletRequest;
+import org.apache.cxf.interceptor.Fault;
+import org.apache.cxf.io.DelegatingInputStream;
+import org.apache.cxf.jaxrs.interceptor.JAXRSInInterceptor;
+import org.apache.cxf.message.Message;
+import org.apache.cxf.message.MessageImpl;
+import org.apache.cxf.phase.Phase;
+import org.apache.cxf.transport.http.AbstractHTTPDestination;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+/**
+ * Unit tests for {@link OAuthRequestGuardInInterceptor} (issues #6677 / #6854).
+ *
+ * @since 2026-12-06
+ */
+@Tag("unit")
+@Tag("security")
+@DisplayName("OAuthRequestGuardInInterceptor session and body bounds")
+class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
+
+    @Test
+    @DisplayName("should register in RECEIVE phase before JAXRSInInterceptor")
+    void shouldOrderInReceivePhase_beforeJaxRsInInterceptor() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor();
+
+        assertThat(interceptor.getPhase()).isEqualTo(Phase.RECEIVE);
+        assertThat(interceptor.getBefore()).contains(JAXRSInInterceptor.class.getName());
+    }
+
+    @Test
+    @DisplayName("should reject unauthenticated POST /ws/oauth/authorize with HTTP 401 without reading body")
+    void shouldRejectUnauthenticatedAuthorizePost_withHttp401() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor();
+        AtomicBoolean bodyRead = new AtomicBoolean();
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/authorize");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/authorize");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Message message = messageFor(req, res, trackingStream(bodyRead));
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(fault.getCause()).isInstanceOf(OAuth1Exception.class);
+        assertThat(req.getSession(false)).isNull();
+        assertThat(bodyRead.get()).isFalse();
+        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
+        assertThat(res.getHeader("Connection")).isEqualTo("close");
+    }
+
+    @Test
+    @DisplayName("should reject POST /ws/oauth/authorize with blank user session attribute with HTTP 401")
+    void shouldRejectAuthorizePost_whenSessionUserIsBlank() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor();
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/authorize");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/authorize");
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("user", "  ");
+        req.setSession(session);
+        Message message = messageFor(req, null, new ByteArrayInputStream("a=1".getBytes(StandardCharsets.UTF_8)));
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault.getStatusCode()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("should allow unauthenticated GET /ws/oauth/authorize to render consent page")
+    void shouldAllowAnonymousAuthorizeGet_forConsentPage() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor();
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/ws/oauth/authorize");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/authorize");
+        Message message = messageFor(req, null, null);
+
+        interceptor.handleMessage(message);
+    }
+
+    @Test
+    @DisplayName("should reject declared oversized Content-Length on /ws/oauth/* with HTTP 413")
+    void shouldRejectOversizedContentLength_withHttp413() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(64);
+        AtomicBoolean bodyRead = new AtomicBoolean();
+        MockHttpServletRequest req = authenticatedAuthorizePost();
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Message message = messageFor(req, res, trackingStream(bodyRead));
+        message.put(Message.PROTOCOL_HEADERS, Map.of("Content-Length", List.of("65")));
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault.getStatusCode()).isEqualTo(413);
+        assertThat(bodyRead.get()).isFalse();
+        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
+        assertThat(res.getHeader("Connection")).isEqualTo("close");
+    }
+
+    @Test
+    @DisplayName("should abort streamed POST /ws/oauth/authorize exceeding byte limit with OAuth1Exception 413")
+    void shouldAbortOversizedChunkedAuthorizeBody_withHttp413() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(64);
+        MockHttpServletRequest req = authenticatedAuthorizePost();
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Message message = messageFor(req, res, new ByteArrayInputStream("x".repeat(200).getBytes(StandardCharsets.UTF_8)));
+
+        interceptor.handleMessage(message);
+        InputStream bounded = message.getContent(InputStream.class);
+        assertThat(bounded.markSupported()).isFalse();
+        assertThatThrownBy(bounded::reset).isInstanceOf(IOException.class);
+
+        OAuth1Exception ex = catchThrowableOfType(bounded::readAllBytes, OAuth1Exception.class);
+        assertThat(ex).isNotNull();
+        assertThat(ex.getHttpCode()).isEqualTo(413);
+        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
+        assertThat(res.getHeader("Connection")).isEqualTo("close");
+    }
+
+    @Test
+    @DisplayName("should reject oversized chunked form POST to /ws/oauth/initiate with HTTP 413")
+    void shouldRejectOversizedChunkedInitiateFormPost_withHttp413() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(64);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/initiate");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/initiate");
+        req.setContentType("application/x-www-form-urlencoded");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        Message message = messageFor(req, res, new ByteArrayInputStream("k=".concat("v".repeat(200)).getBytes(StandardCharsets.UTF_8)));
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(413);
+        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
+        assertThat(res.getHeader("Connection")).isEqualTo("close");
+    }
+
+    @Test
+    @DisplayName("should preserve merged query and bounded form parameters on HTTP_REQUEST for /ws/oauth/initiate")
+    void shouldPreserveBoundedFormParameters_onInitiateFormPost() throws Exception {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(1024, 16);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/initiate");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/initiate");
+        req.setContentType("application/x-www-form-urlencoded; charset=UTF-8");
+        req.addParameter("shared", "fromQuery");
+        byte[] body = "oauth_consumer_key=ck&shared=fromBody&scope=demographic.read%20provider.read"
+                .getBytes(StandardCharsets.UTF_8);
+        req.setContent(body);
+        Message message = messageFor(req, null, new ByteArrayInputStream(body));
+
+        interceptor.handleMessage(message);
+
+        HttpServletRequest wrapped = (HttpServletRequest) message.get(AbstractHTTPDestination.HTTP_REQUEST);
+        assertThat(wrapped).isNotSameAs(req);
+        assertThat(wrapped.getParameter("oauth_consumer_key")).isEqualTo("ck");
+        assertThat(wrapped.getParameter("scope")).isEqualTo("demographic.read provider.read");
+        assertThat(wrapped.getParameterValues("shared")).containsExactly("fromQuery", "fromBody");
+        assertThat(Collections.list(wrapped.getParameterNames()))
+                .containsExactly("shared", "oauth_consumer_key", "scope");
+        assertThat(wrapped.getParameterMap()).containsKeys("shared", "oauth_consumer_key", "scope");
+        assertThat(message.getContent(InputStream.class).readAllBytes()).isEqualTo(body);
+    }
+
+    @Test
+    @DisplayName("should reject form POST to /ws/oauth/token exceeding maxFormParameters with HTTP 413")
+    void shouldRejectExcessFormParameters_onTokenFormPost() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(1024, 2);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/token");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/token");
+        req.setContentType("application/x-www-form-urlencoded");
+        byte[] body = "a=1&b=2&c=3".getBytes(StandardCharsets.UTF_8);
+        Message message = messageFor(req, null, new ByteArrayInputStream(body));
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(413);
+    }
+
+    @Test
+    @DisplayName("should reject malformed percent-encoding in form POST body with HTTP 400")
+    void shouldRejectMalformedFormEncoding_withHttp400() {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(1024, 16);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/token");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/token");
+        req.setContentType("application/x-www-form-urlencoded");
+        byte[] body = "oauth_token=%ZZ".getBytes(StandardCharsets.UTF_8);
+        Message message = messageFor(req, null, new ByteArrayInputStream(body));
+
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("should allow authenticated POST /ws/oauth/authorize within byte limit")
+    void shouldAllowAuthenticatedAuthorizePost_whenBodyWithinLimit() throws Exception {
+        OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(256);
+        byte[] body = "oauth_token=t&session_authenticity_token=n&oauthDecision=allow".getBytes(StandardCharsets.UTF_8);
+        MockHttpServletRequest req = authenticatedAuthorizePost();
+        req.setContent(body);
+        Message message = messageFor(req, null, new ByteArrayInputStream(body));
+
+        interceptor.handleMessage(message);
+
+        assertThat(message.getContent(InputStream.class).readAllBytes()).isEqualTo(body);
+    }
+
+    private static MockHttpServletRequest authenticatedAuthorizePost() {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/authorize");
+        req.setContextPath("/carlos");
+        req.setServletPath("/ws");
+        req.setPathInfo("/oauth/authorize");
+        req.setContentType("application/x-www-form-urlencoded");
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("user", "999998");
+        req.setSession(session);
+        return req;
+    }
+
+    private static Message messageFor(MockHttpServletRequest req, MockHttpServletResponse res, InputStream body) {
+        Message message = new MessageImpl();
+        message.put(AbstractHTTPDestination.HTTP_REQUEST, req);
+        if (res != null) {
+            message.put(AbstractHTTPDestination.HTTP_RESPONSE, res);
+        }
+        message.put(Message.HTTP_REQUEST_METHOD, req.getMethod());
+        message.put(Message.PATH_INFO, req.getPathInfo());
+        if (body != null) {
+            DelegatingInputStream delegating = new DelegatingInputStream(body);
+            message.setContent(InputStream.class, delegating);
+            message.setContent(DelegatingInputStream.class, delegating);
+        }
+        return message;
+    }
+
+    private static InputStream trackingStream(AtomicBoolean readFlag) {
+        return new InputStream() {
+            @Override
+            public int read() {
+                readFlag.set(true);
+                return -1;
+            }
+        };
+    }
+}

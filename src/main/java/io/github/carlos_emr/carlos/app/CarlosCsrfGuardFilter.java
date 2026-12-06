@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.CsrfValidator;
 import org.owasp.csrfguard.http.InterceptRedirectResponse;
@@ -57,11 +58,14 @@ import java.util.Locale;
  * for CSRF token extraction, and again by downstream servlets for normal request processing.</p>
  *
  * <p>Finding a token in a multipart body means buffering the body in heap and scanning it, and
- * this filter runs before {@code LoginFilter}. So a multipart request on a protected method to a
- * page that is not CSRF-exempt is refused before its body is read unless its session is logged
- * in (403, as a missing token would be), and refused before it is buffered unless its boundary
- * is a valid RFC 2046 boundary (400). CSRF-exempt pages such as {@code /ws/*} are wrapped as
- * before.</p>
+ * this filter runs before {@code LoginFilter}. So multipart validation and
+ * {@link MultiReadHttpServletRequest} wrapping run only for a protected method on a page that is
+ * not CSRF-exempt: an unauthenticated session is refused before its body is read (403, as a
+ * missing token would be), a missing or invalid RFC 2046 boundary is refused before it is
+ * buffered (400), and a declared body above {@link MultiReadHttpServletRequest#MAX_BODY_SIZE} is
+ * refused (413). Unprotected methods (such as {@code GET}/{@code HEAD}) and CSRF-exempt routes
+ * (such as {@code /logout} and {@code /ws/*}) pass straight through with the original
+ * {@link HttpServletRequest} unwrapped.</p>
  *
  * <p>Replaces the legacy {@code OscarCsrfGuardFilter} (deleted in the CSRFGuard 4.5 migration)
  * which used CSRFGuard 3.1.0 APIs.</p>
@@ -118,26 +122,27 @@ public class CarlosCsrfGuardFilter implements Filter {
             return;
         }
 
-        // Wrap multipart requests so the input stream can be read by both CsrfValidator and downstream servlets
-        if (isMultipartContent(httpRequest)) {
-            if (isProtectedRequest(httpRequest)) {
-                // A token in a multipart body can only be found by buffering the body (up to
-                // MAX_BODY_SIZE) in heap and scanning it. This filter runs before LoginFilter, so do
-                // that only for a logged-in session: any other request would be refused downstream
-                // anyway, and no unauthenticated page posts multipart. Refuse it here, as a missing
-                // token would be, before a byte of its body is read.
-                if (!hasAuthenticatedSession(httpRequest)) {
-                    LOGGER.warn("Refusing multipart {} request without an authenticated session "
-                            + "before reading its body", httpRequest.getMethod());
-                    httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
-                    return;
-                }
-                if (!MultiReadHttpServletRequest.hasValidBoundary(httpRequest.getContentType())) {
-                    LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
-                            + "RFC 2046 boundary", httpRequest.getMethod());
-                    httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                    return;
-                }
+        // Wrap protected multipart requests so the input stream can be read by both CsrfValidator
+        // and downstream servlets. Unprotected methods (GET/HEAD) and CSRF-exempt routes (/logout,
+        // /ws/*, etc.) are never inspected by CsrfValidator for a body token, so pass the original
+        // HttpServletRequest downstream without buffering its body in heap.
+        if (isMultipartContent(httpRequest) && isProtectedRequest(httpRequest)) {
+            // A token in a multipart body can only be found by buffering the body (up to
+            // MAX_BODY_SIZE) in heap and scanning it. This filter runs before LoginFilter, so do
+            // that only for a logged-in session: any other request would be refused downstream
+            // anyway, and no unauthenticated page posts multipart. Refuse it here, as a missing
+            // token would be, before a byte of its body is read.
+            if (!hasAuthenticatedSession(httpRequest)) {
+                LOGGER.warn("Refusing multipart {} request without an authenticated session "
+                        + "before reading its body", httpRequest.getMethod());
+                httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+            if (!MultiReadHttpServletRequest.hasValidBoundary(requestContentType(httpRequest))) {
+                LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
+                        + "RFC 2046 boundary", httpRequest.getMethod());
+                httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return;
             }
             // Reject oversized requests before buffering the entire body into memory.
             // When Content-Length is absent (-1), this check is bypassed; cacheInputStream()
@@ -263,8 +268,17 @@ public class CarlosCsrfGuardFilter implements Filter {
      * @return {@code true} if the request content type starts with "multipart/"
      */
     private static boolean isMultipartContent(HttpServletRequest request) {
-        String contentType = request.getContentType();
+        String contentType = requestContentType(request);
         return contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
+    }
+
+    // FindSecBugs SERVLET_CONTENT_TYPE: client Content-Type is inspected only to detect
+    // multipart/* requests and enforce strict RFC 2046 boundary + authenticated-session + size
+    // guards; it is never trusted to bypass CSRF protection or echoed back.
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
+            justification = "client Content-Type is inspected only to enforce multipart boundary, session, and size guards; never trusted to bypass CSRF or echoed")
+    private static String requestContentType(HttpServletRequest request) {
+        return request.getContentType();
     }
 
     @Override

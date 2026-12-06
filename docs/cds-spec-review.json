@@ -4417,7 +4417,7 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "5a445159763809fc84246ab703fde3b7b9c1dff886213c9f910865778cfb7754",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "018128bcf9bdff95e22c61ffc61e0fd9fb7c746da72227d28406809ab3b05b47",
-    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "ac537f125fcfc20b0b22aa58d1fa754da09c0aaa87c31005673a8827b0464d06",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "d2b14d19c3912947a52b06045cbb5a375ff9814f0ec9d5689dd716b764b38022",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": "051422e0bd275eab680eb3275b1cfab31ba2fd3f433db9785370fa4fb94a5a9b",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java": "12edfb82b90fad9f53ecee01c6c101744425c74d802b79caf49ecff6c7b58c0c",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": "75917a1e6971eb60c05defaa0649888754e431d250459a3f43d607fadcc9fc7f",

@@ -265,11 +265,21 @@ async function workflow(s) {
       resultToken: await form.locator('input[name="resultToken"]').inputValue(),
       resultIndex: await form.locator('input[name="resultIndex"]').inputValue(),
     }).toString();
-    const response = await admin.context().request.get(action.toString(), {maxRedirects: 0});
-    h.assert(response.status() === 200, `${format} export fetched again answered HTTP ${response.status()}`);
-    h.assert(/^attachment;/.test(response.headers()['content-disposition'] || ''), `${format} export fetched again was not an attachment`);
-    h.assert(response.headers()['cache-control'] === 'no-store',
-      `${format} export is cacheable (Cache-Control: ${response.headers()['cache-control'] || 'absent'})`);
+    const response = await admin.context().request.get(action.toString(), {
+      maxRedirects: 0, headers: {'Accept-Encoding': 'identity'},
+    });
+    try {
+      h.assert(response.status() === 200, `${format} export fetched again answered HTTP ${response.status()}`);
+      h.assert(/^attachment;/.test(response.headers()['content-disposition'] || ''), `${format} export fetched again was not an attachment`);
+      h.assert(response.headers()['cache-control'] === 'no-store',
+        `${format} export is cacheable (Cache-Control: ${response.headers()['cache-control'] || 'absent'})`);
+      if (format === 'getCSV') {
+        h.assert(response.headers()['content-length'] === String((await response.body()).byteLength),
+          'The CSV attachment must declare the exact number of UTF-8 bytes');
+      }
+    } finally {
+      await response.dispose();
+    }
   }
 
   await s.step('Export to CSV downloads the header and rows the SQL returns', async () => {
@@ -423,6 +433,39 @@ async function workflow(s) {
   const repeatedText = (value, width) => `REPLACE('${'a'.repeat(256)}', 'a', '${value.repeat(width / 256)}')`;
   const sampleAlias = '`sample`';
   const cellBudgetQuery = `SELECT REPLACE('${'a'.repeat(257)}', 'a', '${'x'.repeat(256)}') AS ${sampleAlias}`;
+
+  await s.step('canceling a live CSV download leaves the same report available for retry', async () => {
+    const title = `${s.marker} RBT cancel`;
+    const query = `SELECT ${repeatedText('z', 8192)} AS synthetic_value FROM (${syntheticRows(16)}) rows_for_export`;
+    const id = await uploadTemplate(templateXml(title, `${s.marker} download cancellation`, query), title);
+    await openFromLibrary(title, id);
+    await frameClick(frame.locator('input[type="submit"][value="Run Query"]'), 'Result report for CSV cancellation');
+    const button = frame.locator('input[name="getCSV"]');
+    await button.waitFor();
+    const network = await admin.context().newCDPSession(admin);
+    try {
+      await network.send('Network.enable');
+      // Keep the repeated fixture from compressing into one packet. The native
+      // download must still be receiving bytes when Chromium cancels it.
+      await network.send('Network.setExtraHTTPHeaders', {headers: {'Accept-Encoding': 'identity'}});
+      await network.send('Network.emulateNetworkConditionsByRule', {
+        offline: false,
+        matchedNetworkConditions: [{urlPattern: '', latency: 0, downloadThroughput: 8192, uploadThroughput: -1}],
+      });
+      const [inFlight] = await Promise.all([admin.waitForEvent('download', {timeout: 20000}), button.click()]);
+      await inFlight.cancel();
+      h.assert(/cancel/i.test(await inFlight.failure() || ''), 'The native CSV download finished before cancellation');
+    } finally {
+      await network.detach();
+    }
+    const retry = await download('input[name="getCSV"]');
+    const rows = parseCsv(retry.bytes.toString('utf8'));
+    h.assert(retry.name === 'oscarReport.csv' && rows.length === 17 && rows[0][0] === 'synthetic_value'
+      && rows.slice(1).every(row => row.length === 1 && row[0] === 'z'.repeat(8192)),
+      'Retrying the canceled download must return every complete row from the same snapshot');
+    await backToConfiguration('Back after CSV cancellation and retry');
+    await deleteFromConfiguration(id, title);
+  });
 
   await s.step('a report over the page-size limit names that limit and offers no empty export', async () => {
     const limitTitle = `${s.marker} RBT limit`;

@@ -5,6 +5,7 @@ name: Script Regressions
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     tags: ['20*']
     branches:
@@ -19,6 +20,7 @@ permissions:
 jobs:
   script-regressions:
     name: Node Script Regressions
+    if: github.event.action != 'edited' || (github.base_ref == 'release/2026.08' && github.event.changes.base.ref.from != '')
     runs-on: ubuntu-24.04
     # Include browser dependency installation on slower Ubuntu mirrors.
     timeout-minutes: 20
@@ -43,6 +45,8 @@ jobs:
         run: npm install --global npm@10.9.9 --ignore-scripts --no-audit --no-fund
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check literal workflow trigger paths against the checkout
+        run: node scripts/ci/check-workflow-paths.js
       # Several script tests read carlos-ctl, which is its own repository
       # since the split. Verify the source against debian/carlos-ctl.pin
       # before any tests read it.
@@ -82,6 +86,15 @@ jobs:
           fi
       - name: Run all script regressions
         run: node scripts/run-node-release-tests.js --output target/node-ci-results.json
+      - name: Verify the CARLOS EMR 2026.08 Node case inventory
+        if: github.base_ref == 'release/2026.08' || github.ref == 'refs/heads/release/2026.08'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/node-inventory-venv"
+          python="$RUNNER_TEMP/node-inventory-venv/bin/python"
+          "$python" -m pip install --require-hashes -r scripts/ci/requirements.txt
+          "$python" scripts/ci/generate-node-case-inventory.py \
+            --report target/node-ci-results.json --output "$RUNNER_TEMP/node-cases.json"
+          diff -u docs/testing/release-2026.08-node-cases.json "$RUNNER_TEMP/node-cases.json"
       - name: Preserve strict Node outcomes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

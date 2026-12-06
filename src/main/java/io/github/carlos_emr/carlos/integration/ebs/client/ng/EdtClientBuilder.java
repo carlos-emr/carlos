@@ -20,6 +20,7 @@ import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.soap.SOAPBinding;
 
+import org.apache.cxf.attachment.AttachmentDeserializer;
 import org.apache.cxf.binding.soap.SoapFault;
 import org.apache.cxf.binding.soap.SoapMessage;
 import org.apache.cxf.configuration.jsse.TLSClientParameters;
@@ -186,6 +187,15 @@ public class EdtClientBuilder {
         SOAPBinding sb = (SOAPBinding) bp.getBinding();
         if (getConfig().isMtomEnabled()) {
             sb.setMTOMEnabled(true);
+            // Preserve client-side MTOM/SwA response attachment bounds for Ontario MOH EDT
+            // downloads independent of the inbound server CXF bus's attachment-max-count=0
+            // hardening (issues #6676 / #6854).
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MAX_COUNT,
+                    AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_COUNT);
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MAX_SIZE,
+                    AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_SIZE);
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MEMORY_THRESHOLD,
+                    AttachmentDeserializer.THRESHOLD);
         }
 
         // Configure HTTP timeouts

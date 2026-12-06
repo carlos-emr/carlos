@@ -257,6 +257,41 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     # A method filter in these multi-class runs causes Surefire to omit nested JUnit tests.
                     self.assertFalse(any('#' in selector for selector in selectors))
 
+    def test_schedule_template_query_case_is_required_in_every_native_lane(self):
+        family = "ScheduleTemplateLoaderIntegrationTest"
+        method = "shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"
+        suite = "io.github.carlos_emr.carlos.appointment.service." + family
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        blocks = workflow.split("      - name: ")
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        checks = {check["id"]: check for check in plan["checks"]}
+        self.assertEqual(MODULE.BOUND_FAMILIES[family], suite)
+        self.assertEqual(MODULE.REQUIRED_CASES[family], {method})
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], 1)
+        self.seed()
+        for mode, title in (
+                ("generated", "Run existing DAO and critical transaction suites on physical MariaDB"),
+                ("flyway", "Verify critical DAO paths against the Flyway schema"),
+                ("bc-flyway", "Verify BC billing, encounter and day-sheet transactions against the Flyway schema"),
+                ("legacy", "Verify DAO integration with packaged legacy JDBC URLs")):
+            with self.subTest(mode=mode):
+                block = next(block for block in blocks if block.startswith(title + "\n"))
+                hosted = re.search(r"-Dtest=([^\s'\"\\]+)", block).group(1).split(",")
+                self.assertIn(family, hosted)
+                if mode == "legacy":
+                    self.assertIn("--schedule-legacy-reports target/surefire-mariadb-legacy-url", workflow)
+                    MODULE.verify_schedule_legacy(self.reports)
+                    report = self.reports / f"TEST-{suite}.xml"
+                    report.write_text(report.read_text().replace(method, "otherPassingCase"))
+                    with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC schedule case"):
+                        MODULE.verify_schedule_legacy(self.reports)
+                    continue
+                check = checks["java-native-" + mode]
+                self.assertEqual(check["requiredFamilies"][family], MODULE.REQUIRED[mode][family])
+                selector = next(arg for arg in check["command"] if arg.startswith("-Dtest="))
+                self.assertIn(family, selector.removeprefix("-Dtest=").split(","))
+
     def test_reporting_statement_limit_is_routed_to_the_required_physical_case(self):
         family = 'ReportConnectionLeaseIntegrationTest'
         case = 'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection'
@@ -361,6 +396,34 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                         self.assert_refused(self.invoke(), f'Required MariaDB flyway cases missing: {family}')
                     finally:
                         report.write_text(original)
+
+    def test_both_provincial_schemas_require_the_stored_message_correction(self):
+        family = "StoredLabUploadIntegrationTest"
+        case = "shouldFileOnlyTheCorrection_whenTwoStoredMessagesCommitConcurrently"
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        checks = {check["id"]: check for check in plan["checks"]}
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], 1)
+        self.assertEqual(checks["java-all"]["requiredFamilies"]["LabMeasurementFilingConcurrencyIntegrationTest"], 5)
+        self.seed()
+        for mode, title in (("flyway", "Verify critical DAO paths against the Flyway schema"),
+                            ("bc-flyway", "Verify BC billing, encounter and day-sheet transactions against the Flyway schema")):
+            with self.subTest(mode=mode):
+                lane = checks["java-native-" + mode]
+                block = next(step for step in workflow.split("      - name: ") if step.startswith(title + "\n"))
+                self.assertIn(family, re.search(r"-Dtest=([^\s]+)", block).group(1).split(","))
+                selection = next(arg.removeprefix("-Dtest=") for arg in lane["command"] if arg.startswith("-Dtest="))
+                self.assertIn(family, selection.split(","))
+                self.assertEqual(lane["requiredFamilies"][family], 1)
+                report = self.reports / f"TEST-{self.suite(family)}-{mode}.xml"
+                original = report.read_text()
+                self.assertIn(f'name="{case}"', original)
+                report.write_text(original.replace(f'name="{case}"', 'name="unrelatedCase"'))
+                try:
+                    self.assert_refused(self.invoke(), f"Required MariaDB {mode} cases missing: {family}")
+                finally:
+                    report.write_text(original)
 
     def test_both_provinces_require_the_named_queue_and_schedule_regressions(self):
         root = Path(__file__).resolve().parents[2]

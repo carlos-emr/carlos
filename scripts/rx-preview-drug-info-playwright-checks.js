@@ -22,6 +22,36 @@ const products = [
   },
 ];
 
+async function stagePreviewDrug(rx, product) {
+  const staging = rx.waitForRequest(request => request.method() === 'POST'
+    && h.pathOnly(request.url()).endsWith('/rx/WriteScript')
+    && new URLSearchParams(request.postData()).get('parameterValue') === 'createNewRx');
+  // The card is visible before its initial quantity calculation returns. Wait for that card's
+  // response and rendered acknowledgement before replacing the directions for this preview.
+  const quantity = rx.waitForResponse(async response => {
+    const request = response.request();
+    if (request.method() !== 'POST' || !h.pathOnly(request.url()).endsWith('/rx/WriteScript')) return false;
+    const fields = new URLSearchParams(request.postData());
+    return fields.get('parameterValue') === 'updateDrug' && fields.get('action') === 'updateQty'
+      && fields.get('randomId') === new URLSearchParams((await staging).postData()).get('randomId');
+  });
+  const [stageRequest, initialQuantity, card] = await Promise.all([
+    staging, quantity, stageFromSearch(rx, product.term, product.selection),
+  ]);
+  const stage = new URLSearchParams(stageRequest.postData());
+  const productKey = stage.get('drugId');
+  h.assert(/^[1-9]\d*$/.test(productKey ?? ''), 'The staged generic entry has no DrugRef search key');
+  h.assert(stage.get('randomId') === card, 'The preview opened a different staged card');
+  h.assert(initialQuantity.ok(), `The staged card rejected its initial quantity (HTTP ${initialQuantity.status()})`);
+  const sequence = (await initialQuantity.json()).calculationSequence;
+  h.assert(Number.isSafeInteger(sequence) && sequence > 0
+    && String(sequence) === new URLSearchParams(initialQuantity.request().postData()).get('calculationSequence'),
+  'The staging response did not acknowledge the submitted quantity calculation');
+  await rx.waitForFunction(({ id, sequence }) =>
+    document.getElementById(`calculationAck_${id}`)?.value === String(sequence), { id: card, sequence });
+  return { productKey, card };
+}
+
 async function workflow(s) {
   const { patient, sql, config } = s;
   s.cleanup(() => {
@@ -43,13 +73,7 @@ async function workflow(s) {
     await s.step(`${product.selection} shows the saved product in Save and Print → Drug Information`, async () => {
       const rx = await openRx(s, patient);
       h.wireStrictPage(rx, 'rx-page', s.recorder);
-      const [stageRequest, card] = await Promise.all([
-        rx.waitForRequest(r => r.method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/WriteScript')
-          && new URLSearchParams(r.postData()).get('parameterValue') === 'createNewRx'),
-        stageFromSearch(rx, product.term, product.selection),
-      ]);
-      const productKey = new URLSearchParams(stageRequest.postData()).get('drugId');
-      h.assert(/^[1-9]\d*$/.test(productKey ?? ''), 'The staged generic entry has no DrugRef search key');
+      const { productKey, card } = await stagePreviewDrug(rx, product);
       await rx.locator(`#instructions_${card}`).fill('1 tablet daily');
       await rx.locator(`#instructions_${card}`).blur();
       // Bootstrap focuses the modal after its opening transition. Wait for that event
@@ -110,4 +134,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('rx-preview-drug-info', workflow, { openMaster: false });
-module.exports = { workflow };
+module.exports = { workflow, stagePreviewDrug };
