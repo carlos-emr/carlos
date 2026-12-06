@@ -18,6 +18,8 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -86,9 +88,19 @@ class ChartIssueIdentityJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        Secuserrole doctor = new Secuserrole();
+        doctor.setProviderNo(PROVIDER);
+        doctor.setRoleName("doctor");
+        doctor.setActiveyn(1);
+        when(security.getRoles(org.mockito.ArgumentMatchers.any(LoggedInInfo.class))).thenReturn(List.of(doctor));
+        when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(LoggedInInfo.class),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.nullable(String.class))).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH)
                 .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .bean(SecurityInfoManager.class, security)
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
@@ -388,13 +400,13 @@ class ChartIssueIdentityJspIntegrationTest {
         HttpSession session = request.getSession();
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", PROVIDER);
+        LoggedInInfo login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider(PROVIDER));
+        LoggedInInfo.setLoggedInInfoIntoSession(session, login);
     }
 
     /** The chart session ChartNotes.jsp reads: the role, and the login's LoggedInInfo with no facility. */
     private static void signInToChart(HttpServletRequest request) {
         signIn(request);
-        LoggedInInfo login = new LoggedInInfo();
-        login.setLoggedInProvider(new Provider(PROVIDER));
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
     }
 }
