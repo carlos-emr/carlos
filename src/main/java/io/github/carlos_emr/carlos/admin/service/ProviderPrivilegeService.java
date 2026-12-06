@@ -335,7 +335,7 @@ public class ProviderPrivilegeService {
             return;
         }
         String existing = StringUtils.trimToEmpty(existingPrivilege);
-        if (existing.toLowerCase(Locale.ROOT).contains("o")) {
+        if (UserAdminTargetValidator.asciiLower(existing).contains("o")) {
             if (!targetValidator.hasPrivilegeCeilingFor(actor, targetObject, "x")) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }

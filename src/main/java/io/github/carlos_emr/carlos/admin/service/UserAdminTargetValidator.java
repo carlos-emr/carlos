@@ -26,7 +26,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
@@ -275,7 +274,7 @@ public class UserAdminTargetValidator {
     }
 
     private boolean holdsFullAdminAuthority(String target, Set<String> privilegedGroupsLower) {
-        if (privilegedGroupsLower.contains(target.toLowerCase(Locale.ROOT))) {
+        if (privilegedGroupsLower.contains(asciiLower(target))) {
             return true;
         }
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(target);
@@ -290,7 +289,7 @@ public class UserAdminTargetValidator {
             if (roleName == null) {
                 continue;
             }
-            String roleLower = roleName.toLowerCase(Locale.ROOT);
+            String roleLower = asciiLower(roleName);
             if (ADMIN_ROLE_NAME.equals(roleLower) || privilegedGroupsLower.contains(roleLower)) {
                 return true;
             }
@@ -311,7 +310,7 @@ public class UserAdminTargetValidator {
         if (superRootRole == null || target == null) {
             return false;
         }
-        return holdsSuperRootRole(target, superRootRole.toLowerCase(Locale.ROOT));
+        return holdsSuperRootRole(target, asciiLower(superRootRole));
     }
 
     private boolean holdsSuperRootRole(String target, String superRootLower) {
@@ -325,7 +324,7 @@ public class UserAdminTargetValidator {
         for (SecUserRole role : roles) {
             if (role != null && Boolean.TRUE.equals(role.getActive())) {
                 String assigned = StringUtils.trimToNull(role.getRoleName());
-                if (assigned != null && superRootLower.equals(assigned.toLowerCase(Locale.ROOT))) {
+                if (assigned != null && superRootLower.equals(asciiLower(assigned))) {
                     return true;
                 }
             }
@@ -398,7 +397,7 @@ public class UserAdminTargetValidator {
         }
         Set<String> privilegedGroupsLower = fullAdminGrantingGroups();
         String superRoot = siteScoped ? superRootRoleName() : null;
-        String superRootLower = superRoot != null ? superRoot.toLowerCase(Locale.ROOT) : null;
+        String superRootLower = superRoot != null ? asciiLower(superRoot) : null;
 
         Set<String> seen = new HashSet<>();
         for (String raw : providerNos) {
@@ -491,7 +490,7 @@ public class UserAdminTargetValidator {
             if (trimmed == null) {
                 continue;
             }
-            String roleLower = trimmed.toLowerCase(Locale.ROOT);
+            String roleLower = asciiLower(trimmed);
             if (ADMIN_ROLE_NAME.equals(roleLower) || privilegedGroupsLower.contains(roleLower)) {
                 continue;
             }
@@ -526,12 +525,12 @@ public class UserAdminTargetValidator {
         if (normalized == null) {
             return true;
         }
-        String lower = normalized.toLowerCase(Locale.ROOT);
+        String lower = asciiLower(normalized);
         if (ADMIN_ROLE_NAME.equals(lower) || PRINCIPAL_ROLE_GROUP.equals(lower)) {
             return true;
         }
         String superRoot = superRootRoleName();
-        if (superRoot != null && superRoot.toLowerCase(Locale.ROOT).equals(lower)) {
+        if (superRoot != null && asciiLower(superRoot).equals(lower)) {
             return true;
         }
         return fullAdminGrantingGroups().contains(lower);
@@ -588,7 +587,7 @@ public class UserAdminTargetValidator {
             return false;
         }
 
-        String normalized = StringUtils.trimToEmpty(privilege).toLowerCase(Locale.ROOT).replace("|", "");
+        String normalized = asciiLower(StringUtils.trimToEmpty(privilege)).replace("|", "");
         if (normalized.isEmpty()) {
             return false;
         }
@@ -637,7 +636,7 @@ public class UserAdminTargetValidator {
         if (privilege == null) {
             return false;
         }
-        String normalized = privilege.trim().toLowerCase(Locale.ROOT);
+        String normalized = asciiLower(privilege.trim());
         for (int i = 0; i < normalized.length(); i++) {
             char c = normalized.charAt(i);
             if (c == 'r' || c == 'u' || c == 'w' || c == 'd' || c == 'x') {
@@ -659,7 +658,7 @@ public class UserAdminTargetValidator {
             }
             String group = StringUtils.trimToNull(row.getId().getRoleUserGroup());
             if (group != null && isGrantingPrivilege(row.getPrivilege())) {
-                groups.add(group.toLowerCase(Locale.ROOT));
+                groups.add(asciiLower(group));
             }
         }
         return groups;
@@ -677,6 +676,23 @@ public class UserAdminTargetValidator {
         }
         int dollarIdx = trimmed.indexOf('$');
         String base = dollarIdx >= 0 ? trimmed.substring(0, dollarIdx).trim() : trimmed;
-        return base.isEmpty() ? null : base.toLowerCase(Locale.ROOT);
+        return base.isEmpty() ? null : asciiLower(base);
+    }
+
+    /**
+     * Lowercases ASCII {@code 'A'..'Z'} to {@code 'a'..'z'} without Unicode case-folding so
+     * non-ASCII characters (such as Kelvin sign or dotted capital I) cannot fold into ASCII
+     * security identifiers.
+     *
+     * @param value String input value (must not be {@code null})
+     * @return String ASCII-lowercased string
+     */
+    static String asciiLower(String value) {
+        StringBuilder out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            out.append(c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c);
+        }
+        return out.toString();
     }
 }
