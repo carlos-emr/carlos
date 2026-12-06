@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
@@ -91,8 +90,7 @@ class HrmReportViewerJspIntegrationTest {
                         "</jsp:include>",
                         "<p id=\"after\">FAKE inbox row after</p>",
                         "</body></html>"))
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
-                .bean(SecurityInfoManager.class, mock(SecurityInfoManager.class))
+                .grantRole("doctor", "x")
                 .bean(HRMDocumentDao.class, DOCUMENTS)
                 .bean(HRMDocumentToDemographicDao.class, PATIENT_LINKS)
                 .bean(HRMDocumentToProviderDao.class, PROVIDER_LINKS)

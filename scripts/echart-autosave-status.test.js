@@ -63,7 +63,7 @@ function modern() {
   const diagnostics = [];
   const elements = { editor, autosaveTime: status, observationDate: { value: 'today' } };
   const context = {
-    caseNote: 'editor', demographicNo: '101', case_program_id: '11',
+    caseNote: 'editor', noteEditRequest: 0, demographicNo: '101', case_program_id: '11',
     document: { getElementById: id => elements[id], forms: { caseManagementEntryForm: { noteId: { value: '0' } } } },
     $: id => elements[id], $F: id => elements[id].value,
     chartActionUrl: () => '/CaseManagementEntry?chartContext=valid',
@@ -596,11 +596,13 @@ function editorAfterLostLock(kind, accepted) {
     Event: {stop() {}, element: () => ({id: 'edit42'})},
     deferNoteSaveUntilIssues: () => false,
     changeToView: () => { switchAttempts++; return accepted; },
-    createNoteTextarea: (id, value) => ({id, value: value || 'FAKE later note'}),
+    createNoteTextarea: (id, value) => ({id, value: value || 'FAKE later note', focus() {}}),
+    setCaretPosition() {},
     newNoteCounter: 0, reason: 'FAKE later note',
     NoteisLocked: () => 'none',
     Element: {remove: id => {delete h.elements[id];}, stopObserving() {}, observe() {}},
-    fullView() {}, fetchNote() {}, notePrintButton: () => '', noteIsQeued: () => -1,
+    fullView() {}, fetchNote: (_id, _target, openEditor) => openEditor('FAKE later note'),
+    notePrintButton: () => '', noteIsQeued: () => -1,
     setPrintControlSelected() {}, initTemplateFeatures() {}, getActiveText() {},
     monitorCaseNote() {}, adjustCaseNote() {}, enableNotePassthroughScroll() {},
     jQuery: () => jquery, ctx: '/carlos', fullChart: 'false',

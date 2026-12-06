@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -76,7 +75,7 @@ class ClinicalReportsJspIntegrationTest {
         when(providers.findAll(false)).thenReturn(List.of());
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "r"))
+                .grantRole("doctor", "r")
                 .bean(MeasurementTypeDao.class, measurementTypes)
                 .bean(ValidationsDao.class, mock(ValidationsDao.class))
                 .bean(DemographicSetsDao.class, patientSets)

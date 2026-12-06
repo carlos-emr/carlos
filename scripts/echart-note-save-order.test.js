@@ -16,7 +16,7 @@ function harness() {
   const updates = []; const panels = []; const alerts = [];
   const fields = { unresolvedIssues: {}, newIssueId: { value: '42' }, issueAutocomplete: { value: 'fixture' } };
   const context = {
-    caseNote: 'editor1', demographicNo: '123', ctx: '/carlos', chartContext: '', savingNoteError: 'save failed',
+    caseNote: 'editor1', noteEditRequest: 0, demographicNo: '123', ctx: '/carlos', chartContext: '', savingNoteError: 'save failed',
     document: { forms: { caseManagementEntryForm: { method: {}, ajax: {} } } },
     Form: { serialize: () => 'fixture=form' },
     CarlosAjax: { updater: (target, url, options) => { updates.push(options); return {}; } },
@@ -28,6 +28,47 @@ function harness() {
   context.issueSidebarRefreshError = 'sidebar refresh failed; saving remains available';
   return { context, updates, panels, alerts, fields };
 }
+
+test('reading a stored note accepts only the latest response for this patient, note and editor', () => {
+  const reads = [], opened = [], errors = [];
+  const editor = {value: 'unsaved note for the current visit'};
+  const target = {isConnected: true};
+  const context = {
+    noteEditRequest: 0, demographicNo: '123', caseNote: 'editor', noteLoadError: 'could not load',
+    $: () => editor, chartActionUrl: path => path, alert: message => errors.push(message),
+    CarlosAjax: {request(_url, options) { reads.push(options); }},
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('    function fetchNote('),
+    source.indexOf('    function toggleFullViewForAll(')), context);
+  const read = id => context.fetchNote(id, target, text => opened.push(text));
+  const respond = (index, noteId, patient, text) =>
+    reads[index].onSuccess({responseText: JSON.stringify({noteId, patient, text})});
+
+  read('10');
+  read('11');
+  respond(0, '10', '123', 'previous selection');
+  respond(1, '11', '456', 'other chart');
+  read('11');
+  respond(2, '12', '123', 'other note');
+  read('11');
+  const text = '  full note\n\nfinal line é  ';
+  respond(3, '11', '123', text);
+  read('11');
+  context.demographicNo = '456';
+  respond(4, '11', '123', 'old chart');
+  context.demographicNo = '123';
+  read('11');
+  target.isConnected = false;
+  respond(5, '11', '123', 'removed selection');
+  target.isConnected = true;
+  read('11');
+  reads[6].onFailure({status: 503});
+
+  assert.deepEqual(opened, [text]);
+  assert.deepEqual(errors, ['could not load', 'could not load', 'could not load']);
+  assert.equal(editor.value, 'unsaved note for the current visit');
+});
 
 test('save waits for both issue fragments and repeated clicks submit once', () => {
   const h = harness(); let saves = 0;
@@ -489,7 +530,9 @@ for (const queue of ['', '101', '202,101']) {
     vm.createContext(context);
     vm.runInContext(source.slice(source.indexOf('    function noteIsQeued('), source.indexOf('    function togglePrint(')), context);
     const start = source.indexOf('        var strNid =', source.indexOf('    function editNote('));
-    vm.runInContext(source.slice(start, source.indexOf('        if ($F(isFull)', start)), context);
+    const end = source.indexOf('        adjustCaseNote();', start);
+    assert.ok(start > 0 && end > start);
+    vm.runInContext(source.slice(start, end), context);
     const selected = queue.split(',').includes('101');
     assert.equal(insertions, 1);
     assert.equal(attrs['aria-pressed'], String(selected));

@@ -15,7 +15,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -95,7 +94,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
 
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x")
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(CVCMappingDao.class, mappings)

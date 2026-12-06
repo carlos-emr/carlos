@@ -139,11 +139,13 @@ async function workflow(s) {
         if (!shouldSign && mode.key === 'slowResubmit') {
           const amendment = text + '\nFollow-up booked';
           await editor.fill(amendment);
-          const saved = reopened.waitForResponse(r => r.request().method() === 'POST' &&
-            new URL(r.url()).pathname.endsWith('/CaseManagementEntry') &&
-            new URLSearchParams(r.request().postData() || '').get('method') === 'save');
-          await card.locator('#saveImg').click();
-          h.assert((await saved).ok(), 'The edit could not be saved');
+          const [saved] = await Promise.all([
+            reopened.waitForResponse(r => r.request().method() === 'POST' &&
+              new URL(r.url()).pathname.endsWith('/CaseManagementEntry') &&
+              new URLSearchParams(r.request().postData() || '').get('method') === 'save'),
+            reopened.locator('#saveImg').click(),
+          ]);
+          h.assert(saved.ok(), 'The edit could not be saved');
           const revised = sql.rows(`SELECT HEX(note) FROM casemgmt_note
             WHERE demographic_no=${patient} AND uuid=(SELECT uuid FROM casemgmt_note WHERE note_id=${id})
             ORDER BY note_id DESC LIMIT 1`);

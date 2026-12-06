@@ -84,7 +84,7 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void negativePaymentIncreasesOutstandingBalance() {
+    void shouldIncreaseOutstandingBalance_whenPaymentIsNegative() {
         assertThat(reconcile.getAmountOwing("7", "100.00", MSPReconcile.BILLTYPE_PRI,
                 new BillingHistoryDao.PaymentTotals(-25, -25))).isEqualTo(125.0);
     }

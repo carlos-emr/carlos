@@ -1,5 +1,13 @@
 # CARLOS 2026.08 release notes
 
+## Beta 11 for clinics moving from OSCAR 19
+
+- When editing a saved encounter note, CARLOS retrieves the complete text for that patient. A failed read leaves the current editor open. Cutting an appointment validates and keeps its patient and chart details before removing the source appointment.
+- Prescription renewals show when the interaction service is unavailable. Re-prescribing keeps the no-substitution instruction. Prevention reminders distinguish completed doses from refusals and ineligible entries and honor the patient's recorded follow-up date. The combined Framingham/UKPDS calculator has been retired.
+- Corrected lab messages retain their current results. Repeated result comments and critical flags remain visible in the affected feeds. Lab forwarding waits for the selected report's receipt. Referral searches retain requests whose service has been removed.
+- Patient-specific restrictions apply to tickler counts. An open session picks up role revocations on its next chart request. The CMS4 received-reports export excludes deleted documents and retired links. Ontario invoice balances and BC negative payments use the corrected arithmetic.
+- The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.3.9. The prescribing change requires DrugRef 1.0.2.
+
 ## Dose, strength and quantity numbers are written as plain decimals
 
 ISMP Canada's *Do Not Use* list bans a trailing zero ("1.0 mg" is read as 10 mg) and a

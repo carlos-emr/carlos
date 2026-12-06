@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
@@ -114,7 +116,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * static void start() throws Exception {
  *     server = JspRenderServer.builder(directory)
  *             .jsp("/WEB-INF/jsp/admin/auditLogPurge.jsp")
- *             .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("admin", "x"))
+ *             .grantRole("admin", "x")
  *             .start();
  * }
  *
@@ -715,6 +717,19 @@ public final class JspRenderServer implements AutoCloseable {
         public Builder bean(String name, Object bean) {
             beans.registerSingleton(name, Objects.requireNonNull(bean, "bean"));
             return this;
+        }
+
+        /** Give the fixture clinician an active role and its corresponding object privilege. */
+        public Builder grantRole(String role, String privilege) {
+            return grantRole(role, privilege, mock(SecurityInfoManager.class));
+        }
+
+        public Builder grantRole(String role, String privilege, SecurityInfoManager security) {
+            Secuserrole assignment = new Secuserrole();
+            assignment.setRoleName(role);
+            when(security.getRoles(any())).thenReturn(List.of(assignment));
+            return bean(SecurityInfoManager.class, security)
+                    .bean(SecObjPrivilegeDao.class, privilegeDaoGranting(role, privilege));
         }
 
         /**
