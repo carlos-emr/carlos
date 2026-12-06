@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE jasperReport PUBLIC "//JasperReports//DTD Report Design//EN" "http://jasperreports.sourceforge.net/dtds/jasperreport.dtd">
+<jasperReport name="FakePreJr7" columnCount="1" printOrder="Vertical" orientation="Portrait"
+  pageWidth="612" pageHeight="792" columnWidth="552" columnSpacing="0"
+  leftMargin="30" rightMargin="30" topMargin="20" bottomMargin="20" whenNoDataType="NoPages">
+  <parameter name="patient_nameF" isForPrompting="false" class="java.lang.String"/>
+  <title>
+    <band height="40" isSplitAllowed="true">
+      <staticText>
+        <reportElement x="0" y="0" width="400" height="20" key="staticText-1"/>
+        <box/>
+        <textElement><font/></textElement>
+        <text><![CDATA[FAKE legacy letter]]></text>
+      </staticText>
+    </band>
+  </title>
+</jasperReport>

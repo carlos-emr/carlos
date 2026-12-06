@@ -54,7 +54,7 @@ public class EctConAddDepartment2Action extends ActionSupport {
     private static final Logger logger = MiscUtils.getLogger();
 
     private DepartmentDao DepartmentDao = SpringUtils.getBean(DepartmentDao.class);
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     @Override
     public String execute()

@@ -41,11 +41,30 @@ import java.util.List;
 public class EctDisplayPregnancy2Action extends EctDisplayAction {
 
     private static final String cmd = "pregnancy";
-    private EpisodeDao episodeDao = SpringUtils.getBean(EpisodeDao.class);
+    private final transient EpisodeDao episodeDao;
 
+    /**
+     * Constructs an {@code EctDisplayPregnancy2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayPregnancy2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(EpisodeDao.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayPregnancy2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param episodeDao EpisodeDao for pregnancy episode lookups
+     */
+    public EctDisplayPregnancy2Action(SecurityInfoManager securityInfoManager,
+            EpisodeDao episodeDao) {
+        super(securityInfoManager);
+        this.episodeDao = episodeDao;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
-        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        SecurityInfoManager security = this.securityInfoManager;
         LoggedInInfo info = getLoggedInInfo(request);
         int patient = Integer.parseInt(EncounterPatientContext.requireDemographicNo(request));
         if (!security.isAllowedAccessToPatientRecord(info, patient)
