@@ -71,6 +71,7 @@ public class Hl7TextInfo extends AbstractModel<Integer> implements Serializable 
     @Column(name = "requesting_client")
     private String requestingProvider;
 
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String discipline;
 
     @Column(name = "last_name")

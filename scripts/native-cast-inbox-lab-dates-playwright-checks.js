@@ -28,6 +28,7 @@ const { settle } = require('./inboxhub-filters-playwright-checks');
 const TIMEOUT = 60000;
 const OBSERVED = '2026-02-01 10:00:00';
 const CREATED = '2026-03-04 12:34:56';
+const DISCIPLINE = 'Clinical chemistry / '.repeat(10) + 'final panel';
 const PREFERENCE = "name='inboxDateSearchType'";
 
 async function workflow(s) {
@@ -79,7 +80,7 @@ async function workflow(s) {
   h.assert(/^[1-9]\d*$/.test(labNo), 'Lab fixture message was not inserted');
   sql.execute(`INSERT INTO hl7TextInfo (lab_no, sex, health_no, result_status, final_result_count, obr_date, priority,
       requesting_client, discipline, last_name, first_name, report_status, accessionNum, filler_order_num, sending_facility)
-    VALUES (${labNo}, 'F', '9999999999', 'A', 1, ${h.sqlString(OBSERVED)}, 'R', 'FAKE-ORDERING, DOC', 'CHEM',
+    VALUES (${labNo}, 'F', '9999999999', 'A', 1, ${h.sqlString(OBSERVED)}, 'R', 'FAKE-ORDERING, DOC', ${h.sqlString('ORU_R01:' + DISCIPLINE)},
       ${h.sqlString(marker)}, 'CHECK', 'F', ${h.sqlString(marker)}, ${h.sqlString(marker)}, 'CW');
     INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (${h.sqlString(s.provider)}, ${labNo}, 'N', 'HL7');
     INSERT INTO patientLabRouting (demographic_no, lab_no, lab_type, created) VALUES (${s.patient}, ${labNo}, 'HL7', NOW())`);
@@ -104,6 +105,9 @@ async function workflow(s) {
     const column = headers.findIndex(text => /date/i.test(text));
     h.assert(column >= 0, 'The Inbox list has no Date column header');
     const cells = await row.locator('td').allTextContents();
+    const discipline = headers.findIndex(text => /discipline/i.test(text));
+    h.assert(discipline >= 0 && cells[discipline].trim() === DISCIPLINE,
+      'The Inbox must show the complete imported observation discipline, including its final panel');
     return (cells[column] || '').replace(/\s+/g, ' ').trim();
   }
 
