@@ -64,7 +64,7 @@ public class EctConAddService2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
     private ConsultationServiceDao consultationServiceDao = (ConsultationServiceDao) SpringUtils.getBean(ConsultationServiceDao.class);
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
 
     public String execute()

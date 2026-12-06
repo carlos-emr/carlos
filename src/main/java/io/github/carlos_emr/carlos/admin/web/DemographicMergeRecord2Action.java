@@ -46,9 +46,28 @@ import org.apache.struts2.ServletActionContext;
  */
 public class DemographicMergeRecord2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
-    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
+    private final transient DemographicDao demographicDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public DemographicMergeRecord2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(DemographicDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param demographicDao DemographicDao the injected collaborator
+     */
+    public DemographicMergeRecord2Action(SecurityInfoManager securityInfoManager, DemographicDao demographicDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.demographicDao = demographicDao;
+    }
 
     @Override
     public String execute() throws IOException {
