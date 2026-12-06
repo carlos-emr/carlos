@@ -196,6 +196,19 @@ class HRMDocumentSubClassDaoQueryIntegrationTest {
     }
 
     @Test
+    @DisplayName("should answer true when exactly one row of the report changes")
+    void shouldAnswerTrue_whenExactlyOneRowChanges() {
+        subClass(105, "G", true);
+        manager.clear();
+
+        assertThat(makeInactive(105)).isTrue();
+        manager.clear();
+
+        assertThat(dao.getActiveSubClassesByDocumentId(105)).isEmpty();
+        assertThat(codes(dao.getSubClassesByDocumentId(105))).containsExactly("G");
+    }
+
+    @Test
     @DisplayName("should answer false and change nothing for a report with no rows")
     void shouldAnswerFalse_whenTheReportHasNoRows() {
         fixture();
