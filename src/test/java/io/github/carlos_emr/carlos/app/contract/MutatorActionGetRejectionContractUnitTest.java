@@ -1366,6 +1366,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     // POST-only
                     // (unconditional mutator, #4515).
                     "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2Action",
+                    // providers slice: ProEditFaxNum2Action and ProEditColour2Action store the
+                    // provider's own fax number and display colour and are POST-only
+                    // (unconditional mutators).
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
+                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     // encounter slice: EctConsultationFormFax2Action queues PHI faxes; the
                     // encounter package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers

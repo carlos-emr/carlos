@@ -72,7 +72,8 @@ class ProEditColour2ActionUnitTest {
     private static final String PROVIDER_NO = "999998";
 
     @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
+    // "post" is not POST: HTTP method names are case-sensitive.
+    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post"})
     @DisplayName("should answer 405 with Allow POST and touch nothing when the method is not POST")
     void shouldAnswer405AndTouchNothing_whenMethodIsNotPost(String method) throws Exception {
         try (Scenario scenario = new Scenario(method, true, PROVIDER_NO)) {
