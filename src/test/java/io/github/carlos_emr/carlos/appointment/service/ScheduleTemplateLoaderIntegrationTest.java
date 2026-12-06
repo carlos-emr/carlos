@@ -17,8 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @Tag("integration")
+@Tag("dao")
 @Tag("appointment")
-class ScheduleTemplateLookupIntegrationTest extends CarlosTestBase {
+class ScheduleTemplateLoaderIntegrationTest extends CarlosTestBase {
     @Autowired private ScheduleDateDao dates;
     @PersistenceContext private EntityManager entityManager;
 
@@ -52,7 +53,7 @@ class ScheduleTemplateLookupIntegrationTest extends CarlosTestBase {
         statistics.setStatisticsEnabled(true);
         try {
             long initialStatements = statistics.getPrepareStatementCount();
-            ScheduleTemplateLookup render = new ScheduleTemplateLookup(dates);
+            ScheduleTemplateLoader render = new ScheduleTemplateLoader(dates);
             for (String provider : new String[]{first, second}) {
                 var rows = render.forColumn(provider, monday);
                 assertThat(rows).allSatisfy(row ->
@@ -65,7 +66,7 @@ class ScheduleTemplateLookupIntegrationTest extends CarlosTestBase {
             assertThat(render.forColumn(first, tuesday)).isEmpty();
             assertThat(statistics.getPrepareStatementCount() - initialStatements).isEqualTo(3);
 
-            assertThat(new ScheduleTemplateLookup(dates).forColumn(first, monday)).hasSize(2);
+            assertThat(new ScheduleTemplateLoader(dates).forColumn(first, monday)).hasSize(2);
             assertThat(statistics.getPrepareStatementCount() - initialStatements).isEqualTo(4);
         } finally {
             statistics.setStatisticsEnabled(enabled);

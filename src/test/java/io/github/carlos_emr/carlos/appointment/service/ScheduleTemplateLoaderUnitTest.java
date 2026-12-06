@@ -18,9 +18,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("unit")
-class ScheduleTemplateLookupUnitTest {
+class ScheduleTemplateLoaderUnitTest {
     private final ScheduleDateDao dates = mock(ScheduleDateDao.class);
-    private final ScheduleTemplateLookup templates = new ScheduleTemplateLookup(dates);
+    private final ScheduleTemplateLoader templates = new ScheduleTemplateLoader(dates);
 
     @Test
     void shouldReadTemplatesOncePerProviderAndDate_includingEmptyResults() {
@@ -53,13 +53,15 @@ class ScheduleTemplateLookupUnitTest {
         assertThatThrownBy(() -> templates.forColumn("001", "2026-8-3")).isSameAs(failure);
         assertThat(templates.forColumn("001", "2026-8-3")).isSameAs(initial);
         assertThat(templates.forColumn("001", "2026-8-3")).isSameAs(initial);
-        assertThat(new ScheduleTemplateLookup(dates).forColumn("001", "2026-8-3")).isSameAs(replacement);
+        assertThat(new ScheduleTemplateLoader(dates).forColumn("001", "2026-8-3")).isSameAs(replacement);
         verify(dates, times(3)).search_appttimecode(date, "001");
     }
 
     @Test
     void shouldCountAndRenderTheSameAppointmentRows_inTheDayAndWeekJsp() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp"));
+        assertThat(jsp.indexOf("if (nProvider != me) continue;")).isPositive()
+                .isLessThan(jsp.indexOf("appointmentDao.searchappointmentday("));
         assertThat(jsp).containsOnlyOnce("appointmentDao.searchappointmentday(")
                 .containsOnlyOnce("scheduleTemplateCodeDao.findAll()")
                 .contains("for (Appointment appointment : appointments)", "Iterator<Appointment> it = appointments.iterator()")
