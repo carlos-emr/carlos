@@ -28,6 +28,12 @@ The rule for this packaging:
     version, use it from the train's FIRST deb and never mix `~snapshot`
     into it (alpha < beta < rc < final already sort correctly on their own).
 
+  * A development build ahead of a labeled prerelease can append `~devN`
+    to that prerelease. For example, `2026.12.0~alpha1~dev1` sorts before
+    `2026.12.0~alpha1` and after the 2026.09 developer snapshots. Increment
+    `N` for later distributed development builds; release CI stamps the
+    official package version from its exact release tag.
+
 Check any two candidate versions before publishing:
 
     dpkg --compare-versions '2026.09.0~snapshot2' lt '2026.09.0~rc1' \

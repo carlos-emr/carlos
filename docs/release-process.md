@@ -37,6 +37,7 @@ to the release tag. Snapshots are never tagged or published.
 
 Normal features and fixes target `develop`. A high-priority bug or security fix
 for a supported release starts from and targets its `release/YYYY.MM` branch.
+Approved stabilization work starts from and targets the relevant release branch.
 Release-preparation PRs are the only application changes that target `main`.
 All protected branches require a reviewed pull request.
 
@@ -46,14 +47,15 @@ are required to operate the release process, but those commits are not releases
 and must not be tagged with an existing version. Application development stays
 on `develop` or the applicable maintenance branch.
 
-For example, while 2026.08 is being stabilized and 2026.09 is under active
-development, the intended states are:
+The `release/2026.12` branch was cut from `develop` to stabilize
+`2026.12.0-alpha1-SNAPSHOT`, with SCM tag `HEAD`. It is not yet a published
+release. The 2026.08 maintenance line remains on `release/2026.08`, and `main`
+continues to carry 2026.08 release metadata until a newer train is promoted.
 
-| Branch | Example state |
-| --- | --- |
-| `develop` | `2026.09.0-SNAPSHOT`, SCM tag `HEAD` |
-| `release/2026.08` | `2026.08.0-alpha3-SNAPSHOT`, SCM tag `HEAD` |
-| `main` | Exact most recently promoted 2026.08 release metadata |
+Normal development continues on `develop`. When `release/2026.12` was cut,
+`develop` still used `2026.09.0-alpha1-SNAPSHOT`. Before forwarding 2026.12
+changes to `develop`, select a later development train and advance its snapshot
+version through a reviewed PR, keeping its SCM tag at `HEAD`.
 
 Advancing a maintenance branch to its next snapshot is bookkeeping for future
 work; it does not by itself justify publishing that prerelease. Before the
@@ -134,9 +136,9 @@ branch-target rules below apply when the fix is landed.
 
 First choose the publication target:
 
-- While the train is current on `main`, create a preparation branch from its
-  `release/YYYY.MM` branch and open the preparation PR to `main`. Tag the
-  resulting `main` merge commit.
+- For the first release of a newer train, or while that train is current on
+  `main`, create a preparation branch from its `release/YYYY.MM` branch and
+  open the preparation PR to `main`. Tag the resulting `main` merge commit.
 - After `main` has advanced to a newer train, prepare an older supported patch
   through a PR to that older `release/YYYY.MM` branch and tag the resulting
   maintenance-branch head. Never merge an older train backward into `main`.

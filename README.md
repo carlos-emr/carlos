@@ -72,6 +72,11 @@ maintenance branch. Ongoing branches use
 `-SNAPSHOT` with SCM tag `HEAD`. Release tags are annotated, immutable, and
 created only on exact non-snapshot release commits.
 
+The `release/2026.12` branch was cut from `develop` to stabilize
+`2026.12.0-alpha1-SNAPSHOT`. The 2026.08 maintenance line remains on
+`release/2026.08`; normal development continues on `develop`. The 2026.12
+snapshot is not a published alpha release.
+
 ## Contributing
 
 We welcome community involvement! Whether you're reporting bugs, improving documentation,

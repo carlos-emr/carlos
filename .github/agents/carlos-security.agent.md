@@ -9,6 +9,7 @@ tools: ["*"]
 
 > **Release policy**: Follow `docs/release-process.md` for target branches, CalVer
 > versions, snapshots, maintenance fixes, tags, and forward merges.
+> Approved 2026.12 alpha1 stabilization targets `release/2026.12`.
 > Normal work targets `develop`; supported fixes start from and target the oldest
 > affected `release/YYYY.MM` and are forward-merged while preserving target
 > version and SCM metadata. Application changes target `main` only for release
