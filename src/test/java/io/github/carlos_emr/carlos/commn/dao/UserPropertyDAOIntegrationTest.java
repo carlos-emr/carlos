@@ -34,6 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -58,6 +60,9 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
     @Autowired
     private UserPropertyDAO userPropertyDAO;
 
+    @PersistenceContext
+    private EntityManager entityManager;
+
     private UserProperty createProperty(String providerNo, String name, String value) throws Exception {
         UserProperty prop = new UserProperty();
         EntityDataGenerator.generateTestDataForModelClass(prop);
@@ -74,6 +79,31 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
 
     private String uniqueName(String prefix) {
         return prefix + "-" + UNIQUE_SEQUENCE.incrementAndGet();
+    }
+
+    @Test
+    void shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated() throws Exception {
+        String provider = uniqueProviderNo();
+        createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");
+        createProperty(provider, UserProperty.CPP_SINGLE_LINE, "no");
+        userPropertyDAO.flush();
+        // The release has no ORDER BY. Use the order of the actual matching query.
+        var rows = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1 and p.name = ?2", UserProperty.class)
+                .setParameter(1, provider).setParameter(2, UserProperty.CPP_SINGLE_LINE).getResultList();
+        assertThat(rows).hasSize(2);
+        assertThat(userPropertyDAO.getProp(provider, UserProperty.CPP_SINGLE_LINE).getId()).isEqualTo(rows.getFirst().getId());
+    }
+
+    @Test
+    void shouldKeepTheLastValueInTheProviderScan_whenLegacyDisplaySettingsAreDuplicated() throws Exception {
+        String provider = uniqueProviderNo();
+        createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");
+        createProperty(provider, UserProperty.CPP_SINGLE_LINE, "no");
+        userPropertyDAO.flush();
+        List<UserProperty> scanned = userPropertyDAO.getDemographicProperties(provider);
+        assertThat(scanned).hasSize(2);
+        assertThat(userPropertyDAO.getProviderPropertiesAsMap(provider))
+                .containsOnly(entry(UserProperty.CPP_SINGLE_LINE, scanned.getLast().getValue()));
     }
 
     @Nested
