@@ -48,11 +48,6 @@
 
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="java.util.*" %>
-
-<%@ page import="java.sql.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.log.*" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
