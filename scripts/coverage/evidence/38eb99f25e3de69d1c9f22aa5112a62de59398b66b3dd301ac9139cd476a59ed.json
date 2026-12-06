@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ee6e95a461824c77751f0ccdb83e4b3803a262ab",
+  "comparisonSha256": "586a0837130b86a73573f1ddf5486c16004de27ead3443b824e1adb17b007978",
+  "baselineCommit": "7fe74119db2cb091f992005475d48f2c34fd33a1",
+  "baselineSourceTree": "ee6e95a461824c77751f0ccdb83e4b3803a262ab",
+  "baselineReportSha256": "fb36b96ddbee46e70cfb7d6aa51511328bfd61d717fdcdcfced37006b2db789f",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 1988,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.CanonicalContextDestinationUnitTest",
+    "io.github.carlos_emr.carlos.app.CanonicalRequestPathFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.ContainerRequestPathUnitTest",
+    "io.github.carlos_emr.carlos.app.CsrfGuardScriptInjectionFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.LogoutBroadcastFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPost2ActionGroupSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPost2ActionTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginJspMigrationRegressionTest",
+    "io.github.carlos_emr.carlos.login.Logout2ActionUnitTest",
+    "io.github.carlos_emr.carlos.login.gate.SelectFacility2ActionUnitTest",
+    "io.github.carlos_emr.carlos.login.gate.ViewForcePasswordReset2ActionUnitTest",
+    "io.github.carlos_emr.carlos.schedule.web.Schedule2ActionsTest",
+    "io.github.carlos_emr.carlos.schedule.web.ScheduleSiteAccessPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeMethodUnitTest",
+    "io.github.carlos_emr.carlos.sec.LoginFilterUnitTest",
+    "io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolverUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.utility.DbConnectionFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.ResponseFilterLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.ResponseSanitizationFilterTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.ResponseSanitizationFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.UserActivityFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.WebXmlRequestBoundaryOrderUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProviderUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.JaxbProviderDiscoveryUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.JaxbUnmarshalCompatibilityUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapEndpointSwitchInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SpringWsBusLimitsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.XmlWireProfileIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.XmlWireProfileSoapIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResourceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.FormsServicePatientAuthorizationEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RestAuthorizationMappingEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceSecurityUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapperUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.ExceptionMapperIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapperUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.RestErrorPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapperUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.AuthenticationInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.RestAuthorizationExceptionMapperUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.RestCsrfRequestFilterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.SessionRestSecurityIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "21e44c33d28602cd2af464513b2d38141e066c0db4f13c317bd477815196288c",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CanonicalRequestPathFilter.java": {
+      "lines": 100.0,
+      "sourceBlob": "c09a302f36dc7414a227d1ed26038076c56f00cb",
+      "instructions": 100.0,
+      "branches": 97.14
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/ContainerRequestPath.java": {
+      "lines": 98.8,
+      "sourceBlob": "aeb06b104a364f1a2df1b10fca4e4eca371ee729",
+      "instructions": 99.45,
+      "branches": 98.18
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
+      "lines": 93.54,
+      "sourceBlob": "2ee530689bbed0fee99790e45c54b2ac3b569105",
+      "instructions": 95.61,
+      "branches": 79.03
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/gate/ViewAppointmentSelfPost2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "731a8ecd418dfe969daa2c8ce32bac493d648709",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "fceae8180742897494f4203f2ef630ebbe912455",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Logout2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "884e2438409b7d4a1ce3a7ef9624b08662d53f18",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/gate/BaseLoginPageView2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "f49ce3627ecd48ce6e71ecc5da5b91ac544f9c39",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/gate/SelectFacility2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "9971aed80e742fdc3537fa14c9fdef88b4ba0943",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCreateDate2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "faafe9cfe52022c71048fcc01e3fa25411472cd1",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateFinal2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "e4a76e7252121523d35559927c20154ab175a281",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDatePopup2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "13cba576643f6deebfb82f03596d3cc27bd2230e",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSave2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "55383c4261e07cada221a84bb8c3bede307a4a1d",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDisplayTemplate2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "bba6b519b706c603d70bfc542523fa3a84d1f912",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleEditTemplate2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "8eec818b1f2cc90a158235c901455aea5d20339a",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleFlipView2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "dcb4aba2dac0735832239839f6e7e8f36288f2b9",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleSiteAccessValidator.java": {
+      "lines": 83.33,
+      "sourceBlob": "2a4e5c0386ac3e547039adfa3853f385985c55d6",
+      "instructions": 83.16,
+      "branches": 62.12
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleTemplateApplying2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "6c342814b4bb08a54f1d5a5575d890b5974be102",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "sourceBlob": "96e830fa75f273f19f85eb406439392cc6751c0a",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java": {
+      "lines": 100.0,
+      "sourceBlob": "c6895a62871e673aa0b364479f9e85193781b894",
+      "instructions": 91.66,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseSanitizationFilter.java": {
+      "lines": 90.0,
+      "sourceBlob": "a30dfc49639e7da61991a3c6de7bba05d275077b",
+      "instructions": 78.37,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/UserActivityFilter.java": {
+      "lines": 100.0,
+      "sourceBlob": "9d121dbb87f1f24104f800b635488fa248fab64f",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/CompatibilityJaxbProvider.java": {
+      "lines": 95.52,
+      "sourceBlob": "56aa04f57f31419fd368efebb3ec4dad451ac377",
+      "instructions": 97.43,
+      "branches": 90.56
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpointSwitchInInterceptor.java": {
+      "lines": 83.75,
+      "sourceBlob": "6903dcf68981f24b43aad0146861881886759b7a",
+      "instructions": 88.34,
+      "branches": 73.07
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "sourceBlob": "e9374bfe8989c2a2f0fc869fe02fa46e5cecf36e",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/GeneralExceptionMapper.java": {
+      "lines": 100.0,
+      "sourceBlob": "5f4c47f062bc9024b26e43c4a2f1fb91872ce691",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/RestErrorDiagnostics.java": {
+      "lines": 100.0,
+      "sourceBlob": "125d2dc02ce324f0da19e73ec8a6e045a0928c0e",
+      "instructions": 100.0,
+      "branches": 90.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/AuthenticationInInterceptor.java": {
+      "lines": 100.0,
+      "sourceBlob": "184a528b6ec0ad010d8e12693d3ddbdbd901aeb6",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestCsrfRequestFilter.java": {
+      "lines": 82.95,
+      "sourceBlob": "5be60d9ddd7d3d82ef2d718058b9ca778d905a04",
+      "instructions": 84.33,
+      "branches": 65.34
+    }
+  }
+}

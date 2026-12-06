@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.login;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
@@ -234,7 +235,7 @@ public class Logout2Action extends ActionSupport {
         // scripts set theirs at "/". Expire each name at both.
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
-            for (String path : deletionPaths(request.getContextPath())) {
+            for (String path : deletionPaths(ContainerRequestPath.contextPath(request))) {
                 for (Cookie cookie : cookies) {
                     Cookie deletion = new Cookie(cookie.getName(), "");
                     deletion.setMaxAge(0);
@@ -255,9 +256,10 @@ public class Logout2Action extends ActionSupport {
 
     /** The context path where the session cookie lives, then the root; just the root at the root context. */
     static List<String> deletionPaths(String contextPath) {
-        if (contextPath == null || contextPath.isEmpty() || "/".equals(contextPath)) {
+        String safeContext = ContainerRequestPath.normalizeContextPath(contextPath);
+        if (safeContext.isEmpty()) {
             return List.of("/");
         }
-        return List.of(contextPath, "/");
+        return List.of(safeContext, "/");
     }
 }

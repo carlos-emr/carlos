@@ -57,8 +57,9 @@
         <cxf:outFaultInterceptors><ref bean="xmlProfileOutInterceptor"/><ref bean="legacyDrugOrderOutInterceptor"/></cxf:outFaultInterceptors>
 		<cxf:properties>
 			<!-- Resource limits for every message on this bus (SOAP /ws/services and /ws/*, session REST /ws/rs).
-			     SOAP envelopes are parsed (for WS-Security, built into a DOM) and /ws/rs bodies unmarshalled before
-			     the caller is authenticated, so these bound what an anonymous request can make the server do.
+			     SOAP envelopes are parsed (for WS-Security, built into a DOM) before the caller is
+			     authenticated, so these bound what an anonymous request can make the server do.
+			     On /ws/rs, AuthenticationInInterceptor runs in Phase.READ before JAXRSInInterceptor unmarshalling.
 			     The size limits sit above the 50 MB body the front door admits (nginx client_max_body_size,
 			     ModSecurity SecRequestBodyLimit), so they only bind traffic that reaches Tomcat
 			     directly; the shape limits stay far above any message CARLOS or MCEDT/HCV exchange.
@@ -266,7 +267,9 @@
             <bean class="io.github.carlos_emr.carlos.webserv.rest.util.CdsTemporalPrecisionExceptionMapper"/>
 		    <ref bean="jaxb"/>
 			<ref bean="jsonProvider"/>
-			<bean class="com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider"/>
+			<!-- CSRF protection for session-authenticated state-changing /ws/rs/* calls (#6862, #6567).
+			     OAuth calls use /ws/services in applicationContextREST.xml and are not affected. -->
+			<bean class="io.github.carlos_emr.carlos.webserv.rest.util.RestCsrfRequestFilter"/>
 			<!-- A privilege refusal escaping a resource is HTTP 403, not the generic 500 error
 			     page (#2798). Keep in step with the OAuth surface in applicationContextREST.xml. -->
 			<bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper"/>
