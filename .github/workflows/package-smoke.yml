@@ -192,7 +192,9 @@ jobs:
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read \
             --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report --only cpp-note-extension-archive
+            --only report-cdm --only cdm-measurement-report \
+            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege \
+            --only cpp-note-extension-archive
       - name: Verify server errors across the installed browser run
         if: always() && (steps.installed_browser.outcome == 'success' || steps.installed_browser.outcome == 'failure')
         run: |
