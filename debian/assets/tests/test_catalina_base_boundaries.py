@@ -330,6 +330,101 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         self.assertFalse((catalina / "bin").is_symlink())
         self.assertEqual(marker.read_text(encoding="utf-8"), "intact")
 
+    def test_upgrade_removes_carlos_owned_lib_entries_and_preserves_operator_jars(self):
+        lib = self.state / "catalina/lib"
+        lib.mkdir(parents=True)
+        operator_jar = lib / "operator-jdbc.jar"
+        operator_jar.write_text("legit-driver", encoding="utf-8")
+        evil_jar = lib / "evil-planted.jar"
+        evil_jar.write_text("rogue-jar", encoding="utf-8")
+        evil_dir = lib / "evil-classes"
+        evil_dir.mkdir()
+        (evil_dir / "Payload.class").write_text("bad", encoding="utf-8")
+        outside_target = self.root / "outside-lib-target"
+        outside_target.mkdir()
+        outside_marker = outside_target / "keep"
+        outside_marker.write_text("intact", encoding="utf-8")
+        evil_link = lib / "evil-link.jar"
+        evil_link.symlink_to(outside_target)
+
+        # Shim `id` so `id -u carlos` succeeds in unprivileged CI and shim `find`
+        # to simulate `-user carlos` matching `evil-*` entries while preserving
+        # real `-P`, `-mindepth`, `-prune`, and `-exec rm -rf` semantics and
+        # recording execution order relative to `install`.
+        real_find = "/usr/bin/find"
+        order_log = self.root / "order.log"
+        (self.shim_dir / "id").write_text(
+            "#!/bin/sh\n"
+            "if [ \"$1\" = \"-u\" ] && [ \"$2\" = \"carlos\" ]; then\n"
+            "  echo 999\n"
+            "  exit 0\n"
+            "fi\n"
+            "exec /usr/bin/id \"$@\"\n",
+            encoding="utf-8",
+        )
+        (self.shim_dir / "id").chmod(0o755)
+
+        install_shim = self.shim_dir / "install"
+        install_shim.write_text(
+            install_shim.read_text(encoding="utf-8").replace(
+                f'printf "%s\\n" "$*" >> "{self.install_log}"\n',
+                f'printf "%s\\n" "$*" >> "{self.install_log}"\n'
+                f'printf "INSTALL %s\\n" "$*" >> "{order_log}"\n',
+            ),
+            encoding="utf-8",
+        )
+        (self.shim_dir / "find").write_text(
+            "#!/bin/sh\n"
+            "set -eu\n"
+            f'printf "FIND %s\\n" "$*" >> "{order_log}"\n'
+            "has_user_carlos=0\n"
+            "prev=''\n"
+            "for arg in \"$@\"; do\n"
+            "  if [ \"$prev\" = \"-user\" ] && [ \"$arg\" = \"carlos\" ]; then\n"
+            "    has_user_carlos=1\n"
+            "  fi\n"
+            "  prev=\"$arg\"\n"
+            "done\n"
+            "if [ \"$has_user_carlos\" = 1 ]; then\n"
+            "  # Translate `-user carlos` to `-name evil-*` so real find -P exercises\n"
+            "  # `-mindepth 1`, `-prune`, `-print -quit`, and `-exec rm -rf`.\n"
+            f'  exec python3 -c \'import os, sys; args = sys.argv[1:]; out = []; i = 0\n'
+            'while i < len(args):\n'
+            '    if args[i] == "-user" and i + 1 < len(args) and args[i + 1] == "carlos":\n'
+            '        out.extend(["-name", "evil-*"]); i += 2\n'
+            '    else:\n'
+            '        out.append(args[i]); i += 1\n'
+            f'os.execv("{real_find}", ["{real_find}"] + out)\' "$@"\n'
+            "fi\n"
+            f'exec "{real_find}" "$@"\n',
+            encoding="utf-8",
+        )
+        (self.shim_dir / "find").chmod(0o755)
+
+        result = self.run_catalina_block()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("removing service-owned entries", result.stderr)
+        self.assertTrue(operator_jar.exists())
+        self.assertEqual(operator_jar.read_text(encoding="utf-8"), "legit-driver")
+        self.assertFalse(evil_jar.exists())
+        self.assertFalse(evil_dir.exists())
+        self.assertFalse(evil_link.exists())
+        self.assertFalse(evil_link.is_symlink())
+        self.assertEqual(outside_marker.read_text(encoding="utf-8"), "intact")
+
+        # Verify ownership lockdown (`install -d -m 0750 -o root -g carlos .../lib`)
+        # runs BEFORE `find -P .../lib -mindepth 1 -user carlos`.
+        events = order_log.read_text(encoding="utf-8").splitlines()
+        install_idx = next(
+            i for i, line in enumerate(events)
+            if line == f"INSTALL -d -m 0750 -o root -g carlos {lib}"
+        )
+        find_idx = next(
+            i for i, line in enumerate(events)
+            if line.startswith(f"FIND -P {lib} -mindepth 1 -user carlos")
+        )
+        self.assertLess(install_idx, find_idx)
+
 
 class TestTomcatLauncherBoundaries(unittest.TestCase):
     def setUp(self):
@@ -491,6 +586,48 @@ class TestTomcatLauncherBoundaries(unittest.TestCase):
         result = self.run_launcher()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("/catalina/bin exists", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+    def test_fails_closed_when_catalina_base_is_a_symlink(self):
+        catalina = self.root / "var/lib/carlos-emr/catalina"
+        real_catalina = self.root / "real-catalina"
+        catalina.rename(real_catalina)
+        catalina.symlink_to(real_catalina)
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a real directory, not a symlink", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+    def test_fails_closed_when_webapps_is_symlink_or_non_empty(self):
+        webapps = self.root / "var/lib/carlos-emr/catalina/webapps"
+        outside = self.root / "outside-webapps"
+        outside.mkdir()
+        webapps.symlink_to(outside)
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("webapps must be a real directory, not a symlink", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+        webapps.unlink()
+        webapps.mkdir()
+        (webapps / "evil.war").write_text("PK", encoding="utf-8")
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("appBase must stay empty", result.stderr)
+        self.assertFalse(self.started_marker.exists())
+
+    def test_fails_closed_when_lib_is_a_symlink(self):
+        lib = self.root / "var/lib/carlos-emr/catalina/lib"
+        outside = self.root / "outside-lib"
+        outside.mkdir()
+        lib.symlink_to(outside)
+
+        result = self.run_launcher()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("lib must be a real directory, not a symlink", result.stderr)
         self.assertFalse(self.started_marker.exists())
 
 

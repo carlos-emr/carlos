@@ -81,26 +81,33 @@ async function main() {
     assertStrictPage(recorder);
     await maybeShot(page, screenshotDir, '02-carlos-authenticated.png');
 
-    // 4. Unknown top-level paths outside /, /favicon.ico, and /carlos return 404.
+    // 4. Unknown top-level paths outside /, /favicon.ico, and /carlos return
+    // nginx's own 404 (not Tomcat's empty ErrorReportValve body).
     const blockedResults = [];
     for (const route of BLOCKED_TOP_LEVEL_PATHS) {
       const resp = await context.request.fetch(`${origin}${route}`, { method: 'GET', maxRedirects: 0 });
       const status = resp.status();
+      const body = await resp.text();
       await resp.dispose();
       blockedResults.push({ route, status });
       console.log(`  GET ${route}: ${status}`);
       assert(status === 404, `Expected ${route} to return 404, got ${status}`);
+      assert(/<center>nginx<\/center>/i.test(body),
+        `Expected ${route} 404 response to be served by nginx at the front door, got body: ${body.slice(0, 120)}`);
     }
 
-    // 5. Matrix/dot path-normalization escape attempts return 400.
+    // 5. Matrix/dot path-normalization escape attempts return nginx's own 400.
     const bypassResults = [];
     for (const route of NORMALIZATION_BYPASS_PROBES) {
       const resp = await context.request.fetch(`${origin}${route}`, { method: 'GET', maxRedirects: 0 });
       const status = resp.status();
+      const body = await resp.text();
       await resp.dispose();
       bypassResults.push({ route, status });
       console.log(`  GET ${route}: ${status}`);
       assert(status === 400, `Expected ${route} to return 400, got ${status}`);
+      assert(/<center>nginx<\/center>/i.test(body),
+        `Expected ${route} 400 response to be served by nginx at the front door, got body: ${body.slice(0, 120)}`);
     }
 
     // 6. Optional visual proof of nginx 404 on an unknown top-level path.

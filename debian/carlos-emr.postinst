@@ -705,18 +705,26 @@ case "$1" in
                 echo "carlos-emr: WARNING: replacing unexpected non-directory at ${catalina_subdir} with a directory." >&2
                 rm -f -- "${catalina_subdir}"
             fi
-            if [ "${catalina_name}" = "webapps" ] && [ -d "${catalina_subdir}" ] \
-                && [ -n "$(find "${catalina_subdir}" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
-                echo "carlos-emr: WARNING: removing unexpected entries from ${catalina_subdir} (appBase must stay empty)." >&2
-                find "${catalina_subdir}" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+            if [ "${catalina_name}" = "webapps" ]; then
+                # Revoke carlos ownership first (keeping 0750 during cleanup) so
+                # find/rm never traverse a carlos-writable directory, then lock
+                # the empty appBase to 0550.
+                install -d -m 0750 -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if [ -n "$(find -P "${catalina_subdir}" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing unexpected entries from ${catalina_subdir} (appBase must stay empty)." >&2
+                    find -P "${catalina_subdir}" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+                fi
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            elif [ "${catalina_name}" = "lib" ]; then
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if id -u carlos >/dev/null 2>&1 \
+                    && [ -n "$(find -P "${catalina_subdir}" -mindepth 1 -user carlos -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing service-owned entries from ${catalina_subdir}; place site libraries there as root." >&2
+                    find -P "${catalina_subdir}" -mindepth 1 -user carlos -prune -exec rm -rf -- {} +
+                fi
+            else
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
             fi
-            if [ "${catalina_name}" = "lib" ] && [ -d "${catalina_subdir}" ] \
-                && id -u carlos >/dev/null 2>&1 \
-                && [ -n "$(find "${catalina_subdir}" -mindepth 1 -user carlos -print -quit 2>/dev/null)" ]; then
-                echo "carlos-emr: WARNING: removing service-owned entries from ${catalina_subdir}; place site libraries there as root." >&2
-                find "${catalina_subdir}" -mindepth 1 -user carlos -prune -exec rm -rf -- {} +
-            fi
-            install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
         done
 
         # conf and logs are symlinks, following the same layout the

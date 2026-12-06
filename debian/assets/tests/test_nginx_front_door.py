@@ -444,7 +444,7 @@ class TestSessionRestThrottle(unittest.TestCase):
     def test_every_session_rest_variant_uses_the_rest_zone(self):
         for path in ("/carlos/ws/rs", "/carlos/ws/rs/status/checkIfAuthed",
                      "/carlos/ws/rs/schedule/day/today", "/carlos/ws/rs;x/a",
-                     "/carlos;jsessionid=x/ws/rs/a", "/carlos/ws;x/rs/a", "/CARLOS/WS/RS/a"):
+                     "/carlos;jsessionid=x/ws/rs/a", "/carlos/ws;x/rs/a", "/carlos/WS/RS/a"):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), proxied("carlos_wsrest"))
 
@@ -487,7 +487,7 @@ class TestSoapTokenRevocationThrottle(unittest.TestCase):
                      "/carlos/ws/rs;x/soapTokens", "/carlos/ws;x/rs/soapTokens",
                      "/carlos;jsessionid=x/ws/rs/soapTokens", "/carlos//ws/rs//soapTokens",
                      "/carlos/ws/rs/%73oapTokens", "/carlos/ws/rs/x/../soapTokens",
-                     "/CARLOS/WS/RS/SOAPTOKENS"):
+                     "/carlos/WS/RS/SOAPTOKENS"):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), proxied(self.ZONE))
 
@@ -575,6 +575,14 @@ class TestCarlosScopedProxy(unittest.TestCase):
             "/carlos-evil/index.jsp",
             "/carlosfoo",
             "/CARLOS/index.jsp",
+            "/CARLOS/login",
+            "/CARLOS/login.jsp",
+            "/CARLOS;x/login",
+            "/CARLOS/ws/rs/shell.jsp",
+            "/CARLOS/WS/RS/a",
+            "/CARLOS/WS/RS/SOAPTOKENS",
+            "/CARLOS/ws/services/shell.jsp",
+            "/Carlos/ws/LoginService/shell.jsp",
             "/carlos/../evil/shell.jsp",
             "/carlos/a/../../other",
             "/carlos/%2e%2e/evil",
