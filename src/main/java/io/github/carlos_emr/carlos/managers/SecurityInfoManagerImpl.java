@@ -215,6 +215,14 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
     private boolean evaluatePrivilege(LoggedInInfo loggedInInfo, String objectName, String privilege,
                                       String demographicNo, boolean markAccountLocked, String roleNames,
                                       Function<String, ? extends List<Object>> privilegeLookup) {
+        if (demographicNo == null && objectName.indexOf(',') >= 0) {
+            for (String alternative : objectName.split(",")) {
+                String name = alternative.trim();
+                if (!name.isEmpty() && evaluatePrivilege(loggedInInfo, name, privilege, null,
+                        markAccountLocked, roleNames, privilegeLookup)) return true;
+            }
+            return false;
+        }
         if (demographicNo != null && demographicNo.matches("[0-9]+")) {
             try {
                 demographicNo = String.valueOf(Integer.parseInt(demographicNo));

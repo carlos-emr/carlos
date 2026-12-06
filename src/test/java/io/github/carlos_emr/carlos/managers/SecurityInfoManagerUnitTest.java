@@ -350,6 +350,18 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
     // hasPrivilege (String demographicNo)
     // =========================================================================
 
+    @Test
+    void shouldPreserveAnIndependentAdminGrant_whenAnotherSectionIsDenied() {
+        when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO)).thenReturn(List.of(
+                createRole(TEST_PROVIDER_NO, ROLE_DOCTOR), createRole(TEST_PROVIDER_NO, ROLE_ADMIN)));
+        stubRows(createPrivilege(ROLE_ADMIN, "_admin", "x", 0),
+                createPrivilege(ROLE_ADMIN, "_admin.reporting", "x", 0),
+                createPrivilege(ROLE_DOCTOR, "_admin.reporting", "o", 0));
+
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting", "w", null)).isFalse();
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting, _admin", "w", null)).isTrue();
+    }
+
     /** Tests for {@link SecurityInfoManagerImpl#hasPrivilege(LoggedInInfo, String, String, String)}. */
     @Nested
     @DisplayName("hasPrivilege with String demographicNo")
