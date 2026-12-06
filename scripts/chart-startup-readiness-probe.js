@@ -188,13 +188,19 @@ async function measure(s, session, mode) {
       const nav = performance.getEntriesByType('navigation')[0];
       const resources = performance.getEntriesByType('resource');
       const icons = resources.filter(r => new URL(r.name).pathname.endsWith(iconPath));
+      const scripts = [...document.scripts].map(node => node.textContent);
+      const startsAtReady = scripts.some(source => /jQuery\(document\)\.ready\(function\s*\(\)\s*\{\s*viewFullChart\(false\);/.test(source));
+      const startsAtLoad = scripts.some(source => /jQuery\(window\)\.on\("load",\s*function\s*\(\)\s*\{\s*viewFullChart\(false\);/.test(source));
+      const startup = startsAtReady === startsAtLoad ? 'ambiguous' : startsAtReady ? 'after' : 'before';
       const result = {};
       for (const [key, value] of Object.entries(window.carlosStartupProbe)) result[key] = value - start;
-      return { times: { ...result, domReady: performance.timeOrigin + nav.domContentLoadedEventEnd - start,
+      return { startup, times: { ...result, domReady: performance.timeOrigin + nav.domContentLoadedEventEnd - start,
           loaded: performance.timeOrigin + nav.loadEventEnd - start },
         requests: resources.length, iconRequests: icons.length, iconTransferBytes: icons.reduce((n, r) => n + r.transferSize, 0),
         sidebarRequests: resources.filter(r => /\/encounter\/display[A-Za-z]+$/.test(new URL(r.name).pathname)).length };
     }, { start, iconPath: PRINT_ICON });
+    h.assert(record.startup === process.env.CARLOS_CHART_ARM.split('-')[0],
+      'The live chart document did not render the expected startup callback');
     h.assert(Number.isFinite(start) && Object.values(record.times).every(n => Number.isFinite(n) && n > 0 && n < 60000),
       'The chart milestones were not bound to the initiating click');
     h.assert(record.iconRequests > 0 && record.sidebarRequests > 0 && (!routed || held > 0),

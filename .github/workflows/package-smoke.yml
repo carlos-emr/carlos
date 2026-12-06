@@ -82,28 +82,40 @@ jobs:
           cp -p "$jsp" "$stored/after.jsp"
           printf '%s  %s\n' 615594d4f8d965a844f06b29cee4c1e53729a81fc47f7a9d8269ea8191e11869 "$stored/before.jsp" 16c817aa5d8b115f399f33aea3fa99b7461405f2600dbd81e37348840f4fdb57 "$stored/after.jsp" | sha256sum -c -
           restore() { cp -p "$stored/after.jsp" "$jsp" && cmp "$stored/after.jsp" "$jsp"; }
-          trap restore EXIT
+          phase=setup; arm=none
+          finish() { rc=$?; restore || rc=1; echo "Chart comparison $arm $phase exit $rc"; exit "$rc"; }
+          trap finish EXIT
           arms=(before-1 after-1 after-2 before-2)
           if [[ $PROVINCE == bc ]]; then arms=(after-1 before-1 before-2 after-2); fi
           for arm in "${arms[@]}"; do
+            phase=activate; echo "Starting chart comparison $arm"
             systemctl stop carlos-emr
             cat "$stored/${arm%-*}.jsp" >"$jsp"
             cmp "$stored/${arm%-*}.jsp" "$jsp"
             work=/var/lib/carlos-emr/catalina/work
             test -d "$work"
             find "$work" -type f \( -name 'newEncounterLayout_jsp.java' -o -name 'newEncounterLayout_jsp*.class' \) -delete
+            phase=restart
             systemctl start carlos-emr
             PYTHONPATH=scripts/ci python3 -c 'from installed_front_door import wait_for_login; wait_for_login()'
             initial=$(systemctl show carlos-emr -p NRestarts --value)
+            phase=probe
             test ! -e /root/carlos-chart-readiness.json
-            CARLOS_DISPOSABLE_HOST=true CARLOS_CHART_ARM="$arm" node scripts/chart-startup-readiness-probe.js >"$stored/$arm.log" 2>&1
+            if ! CARLOS_DISPOSABLE_HOST=true CARLOS_CHART_ARM="$arm" node scripts/chart-startup-readiness-probe.js >"$stored/$arm.log" 2>&1; then
+              python3 - "$stored/$arm.log" <<'PYSCOPE'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          reasons=['The live chart document did not render the expected startup callback','The chart milestones were not bound','The installed chart did not load the expected','The clinical popup could not be foregrounded','Incomplete chart startup sample','The three owned allergy','The installed chart startup baseline did not complete','The eChart navigation modules','The provider requires a program','Timeout','readiness','No such file']
+          print('Fixed timing diagnostics', [i for i,x in enumerate(reasons) if x in s])
+          flags=re.search(r'^Startup flags (?:[a-zA-Z]+=[01] ?)+$',s,re.M)
+          if flags:print(flags[0])
+          PYSCOPE
+              exit 1
+            fi
+            phase=verify
             test "$initial" = "$(systemctl show carlos-emr -p NRestarts --value)"
-            mapfile -t classes < <(find "$work" -type f -name 'newEncounterLayout_jsp.class')
-            test "${#classes[@]}" -eq 1
-            grep -aqF 'viewFullChart(false);' "${classes[0]}"
-            if [[ $arm == after-* ]]; then
-              grep -aqF 'The clinical panes can start' "${classes[0]}"
-            elif grep -aqF 'The clinical panes can start' "${classes[0]}"; then exit 1; fi
+            want=${arm%-*}
+            EXPECTED="$want" python3 -c 'import json,os; d=json.load(open("/root/carlos-chart-readiness.json")); assert len(d["rows"])==48 and all(r["startup"]==os.environ["EXPECTED"] for r in d["rows"])'
             mv /root/carlos-chart-readiness.json "$stored/$arm.json"
           done
           COMPARE
