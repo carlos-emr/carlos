@@ -444,7 +444,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         FaxConfig stored = new FaxConfig();
         stored.setId(1);
         stored.setProviderType(FaxConfig.ProviderType.SRFAX);
-        stored.setFaxUser("srfax-account-1");
+        stored.setFaxUser("123456");
         stored.setFaxNumber("4165550100");
         stored.setActive(true);
         stored.setFaxPasswd("stored-secret-value");
@@ -468,6 +468,43 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(savedCaptor.getValue().getFaxPasswd()).isEqualTo("stored-secret-value");
             assertThat(savedCaptor.getValue().getFaxNumber()).isEqualTo("4165550100");
             assertThat(response.getContentAsString()).contains("\"success\":true");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"relay", "provider", "siteUser", "faxUser", "plaintext"})
+    void shouldKeepStoredCredentialsBoundToTheirApprovedRelayAndAccount(String change) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig stored = new FaxConfig();
+        stored.setId(1);
+        stored.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        stored.setUrl("https://203.0.113.10/relay");
+        stored.setSiteUser("SyntheticSite");
+        stored.setFaxUser("123456");
+        stored.setPasswd("synthetic-site-password");
+        stored.setFaxPasswd("synthetic-fax-password");
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(stored));
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "4165550100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        request.setParameter("providerType", "provider".equals(change) ? "SRFAX" : "MIDDLEWARE");
+        request.setParameter("siteUser", "siteUser".equals(change) ? "AnotherSite" : "SyntheticSite");
+        request.setParameter("faxUser", "faxUser".equals(change) ? "654321" : "123456");
+        request.setParameter("sitePasswd", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        request.setParameter("faxUrl", switch (change) {
+            case "relay" -> "https://203.0.113.10/new-relay";
+            case "plaintext" -> "http://203.0.113.10/relay";
+            default -> stored.getUrl();
+        });
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
+            verify(faxConfigDao, never()).saveEntity(any());
+            assertThat(stored.getUrl()).isEqualTo("https://203.0.113.10/relay");
+            assertThat(stored.getFaxUser()).isEqualTo("123456");
         }
     }
 

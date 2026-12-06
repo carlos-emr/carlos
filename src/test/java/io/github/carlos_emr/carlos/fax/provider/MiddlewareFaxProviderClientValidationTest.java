@@ -271,9 +271,11 @@ class MiddlewareFaxProviderClientValidationTest extends CarlosUnitTestBase {
             String original = System.getProperty(property);
             try {
                 System.setProperty(property, "192.168.1.50");
-                FaxConfig config = createConfig("http://192.168.1.50/fax", "siteUser", "faxUser");
+                FaxConfig config = createConfig("https://192.168.1.50/fax", "siteUser", "faxUser");
 
                 invokeValidateMiddlewareConfig(config);
+                config.setUrl("http://192.168.1.50/fax");
+                assertThatThrownBy(() -> invokeValidateMiddlewareConfig(config)).hasMessageContaining("must use HTTPS");
             } finally {
                 if (original == null) {
                     System.clearProperty(property);

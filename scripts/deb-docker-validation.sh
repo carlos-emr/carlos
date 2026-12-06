@@ -386,13 +386,14 @@ stage_fixtures() {
   if [ "${FAX_TRANSPORT_STUB:-off}" = on ]; then
     in_container 'set -eu
       config=/etc/carlos-emr/carlos-emr.env
-      option=-Dcarlos.fax.middleware.allowedHosts=127.0.0.1
       . "$config"
+      for option in -Dcarlos.fax.middleware.allowedHosts=127.0.0.1 -Dcarlos.fax.middleware.allowLoopbackHttp=true; do
       if [[ " ${CARLOS_JAVA_OPTS:-} " != *" $option "* ]]; then
         sed -i "/^CARLOS_JAVA_OPTS=\".*\"$/s|\"$| $option\"|" "$config"
         . "$config"
       fi
       [[ " ${CARLOS_JAVA_OPTS:-} " == *" $option "* ]]
+      done
     ' || die "failed to configure the loopback fax relay in the disposable install"
   fi
   in_container "

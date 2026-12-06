@@ -1,5 +1,8 @@
 # Fax Provider Configuration & UX Notes
 
+For beta 11, existing middleware relay accounts require HTTPS before clinical faxing can resume. Before upgrading, configure TLS on the relay, enter its HTTPS URL, and re-enter the site and fax passwords. A change of relay URL, provider type, relay username, or fax account requires fresh credentials. An unchanged account can retain its masked password. The disposable package test explicitly opts into HTTP on a loopback relay. The exception applies only when every pinned address is loopback.
+
+
 ## Purpose
 This document captures the operational and developer context for the fax provider abstraction
 in CARLOS, with emphasis on SRFax behavior and admin configuration UX.
