@@ -634,6 +634,17 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2Action",
                         "_admin",
                         "w"),
+                // Provider preference saves (routes EditFaxNum and setProviderColour): POST-only,
+                // neither route is caught by HttpMethodGuardFilter. Focused coverage is in
+                // ProEditFaxNum2ActionUnitTest and ProEditColour2ActionUnitTest.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
+                        "_pref",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
+                        "_pref",
+                        "w"),
                 // --- waitinglist ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLAdd2WaitingList2Action",
