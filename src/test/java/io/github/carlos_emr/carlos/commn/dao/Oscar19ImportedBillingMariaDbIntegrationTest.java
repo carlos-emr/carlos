@@ -15,6 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 
 /** Read the four imported Ontario billing fields without losing identifiers or padding. */
+@Tag("integration")
+@Tag("dao")
 @Tag("mariadb-native")
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_DAO", matches = "true")
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_SCHEMA", matches = "flyway")

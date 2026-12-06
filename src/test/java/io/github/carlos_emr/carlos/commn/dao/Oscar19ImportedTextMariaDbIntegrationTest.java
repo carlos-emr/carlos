@@ -14,6 +14,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 
 /** Read imported lab rows through the production persistence mappings in both provinces. */
+@Tag("integration")
+@Tag("dao")
 @Tag("mariadb-native")
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_DAO", matches = "true")
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_SCHEMA", matches = "flyway")
