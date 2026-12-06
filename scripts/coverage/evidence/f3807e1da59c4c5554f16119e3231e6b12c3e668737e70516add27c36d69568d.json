@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "187210a24b1586ddb64062bc06bef146e79bc5cc",
+  "comparisonSha256": "6bd9b1be321ff63107d7ed9658cab180bed0685c8973040f86094ed519d38e84",
+  "baselineSourceTree": "187210a24b1586ddb64062bc06bef146e79bc5cc",
+  "baselineCommit": "4b222da6ab43caf80e8b0234670f30229d8f17b5",
+  "baselineReportSha256": "e37f5282ccb487af652d55e38b4345ab2d03e40d007edd56e0d36d5b478f55a8",
+  "baselineLane": "Focused JDK 25 Hl7TextInfoDaoIntegrationTest run with JaCoCo. The changed line declares the MEDIUMTEXT mapping and has no executable bytecode.",
+  "junitReports": [
+    {
+      "name": "TEST-io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDaoIntegrationTest-beta11coverage.xml",
+      "cases": 45,
+      "sha256": "8927fd3062e9df7adb8001ac71d0f9d2bc957fa05464cfd8c29d671e7056fc9a"
+    }
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "129268f8869d5154b9190c4b7efb7ce7d82caa94"
+    }
+  },
+  "exclusions": {}
+}
