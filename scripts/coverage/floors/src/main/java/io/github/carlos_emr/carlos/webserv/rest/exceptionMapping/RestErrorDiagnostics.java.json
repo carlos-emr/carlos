@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/RestErrorDiagnostics.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "125d2dc02ce324f0da19e73ec8a6e045a0928c0e",
+    "instructions": 100.0,
+    "branches": 90.0
+  },
+  "evidenceSha256": "38eb99f25e3de69d1c9f22aa5112a62de59398b66b3dd301ac9139cd476a59ed"
+}

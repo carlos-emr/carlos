@@ -43,8 +43,8 @@ import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
-import io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper;
-import io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
 
 /**
  * With the production exception mappers installed, a guard that refuses by throwing

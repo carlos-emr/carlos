@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.app;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.DispatcherType;
@@ -50,8 +51,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -309,6 +312,33 @@ class LogoutBroadcastFilterUnitTest {
                 ".catch(function(err){" +
                 "if(owner.retired&&err&&(err.name==='AbortError'||(!signal&&err.name==='TypeError')))return;" +
                 "if(typeof console!=='undefined'&&console.warn)console.warn('CARLOS session heartbeat error:',err)");
+    }
+
+    @Test
+    @DisplayName("should poll the configured clinic context after a provider page is restored")
+    void shouldPollHeartbeatInConfiguredClinicContext() throws Exception {
+        MockServletContext clinic = new MockServletContext();
+        clinic.setContextPath("/clinic");
+        filter.init(new MockFilterConfig(clinic));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/clinic/provider/providercontrol");
+        request.setServletPath("/provider/providercontrol");
+        request.getSession().setAttribute("user", "123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        String providerPage = "<html><body>schedule</body></html>";
+        filter.doFilter(request, response, (req, res) -> {
+            res.setContentType("text/html;charset=UTF-8");
+            ((HttpServletResponse) res).addHeader("Content-Length",
+                    Integer.toString(providerPage.getBytes(StandardCharsets.UTF_8).length));
+            res.getWriter().write(providerPage);
+        });
+
+        String content = response.getContentAsString();
+        assertThat(response.getHeader("Content-Length")).isNull();
+        assertThat(content).startsWith(providerPage).contains(
+                "var cp='" + SafeEncode.forJavaScript("/clinic") + "';",
+                "if(heartbeatPage.retired)heartbeatPage=heartbeatLifetime()",
+                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
     }
 
     @Test

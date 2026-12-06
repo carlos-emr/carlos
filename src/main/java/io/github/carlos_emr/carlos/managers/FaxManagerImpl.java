@@ -58,9 +58,11 @@ import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -110,6 +112,7 @@ public class FaxManagerImpl implements FaxManager {
     private Logger logger = MiscUtils.getLogger();
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final int FAX_SOURCE_BUFFER_BYTES = 64 * 1024;
 
     @Override
     public Path renderFaxDocument(LoggedInInfo loggedInInfo, TransactionType transactionType, FormTransportContainer formTransportContainer) throws PDFGenerationException {
@@ -765,18 +768,11 @@ public class FaxManagerImpl implements FaxManager {
         String coverFileName = "Cover_" + UUID.randomUUID() + "_" + currentFileName;
         Path newCurrentDocument = parent.resolve(coverFileName);
         Files.createFile(newCurrentDocument);
-        try (ByteArrayInputStream currentDocumentStream = new ByteArrayInputStream(Files.readAllBytes(currentDocument));
+        try (InputStream currentDocumentStream =
+                     new BufferedInputStream(Files.newInputStream(currentDocument), FAX_SOURCE_BUFFER_BYTES);
              OutputStream newDocumentStream = Files.newOutputStream(newCurrentDocument);
              ByteArrayInputStream coverPageStream = new ByteArrayInputStream(coverPage)) {
-            List<Object> documentList = new ArrayList<>();
-            documentList.add(coverPageStream);
-            documentList.add(currentDocumentStream);
-            int skipped = ConcatPDF.concat(documentList, newDocumentStream);
-            if (skipped > 0) {
-                // The document (or the cover page) could not be parsed and was dropped — a cover
-                // sheet with no clinical content behind it must never be queued as a sendable fax.
-                throw new IOException(skipped + " document(s) could not be included when prepending the fax cover page.");
-            }
+            ConcatPDF.concatRequired(List.of(coverPageStream, currentDocumentStream), newDocumentStream);
         } catch (IOException | RuntimeException e) {
             // The cover target lives in the permanent document store; a failed concat must not
             // leave a partial PHI-bearing Cover_* file behind.
@@ -785,6 +781,9 @@ public class FaxManagerImpl implements FaxManager {
             } catch (IOException cleanupFailure) {
                 logger.warn("Unable to remove partial cover page after failed concat ({})",
                         cleanupFailure.getClass().getSimpleName());
+            }
+            if (e instanceof IllegalStateException) {
+                throw new IOException("The fax cover and all clinical pages are required.", e);
             }
             throw e;
         }
