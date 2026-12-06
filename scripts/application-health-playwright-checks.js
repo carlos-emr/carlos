@@ -18,7 +18,7 @@
 const legacyHarness=require('./lib/legacy-check');
 const { validateCredentialBaseUrl } = require('./lib/playwright-harness');
 const { chromium } = require('playwright');
-const { checkHeartbeatOnReload } = require('./lib/session-heartbeat-navigation');
+const { checkHeartbeatOnReload, checkLiveHeartbeatWarning } = require('./lib/session-heartbeat-navigation');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const h = require('./lib/playwright-harness');
 
@@ -223,6 +223,10 @@ legacyHarness.runLegacyCheck('application-health',async context=>{
         const page = await heartbeatContext.newPage();
         wirePage(page, 'schedule-heartbeat');
         await checkHeartbeatOnReload(page, appUrl('/provider/providercontrol'),
+          appUrl('/status/SessionHeartbeat?autoRefresh=true'));
+        // The negative control owns its failing route and uses a separate page.
+        const faultPage = await heartbeatContext.newPage();
+        await checkLiveHeartbeatWarning(faultPage, appUrl('/provider/providercontrol'),
           appUrl('/status/SessionHeartbeat?autoRefresh=true'));
       } finally {
         await heartbeatContext.close();

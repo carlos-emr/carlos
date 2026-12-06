@@ -621,18 +621,21 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(e.key==='carlos_logout_signal')hL()" +
                 "});" +
 
-                // A departing document can still run fetch rejection handlers. Cancel its own
-                // polls on pagehide and give a restored back/forward-cache page a fresh signal.
-                "var heartbeatController=typeof AbortController==='function'?new AbortController():null;" +
-                "window.addEventListener('pagehide',function(){if(heartbeatController)heartbeatController.abort()});" +
+                // A restored document needs a new lifetime. Pending callbacks retain the
+                // lifetime that issued their poll, including on browsers without AbortController.
+                "function heartbeatLifetime(){return {retired:false," +
+                "controller:typeof AbortController==='function'?new AbortController():null}}" +
+                "var heartbeatPage=heartbeatLifetime();" +
+                "window.addEventListener('pagehide',function(){heartbeatPage.retired=true;" +
+                "if(heartbeatPage.controller)heartbeatPage.controller.abort()});" +
                 "window.addEventListener('pageshow',function(){" +
-                "if(heartbeatController&&heartbeatController.signal.aborted)heartbeatController=new AbortController()" +
+                "if(heartbeatPage.retired)heartbeatPage=heartbeatLifetime()" +
                 "});" +
 
                 // Session heartbeat — poll every 60s
                 "setInterval(function(){" +
-                "var signal=heartbeatController&&heartbeatController.signal;" +
-                "if(done||(signal&&signal.aborted))return;" +
+                "var owner=heartbeatPage,signal=owner.controller&&owner.controller.signal;" +
+                "if(done||owner.retired)return;" +
                 "if(Date.now()-lastOk>ilMs){bL();return}" +
                 "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})" +
                 ".then(function(r){" +
@@ -646,7 +649,7 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(d.valid===false)bL()" +
                 "})" +
                 ".catch(function(err){" +
-                "if(signal&&signal.aborted&&err&&err.name==='AbortError')return;" +
+                "if(owner.retired&&err&&(err.name==='AbortError'||(!signal&&err.name==='TypeError')))return;" +
                 "if(typeof console!=='undefined'&&console.warn)" +
                 "console.warn('CARLOS session heartbeat error:',err)" +
                 "})" +

@@ -300,12 +300,15 @@ class LogoutBroadcastFilterUnitTest {
         });
 
         assertThat(response.getContentAsString()).contains(
-                "window.addEventListener('pagehide',function(){if(heartbeatController)heartbeatController.abort()}",
+                "window.addEventListener('pagehide',function(){heartbeatPage.retired=true;",
                 "window.addEventListener('pageshow',function(){",
-                "if(heartbeatController&&heartbeatController.signal.aborted)heartbeatController=new AbortController()",
+                "if(heartbeatPage.retired)heartbeatPage=heartbeatLifetime()",
                 "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})",
-                "if(signal&&signal.aborted&&err&&err.name==='AbortError')return;",
-                "console.warn('CARLOS session heartbeat error:',err)");
+                "if(heartbeatPage.controller)heartbeatPage.controller.abort()");
+        assertThat(response.getContentAsString()).contains(
+                ".catch(function(err){" +
+                "if(owner.retired&&err&&(err.name==='AbortError'||(!signal&&err.name==='TypeError')))return;" +
+                "if(typeof console!=='undefined'&&console.warn)console.warn('CARLOS session heartbeat error:',err)");
     }
 
     @Test
