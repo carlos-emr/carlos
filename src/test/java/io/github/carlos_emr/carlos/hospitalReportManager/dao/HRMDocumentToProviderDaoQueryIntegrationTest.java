@@ -215,6 +215,18 @@ class HRMDocumentToProviderDaoQueryIntegrationTest {
     }
 
     @Test
+    @DisplayName("should count each unsigned row, even when two rows name the same report for the same provider")
+    void shouldCountEachUnsignedRow_whenTwoRowsOfOneReportBelongToTheProvider() {
+        // The table has no unique key on report and provider, so the count is of rows, not of reports.
+        route(7, "FAKE-P1", 0, null);
+        route(7, "FAKE-P1", 0, 1001);
+        route(8, "FAKE-P2", 0, null);
+        manager.clear();
+
+        assertThat(dao.getCountByProviderNo("FAKE-P1")).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("should count zero when the provider has only signed rows or no rows")
     void shouldCountZero_whenTheProviderHasNoUnsignedRow() {
         route(7, "FAKE-P1", 1, null);
