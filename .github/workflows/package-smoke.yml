@@ -133,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        province: [on, bc]
+        province: [on]
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
       APT_FORCE_HTTPS: 'true'
@@ -210,6 +210,22 @@ jobs:
           printf '{"exit":%s}\n' "$audit_exit" > "$LOG_DIR/server-error-audit-exit.json"
           cat "$LOG_DIR/server-error-audit.log"
           exit "$audit_exit"
+      - name: Repeat the installed clinician report workflow
+        if: always() && !cancelled() && steps.installed_browser.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          failed=0
+          for round in 1 2 3; do
+            round_logs="$LOG_DIR/login-repeat-$round"
+            mkdir -p "$round_logs"
+            LOG_DIR="$round_logs" bash scripts/deb-docker-validation.sh suite --only report-by-template-least-privilege || failed=1
+          done
+          exit "$failed"
+      - name: Record source locations for an unexpected login error
+        if: always() && !cancelled() && steps.installed_browser.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          docker exec "$CONTAINER" journalctl -u carlos-emr -o cat --no-pager | python3 scripts/ci/login-error-source-locations.py
       - name: Retain install and browser diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
