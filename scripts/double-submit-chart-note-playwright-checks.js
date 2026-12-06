@@ -91,7 +91,10 @@ async function workflow(s) {
         const note = chart.locator(NOTE).first();
         await note.waitFor({ state: 'visible', timeout: 30000 });
         await note.click();
-        const text = `${marker}-${verb === 'Save' ? 'S' : 'G'}${mode.tag} double submit`;
+        const lookup = `${marker}-${verb === 'Save' ? 'S' : 'G'}${mode.tag} double submit`;
+        const text = lookup + (mode.key === 'slowResubmit'
+          ? '\n' + 'Synthetic follow-up findings. '.repeat(30) + '\nFinal plan <review> & café'
+          : '\nExam <record> & café\nPlan reviewed');
         await note.fill(text);
         const posts = watchPosts(chart.context(), route),mark=failureMark(s.recorder),responses=[];
         const observed=response=>{if(response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/CaseManagementEntry')&&response.request().frame()===chart.mainFrame())responses.push(response);};
@@ -101,7 +104,7 @@ async function workflow(s) {
         const {savingMessage,lockLost,saveError}=await chart.evaluate(()=>({savingMessage:window.noteSavingMessage,lockLost:window.noteLockLostError,saveError:window.savingNoteError}));
         h.assert(typeof savingMessage==='string'&&savingMessage.length>0,'Native saving-state message is unavailable');
         const dialogs=await h.withExpectedDialogs(chart,()=>rapid(mode.key,chart.locator(button).first()));
-        const like = h.sqlString(`%${text}%`);
+        const like = h.sqlString(`%${lookup}%`);
         const count = await settledCount(sql,
           `SELECT COUNT(DISTINCT uuid) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like}`, { min: 1, quietMs: 3500 });
         if (disarm) await disarm();
@@ -133,6 +136,20 @@ async function workflow(s) {
         h.assert(signedFlag === (shouldSign ? '1' : '0'), 'The reopened revision has the wrong signed flag');
         if (shouldSign) h.assert(signer === provider, 'The rapid-save note was signed by a different provider');
         assertSavedNoteText(text, storedHex, await editor.inputValue(), shouldSign ? signatureName : null);
+        if (!shouldSign && mode.key === 'slowResubmit') {
+          const amendment = text + '\nFollow-up booked';
+          await editor.fill(amendment);
+          const saved = reopened.waitForResponse(r => r.request().method() === 'POST' &&
+            new URL(r.url()).pathname.endsWith('/CaseManagementEntry') &&
+            new URLSearchParams(r.request().postData() || '').get('method') === 'save');
+          await card.locator('#saveImg').click();
+          h.assert((await saved).ok(), 'The edit could not be saved');
+          const revised = sql.rows(`SELECT HEX(note) FROM casemgmt_note
+            WHERE demographic_no=${patient} AND uuid=(SELECT uuid FROM casemgmt_note WHERE note_id=${id})
+            ORDER BY note_id DESC LIMIT 1`);
+          h.assert(revised.length === 1 && Buffer.from(revised[0][0], 'hex').toString('utf8') === amendment,
+            'Editing a reopened note did not preserve the complete original and amendment');
+        }
         await reopened.waitForFunction(()=>!window.autoSaveXhr&&!window.autoSaveOperation);
         await reopened.evaluate(()=>{if(typeof clearAutoSaveTimer==='function')clearAutoSaveTimer();});
         await reopened.waitForLoadState('networkidle');

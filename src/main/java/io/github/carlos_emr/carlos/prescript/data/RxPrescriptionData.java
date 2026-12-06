@@ -2112,7 +2112,7 @@ public class RxPrescriptionData {
                     extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() == null ? "Unknown" : getRefillQuantity())
                             + " Duration:" + (getRefillDuration() == null ? "Unknown" : getRefillDuration() + " Days");
                 } else {
-                    extra = "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
+                    extra += (extra.isEmpty() ? "" : "\n") + "Refill: Qty:" + (getRefillQuantity() != null ? getRefillQuantity() : "0") + " Duration:" + (getRefillDuration() != null ? getRefillDuration() : "0") + " Days";
                 }
             }
             return (RxPrescriptionData.getFullOutLine(getSpecial() + "\n" + extra));

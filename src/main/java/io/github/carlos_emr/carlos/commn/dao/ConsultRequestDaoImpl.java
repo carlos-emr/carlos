@@ -98,9 +98,9 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
         
         StringBuilder sql = new StringBuilder(
                 "select " + (selectCountOnly ? "count(*)" : "cr,specialist,cs,d,p") +
-                        " from ConsultationRequest cr left outer join cr.professionalSpecialist specialist, ConsultationServices cs, Demographic d"
+                        " from ConsultationRequest cr left outer join cr.professionalSpecialist specialist left join ConsultationServices cs on cs.id = cr.serviceId, Demographic d"
                         +
-                        " left outer join d.provider p where d.demographicNo = cr.demographicId and cs.id = cr.serviceId ");
+                        " left outer join d.provider p where d.demographicNo = cr.demographicId ");
 
         if (filter.getAppointmentStartDate() != null) {
             sql.append("and cr.appointmentDate >= :appointmentStartDate ");

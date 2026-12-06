@@ -1187,8 +1187,19 @@ public class CaseManagementView2Action extends ActionSupport {
                 List.of(note), programId).isEmpty()) {
             throw new SecurityException("Note access denied");
         }
-        request.setAttribute("noteStr", note.getNote());
         boolean raw = Boolean.parseBoolean(request.getParameter("raw"));
+        if (raw && "json".equals(request.getParameter("format"))) {
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            response.setHeader("Cache-Control", "no-store");
+            ObjectNode editorNote = objectMapper.createObjectNode();
+            editorNote.put("noteId", note.getId().toString());
+            editorNote.put("patient", patient);
+            editorNote.put("text", Objects.toString(note.getNote(), ""));
+            response.getWriter().write(editorNote.toString());
+            return NONE;
+        }
+        request.setAttribute("noteStr", note.getNote());
         request.setAttribute("raw", raw);
         return "displayNote";
     }

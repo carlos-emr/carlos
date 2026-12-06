@@ -155,6 +155,10 @@ public interface ScheduleManager {
      */
     Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion);
 
+    /** Run the cut preparation on the authorized, locked row before archiving or removing it. */
+    Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion,
+                                  java.util.function.Consumer<Appointment> beforeRemoval);
+
     public List<Appointment> getAppointmentsForDateRangeAndProvider(LoggedInInfo loggedInInfo, Date startTime, Date endTime, String providerNo);
 
     /**

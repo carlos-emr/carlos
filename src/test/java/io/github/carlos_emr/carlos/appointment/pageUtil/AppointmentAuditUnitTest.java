@@ -154,6 +154,10 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
             return appt;
         });
         when(schedule.removeAppointment(eq(info), eq(id), any())).thenReturn(appt);
+        when(schedule.removeAppointment(eq(info), eq(id), any(), any())).thenAnswer(call -> {
+            call.<java.util.function.Consumer<Appointment>>getArgument(3).accept(appt);
+            return appt;
+        });
         return appt;
     }
 
@@ -168,6 +172,10 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         request.setParameter("reason", REASON + " edited");
         request.setParameter("notes", NOTES);
         request.setParameter("status", status);
+        request.setParameter("duration", "15");
+        for (String field : new String[]{"chart_no", "location", "resources", "type", "remarks"}) {
+            request.setParameter(field, "");
+        }
     }
 
     /** No audit call of any overload may carry the appointment's free text or the patient's name. */
@@ -321,7 +329,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
     void shouldNotAuditACut_whenAStaleCutIsRefused() throws Exception {
         stored(77, 42, "t");
         request.setParameter("appointment_no", "77");
-        when(schedule.removeAppointment(eq(info), eq(77), any()))
+        when(schedule.removeAppointment(eq(info), eq(77), any(), any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
         new AppointmentCutRecord2Action().execute();
@@ -334,6 +342,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepTheCutReceiptAndNameThePatient_whenAnAppointmentIsCut() throws Exception {
         stored(77, 42, "t");
+        fillEditForm("42", "t");
         request.setParameter("appointment_no", "77");
 
         String result = new AppointmentCutRecord2Action().execute();
