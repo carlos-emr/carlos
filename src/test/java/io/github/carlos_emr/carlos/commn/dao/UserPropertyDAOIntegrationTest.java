@@ -31,13 +31,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Integration tests for {@link UserPropertyDAO} covering property lookups
@@ -60,7 +66,7 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
     @Autowired
     private UserPropertyDAO userPropertyDAO;
 
-    @PersistenceContext
+    @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
     private UserProperty createProperty(String providerNo, String name, String value) throws Exception {
@@ -87,11 +93,10 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
         createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");
         createProperty(provider, UserProperty.CPP_SINGLE_LINE, "no");
         userPropertyDAO.flush();
-        // The release has no ORDER BY. Use the order of the actual matching query.
-        var rows = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1 and p.name = ?2", UserProperty.class)
-                .setParameter(1, provider).setParameter(2, UserProperty.CPP_SINGLE_LINE).getResultList();
-        assertThat(rows).hasSize(2);
-        assertThat(userPropertyDAO.getProp(provider, UserProperty.CPP_SINGLE_LINE).getId()).isEqualTo(rows.getFirst().getId());
+        List<UserProperty> rows = new ArrayList<>();
+        UserProperty selected = observeQueryRows(rows).getProp(provider, UserProperty.CPP_SINGLE_LINE);
+        assertThat(rows).extracting(UserProperty::getValue).containsExactlyInAnyOrder("yes", "no");
+        assertThat(selected.getId()).isEqualTo(rows.getFirst().getId());
     }
 
     @Test
@@ -100,10 +105,27 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
         createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");
         createProperty(provider, UserProperty.CPP_SINGLE_LINE, "no");
         userPropertyDAO.flush();
-        List<UserProperty> scanned = userPropertyDAO.getDemographicProperties(provider);
-        assertThat(scanned).hasSize(2);
-        assertThat(userPropertyDAO.getProviderPropertiesAsMap(provider))
-                .containsOnly(entry(UserProperty.CPP_SINGLE_LINE, scanned.getLast().getValue()));
+        List<UserProperty> rows = new ArrayList<>();
+        Map<String, String> properties = observeQueryRows(rows).getProviderPropertiesAsMap(provider);
+        assertThat(rows).extracting(UserProperty::getValue).containsExactlyInAnyOrder("yes", "no");
+        assertThat(properties).containsOnly(entry(UserProperty.CPP_SINGLE_LINE, rows.getLast().getValue()));
+    }
+
+    // Record the list returned to the DAO. Repeating an unordered query could produce a different order.
+    private UserPropertyDAO observeQueryRows(List<UserProperty> rows) {
+        UserPropertyDAOImpl dao = new UserPropertyDAOImpl();
+        dao.entityManager = mock(EntityManager.class);
+        when(dao.entityManager.createQuery(anyString())).thenAnswer(call -> {
+            Query query = entityManager.createQuery(call.getArgument(0, String.class));
+            return mock(Query.class, invocation -> {
+                Object result = delegatesTo(query).answer(invocation);
+                if ("getResultList".equals(invocation.getMethod().getName())) {
+                    ((List<?>) result).forEach(row -> rows.add(UserProperty.class.cast(row)));
+                }
+                return result == query ? invocation.getMock() : result;
+            });
+        });
+        return dao;
     }
 
     @Nested

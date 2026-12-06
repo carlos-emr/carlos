@@ -189,12 +189,12 @@ jobs:
           fi
           bash scripts/deb-docker-validation.sh suite \
             "${cpp_checks[@]}" \
-            --only application-health --only drug-search --only schedule-links --only schedule-month-week-links \
+            --only application-health --only drug-search --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read \
             --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report \
+            --only double-submit-chart-note --only report-cdm --only cdm-measurement-report \
             --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege \
             --only consultation-fax-account --only consultation-fax-account-transport
       - name: Capture server errors after an installed browser failure
