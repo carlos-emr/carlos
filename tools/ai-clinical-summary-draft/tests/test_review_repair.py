@@ -263,6 +263,35 @@ class RepairTest(unittest.TestCase):
                 self.assertIsNone(repaired)
                 self.assertEqual({'review-other-issue': 1}, counts)
 
+    def test_each_word_of_the_draft_says_guard_is_needed_by_some_refused_omission(self):
+        # One wrong statement beside an omission per word of the guard, worded so that no other guard refuses it:
+        # a word dropped from the pattern leaves its case read as an omission and fails here. (The subject
+        # modifier "now" and the "instead" of either modifier list are not pinned: "now VERB" and the
+        # discrepancy words already refuse everything they would.)
+        issues = []
+        for verb in ('says', 'states', 'gives', 'lists', 'names', 'reads', 'reports', 'describes', 'shows'):
+            issues.append(f'Source 2: Omission of the dose; the draft {verb} 50 mg.')
+            issues.append(f'Source 2: Omits the dose and {verb} 50 mg.')
+        issues += [f'Source 2: Omission of the dose; the {subject} lists 50 mg.'
+                   for subject in ('draft', 'point', 'summary')]
+        issues += [f'Source 2: Omission of the dose; the point {modifier} gives 50 mg.'
+                   for modifier in ('still', 'also')]
+        issues += [f'Source 2: Omission of the dose; it {lead} reads 50 mg.' for lead in ('now', 'and', 'but')]
+        issues += [f'Source 2: Omission of the dose and {modifier} gives 50 mg.' for modifier in ('also', 'still')]
+        issues += ['Source 2: No omissions.', 'Source 2: No omission of the dose.']
+        for issue in issues:
+            with self.subTest(issue=issue):
+                self.assertEqual('other', review_repair.kind(issue))
+                repaired, counts = review_repair.repair(DRAFT, [issue], CONTEXT)
+                self.assertIsNone(repaired)
+                self.assertEqual({'review-other-issue': 1}, counts)
+
+    def test_a_plain_omission_that_also_states_something_is_refused_not_repaired(self):
+        # The guard reads words, not sentences: an omission that happens to say "and states ..." is refused too.
+        # That is the safe direction (nothing is added); a plain "Omits the range, HbA1c only." is repaired.
+        self.assertEqual('other', review_repair.kind('Source 2: Omits the range and states only HbA1c.'))
+        self.assertEqual('omission', review_repair.kind('Source 2: Omits the range, HbA1c only.'))
+
     def test_nothing_to_repair_when_the_review_left_no_issues(self):
         self.assertEqual((None, {}), review_repair.repair(DRAFT, [], CONTEXT))
 
