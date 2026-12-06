@@ -237,7 +237,8 @@ jobs:
           printf '%s  %s\n' 89772096a0a978fc443f8da06bc433274aed6533c1a1788960364a46892d8f6f "$before" a2341bde8594e657041f7b1ceb3f8a0f42062621514dbeaa311e9fa1480966ac "$after" | sha256sum -c -
           restore() { cp -p "$after" "$jsp" && cmp "$after" "$jsp"; }
           trap restore EXIT
-          for arm in before-1 after-1 after-2 before-2; do
+          # Reverse the first experiment to separate order effects from this JSP change.
+          for arm in after-1 before-1 before-2 after-2; do
             systemctl stop carlos-emr
             cp "/root/carlos-schedule-timing/${arm%-*}.jsp" "$jsp"
             cmp "/root/carlos-schedule-timing/${arm%-*}.jsp" "$jsp"
