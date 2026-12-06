@@ -27,6 +27,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.struts2.ActionSupport;
@@ -43,6 +45,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -147,7 +150,9 @@ class ClinicManage2ActionUnitTest {
     }
 
     @ParameterizedTest(name = "method={0} shows the clinic and saves nothing")
-    @ValueSource(strings = {"", "view", "save", "Update", "UPDATE"})
+    // The action compares the whole value with equals: no trimming, no prefix match, no case folding.
+    // (HttpMethodGuardFilter is looser: it refuses a GET for any value that starts with "update".)
+    @ValueSource(strings = {"", "view", "save", "Update", "UPDATE", " update ", "updated", "updateXYZ"})
     @DisplayName("should show the clinic and save nothing when the method value is not exactly update")
     void shouldShowTheClinicAndSaveNothing_whenTheMethodIsNotExactlyUpdate(String method) throws Exception {
         try (Scenario scenario = new Scenario("POST")) {
@@ -198,6 +203,27 @@ class ClinicManage2ActionUnitTest {
 
             assertThat(posted.getId()).isEqualTo(7);
             verify(scenario.clinicDAO).save(posted);
+        }
+    }
+
+    @Test
+    @DisplayName("should have set the id from the clinic.id parameter by the time the clinic is saved")
+    void shouldHaveTheIdSet_whenTheClinicIsSaved() throws Exception {
+        try (Scenario scenario = new Scenario("POST")) {
+            scenario.grantAdminWrite();
+            scenario.request.setParameter("method", "update");
+            scenario.request.setParameter("clinic.id", "7");
+            AtomicReference<Integer> idWhenSaved = new AtomicReference<>();
+            doAnswer(invocation -> {
+                idWhenSaved.set(invocation.<Clinic>getArgument(0).getId());
+                return null;
+            }).when(scenario.clinicDAO).save(any(Clinic.class));
+            ClinicManage2Action action = new ClinicManage2Action();
+            action.setClinic(new Clinic());
+
+            action.execute();
+
+            assertThat(idWhenSaved.get()).isEqualTo(7);
         }
     }
 
