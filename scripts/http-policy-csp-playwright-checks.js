@@ -34,11 +34,14 @@ const FILTER_JAVA = path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'carl
   'carlos', 'utility', 'ResponseDefaultsFilter.java');
 const EFORM_CSP_JAVA = path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'carlos_emr',
   'carlos', 'eform', 'EFormContentSecurityPolicy.java');
+const ANNOTATE_JSP = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp',
+  'documentManager', 'annotateDocument.jsp');
 const NGINX_LIMITS = path.join(ROOT, 'debian', 'assets', 'nginx', 'conf.d', 'carlos-emr-limits.conf');
 
 function readShippedPolicies() {
   const filterSrc = fs.readFileSync(FILTER_JAVA, 'utf8');
   const eformSrc = fs.readFileSync(EFORM_CSP_JAVA, 'utf8');
+  const annotateJspSrc = fs.readFileSync(ANNOTATE_JSP, 'utf8');
   const nginxSrc = fs.readFileSync(NGINX_LIMITS, 'utf8');
 
   const baseNoForm = filterSrc.match(/BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION\s*=\s*"([^"]+)"/);
@@ -56,7 +59,26 @@ function readShippedPolicies() {
     eformSrc.includes("form-action 'self'"),
     'EFormContentSecurityPolicy.RENDERED_FORM must enforce form-action \'self\'',
   );
-  return { baseline, baseNoForm: baseNoForm[1] };
+  assert.ok(
+    annotateJspSrc.includes('request.setAttribute("cspNonce", cspNonce);'),
+    'annotateDocument.jsp must expose cspNonce request attribute',
+  );
+  const annotateMatch = annotateJspSrc.match(
+    /response\.setHeader\("Content-Security-Policy",\s*"([^"]+)"\s*\+\s*cspNonce\s*\+\s*"([^"]+)"\);/,
+  );
+  assert.ok(annotateMatch, 'annotateDocument.jsp must emit a nonce-based Content-Security-Policy header');
+  const annotateCspTemplate = `${annotateMatch[1]}\${NONCE}${annotateMatch[2]}`;
+  for (const required of ["script-src 'self' 'nonce-${NONCE}'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'"]) {
+    assert.ok(annotateCspTemplate.includes(required), `annotateDocument.jsp CSP must contain ${required}`);
+  }
+  return { baseline, baseNoForm: baseNoForm[1], annotateCspTemplate };
+}
+
+function gotoLocal(page, origin, pathname, options = { waitUntil: 'load' }) {
+  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/, `Expected loopback origin, got ${origin}`);
+  assert.ok(pathname.startsWith('/'), `Expected root-relative pathname, got ${pathname}`);
+  // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- origin is validated as a local 127.0.0.1 test server and pathname is root-relative
+  return page.goto(`${origin}${pathname}`, options);
 }
 
 function listenServer(handler) {
@@ -89,7 +111,7 @@ let servers = [];
 h.runCheck({
   name: 'http-policy-csp',
   async run({ cancellation }) {
-    const { baseline, baseNoForm } = readShippedPolicies();
+    const { baseline, baseNoForm, annotateCspTemplate } = readShippedPolicies();
     const screenshotDir = process.env.CSP_SCREENSHOT_DIR || '';
     const attackerHits = [];
     const callbackHits = [];
@@ -196,19 +218,22 @@ document.addEventListener('securitypolicyviolation', (e) => {
         return;
       }
       if (url.pathname === '/carlos/documentManager/AnnotateDocument') {
-        const csp = `default-src 'self'; img-src 'self' data: blob:; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'`;
+        const csp = annotateCspTemplate.replace('${NONCE}', nonce);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp });
-        res.end(`<!doctype html><title>Nonce CSP</title>
-<style>body{font-family:sans-serif;padding:24px;background:#f8fafc;color:#0f172a}</style>
-<h1>Document Annotation Viewer Nonce CSP</h1>
-<p id="nonce-status">pending</p>
-<script nonce="${nonce}">
-window.__nonceRan = true;
-window.__cspViolations = [];
-document.addEventListener('securitypolicyviolation', (e) => window.__cspViolations.push(e.effectiveDirective));
-document.getElementById('nonce-status').textContent = 'Authorized nonce script executed';
-</script>
-<script>window.__injectedRan = true;</script>`);
+        const nonceHtml = [
+          '<!doctype html><title>Nonce CSP</title>',
+          '<h1>Document Annotation Viewer Nonce CSP</h1>',
+          '<p id="nonce-status">pending</p>',
+          // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- nonce is generated via crypto.randomBytes(16).toString('base64url') in this local Playwright fixture
+          `<script nonce="${nonce}">`,
+          'window.__nonceRan = true;',
+          'window.__cspViolations = [];',
+          "document.addEventListener('securitypolicyviolation', (e) => window.__cspViolations.push(e.effectiveDirective));",
+          "document.getElementById('nonce-status').textContent = 'Authorized nonce script executed';",
+          '</script>',
+          '<script>window.__injectedRan = true;</script>',
+        ].join('\n');
+        res.end(nonceHtml);
         return;
       }
       res.writeHead(404);
@@ -233,7 +258,7 @@ document.getElementById('nonce-status').textContent = 'Authorized nonce script e
     const page = await context.newPage();
 
     // 1. Standard route: external form-action, base-uri, and object-src blocked; same-origin form succeeds.
-    await page.goto(`${app.origin}/carlos/provider/providercontrol`, { waitUntil: 'load' });
+    await gotoLocal(page, app.origin, '/carlos/provider/providercontrol');
     await page.click('#externalSubmit', { noWaitAfter: true });
     await page.evaluate(() => {
       const base = document.createElement('base');
@@ -254,7 +279,7 @@ document.getElementById('nonce-status').textContent = 'Authorized nonce script e
     console.log('PASS baseline CSP blocks external form-action, base-uri, and object-src');
 
     // Reload a clean page and verify same-origin clinical form submission succeeds without CSP violation.
-    await page.goto(`${app.origin}/carlos/provider/providercontrol`, { waitUntil: 'load' });
+    await gotoLocal(page, app.origin, '/carlos/provider/providercontrol');
     await Promise.all([
       page.waitForURL(`${app.origin}/carlos/clinical/save`),
       page.click('#sameOriginSubmit'),
@@ -265,7 +290,7 @@ document.getElementById('nonce-status').textContent = 'Authorized nonce script e
     console.log('PASS same-origin clinical form submission succeeds under form-action self');
 
     // 2. OAuth consent exact-origin form-action: registered callback succeeds; unregistered attacker blocked.
-    await page.goto(`${app.origin}/carlos/ws/oauth/authorize?target=registered`, { waitUntil: 'load' });
+    await gotoLocal(page, app.origin, '/carlos/ws/oauth/authorize?target=registered');
     await Promise.all([
       page.waitForURL((u) => u.origin === oauthCallback.origin && u.pathname === '/callback'),
       page.click('#approveBtn'),
@@ -274,7 +299,7 @@ document.getElementById('nonce-status').textContent = 'Authorized nonce script e
     await capture(page, screenshotDir, '03-oauth-registered-callback-allowed.png');
     console.log('PASS OAuth 303 redirect to registered callback origin succeeds');
 
-    await page.goto(`${app.origin}/carlos/ws/oauth/authorize?target=attacker`, { waitUntil: 'load' });
+    await gotoLocal(page, app.origin, '/carlos/ws/oauth/authorize?target=attacker');
     await page.click('#approveBtn', { noWaitAfter: true });
     await page.waitForFunction(() => window.__cspViolations.some((v) => v.directive === 'form-action'), { timeout: 5000 });
     assert.equal(attackerHits.length, 0, 'Unregistered OAuth redirect target must be blocked by form-action');
@@ -282,16 +307,17 @@ document.getElementById('nonce-status').textContent = 'Authorized nonce script e
 
     // 3. Cross-origin framing blocked by frame-ancestors 'self'.
     const framePage = await context.newPage();
-    await framePage.goto(`${framer.origin}/`, { waitUntil: 'load' });
+    await gotoLocal(framePage, framer.origin, '/');
     await framePage.waitForTimeout(300);
-    const framedUrl = framePage.frames()[1]?.url() || '';
-    assert.ok(!framedUrl.startsWith(app.origin) || framedUrl === 'chrome-error://chromewebdata/',
+    assert.ok(framePage.frames().length >= 2, 'Expected cross-origin iframe element to be attached');
+    const framedUrl = framePage.frames()[1].url();
+    assert.ok(!framedUrl.startsWith(app.origin),
       `Expected cross-origin iframe to be blocked by frame-ancestors 'self', got frame URL: ${framedUrl}`);
     await framePage.close();
     console.log('PASS cross-origin iframe blocked by frame-ancestors self');
 
-    // 4. Nonce-based script-src policy executes nonce script and blocks injected inline script.
-    await page.goto(`${app.origin}/carlos/documentManager/AnnotateDocument`, { waitUntil: 'load' });
+    // 4. Nonce-based script-src policy (pinned from annotateDocument.jsp) executes nonce script and blocks injected inline script.
+    await gotoLocal(page, app.origin, '/carlos/documentManager/AnnotateDocument');
     const nonceResult = await page.evaluate(() => ({
       nonceRan: Boolean(window.__nonceRan),
       injectedRan: Boolean(window.__injectedRan),
