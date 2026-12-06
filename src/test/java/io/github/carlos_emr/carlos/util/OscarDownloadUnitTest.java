@@ -597,6 +597,97 @@ class OscarDownloadUnitTest {
                 ArgumentMatchers.eq(LogConst.CON_DOCUMENT), ArgumentMatchers.eq(validName), ArgumentMatchers.any()));
     }
 
+    @Test
+    void shouldEnforceAllObecAndBcGuardBranches_whenCredentialsOrNamesAreInvalid() throws Exception {
+        Path docDir = Files.createDirectories(tempDir.resolve("obec-guards"));
+        Path obecDir = Files.createDirectories(docDir.resolve(ObecData.OBEC_SUBDIRECTORY));
+        String obecName = "OBECE5555555555555.TXT";
+        Files.writeString(obecDir.resolve(obecName), "SYNTHETIC-OBEC-GUARD");
+        Files.writeString(obecDir.resolve("notobec.txt"), "SYNTHETIC-NON-OBEC");
+
+        var config = CarlosProperties.getInstance();
+        config.put("DOCUMENT_DIR", docDir.toString());
+        config.put("HOME_DIR", obecDir.toString());
+        config.put("billregion", "ON");
+
+        // 1. Non-OBEC filename inside obec dir -> 403
+        var login = new LoggedInInfo();
+        var nonObecReq = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        LoggedInInfo.setLoggedInInfoIntoSession(nonObecReq.getSession(), login);
+        nonObecReq.getSession().setAttribute("user", "999998");
+        nonObecReq.getSession().setAttribute("obecdownload", obecDir.toString());
+        nonObecReq.addParameter("homepath", "obecdownload");
+        nonObecReq.addParameter("filename", "notobec.txt");
+        var nonObecResp = new MockHttpServletResponse();
+        new OscarDownload().service(nonObecReq, nonObecResp);
+        assertThat(nonObecResp.getStatus()).isEqualTo(403);
+
+        // 2. Normalized rawFilename mismatch (whitespace) -> 403 for OBEC
+        var normObecReq = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        LoggedInInfo.setLoggedInInfoIntoSession(normObecReq.getSession(), login);
+        normObecReq.getSession().setAttribute("user", "999998");
+        normObecReq.getSession().setAttribute("obecdownload", obecDir.toString());
+        BoundedSessionAttributes.put(normObecReq.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
+                Obec2Action.DOWNLOAD_PREFIX + obecName, Boolean.TRUE);
+        normObecReq.addParameter("homepath", "obecdownload");
+        normObecReq.addParameter("filename", " " + obecName);
+        var normObecResp = new MockHttpServletResponse();
+        new OscarDownload().service(normObecReq, normObecResp);
+        assertThat(normObecResp.getStatus()).isEqualTo(403);
+
+        // 3. Valid OBEC token but login == null -> 403
+        var noLoginReq = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        noLoginReq.getSession().setAttribute("user", "999998");
+        noLoginReq.getSession().setAttribute("obecdownload", obecDir.toString());
+        BoundedSessionAttributes.put(noLoginReq.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
+                Obec2Action.DOWNLOAD_PREFIX + obecName, Boolean.TRUE);
+        noLoginReq.addParameter("homepath", "obecdownload");
+        noLoginReq.addParameter("filename", obecName);
+        var noLoginResp = new MockHttpServletResponse();
+        new OscarDownload().service(noLoginReq, noLoginResp);
+        assertThat(noLoginResp.getStatus()).isEqualTo(403);
+
+        // 4. Valid OBEC token + login but missing _report r -> 403
+        LoggedInInfo.setLoggedInInfoIntoSession(noLoginReq.getSession(), login);
+        Mockito.when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(false);
+        var noReportResp = new MockHttpServletResponse();
+        new OscarDownload().service(noLoginReq, noReportResp);
+        assertThat(noReportResp.getStatus()).isEqualTo(403);
+
+        // 5. Valid OBEC token + login but security bean null -> 403
+        spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(null);
+        var noSecResp = new MockHttpServletResponse();
+        new OscarDownload().service(noLoginReq, noSecResp);
+        assertThat(noSecResp.getStatus()).isEqualTo(403);
+
+        // 6. HOME_DIR == DOCUMENT_DIR/obec but filePermissions does NOT claim the OBEC file -> 200
+        spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+        Mockito.when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(true);
+        Mockito.when(fileAccess.filePermissions(List.of(obecName), java.util.Set.of())).thenReturn(java.util.Map.of());
+        var allowedSharedResp = new MockHttpServletResponse();
+        new OscarDownload().service(noLoginReq, allowedSharedResp);
+        assertThat(allowedSharedResp.getStatus()).isEqualTo(200);
+
+        // 7. BC Teleplan: login == null -> 403, and rawFilename normalization mismatch -> 403
+        config.put("billregion", "BC");
+        config.put("HOME_DIR", tempDir.toString());
+        Files.writeString(tempDir.resolve("HA0009.001"), "SYNTHETIC-BC-GUARD");
+        var bcNoLoginReq = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        bcNoLoginReq.getSession().setAttribute("user", "100001");
+        bcNoLoginReq.getSession().setAttribute("ohipdownload", tempDir.toString());
+        bcNoLoginReq.addParameter("homepath", "ohipdownload");
+        bcNoLoginReq.addParameter("filename", "HA0009.001");
+        var bcNoLoginResp = new MockHttpServletResponse();
+        new OscarDownload().service(bcNoLoginReq, bcNoLoginResp);
+        assertThat(bcNoLoginResp.getStatus()).isEqualTo(403);
+
+        LoggedInInfo.setLoggedInInfoIntoSession(bcNoLoginReq.getSession(), login);
+        bcNoLoginReq.setParameter("filename", " HA0009.001");
+        var bcNormResp = new MockHttpServletResponse();
+        new OscarDownload().service(bcNoLoginReq, bcNormResp);
+        assertThat(bcNormResp.getStatus()).isEqualTo(403);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"permitted", "outside", "unreconciled"})
     void shouldRequireBothFileIdentities_whenTheBillingNameNormalizes(String original) throws Exception {

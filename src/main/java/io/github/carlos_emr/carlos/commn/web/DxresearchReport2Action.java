@@ -276,11 +276,15 @@ public class DxresearchReport2Action extends ActionSupport {
         request.getSession().setAttribute("Counter", rows.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
         request.getSession().setAttribute("radiovaluestatus", statusValue); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
         if (!rows.isEmpty()) {
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
-            ScopedExportDrafts.putDxRegistry(request.getSession(), providerNo, rows)
+            ScopedExportDrafts.putDxRegistry(request.getSession(), currentProviderNo(), rows)
                     .ifPresent(token -> request.setAttribute(EXPORT_TOKEN_ATTRIBUTE, token));
         }
+    }
+
+    private String currentProviderNo() {
+        return Optional.ofNullable(LoggedInInfo.getLoggedInInfoFromSession(request))
+                .map(LoggedInInfo::getLoggedInProviderNo)
+                .orElse(null);
     }
 
     public String patientRegistedAll() {
@@ -315,10 +319,8 @@ public class DxresearchReport2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         Optional<List<DxRegistedPTInfo>> draft = ScopedExportDrafts.getDxRegistry(
-                request.getSession(false), providerNo, exportToken);
+                request.getSession(false), currentProviderNo(), exportToken);
         if (draft.isEmpty()) {
             response.sendError(HttpServletResponse.SC_GONE);
             return NONE;

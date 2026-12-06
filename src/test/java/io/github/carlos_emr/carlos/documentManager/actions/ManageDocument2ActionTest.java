@@ -1317,6 +1317,33 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldEmitSafeInlineContentDisposition_whenDisplayingIncomingPdfWithHostileFilename() throws Exception {
+        String hostileName = "scan\"; evil=1.pdf";
+        authorizeIncomingPreview(hostileName);
+        Path incomingRoot = tempDir.resolve("incoming-display");
+        Path pdfFolder = Files.createDirectories(incomingRoot.resolve("1").resolve("Fax"));
+        Files.write(pdfFolder.resolve(hostileName), "%PDF-1.4\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+
+        CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", incomingRoot.toString());
+        try (MockedStatic<io.github.carlos_emr.carlos.documentManager.IncomingDocUtil> incomingUtil =
+                     Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocUtil.class)) {
+            incomingUtil.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocUtil
+                    .getIncomingDocumentFilePathName("1", "Fax", hostileName))
+                    .thenReturn(pdfFolder.resolve(hostileName).toString());
+
+            action.displayIncomingDocs();
+        }
+
+        String header = response.getHeader("Content-Disposition");
+        assertThat(header).isNotNull().startsWith("inline; filename=");
+        org.springframework.http.ContentDisposition parsed = org.springframework.http.ContentDisposition.parse(header);
+        assertThat(parsed.getType()).isEqualTo("inline");
+        assertThat(parsed.getFilename()).doesNotContain("\"").doesNotContain(";");
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentAsString()).isEqualTo("%PDF-1.4\n");
+    }
+
+    @Test
     void shouldPropagateFailure_whenProviderRoutingDenied() throws Exception {
         doThrow(new SecurityException("missing _edoc")).when(providerInboxRoutingDao)
                 .addToProviderInboxStrict("999998", 42, LabResultData.DOCUMENT);
