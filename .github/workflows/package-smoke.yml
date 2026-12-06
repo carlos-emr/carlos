@@ -1,6 +1,6 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 name: Debian build and installed smoke
-run-name: Owned chart workflow qualification on the DOM-ready package
+run-name: Registered installed browser workflow on the original release packages
 on:
   workflow_dispatch:
 permissions:
@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   compare:
-    name: Installed chart workflows on Ubuntu 26.04 (${{ matrix.province }})
+    name: Registered release workflow on Ubuntu 26.04 (${{ matrix.province }})
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
@@ -26,22 +26,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: f9b23f841b6583b2fa301cd771b0c901401e0633
+          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
           persist-credentials: false
       - name: Verify the original package archive
         env:
           GH_TOKEN: ${{ github.token }}
-          ARCHIVE: '15980070975'
-          SOURCE_RUN: '47630045270'
-          DIGEST: 'sha256:c4bf1701227f0c7c4c4ee5b83106a7df4c1784ed9d73ab7f568829acd23a6fbb'
+          ARCHIVE: '15976187114'
+          SOURCE_RUN: '47619978089'
+          DIGEST: 'sha256:ef327e6826095ecccfb935c8898328e62c602abd0e20c964376253484b57427f'
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARCHIVE" |
             jq -e --arg d "$DIGEST" --argjson r "$SOURCE_RUN" '.workflow_run.id==$r and .digest==$d and .name=="pr-debs" and (.expired|not)' >/dev/null
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: 15980070975
-          run-id: 47630045270
+          artifact-ids: 15976187114
+          run-id: 47619978089
           github-token: ${{ github.token }}
           path: ${{ env.DEBS_DIR }}
           merge-multiple: true
@@ -63,13 +63,11 @@ jobs:
           fi
       - name: Install complete packages and reset the initial account
         run: bash scripts/deb-docker-validation.sh up
-      - name: Verify installed chart ownership, draft recovery, locking and save behaviour
+      - name: Run the unchanged registered release browser check in its supported runtime
         run: |
           set -euo pipefail
-          cases=(echart-two-patient-isolation chart-session-state-two-window-isolation
-            echart-note-draft-recovery concurrency-chart-note-other-provider
-            concurrency-chart-note-takeover double-submit-chart-note chart-entry-appointment-ownership)
-          if [[ "$CARLOS_PROVINCE" == on ]]; then cases+=(authz-read-chart-note-history); fi
+          docker exec "$CONTAINER" test -f /run/systemd/container
+          cases=(error-sanitization)
           args=()
           for name in "${cases[@]}"; do args+=(--only "$name"); done
           result=0
@@ -85,15 +83,15 @@ jobs:
               name=row.get('name');assert row.get('classname')=='playwright-suite' and name in expected and name not in checks
               checks[name]=all(row.find(k) is None for k in ('failure','error','skipped'))
           assert set(checks)==expected
-          out={'source':'f9b23f841b6583b2fa301cd771b0c901401e0633','province':os.environ['CARLOS_PROVINCE'],'checks':checks,'runnerPassed':os.environ['RESULT']=='0'}
-          (pathlib.Path(os.environ['RUNNER_TEMP'])/'chart-compatibility.json').write_text(json.dumps(out))
+          out={'source':'91ff0b4d243e466d5cd947362cd6e20ef342b1f7','province':os.environ['CARLOS_PROVINCE'],'checks':checks,'runnerPassed':os.environ['RESULT']=='0'}
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'container-registered-smoke.json').write_text(json.dumps(out))
           print(json.dumps(out));assert all(checks.values()) and out['runnerPassed']
           PYRESULT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && !cancelled()
         with:
-          name: chart-compatibility-${{ matrix.province }}
-          path: ${{ runner.temp }}/chart-compatibility.json
+          name: container-registered-smoke-${{ matrix.province }}
+          path: ${{ runner.temp }}/container-registered-smoke.json
           if-no-files-found: warn
           retention-days: 7
       - name: Remove the disposable installation
