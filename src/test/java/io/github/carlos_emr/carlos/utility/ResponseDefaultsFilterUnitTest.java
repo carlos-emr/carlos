@@ -235,44 +235,75 @@ class ResponseDefaultsFilterUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/ws/oauth/authorize", "/ws/oauth/authorize/"})
-    @DisplayName("should allow exact-origin form-action override on /ws/oauth/authorize while keeping base directives invariant")
+    @DisplayName("should allow exact-origin form-action override on GET/HEAD /ws/oauth/authorize while keeping base directives invariant")
     void shouldAllowScopedFormActionOverride_onOAuthAuthorizeRoute(String authorizePath) throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos" + authorizePath);
-        request.setContextPath("/carlos");
-        request.setServletPath(authorizePath);
-        MockHttpServletResponse response = new MockHttpServletResponse();
         String scopedPolicy = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
                 + "; form-action 'self' https://partner.example";
 
-        filter.doFilter(request, response, (req, res) -> {
-            HttpServletResponse httpRes = (HttpServletResponse) res;
-            // Before AuthorizeResource overrides it, default policy enforces form-action 'self'
-            assertThat(httpRes.getHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
-                    .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
-            httpRes.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, scopedPolicy);
-        });
+        for (String method : new String[]{"GET", "HEAD"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos" + authorizePath);
+            request.setContextPath("/carlos");
+            request.setServletPath(authorizePath);
+            MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
-                .containsExactly(scopedPolicy);
+            filter.doFilter(request, response, (req, res) -> {
+                HttpServletResponse httpRes = (HttpServletResponse) res;
+                assertThat(httpRes.getHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                        .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+                httpRes.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, scopedPolicy);
+            });
+
+            assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                    .containsExactly(scopedPolicy);
+        }
     }
 
     @Test
-    @DisplayName("should retain invariant base directives if /ws/oauth/authorize sets a partial CSP")
-    void shouldRetainInvariantBaseDirectives_whenOAuthAuthorizeSetsPartialCsp() throws Exception {
+    @DisplayName("should keep strict baseline form-action on POST /ws/oauth/authorize and when GET sets a partial CSP without form-action")
+    void shouldRetainStrictBaselineCsp_whenOAuthAuthorizeIsPostOrLacksFormAction() throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/ws/oauth/authorize");
-        request.setContextPath("/carlos");
-        request.setServletPath("/ws/oauth/authorize");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        String scopedPolicy = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
+                + "; form-action 'self' https://partner.example";
 
-        filter.doFilter(request, response, (req, res) -> ((HttpServletResponse) res)
-                .setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, "form-action 'self' https://partner.example"));
+        // POST /ws/oauth/authorize must never drop form-action 'self'
+        MockHttpServletRequest postRequest = new MockHttpServletRequest("POST", "/carlos/ws/oauth/authorize");
+        postRequest.setContextPath("/carlos");
+        postRequest.setServletPath("/ws/oauth/authorize");
+        MockHttpServletResponse postResponse = new MockHttpServletResponse();
+        filter.doFilter(postRequest, postResponse, (req, res) -> ((HttpServletResponse) res)
+                .setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, scopedPolicy));
+        assertThat(postResponse.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(scopedPolicy, ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
 
-        assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
-                .containsExactly(
-                        "form-action 'self' https://partner.example",
-                        ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        // GET /ws/oauth/authorize setting a policy without '; form-action ' must retain baselineCsp (including form-action 'self')
+        for (String partialPolicy : new String[]{
+                "sandbox",
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION,
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; img-src 'self'",
+                "form-action 'self' https://partner.example"
+        }) {
+            MockHttpServletRequest getRequest = new MockHttpServletRequest("GET", "/carlos/ws/oauth/authorize");
+            getRequest.setContextPath("/carlos");
+            getRequest.setServletPath("/ws/oauth/authorize");
+            MockHttpServletResponse getResponse = new MockHttpServletResponse();
+            filter.doFilter(getRequest, getResponse, (req, res) -> ((HttpServletResponse) res)
+                    .setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, partialPolicy));
+            assertThat(getResponse.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                    .as("partial policy %s on GET /ws/oauth/authorize", partialPolicy)
+                    .containsExactly(partialPolicy, ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+        }
+
+        // Setting the exact baseline on GET /ws/oauth/authorize must not duplicate the header
+        MockHttpServletRequest exactRequest = new MockHttpServletRequest("GET", "/carlos/ws/oauth/authorize");
+        exactRequest.setContextPath("/carlos");
+        exactRequest.setServletPath("/ws/oauth/authorize");
+        MockHttpServletResponse exactResponse = new MockHttpServletResponse();
+        filter.doFilter(exactRequest, exactResponse, (req, res) -> ((HttpServletResponse) res)
+                .setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                        ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY));
+        assertThat(exactResponse.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
     }
 
     @Test

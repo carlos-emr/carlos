@@ -172,7 +172,7 @@ public final class ResponseDefaultsFilter implements Filter {
 
         String requestPath = ContainerRequestPath.of(request);
         String baselineCsp = baselineContentSecurityPolicyFor(requestPath);
-        String invariantCsp = invariantContentSecurityPolicyFor(requestPath, baselineCsp);
+        String invariantCsp = invariantContentSecurityPolicyFor(requestPath, request.getMethod(), baselineCsp);
         setFixedSecurityHeaders(rawResponse);
         rawResponse.setHeader(CONTENT_SECURITY_POLICY_HEADER, baselineCsp);
 
@@ -209,11 +209,14 @@ public final class ResponseDefaultsFilter implements Filter {
 
     /**
      * Resolves the invariant baseline directives that downstream {@code setHeader} calls cannot weaken.
-     * On {@code /ws/oauth/authorize}, {@code AuthorizeResource} may scope {@code form-action} to the
-     * registered OAuth 1.0a client callback origin while keeping framing, base-URI, and object-src locked.
+     * On {@code GET}/{@code HEAD} requests to {@code /ws/oauth/authorize}, {@code AuthorizeResource}
+     * may scope {@code form-action} to the registered OAuth 1.0a client callback origin while keeping
+     * framing, base-URI, and object-src locked. All other methods (including {@code POST}) retain
+     * {@code form-action 'self'} as invariant.
      */
-    static String invariantContentSecurityPolicyFor(String requestPath, String baselineCsp) {
-        if (isOAuthAuthorizePath(requestPath)) {
+    static String invariantContentSecurityPolicyFor(String requestPath, String method, String baselineCsp) {
+        if (isOAuthAuthorizePath(requestPath)
+                && ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method))) {
             return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
         }
         return baselineCsp;

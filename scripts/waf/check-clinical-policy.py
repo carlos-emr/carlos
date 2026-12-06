@@ -541,7 +541,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("csrf-token-other-argument-inspected", 6509, TICKLERS, "status", XSS,
                               extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
 
-    # Issue #6802 (#6891): multi-value parameter (HPP) cardinality & multiline anchor enforcement
+    # Issue #6802 (#6891): multi-value parameter (HPP) cardinality, case-sensitive selectors & multiline anchor enforcement
     # across REQUEST-901 form_class rules and REQUEST-900 conditional rules (1402, 1098, 1142, 1096, 1097).
     cases.append(request_case("form-discharge-multiline-prose", 6802, rourke, "admissionNotes", corpus,
                               extra=(("form_class", "DischargeSummary"),)))
@@ -549,6 +549,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("dup-other-first", (("form_class", "DischargeSummary"), ("form_class", "Rourke2020"))),
         ("dup-rourke-first", (("form_class", "Rourke2020"), ("form_class", "DischargeSummary"))),
         ("dup-same-class", (("form_class", "Rourke2020"), ("form_class", "Rourke2020"))),
+        ("wrong-case-only", (("FORM_CLASS", "Rourke2020"),)),
+        ("cross-case-dup", (("form_class", "DischargeSummary"), ("FORM_CLASS", "Rourke2020"))),
     ):
         cases.append(request_case(f"rourke-hpp-{label}", 6802, rourke, "c_birthRemarks", RFI,
                                   extra=extras, expect="inbound", signatures=("931100",)))
@@ -559,13 +561,15 @@ def build_cases(phrases, corpus, repo=ROOT):
                               extra=(("form_class", "Rourke2020"), ("form_class", "DischargeSummary")),
                               expect="inbound", signatures=("931100",)))
 
-    # Rule 1098 (Pregnancy): already requires &ARGS:method == 1; verify embedded/trailing newlines are blocked.
+    # Rule 1098 (Pregnancy): verify embedded/trailing newlines and wrong-case METHOD are blocked.
     for label, bad_method in (("trailing-lf", "create\n"), ("leading-lf", "\ncreate"),
                               ("second-line", "delete\ncreate"), ("first-line-smuggle", "complete\nsaveFormAjax")):
         cases.append(request_case(f"pregnancy-method-multiline-{label}", 6802, PREGNANCY, "notes", XSS,
                                   extra=(("method", bad_method),), expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("pregnancy-method-wrong-case", 6802, PREGNANCY, "notes", XSS,
+                              extra=(("METHOD", "create"),), expect="inbound", signatures=("941100", "941110")))
 
-    # Rule 1402 (Report by Template): unique add/edit operation with whole-value \A...\z anchor.
+    # Rule 1402 (Report by Template): unique case-sensitive add/edit operation with whole-value \A...\z anchor.
     report_tpl = "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction"
     tpl_xml = "<report title=\"Demo\">\n  <query>SELECT 1 FROM dual WHERE 1=1 OR 'a'='a'</query>\n</report>"
     for op in ("add", "edit"):
@@ -574,6 +578,8 @@ def build_cases(phrases, corpus, repo=ROOT):
     for label, extras in (
         ("dup-delete-add", (("action", "delete"), ("action", "add"))),
         ("dup-add-add", (("action", "add"), ("action", "add"))),
+        ("wrong-case-only", (("ACTION", "add"),)),
+        ("cross-case-dup", (("action", "delete"), ("ACTION", "add"))),
         ("multiline-trailing-lf", (("action", "add\n"),)),
         ("multiline-smuggle", (("action", "delete\nedit"),)),
         ("multiline-prefix", (("action", "add\ndelete"),)),
@@ -584,7 +590,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                               "xmltext", XSS, extra=(("action", "add"),),
                               expect="inbound", signatures=("941100", "941110")))
 
-    # Rule 1142 (ProviderTemplate): unique Save operation with horizontal-whitespace-only \A...\z anchor.
+    # Rule 1142 (ProviderTemplate): unique case-sensitive Save operation with horizontal-whitespace-only \A...\z anchor.
     provider_tpl = "/carlos/admin/ProviderTemplate"
     for label, op in (("plain", "Save"), ("padded-spaces", " Save "), ("padded-tab", "\tSave\t")):
         cases.append(request_case(f"provider-template-save-{label}", 6802, provider_tpl, "value", corpus,
@@ -592,6 +598,8 @@ def build_cases(phrases, corpus, repo=ROOT):
     for label, extras in (
         ("dup-delete-save", (("dboperation", "Delete"), ("dboperation", "Save"))),
         ("dup-save-save", (("dboperation", "Save"), ("dboperation", "Save"))),
+        ("wrong-case-only", (("DBOPERATION", "Save"),)),
+        ("cross-case-dup", (("dboperation", "Delete"), ("DBOPERATION", "Save"))),
         ("multiline-trailing-lf", (("dboperation", "Save\n"),)),
         ("multiline-leading-crlf", (("dboperation", "\r\nSave"),)),
         ("multiline-smuggle", (("dboperation", "Delete\nSave"),)),
@@ -602,7 +610,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                               "value", RFI, extra=(("dboperation", "Save"),),
                               expect="inbound", signatures=("931100",)))
 
-    # Rules 1096/1097 (formExists): exact 2147483647 allowed only when single-valued.
+    # Rules 1096/1097 (formExists): exact 2147483647 allowed only when single-valued and exact-cased.
     form_exists = "/carlos/encounter/formExists"
     cases.append(request_case("form-exists-max-int-single", 6802, form_exists, "demographicNo", "2147483647",
                               method="GET", extra=(("appointmentNo", "2147483647"),)))
@@ -613,6 +621,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"form-exists-{field}-hpp-duplicate", 6802, form_exists, field, "2147483647",
                                   method="GET", extra=((field, "2147483647"),),
                                   expect="inbound", signatures=("942220",)))
+        cases.append(request_case(f"form-exists-{field}-wrong-case", 6802, form_exists, field.upper(), "2147483647",
+                                  method="GET", expect="inbound", signatures=("942220",)))
 
     # Issue #6678 (#6891): enforce a single unambiguous Content-Type in phase 1 before rules 200000/200001
     # choose an XML or JSON request-body processor, while keeping single-valued form, multipart, JSON, and
@@ -631,6 +641,13 @@ def build_cases(phrases, corpus, repo=ROOT):
         "1' OR 1=1--\r\n"
         f"--{multipart_boundary}--\r\n"
     )
+    quoted_comma_boundary = "a,b"
+    multipart_quoted_ok = (
+        f"--{quoted_comma_boundary}\r\n"
+        'Content-Disposition: form-data; name="note"\r\n\r\n'
+        "Routine follow up.\r\n"
+        f"--{quoted_comma_boundary}--\r\n"
+    )
     cases.append(Case("ct-single-form-allow", 6678, "POST", ct_route, "note=Routine+follow+up",
                       headers=(("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8"),)))
     cases.append(Case("ct-single-form-sqli-blocked", 6678, "POST", ct_route, "note=1%27%20OR%201%3D1--",
@@ -641,15 +658,24 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(Case("ct-single-multipart-sqli-blocked", 6678, "POST", ct_route, multipart_sqli,
                       expect="inbound", signatures=("942100",),
                       headers=(("Content-Type", f"multipart/form-data; boundary={multipart_boundary}"),)))
-    cases.append(Case("ct-single-json-allow", 6678, "POST", ct_route, '{"note":"Routine follow up."}',
-                      headers=(("Content-Type", "application/json; charset=utf-8"),)))
-    cases.append(Case("ct-single-json-sqli-blocked", 6678, "POST", ct_route, '{"note":"1\' OR 1=1--"}',
-                      expect="inbound", signatures=("942100",),
-                      headers=(("Content-Type", "application/json; charset=utf-8"),)))
+    cases.append(Case("ct-single-multipart-quoted-comma-reaches-200003", 6678, "POST", ct_route, multipart_quoted_ok,
+                      expect="reject400", signatures=("200003",), forbidden_rules=("10090", "10091"),
+                      headers=(("Content-Type", f'multipart/form-data; boundary="{quoted_comma_boundary}"'),)))
+    for label, ct_val in (
+        ("json", "application/json; charset=utf-8"),
+        ("json-mixed-case", "APPLICATION/JSON; charset=UTF-8"),
+    ):
+        cases.append(Case(f"ct-single-{label}-allow", 6678, "POST", ct_route, '{"note":"Routine follow up."}',
+                          headers=(("Content-Type", ct_val),)))
+        cases.append(Case(f"ct-single-{label}-sqli-blocked", 6678, "POST", ct_route, '{"note":"1\' OR 1=1--"}',
+                          expect="inbound", signatures=("942100",),
+                          headers=(("Content-Type", ct_val),)))
     for label, ct_val in (
         ("text-xml", "text/xml; charset=utf-8"),
+        ("text-xml-mixed-case", "Text/XML; charset=UTF-8"),
         ("application-xml", "application/xml; charset=UTF-8"),
         ("soap-xml", 'application/soap+xml; charset=utf-8; action="urn:carlos:ping"'),
+        ("soap-xml-quoted-comma-action", 'application/soap+xml; charset=utf-8; action="urn:carlos:ping,v2"'),
     ):
         cases.append(Case(f"ct-single-{label}-allow", 6678, "POST", ct_route, "<root><note>Routine follow up.</note></root>",
                           headers=(("Content-Type", ct_val),)))
@@ -668,11 +694,14 @@ def build_cases(phrases, corpus, repo=ROOT):
                           expect="reject400", signatures=("10090",), forbidden_rules=("200002",), headers=hdrs))
 
     for label, ct_val, body in (
+        ("empty-value", "", "a=1"),
         ("comma-form-json", "application/x-www-form-urlencoded, application/json", "a=1"),
         ("comma-json-form", "application/json, application/x-www-form-urlencoded", '{"a":1}'),
         ("comma-after-charset", "application/x-www-form-urlencoded; charset=utf-8, application/json", "a=1"),
         ("comma-after-quoted-param", 'application/json; charset="utf-8", text/xml', '{"a":1}'),
         ("comma-xml-json", "text/xml, application/json", "<r/>"),
+        ("empty-semicolon-param", "application/json; ;", '{"a":1}'),
+        ("unquoted-equals-in-value", "application/json; charset=utf=8", '{"a":1}'),
         ("missing-media-type", "; charset=utf-8", "a=1"),
         ("missing-subtype", "application", "a=1"),
     ):
@@ -1476,6 +1505,8 @@ class MechanicsTests(unittest.TestCase):
         self.assertLess(pos_10090, pos_200000)
         self.assertLess(pos_10091, pos_200000)
         self.assertLess(pos_200000, pos_200001)
+        self.assertEqual(conf.count("setvar:'tx.carlos_ct_malformed=1'"), 2)
+        self.assertEqual(conf.count('SecRule &TX:carlos_ct_malformed "@eq 0" "t:none,chain"'), 2)
 
 
 def positive_int(value):

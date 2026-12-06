@@ -25,12 +25,12 @@ Only two documented workflows legitimately submit or redirect a browser form to 
 
 1. **`/ws/oauth/authorize`** (`AuthorizeResource.java` -> `/WEB-INF/jsp/login/3rdpartyLogin.jsp`):
    - Chromium enforces `form-action` across `303 See Other` redirects triggered by a form POST.
-   - When the server-persisted OAuth 1.0a request token has a registered HTTP/HTTPS web callback URI, `AuthorizeResource.showConsent` emits `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' <exact callback origin>` (scheme, host, optional non-default port — never wildcards, paths, or query strings).
-   - Out-of-band (`oob`) tokens, POST responses, and 4xx error responses keep `form-action 'self'`.
+   - On `GET`/`HEAD`, when the server-persisted OAuth 1.0a request token has a registered HTTP/HTTPS web callback URI, `AuthorizeResource.showConsent` emits `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' <exact callback origin>` (lowercase host, optional non-default port `1..65535` — never wildcards, port `0`, paths, or query strings).
+   - Out-of-band (`oob`) tokens, `POST` responses, and 4xx error responses keep `form-action 'self'` as invariant.
    - Packaged Nginx omits `form-action` on this exact route while retaining `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`, so the application's exact-origin policy applies without intersection conflict.
 2. **`/common/OntarioMDRedirect`** (`ViewOntarioMDRedirect2Action` -> `/WEB-INF/jsp/common/OntarioMDRedirect.jsp`):
    - Auto-submits an SSO handoff form to `https://www.ontariomd.ca/AutoAuthentication/redirect.jsp`.
-   - `ResponseDefaultsFilter` scopes `form-action` to `'self' https://www.ontariomd.ca`; packaged Nginx omits `form-action` on this exact route while retaining `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`.
+   - Both `ResponseDefaultsFilter` and packaged Nginx (`$carlos_enforcing_csp` in `carlos-emr-limits.conf`) directly enforce `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca`.
 
 ## 2. Stricter Per-View Enforcing Policies
 

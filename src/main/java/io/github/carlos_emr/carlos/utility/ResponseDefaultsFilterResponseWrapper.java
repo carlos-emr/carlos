@@ -140,11 +140,17 @@ public class ResponseDefaultsFilterResponseWrapper extends HttpServletResponseWr
                 return;
             }
             super.setHeader(key, value);
-            boolean scopedOverrideCarriesInvariant = !this.invariantCsp.equals(this.baselineCsp)
-                    && value.startsWith(this.invariantCsp + ";");
-            if (!value.equals(this.baselineCsp)
-                    && !value.equals(this.invariantCsp)
-                    && !scopedOverrideCarriesInvariant) {
+            boolean isScopedFormActionRoute = !this.invariantCsp.equals(this.baselineCsp);
+            if (isScopedFormActionRoute) {
+                if (value.startsWith(this.invariantCsp + "; form-action ")) {
+                    return;
+                }
+                if (!value.equals(this.baselineCsp)) {
+                    super.addHeader(key, this.baselineCsp);
+                }
+                return;
+            }
+            if (!value.equals(this.baselineCsp)) {
                 super.addHeader(key, this.invariantCsp);
             }
             return;

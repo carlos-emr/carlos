@@ -150,7 +150,6 @@ class StandaloneCspIntegrationTest {
         context.addServletMappingDecoded("/error-page", "app");
 
         ErrorPage errorPage = new ErrorPage();
-        errorPage.setErrorCode(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         errorPage.setLocation("/error-page");
         context.addErrorPage(errorPage);
 
@@ -216,11 +215,14 @@ class StandaloneCspIntegrationTest {
     }
 
     @Test
-    @DisplayName("should throttle rotating IPv6 interface IDs in the same /64 on /login through Tomcat")
+    @DisplayName("should throttle rotating IPv6 interface IDs in the same /64 on /login and keep baseline CSP on 429")
     void shouldThrottleRotatingIpv6HostsInSameSlash64_onStandaloneTomcat() throws Exception {
         assertThat(get("/carlos/login", "2001:db8:feed:1::1").statusCode()).isEqualTo(200);
         assertThat(get("/carlos/login", "2001:db8:feed:1:aaaa:bbbb:cccc:dddd").statusCode()).isEqualTo(200);
-        assertThat(get("/carlos/login", "2001:db8:feed:1::9999").statusCode()).isEqualTo(429);
+        HttpResponse<String> throttled = get("/carlos/login", "2001:db8:feed:1::9999");
+        assertThat(throttled.statusCode()).isEqualTo(429);
+        assertThat(throttled.headers().allValues("Content-Security-Policy"))
+                .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
         assertThat(get("/carlos/login", "2001:db8:feed:2::1").statusCode()).isEqualTo(200);
     }
 

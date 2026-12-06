@@ -112,11 +112,11 @@ class ReportAuthoringWafExclusionRegressionTest {
         String rule = readRule("1402");
         assertThat(rule)
                 .contains("SecRule &ARGS:action \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:action \"@rx \\A(?:add|edit)\\z\"");
+                .contains("SecRule ARGS:/\\A(?-i:action)\\z/ \"@rx \\A(?:add|edit)\\z\"");
         assertThat(rule.indexOf("SecRule &ARGS:action"))
                 .as("the cardinality check precedes the operation match")
-                .isLessThan(rule.indexOf("SecRule ARGS:action"));
-        assertThat(rule.indexOf("SecRule ARGS:action"))
+                .isLessThan(rule.indexOf("SecRule ARGS:/\\A(?-i:action)\\z/"));
+        assertThat(rule.indexOf("SecRule ARGS:/\\A(?-i:action)\\z/"))
                 .as("the operation match precedes every target removal")
                 .isLessThan(rule.indexOf("ctl:ruleRemoveTargetByTag"));
     }

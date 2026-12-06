@@ -1279,6 +1279,10 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
                     .isEqualTo("2001:db8:abcd:f000:0:0:0:0/52");
             assertThat(RateLimitFilter.normalizeRateLimitKey("2001:db8::1", 128))
                     .isEqualTo("2001:db8:0:0:0:0:0:1/128");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("2001:db8::1", -8))
+                    .isEqualTo("0:0:0:0:0:0:0:0/1");
+            assertThat(RateLimitFilter.normalizeRateLimitKey("2001:db8::1", 256))
+                    .isEqualTo("2001:db8:0:0:0:0:0:1/128");
             assertThat(RateLimitFilter.normalizeRateLimitKey("not-an-ip", 64)).isEqualTo("not-an-ip");
             assertThat(RateLimitFilter.normalizeRateLimitKey("   ", 64)).isEmpty();
             assertThat(RateLimitFilter.normalizeRateLimitKey(null, 64)).isEmpty();
@@ -1333,14 +1337,21 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
             when(mockProperties.getProperty("WAF_RATE_LIMIT_MAX_COUNTERS")).thenReturn("64");
             filter.init(mock(FilterConfig.class));
 
-            // Prime a hot client beyond its limit
+            // Warm cache to capacity so Caffeine's W-TinyLFU frequency sketch is active (as on a live server at capacity)
+            for (int i = 1; i <= 64; i++) {
+                filter.doFilter(requestForIp("198.51.101." + i), mock(HttpServletResponse.class), chain);
+            }
+            filter.evictStaleCounters();
+
+            // Prime a hot client well past its limit so W-TinyLFU records high frequency and promotes it
             HttpServletResponse hotResp = mock(HttpServletResponse.class);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 12; i++) {
                 filter.doFilter(requestForIp("198.51.100.42"), hotResp, chain);
             }
-            verify(hotResp).sendError(eq(429), anyString());
+            verify(hotResp, org.mockito.Mockito.atLeastOnce()).sendError(eq(429), anyString());
+            filter.evictStaleCounters();
 
-            // Flood concurrently from 8 threads x 50 rotating single-hit IPs (> maxCounterEntries)
+            // Flood concurrently from 8 threads x 40 rotating single-hit IPs (320 > maxCounterEntries)
             int threadCount = 8;
             var pool = java.util.concurrent.Executors.newFixedThreadPool(threadCount);
             try {
@@ -1348,7 +1359,7 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
                 for (int t = 0; t < threadCount; t++) {
                     final int threadIdx = t;
                     futures.add(pool.submit(() -> {
-                        for (int i = 1; i <= 50; i++) {
+                        for (int i = 1; i <= 40; i++) {
                             try {
                                 filter.doFilter(
                                         requestForIp("203.0." + threadIdx + "." + i),
@@ -1368,6 +1379,46 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
             }
 
             assertThat(filter.getCounters().size()).isLessThanOrEqualTo(64);
+            assertThat(filter.getCounters()).containsKey("198.51.100.42");
+            HttpServletResponse postFloodResp = mock(HttpServletResponse.class);
+            filter.doFilter(requestForIp("198.51.100.42"), postFloodResp, chain);
+            verify(postFloodResp).sendError(eq(429), anyString());
+        }
+
+        @Test
+        @DisplayName("should expire shorter global counters independently of longer path-tier windows")
+        void shouldExpireEachTierIndependently_withPerEntryCounterExpiry() throws Exception {
+            var fakeNow = new java.util.concurrent.atomic.AtomicLong(10_000L);
+            filter.setClock(fakeNow::get);
+            initFilterWithPaths(true, 10, 1, "/login=5/60");
+
+            HttpServletRequest loginReq = requestForIp("198.51.100.77");
+            when(loginReq.getRequestURI()).thenReturn("/carlos/login");
+            filter.doFilter(loginReq, mock(HttpServletResponse.class), chain);
+            assertThat(filter.getCounters()).containsKeys("198.51.100.77", "198.51.100.77|/login");
+
+            // After 2.5s the 1s global counter is stale (> 2s) while the 60s /login counter stays live (< 120s)
+            fakeNow.addAndGet(2_500L);
+            filter.evictStaleCounters();
+            assertThat(filter.getCounters()).doesNotContainKey("198.51.100.77");
+            assertThat(filter.getCounters()).containsKey("198.51.100.77|/login");
+
+            // Exercise all three Expiry callbacks directly and verify monotonic ticker against backward steps
+            var expiry = new RateLimitFilter.CounterExpiry();
+            var shortCounter = new RateLimitFilter.FixedWindowCounter(10, 1_000L, fakeNow::get);
+            long expectedNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(2L);
+            assertThat(expiry.expireAfterCreate("k", shortCounter, 0L)).isEqualTo(expectedNanos);
+            assertThat(expiry.expireAfterUpdate("k", shortCounter, 0L, 0L)).isEqualTo(expectedNanos);
+            assertThat(expiry.expireAfterRead("k", shortCounter, 0L, 0L)).isEqualTo(expectedNanos);
+
+            var steppingClock = new java.util.concurrent.atomic.AtomicLong(5_000L);
+            var ticker = RateLimitFilter.monotonicClockTicker(steppingClock::get);
+            assertThat(ticker.read()).isZero();
+            steppingClock.set(6_500L);
+            long t1 = ticker.read();
+            assertThat(t1).isEqualTo(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(1_500L));
+            steppingClock.set(4_000L);
+            assertThat(ticker.read()).isEqualTo(t1);
         }
     }
 

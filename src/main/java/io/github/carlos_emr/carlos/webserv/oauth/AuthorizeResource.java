@@ -269,7 +269,11 @@ public class AuthorizeResource {
         if (host == null || !SAFE_CSP_HOST.matcher(host).matches()) {
             return null;
         }
+        host = host.toLowerCase(Locale.ROOT);
         int port = callbackUri.getPort();
+        if (port == 0 || port > 65535) {
+            return null;
+        }
         boolean nonDefaultPort = port > 0
                 && !(("http".equals(scheme) && port == 80) || ("https".equals(scheme) && port == 443));
         return nonDefaultPort ? scheme + "://" + host + ":" + port : scheme + "://" + host;

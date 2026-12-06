@@ -419,7 +419,7 @@ class AuthorizeResourceUnitTest {
     @Test
     @DisplayName("should format exact origin without default ports or paths and reject unsafe callbacks")
     void shouldFormatExactOrigin_forCallbackOriginForCsp() {
-        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:443/cb?x=1"))
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://Partner.Example:443/cb?x=1"))
                 .isEqualTo("https://partner.example");
         assertThat(AuthorizeResource.callbackOriginForCsp("http://partner.example:80/cb"))
                 .isEqualTo("http://partner.example");
@@ -427,6 +427,9 @@ class AuthorizeResourceUnitTest {
                 .isEqualTo("https://partner.example:8443");
         assertThat(AuthorizeResource.callbackOriginForCsp("http://[::1]:8080/cb"))
                 .isEqualTo("http://[::1]:8080");
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:0/cb")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:65536/cb")).isNull();
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:99999/cb")).isNull();
         assertThat(AuthorizeResource.callbackOriginForCsp("oob")).isNull();
         assertThat(AuthorizeResource.callbackOriginForCsp(null)).isNull();
         assertThat(AuthorizeResource.callbackOriginForCsp("ftp://partner.example/cb")).isNull();

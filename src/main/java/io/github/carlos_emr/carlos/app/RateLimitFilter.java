@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.app;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -49,6 +50,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -198,6 +200,9 @@ public final class RateLimitFilter implements Filter {
      */
     private LongSupplier clock = System::currentTimeMillis;
 
+    /** Whether a deterministic test clock was injected via {@link #setClock(LongSupplier)}. */
+    private boolean customClock;
+
     /**
      * Initialises the filter by loading all configuration from {@link CarlosProperties}.
      *
@@ -253,16 +258,11 @@ public final class RateLimitFilter implements Filter {
         trustedProxyIps = XforwardHeaderFilter.parseCsv(trustedIpConfig != null ? trustedIpConfig : "");
         trustedProxyCidrs = XforwardHeaderFilter.parseCidrs(trustedCidrConfig != null ? trustedCidrConfig : "");
 
-        final long clockOriginMillis = clock.getAsLong();
-        Ticker cacheTicker = () -> TimeUnit.MILLISECONDS.toNanos(Math.max(0L, clock.getAsLong() - clockOriginMillis));
-        long maxWindowSeconds = defaultWindowSeconds;
-        for (RateConfig cfg : pathRates.values()) {
-            maxWindowSeconds = Math.max(maxWindowSeconds, cfg.windowSeconds);
-        }
+        Ticker cacheTicker = customClock ? monotonicClockTicker(clock) : Ticker.systemTicker();
         counters = Caffeine.newBuilder()
                 .maximumSize(maxCounterEntries)
                 .ticker(cacheTicker)
-                .expireAfterAccess(maxWindowSeconds * 2L, TimeUnit.SECONDS)
+                .expireAfter(new CounterExpiry())
                 .build();
         forwardedAddressWarningIps = Caffeine.newBuilder()
                 .maximumSize(maxCounterEntries)
@@ -467,6 +467,20 @@ public final class RateLimitFilter implements Filter {
      */
     void setClock(LongSupplier clock) {
         this.clock = clock;
+        this.customClock = true;
+    }
+
+    /**
+     * Wraps a millisecond test clock in a strictly monotonically non-decreasing nanosecond
+     * {@link Ticker} so backward clock steps never violate Caffeine's timer-wheel invariant.
+     */
+    static Ticker monotonicClockTicker(LongSupplier source) {
+        long originMillis = source.getAsLong();
+        AtomicLong highWaterNanos = new AtomicLong(0L);
+        return () -> {
+            long candidateNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, source.getAsLong() - originMillis));
+            return highWaterNanos.accumulateAndGet(candidateNanos, Math::max);
+        };
     }
 
     /**
@@ -564,8 +578,9 @@ public final class RateLimitFilter implements Filter {
         if (addressBytes.length == 4) {
             return parsed.getHostAddress();
         }
-        maskPrefixBytes(addressBytes, ipv6PrefixLength);
-        return formatIpv6Hex(addressBytes) + "/" + ipv6PrefixLength;
+        int clampedPrefix = Math.clamp(ipv6PrefixLength, MIN_IPV6_PREFIX_LENGTH, MAX_IPV6_PREFIX_LENGTH);
+        maskPrefixBytes(addressBytes, clampedPrefix);
+        return formatIpv6Hex(addressBytes) + "/" + clampedPrefix;
     }
 
     /**
@@ -960,8 +975,36 @@ public final class RateLimitFilter implements Filter {
             return now - lastSeenMillis > windowMillis * 2;
         }
 
+        long staleAfterNanos() {
+            return TimeUnit.MILLISECONDS.toNanos(windowMillis * 2L);
+        }
+
         long lastSeenMillis() {
             return lastSeenMillis;
+        }
+    }
+
+    /**
+     * Per-entry Caffeine expiry matching {@link FixedWindowCounter#isStale(long)}: each global
+     * or path-tier counter expires after twice its own window duration without being prolonged
+     * by a longer unrelated path tier.
+     */
+    static final class CounterExpiry implements Expiry<String, FixedWindowCounter> {
+        @Override
+        public long expireAfterCreate(String key, FixedWindowCounter counter, long currentTime) {
+            return counter.staleAfterNanos();
+        }
+
+        @Override
+        public long expireAfterUpdate(
+                String key, FixedWindowCounter counter, long currentTime, long currentDuration) {
+            return counter.staleAfterNanos();
+        }
+
+        @Override
+        public long expireAfterRead(
+                String key, FixedWindowCounter counter, long currentTime, long currentDuration) {
+            return counter.staleAfterNanos();
         }
     }
 }

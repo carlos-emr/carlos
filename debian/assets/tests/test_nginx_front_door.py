@@ -632,11 +632,18 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 self.assertIn("form-action 'self'", resolve_csp(path))
 
         for path in ("/carlos/ws/oauth/authorize", "/carlos/ws/oauth/authorize/",
-                     "/carlos;x=1/ws/oauth/authorize",
-                     "/carlos/common/OntarioMDRedirect", "/carlos/common;x=1/OntarioMDRedirect"):
+                     "/carlos;x=1/ws/oauth/authorize"):
             with self.subTest(path=path):
                 policy = resolve_csp(path)
                 self.assertEqual(policy, "frame-ancestors 'self'; base-uri 'self'; object-src 'none'")
+
+        for path in ("/carlos/common/OntarioMDRedirect", "/carlos/common;x=1/OntarioMDRedirect"):
+            with self.subTest(path=path):
+                policy = resolve_csp(path)
+                self.assertEqual(
+                    policy,
+                    "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca",
+                )
 
 
 if __name__ == "__main__":
