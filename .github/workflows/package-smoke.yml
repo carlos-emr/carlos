@@ -190,6 +190,7 @@ jobs:
             --only eform-visual-widgets --only audit-log-chart-read \
             --only lab-version-ingestion --only lab-qualified-results \
             --only report-cdm --only cdm-measurement-report \
+            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege \
             --only consultation-fax-account --only consultation-fax-account-transport
       - name: Capture server errors after an installed browser failure
         if: failure() && steps.installed_browser.outcome == 'failure'
