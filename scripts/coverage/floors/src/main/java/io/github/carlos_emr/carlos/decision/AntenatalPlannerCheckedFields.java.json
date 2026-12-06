@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlannerCheckedFields.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.54838709677419,
+    "instructions": 94.61538461538461,
+    "branches": 100.0,
+    "sourceBlob": "69369b39edf965a451790ac635c75ea83facf97b"
+  },
+  "evidenceSha256": "67a83c3a5d939ba3728bdd9e592b1e93cfc2c69f156404c461efe14b7dee4f1a"
+}

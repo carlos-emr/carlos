@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterCss.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.01515151515152,
+    "instructions": 90.19218025182239,
+    "branches": 76.37795275590551,
+    "sourceBlob": "4cab84c14bcd5872228b71cbe814aa4e8916d926"
+  },
+  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+}

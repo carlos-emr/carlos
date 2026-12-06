@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c8ee9113955797de792d38887a122308b8e1a089",
+  "baselineSourceTree": "c8ee9113955797de792d38887a122308b8e1a089",
+  "comparisonSha256": "a17fe6d0ebb5c9581daa383fca12daea420565194285f2234be334593696339b",
+  "baselineCommit": "404f969590e610807790d162932bde2b74f4f23b",
+  "baselineReportSha256": "8e8f60a32351ed3417b69cca4d79730a92ddf8ca3962d57782b3a1b05effb1dc",
+  "baselineLane": "Eight focused HelpHtmlSanitizerUnitTest cases covered blank input, valid formatting, and relative, HTTPS, and mailto links at the storage boundary. They passed with Jsoup 1.23.2 and JaCoCo 0.8.16 using Ubuntu 26.04.1 OpenJDK 25.0.5.1. The changed class covered all 15 lines, 112 instructions, and 6 branches.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/HelpHtmlSanitizer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ab442b46b7e45f00e48673cafbee9c2933c3b656"
+    }
+  },
+  "exclusions": {}
+}
