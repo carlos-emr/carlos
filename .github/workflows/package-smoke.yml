@@ -175,7 +175,7 @@ jobs:
       - name: Exercise installed HTTPS and database contracts
         id: installed_browser
         run: |
-          bash scripts/deb-docker-validation.sh suite \
+          bash scripts/deb-docker-validation.sh suite --expect-all \
             --only application-health --only drug-search --only schedule-links \
             --only rx-preview-drug-info --only rx-original-version \
             --only rx-medication-preservation --only bpmh-form \
