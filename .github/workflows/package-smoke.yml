@@ -1,41 +1,10 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Disposable qualification on the integrated release. All cells use the same original WAR, packages and runtime image.
 name: Debian build and installed smoke
-
+run-name: Release 2026.08 lifecycle on Ubuntu 26.04
 on:
-  pull_request:
-    branches: [main, 'release/**']
-    paths:
-      - '.github/workflows/package-smoke.yml'
-      - 'debian/**'
-      - 'src/main/**'
-      - 'database/**'
-      - 'scripts/**'
-      - 'local_repo/**'
-      - 'pom.xml'
-      - 'dependencies-lock.json'
-      - 'package*.json'
-  push:
-    branches: [main, 'release/**']
-    paths:
-      - '.github/workflows/package-smoke.yml'
-      - 'debian/**'
-      - 'src/main/**'
-      - 'database/**'
-      - 'scripts/**'
-      - 'local_repo/**'
-      - 'pom.xml'
-      - 'dependencies-lock.json'
-      - 'package*.json'
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  # Every branch push keeps its own qualification; only superseded PR heads cancel.
-  group: package-smoke-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   build:
     name: Source build with dependency locks
@@ -73,6 +42,7 @@ jobs:
           done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
           persist-credentials: false
       - name: Build both complete packages from source
         # checkout's temporary HOME does not configure Maven's later git child.
@@ -125,98 +95,129 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  installed:
-    name: Ubuntu 26.04 installed smoke (${{ matrix.province }})
-    needs: build
+      - name: Retain the original WAR from the same Debian build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lifecycle-war
+          path: target/carlos-2026.08.0-beta11-SNAPSHOT.war
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  runtime:
+    name: Prepare one Ubuntu 26.04 test runtime
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
+          persist-credentials: false
+          sparse-checkout: |
+            docs/testing/package-lifecycle-runtime.Dockerfile
+            scripts/ci/requirements.txt
+          sparse-checkout-cone-mode: false
+      - name: Build the documented systemd runtime and bind its identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/runtime/scripts/ci" "$RUNNER_TEMP/image"
+          cp scripts/ci/requirements.txt "$RUNNER_TEMP/runtime/scripts/ci/"
+          sed -e 's|^FROM ubuntu:26.04$|FROM ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b|' \
+              -e 's|apt-get -o Acquire::https::CaInfo|apt-get -o Acquire::Retries=3 -o Acquire::https::CaInfo|g' \
+              docs/testing/package-lifecycle-runtime.Dockerfile > "$RUNNER_TEMP/runtime/Dockerfile"
+          docker build --secret id=proxy_ca,src=/etc/ssl/certs/ca-certificates.crt \
+            --iidfile "$RUNNER_TEMP/image/id" -t carlos-lifecycle:6668 "$RUNNER_TEMP/runtime"
+          docker save carlos-lifecycle:6668 | zstd -T0 -3 -o "$RUNNER_TEMP/image/runtime.tar.zst"
+          (cd "$RUNNER_TEMP/image" && sha256sum runtime.tar.zst > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lifecycle-runtime
+          path: ${{ runner.temp }}/image/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  lifecycle:
+    name: Ubuntu 26.04 lifecycle (${{ matrix.province }}, ${{ matrix.role }})
+    needs: [build, runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 115
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        province: [on, bc]
+        province: [BC, ON]
+        role: [clean, main, historical, previous]
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
-      APT_FORCE_HTTPS: 'true'
-      CARLOS_PROVINCE: ${{ matrix.province }}
-      CONTAINER: carlos-pr-smoke
-      BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
-      DEBS_DIR: ${{ github.workspace }}/target/pr-debs
-      LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
+      EXCLUSIVE: '1'
+      CARLOS_PACKAGE_LIFECYCLE_CONFIG: ${{ runner.temp }}/lifecycle-private/config.json
+      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/lifecycle-browsers
+      PROVINCE: ${{ matrix.province }}
+      ROLE: ${{ matrix.role }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the exact application source used by the package build
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+          path: source
+      - name: Check out the input and public summary helper separately
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: qualification-tools
+          persist-credentials: false
+          sparse-checkout: /scripts/ci/qualify-hosted-lifecycle.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.5'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: pr-debs
-          path: ${{ env.DEBS_DIR }}
-      - name: Read the independent companion candidate
-        id: cli
-        run: python3 scripts/ci/candidate_cli_package.py describe --github-output "$GITHUB_OUTPUT"
-      - name: Verify candidate bytes and obtain pinned CLI
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CANDIDATE_SOURCE_BUILT: ${{ steps.cli.outputs.source_built }}
-        run: |
-          set -euo pipefail
-          (cd "$DEBS_DIR" && sha256sum -c SHA256SUMS)
-          if [ "$CANDIDATE_SOURCE_BUILT" = true ]; then
-            python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
-          else
-            debian/fetch-carlos-ctl.sh "$DEBS_DIR"
-            python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
-          fi
-      - name: Install complete packages and reset the initial account
-        run: bash scripts/deb-docker-validation.sh up
-      - name: Verify the installed report lease upgrade
-        run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
-      - name: Verify migration diagnostics on fresh install
-        run: |
-          set -euo pipefail
-          log="$LOG_DIR/install.log"
-          if grep -E "DB: '@@sql_notes' is deprecated|DB: Duplicate (key|column) name .*Error Code: 106[01]|DB: PROCEDURE .* does not exist .*Error Code: 1305" "$log"; then
-            exit 1
-          fi
-          grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
-          grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
-      - name: Exercise installed HTTPS and database contracts
-        id: installed_browser
-        run: |
-          cpp_checks=(--only cpp-note-extension-archive)
-          if [[ "$CARLOS_PROVINCE" == on ]]; then
-            cpp_checks+=(--only provider-preferences-cpp-dx)
-          fi
-          bash scripts/deb-docker-validation.sh suite \
-            "${cpp_checks[@]}" \
-            --only application-health --only drug-search --only schedule-links --only schedule-month-week-links \
-            --only rx-preview-drug-info --only rx-original-version \
-            --only rx-medication-preservation --only bpmh-form \
-            --only eform-visual-widgets --only audit-log-chart-read \
-            --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report \
-            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
-      - name: Capture server errors after an installed browser failure
-        if: failure() && steps.installed_browser.outcome == 'failure'
-        run: |
-          mkdir -p "$LOG_DIR"
-          set +e
-          bash scripts/deb-docker-validation.sh audit > "$LOG_DIR/server-error-audit.log" 2>&1
-          audit_exit=$?
-          set -e
-          printf '{"exit":%s}\n' "$audit_exit" > "$LOG_DIR/server-error-audit-exit.json"
-          # Unknown application errors are diagnostic evidence for the failed
-          # browser job. An operational failure of the collector also fails.
-          if [ "$audit_exit" -gt 1 ]; then
-            exit "$audit_exit"
-          fi
-      - name: Retain install and browser diagnostics
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          path: ${{ runner.temp }}/candidates
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: package-smoke-${{ matrix.province }}
-          path: ${{ env.LOG_DIR }}/
-          if-no-files-found: warn
-          retention-days: 7
-      - name: Remove the disposable installation
+          name: lifecycle-war
+          path: ${{ runner.temp }}/war
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: lifecycle-runtime
+          path: ${{ runner.temp }}/image
+      - name: Verify inputs and install the checkout's locked browser
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 91ff0b4d243e466d5cd947362cd6e20ef342b1f7
+          (cd "$RUNNER_TEMP/image" && sha256sum -c SHA256SUMS && zstd -dc runtime.tar.zst | docker load)
+          test "$(docker image inspect --format '{{.Id}}' carlos-lifecycle:6668)" = "$(cat "$RUNNER_TEMP/image/id")"
+          rm "$RUNNER_TEMP/image/runtime.tar.zst"
+          (cd "$RUNNER_TEMP/candidates" && sha256sum -c SHA256SUMS)
+          python3 scripts/ci/candidate_cli_package.py verify --destination "$RUNNER_TEMP/candidates"
+          npm ci --no-audit --no-fund
+          npx --no-install playwright install --no-shell chromium
+          python3 -m venv "$RUNNER_TEMP/qualification-venv"
+          "$RUNNER_TEMP/qualification-venv/bin/pip" install --require-hashes -r scripts/ci/requirements.txt
+          mkdir -m 700 "$RUNNER_TEMP/lifecycle-private" "$RUNNER_TEMP/lifecycle-private/evidence"
+          "$RUNNER_TEMP/qualification-venv/bin/python" ../qualification-tools/scripts/ci/qualify-hosted-lifecycle.py prepare
+      - name: Run the release controller on the original candidate and published predecessor
+        working-directory: source
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/qualification-venv/bin/python" scripts/ci/run-package-lifecycle.py \
+            --profile "$PROVINCE" --role "$ROLE" \
+            --artifact "$RUNNER_TEMP/war/carlos-2026.08.0-beta11-SNAPSHOT.war" \
+            --output "$RUNNER_TEMP/lifecycle-private/evidence/receipt.json"
+      - name: Verify and retain only aggregate results
         if: always()
-        run: bash scripts/deb-docker-validation.sh down
+        working-directory: source
+        run: |
+          "$RUNNER_TEMP/qualification-venv/bin/python" ../qualification-tools/scripts/ci/qualify-hosted-lifecycle.py summary
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: lifecycle-${{ matrix.province }}-${{ matrix.role }}
+          path: ${{ runner.temp }}/public-lifecycle.json
+          if-no-files-found: error
+          retention-days: 7
