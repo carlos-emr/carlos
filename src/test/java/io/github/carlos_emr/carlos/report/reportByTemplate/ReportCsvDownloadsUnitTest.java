@@ -364,6 +364,25 @@ class ReportCsvDownloadsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should offer no download when a report finishes after logout")
+    void shouldOfferNoDownload_whenTheReportFinishesAfterLogout() {
+        MockHttpSession ending = new MockHttpSession();
+        var earlier = ReportCsvDownloads.keep(store, ending, PROVIDER, List.of("earlier"), LIMIT, START);
+        var active = keep("other");
+        ending.invalidate();
+
+        var discarded = ReportCsvDownloads.keep(store, ending, PROVIDER,
+                List.of("late", "over-the-limit"), LIMIT, START);
+
+        assertThat(discarded.token()).isNull();
+        assertThat(discarded.downloadable()).containsExactly(false, false);
+        assertThat(discarded.withheld()).containsExactly(false, true);
+        assertThat(ReportCsvDownloads.find(ending, PROVIDER, earlier.token(), null, START)).isEmpty();
+        assertThat(text(ReportCsvDownloads.find(session, PROVIDER, active.token(), null, START))).isEqualTo("other");
+        assertThat(store.bytes()).isEqualTo(5);
+    }
+
+    @Test
     @DisplayName("should count UTF-8 bytes exactly as String.getBytes encodes them, and stop once over the limit")
     void shouldCountUtf8Bytes_asGetBytesEncodesThem() {
         for (String csv : new String[] {"", "abc", "é", "１２", "\uD83D\uDE00", "a\uD83Db", "\uDE00", "x\uD83D", "Zoë,\"q\"\r\n"}) {

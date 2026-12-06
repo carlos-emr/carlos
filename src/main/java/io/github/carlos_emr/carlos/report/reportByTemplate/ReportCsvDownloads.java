@@ -189,7 +189,7 @@ public final class ReportCsvDownloads {
     /**
      * Keeps one report run's CSVs in {@code store} and returns its token. Empty and null CSVs offer no
      * download; a CSV over {@code maxCsvBytes} in UTF-8 is held back. Nothing is kept, and no token issued, when
-     * no query has a CSV.
+     * no query has a CSV or the session ended before the result could be stored.
      */
     static Kept keep(Store store, HttpSession session, String providerNo, List<String> csvs, int maxCsvBytes, long now) {
         byte[][] kept = new byte[csvs.size()][];
@@ -212,7 +212,10 @@ public final class ReportCsvDownloads {
             token = newToken();
             long sessionBudget = (long) MAX_RESULTS_PER_SESSION * maxCsvBytes;
             SessionResults results = results(session, store);
-            results.store.add(results, new Result(token, providerNo, now, kept, bytes), sessionBudget, now);
+            if (!results.store.add(results, new Result(token, providerNo, now, kept, bytes), sessionBudget, now)) {
+                token = null;
+                Collections.fill(downloadable, false);
+            }
         }
         return new Kept(token, Collections.unmodifiableList(downloadable), Collections.unmodifiableList(withheld));
     }
@@ -364,12 +367,12 @@ public final class ReportCsvDownloads {
         /**
          * Adds {@code result} to {@code owner}, first dropping every expired result, then the session's oldest
          * results beyond its bounds, then the oldest results of any session beyond the store's. The new result
-         * itself is always kept.
+         * itself is kept if its session still exists. Returns whether the result was stored.
          */
-        synchronized void add(SessionResults owner, Result result, long sessionBudget, long now) {
+        synchronized boolean add(SessionResults owner, Result result, long sessionBudget, long now) {
             dropExpired(now);
             if (owner.closed) {
-                return;
+                return false;
             }
             while (!owner.byToken.isEmpty() && (owner.byToken.size() >= MAX_RESULTS_PER_SESSION
                     || owner.bytes + result.bytes > sessionBudget)) {
@@ -383,6 +386,7 @@ public final class ReportCsvDownloads {
             owner.bytes += result.bytes;
             results.add(result);
             bytes += result.bytes;
+            return true;
         }
 
         /** The result {@code owner} holds under {@code token}, after dropping every expired result; else null. */
