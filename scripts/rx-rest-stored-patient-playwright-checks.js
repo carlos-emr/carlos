@@ -94,7 +94,7 @@ async function workflow(s) {
     h.assert(type.startsWith('image/png') && image.subarray(0, 8).equals(PNG_SIGNATURE), 'The watermark is not a PNG');
     h.assert(printState() === JSON.stringify([['', '']]), 'The prescription was already marked printed');
     const printed = await context.request.post(`${rest}/recordPrescriptionPrint/${ids.script}`,
-      { headers: { Accept: 'application/json' } });
+      { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
     await printed.dispose();
     h.assert(printed.status() === 200, `recordPrescriptionPrint answered HTTP ${printed.status()}`);
     h.assert(sql.value(`SELECT date_printed IS NOT NULL FROM prescription WHERE script_no=${ids.script}`) === '1',

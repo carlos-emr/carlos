@@ -26,7 +26,7 @@ const BASE = 'http://127.0.0.1:8080/carlos';
  */
 
 test('the expected refusal is the one LoginFilter actually performs', () => {
-  assert.match(LOGIN_FILTER, /sendRedirect\(contextPath \+ "\/logoutPage"\)/);
+  assert.match(LOGIN_FILTER, /sendRedirect\(ContainerRequestPath\.localPath\(contextPath,\s*"\/logoutPage"\)\)/);
   assert.ok(isLoginSurface('http://host/carlos/logoutPage', '/carlos'));
   assert.deepEqual(REFUSED_STATUSES, [401, 403]);
 });

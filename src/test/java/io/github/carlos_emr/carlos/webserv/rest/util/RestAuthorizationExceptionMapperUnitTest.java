@@ -56,54 +56,56 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 class RestAuthorizationExceptionMapperUnitTest {
 
     @Test
-    @DisplayName("should answer a missing-object SecurityException with an empty 403 and log the object")
-    void shouldAnswer403_forMissingSecObjectSecurityException() {
-        try (LogCapture log = LogCapture.forLogger(SecurityExceptionMapper.class)) {
-            Response response = new SecurityExceptionMapper()
-                    .toResponse(new SecurityException("missing required sec object (_newCasemgmt.DxRegistry)"));
-
-            assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(response.hasEntity()).isFalse();
-            assertThat(log.messages()).containsExactly(
-                    "REST request refused: missing required sec object (_newCasemgmt.DxRegistry)");
-        }
-    }
-
-    @Test
-    @DisplayName("should not log a SecurityException message outside the sec-object convention")
-    void shouldOmitMessage_forUnconventionalSecurityException() {
-        try (LogCapture log = LogCapture.forLogger(SecurityExceptionMapper.class)) {
-            Response response = new SecurityExceptionMapper()
+    @DisplayName("should answer a SecurityException with a structured 403 and redact exception message from logs")
+    void shouldAnswer403_forSecurityExceptionWithRedactedDiagnostics() {
+        try (LogCapture log = LogCapture.forLogger(
+                io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper.class)) {
+            Response response = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper()
                     .toResponse(new SecurityException("access to demographic 12345 is locked"));
 
             assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(log.messages()).containsExactly("REST request refused by a SecurityException");
+            assertThat(response.getEntity()).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse.class);
+            assertThat(((io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse) response.getEntity()).getCode())
+                    .isEqualTo("SECURITY_ERROR");
             assertThat(String.join("\n", log.messages())).doesNotContain("12345");
         }
     }
 
     @Test
-    @DisplayName("should answer AccessDeniedException with a generic 403 without exposing subject or permission")
+    @DisplayName("should answer AccessDeniedException with a structured 403 without exposing subject id")
     void shouldAnswer403_forAccessDeniedException() {
-        try (Response response = new AccessDeniedExceptionMapper()
+        try (Response response = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper()
                 .toResponse(new AccessDeniedException("_rx", "w", 4321))) {
             assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(response.getEntity()).isEqualTo("Access denied");
+            assertThat(response.getEntity()).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse.class);
+            var body = (io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse) response.getEntity();
+            assertThat(body.getCode()).isEqualTo("ACCESS_DENIED");
+            assertThat(body.getMessage()).doesNotContain("4321");
         }
     }
 
     @ParameterizedTest(name = "{0} server {1}")
     @CsvSource({"spring_ws.xml, /rs", "applicationContextREST.xml, /services"})
-    @DisplayName("should register application mappers on each REST surface")
+    @DisplayName("should register application mappers on each REST surface without duplicate Jackson provider")
     void shouldRegisterApplicationMappers_onEachRestSurface(String config, String address) throws Exception {
-        assertThat(providerClasses(config, address)).doesNotHaveDuplicates()
-                .doesNotContain(SecurityExceptionMapper.class.getName(), AccessDeniedExceptionMapper.class.getName()).contains(
-                io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper.class.getName(),
-                io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper.class.getName(),
-                io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.PatientDirectiveExceptionMapper.class.getName(),
-                io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper.class.getName(),
-                io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.ConversionExceptionMapper.class.getName(),
-                io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper.class.getName());
+        List<String> providers = providerClasses(config, address);
+        assertThat(providers).doesNotHaveDuplicates()
+                .doesNotContain(
+                        "io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper",
+                        "io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper",
+                        "com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider")
+                .contains(
+                        io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper.class.getName(),
+                        io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper.class.getName(),
+                        io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.PatientDirectiveExceptionMapper.class.getName(),
+                        io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper.class.getName(),
+                        io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.ConversionExceptionMapper.class.getName(),
+                        io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper.class.getName());
+        if ("/rs".equals(address)) {
+            assertThat(providers).contains(RestCsrfRequestFilter.class.getName());
+        } else {
+            assertThat(providers).doesNotContain(RestCsrfRequestFilter.class.getName());
+        }
     }
 
     /** Bean classes declared inside the {@code jaxrs:providers} of the server at {@code address}. */
