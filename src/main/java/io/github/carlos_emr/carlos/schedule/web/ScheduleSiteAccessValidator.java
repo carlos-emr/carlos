@@ -90,7 +90,7 @@ public final class ScheduleSiteAccessValidator {
             return;
         }
         if (targetProviderNo == null || targetProviderNo.isBlank()) {
-            return;
+            throw new SecurityException("missing required sec object (_site_access_privacy)");
         }
         String target = targetProviderNo.trim();
         if (allowPublic && AsciiStrings.equalsIgnoreCase(PUBLIC_TEMPLATE_OWNER, target)) {
@@ -113,18 +113,20 @@ public final class ScheduleSiteAccessValidator {
 
     /**
      * Verifies that a multisite schedule location ({@code reason}) belongs to one of the caller's
-     * active sites when {@code _site_access_privacy} is enforced.
+     * active sites and to the target provider's active sites when {@code _site_access_privacy} is enforced.
      *
      * @param securityInfoManager SecurityInfoManager authorization manager
      * @param siteDao             SiteDao optional site DAO (may be {@code null} to resolve via Spring)
      * @param loggedInInfo        LoggedInInfo current user session context
+     * @param targetProviderNo    String provider whose schedule override is being saved
      * @param siteName            String submitted multisite location name (blank or {@code "NONE"} permitted)
      * @throws SecurityException when the caller is site-restricted and the site name is outside
-     *                           the caller's active sites
+     *                           the caller's or target provider's active sites
      */
     public static void requireSiteNameAccess(SecurityInfoManager securityInfoManager,
                                              SiteDao siteDao,
                                              LoggedInInfo loggedInInfo,
+                                             String targetProviderNo,
                                              String siteName) {
         if (!SiteChoice.isSiteAccessRestricted(securityInfoManager, loggedInInfo)) {
             return;
@@ -133,13 +135,22 @@ public final class ScheduleSiteAccessValidator {
             return;
         }
         String currentProviderNo = loggedInInfo.getLoggedInProviderNo();
-        if (currentProviderNo == null || currentProviderNo.isBlank()) {
+        if (currentProviderNo == null || currentProviderNo.isBlank()
+                || targetProviderNo == null || targetProviderNo.isBlank()) {
             throw new SecurityException("missing required sec object (_site_access_privacy)");
         }
+        String normalizedSiteName = siteName.trim();
         SiteDao resolvedDao = siteDao != null ? siteDao : SpringUtils.getBean(SiteDao.class);
         List<Site> callerSites = resolvedDao.getActiveSitesByProviderNo(currentProviderNo);
-        if (SiteChoice.offeredOrNull(siteName.trim(), callerSites) == null) {
+        if (SiteChoice.offeredOrNull(normalizedSiteName, callerSites) == null) {
             throw new SecurityException("missing required sec object (_site_access_privacy)");
+        }
+        String target = targetProviderNo.trim();
+        if (!currentProviderNo.equals(target)) {
+            List<Site> targetSites = resolvedDao.getActiveSitesByProviderNo(target);
+            if (SiteChoice.offeredOrNull(normalizedSiteName, targetSites) == null) {
+                throw new SecurityException("missing required sec object (_site_access_privacy)");
+            }
         }
     }
 

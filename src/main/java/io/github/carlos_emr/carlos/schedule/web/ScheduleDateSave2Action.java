@@ -160,7 +160,7 @@ public final class ScheduleDateSave2Action extends ActionSupport {
                         "Choose whether the provider is available on this date.");
             }
             String reason = request.getParameter("reason");
-            ScheduleSiteAccessValidator.requireSiteNameAccess(securityInfoManager, null, loggedInInfo, reason);
+            ScheduleSiteAccessValidator.requireSiteNameAccess(securityInfoManager, null, loggedInInfo, providerNo, reason);
             replacement = override(date, providerNo, available.charAt(0), 'c', reason,
                     request.getParameter("hour"), creator, ruleSchedule.active.charAt(0));
         } else if (ruleSchedule.getDateAvail(day)) {

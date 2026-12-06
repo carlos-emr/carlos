@@ -40,7 +40,7 @@ async function workflow(s) {
     fs.mkdirSync(screenshotDir, { recursive: true });
   }
 
-  const anon = await pwRequest.newContext({ ignoreHTTPSErrors: true });
+  const anon = await pwRequest.newContext({ ignoreHTTPSErrors: config.ignoreHTTPSErrors });
   s.cleanup(async () => {
     await anon.dispose();
   });
@@ -174,13 +174,14 @@ async function workflow(s) {
   await s.step('normal clinical schedule settings and admin jobs UI continue working', async () => {
     const page = await context.newPage();
     try {
-      const schedResp = await page.goto(appUrl('/schedule/TemplateSetting'), { waitUntil: 'networkidle' });
+      const schedResp = await page.goto(appUrl('/schedule/TemplateSetting'), { waitUntil: 'networkidle' }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- appUrl rejects non-root-relative paths and validateBaseUrl restricts hosts to loopback unless explicitly opted out of
       h.assert(schedResp && schedResp.status() === 200, `Schedule TemplateSetting expected 200, got ${schedResp && schedResp.status()}`);
       if (screenshotDir) {
         await page.screenshot({ path: path.join(screenshotDir, '01-schedule-template-setting.png'), fullPage: true });
       }
-      const jobsResp = await page.goto(appUrl('/admin/Jobs'), { waitUntil: 'networkidle' });
-      if (jobsResp && jobsResp.status() === 200 && screenshotDir) {
+      const jobsResp = await page.goto(appUrl('/admin/ViewJobs'), { waitUntil: 'networkidle' }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- appUrl rejects non-root-relative paths and validateBaseUrl restricts hosts to loopback unless explicitly opted out of
+      h.assert(jobsResp && jobsResp.status() === 200, `Admin ViewJobs expected 200, got ${jobsResp && jobsResp.status()}`);
+      if (screenshotDir) {
         await page.screenshot({ path: path.join(screenshotDir, '02-admin-jobs-rest-ui.png'), fullPage: true });
       }
     } finally {

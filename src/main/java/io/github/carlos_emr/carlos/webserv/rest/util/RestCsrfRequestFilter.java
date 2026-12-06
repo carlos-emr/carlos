@@ -44,6 +44,8 @@ import org.apache.logging.log4j.Logger;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.session.LogicalSession;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -126,7 +128,7 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
         LOGGER.warn("Rejected session REST {} request by CSRF filter: reason={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 LogSafe.sanitize(method),
                 rejection,
-                LogSafe.sanitize(httpRequest == null ? null : httpRequest.getRemoteAddr()));
+                LogSafe.sanitize(httpRequest.getRemoteAddr()));
         requestContext.abortWith(Response.status(Response.Status.FORBIDDEN)
                 .type(MediaType.APPLICATION_JSON)
                 .entity(ErrorResponse.of("CSRF_FORBIDDEN", "Cross-origin or unverified state-changing request rejected."))
@@ -261,6 +263,8 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
         return req instanceof HttpServletRequest servletRequest ? servletRequest : null;
     }
 
+    // FindSecBugs SERVLET_HEADER: CSRF defense reads Sec-Fetch-Site, Origin, Referer, and CSRF-TOKEN solely to reject cross-origin/unverified writes or compare against the session CsrfGuard token.
+    @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "Reads Sec-Fetch-Site, Origin, Referer, and CSRF-TOKEN strictly for fail-closed CSRF rejection or constant-time CsrfGuard token validation; never grants privileges or echoes unencoded")
     private static List<String> headerValues(ContainerRequestContext requestContext,
                                              HttpServletRequest httpRequest,
                                              String headerName) {
@@ -351,6 +355,8 @@ public final class RestCsrfRequestFilter implements ContainerRequestFilter {
     private record ExpectedOrigin(String scheme, String host, int effectivePort) {
     }
 
+    // FindSecBugs SERVLET_SERVER_NAME: reads container-resolved scheme/host/port solely as the expected same-origin target that incoming Origin/Referer headers must match.
+    @SuppressFBWarnings(value = "SERVLET_SERVER_NAME", justification = "Reads container-resolved server name solely to build the expected same-origin target for Origin/Referer comparison; cross-site browsers cannot forge the Host header")
     private static ExpectedOrigin resolveExpectedOrigin(ContainerRequestContext requestContext,
                                                         HttpServletRequest httpRequest) {
         if (httpRequest != null
