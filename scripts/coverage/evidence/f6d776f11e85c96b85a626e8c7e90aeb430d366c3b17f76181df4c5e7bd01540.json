@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
-  "sourceTree": "5faa315c8ccb49e9fb463b066257d27e6220bebf",
-  "comparisonSha256": "5ca034804cc7caaeadbe72f4348b29e9a9f1af4bcd72800fee741ec9900e62f0",
-  "baselineCommit": "e94ac03fd7261262e9b0aab772044f455c994fb5",
-  "baselineSourceTree": "5faa315c8ccb49e9fb463b066257d27e6220bebf",
-  "baselineReportSha256": "71a6b27006c09afc31bec1a0570b50aa5270d9c5f4ca450707c30bc944feac35",
+  "sourceTree": "1b14bfe6299d75774c007d05867cf8e943006bec",
+  "comparisonSha256": "6541a7644558b08f992ae4c03ae19fcd319f73aac9935239e027621cbc3486e7",
+  "baselineCommit": "6d3c762eeb0c0e0ffff65c7ed860a05965a00e9d",
+  "baselineSourceTree": "1b14bfe6299d75774c007d05867cf8e943006bec",
+  "baselineReportSha256": "4e9578072bf975a422f72e29f9efe7b71f50bab1b8859f1714af789fe3770b04",
   "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
   "baselineTestCounts": {
-    "tests": 752,
+    "tests": 758,
     "failures": 0,
     "errors": 0,
     "skipped": 0
@@ -20,14 +20,14 @@
     "io.github.carlos_emr.carlos.utility.ResponseFilterLifecycleIntegrationTest",
     "io.github.carlos_emr.carlos.utility.ResponseSanitizationFilterUnitTest"
   ],
-  "baselineTestReportsSha256": "f747bf6ff71609fe13ef0e540edcbd89ffdefca92e23aa0f5615ccee02115e97",
+  "baselineTestReportsSha256": "d5c65c224a71988ea3c5c54b5782557f56bfb345f5b30bb30a43406d7f54541a",
   "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
-      "lines": 93.61,
-      "sourceBlob": "744af4ff30ab0daa3f05e5971478ef2949b0b61f",
-      "instructions": 95.09,
-      "branches": 80.43
+      "lines": 98.38,
+      "sourceBlob": "e2e51ffb92fca75a2d164d2e4863ffdaeadce8c0",
+      "instructions": 99.6,
+      "branches": 83.87
     }
   }
 }
