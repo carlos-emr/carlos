@@ -98,11 +98,11 @@ async function workflow(s) {
     const [updated] = await Promise.all([
       rx.waitForResponse(response => isPost(response, '/rx/WriteScript')
         && new URLSearchParams(response.request().postData()).get('action') === 'updateQty'),
-      quantity.blur(),
+      // A clinician can click Save Only directly from Quantity. That single click
+      // must persist both the field edit and the prescription.
+      saveOnly(rx),
     ]);
     h.assert(updated.status() === 200, `The quantity was refused (HTTP ${updated.status()})`);
-    await rx.waitForLoadState('networkidle');
-    await saveOnly(rx);
     const id = sql.value(`SELECT drugid FROM drugs WHERE demographic_no=${patient} AND customName=${q(marker + ' liquid')}`);
     h.assert(/^[1-9]\d*$/.test(id), 'The liquid medication was not saved');
     const row = sql.rows(`SELECT quantity,unitName FROM drugs WHERE drugid=${id}`)[0];
