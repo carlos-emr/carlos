@@ -12,6 +12,10 @@ UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
 UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
 PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
 BOUND_FAMILIES = {
+    "Oscar19ImportedTextMariaDbIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedTextMariaDbIntegrationTest",
+    "Oscar19ImportedBillingMariaDbIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedBillingMariaDbIntegrationTest",
     UNMERGE_FAMILY: UNMERGE_CLASS,
     PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
     "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
@@ -49,6 +53,8 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    "Oscar19ImportedTextMariaDbIntegrationTest": {"shouldReadCompleteLabFields_whenHydratingImportedRows"},
+    "Oscar19ImportedBillingMariaDbIntegrationTest": {"shouldReadCompleteBillingIdentifiers_whenHydratingImportedClaims"},
     "BilledProviderReportDaoIntegrationTest": {
         "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb",
         "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
@@ -411,6 +417,8 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                        "ArchiveAuditTimestampIntegrationTest": 2,
                        "CaseManagementNoteLockMariaDbIntegrationTest": 15,
                        "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+                       "Oscar19ImportedTextMariaDbIntegrationTest": 1,
+                       "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
                        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                        "FormBPMHDaoPersistenceIntegrationTest": 2,
                        "SpecialistContactEditPersisterIntegrationTest": 4,
@@ -445,6 +453,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                            "ArchiveAuditTimestampIntegrationTest": 2,
                            "CaseManagementNoteLockMariaDbIntegrationTest": 15,
                            "Hl7TextInfoChainLockMariaDbIntegrationTest": 12,
+                          "Oscar19ImportedTextMariaDbIntegrationTest": 1,
                            "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                            "FormBPMHDaoPersistenceIntegrationTest": 2,
                            "SpecialistContactEditPersisterIntegrationTest": 4,
