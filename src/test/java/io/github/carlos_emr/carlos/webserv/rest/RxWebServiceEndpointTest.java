@@ -64,7 +64,7 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.PrescriptionConverter
 import io.github.carlos_emr.carlos.webserv.rest.to.DrugResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugTo1;
-import io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.util.DrugXmlContextResolver;
 
 /**
@@ -383,7 +383,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), eq(100))).thenReturn(false);
         try (Response response = request().path("/rx/drugs/all/100").get()) {
             assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(response.readEntity(String.class)).isEqualTo("Access denied");
+            assertThat(response.readEntity(String.class)).contains("\"code\":\"ACCESS_DENIED\"").doesNotContain("100");
         }
         org.mockito.Mockito.verifyNoInteractions(mockRxManager, mockDrugConverter);
     }

@@ -72,7 +72,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
-import io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
 
 /**
  * CXF local-transport endpoint tests for {@link DemographicService} using CXF local transport.
@@ -630,7 +630,10 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             }
             try (Response response = request().path("/demographics/42").query("includes[]", include).get()) {
                 assertThat(response.getStatus()).isEqualTo(403);
-                assertThat(response.hasEntity()).isFalse();
+                assertThat(response.readEntity(String.class))
+                        .contains("\"code\":\"SECURITY_ERROR\"")
+                        .doesNotContain("42")
+                        .doesNotContain("import");
             }
             verifyNoInteractions(mockProjectionRecords, mockDemographicManager, mockAllergyManager,
                     mockMeasurementManager, mockNoteManager, mockRxManager);
