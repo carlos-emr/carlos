@@ -54,6 +54,66 @@ def prepare(private_dir, temp_dir):
     gate.write_json(private_dir / "config.json", config)
 
 
+def preservation_contract(directory):
+    path = directory / "transition" / "private-preservation-check.log"
+    if not path.is_file():
+        return {"present": False}
+    lines = path.read_text(errors="replace").splitlines()
+    # Never forward private log lines, values, dynamic paths or database names.
+    # Each match exports only its predeclared source-code identifier.
+    patterns = {
+        "health": r"^FAIL carlos-ctl health check failed$",
+        "package-status": r"^FAIL upgrade command failed",
+        "modern-chart": r"^FAIL mandatory AbandonOldChart",
+        "service": r"^FAIL service is ",
+        "migration-count": r"^FAIL flyway count=",
+        "new-migrations": r"^FAIL new migrations were:",
+        "lost-migrations": r"^FAIL migrations missing after upgrade:",
+        "operator-password": r"^FAIL selected administrator password",
+        "operator-pin": r"^FAIL selected administrator PIN",
+        "operator-reset": r"^FAIL forcePasswordReset",
+        "settings": r"^FAIL cfg[.]carlos[.]properties[.]sha changed:",
+        "configuration": r"^FAIL cfg[.](?:carlos-emr[.]env[.]sha|backup[.]env[.]sha|tls[.]cert[.]sha|province|tz|dbname|tls[.]mode) changed:",
+        "reporting-account": r"^FAIL the package ships the Query by Example",
+        "clinical-row-count": r"^FAIL rows[.][A-Za-z]+ changed:",
+        "document-files": r"^FAIL [0-9]+ document file",
+        "identity": r"^FAIL build tag:",
+        "https": r"^FAIL front door ",
+        "cli-package": r"^FAIL carlos-ctl is ",
+        "cli-ownership": r"^FAIL /usr/(?:sbin|share/man)/",
+        "cli-location": r"^FAIL /usr/lib/carlos-ctl/carlos_ctl/cli[.]py missing",
+        "cli-stale": r"^FAIL (?:pre-split|orphaned) ",
+        "manifests": r"^FAIL installed OSCAR 19 manifest kinds",
+        "cli-health-versions": r"^FAIL check does not name ",
+        "cli-unit": r"^FAIL carlos-emr-provision[.]service ExecStart:",
+        "cli-bytecode": r"^FAIL (?:the shim does not|check wrote) ",
+        "default-migration": r"^FAIL .*(?:was not (?:reset|migrated)|migration sentinel missing)",
+        "partial-baseline": r"^ERROR: post-upgrade baseline failed",
+        "missing-file": r"No such file or directory",
+        "module-import": r"(?:ModuleNotFoundError|ImportError)",
+        "denied": r"Permission denied",
+        "full-device": r"No space left on device",
+        "migration-inventory": r"^Upgrade expectations refused:",
+        "missing-snapshot-field": r"^ERROR: (?:missing, duplicate|non-numeric snapshot|invalid credential digest)",
+        "document-inventory": r"^(?:ERROR: document inventory|Document inventory row count)",
+        "identity-input": r"^(?:ERROR: (?:target package build identity|EXPECT_TAG)|target package requires exactly)",
+        "pre-snapshot": r"^(?:PRE snapshot |ERROR: (?:capture a fresh|PRE and POST))",
+        "mysql": r"(?:ERROR [0-9]+ [(]|mariadb: )",
+        "shell-unbound": r"unbound variable",
+        "directory-unreadable": r"Not a directory|Is a directory",
+        "python-traceback": r"^Traceback [(]",
+    }
+    groups = {name: re.compile(expr) for name, expr in patterns.items()}
+    failures = sorted(key for key, expression in groups.items() if any(expression.search(line) for line in lines))
+    return {"present": True, "categories": failures,
+            "failedAssertions": sum(line.startswith("FAIL ") for line in lines),
+            "reachedAssertions": "== assertions ==" in lines,
+            "reachedIdentityCheck": any("build tag" in line and line.startswith(("PASS ", "FAIL ")) for line in lines),
+            "finished": any(re.fullmatch(r"== [0-9]+ passed, [0-9]+ failed ==", line) for line in lines),
+            "unclassified": any(line.startswith(("FAIL ", "ERROR:")) and
+                                not any(x.search(line) for x in groups.values()) for line in lines)}
+
+
 def transition_diagnostics(directory):
     # Match errors against literal messages in the pinned release. Private text,
     # record keys, paths, and values never enter the public report.
@@ -82,7 +142,7 @@ def transition_diagnostics(directory):
     log_signals = ("No space left on device", "Permission denied", "ModuleNotFoundError",
                    "No such file or directory", "Read-only file system", "Failed to fetch",
                    "No usable sandbox", "No matching distribution found")
-    return {"detailsPresent": bool(data), "transactionAttempted": data.get("transactionAttempted") is True,
+    return {"preservationContract": preservation_contract(directory), "detailsPresent": bool(data), "transactionAttempted": data.get("transactionAttempted") is True,
             "assertions": assertions, "messagesFromRelease": sorted(codes),
             "failureType": data.get("failureType") if data.get("failureType") in
             ("EvidenceError", "FileNotFoundError", "PermissionError", "OSError", "TimeoutExpired",
