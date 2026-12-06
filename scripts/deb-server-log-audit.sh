@@ -44,8 +44,8 @@
 #                 log alike: the boot starts at the first journal entry of
 #                 `journalctl -b`). deb-docker-validation.sh writes
 #                 CARLOS_LOG_AUDIT_SINCE into /root/suite-env.sh.
-#   --baseline    tab-separated "regex<TAB>reason" lines; a signature matching
-#                 a regex is reported as known, not failed. Default
+#   --baseline    tab-separated regex and reason with an optional "request" column.
+#                 Request-scoped rules require a matched event when --fault-receipts is active. Default
 #                 scripts/lib/server-log-baseline.tsv. Every reason must cite
 #                 an issue (#NNNN), an app-findings-log.md finding, or a doc.
 #   --include-warn  also reject unexplained WARN signatures for release qualification.
@@ -255,8 +255,9 @@ while read -r count role; do
 done < <(awk -F'\t' '$2 != "" { print $2 }' "$work/events.tsv" | sort | uniq -c)
 while read -r count signature; do
   matched=""
-  while IFS=$'\t' read -r regex reason; do
+  while IFS=$'\t' read -r regex reason scope; do
     [ -n "$regex" ] || continue
+    if [ "$scope" = request ] && [ -n "$FAULT_RECEIPTS" ]; then continue; fi
     if printf '%s\n' "$signature" | grep -Eq -- "$regex"; then matched="$reason"; break; fi
   done < "$work/baseline.tsv"
   if [ -n "$matched" ]; then

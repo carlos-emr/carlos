@@ -4,7 +4,6 @@
 const {createHash, randomUUID} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const readline = require('node:readline');
 const {EVENT_START, serverLogFromEnvironment, splitLogEvents} = require('./server-log');
 
 const receiptName = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/;
@@ -19,12 +18,37 @@ const types = {
     causes: ['java.lang.RuntimeException', ...labCauses]},
   'app.CarlosExceptionMappingInterceptor': {role: 'cpp-rollback', causes: cppCauses},
 };
+const cmlRules = [
+  {role: 'invalid-cml-parser', logger: 'parsers.Factory', frame: 'parsers.CMLHandler.init',
+    message: 'Could not create message handler: io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler. Using default message handler instead.',
+    exception: 'ca.uhn.hl7v2.parser.EncodingNotSupportedException'},
+  {role: 'invalid-cml-fallback', logger: 'parsers.Factory', frame: 'parsers.DefaultGenericHandler.init',
+    message: 'Could not create message handler', exception: 'java.lang.StringIndexOutOfBoundsException'},
+  {role: 'invalid-cml-upload', logger: 'handlers.CMLHandler', frame: 'upload.MessageUploader.routeReport',
+    message: 'Could not upload message:', exception: 'java.lang.Exception'},
+  {role: 'invalid-cml-handler', logger: 'handlers.CMLHandler', frame: 'upload.MessageUploader.routeReport',
+    message: 'Error', exception: 'java.lang.Exception'},
+];
+const cmlLoggers = new Set(cmlRules.map(rule => rule.logger));
+
+function recognizedCmlEvent(event, message, stack) {
+  const firstFrame = stack.map(line => /^\s+at io\.github\.carlos_emr\.carlos\.lab\.ca\.all\.([\w.$]+)\(/.exec(line)?.[1]).find(Boolean);
+  const causes = stack.map(line => /^(?:Caused by: |Suppressed: )?([\w.$]+(?:Exception|Error))(?::|$)/.exec(line)?.[1]).filter(Boolean);
+  const rule = cmlRules.find(item => item.logger === event.logger && item.message === message && item.frame === firstFrame
+    && causes.length === 1 && causes[0] === item.exception);
+  if (!rule) return null;
+  const markers = new Set(event.text.match(/SYNTHETIC INVALID LAB [A-F0-9]{8}\b/g));
+  const digest = createHash('sha256').update(event.text.trimEnd()).digest('hex');
+  return {role: rule.role, digest, marker: markers.size === 1 ? [...markers][0] : null};
+}
 
 function recognizedEvent(event) {
-  if (event.level !== 'ERROR' || !Object.hasOwn(types, event.logger)) return null;
-  const rule = types[event.logger];
+  if (event.level !== 'ERROR') return null;
   const [first, ...rest] = event.text.split('\n');
   const message = first.slice(first.indexOf(') - ') + 4).trim();
+  if (cmlLoggers.has(event.logger)) return recognizedCmlEvent(event, message, rest);
+  if (!Object.hasOwn(types, event.logger)) return null;
+  const rule = types[event.logger];
   const causes = rest.map(line => /^(?:Caused by: |Suppressed: )?([\w.$]+(?:Exception|Error|Throwable))$/.exec(line)?.[1]).filter(Boolean);
   if (causes.length !== rule.causes.length || causes.some((name, i) => name !== rule.causes[i])) return null;
   let incident;
@@ -45,13 +69,19 @@ function startFaultObservation(scenario, env = process.env) {
   const log = serverLogFromEnvironment(env);
   if (!log.configured) throw new Error('Installed fault observation requires a readable application log');
   const mark = log.mark();
-  return function confirm(responseHtml = '') {
+  return function confirm(evidence = '') {
     const records = splitLogEvents(log.since(mark)).map(recognizedEvent).filter(Boolean);
     let selected;
     if (scenario === 'invalid-lab') {
-      selected = records.filter(record => record.role.startsWith('invalid-lab-'));
+      selected = records.filter(record => record.role.startsWith('invalid-'));
+      if (selected.some(record => record.role.startsWith('invalid-cml-'))) {
+        if (!/^SYNTHETIC INVALID LAB [A-F0-9]{8}$/.test(evidence) || selected[0].marker !== evidence
+            || selected.length !== cmlRules.length || selected.some((record, index) => record.role !== cmlRules[index].role)) {
+          throw new Error('The rejected CML upload could not be correlated with its fixture and four journal events');
+        }
+      }
     } else if (scenario === 'cpp-rollback') {
-      const id = incidentOnPage.exec(responseHtml)?.[1].toLowerCase();
+      const id = incidentOnPage.exec(evidence)?.[1].toLowerCase();
       if (!id) throw new Error('The rejected CPP response did not identify its incident');
       selected = records.filter(record => record.role === 'cpp-rollback' && record.incident === id);
     } else throw new Error('Unknown installed fault scenario');
@@ -70,13 +100,30 @@ function startFaultObservation(scenario, env = process.env) {
   };
 }
 
+// The shell audit numbers records by LF. HAPI can echo a lone HL7 carriage
+// return inside an exception message. Counting that byte as a new record
+// would assign the next verified event to the wrong awk line.
+async function* journalLines(logFile) {
+  let pending = '';
+  for await (const chunk of fs.createReadStream(logFile, {encoding: 'utf8'})) {
+    const lines = (pending + chunk).split('\n');
+    pending = lines.pop();
+    for (const line of lines) yield line.replace(/\r$/, '');
+  }
+  if (pending) yield pending;
+}
+
 async function verifiedEventLines(logFile, directory) {
   const expected = new Map();
-  const roles = new Set(Object.values(types).map(rule => rule.role));
+  const roles = new Set([...Object.values(types), ...cmlRules].map(rule => rule.role));
   for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
     if (!entry.isFile() || !receiptName.test(entry.name)) throw new Error('Invalid installed fault receipt');
     const events = JSON.parse(fs.readFileSync(path.join(directory, entry.name), 'utf8'));
-    if (!Array.isArray(events) || events.length < 1 || events.length > 2) throw new Error('Invalid installed fault list');
+    if (!Array.isArray(events) || events.length < 1 || events.length > cmlRules.length) throw new Error('Invalid installed fault list');
+    if (events.some(event => event?.role?.startsWith('invalid-cml-'))
+        && (events.length !== cmlRules.length || events.some((event, index) => event.role !== cmlRules[index].role))) {
+      throw new Error('Incomplete installed CML fault list');
+    }
     for (const {role, digest} of events) {
       if (!roles.has(role) || !/^[a-f0-9]{64}$/.test(digest) || expected.has(digest)) throw new Error('Invalid or repeated installed fault event');
       expected.set(digest, role);
@@ -93,13 +140,12 @@ async function verifiedEventLines(logFile, directory) {
     }
     current = null;
   }
-  const lines = readline.createInterface({input: fs.createReadStream(logFile), crlfDelay: Infinity});
-  for await (const line of lines) {
+  for await (const line of journalLines(logFile)) {
     lineNumber++;
     const header = EVENT_START.exec(line);
     if (header || line.startsWith('CATALINA ')) {
       finish();
-      if (header && header[2] === 'ERROR' && Object.hasOwn(types, header[3])) {
+      if (header && header[2] === 'ERROR' && (Object.hasOwn(types, header[3]) || cmlLoggers.has(header[3]))) {
         current = {level: header[2], logger: header[3], text: line, start: lineNumber};
       }
     } else if (current) current.text += '\n' + line;

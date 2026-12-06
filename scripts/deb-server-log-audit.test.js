@@ -183,7 +183,8 @@ test('should explain every shipped baseline entry with an issue, a recorded find
   assert.ok(entries.length > 0, 'the shipped baseline is empty');
   for (const entry of entries) {
     const fields = entry.split('\t');
-    assert.equal(fields.length, 2, `baseline entry must be "regex<TAB>reason": ${entry}`);
+    assert.ok(fields.length === 2 || (fields.length === 3 && fields[2] === 'request'),
+      `baseline entry needs a regex, reason and optional request scope: ${entry}`);
     const [regex, reason] = fields;
     assert.ok(regex.startsWith('^'), `baseline regex must be anchored: ${regex}`);
     assert.doesNotThrow(() => baselinePattern(regex), `baseline regex does not compile: ${regex}`);
@@ -398,7 +399,7 @@ function observedFault(t) {
     receipts,
     mark: (type) => startFaultObservation(type, {CARLOS_PACKAGE_FAULT_RECEIPTS: receipts, LAB_UPLOAD_SERVER_LOG: log}),
     append: (text) => fs.appendFileSync(log, text + '\n'),
-    inspect: (lines) => audit(t, lines, {args: ['--fault-receipts', receipts]}),
+    inspect: (lines, baseline) => audit(t, lines, {baseline, args: ['--fault-receipts', receipts]}),
   };
 }
 
@@ -412,6 +413,61 @@ const invalidLabPair = [
   'Caused by: ca.uhn.hl7v2.HL7Exception',
   'Caused by: org.xml.sax.SAXParseException',
 ].join('\n');
+
+function invalidCmlJournal(marker, minute = '00') {
+  const app = 'io.github.carlos_emr.carlos.lab.ca.all.';
+  const at = (location) => '\tat ' + app + location;
+  const time = '2026-12-05 18:' + minute + ':01,';
+  return [
+    time + '100 ERROR parsers.Factory (Factory.java:242) - Could not create message handler: ' + app + 'parsers.CMLHandler. Using default message handler instead.',
+    'ca.uhn.hl7v2.parser.EncodingNotSupportedException: ' + marker + '\rend of synthetic segment\r', at('parsers.CMLHandler.init(CMLHandler.java:90)'),
+    time + '101 ERROR parsers.Factory (Factory.java:251) - Could not create message handler',
+    'java.lang.StringIndexOutOfBoundsException: index 3', at('parsers.DefaultGenericHandler.init(DefaultGenericHandler.java:121)'),
+    time + '102 ERROR handlers.CMLHandler (CMLHandler.java:96) - Could not upload message: ',
+    'java.lang.Exception: Unabled to continue. No valid handler found.', at('upload.MessageUploader.routeReport(MessageUploader.java:105)'),
+    time + '103 ERROR handlers.CMLHandler (CMLHandler.java:97) - Error',
+    'java.lang.Exception: Unabled to continue. No valid handler found.', at('upload.MessageUploader.routeReport(MessageUploader.java:105)'),
+  ].join('\n');
+}
+
+test('the installed CML audit requires the four journal events from the rejected synthetic file', t => {
+  const fixture = observedFault(t);
+  const baseline = fs.readFileSync(BASELINE, 'utf8');
+  const marker = 'SYNTHETIC INVALID LAB 0A234567';
+  const block = invalidCmlJournal(marker);
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append(block);
+  assert.throws(() => confirm('SYNTHETIC INVALID LAB 89ABCDEF'), /could not be correlated/);
+  confirm(marker);
+  const result = fixture.inspect([block], baseline);
+  assert.equal(result.status, 0, result.out + result.err);
+  for (const role of ['parser', 'fallback', 'upload', 'handler']) assert.match(result.out, new RegExp('owned request invalid-cml-' + role));
+  const other = invalidCmlJournal('SYNTHETIC INVALID LAB 89ABCDEF', '01');
+  const unobserved = fixture.inspect([block, other], baseline);
+  assert.equal(unobserved.status, 1, unobserved.out);
+  assert.match(unobserved.out, /UNKNOWN.*parsers\.Factory/);
+  assert.match(unobserved.out, /UNKNOWN.*handlers\.CMLHandler/);
+  assert.doesNotMatch(unobserved.out, /89ABCDEF/);
+  const receipt = fs.readFileSync(path.join(fixture.receipts, fs.readdirSync(fixture.receipts)[0]), 'utf8');
+  assert.doesNotMatch(receipt, /SYNTHETIC|0A234567|MessageUploader|Exception/);
+  assert.equal(fixture.inspect([block, block], baseline).status, 2);
+});
+
+test('partial CML error groups and malformed receipt groups cannot qualify a package', t => {
+  const fixture = observedFault(t);
+  const baseline = fs.readFileSync(BASELINE, 'utf8');
+  const marker = 'SYNTHETIC INVALID LAB 123456AB';
+  const block = invalidCmlJournal(marker);
+  const confirm = fixture.mark('invalid-lab');
+  fixture.append(block.split('2026-12-05 18:00:01,103')[0]);
+  assert.throws(() => confirm(marker), /could not be correlated/);
+  assert.equal(fixture.inspect([block], baseline).status, 1);
+  fs.writeFileSync(path.join(fixture.receipts, '11111111-1111-4111-8111-111111111111.json'),
+    JSON.stringify([{role: 'invalid-cml-parser', digest: 'a'.repeat(64)}]));
+  assert.equal(fixture.inspect([block], baseline).status, 2);
+  // Standalone diagnostics retain their original classification.
+  assert.equal(audit(t, [block], {baseline}).status, 0);
+});
 
 test('qualifies only the two parser errors observed during one rejected lab upload', t => {
   const fixture = observedFault(t);
