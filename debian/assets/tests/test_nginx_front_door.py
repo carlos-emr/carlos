@@ -444,7 +444,7 @@ class TestSessionRestThrottle(unittest.TestCase):
     def test_every_session_rest_variant_uses_the_rest_zone(self):
         for path in ("/carlos/ws/rs", "/carlos/ws/rs/status/checkIfAuthed",
                      "/carlos/ws/rs/schedule/day/today", "/carlos/ws/rs;x/a",
-                     "/carlos;jsessionid=x/ws/rs/a", "/carlos/ws;x/rs/a", "/CARLOS/WS/RS/a"):
+                     "/carlos;jsessionid=x/ws/rs/a", "/carlos/ws;x/rs/a", "/carlos/WS/RS/a"):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), proxied("carlos_wsrest"))
 
@@ -487,7 +487,7 @@ class TestSoapTokenRevocationThrottle(unittest.TestCase):
                      "/carlos/ws/rs;x/soapTokens", "/carlos/ws;x/rs/soapTokens",
                      "/carlos;jsessionid=x/ws/rs/soapTokens", "/carlos//ws/rs//soapTokens",
                      "/carlos/ws/rs/%73oapTokens", "/carlos/ws/rs/x/../soapTokens",
-                     "/CARLOS/WS/RS/SOAPTOKENS"):
+                     "/carlos/WS/RS/SOAPTOKENS"):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), proxied(self.ZONE))
 
@@ -522,12 +522,12 @@ class TestCdsExportDownloadWait(unittest.TestCase):
         self.assertEqual(directives(body, "proxy_read_timeout"), [["24h"]])
         self.assertEqual(answer(self.DOWNLOAD), proxied())
 
-    def test_download_location_is_nested_in_the_proxy_catch_all(self):
-        # Nested, it inherits every proxy setting of `location /`; at server
-        # level it would inherit none of them.
-        catch_all = [body for name, args, body in https_server()
-                     if name == "location" and args == ["/"]][0]
-        self.assertIn(["=", self.DOWNLOAD], [args for name, args, _ in catch_all if name == "location"])
+    def test_download_location_is_nested_in_the_carlos_proxy_location(self):
+        # Nested, it inherits every proxy setting of `location /carlos/`; at
+        # server level it would inherit none of them.
+        carlos_proxy = [body for name, args, body in https_server()
+                        if name == "location" and args == ["/carlos/"]][0]
+        self.assertIn(["=", self.DOWNLOAD], [args for name, args, _ in carlos_proxy if name == "location"])
         self.assertNotIn(["=", self.DOWNLOAD],
                          [args for name, args, _ in https_server() if name == "location"])
 
@@ -536,8 +536,67 @@ class TestCdsExportDownloadWait(unittest.TestCase):
                      "/carlos/form/cdsExportDownload/x", "/carlos/provider/providercontrol"):
             with self.subTest(path=path):
                 modifier, pattern, body = route(path)
-                self.assertEqual((modifier, pattern), ("", "/"))
+                self.assertEqual((modifier, pattern), ("", "/carlos/"))
                 self.assertEqual(directives(body, "proxy_read_timeout"), [])
+
+
+class TestCarlosScopedProxy(unittest.TestCase):
+    """Issue #6679: front-door proxying is scoped strictly to /carlos; every
+    unknown top-level path outside /, /favicon.ico, and /carlos answers 404 so
+    no non-/carlos Tomcat context can ever be exposed."""
+
+    def test_catch_all_location_returns_404_without_proxying(self):
+        catch_alls = [body for name, args, body in https_server()
+                      if name == "location" and args == ["/"]]
+        self.assertEqual(len(catch_alls), 1)
+        self.assertEqual(directives(catch_alls[0], "return"), [["404"]])
+        self.assertEqual(directives(catch_alls[0], "proxy_pass"), [])
+
+    def test_root_and_favicon_redirect_to_carlos(self):
+        self.assertEqual(directives(route("/")[2], "return"), [["302", "/carlos/"]])
+        self.assertEqual(directives(route("/favicon.ico")[2], "return"),
+                         [["302", "/carlos/images/favicon.ico"]])
+
+    def test_bare_and_subpath_carlos_routes_are_proxied(self):
+        for path in ("/carlos", "/carlos/", "/carlos/index.jsp",
+                     "/carlos/provider/providercontrol", "/carlos/images/favicon.ico"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), proxied())
+
+    def test_unknown_top_level_and_sibling_prefix_paths_return_404(self):
+        for path in (
+            "/other",
+            "/evil/shell.jsp",
+            "/ROOT/shell.jsp",
+            "/shell.jsp",
+            "/manager/html",
+            "/carlos2",
+            "/carlos2/shell.jsp",
+            "/carlos-evil/index.jsp",
+            "/carlosfoo",
+            "/CARLOS/index.jsp",
+            "/CARLOS/login",
+            "/CARLOS/login.jsp",
+            "/CARLOS;x/login",
+            "/CARLOS/ws/rs/shell.jsp",
+            "/CARLOS/WS/RS/a",
+            "/CARLOS/WS/RS/SOAPTOKENS",
+            "/CARLOS/ws/services/shell.jsp",
+            "/Carlos/ws/LoginService/shell.jsp",
+            "/carlos/../evil/shell.jsp",
+            "/carlos/a/../../other",
+            "/carlos/%2e%2e/evil",
+            "/carlos;x/other",
+            "/drugref2/DrugrefService",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), refused("404"))
+
+    def test_matrix_and_dot_escape_attempts_out_of_carlos_are_refused(self):
+        for path in ("/carlos/..;x/evil/shell.jsp", "/;x/evil/shell.jsp",
+                     "/%2e;x/evil", "/carlos/.;x/../evil"):
+            with self.subTest(path=path):
+                self.assertEqual(answer(path), refused("400"))
 
 
 class TestRouterModel(unittest.TestCase):

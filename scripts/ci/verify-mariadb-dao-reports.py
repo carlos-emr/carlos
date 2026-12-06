@@ -11,7 +11,9 @@ from junit_evidence import EvidenceError, read_surefire
 UNMERGE_FAMILY = "DemographicWebUnmergeIntegrationTest"
 UNMERGE_CLASS = "io.github.carlos_emr.carlos.demographic.pageUtil." + UNMERGE_FAMILY
 PRESCRIBING_FAMILY = "RxPrescribeMariaDbIntegrationTest"
+SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
 BOUND_FAMILIES = {
+    SCHEDULE_TEMPLATE_FAMILY: "io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoaderIntegrationTest",
     UNMERGE_FAMILY: UNMERGE_CLASS,
     PRESCRIBING_FAMILY: "io.github.carlos_emr.carlos.managers." + PRESCRIBING_FAMILY,
     "UserPropertyDAOIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.UserPropertyDAOIntegrationTest",
@@ -50,6 +52,7 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    SCHEDULE_TEMPLATE_FAMILY: {"shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"},
     "UserPropertyDAOIntegrationTest": {
         "shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated",
         "shouldKeepTheLastValueInTheProviderScan_whenLegacyDisplaySettingsAreDuplicated",
@@ -410,6 +413,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                           "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                           "FormBPMHDaoPersistenceIntegrationTest": 2,
                           "SpecialistContactEditPersisterIntegrationTest": 4,
+                          SCHEDULE_TEMPLATE_FAMILY: 1,
                           "RptFormQueryIntegrationTest": 2},
             "flyway": {**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
                        "BilledProviderReportDaoIntegrationTest": 2,
@@ -420,6 +424,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                        "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                        "FormBPMHDaoPersistenceIntegrationTest": 2,
                        "SpecialistContactEditPersisterIntegrationTest": 4,
+                       SCHEDULE_TEMPLATE_FAMILY: 1,
                        "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                        "CaseManagementIssueDAOIntegrationTest": 22,
@@ -455,6 +460,7 @@ REQUIRED = {"generated": {"AppointmentFieldAuditTransactionIntegrationTest": 3, 
                            "LabMeasurementFilingQueueDaoIntegrationTest": 6,
                            "FormBPMHDaoPersistenceIntegrationTest": 2,
                            "SpecialistContactEditPersisterIntegrationTest": 4,
+                           SCHEDULE_TEMPLATE_FAMILY: 1,
                            "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
                            "BcBillingNativeMariaDbIntegrationTest": 22,
@@ -503,6 +509,20 @@ BC_PHYSICAL_CASES = {
     'io.github.carlos_emr.carlos.commn.dao.AntenatalReportDaoIntegrationTest': (
         'shouldRetainPhysicalPlannerTextAndTinyintFlags_whenPatientOwnsTheForm',),
 }
+
+
+def verify_schedule_legacy(reports: Path) -> None:
+    if reports.is_symlink() or not reports.is_dir():
+        raise EvidenceError("Missing legacy JDBC schedule reports")
+    suite = BOUND_FAMILIES[SCHEDULE_TEMPLATE_FAMILY]
+    cases = read_surefire(reports / f"TEST-{suite}.xml", suite)
+    passed = set()
+    for case in cases:
+        if case.classname != suite or case.container or case.outcome != "pass" or case.name in passed:
+            raise EvidenceError("Invalid legacy JDBC schedule case")
+        passed.add(case.name)
+    if not REQUIRED_CASES[SCHEDULE_TEMPLATE_FAMILY].issubset(passed):
+        raise EvidenceError("Missing legacy JDBC schedule case")
 
 
 def verify(reports: Path, output: Path) -> dict:
@@ -579,9 +599,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reports", type=Path, default=Path("target/surefire-reports"))
     parser.add_argument("--output", type=Path, default=Path("target/mariadb-dao-test-summary.txt"))
+    parser.add_argument("--schedule-legacy-reports", type=Path)
     args = parser.parse_args(argv)
     args.output.unlink(missing_ok=True)
     try:
+        if args.schedule_legacy_reports is not None:
+            verify_schedule_legacy(args.schedule_legacy_reports)
         print(json.dumps(verify(args.reports, args.output), indent=2))
     except Exception as failure:
         reason = str(failure) if isinstance(failure, EvidenceError) else type(failure).__name__

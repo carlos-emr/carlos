@@ -90,13 +90,16 @@ async function workflow(s) {
     sql.execute(`DELETE FROM property WHERE provider_no=${providerKey} AND name=${h.sqlString(WEEKENDS_PROPERTY)};
       INSERT INTO property(provider_no,name,value) VALUES (${providerKey},${h.sqlString(WEEKENDS_PROPERTY)},'true')`);
   }
+  const schedule = s.schedule;
+  const site = schedule.locator('select[name="site"]');
+  const selectedSite = await site.count() ? await site.inputValue() : 'none';
+  const location = selectedSite === 'none' ? '' : selectedSite;
   appointmentNo = sql.value(`INSERT INTO appointment (provider_no, appointment_date, start_time, end_time, name, demographic_no,
       notes, reason, location, resources, type, style, billing, status, createdatetime, updatedatetime, creator, lastupdateuser)
     VALUES (${providerKey}, CURDATE(), ${h.sqlString(start)}, ${h.sqlString(end)}, ${h.sqlString(marker)}, ${patient},
-      '', 'FAKE schedule-views check', '', '', NULL, '', '', 't', NOW(), NOW(), ${h.sqlString(s.config.testUser)}, ${providerKey});
+      '', 'FAKE schedule-views check', ${h.sqlString(location)}, '', NULL, '', '', 't', NOW(), NOW(), ${h.sqlString(s.config.testUser)}, ${providerKey});
     SELECT LAST_INSERT_ID()`);
   h.assert(/^[1-9]\d*$/.test(appointmentNo), 'The appointment fixture was not created');
-  const schedule = s.schedule;
   const apptLink = () => schedule.locator(`a.apptLink[onclick*="appointment_no=${appointmentNo}&"]`);
   const apptCell = () => schedule.locator('td.appt').filter({has: apptLink()});
   const dayHeader = () => schedule.locator(`b > a[href*="year=${year}&month=${month}&day=${day}&view=0&displaymode=day"]`).first();
@@ -139,6 +142,29 @@ async function workflow(s) {
     h.assert((await cell.locator('span.date').innerText()).trim() === String(day), "Today's month cell does not show its day number");
     await clickAndAwaitReload(schedule, cell, {label: 'month cell'});
     await assertDayView('month cell');
+  });
+  await s.step('refreshing the day sheet after a booking moves updates the provider count and the appointment together', async () => {
+    const countLink = schedule.locator(`a[onclick^="goZoomView('${provider}',"]`);
+    async function displayedCount() {
+      const match = /\((\d+)\)\s*$/.exec(await countLink.innerText());
+      h.assert(match, 'The provider column must show its appointment count');
+      return Number(match[1]);
+    }
+    const owned = `appointment_no=${appointmentNo} AND demographic_no=${patient} AND provider_no=${providerKey} AND name=${h.sqlString(marker)}`;
+    await assertDayView('before the concurrent move');
+    const before = await displayedCount();
+    try {
+      h.assert(sql.value(`UPDATE appointment SET appointment_date=${h.sqlString(nextWeek)} WHERE ${owned}
+        AND appointment_date=${h.sqlString(today)}; SELECT ROW_COUNT()`) === '1', 'The external edit did not move the owned booking');
+      await schedule.reload({waitUntil: 'load'});
+      h.assert(await displayedCount() === before - 1 && await apptLink().count() === 0,
+        'The refreshed count and appointment links must both reflect the moved booking');
+    } finally {
+      sql.execute(`UPDATE appointment SET appointment_date=${h.sqlString(today)} WHERE ${owned} AND appointment_date=${h.sqlString(nextWeek)}`);
+    }
+    await schedule.reload({waitUntil: 'load'});
+    await assertDayView('after the booking returns');
+    h.assert(await displayedCount() === before, 'The restored booking must appear in the provider count');
   });
   await s.step('the Flip View radio label names the view, an em dash and the provider', async () => {
     // appointmentprovideradminday.jsp:1743 labels the radio with schedule.scheduleflipview.title,
