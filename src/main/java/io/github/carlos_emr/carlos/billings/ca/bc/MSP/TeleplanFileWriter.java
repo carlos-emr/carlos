@@ -227,15 +227,15 @@ public class TeleplanFileWriter {
     }
 
     private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no) {
-        List<Billingmaster> lines = openClaimLines(billing_no);
-        if (lines.isEmpty()) {
+        List<Billingmaster> openLines = openClaimLines(billing_no);
+        if (openLines.isEmpty()) {
             return new Claims();
         }
         // The two export engines require an unambiguous link between a WCB form and its fee.
-        if (lines.size() != 1 || lines.getFirst().getWcbId() == null) {
+        if (openLines.size() != 1 || openLines.getFirst().getWcbId() == null) {
             throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
         }
-        Billingmaster bm = lines.getFirst();
+        Billingmaster bm = openLines.getFirst();
         WCB wcbForm = billingmasterDAO.getWCBForm(String.valueOf(bm.getWcbId()));
         if (wcbForm == null) {
             throw new IllegalArgumentException("A WCB invoice must have one open form and one eligible claim");
