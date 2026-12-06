@@ -38,6 +38,7 @@
  */
 const h = require('./lib/playwright-harness');
 const {runWorkflow} = require('./lib/workflow-session');
+const {waitForNavbars} = require('./echart-navbar-modules-playwright-checks');
 
 const TOTAL = 45;
 const PAGE = 20;
@@ -46,6 +47,54 @@ const pad = n => String(n).padStart(2, '0');
 // Chart actions carry ?chartContext=...; match the action with or without a query.
 const NOTES_ROUTE = url => url.pathname.endsWith('/CaseManagementView');
 const NOTE_SAVE_ROUTE = url => url.pathname.endsWith('/CaseManagementEntry');
+
+/** A chart must become usable even while its print icon is still in flight. */
+async function openChartBeforePrintIcon(s, firstPage) {
+  const icon = h.appUrl(s.config.baseUrl, '/encounter/graphics/printer.png');
+  let resumeImage;
+  const pending = new Promise(resolve => { resumeImage = resolve; });
+  const holdImage = async route => {
+    await pending;
+    await route.continue();
+  };
+  await s.context.route(icon, holdImage);
+  async function verifyChart() {
+    try {
+      const request = await s.context.waitForEvent('request', {
+        predicate: request => request.url() === icon && request.resourceType() === 'image',
+        timeout: 30000,
+      });
+      const chart = request.frame().page();
+      await chart.bringToFront();
+      await waitForNavbars(chart, 30000);
+      await firstPage(chart);
+      const editor = chart.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
+      await editor.waitFor({state: 'visible', timeout: 30000});
+      h.assert(await editor.isEditable(), 'The note editor was not editable while the print icon was pending');
+      const ready = await chart.evaluate(() => ({
+        state: document.readyState, patient: String(window.demographicNo), provider: String(window.providerNo),
+        csrf: Boolean(window.CarlosAjax?.getCsrfToken()),
+      }));
+      h.assert(ready.state === 'interactive' && ready.patient === String(s.patient)
+        && ready.provider === String(s.provider) && ready.csrf,
+      'Expected the owned, authenticated chart to be ready before the image finished');
+      return chart;
+    } finally {
+      resumeImage();
+    }
+  }
+  try {
+    // The normal Master Record opener also waits for network idle. Check the
+    // requesting frame while the opener runs, then let the genuine image finish.
+    const [verified, opened] = await Promise.allSettled([verifyChart(), s.chart({navbarTimeout: 30000})]);
+    if (verified.status === 'rejected') throw verified.reason;
+    if (opened.status === 'rejected') throw opened.reason;
+    h.assert(verified.value === opened.value, 'The pending image and the owned chart came from different pages');
+    return opened.value;
+  } finally {
+    await s.context.unroute(icon, holdImage);
+  }
+}
 
 /** The pagination POST the notes pane makes, or null for any other request to the action. */
 function paginationParams(request) {
@@ -96,10 +145,12 @@ async function workflow(s) {
     paneText: document.getElementById('encMainDiv').innerText,
   }));
   const firstPage = async chart => {
-    // m is the workflow's fixed-prefix hexadecimal fixture marker, not application input.
-    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-    await chart.waitForFunction(m => (document.getElementById('encMainDiv').innerText.match(new RegExp(`${m} NOTE\\d\\d`, 'g')) || []).length >= 20,
-      marker, {timeout: 20000});
+    await chart.waitForFunction(m => {
+      const pane = document.getElementById('encMainDiv');
+      // m is the workflow's fixed-prefix hexadecimal fixture marker.
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+      return pane && (pane.innerText.match(new RegExp(`${m} NOTE\\d\\d`, 'g')) || []).length >= 20;
+    }, marker, {timeout: 20000});
     await chart.waitForTimeout(1500);
     const notes = await shown(chart);
     h.assert(JSON.stringify(notes) === JSON.stringify(descending(PAGE, 1)),
@@ -153,8 +204,10 @@ async function workflow(s) {
   // What CaseManagementView answers, with status 200, when the session has lost its role.
   const EXPIRED_PAGE = '<!DOCTYPE html><html><head><title>Session Expired</title></head><body><h3>Your session has expired. Please login</h3></body></html>';
 
-  let chart = await s.chart();
-  await s.step('the first render shows exactly the 20 newest notes', () => firstPage(chart));
+  let chart;
+  await s.step('the 20 newest notes, editor and both sidebars are ready while the print icon is pending', async () => {
+    chart = await openChartBeforePrintIcon(s, firstPage);
+  });
 
   let seen = [];
   await s.step('a pagination fetch answered 401 (session expired) shows the indicator, inserts nothing and keeps the poll armed', async () => {
