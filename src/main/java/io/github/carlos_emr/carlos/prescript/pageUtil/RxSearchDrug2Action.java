@@ -136,7 +136,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
     public String searchAllCategories() throws IOException {
         logger.debug("Calling searchAllCategories");
         Parameter parameter = Parameter.from(request.getParameterMap());
-        Vector<Hashtable<String, Object>> results;
+        Vector<?> results;
         try {
             results = drugref.list_drug_element3(parameter.searchString(), wildCardRight(parameter.wildcard()));
         } catch (Exception e) {
@@ -270,15 +270,13 @@ public final class RxSearchDrug2Action extends ActionSupport {
         return Boolean.FALSE;
     }
 
-    private static void jsonify(final Vector<Hashtable<String, Object>> data,
+    private static void jsonify(final Vector<?> data,
                                 final HttpServletResponse response) throws IOException {
 
-        Hashtable<String, Vector<Hashtable<String, Object>>> d = new Hashtable<String, Vector<Hashtable<String, Object>>>();
-        d.put("results", data);
         response.setContentType("application/json");
 
         ObjectMapper mapper = OBJECT_MAPPER;
-        ObjectNode jsonArray = (ObjectNode) mapper.valueToTree(d);
+        ObjectNode jsonArray = mapper.valueToTree(Map.of("results", data));
         Writer jsonWriter = response.getWriter();
         jsonWriter.write(jsonArray.toString());
 
