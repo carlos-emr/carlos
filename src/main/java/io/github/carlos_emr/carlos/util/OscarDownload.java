@@ -253,8 +253,7 @@ public class OscarDownload extends GenericDownload {
                 return;
             }
         }
-        auditDownload(req, login, LogConst.CON_DOCUMENT, filename);
-        serveRegularFile(res, downloadDir, filename);
+        serveRegularFile(req, res, login, LogConst.CON_DOCUMENT, downloadDir, filename);
     }
 
     private void serveBcTeleplanDownload(HttpServletRequest req, HttpServletResponse res, LoggedInInfo login,
@@ -277,12 +276,18 @@ public class OscarDownload extends GenericDownload {
             res.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
-        auditDownload(req, login, LogConst.CON_BILLING, filename);
-        serveRegularFile(res, downloadDir, filename);
+        serveRegularFile(req, res, login, LogConst.CON_BILLING, downloadDir, filename);
     }
 
-    private void serveRegularFile(HttpServletResponse res, File directory, String filename) throws IOException {
-        Path path = PathValidationUtils.validateExistingPath(new File(directory, filename), directory).toPath();
+    private void serveRegularFile(HttpServletRequest req, HttpServletResponse res, LoggedInInfo login,
+                                  String auditContent, File directory, String filename) throws IOException {
+        Path path;
+        try {
+            path = PathValidationUtils.validateExistingPath(new File(directory, filename), directory).toPath();
+        } catch (SecurityException rejected) {
+            res.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
+            return;
+        }
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
             DownloadStorageWarnings.reportIfUnavailable(directory);
             res.sendError(HttpServletResponse.SC_NOT_FOUND, "Download file not found.");
@@ -290,6 +295,7 @@ public class OscarDownload extends GenericDownload {
         }
         try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
              InputStream input = Channels.newInputStream(channel)) {
+            auditDownload(req, login, auditContent, filename);
             sendOpenedFile(res, filename, input, channel.size());
         } catch (FileNotFoundException | java.nio.file.NoSuchFileException unavailable) {
             DownloadStorageWarnings.reportIfUnavailable(directory);

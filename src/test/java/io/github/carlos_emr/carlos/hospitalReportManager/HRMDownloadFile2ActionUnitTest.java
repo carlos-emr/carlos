@@ -127,7 +127,7 @@ class HRMDownloadFile2ActionUnitTest {
     @CsvSource({
             ".pdf, application/pdf",
             ".tiff, image/tiff",
-            ".rtf, text/richtext",
+            ".rtf, text/enriched",
             ".jpg, image/jpeg",
             ".gif, image/gif",
             ".png, image/png",

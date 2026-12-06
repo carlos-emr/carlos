@@ -554,17 +554,19 @@ class OscarDownloadUnitTest {
         Path obecDir = Files.createDirectories(docDir.resolve(ObecData.OBEC_SUBDIRECTORY));
         Path outside = Files.writeString(tempDir.resolve("outside.txt"), "SYNTHETIC-OUTSIDE");
         String missingName = "OBECE1111111111111.TXT";
-        String symlinkName = "OBECE2222222222222.TXT";
+        String escapingSymlink = "OBECE2222222222222.TXT";
+        String localSymlink = "OBECE2222222222223.TXT";
         String validName = "OBECE3333333333333.TXT";
-        Files.createSymbolicLink(obecDir.resolve(symlinkName), outside);
-        Files.writeString(obecDir.resolve(validName), "SYNTHETIC-OBEC-OK");
+        Path validPath = Files.writeString(obecDir.resolve(validName), "SYNTHETIC-OBEC-OK");
+        Files.createSymbolicLink(obecDir.resolve(escapingSymlink), outside);
+        Files.createSymbolicLink(obecDir.resolve(localSymlink), validPath);
 
         var config = CarlosProperties.getInstance();
         config.put("DOCUMENT_DIR", docDir.toString());
         config.put("HOME_DIR", tempDir.resolve("other-home").toString());
 
         var login = new LoggedInInfo(); // loggedInProvider is null -> exercises session user audit fallback
-        for (String name : List.of(missingName, symlinkName)) {
+        for (String name : List.of(missingName, escapingSymlink, localSymlink)) {
             var req = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), login);
             req.getSession().setAttribute("user", "999998");
