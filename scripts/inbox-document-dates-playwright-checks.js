@@ -58,6 +58,8 @@ async function workflow(s) {
   // A hospital report arriving late on the final day belongs in the same search.
   let hospitalReport;
   if (await inbox.locator('#btnHRM').count()) {
+    // This clinic patient has neither a health number nor a shelter admission.
+    s.sql.execute(`UPDATE demographic SET hin=NULL WHERE demographic_no=${s.patient} AND last_name=${sqlString(s.marker)}`);
     const fixture = createOwnedHrmReport({sql: s.sql, marker: s.marker, suffix: 'date',
       description: s.marker, reportText: 'FAKE date range follow-up'});
     s.cleanup(fixture.remove);
@@ -114,7 +116,9 @@ async function workflow(s) {
   });
   await s.step('switching back restores the received document', async () => {
     setPreference('receivedCreated');
-    assert((await search()).includes(`DOC:${documentNo}`), 'Received-date preference did not restore the result');
+    const rows = await search();
+    assert(rows.includes(`DOC:${documentNo}`), 'Received-date preference did not restore the document');
+    if (hospitalReport) assert(rows.includes(`HRM:${hospitalReport}`), 'Received-date preference did not restore the hospital report');
   });
 }
 

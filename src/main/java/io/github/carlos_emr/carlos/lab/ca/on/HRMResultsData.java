@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.PatientSearch;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
@@ -101,10 +102,6 @@ public class HRMResultsData {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public Collection<LabResultData> populateHRMdocumentsResultsData(LoggedInInfo loggedInInfo, String providerNo, String firstName, String lastName, String hin, String demographicNumber, String status, Date newestDate, Date oldestDate,
                                                                      boolean isPaged, Integer page, Integer pageSize, Date signedOffSince) {
-        String firstNameSearch = firstName != null ? firstName.toUpperCase() : "";
-        String lastNameSearch = lastName != null ? lastName.toUpperCase() : "";
-        String hinSearch = hin != null ? hin.toUpperCase() : "";
-
         if (providerNo == null || "".equals(providerNo)) {
             providerNo = "%";
         } else if (providerNo.equalsIgnoreCase("0")) {
@@ -126,22 +123,13 @@ public class HRMResultsData {
             signedOff = 2;
         }
 
-        List<Integer> demographicNumbers = new ArrayList<>();
-		boolean patientSearch = false;
-        if (demographicNumber == null && (!firstNameSearch.isEmpty() || !lastNameSearch.isEmpty() || !hinSearch.isEmpty())) {
-			patientSearch = true;
-            List<Demographic> matchedDemographics = demographicManager.searchDemographicsByAttributes(loggedInInfo, hin, firstName, lastName,
-                    null, null, null, null, null, null, null, 0, 100);
-            for (Demographic matchedDemographic : matchedDemographics) {
-                // Inbox searches include ordinary clinic patients without a CAISI service admission.
-                // Access to every linked patient is checked below before a report is read.
-                demographicNumbers.add(matchedDemographic.getDemographicNo());
-            }
-        } else if (demographicNumber != null) {
-            demographicNumbers.add(Integer.valueOf(demographicNumber));
+        List<Integer> demographicNumbers = demographicNumber == null ? List.of() : List.of(Integer.valueOf(demographicNumber));
+        PatientSearch patient = demographicNumber == null ? PatientSearch.from(firstName, lastName, hin) : null;
+        if (patient != null) {
+            demographicManager.checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         }
-
-		List<HRMDocumentToProvider> hrmDocResultsProvider = hrmDocumentToProviderDao.findByProviderNoLimit(providerNo, demographicNumbers, patientSearch, newestDate, oldestDate, viewed, signedOff,
+        List<HRMDocumentToProvider> hrmDocResultsProvider = hrmDocumentToProviderDao.findForInbox(
+                providerNo, demographicNumbers, patient, newestDate, oldestDate, viewed, signedOff,
                 isPaged, page, pageSize, signedOffSince);
 
         HashMap<ReportGroup, LabResultData> labResults = new HashMap<>();
@@ -205,33 +193,28 @@ public class HRMResultsData {
             lbData.resultStatus = hrmReport.getResultStatus();
 
             ReportGroup duplicateKey = ReportGroup.forLinks(hrmReport, hrmDocResultsDemographic, id);
-            String[] patientName = Objects.toString(lbData.patientName, "").split(",", 2);
-            String givenName = patientName.length > 1 ? patientName[1] : "";
-            if (Objects.toString(lbData.healthNumber, "").contains(hinSearch)
-                    || patientName[0].contains(lastNameSearch) || givenName.contains(firstNameSearch)) {
-                // if no duplicate
-                if (!labResults.containsKey(duplicateKey)) {
+            // if no duplicate
+            if (!labResults.containsKey(duplicateKey)) {
+                labResults.put(duplicateKey, lbData);
+                labReports.put(duplicateKey, hrmReport);
+            } else // there exists an entry like this one
+            {
+                HRMReport previousHrmReport = labReports.get(duplicateKey);
+
+                logger.debug("Duplicate report found : previous=" + previousHrmReport.getHrmDocumentId() + ", current=" + hrmReport.getHrmDocumentId());
+
+                // if the current entry is newer than the previous one then replace it, other wise just keep the previous entry
+                if (isNewer(hrmReport, previousHrmReport)) {
+                    LabResultData olderLabData = labResults.get(duplicateKey);
+
+                    lbData.getDuplicateLabIds().addAll(olderLabData.getDuplicateLabIds());
+                    lbData.getDuplicateLabIds().add(previousHrmReport.getHrmDocumentId());
+
                     labResults.put(duplicateKey, lbData);
                     labReports.put(duplicateKey, hrmReport);
-                } else // there exists an entry like this one
-                {
-                    HRMReport previousHrmReport = labReports.get(duplicateKey);
-
-                    logger.debug("Duplicate report found : previous=" + previousHrmReport.getHrmDocumentId() + ", current=" + hrmReport.getHrmDocumentId());
-
-                    // if the current entry is newer than the previous one then replace it, other wise just keep the previous entry
-                    if (isNewer(hrmReport, previousHrmReport)) {
-                        LabResultData olderLabData = labResults.get(duplicateKey);
-
-                        lbData.getDuplicateLabIds().addAll(olderLabData.getDuplicateLabIds());
-                        lbData.getDuplicateLabIds().add(previousHrmReport.getHrmDocumentId());
-
-                        labResults.put(duplicateKey, lbData);
-                        labReports.put(duplicateKey, hrmReport);
-                    } else {
-                        LabResultData newerLabData = labResults.get(duplicateKey);
-                        newerLabData.getDuplicateLabIds().add(hrmReport.getHrmDocumentId());
-                    }
+                } else {
+                    LabResultData newerLabData = labResults.get(duplicateKey);
+                    newerLabData.getDuplicateLabIds().add(hrmReport.getHrmDocumentId());
                 }
             }
 
