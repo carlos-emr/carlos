@@ -65,7 +65,10 @@ import org.springframework.mock.web.MockServletContext;
 @DisplayName("Printing an appointment receipt")
 class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
 
+    /** The signed-in user: the receipt reads that user's saved printer settings. */
     private static final String PROVIDER_NO = "999998";
+    /** The appointment's own provider, a different person: the receipt names that provider. */
+    private static final String APPOINTMENT_PROVIDER_NO = "100001";
     private static final String CLASSPATH_PROPERTY = "jasper.reports.compile.class.path";
     private static final byte[] TINY_PDF =
             "%PDF-1.4\n1 0 obj\n<< >>\nendobj\ntrailer\n<< >>\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
@@ -109,7 +112,7 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
         Appointment appointment = new Appointment();
         appointment.setId(55);
         appointment.setDemographicNo(1234);
-        appointment.setProviderNo(PROVIDER_NO);
+        appointment.setProviderNo(APPOINTMENT_PROVIDER_NO);
         appointment.setName("Patient,Fake");
         appointment.setAppointmentDate(Date.valueOf("2026-12-07"));
         appointment.setStartTime(new java.util.Date(0));
@@ -122,7 +125,7 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
         ProviderData provider = new ProviderData();
         provider.setLastName("Fakeson");
         provider.setFirstName("Fiona");
-        when(providerDao.findByProviderNo(PROVIDER_NO)).thenReturn(provider);
+        when(providerDao.findByProviderNo(APPOINTMENT_PROVIDER_NO)).thenReturn(provider);
 
         Clinic clinic = new Clinic();
         clinic.setClinicName("FAKE Clinic");
@@ -243,6 +246,41 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should follow the browser's language when the patient's language is French only in lower case")
+    void shouldFollowTheBrowserLanguage_whenThePatientLanguageIsLowerCaseFrench() throws Exception {
+        // Current behaviour: only the exact word "French" counts, so "french" falls to the browser's language.
+        when(demographic.getOfficialLanguage()).thenReturn("french");
+        request.addPreferredLocale(Locale.ENGLISH);
+
+        assertThat(print()).isEqualTo(ActionSupport.NONE);
+
+        assertEveryLabelIs(Locale.ENGLISH);
+    }
+
+    @Test
+    @DisplayName("should use the Websphere class path when the Tomcat one is not set")
+    void shouldUseTheWebsphereClassPath_whenTheTomcatOneIsNotSet() throws Exception {
+        servletContext.removeAttribute("org.apache.catalina.jsp_classpath");
+        servletContext.setAttribute("com.ibm.websphere.servlet.application.classpath", "FAKE-websphere-classpath");
+
+        assertThat(print()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(System.getProperty(CLASSPATH_PROPERTY)).isEqualTo("FAKE-websphere-classpath");
+    }
+
+    @Test
+    @DisplayName("should send no print script when the saved printer property has no value")
+    void shouldSendNoPrintScript_whenTheSavedPrinterValueIsNull() throws Exception {
+        UserProperty property = new UserProperty();
+        property.setValue(null);
+        when(propertyDao.getProp(PROVIDER_NO, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT)).thenReturn(property);
+
+        assertThat(print()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(onlyFill().script()).isNull();
+    }
+
+    @Test
     @DisplayName("should send no print script when the saved printer name is empty")
     void shouldSendNoPrintScript_whenTheSavedPrinterNameIsEmpty() throws Exception {
         savePrinter("", "yes");
@@ -281,7 +319,7 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
      * KNOWN GAP, recorded so a fix has to change this test on purpose. The printer name is the provider's own
      * saved preference (Preferences, Printers; one provider writes only their own) and it runs as JavaScript
      * in the PDF viewer, so a quote breaks the script (nothing prints) and lets the same provider's own text
-     * run in their own viewer. See the note handed to the project maintainer; no fix in this change.
+     * run in their own viewer. No fix in this change.
      */
     @Test
     @DisplayName("known gap: a quote in the saved printer name is copied into the print script unescaped")
