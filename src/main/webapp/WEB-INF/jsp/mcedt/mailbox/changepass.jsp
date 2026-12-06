@@ -66,7 +66,7 @@
             if (isUnconfirmed) {
                 // Not "unable to change": the database may already hold the new password, so neither
                 // password can be assumed to be the active one, and submitting again is not the advice.
-                alert('Unable to confirm the EDT password change. Do not assume the previous password is still in effect: check the MCEDT connection with the new password, and contact your administrator if it does not work.');
+                alert('Unable to confirm the EDT password change. Do not assume the previous password is still in effect. Do not submit the new password again. Contact your administrator to check the MCEDT connection.');
             } else if (isSucess != null && isSucess == true) {
                 alert('EDT Password has been changed successfully.');
                 return gobacktoedthome();

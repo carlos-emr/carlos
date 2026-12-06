@@ -61,19 +61,26 @@ class McedtCredentialServiceIntegrationTest {
         private final String adminUrl;
         private boolean created;
         final java.util.Queue<String> jdbcFailures=new ConcurrentLinkedQueue<>();
-        private Object observed(Object target,Class<?> contract) {
+        final java.util.Queue<String> timedOutStatements=new ConcurrentLinkedQueue<>();
+        private Object observed(Object target,Class<?> contract,String statementSql) {
             return Proxy.newProxyInstance(contract.getClassLoader(),new Class<?>[]{contract},(proxy,method,args)->{
                 try {
                     Object result=method.invoke(target,args);
-                    if(result instanceof java.sql.PreparedStatement)return observed(result,java.sql.PreparedStatement.class);
+                    if(result instanceof java.sql.PreparedStatement) {
+                        String sql=(args!=null&&args.length>0&&args[0] instanceof String template)?template:statementSql;
+                        return observed(result,java.sql.PreparedStatement.class,sql);
+                    }
                     return result;
                 } catch(InvocationTargetException failure) {
-                    if(failure.getCause() instanceof SQLException sql)jdbcFailures.add(sql.getClass().getSimpleName()+":"+sql.getSQLState()+":"+sql.getErrorCode());
+                    if(failure.getCause() instanceof SQLException sql) {
+                        jdbcFailures.add(sql.getClass().getSimpleName()+":"+sql.getSQLState()+":"+sql.getErrorCode());
+                        if(sql.getErrorCode()==1205&&statementSql!=null)timedOutStatements.add(statementSql);
+                    }
                     throw failure.getCause();
                 }
             });
         }
-        @Override public Connection getConnection() throws SQLException {return (Connection)observed(super.getConnection(),Connection.class);}
+        @Override public Connection getConnection() throws SQLException {return (Connection)observed(super.getConnection(),Connection.class,null);}
         OwnedDataSource() throws SQLException {
             adminUrl=System.getenv("CARLOS_TEST_MCEDT_MARIADB_URL");mariaDb=adminUrl!=null;
             if(mariaDb) {
@@ -383,6 +390,13 @@ class McedtCredentialServiceIntegrationTest {
                 release.countDown();
                 writer.get(15, TimeUnit.SECONDS);
                 assertEquals(deleted ? "FAKE-fallback" : "FAKE-new", completed(reader));
+                if (nativeTimeout.get() > 0) {
+                    var timedOut = ((OwnedDataSource) source).timedOutStatements;
+                    assertFalse(timedOut.isEmpty(), "Expected timed-out statement metadata after MariaDB 1205 wait");
+                    assertTrue(timedOut.stream().allMatch(sql -> sql.contains("FROM property")
+                            && sql.contains("FOR UPDATE") && !sql.contains("DELETE") && !sql.contains("UPDATE mcedt_credential")),
+                            "Lock wait must happen on the legacy SELECT FOR UPDATE, not after a stale read");
+                }
                 assertEquals(deleted ? null : "FAKE-new", EncryptionUtils.decrypt(stored()));
                 assertEquals(0, legacyCount());
             } finally {

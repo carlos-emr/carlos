@@ -315,8 +315,8 @@ async function workflow(s) {
   await s.step(STEP.setup, async () => {
     const interrupted = sql.rows('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND LEFT(TABLE_NAME,13)=?', ['mcedt_pw_bak_']).flat();
     h.assert(interrupted.every(name => /^mcedt_pw_bak_[a-f0-9]{16}$/.test(name)), 'An unrecognized encrypted-credential backup requires operator inspection');
-    h.assert(interrupted.length === 0, 'Interrupted encrypted-credential backup(s): ' + interrupted.join(', ')
-      + '. Restore singleton id=1 from its backup row id=1 without displaying the credential, verify the original digest, then drop only the recovered backup.');
+    h.assert(interrupted.length === 0, 'Existing encrypted-credential backup(s): ' + interrupted.join(', ')
+      + '. First confirm no prior validation run or MCEDT password request is still active, then restore singleton id=1 from its backup row id=1 without displaying the credential, verify the restored row matches the backup row digest, and only then drop the recovered backup.');
     ledger = L.createOutboxLedger({ outbox });
     h.assert(ledger.found.every((entry) => entry.kind === 'file' || entry.kind === 'dir'), 'The outbox holds an entry that is neither a file nor a directory');
     console.log(`  outbox before: ${ledger.found.length} entr${ledger.found.length === 1 ? 'y' : 'ies'}; password property rows before: ${propertyRows()}`);

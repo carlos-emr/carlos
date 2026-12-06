@@ -59,15 +59,33 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
     @Test void savePasswordRaisesADedicatedRefusalWithoutACause() throws Exception {
         McedtCredentialService real=new McedtCredentialService();
         jakarta.persistence.EntityManager failing=mock(jakarta.persistence.EntityManager.class);
+        org.hibernate.Session session=mock(org.hibernate.Session.class);
+        when(failing.unwrap(org.hibernate.Session.class)).thenReturn(session);
+        when(session.doReturningWork(any(org.hibernate.jdbc.ReturningWork.class))).thenReturn(false);
         when(failing.createNativeQuery(anyString(),any(Class.class))).thenThrow(new RuntimeException("FAKE database failure"));
         when(failing.createNativeQuery(anyString())).thenThrow(new RuntimeException("FAKE database failure"));
         Field entityManager=McedtCredentialService.class.getDeclaredField("entityManager");
         entityManager.setAccessible(true);entityManager.set(real,failing);
-        for (String password : new String[]{"FAKE-password", "x".repeat(4001)}) {
-            PasswordSaveException refused = assertThrows(PasswordSaveException.class,
-                    () -> real.savePassword(password, "611"));
-            assertNull(refused.getCause());
-            assertFalse(refused.getMessage().contains(password));
+        Field keyField=io.github.carlos_emr.carlos.utility.EncryptionUtils.class.getDeclaredField("SECRET_KEY_SPEC");
+        keyField.setAccessible(true);
+        Object originalKey=keyField.get(null);
+        keyField.set(null,new javax.crypto.spec.SecretKeySpec(new byte[32],"AES"));
+        try {
+            String oversized="x".repeat(4001);
+            PasswordSaveException oversizedRefused=assertThrows(PasswordSaveException.class,
+                    ()->real.savePassword(oversized,"611"));
+            assertNull(oversizedRefused.getCause());
+            assertFalse(oversizedRefused.getMessage().contains(oversized));
+            verifyNoInteractions(failing);
+
+            String normal="FAKE-password";
+            PasswordSaveException persistenceRefused=assertThrows(PasswordSaveException.class,
+                    ()->real.savePassword(normal,"611"));
+            assertNull(persistenceRefused.getCause());
+            assertFalse(persistenceRefused.getMessage().contains(normal));
+            verify(failing).createNativeQuery(contains("mcedt_credential"),eq(Integer.class));
+        } finally {
+            keyField.set(null,originalKey);
         }
     }
     @Test void currentRowStatementsFollowTheDatabaseProduct() throws Exception {
@@ -209,6 +227,8 @@ class McedtCredentialConsumerUnitTest extends CarlosUnitTestBase {
         var unconfirmed = page.substring(page.indexOf("if (isUnconfirmed)"), page.indexOf("} else if (isSucess != null"));
         assertTrue(unconfirmed.contains("Unable to confirm the EDT password change"));
         assertTrue(unconfirmed.contains("Do not assume the previous password is still in effect"));
+        assertTrue(unconfirmed.contains("Do not submit the new password again"));
+        assertFalse(unconfirmed.contains("with the new password"));
         assertFalse(unconfirmed.contains("try again"));
         assertFalse(unconfirmed.contains("Unable to change the EDT password"));
         // The confirmed failure keeps its own wording and the success path is unchanged.
