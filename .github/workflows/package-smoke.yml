@@ -233,7 +233,7 @@ jobs:
           before=/tmp/carlos-schedule-before.jsp
           after=/tmp/carlos-schedule-after.jsp
           cp -p "$jsp" "$after"
-          printf '%s  %s\n' 89772096a0a978fc443f8da06bc433274aed6533c1a1788960364a46892d8f6f "$before" 785baa66a25b0e31780bfe3c048c6997d5581595493e7b0daf79f95d2b75c0fc "$after" | sha256sum -c -
+          printf '%s  %s\n' 89772096a0a978fc443f8da06bc433274aed6533c1a1788960364a46892d8f6f "$before" a2341bde8594e657041f7b1ceb3f8a0f42062621514dbeaa311e9fa1480966ac "$after" | sha256sum -c -
           restore() { cp -p "$after" "$jsp" && cmp "$after" "$jsp"; }
           trap restore EXIT
           for arm in before-1 after-1 after-2 before-2; do
@@ -249,8 +249,8 @@ jobs:
             mapfile -t views < <(find "$work" -type f -name 'appointmentprovideradminday_jsp.class')
             test "${#views[@]}" = 1
             if [[ $arm == after-* ]]; then
-              grep -aqF 'ScheduleTemplateLookup' "${views[0]}"
-            elif grep -aqF 'ScheduleTemplateLookup' "${views[0]}"; then
+              grep -aqF 'ScheduleTemplateLoader' "${views[0]}"
+            elif grep -aqF 'ScheduleTemplateLoader' "${views[0]}"; then
               echo 'Released JSP compiled with the candidate read path' >&2
               exit 1
             fi
