@@ -463,6 +463,7 @@ async function workflow(s) {
     h.assert(retry.name === 'oscarReport.csv' && rows.length === 17 && rows[0][0] === 'synthetic_value'
       && rows.slice(1).every(row => row.length === 1 && row[0] === 'z'.repeat(8192)),
       'Retrying the canceled download must return every complete row from the same snapshot');
+    await backToConfiguration('Back after CSV cancellation and retry');
     await deleteFromConfiguration(id, title);
   });
 
