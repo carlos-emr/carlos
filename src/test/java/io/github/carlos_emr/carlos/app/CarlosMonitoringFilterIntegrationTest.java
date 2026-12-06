@@ -108,6 +108,7 @@ class CarlosMonitoringFilterIntegrationTest {
         props.setProperty("WAF_RATE_LIMIT_EXEMPT_IPS", "");
 
         MockServletContext servletContext = new MockServletContext();
+        servletContext.setContextPath("/carlos");
         xforwardHeaderFilter = new XforwardHeaderFilter();
         xforwardHeaderFilter.init(new MockFilterConfig(servletContext, "XforwardHeader"));
 
