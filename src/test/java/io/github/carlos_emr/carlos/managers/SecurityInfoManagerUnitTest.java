@@ -171,6 +171,13 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         return priv;
     }
 
+    private void stubRows(SecObjPrivilege... rows) {
+        doAnswer(invocation -> {
+            java.util.Collection<String> names = invocation.getArgument(0);
+            return java.util.Arrays.stream(rows).filter(row -> names.contains(row.getId().getObjectName())).toList();
+        }).when(mockSecObjPrivilegeDao).findByObjectNames(any());
+    }
+
     /**
      * Configures the mock SecObjPrivilegeDao to return a privilege entry when
      * OscarRoleObjectPrivilege.getPrivilegeProp() is called for the given object name.
@@ -1209,12 +1216,7 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
     @DisplayName("Merged-away chart read-only row")
     class MergedChartReadOnly {
 
-        private void stubRows(SecObjPrivilege... rows) {
-            doAnswer(invocation -> {
-                java.util.Collection<String> names = invocation.getArgument(0);
-                return java.util.Arrays.stream(rows).filter(row -> names.contains(row.getId().getObjectName())).toList();
-            }).when(mockSecObjPrivilegeDao).findByObjectNames(any());
-        }
+
 
         @Test
         void shouldRefuseChartWrite_whenEveryoneIsReadOnlyOnThatChart() {
