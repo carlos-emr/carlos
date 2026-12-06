@@ -671,7 +671,6 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
 
-        when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
         doctorRole.setRoleName("doctor");
         var nullRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
