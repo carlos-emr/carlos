@@ -53,7 +53,7 @@ public class EctConEditInstitutions2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     @Override
     public String execute() throws ServletException, IOException {
@@ -67,14 +67,15 @@ public class EctConEditInstitutions2Action extends ActionSupport {
         String delete = this.getDelete();
         String institutions[] = this.getInstitutions();
 
-        ResourceBundle oscarR = ResourceBundle.getBundle("oscarResources", request.getLocale());
-
-        boolean deleteRequested = delete.equals(oscarR.getString("encounter.oscarConsultationRequest.config.EditInstitutions.btnDeleteInstitution"));
-        if (deleteRequested && !"POST".equals(request.getMethod())) {
+        if ((!delete.isEmpty() || request.getParameter("delete") != null) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+
+        ResourceBundle oscarR = ResourceBundle.getBundle("oscarResources", request.getLocale());
+
+        boolean deleteRequested = delete.equals(oscarR.getString("encounter.oscarConsultationRequest.config.EditInstitutions.btnDeleteInstitution"));
 
         InstitutionDao institutionDao = SpringUtils.getBean(InstitutionDao.class);
 

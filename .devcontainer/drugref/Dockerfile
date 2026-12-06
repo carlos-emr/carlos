@@ -3,16 +3,18 @@
 # =============================================================================
 FROM tomcat:11.0.29-jdk25-temurin@sha256:94e91501407ed6da44f0fce35e20808922fdab488d9a1643994bdcdd4335d1cc AS builder
 
-# Note: DRUGREF_BRANCH accepts branch names or tags, but not commit SHAs
-# (shallow clone with --depth 1 doesn't support checking out by SHA)
+# DRUGREF_BRANCH accepts a branch name or a tag, but not a commit SHA (a
+# shallow clone cannot check one out). Left empty, the clone takes the
+# repository's default branch, so renaming that branch (master became main)
+# cannot break the build.
 ARG DRUGREF_REPO=https://github.com/carlos-emr/drugref2026.git
-ARG DRUGREF_BRANCH=master
+ARG DRUGREF_BRANCH=
 
 RUN apt-get update && apt-get install -y --no-install-recommends git maven \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
-RUN git clone --depth 1 --branch $DRUGREF_BRANCH $DRUGREF_REPO drugref
+RUN git clone --depth 1 ${DRUGREF_BRANCH:+--branch "$DRUGREF_BRANCH"} "$DRUGREF_REPO" drugref
 
 WORKDIR /build/drugref
 RUN mvn -DskipTests clean package

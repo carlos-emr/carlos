@@ -112,7 +112,7 @@
                             }
                     %>
 
-                    <option value="<%=value%>"><%=SafeEncode.forHtmlContent(templateGroups.get(i))%>
+                    <option value="<%=SafeEncode.forHtmlAttribute(value)%>"><%=SafeEncode.forHtmlContent(templateGroups.get(i))%>
                     </option>
                     <% }%>
                 </select>

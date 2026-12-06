@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewInteractionDisplay2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "07186f3a54078f0dbfc00f10bd61b79f418655fd",
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}
