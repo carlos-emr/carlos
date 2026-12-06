@@ -95,6 +95,20 @@ class RxDrugRefInteractionsUnitTest {
     }
 
     @Test
+    @DisplayName("should report the service limit safely when the numeric limit is invalid")
+    void shouldOmitInvalidMaxCodes_whenDrugRefReportsALimit() {
+        Hashtable<String, Object> limit = new Hashtable<>();
+        limit.put("Code", "ATC_LIST_TOO_LARGE");
+        Hashtable<String, Object> sources = new Hashtable<>();
+        sources.put("Holbrook Drug Interactions", limit);
+        for (Object invalid : List.of(0, "untrusted service text")) {
+            limit.put("MaxCodes", invalid);
+            assertThatThrownBy(() -> answerFor(sources)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("DrugRef interaction request exceeds the per-request limit");
+        }
+    }
+
+    @Test
     @DisplayName("should throw, not answer empty, when DrugRef has no interaction source")
     void shouldThrow_whenDrugRefAnswersWithAnError() {
         Hashtable<String, Object> error = new Hashtable<>();
