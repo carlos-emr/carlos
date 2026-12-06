@@ -125,8 +125,9 @@ async function workflow(s) {
       await rejected.close();
 
       const page=await destination('13:45');
-      h.assert(await page.locator('#demographic_no').inputValue()!==patient
-        && await page.locator('textarea[name="notes"]').inputValue()!==marker+' snapshot notes',
+      h.assert(await page.locator('#demographic_no').inputValue()===''
+        && await page.locator('#reason').inputValue()===''
+        && await page.locator('textarea[name="notes"]').inputValue()==='',
       'The rejected Copy auto-pasted the previous patient into the next booking');
       h.assert(await page.evaluate(()=>localStorage.getItem('copyPaste'))==='0','The rejected Copy armed automatic Paste');
       await page.close();
