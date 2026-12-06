@@ -103,8 +103,9 @@ async function workflow(s) {
       saveOnly(rx),
     ]);
     h.assert(updated.status() === 200, `The quantity was refused (HTTP ${updated.status()})`);
-    const id = sql.value(`SELECT drugid FROM drugs WHERE demographic_no=${patient} AND customName=${q(marker + ' liquid')}`);
-    h.assert(/^[1-9]\d*$/.test(id), 'The liquid medication was not saved');
+    const saved = sql.rows(`SELECT drugid FROM drugs WHERE demographic_no=${patient} AND customName=${q(marker + ' liquid')}`);
+    h.assert(saved.length === 1 && /^[1-9]\d*$/.test(saved[0][0]), 'A single Save must create exactly one liquid medication');
+    const id = saved[0][0];
     const row = sql.rows(`SELECT quantity,unitName FROM drugs WHERE drugid=${id}`)[0];
     h.assert(JSON.stringify(row) === JSON.stringify(['2.5', 'mL']),
       `The quantity was not saved as the amount and its unit: ${JSON.stringify(row)}`);

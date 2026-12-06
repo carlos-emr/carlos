@@ -1001,9 +1001,9 @@ function renderRxStage() {
                                                     <a href="javascript:goOMD();" title="<fmt:message key="SearchDrug.help.OMD"/>"><fmt:message key="SearchDrug.msgOMDLookup"/></a>
                                                     <%}%>
                                                     <security:oscarSec roleName="<%=roleName2$%>" objectName="_rx" rights="x">
-                                                    <input id="saveButton" type="button"  class="btn btn-primary btn-sm" onclick="updateSaveAllDrugsPrintCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveAndPrint"/>" title="<fmt:message key="SearchDrug.help.SaveAndPrint"/>" />
+                                                    <input id="saveButton" type="button"  class="btn btn-primary btn-sm" onpointerdown="keepQuantityFocusedUntilSaveClick(event)" onclick="this.focus(); updateSaveAllDrugsPrintCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveAndPrint"/>" title="<fmt:message key="SearchDrug.help.SaveAndPrint"/>" />
                                                     </security:oscarSec>
-                                                    <input id="saveOnlyButton" type="button"  class="btn btn-secondary btn-sm" onclick="updateSaveAllDrugsCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveOnly"/>" title="<fmt:message key="SearchDrug.help.Save"/>"/>
+                                                    <input id="saveOnlyButton" type="button"  class="btn btn-secondary btn-sm" onpointerdown="keepQuantityFocusedUntilSaveClick(event)" onclick="this.focus(); updateSaveAllDrugsCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveOnly"/>" title="<fmt:message key="SearchDrug.help.Save"/>"/>
                                                 </div>
                                             </td>
 
@@ -3050,8 +3050,19 @@ function getReRxCheckboxByUiRefId(uiRefId) {
     return document.getElementById('reRxCheckBox_' + uiRefId);
 }
 
-function updateQty(element) {
-    return requestRxCalculation(element, 'updateQty', false);
+// Quantity blur displays a calculation status above the buttons. Keep the pressed
+// button under the pointer until a real click (including touch) has completed.
+function keepQuantityFocusedUntilSaveClick(event) {
+    if (event.isPrimary && event.button === 0 && document.activeElement?.matches('#drugForm input[id^="quantity_"]')) {
+        event.preventDefault();
+    }
+}
+
+function updateQty(element, nextFocus) {
+    // The button's click focuses it and commits the edit before the existing save
+    // validation runs. A refused calculation still blocks both saving and printing.
+    const movingToSave = nextFocus?.id === 'saveButton' || nextFocus?.id === 'saveOnlyButton';
+    return requestRxCalculation(element, 'updateQty', false, movingToSave);
 }
 
 function parseIntr(element, deferPrice) {
@@ -3096,7 +3107,7 @@ function markRxTextInput(field) {
     showRxCalculationState(card, rand);
 }
 
-function requestRxCalculation(element, action, deferPrice) {
+function requestRxCalculation(element, action, deferPrice, finishBeforeSave = false) {
     if (!element) return false;
     const rand = element.id.split('_')[1];
     const card = document.getElementById('set_' + rand);
@@ -3144,7 +3155,7 @@ function requestRxCalculation(element, action, deferPrice) {
         + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId;
 
     CarlosAjax.request(ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
-        method: 'POST', parameters: data, synchronous: instructions,
+        method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
         requestHeaders: {Accept: 'application/json'},
         onFailure: fail,
         onSuccess(transport) {
