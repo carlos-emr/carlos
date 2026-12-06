@@ -89,6 +89,38 @@ class DemographicSetEligibility2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest(name = "{0} with a delete request")
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("should answer 405 and touch no set when a delete is sent by GET or HEAD")
+    void shouldAnswerMethodNotAllowed_whenTheRequestIsNotAPost(String method) {
+        request.setMethod(method);
+        request.setParameter("demoNo", "1001", "1002");
+        request.setParameter("delete", "Delete");
+
+        try (var created = mockConstruction(DemographicSets.class)) {
+            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(created.constructed()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a GET from a user without the report write privilege with the security error, not a 405")
+    void shouldRefuseTheRequest_whenAGetComesFromAUserWithoutWritePrivilege() {
+        when(security.hasPrivilege(any(), eq("_report"), eq("w"), isNull())).thenReturn(false);
+        request.setMethod("GET");
+
+        try (var created = mockConstruction(DemographicSets.class)) {
+            assertThatThrownBy(() -> execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_report)");
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(created.constructed()).isEmpty();
+        }
+    }
+
     @Test
     @DisplayName("should mark every sent patient ineligible in the named set when the request is not a delete")
     void shouldMarkEachPatientIneligible_whenTheRequestIsNotADelete() {
