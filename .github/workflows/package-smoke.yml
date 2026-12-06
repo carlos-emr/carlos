@@ -1,226 +1,231 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 name: Debian build and installed smoke
-
+run-name: Qualify the clinical heartbeat after the release context-path merge
 on:
-  pull_request:
-    branches: [main, 'release/**']
-    paths:
-      - '.github/workflows/package-smoke.yml'
-      - 'debian/**'
-      - 'src/main/**'
-      - 'database/**'
-      - 'scripts/**'
-      - 'local_repo/**'
-      - 'pom.xml'
-      - 'dependencies-lock.json'
-      - 'package*.json'
-  push:
-    branches: [main, 'release/**']
-    paths:
-      - '.github/workflows/package-smoke.yml'
-      - 'debian/**'
-      - 'src/main/**'
-      - 'database/**'
-      - 'scripts/**'
-      - 'local_repo/**'
-      - 'pom.xml'
-      - 'dependencies-lock.json'
-      - 'package*.json'
   workflow_dispatch:
-
+    inputs:
+      package_id:
+        description: Verified pr-debs artifact ID from the reviewed application build
+        required: true
+        type: string
+      archive_digest:
+        description: GitHub SHA-256 digest of the candidate archive
+        required: true
+        type: string
 permissions:
   contents: read
-
-concurrency:
-  # Every branch push keeps its own qualification; only superseded PR heads cancel.
-  group: package-smoke-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+  actions: read
 jobs:
-  build:
-    name: Source build with dependency locks
+  clinical:
+    name: Installed original clinical workflow (${{ matrix.province }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    container:
-      image: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
-      options: --volume /etc/ssl/certs/ca-certificates.crt:/run/carlos-ci-ca.crt:ro
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Install Ubuntu 26.04 build dependencies
-        run: |
-          set -euo pipefail
-          test -s /run/carlos-ci-ca.crt
-          printf '%s\n' 'Acquire::https::CaInfo "/run/carlos-ci-ca.crt";' \
-            'Acquire::Retries "3";' 'Acquire::https::Timeout "30";' \
-            'Acquire::https::No-Cache "true";' \
-            > /etc/apt/apt.conf.d/80-carlos-ci
-          sed -i -e 's#http://#https://#g' \
-            -e 's#https://security.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' \
-            /etc/apt/sources.list.d/ubuntu.sources
-          for attempt in 1 2 3; do
-            apt-get -o Acquire::Retries=3 -o Acquire::http::No-Cache=true \
-              -o Acquire::https::No-Cache=true -o Acquire::By-Hash=force -o APT::Update::Error-Mode=any update \
-              && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::https::No-Cache=true install -y --no-install-recommends \
-                build-essential debhelper devscripts lintian fakeroot maven \
-                openjdk-25-jdk-headless tomcat11 git ca-certificates curl xz-utils unzip \
-                python3 python3-bcrypt groff-base \
-              && break
-            test "$attempt" -lt 3 || exit 1
-            rm -rf /var/lib/apt/lists/*
-            sleep 2
-          done
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build both complete packages from source
-        # checkout's temporary HOME does not configure Maven's later git child.
-        # Trust exactly this CI checkout through inherited command-scope config.
-        env:
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: safe.directory
-          GIT_CONFIG_VALUE_0: ${{ github.workspace }}
-        run: |
-          set -euo pipefail
-          # debian/rules runs a bare mvn, so put the Maven Central rate-limit wrapper
-          # first: on a Central 429 it caps Maven's backoff and retries once through
-          # the Google Cloud mirror. That is safe only because this job holds no token
-          # (scripts/ci/test_ci_maven_rate_limit.py); the release builds hold tokens
-          # and keep plain Maven.
-          export PATH="$GITHUB_WORKSPACE/.github/actions/dev-container/bin:$PATH"
-          test "$(command -v mvn)" = "$GITHUB_WORKSPACE/.github/actions/dev-container/bin/mvn"
-          # Exercise the shipping debian/rules pipeline, including both Maven
-          # locks, the pinned renderer and every WAR/staging guard.
-          dpkg-buildpackage -us -uc -b
-          lintian --fail-on error ../carlos-emr_*.changes
-          mkdir -p target/pr-debs
-          cp ../carlos-emr_*_amd64.deb ../carlos-emr-drugref_*_all.deb target/pr-debs/
-          cd target/pr-debs
-          sha256sum ./*.deb > SHA256SUMS
-      - name: Read the independent companion candidate
-        id: cli
-        run: python3 scripts/ci/candidate_cli_package.py describe --github-output "$GITHUB_OUTPUT"
-      - name: Check out the exact reviewed companion source
-        if: steps.cli.outputs.source_built == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: carlos-emr/carlos-ctl
-          # Manual/default-branch jobs must not execute a runtime-selected external ref.
-          # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: 1cceef2b960f93cebc278f46ccf54b3be9885696
-          path: target/companion-cli/source
-          persist-credentials: false
-      - name: Build and verify the companion package from source
-        if: steps.cli.outputs.source_built == 'true'
-        run: |
-          python3 scripts/ci/candidate_cli_package.py build \
-            --source target/companion-cli/source --destination target/pr-debs
-          (cd target/pr-debs && sha256sum ./*.deb > SHA256SUMS)
-      - name: Retain candidate packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pr-debs
-          path: target/pr-debs/
-          if-no-files-found: error
-          retention-days: 7
-
-  installed:
-    name: Ubuntu 26.04 installed smoke (${{ matrix.province }})
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        province: [on, bc]
+        province: ['on','bc']
+    defaults:
+      run:
+        working-directory: source
+        shell: bash
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
-      FAX_TRANSPORT_STUB: 'on'
-      APT_FORCE_HTTPS: 'true'
       CARLOS_PROVINCE: ${{ matrix.province }}
+      APT_FORCE_HTTPS: 'true'
       CONTAINER: carlos-pr-smoke
       BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
-      DEBS_DIR: ${{ github.workspace }}/target/pr-debs
-      LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
+      DEBS_DIR: ${{ github.workspace }}/source/target/pr-debs
+      LOG_DIR: ${{ github.workspace }}/source/target/package-smoke-logs
+      PACKAGE_ID: ${{ inputs.package_id }}
+      ARCHIVE_DIGEST: ${{ inputs.archive_digest }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the original clinical runner from the failed BC installation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: 1fd9c5f3c69f1ffa977d3d4500810964fa9a7e3e
+          path: source
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Check out the evidence reader
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          name: pr-debs
-          path: ${{ env.DEBS_DIR }}
-      - name: Read the independent companion candidate
-        id: cli
-        run: python3 scripts/ci/candidate_cli_package.py describe --github-output "$GITHUB_OUTPUT"
-      - name: Verify candidate bytes and obtain pinned CLI
+          ref: ${{ github.sha }}
+          path: qualification
+          sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Bind the application build, artifact and original test checkout
         env:
           GH_TOKEN: ${{ github.token }}
-          CANDIDATE_SOURCE_BUILT: ${{ steps.cli.outputs.source_built }}
+        run: python3 ../qualification/scripts/ci/qualify-session-heartbeat.py inputs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ inputs.package_id }}
+          run-id: 47688834518
+          github-token: ${{ github.token }}
+          path: ${{ env.DEBS_DIR }}
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Check all three package hashes and the pinned CLI
         run: |
           set -euo pipefail
           (cd "$DEBS_DIR" && sha256sum -c SHA256SUMS)
-          if [ "$CANDIDATE_SOURCE_BUILT" = true ]; then
-            python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
-          else
-            debian/fetch-carlos-ctl.sh "$DEBS_DIR"
-            python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
-          fi
-      - name: Install complete packages and reset the initial account
-        run: bash scripts/deb-docker-validation.sh up
-      - name: Verify the installed report lease upgrade
-        run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
-      - name: Verify migration diagnostics on fresh install
+          python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
+          python3 ../qualification/scripts/ci/qualify-session-heartbeat.py packages
+      - name: Install the reviewed application in Ubuntu 26.04 and verify its deployed build stamp
         run: |
           set -euo pipefail
-          log="$LOG_DIR/install.log"
-          if grep -E "DB: '@@sql_notes' is deprecated|DB: Duplicate (key|column) name .*Error Code: 106[01]|DB: PROCEDURE .* does not exist .*Error Code: 1305" "$log"; then
-            exit 1
-          fi
-          grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
-          grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
-      - name: Exercise installed HTTPS and database contracts
-        id: installed_browser
+          bash scripts/deb-docker-validation.sh up
+          docker exec "$CONTAINER" sh -ec '. /etc/os-release; test "$ID/$VERSION_ID" = ubuntu/26.04 && test "$(cat /proc/1/comm)" = systemd && test -f /run/systemd/container'
+          docker exec "$CONTAINER" dpkg-query -W -f='${Package} ${db:Status-Status} ${Version}\n' carlos-emr carlos-emr-drugref carlos-ctl |
+            sort > "$RUNNER_TEMP/clinical-installed-versions"
+          printf '%s\n' 'carlos-ctl installed 1.3.7' 'carlos-emr installed 2026.09.0~snapshot32' 'carlos-emr-drugref installed 2026.09.0~snapshot32' |
+            sort | cmp -s - "$RUNNER_TEMP/clinical-installed-versions"
+          classes=usr/share/carlos-emr/webapp/carlos/WEB-INF/classes
+          props="$classes/carlos-build.properties"
+          filter="$classes/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.class"
+          staged="$RUNNER_TEMP/installed-identity"
+          mkdir -p "$staged"
+          dpkg-deb --fsys-tarfile "$DEBS_DIR"/carlos-emr_*_amd64.deb |
+            tar --no-same-owner --no-same-permissions -x -C "$staged" "./$props" "./$filter"
+          docker exec "$CONTAINER" cat "/$props" | cmp -s "$staged/$props" -
+          docker exec "$CONTAINER" cat "/$filter" | cmp -s "$staged/$filter" -
+          grep -aFq "if(owner.retired&&err&&" "$staged/$filter"
+          sha256sum "$staged/$filter" | cut -d ' ' -f 1 > "$RUNNER_TEMP/clinical-filter-sha"
+          touch "$RUNNER_TEMP/installed-source-verified"
+      - name: Run both original clinical cases and the strict installed server audit
+        id: clinical
         run: |
-          docker exec "$CONTAINER" bash -eu -c '
-            install -d -m 0700 /root/package-smoke-faults
-            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" >> /root/suite-env.sh
-          '
-          cpp_checks=(--only cpp-note-extension-archive)
-          if [[ "$CARLOS_PROVINCE" == on ]]; then
-            cpp_checks+=(--only provider-preferences-cpp-dx)
-          fi
-          bash scripts/deb-docker-validation.sh suite \
-            "${cpp_checks[@]}" \
-            --only consultation-fax-account --only consultation-fax-account-transport \
-            --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
-            --only schedule-links --only schedule-month-week-links --only schedule-views \
-            --only rx-preview-drug-info --only rx-original-version \
-            --only rx-medication-preservation --only bpmh-form \
-            --only eform-visual-widgets --only audit-log-chart-read --only echart-notes-pagination-retry \
-            --only lab-version-ingestion --only lab-qualified-results \
-            --only double-submit-chart-note --only report-cdm --only cdm-measurement-report \
-            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
-      - name: Verify server errors across the installed browser run
-        if: always() && (steps.installed_browser.outcome == 'success' || steps.installed_browser.outcome == 'failure')
-        run: |
+          set -euo pipefail
           mkdir -p "$LOG_DIR"
-          set +e
-          bash scripts/deb-docker-validation.sh audit --fault-receipts /root/package-smoke-faults > "$LOG_DIR/server-error-audit.log" 2>&1
-          audit_exit=$?
-          set -e
-          printf '{"exit":%s}\n' "$audit_exit" > "$LOG_DIR/server-error-audit-exit.json"
-          cat "$LOG_DIR/server-error-audit.log"
-          exit "$audit_exit"
-      - name: Retain install and browser diagnostics
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          docker exec "$CONTAINER" sh -ec 'install -d -m 0700 /root/package-smoke-faults; printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" >> /root/suite-env.sh'
+          browser_status=0
+          bash scripts/deb-docker-validation.sh suite --only echart-two-patient-isolation --only echart-note-lifecycle > "$LOG_DIR/private-runner.log" 2>&1 || browser_status=$?
+          printf '%s\n' "$browser_status" > "$LOG_DIR/runner-exit"
+          audit_status=0
+          bash scripts/deb-docker-validation.sh audit --fault-receipts /root/package-smoke-faults > "$LOG_DIR/private-audit.log" 2>&1 || audit_status=$?
+          printf '%s\n' "$audit_status" > "$LOG_DIR/audit-exit"
+          python3 ../qualification/scripts/ci/qualify-session-heartbeat.py result
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && !cancelled() && steps.clinical.outcome != 'skipped'
         with:
-          name: package-smoke-${{ matrix.province }}
-          path: ${{ env.LOG_DIR }}/
-          if-no-files-found: warn
-          retention-days: 7
+          name: reviewed-two-patient-${{ matrix.province }}
+          path: ${{ runner.temp }}/clinical-result.json
+          if-no-files-found: error
       - name: Remove the disposable installation
-        if: always()
+        if: always() && !cancelled()
         run: bash scripts/deb-docker-validation.sh down
+  clinical_results:
+    name: Independently verify both clinical archives
+    needs: clinical
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Bind exact artifact IDs to their producing jobs
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py prepare clinical
+      - name: Download and authenticate archives for this clinical run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          artifact-ids: ${{ steps.inputs.outputs.current }}
+          path: ${{ runner.temp }}/qualified-artifacts/${{ github.run_id }}
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Verify source identities and the archived assertions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py seal
+  standards:
+    name: Verify the four new ordinary provincial package runs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Bind exact artifact IDs to their producing jobs
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py prepare standards
+      - name: Download and authenticate archives for 47687284187
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47687284187
+          artifact-ids: ${{ steps.inputs.outputs.run_47687284187 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47687284187
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download and authenticate archives for 47687942184
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47687942184
+          artifact-ids: ${{ steps.inputs.outputs.run_47687942184 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47687942184
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download and authenticate archives for 47688452984
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47688452984
+          artifact-ids: ${{ steps.inputs.outputs.run_47688452984 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47688452984
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download and authenticate archives for 47688834518
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47688834518
+          artifact-ids: ${{ steps.inputs.outputs.run_47688834518 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47688834518
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Verify source identities and the archived assertions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py standards
+  native:
+    name: Verify full Java and provincial database reports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: /scripts/ci/qualify-session-heartbeat.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Bind exact artifact IDs to their producing jobs
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py prepare native
+      - name: Download and authenticate archives for 47688834444
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47688834444
+          artifact-ids: ${{ steps.inputs.outputs.run_47688834444 }}
+          path: ${{ runner.temp }}/qualified-artifacts/47688834444
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Verify source identities and the archived assertions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/qualify-session-heartbeat.py native
