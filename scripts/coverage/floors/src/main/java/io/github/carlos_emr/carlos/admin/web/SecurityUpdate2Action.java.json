@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityUpdate2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "dd723b760ac16549fb0c7c622969f1508248fca4",
+    "instructions": 99.62,
+    "branches": 96.66
+  },
+  "evidenceSha256": "d4db37b876999245da25a930b763d872cbd7f8265126c0ec7a95d2e3dd79bd4c"
+}

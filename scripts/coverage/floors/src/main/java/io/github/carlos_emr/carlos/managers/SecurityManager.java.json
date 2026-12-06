@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/SecurityManager.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "1de3cfb31308ec9a5aa102dd1fdd66898b03bb08",
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "fbcb8b7b7637d70aa24bb86ef094daa230babd2161df54a9f3496f3b4f36e0b3"
+}

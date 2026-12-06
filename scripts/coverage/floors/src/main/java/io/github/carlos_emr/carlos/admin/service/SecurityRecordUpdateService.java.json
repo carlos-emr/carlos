@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "sourceBlob": "c47f1cbb757189fdb8e84b5a6b3fd467618a6b90",
+    "instructions": 99.48,
+    "branches": 87.14
+  },
+  "evidenceSha256": "fbcb8b7b7637d70aa24bb86ef094daa230babd2161df54a9f3496f3b4f36e0b3"
+}

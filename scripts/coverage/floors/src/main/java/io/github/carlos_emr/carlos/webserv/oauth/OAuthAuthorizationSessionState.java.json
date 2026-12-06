@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthAuthorizationSessionState.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.4,
+    "sourceBlob": "e6ae494641894959a488fe5c19ef3bb546878e73",
+    "instructions": 98.46,
+    "branches": 75.8
+  },
+  "evidenceSha256": "fbcb8b7b7637d70aa24bb86ef094daa230babd2161df54a9f3496f3b4f36e0b3"
+}
