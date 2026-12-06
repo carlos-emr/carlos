@@ -87,6 +87,9 @@ public final class ScheduleCreateDate2Action extends ActionSupport {
             return NONE;
         }
 
+        ScheduleSiteAccessValidator.requireProviderAccess(
+                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
+
         return SUCCESS;
     }
 }

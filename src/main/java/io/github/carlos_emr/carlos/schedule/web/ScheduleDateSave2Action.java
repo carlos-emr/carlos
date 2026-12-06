@@ -126,6 +126,7 @@ public final class ScheduleDateSave2Action extends ActionSupport {
         if (providerNo == null || providerNo.isBlank() || dateParam == null || dateParam.isBlank()) {
             return badRequest(request, "error.refusal.scheduleDateIncomplete", "The schedule date or provider is missing.");
         }
+        ScheduleSiteAccessValidator.requireProviderAccess(securityInfoManager, loggedInInfo, providerNo, false);
         java.sql.Date date = calendarDate(dateParam);
         if (date == null) {
             return badRequest(request, "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");
@@ -158,7 +159,9 @@ public final class ScheduleDateSave2Action extends ActionSupport {
                 return badRequest(request, "error.refusal.scheduleAvailability",
                         "Choose whether the provider is available on this date.");
             }
-            replacement = override(date, providerNo, available.charAt(0), 'c', request.getParameter("reason"),
+            String reason = request.getParameter("reason");
+            ScheduleSiteAccessValidator.requireSiteNameAccess(securityInfoManager, null, loggedInInfo, providerNo, reason);
+            replacement = override(date, providerNo, available.charAt(0), 'c', reason,
                     request.getParameter("hour"), creator, ruleSchedule.active.charAt(0));
         } else if (ruleSchedule.getDateAvail(day)) {
             // Delete falls back to the provider's rule schedule for the date, when it has one.

@@ -7,6 +7,7 @@
     "test:front-door-context-isolation-playwright": "node scripts/front-door-context-isolation-playwright-checks.js",
     "test:xss-issue-3056-playwright": "node scripts/xss-issue-3056-playwright-checks.js",
     "test:http-policy-csp-playwright": "node scripts/http-policy-csp-playwright-checks.js",
+    "test:ws-rest-auth-csrf-path-hardening": "node scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
     "test:xss-output-encoding-playwright": "node scripts/xss-output-encoding-playwright-checks.js",
     "test:dependency-tables-playwright": "node scripts/dependency-tables-playwright-checks.js",
     "test:chart-draw-playwright": "node scripts/chart-draw-playwright-checks.js",

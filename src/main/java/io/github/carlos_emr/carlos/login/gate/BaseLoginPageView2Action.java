@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -49,7 +50,7 @@ public abstract class BaseLoginPageView2Action extends ActionSupport {
         if (requiredSessionAttribute != null) {
             HttpSession session = request.getSession(false);
             if (session == null || session.getAttribute(requiredSessionAttribute) == null) {
-                response.sendRedirect(request.getContextPath() + missingSessionRedirectPath());
+                response.sendRedirect(ContainerRequestPath.localPath(request, missingSessionRedirectPath()));
                 return NONE;
             }
         }

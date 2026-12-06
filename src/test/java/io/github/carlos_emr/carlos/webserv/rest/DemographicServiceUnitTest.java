@@ -53,7 +53,8 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjec
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
-import io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -407,7 +408,8 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
                     .satisfies(failure -> {
                         try (Response response = new SecurityExceptionMapper().toResponse((SecurityException) failure)) {
                             assertThat(response.getStatus()).isEqualTo(403);
-                            assertThat(response.hasEntity()).isFalse();
+                            assertThat(response.getEntity()).isInstanceOf(ErrorResponse.class);
+                            assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("SECURITY_ERROR");
                         }
                     });
             verifyNoInteractions(records, demographics, measurements, allergies, notes, medications);
