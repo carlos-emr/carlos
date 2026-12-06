@@ -70,10 +70,23 @@ class DemographicConverterUnitTest {
         try (LogCapture log = LogCapture.forLogger(DemographicConverter.class)) {
             DemographicTo1 result = converter.getAsTransferObject(null, patient);
             assertThat(result.getDateOfBirth()).isNull();
+            assertThat(result.getAge()).isNull();
+            assertThat(result.getDobYear()).isEqualTo(patient.getYearOfBirth());
             assertThat(log.messages()).contains("Unable to parse demographic birth date")
                     .allSatisfy(message -> assertThat(message).doesNotContain(patient.getYearOfBirth()));
             assertThat(log.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
         }
+    }
+
+    @Test
+    void shouldOmitAgeAndDateWhenAnImportedChartHasOnlyAYearOfBirth() {
+        Demographic patient = demographicWithValidBirthDate();
+        patient.setMonthOfBirth(null);
+        patient.setDateOfBirth(null);
+        DemographicTo1 result = converter.getAsTransferObject(null, patient);
+        assertThat(result.getDobYear()).isEqualTo("1980");
+        assertThat(result.getDateOfBirth()).isNull();
+        assertThat(result.getAge()).isNull();
     }
 
     @Test
@@ -84,6 +97,8 @@ class DemographicConverterUnitTest {
 
         DemographicTo1 t = converter.getAsTransferObject(null, d);
 
+        assertThat(t.getDateOfBirth()).hasYear(1980).hasMonth(1).hasDayOfMonth(15);
+        assertThat(t.getAge()).isNotNull();
         assertThat(t.getRosterEnrolledTo()).isEqualTo(PROVIDER_NO);
     }
 
