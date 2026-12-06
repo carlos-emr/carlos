@@ -139,7 +139,9 @@ async function uploadThroughPopup(session, filePath, fileName, proof, phase, inv
     const item = popup.locator('#file-list .file-item').filter({ hasText: fileName });
     await item.first().waitFor({ state: 'visible', timeout: 20000 });
     const outcome = (await item.first().locator('.upload-text').innerText()).trim();
-    if (confirmFault && outcome === 'Invalid lab') await confirmFault(invalidFixture);
+    if (confirmFault && outcome === 'Invalid lab') {
+      await confirmFault(invalidFixture, await response.headerValue('x-carlos-lab-upload-reference'));
+    }
     if (proof) {
       const actual = new URL(response.url());
       h.assert(actual.origin === new URL(session.config.baseUrl).origin

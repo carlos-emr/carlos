@@ -388,6 +388,9 @@ test('only exact disposable fault routes and their fixture stack are explained',
   }
 });
 
+const ownUpload = '00000000-0000-4000-8000-000000000001';
+const anotherUpload = '00000000-0000-4000-8000-000000000002';
+
 function observedFault(t, timing = {timeoutMs: 0, settleMs: 0}) {
   const directory = tmp(t);
   const log = path.join(directory, 'synthetic.log');
@@ -397,35 +400,38 @@ function observedFault(t, timing = {timeoutMs: 0, settleMs: 0}) {
   const {startFaultObservation} = require('./lib/installed-fault-events');
   return {
     receipts,
-    mark: (type) => startFaultObservation(type, {CARLOS_PACKAGE_FAULT_RECEIPTS: receipts, LAB_UPLOAD_SERVER_LOG: log}, timing),
+    mark(type) {
+      const confirm = startFaultObservation(type, {CARLOS_PACKAGE_FAULT_RECEIPTS: receipts, LAB_UPLOAD_SERVER_LOG: log}, timing);
+      return (evidence, reference = ownUpload) => confirm(evidence, reference);
+    },
     append: (text) => fs.appendFileSync(log, text + '\n'),
     inspect: (lines, baseline) => audit(t, lines, {baseline, args: ['--fault-receipts', receipts]}),
   };
 }
 
 const invalidLabPair = [
-  '2026-12-05 18:00:01,100 ERROR upload.PhsStarHandler (PhsStarHandler.java:103) - Unexpected error.: ',
+  `2026-12-05 18:00:01,100 ERROR upload.PhsStarHandler (PhsStarHandler.java:103) - [lab-upload ${ownUpload}] Unexpected error.: `,
   'ca.uhn.hl7v2.HL7Exception',
   '  at ca.uhn.hl7v2.parser.XMLParser.parse:181',
   'Caused by: org.xml.sax.SAXParseException',
-  '2026-12-05 18:00:01,101 ERROR pageUtil.InsideLabUpload2Action (InsideLabUpload2Action.java:205) - Error occurred while processing uploaded lab file: ',
+  `2026-12-05 18:00:01,101 ERROR pageUtil.InsideLabUpload2Action (InsideLabUpload2Action.java:205) - [lab-upload ${ownUpload}] Error occurred while processing uploaded lab file: `,
   'java.lang.RuntimeException',
   'Caused by: ca.uhn.hl7v2.HL7Exception',
   'Caused by: org.xml.sax.SAXParseException',
 ].join('\n');
 
-function invalidCmlJournal(marker, minute = '00') {
+function invalidCmlJournal(marker, minute = '00', reference = ownUpload) {
   const app = 'io.github.carlos_emr.carlos.lab.ca.all.';
   const at = (location) => '\tat ' + app + location;
   const time = '2026-12-05 18:' + minute + ':01,';
   return [
-    time + '100 ERROR parsers.Factory (Factory.java:242) - Could not create message handler: ' + app + 'parsers.CMLHandler. Using default message handler instead.',
+    time + `100 ERROR parsers.Factory (Factory.java:242) - [lab-upload ${reference}] Could not create message handler: ` + app + 'parsers.CMLHandler. Using default message handler instead.',
     'ca.uhn.hl7v2.parser.EncodingNotSupportedException: ' + marker + '\rend of synthetic segment\r', at('parsers.CMLHandler.init(CMLHandler.java:90)'),
-    time + '101 ERROR parsers.Factory (Factory.java:251) - Could not create message handler',
+    time + `101 ERROR parsers.Factory (Factory.java:251) - [lab-upload ${reference}] Could not create message handler`,
     'java.lang.StringIndexOutOfBoundsException: index 3', at('parsers.DefaultGenericHandler.init(DefaultGenericHandler.java:121)'),
-    time + '102 ERROR handlers.CMLHandler (CMLHandler.java:96) - Could not upload message: ',
+    time + `102 ERROR handlers.CMLHandler (CMLHandler.java:96) - [lab-upload ${reference}] Could not upload message: `,
     'java.lang.Exception: Unabled to continue. No valid handler found.', at('upload.MessageUploader.routeReport(MessageUploader.java:105)'),
-    time + '103 ERROR handlers.CMLHandler (CMLHandler.java:97) - Error',
+    time + `103 ERROR handlers.CMLHandler (CMLHandler.java:97) - [lab-upload ${reference}] Error`,
     'java.lang.Exception: Unabled to continue. No valid handler found.', at('upload.MessageUploader.routeReport(MessageUploader.java:105)'),
   ].join('\n');
 }
@@ -466,6 +472,28 @@ test('a duplicate arriving during the journal settle interval prevents a receipt
   await advanceJournalClock(t, 10);
   await rejected;
   assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+});
+
+test('overlapping lab uploads cannot complete each other’s fault group', async t => {
+  const baseline = fs.readFileSync(BASELINE, 'utf8');
+  const marker = 'SYNTHETIC INVALID LAB 123456AB';
+  for (const block of [invalidLabPair, invalidCmlJournal(marker)]) {
+    const disjoint = observedFault(t);
+    const confirm = disjoint.mark('invalid-lab');
+    const [first, ...remaining] = block.split(/\n(?=2026-12-05 )/);
+    disjoint.append([first, ...remaining.map(event => event.replace(ownUpload, anotherUpload))].join('\n'));
+    await assert.rejects(confirm(marker), /could not be correlated/);
+    assert.deepEqual(fs.readdirSync(disjoint.receipts), []);
+
+    const complete = observedFault(t);
+    const accepted = complete.mark('invalid-lab');
+    const other = block.replaceAll(ownUpload, anotherUpload);
+    complete.append(other + '\n' + block);
+    await assert.rejects(accepted(marker, null), /did not identify its upload/);
+    await accepted(marker, ownUpload);
+    assert.equal(complete.inspect([block], baseline).status, 0);
+    assert.equal(complete.inspect([other, block], baseline).status, 1);
+  }
 });
 
 test('the installed CML audit requires the four journal events from the rejected synthetic file', async t => {

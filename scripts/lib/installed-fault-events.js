@@ -9,6 +9,8 @@ const {EVENT_START, serverLogFromEnvironment, splitLogEvents} = require('./serve
 const receiptName = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/;
 const incidentInLog = /\[incident ([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\]/;
 const incidentOnPage = /<p\b[^>]*\bid="incident-reference"[^>]*>[^<]*<code>\s*([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\s*<\/code>/i;
+const uploadReference = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const uploadPrefix = /^\[lab-upload ([a-f0-9-]{36})\] /;
 const labCauses = ['ca.uhn.hl7v2.HL7Exception', 'org.xml.sax.SAXParseException'];
 const cppCauses = ['org.springframework.dao.DataAccessResourceFailureException',
   'org.hibernate.exception.JDBCConnectionException', 'java.sql.SQLTransientConnectionException'];
@@ -45,8 +47,15 @@ function recognizedCmlEvent(event, message, stack) {
 function recognizedEvent(event) {
   if (event.level !== 'ERROR') return null;
   const [first, ...rest] = event.text.split('\n');
-  const message = first.slice(first.indexOf(') - ') + 4).trim();
-  if (cmlLoggers.has(event.logger)) return recognizedCmlEvent(event, message, rest);
+  const body = first.slice(first.indexOf(') - ') + 4).trim();
+  const prefix = uploadPrefix.exec(body);
+  const reference = prefix?.[1];
+  const message = prefix ? body.slice(prefix[0].length) : body;
+  if (event.logger !== 'app.CarlosExceptionMappingInterceptor' && !uploadReference.test(reference)) return null;
+  if (cmlLoggers.has(event.logger)) {
+    const record = recognizedCmlEvent(event, message, rest);
+    return record && {...record, reference};
+  }
   if (!Object.hasOwn(types, event.logger)) return null;
   const rule = types[event.logger];
   const causes = rest.map(line => /^(?:Caused by: |Suppressed: )?([\w.$]+(?:Exception|Error|Throwable))$/.exec(line)?.[1]).filter(Boolean);
@@ -60,7 +69,7 @@ function recognizedEvent(event) {
   // second occurrence with the same identity is ambiguous and fails the audit.
   const trace = rest.filter(line => /^(?:  at |Caused by: |Suppressed: |[\w.$]+(?:Exception|Error|Throwable)$)/.test(line));
   const digest = createHash('sha256').update([first, ...trace].join('\n')).digest('hex');
-  return {role: rule.role, digest, incident};
+  return {role: rule.role, digest, incident, reference};
 }
 
 function startFaultObservation(scenario, env = process.env, timing = {}) {
@@ -72,12 +81,13 @@ function startFaultObservation(scenario, env = process.env, timing = {}) {
   const mark = log.mark();
   const {timeoutMs = 15000, intervalMs = 500, settleMs = 1000} = timing;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-  return async function confirm(evidence = '') {
+  return async function confirm(evidence = '', reference) {
     const incident = scenario === 'cpp-rollback' && incidentOnPage.exec(evidence)?.[1].toLowerCase();
     if (scenario === 'cpp-rollback' && !incident) throw new Error('The rejected CPP response did not identify its incident');
+    if (scenario === 'invalid-lab' && !uploadReference.test(reference)) throw new Error('The rejected lab response did not identify its upload');
     function read() {
       const records = splitLogEvents(log.since(mark)).map(recognizedEvent).filter(Boolean);
-      return scenario === 'invalid-lab' ? records.filter(record => record.role.startsWith('invalid-'))
+      return scenario === 'invalid-lab' ? records.filter(record => record.role.startsWith('invalid-') && record.reference === reference)
         : records.filter(record => record.role === 'cpp-rollback' && record.incident === incident);
     }
     const deadline = Date.now() + timeoutMs;
