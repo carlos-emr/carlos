@@ -48,6 +48,26 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSearchForTheClinicPatient_whenNoServiceAdmissionExists() {
+        var providers = createAndRegisterMock(HRMDocumentToProviderDao.class);
+        createAndRegisterMock(HRMDocumentDao.class);
+        createAndRegisterMock(HRMDocumentToDemographicDao.class);
+        var demographics = createAndRegisterMock(DemographicManager.class);
+        var info = mock(LoggedInInfo.class);
+        var patient = new Demographic();
+        patient.setDemographicNo(7342);
+        patient.setPatientStatus("AC");
+        assertThat(patient.getActiveCount()).isZero();
+        when(demographics.searchDemographicsByAttributes(info, "", "", "Synthetic", null, null, null,
+                null, null, null, null, 0, 100)).thenReturn(List.of(patient));
+
+        new HRMResultsData().populateHRMdocumentsResultsData(info, "", "", "Synthetic", "",
+                null, "N", null, null, false, 1, 20);
+
+        verify(providers).findByProviderNoLimit("%", List.of(7342), true, null, null, 2, 0, false, 1, 20, null);
+    }
+
+    @Test
     void shouldLeaveReportOut_whenFiledToPatientProviderIsLockedOutOf() {
         var providers = createAndRegisterMock(HRMDocumentToProviderDao.class);
         var documents = createAndRegisterMock(HRMDocumentDao.class);

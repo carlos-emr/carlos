@@ -133,9 +133,9 @@ public class HRMResultsData {
             List<Demographic> matchedDemographics = demographicManager.searchDemographicsByAttributes(loggedInInfo, hin, firstName, lastName,
                     null, null, null, null, null, null, null, 0, 100);
             for (Demographic matchedDemographic : matchedDemographics) {
-                if (matchedDemographic.isActive()) {
-                    demographicNumbers.add(matchedDemographic.getDemographicNo());
-                }
+                // Inbox searches include ordinary clinic patients without a CAISI service admission.
+                // Access to every linked patient is checked below before a report is read.
+                demographicNumbers.add(matchedDemographic.getDemographicNo());
             }
         } else if (demographicNumber != null) {
             demographicNumbers.add(Integer.valueOf(demographicNumber));

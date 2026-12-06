@@ -534,7 +534,7 @@ async function workflow(s) {
     if (!correction.isClosed()) await correction.close();
   });
 
-  // Last: picking an address in the Payer search (a known defect, see the report).
+  // The selection closes its popup immediately after updating the correction form.
   await s.step('Payer search lists the owned address and picking it fills and saves the bill-to', async () => {
     if (history.isClosed()) history = await openHistory(s);
     const correction = await openCorrection(s, history, headerId);
@@ -549,9 +549,12 @@ async function workflow(s) {
     ]);
     const hit = search.locator('tr[onclick*="typeInData1"]').filter({ hasText: 'Claims Desk' });
     h.assert(await hit.count() === 1, 'The bill-to search did not list exactly the owned address');
-    const closed = search.waitForEvent('close', { timeout: 10000 });
-    await hit.click();
-    await closed.catch(() => {});
+    await Promise.all([
+      search.waitForEvent('close', { timeout: 10000 }),
+      hit.click({ noWaitAfter: true }).catch(error => {
+        if (!search.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
+      }),
+    ]);
     h.assert(search.isClosed(), 'Clicking the owned address did not hand it back to the correction form (the search popup stayed open)');
     const filled = await correction.locator('#billTo').inputValue();
     h.assert(filled.startsWith(billTo) && filled.includes('1 Fake Street') && filled.includes('L0R 4K3'),
