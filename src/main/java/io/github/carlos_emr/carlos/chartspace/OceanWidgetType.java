@@ -37,10 +37,6 @@ import java.util.Optional;
  * provider's Display OCEAN UI preference ({@code ViewChartSpace2Action}). No settings; at most one
  * per layout, since the toolbar takes the page's single {@code #ocean_placeholder}.
  *
- * <p><b>On hold:</b> {@link #AVAILABLE} is {@code false} until the Ocean widget is confirmed for
- * ChartSpace. The code stays; no layout may hold the widget and the page does not offer it. Setting
- * it to {@code true} brings it back (and re-enables the Ocean tests in ViewChartSpace2ActionUnitTest).</p>
- *
  * @since 2026-12-03
  */
 @Component
@@ -48,14 +44,6 @@ public class OceanWidgetType implements ChartSpaceWidgetType {
 
     /** The stored type id. */
     public static final String TYPE_ID = "ocean";
-
-    /** Whether layouts may hold an Ocean widget; on hold pending confirmation (#4349). */
-    public static final boolean AVAILABLE = false;
-
-    @Override
-    public boolean available() {
-        return AVAILABLE;
-    }
 
     @Override
     public String typeId() {
