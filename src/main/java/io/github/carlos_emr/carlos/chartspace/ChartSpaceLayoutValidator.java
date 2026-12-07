@@ -51,7 +51,8 @@ import java.util.regex.Pattern;
  *   <li>box ids of registered blocks and of the layout's own valid widgets, each once (the first of
  *       top, left, right wins), with at most {@link #TOP_MAX} on top and the rest moved to the start
  *       of the right column, as the page does;</li>
- *   <li>per box: a known {@link ChartSpaceBoxMode}, rows from {@link #MIN_ROWS} to {@link #MAX_ROWS},
+ *   <li>per box: a known {@link ChartSpaceBoxMode}, rows from {@link #MIN_ROWS} to {@link #MAX_ROWS}
+ *       or {@link #ROWS_NO_LIMIT},
  *       a {@code #rrggbb} heading colour, a text size from {@link #TEXT_SIZES} and a bold heading;
  *       anything else falls back to the default;</li>
  *   <li>at most {@link #MAX_WIDGETS} widgets with an id like {@code w12}, a registered type that
@@ -80,6 +81,8 @@ public class ChartSpaceLayoutValidator {
     public static final int MIN_ROWS = 1;
     /** Most rows a box may be set to show. */
     public static final int MAX_ROWS = 30;
+    /** The rows setting of a box with no limit: it shows every row and never needs opening. */
+    public static final int ROWS_NO_LIMIT = 0;
     /** Text sizes a box may use; the default size is stored as no setting. */
     public static final Set<String> TEXT_SIZES = Set.of("sm", "lg", "xl");
 
@@ -240,7 +243,8 @@ public class ChartSpaceLayoutValidator {
         ChartSpaceBoxMode mode = ChartSpaceBoxMode.fromId(text(node.get("mode"))).orElse(ChartSpaceBoxMode.AUTO);
         JsonNode rowsNode = node.get("rows");
         Integer rows = rowsNode != null && rowsNode.isIntegralNumber() && rowsNode.canConvertToInt()
-                && rowsNode.intValue() >= MIN_ROWS && rowsNode.intValue() <= MAX_ROWS ? rowsNode.intValue() : null;
+                && (rowsNode.intValue() == ROWS_NO_LIMIT
+                    || rowsNode.intValue() >= MIN_ROWS && rowsNode.intValue() <= MAX_ROWS) ? rowsNode.intValue() : null;
         String color = text(node.get("color"));
         color = color != null && COLOR.matcher(color).matches() ? color.toLowerCase(Locale.ROOT) : null;
         String text = text(node.get("text"));

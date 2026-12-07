@@ -170,8 +170,29 @@
     return out;
   }
 
+  // A box's rows setting of 0 means no limit: it shows every row. Boxes listed here have no limit
+  // until their rows are set (Allergies: a clinician should never have to open the box to see one).
+  var ROWS_NO_LIMIT = 0;
+  var NO_LIMIT_BY_DEFAULT = ['allergies'];
+
+  /**
+   * How many rows a box shows by its own setting.
+   *
+   * @param {string} id      the box id
+   * @param {*} rows         its rows setting, if any
+   * @return {number} Infinity for no limit, the setting (1 or more), or 0 for the page default
+   */
+  function rowLimit(id, rows) {
+    if (rows === ROWS_NO_LIMIT || (typeof rows !== 'number' && NO_LIMIT_BY_DEFAULT.indexOf(id) !== -1)) {
+      return Infinity;
+    }
+    return typeof rows === 'number' && rows >= 1 ? rows : 0;
+  }
+
   var api = {
     TOP_MAX: TOP_MAX,
+    ROWS_NO_LIMIT: ROWS_NO_LIMIT,
+    rowLimit: rowLimit,
     normalizeLayout: normalizeLayout,
     partition: partition
   };

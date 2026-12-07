@@ -428,6 +428,12 @@
     var editing = null;
     var returnFocus = null;
 
+    /** The rows a closed box shows by default (--cs-visible-rows in chartspace.css). */
+    function visibleRowsSetting() {
+      var n = parseInt(root.getComputedStyle(body).getPropertyValue('--cs-visible-rows'), 10);
+      return n >= edit.MIN_ROWS && n <= edit.MAX_ROWS ? n : 6;
+    }
+
     function field(labelText, control, help) {
       var row = el('div', 'cs-field');
       var label = el('label', '', labelText);
@@ -514,11 +520,34 @@
       rows.type = 'number';
       rows.min = String(edit.MIN_ROWS);
       rows.max = String(edit.MAX_ROWS);
+      var noLimit = root.ChartSpace.layout.rowLimit(id, settings.rows) === Infinity;
       rows.value = settings.rows ? String(settings.rows) : '';
+      rows.disabled = noLimit;
       rows.addEventListener('change', function () {
         change(edit.setSetting(page.layout(), id, 'rows', rows.value === '' ? null : Number(rows.value)));
       });
       dialog.appendChild(field(t.rows, rows, t.rowsHelp));
+
+      // No limit: the box shows every row (rows 0). Allergies has no limit until its rows are set.
+      var all = el('input', 'form-check-input');
+      all.id = 'cs-d-nolimit';
+      all.type = 'checkbox';
+      all.checked = noLimit;
+      all.addEventListener('change', function () {
+        var value = null;
+        if (all.checked) {
+          value = edit.ROWS_NO_LIMIT;
+        } else if (rows.value !== '') {
+          value = Number(rows.value);
+        } else if (root.ChartSpace.layout.rowLimit(id, null) === Infinity) {
+          // A box with no limit by default needs a number to have one: the page's closed-box rows.
+          value = visibleRowsSetting();
+          rows.value = String(value);
+        }
+        rows.disabled = all.checked;
+        change(edit.setSetting(page.layout(), id, 'rows', value));
+      });
+      dialog.appendChild(field(t.noLimit, all, t.noLimitHelp));
 
       var colour = el('input', 'form-control form-control-color');
       colour.id = 'cs-d-colour';

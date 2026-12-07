@@ -145,9 +145,18 @@ class ChartSpaceLayoutValidatorUnitTest {
             assertThat(labs).isEqualTo(new ChartSpaceBoxSettings(ChartSpaceBoxMode.ALWAYS, 12, "#a0509c", "lg", true));
         }
 
+        @Test
+        @DisplayName("should keep rows 0 as no limit, and store it")
+        void shouldKeepNoLimitRows_whenZero() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"left\":[\"labs\"],\"boxes\":{\"labs\":{\"rows\":0}}}");
+
+            assertThat(layout.box("labs").rows()).isEqualTo(ChartSpaceLayoutValidator.ROWS_NO_LIMIT);
+            assertThat(ChartSpaceLayoutValidator.toJson(layout)).contains("\"labs\":{\"mode\":\"auto\",\"rows\":0}");
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {
-                "{\"mode\":\"hidden\"}", "{\"mode\":1}", "{\"rows\":0}", "{\"rows\":31}", "{\"rows\":2.5}",
+                "{\"mode\":\"hidden\"}", "{\"mode\":1}", "{\"rows\":-1}", "{\"rows\":31}", "{\"rows\":2.5}",
                 "{\"rows\":\"8\"}", "{\"color\":\"red\"}", "{\"color\":\"#abc\"}",
                 "{\"color\":\"#abcdef;background:url(x)\"}", "{\"text\":\"md\"}", "{\"text\":\"huge\"}",
                 "{\"bold\":\"true\"}", "{\"bold\":false}", "\"tuck\"", "[]"})

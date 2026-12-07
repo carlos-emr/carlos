@@ -159,6 +159,8 @@
 <fmt:message key="chartspace.edit.modeOff" var="csEdit_modeOff"/>
 <fmt:message key="chartspace.edit.rows" var="csEdit_rows"/>
 <fmt:message key="chartspace.edit.rowsHelp" var="csEdit_rowsHelp"/>
+<fmt:message key="chartspace.edit.noLimit" var="csEdit_noLimit"/>
+<fmt:message key="chartspace.edit.noLimitHelp" var="csEdit_noLimitHelp"/>
 <fmt:message key="chartspace.edit.colour" var="csEdit_colour"/>
 <fmt:message key="chartspace.edit.colourDefault" var="csEdit_colourDefault"/>
 <fmt:message key="chartspace.edit.bold" var="csEdit_bold"/>
@@ -411,6 +413,8 @@
                     modeOff: '${carlos:forJavaScript(csEdit_modeOff)}',
                     rows: '${carlos:forJavaScript(csEdit_rows)}',
                     rowsHelp: '${carlos:forJavaScript(csEdit_rowsHelp)}',
+                    noLimit: '${carlos:forJavaScript(csEdit_noLimit)}',
+                    noLimitHelp: '${carlos:forJavaScript(csEdit_noLimitHelp)}',
                     colour: '${carlos:forJavaScript(csEdit_colour)}',
                     colourDefault: '${carlos:forJavaScript(csEdit_colourDefault)}',
                     bold: '${carlos:forJavaScript(csEdit_bold)}',
