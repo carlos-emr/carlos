@@ -279,16 +279,15 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private LabMeasurementFilingService ontarioService(java.util.function.BiFunction<String, String, LabMeasurementFilingDto> reader) {
-        String chain = "1,2,3";
-        var rows = java.util.Arrays.stream(chain.split(",")).map(id -> {
+        var rows = List.of(1, 2, 3).stream().map(id -> {
             var row = new Hl7TextInfo();
-            row.setLabNumber(Integer.parseInt(id));
+            row.setLabNumber(id);
             return row;
         }).toList();
         when(locks.lockByFillerOrderNumber("FILL-1")).thenReturn(rows);
         return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao,
                 measurementsExtDao, measurementsDeletedDao, filingQueue,
-                (lab, include) -> Hl7textResultsData.filterMatchingLabs(chain, include), reader);
+                (lab, include) -> Hl7textResultsData.filterMatchingLabs("1,2,3", include), reader);
     }
 
     private static LabMeasurementFilingDto ontarioFiling(String lab, String value) {

@@ -455,7 +455,7 @@ public class LabMeasurementFilingService {
             archive(current, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
             store(currentFiling.measurements());
             // Its own pending filing, if still queued, now has nothing left to do.
-            filingQueue.complete(Integer.parseInt(current), dto.patient());
+            filingQueue.complete(reportNumber(current), dto.patient());
             return Result.FILED_CURRENT_VERSION;
         }
 
@@ -465,6 +465,14 @@ public class LabMeasurementFilingService {
     }
 
     /** Whether any active reading of this patient's chart came from the report. */
+    private static int reportNumber(String labNo) {
+        try {
+            return Integer.parseInt(labNo);
+        } catch (NumberFormatException malformed) {
+            throw new IllegalStateException("Malformed lab number in Ontario version history", malformed);
+        }
+    }
+
     private boolean hasReadings(String report, Integer patient) {
         return measurementDao.findByValue("lab_no", report).stream()
                 .anyMatch(measurement -> patient.equals(measurement.getDemographicId()));

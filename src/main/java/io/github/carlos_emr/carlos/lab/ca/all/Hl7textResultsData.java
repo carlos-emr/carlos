@@ -364,7 +364,7 @@ public class Hl7textResultsData {
                 String identifier = h.getOBXIdentifier(i, j);
                 String name = h.getOBXName(i, j);
                 boolean missingName = name != null && name.isEmpty() && !(ontario && StringUtils.isNotBlank(identifier));
-                if ((result != null && result.isEmpty()) || "DNR".equals(result) || missingName
+                if (result.isEmpty() || "DNR".equals(result) || missingName
                         || "DNS".equals(h.getOBXResultStatus(i, j))) {
                     continue;
                 }
