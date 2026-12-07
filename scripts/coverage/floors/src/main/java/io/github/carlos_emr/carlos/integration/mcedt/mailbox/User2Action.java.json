@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/User2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "21bbe323fd62ae5cb9b56b125c19c5522aea9cfc"
+  },
+  "evidenceSha256": "731139ccb2d4ef2193a714fcbb6a593d94b4ebf2db10e385add02651e301a09e"
+}

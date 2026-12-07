@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "92128fda35a0dea774f6a873728d0e62c49fb0a741ed5e4ba637955167068acf"
+      "physicalContractSha256": "76c30a7318496e51472d46a8a9d8d7e31b30b6e09e415bb3cbe93dced035e085"
     },
     "bc": {
-      "physicalContractSha256": "0136a6fef37b5e488ea5ae6ea5f87d480b71ce24abd00c55ab29c71c5a4854f4"
+      "physicalContractSha256": "792beb8bb6558c05d95976a8b8e28a5193f24e3469cd827f54a12fc20f9f20d7"
     }
   },
   "tables": {
@@ -379,6 +379,7 @@
     "lst_program_type": "REFERENCE",
     "lst_sector": "REFERENCE",
     "lst_service_restriction": "REFERENCE",
+    "mcedt_credential": "OPERATIONAL",
     "mdsMSH": "DOCUMENT",
     "mdsNTE": "DOCUMENT",
     "mdsOBR": "DOCUMENT",
@@ -1495,6 +1496,7 @@
     "mdsNTE": "Exported as a CARLOS data-summary Report (MDS laboratory report): every column of each patient row is rendered with its exact value. The comment segment of the MDS report of the same segmentID (the table has no key; its rows are read whole in a total order). The chart is the patientLabRouting row of type MDS whose lab_no is the segmentID, as the chart lab list reads it (mdsMSH.demographic_no is a copy the chart never reads).",
     "immunizations": "Exported as a CARLOS data-summary Report (immunization schedule): every column of each patient row is rendered with its exact value. The encounter immunization schedule that predates preventions (encounter/immunization/Schedule, EctImmImmunizationData). CARLOS still reads and writes it, and each save archives the previous schedule, so every row is a revision. Not mapped to Immunizations: the XML is a configured schedule with its given dates, not the prevention records the Immunizations mapping reads.",
     "hl7_pid": "Exported as a CARLOS data-summary Report (PathNet laboratory report): every column of each patient row is rendered with its exact value. The patient segment of the PathNet report it names (message_id). The chart is the patientLabRouting row of type BCP whose lab_no is the message_id, as the chart lab list reads it (hl7_link.demographic_no is a copy the chart never reads).",
+    "mcedt_credential": "Clinic-wide encrypted MCEDT account credential and stable transaction lock; no patient ownership or clinical records. Operational state is excluded from patient CDS exports.",
     "mdsMSH": "Exported as a CARLOS data-summary Report (MDS laboratory report): every column of each patient row is rendered with its exact value. Header of a legacy MDS lab report, still listed in the chart and shown by mds/SegmentDisplay. One record per message, with every segment of the same segmentID. The chart is the patientLabRouting row of type MDS whose lab_no is the segmentID, as the chart lab list reads it (mdsMSH.demographic_no is a copy the chart never reads).",
     "hl7_message": "Exported as a CARLOS data-summary Report (PathNet laboratory report): every column of each patient row is rendered with its exact value. A BC PathNet (Excelleris) lab report (lab/labUpload, lab/ViewLabBcDisplay). One record per message with its MSH, PID, legacy PID link, ORC, OBR and OBX rows. The chart is the patientLabRouting row of type BCP whose lab_no is the message_id, as the chart lab list reads it (hl7_link.demographic_no is a copy the chart never reads).",
     "mdsOBR": "Exported as a CARLOS data-summary Report (MDS laboratory report): every column of each patient row is rendered with its exact value. The order segment of the MDS report of the same segmentID (the table has no key; its rows are read whole in a total order). The chart is the patientLabRouting row of type MDS whose lab_no is the segmentID, as the chart lab list reads it (mdsMSH.demographic_no is a copy the chart never reads).",

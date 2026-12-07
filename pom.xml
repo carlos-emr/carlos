@@ -2691,6 +2691,18 @@
 
     <profiles>
         <profile>
+            <id>github-h2-tests</id>
+            <activation>
+                <property>
+                    <name>env.CARLOS_CI_H2</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <test.forkCount>2</test.forkCount>
+            </properties>
+        </profile>
+        <profile>
             <!-- Skip jsp compile, run 'mvn package -Pjspc' to compile jsps -->
             <id>jspc</id>
             <activation>

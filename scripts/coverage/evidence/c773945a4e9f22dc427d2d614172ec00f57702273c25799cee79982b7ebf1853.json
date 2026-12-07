@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a1b96ba9b908707322772443be5620d0e26a79d1",
+  "comparisonSha256": "63272ac70f0afaceef7080fb11a46cbb7d70e432e7cf23ca6960ef30bd060f25",
+  "baselineCommit": "4e85e4d9a19947db1cfd183c7f504f1b95dc28bb",
+  "baselineSourceTree": "a1b96ba9b908707322772443be5620d0e26a79d1",
+  "baselineTestSourceTree": "2fa0833fd969933224e41d56e7dd00a50775a5ef",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25 offline combined reporting-validator, table-classification and template-validator tests",
+  "baselineTestCounts": {
+    "tests": 120,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineReportSha256": "58b8a2c123cb0a6b24868eb44f4e7e36e5a7042ede30cdce7fdaf86a1f5d8c3d",
+  "baselineTestReportsSha256": "213ebadaf26a4d1ca1920621dc6391f83144e69ee218a1d0497e3623f69c3b1f",
+  "baselineTestReportsHashFormat": "SHA-256 of the retained JUnit Platform run summary and runner metadata.",
+  "baselineExecutionDataSha256": "f1218cd960bcfb0bddb4012a1840e53b9246bc7faedcbea06757a931bfbaa6d8",
+  "baselineSelectedTestClasses": [
+    "src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidatorUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/report/data/QueryByExampleReportingClassificationUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateSqlValidatorUnitTest.java"
+  ],
+  "baselineMeasuredCounters": {
+    "lines": 93.96551724137932,
+    "instructions": 95.00674763832659,
+    "branches": 76.74418604651163,
+    "missedLines": [
+      304,
+      305,
+      316,
+      317,
+      519,
+      531,
+      538
+    ],
+    "missedBranchLines": [
+      272,
+      275,
+      278,
+      284,
+      312,
+      316,
+      426,
+      454,
+      484,
+      493,
+      516,
+      517,
+      518,
+      530,
+      537,
+      540
+    ],
+    "executableLines": 116
+  },
+  "mergeDeltaMeasuredCounters": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 1
+  },
+  "retainedPriorFloors": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "priorSourceEvidence": [
+    "7d8c90229ee75639b0fabeb48dc77e1d6f5f46f17331e60feed9a5444784e297",
+    "76e0bf8415f293c98b806ea6c14db045d73b0efed76c277898b9c45a65c1e819"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 93.96551724137932,
+      "instructions": 95.00674763832659,
+      "branches": 76.74418604651163,
+      "sourceBlob": "be8e7fabff3ae68db9f70728dc5a132dcde9b524"
+    }
+  }
+}
