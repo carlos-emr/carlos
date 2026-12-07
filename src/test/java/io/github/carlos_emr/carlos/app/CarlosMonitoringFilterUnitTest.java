@@ -49,31 +49,38 @@ class CarlosMonitoringFilterUnitTest {
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private final ClassLoader loader = getClass().getClassLoader();
+
+    @Test
+    @DisplayName("should report no JspWrapper class when the loader cannot see JavaMelody")
+    void shouldReturnNoClass_whenJavaMelodyMissing() {
+        // A loader with only the bootstrap classes stands in for a WAR without JavaMelody.
+        ClassLoader withoutJavaMelody = new ClassLoader(null) { };
+
+        assertThat(CarlosMonitoringFilter.loadJavaMelodyJspWrapper(withoutJavaMelody)).isNull();
+    }
 
     @Test
     @DisplayName("should disable JSP timing when the JavaMelody class is missing")
     void shouldReturnNoFactory_whenClassMissing() {
-        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper("net.bull.javamelody.NoSuchJspWrapper", loader))
-                .isNull();
+        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(null)).isNull();
     }
 
     @Test
     @DisplayName("should disable JSP timing when the class has no factory method")
     void shouldReturnNoFactory_whenMethodMissing() {
-        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(NoFactory.class.getName(), loader)).isNull();
+        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(NoFactory.class)).isNull();
     }
 
     @Test
     @DisplayName("should disable JSP timing when the factory is no longer static")
     void shouldReturnNoFactory_whenFactoryNotStatic() {
-        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(InstanceFactory.class.getName(), loader)).isNull();
+        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(InstanceFactory.class)).isNull();
     }
 
     @Test
     @DisplayName("should disable JSP timing when the factory no longer returns a request")
     void shouldReturnNoFactory_whenFactoryReturnsOtherType() {
-        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(WrongReturnFactory.class.getName(), loader)).isNull();
+        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(WrongReturnFactory.class)).isNull();
     }
 
     @Test
@@ -85,7 +92,7 @@ class CarlosMonitoringFilterUnitTest {
     @Test
     @DisplayName("should return the decorated request from a working factory")
     void shouldReturnDecoratedRequest_withWorkingFactory() {
-        Method factory = CarlosMonitoringFilter.resolveJspTimingWrapper(DecoratingFactory.class.getName(), loader);
+        Method factory = CarlosMonitoringFilter.resolveJspTimingWrapper(DecoratingFactory.class);
 
         HttpServletRequest wrapped = CarlosMonitoringFilter.applyJspTimingWrapper(factory, request, response);
 
@@ -96,7 +103,7 @@ class CarlosMonitoringFilterUnitTest {
     @Test
     @DisplayName("should pass the request through when the factory returns null")
     void shouldPassRequestThrough_whenFactoryReturnsNull() {
-        Method factory = CarlosMonitoringFilter.resolveJspTimingWrapper(NullFactory.class.getName(), loader);
+        Method factory = CarlosMonitoringFilter.resolveJspTimingWrapper(NullFactory.class);
 
         assertThat(CarlosMonitoringFilter.applyJspTimingWrapper(factory, request, response)).isSameAs(request);
     }
@@ -104,7 +111,7 @@ class CarlosMonitoringFilterUnitTest {
     @Test
     @DisplayName("should pass the request through when the factory throws")
     void shouldPassRequestThrough_whenFactoryThrows() {
-        Method factory = CarlosMonitoringFilter.resolveJspTimingWrapper(ThrowingFactory.class.getName(), loader);
+        Method factory = CarlosMonitoringFilter.resolveJspTimingWrapper(ThrowingFactory.class);
 
         assertThat(CarlosMonitoringFilter.applyJspTimingWrapper(factory, request, response)).isSameAs(request);
     }

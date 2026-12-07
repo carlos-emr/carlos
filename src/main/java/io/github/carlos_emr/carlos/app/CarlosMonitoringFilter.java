@@ -62,12 +62,9 @@ public class CarlosMonitoringFilter extends MonitoringFilter {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    /** JavaMelody's package-private JSP-timing request decorator class (2.9.0). */
-    static final String JAVAMELODY_JSP_WRAPPER = "net.bull.javamelody.JspWrapper";
-
     /** JavaMelody's JSP-timing request decorator, or {@code null} when it cannot be resolved. */
     private static final Method JSP_TIMING_WRAPPER =
-            resolveJspTimingWrapper(JAVAMELODY_JSP_WRAPPER, MonitoringFilter.class.getClassLoader());
+            resolveJspTimingWrapper(loadJavaMelodyJspWrapper(MonitoringFilter.class.getClassLoader()));
 
     /**
      * Installs JavaMelody's JSP-timing decorator on the request, without JavaMelody's
@@ -108,16 +105,33 @@ public class CarlosMonitoringFilter extends MonitoringFilter {
     }
 
     /**
-     * Resolves {@code createHttpRequestWrapper(HttpServletRequest, HttpServletResponse)} on the
-     * named class, checking that it is still a static factory returning a request.
+     * Loads JavaMelody's package-private JSP-timing decorator class ({@code JspWrapper} in 2.9.0).
+     * The class name is a fixed literal: nothing from a request ever selects what is loaded.
      *
-     * @param className String the fully qualified class declaring the factory
-     * @param loader    ClassLoader the loader that holds JavaMelody
+     * @param loader ClassLoader the loader that holds JavaMelody
+     * @return Class the {@code JspWrapper} class, or {@code null} when the loader cannot see it
+     */
+    static Class<?> loadJavaMelodyJspWrapper(ClassLoader loader) {
+        try {
+            return Class.forName("net.bull.javamelody.JspWrapper", false, loader);
+        } catch (ClassNotFoundException | LinkageError e) {
+            logger.warn("JavaMelody JspWrapper class is unavailable; JSP timings are disabled: {}", e.toString());
+            return null;
+        }
+    }
+
+    /**
+     * Resolves {@code createHttpRequestWrapper(HttpServletRequest, HttpServletResponse)} on the
+     * given class, checking that it is still a static factory returning a request.
+     *
+     * @param jspWrapper Class the class declaring the factory, or {@code null} when it was not found
      * @return Method the accessible factory, or {@code null} when the class lacks a usable one
      */
-    static Method resolveJspTimingWrapper(String className, ClassLoader loader) {
+    static Method resolveJspTimingWrapper(Class<?> jspWrapper) {
+        if (jspWrapper == null) {
+            return null;
+        }
         try {
-            Class<?> jspWrapper = Class.forName(className, false, loader);
             Method factory = jspWrapper.getDeclaredMethod("createHttpRequestWrapper",
                     HttpServletRequest.class, HttpServletResponse.class);
             if (!Modifier.isStatic(factory.getModifiers())

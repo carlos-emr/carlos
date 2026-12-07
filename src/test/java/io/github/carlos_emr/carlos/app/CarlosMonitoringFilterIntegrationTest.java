@@ -344,8 +344,10 @@ class CarlosMonitoringFilterIntegrationTest {
     void shouldResolveJspTimingFactory_forPackagedJavaMelody() {
         // A JavaMelody upgrade that drops or reshapes JspWrapper fails here instead of silently
         // losing every JSP timing in production.
-        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(
-                CarlosMonitoringFilter.JAVAMELODY_JSP_WRAPPER, getClass().getClassLoader())).isNotNull();
+        Class<?> jspWrapper = CarlosMonitoringFilter.loadJavaMelodyJspWrapper(getClass().getClassLoader());
+
+        assertThat(jspWrapper).isNotNull();
+        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(jspWrapper)).isNotNull();
     }
 
     private static Counter jspCounter() throws Exception {
