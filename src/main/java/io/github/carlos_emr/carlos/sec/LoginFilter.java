@@ -135,6 +135,9 @@ public class LoginFilter implements Filter {
 
     private static final String LOGOUT_PATH = "/logout";
 
+    /** CXF authenticates writes to these endpoints and bounds the form body before binding it. */
+    private static final String[] OAUTH_ENDPOINTS = {"/ws/oauth", "/ws/services"};
+
     /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
     private volatile String configuredContextPath;
 
@@ -400,7 +403,7 @@ public class LoginFilter implements Filter {
 
         // Handle token-based authentication (for API/service requests)
         SecurityTokenManager stm = SecurityTokenManager.getInstance();
-        if (stm != null) {
+        if (stm != null && !isOAuthWrite(httpRequest.getMethod(), requestURI, contextPath)) {
             // Client requesting new token (request_token=true)
             if (request.getParameter("request_token") != null && request.getParameter("request_token").equals("true")) {
                 stm.requestToken(httpRequest, httpResponse, chain);
@@ -557,6 +560,13 @@ public class LoginFilter implements Filter {
     public static boolean isExemptFromInactivityTimer(String requestURI, String contextPath) {
         return requestURI != null && matchesExemption(requestURI, contextPath == null ? "" : contextPath,
                 EXEMPT_URLS_FOR_REQUEST_TIMEOUT);
+    }
+
+    private static boolean isOAuthWrite(String method, String requestURI, String contextPath) {
+        // A servlet parameter lookup makes Tomcat consume the form before CXF can check the
+        // consent session or enforce the body limit. Only skip the legacy token parameter probe.
+        return !"GET".equals(method) && !"HEAD".equals(method)
+                && matchesExemption(requestURI, contextPath, OAUTH_ENDPOINTS);
     }
 
     private static boolean matchesExemption(String requestURI, String contextPath, String[] exemptUrls) {

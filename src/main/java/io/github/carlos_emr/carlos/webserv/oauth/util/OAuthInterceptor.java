@@ -179,8 +179,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
         if (req == null || !OAuthRequestParser.isOAuth1Request(req)) {
             String remoteAddr = (req != null) ? req.getRemoteAddr() : null;
             auditAuthFailure(remoteAddr, null, false, false);
-            OAuthRequestGuardInInterceptor.prepareEarlyRejection(message);
-            throw toFault(new OAuth1Exception(401, "authentication_required"));
+            throw toFault(message, new OAuth1Exception(401, "authentication_required"));
         }
 
         // Hoisted so the audit on both success and the auth-failure paths can record them.
@@ -270,12 +269,12 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // Explicit auth outcome (e.g. 400 missing param, 401 invalid consumer/token):
             // carries its own intended status code. Record the rejection in the audit trail.
             auditAuthFailure(ip, consumerKey, signed, knownClient);
-            throw toFault(e);
+            throw toFault(message, e);
         } catch (IllegalArgumentException badSigOrTime) {
             // from verifier: missing/stale timestamp, bad signature, unknown token, etc.
             // These are client-side authentication failures -> 401.
             auditAuthFailure(ip, consumerKey, false, knownClient);
-            throw toFault(new OAuth1Exception(401, "invalid_signature"));
+            throw toFault(message, new OAuth1Exception(401, "invalid_signature"));
         } catch (Exception e) {
             // Anything else is an unexpected server-side failure (e.g. a data-access error),
             // NOT an authentication problem. Log the cause for diagnosis but return a generic
@@ -283,7 +282,7 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             // body reveals nothing about the internal failure. Deliberately NOT recorded as an
             // OAUTH_LOGIN_FAILURE so the audit trail stays distinct from genuine auth rejections.
             logger.error("Unexpected error during OAuth1 authentication", e);
-            throw toFault(new OAuth1Exception(500, "oauth_processing_error"));
+            throw toFault(message, new OAuth1Exception(500, "oauth_processing_error"));
         }
     }
 
@@ -573,7 +572,8 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
      * status and defaults an in-interceptor fault to HTTP 500, so a 400/401 authentication
      * failure would surface to API callers as a server error.
      */
-    private static Fault toFault(OAuth1Exception e) {
+    private static Fault toFault(Message message, OAuth1Exception e) {
+        OAuthRequestGuardInInterceptor.prepareEarlyRejection(message);
         Fault fault = new Fault(e);
         fault.setStatusCode(e.getHttpCode());
         return fault;

@@ -82,6 +82,9 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    /** The one type CXF's {@code AttachmentInInterceptor} hands to its MIME deserializer. */
+    private static final String CXF_ATTACHMENT_TYPE = "multipart/related";
+
     /** Maximum inbound SOAP request body size (64 MiB), matching bus.io.CachedOutputStream.MaxSize. */
     public static final long MAX_INBOUND_BODY_BYTES = 64L * 1024L * 1024L;
 
@@ -257,8 +260,16 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
         return request.getContentType();
     }
 
+    /**
+     * Refuses a {@code multipart/*} media type, and also any value that contains
+     * {@code multipart/related} elsewhere (for example in a parameter): CXF's
+     * {@code AttachmentInInterceptor} parses the body as MIME whenever that string appears
+     * anywhere in the Content-Type ({@code AttachmentUtil.isTypeSupported}), so the guard must
+     * refuse at least everything CXF would parse.
+     */
     private static boolean isMultipartMediaType(String contentType) {
-        return contentType != null && asciiStartsWithIgnoreCase(contentType.trim(), "multipart/");
+        return contentType != null && (asciiStartsWithIgnoreCase(contentType.trim(), "multipart/")
+                || asciiContainsIgnoreCase(contentType, CXF_ATTACHMENT_TYPE));
     }
 
     private static boolean hasCompressedContentEncoding(Message message, HttpServletRequest request) {
@@ -347,6 +358,20 @@ public final class SoapRequestGuardInInterceptor extends AbstractPhaseIntercepto
             }
         }
         return true;
+    }
+
+    private static boolean asciiContainsIgnoreCase(String value, String needle) {
+        for (int start = 0; start <= value.length() - needle.length(); start++) {
+            int i = 0;
+            while (i < needle.length()
+                    && toAsciiLower(value.charAt(start + i)) == toAsciiLower(needle.charAt(i))) {
+                i++;
+            }
+            if (i == needle.length()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static char toAsciiLower(char c) {

@@ -31,6 +31,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
@@ -59,6 +60,19 @@ public class ServiceRequestTokenDaoImpl extends AbstractDaoImpl<ServiceRequestTo
     }
 
     @Override
+    public ServiceRequestToken findByTokenIdForUpdate(String token) {
+        // A locking read (SELECT ... FOR UPDATE) reads the latest committed row and holds its lock
+        // until the caller's transaction ends. Used as the FIRST read of a transaction it opens no
+        // InnoDB read view, so the caller's later UPDATE/DELETE of that row cannot fail with
+        // MariaDB error 1020 ("Record has changed since last read", innodb_snapshot_isolation=ON)
+        // when another transaction approved, consumed or expired the token in between.
+        Query query = this.entityManager.createQuery("SELECT x FROM ServiceRequestToken x WHERE x.tokenId = ?1", ServiceRequestToken.class);
+        query.setParameter(1, token);
+        query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
+        return this.getSingleResultOrNull(query);
+    }
+
+    @Override
     public int deleteByTokenId(String token) {
         // Bulk DELETE (not an entity remove) so it runs immediately as a single SQL statement that
         // takes a row lock and returns the affected-row count — the atomic single-use consume the
@@ -70,9 +84,14 @@ public class ServiceRequestTokenDaoImpl extends AbstractDaoImpl<ServiceRequestTo
 
     @Override
     public int setVerifierIfUnset(String tokenId, String verifier, String providerNo) {
+        // dateCreated is declared "ON UPDATE CURRENT_TIMESTAMP" in the schema, and it is the issue
+        // time the one-hour request-token expiry is measured from. Assigning it to itself is an
+        // explicit assignment, which suppresses the automatic refresh, so approving consent never
+        // extends the token's lifetime. (The former entity merge wrote every column back and had
+        // the same effect.)
         if (providerNo != null && !providerNo.isBlank()) {
             Query query = this.entityManager.createQuery(
-                    "UPDATE ServiceRequestToken x SET x.verifier = ?1, x.providerNo = ?2 "
+                    "UPDATE ServiceRequestToken x SET x.verifier = ?1, x.providerNo = ?2, x.dateCreated = x.dateCreated "
                             + "WHERE x.tokenId = ?3 AND (x.verifier IS NULL OR x.verifier = '')");
             query.setParameter(1, verifier);
             query.setParameter(2, providerNo);
@@ -80,7 +99,7 @@ public class ServiceRequestTokenDaoImpl extends AbstractDaoImpl<ServiceRequestTo
             return query.executeUpdate();
         }
         Query query = this.entityManager.createQuery(
-                "UPDATE ServiceRequestToken x SET x.verifier = ?1 "
+                "UPDATE ServiceRequestToken x SET x.verifier = ?1, x.dateCreated = x.dateCreated "
                         + "WHERE x.tokenId = ?2 AND (x.verifier IS NULL OR x.verifier = '')");
         query.setParameter(1, verifier);
         query.setParameter(2, tokenId);

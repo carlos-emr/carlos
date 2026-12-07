@@ -24,11 +24,14 @@ package io.github.carlos_emr.carlos.app;
 import io.github.carlos_emr.CarlosProperties;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletResponse;
+import net.bull.javamelody.internal.model.Counter;
+import net.bull.javamelody.internal.model.CounterRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +46,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
@@ -282,6 +287,73 @@ class CarlosMonitoringFilterIntegrationTest {
                 directLoopback, loopbackRes, (req, res) -> ((HttpServletResponse) res).setStatus(200));
 
         assertThat(loopbackRes.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("should keep JavaMelody JSP forward timing for ordinary page requests")
+    void shouldRecordJspForwardTiming_forOrdinaryPageRequest() throws Exception {
+        Counter jspCounter = jspCounter();
+        String jspPath = "/WEB-INF/jsp/monitoring-probe-" + System.nanoTime() + ".jsp";
+
+        StreamTrackingRequest page = new StreamTrackingRequest("GET", "/carlos/provider/providercontrol");
+        page.setContextPath("/carlos");
+        page.setServletPath("/provider/providercontrol");
+        page.setRemoteAddr("198.51.100.40");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicReference<Object> dispatcher = new AtomicReference<>();
+
+        runChain(List.of(xforwardHeaderFilter, rateLimitFilter, canonicalRequestPathFilter, monitoringFilter),
+                page, response, (req, res) -> {
+                    RequestDispatcher rd = req.getRequestDispatcher(jspPath);
+                    dispatcher.set(rd);
+                    // Struts renders a JSP result through RequestDispatcher.forward().
+                    rd.forward(req, res);
+                });
+
+        assertThat(Proxy.isProxyClass(dispatcher.get().getClass()))
+                .as("the JSP dispatcher must be JavaMelody's timing proxy")
+                .isTrue();
+        assertThat(jspCounter.getRequests())
+                .extracting(CounterRequest::getName)
+                .contains(jspPath);
+        assertThat(page.streamOpened).isFalse();
+    }
+
+    @Test
+    @DisplayName("should keep JSP timing while still leaving a SOAP body unread")
+    void shouldKeepJspTimingWithoutPayloadInspection_forSoapRequest() throws Exception {
+        StreamTrackingRequest request = new StreamTrackingRequest("POST", "/carlos/ws/probe");
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws/probe");
+        request.setRemoteAddr("198.51.100.41");
+        request.setContentType("text/xml; charset=UTF-8");
+        request.addHeader("SOAPAction", "\"urn:probe\"");
+        request.setContent("<x/>".getBytes(StandardCharsets.UTF_8));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicReference<ServletRequest> downstream = new AtomicReference<>();
+
+        runChain(List.of(xforwardHeaderFilter, rateLimitFilter, canonicalRequestPathFilter, monitoringFilter),
+                request, response, (req, res) -> downstream.set(req));
+
+        assertThat(downstream.get().getClass().getName()).contains("JspWrapper");
+        assertThat(request.streamOpened).isFalse();
+    }
+
+    @Test
+    @DisplayName("should resolve the JavaMelody JSP timing factory for the packaged JavaMelody version")
+    void shouldResolveJspTimingFactory_forPackagedJavaMelody() {
+        // A JavaMelody upgrade that drops or reshapes JspWrapper fails here instead of silently
+        // losing every JSP timing in production.
+        Class<?> jspWrapper = CarlosMonitoringFilter.loadJavaMelodyJspWrapper(getClass().getClassLoader());
+
+        assertThat(jspWrapper).isNotNull();
+        assertThat(CarlosMonitoringFilter.resolveJspTimingWrapper(jspWrapper)).isNotNull();
+    }
+
+    private static Counter jspCounter() throws Exception {
+        Method getter = Class.forName("net.bull.javamelody.JspWrapper").getDeclaredMethod("getJspCounter");
+        getter.setAccessible(true);
+        return (Counter) getter.invoke(null);
     }
 
     private static void runChain(List<Filter> filters, ServletRequest request, ServletResponse response,

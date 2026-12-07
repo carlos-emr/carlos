@@ -6,11 +6,16 @@
 package io.github.carlos_emr.carlos.webserv.oauth;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.ServiceClientDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
+import io.github.carlos_emr.carlos.commn.model.ServiceClient;
+import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 
 import jakarta.ws.rs.core.Response;
 
+import java.util.Date;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -25,6 +30,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -562,6 +568,54 @@ class AuthorizeResourceUnitTest {
                 .contains("<meta http-equiv=\"refresh\" content=\"0; url=http://[::1]:8080/cb?mode=test&amp;oauth_token=request-token&amp;oauth_verifier=verifier-123\">")
                 .contains("<a href=\"http://[::1]:8080/cb?mode=test&amp;oauth_token=request-token&amp;oauth_verifier=verifier-123\" rel=\"noopener noreferrer\">");
         verify(provider).finalizeAuthorization(token, "999");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://partner.example/callback", "oob"})
+    @DisplayName("should return 400 invalid_request_token for callback and OOB flows when token vanishes before finalization")
+    void shouldReturnInvalidRequestToken_whenTokenDisappearsBeforeFinalization(String callback) {
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientDao);
+
+        ServiceClient client = new ServiceClient();
+        client.setId(7);
+        client.setKey("consumer-key");
+        client.setSecret("consumer-secret");
+        client.setName("Partner App");
+        client.setUri(callback);
+
+        ServiceRequestToken stored = new ServiceRequestToken();
+        stored.setTokenId("vanishing-token");
+        stored.setTokenSecret("token-secret");
+        stored.setClientId(7);
+        stored.setCallback(callback);
+        stored.setScopes("read");
+        stored.setDateCreated(new Date());
+
+        when(clientDao.find(Integer.valueOf(7))).thenReturn(client);
+        // approve() -> getRequestToken() finds the token; the locked read in finalizeAuthorization()
+        // finds it consumed or expired by a concurrent request.
+        when(requestTokenDao.findByTokenId("vanishing-token")).thenReturn(stored);
+        when(requestTokenDao.findByTokenIdForUpdate("vanishing-token")).thenReturn(null);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        request.getSession().setAttribute("user", "999");
+        String nonce = OAuthAuthorizationSessionState.stageNonce(request.getSession(), "vanishing-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        Response result = resource(request, response, provider)
+                .approve("vanishing-token", nonce, "allow");
+
+        assertThat(result.getStatus()).isEqualTo(400);
+        assertThat(result.getEntity()).isEqualTo("invalid_request_token");
+        assertThat(result.getLocation()).isNull();
+        verify(requestTokenDao, never()).setVerifierIfUnset(
+                org.mockito.ArgumentMatchers.eq("vanishing-token"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any());
     }
 
     private static AuthorizeResource resource(MockHttpServletRequest request,

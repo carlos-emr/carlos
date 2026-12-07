@@ -369,16 +369,22 @@ test('only exact disposable fault routes and their fixture stack are explained',
   const baseline=fs.readFileSync(BASELINE,'utf8');
   const token='a'.repeat(32);
   const route=`/carlos/__test-error-${token}.jsp`;
-  const body=uri=>`2026-11-07 04:40:11,000 ERROR utility.ResponseSanitizationFilter (ResponseSanitizationFilter.java:460) - Sanitizing body [uri=${uri}]`;
+  // The route token and the fixture frame make these rules exact, so they must not depend on where
+  // ResponseSanitizationFilter's log calls sit: #6905 moved them from 460/349 to 465/354.
+  let bodyLine=460, thrownLine=349;
+  const body=uri=>`2026-11-07 04:40:11,000 ERROR utility.ResponseSanitizationFilter (ResponseSanitizationFilter.java:${bodyLine}) - Sanitizing body [uri=${uri}]`;
   const thrown=(logger,uri,frame)=>[
-    `2026-11-07 04:40:11,001 ERROR utility.${logger} (${logger}.java:${logger==='DbConnectionFilter'?87:349}) - Unexpected error ${uri?`[uri=${uri}]`:''}`,
+    `2026-11-07 04:40:11,001 ERROR utility.${logger} (${logger}.java:${logger==='DbConnectionFilter'?87:thrownLine}) - Unexpected error ${uri?`[uri=${uri}]`:''}`,
     'jakarta.servlet.ServletException: FAKE-private-error-5794',
     `\tat ${frame}(ErrorSanitizationFaultServlet.java:28)`,
   ];
   const fixture='carlostest5794.ErrorSanitizationFaultServlet.doGet';
-  const good=audit(t,[body(route),body(`/carlos/ws/rs/__test-error-${token}`),
-    ...thrown('ResponseSanitizationFilter',route,fixture),...thrown('DbConnectionFilter','',fixture)],{baseline});
-  assert.equal(good.status,0,good.out);
+  for(const [b,th] of [[460,349],[465,354]]) {
+    bodyLine=b; thrownLine=th;
+    const good=audit(t,[body(route),body(`/carlos/ws/rs/__test-error-${token}`),
+      ...thrown('ResponseSanitizationFilter',route,fixture),...thrown('DbConnectionFilter','',fixture)],{baseline});
+    assert.equal(good.status,0,`lines ${b}/${th}: ${good.out}`);
+  }
   for(const uri of ['/carlos/ordinary',route.replace(token,'A'.repeat(32)),route+'extra']) {
     const bad=audit(t,[body(uri)],{baseline});assert.equal(bad.status,1,bad.out);
   }
