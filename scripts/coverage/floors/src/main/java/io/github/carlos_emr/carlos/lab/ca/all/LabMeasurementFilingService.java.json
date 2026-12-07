@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.23076923076923,
+    "instructions": 99.81060606060606,
+    "branches": 100.0,
+    "sourceBlob": "b395191f43b8e92c32fefb50678935defcdd84b8"
+  },
+  "evidenceSha256": "592e7ea78541ccb33e930bf0c62dc6c0d0db70478a073534e471a52974a1e1ea"
+}

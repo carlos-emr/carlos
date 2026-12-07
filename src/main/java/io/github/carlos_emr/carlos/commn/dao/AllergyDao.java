@@ -51,6 +51,9 @@ public interface AllergyDao extends AbstractDao<Allergy>, CdsExportPatientTableR
 
     public List<Allergy> findByUpdateDate(Date updatedAfterThisDateInclusive, int itemsToReturn);
 
+    /** Reads a batch strictly after a timestamp and unique row ID, in that order. */
+    List<Allergy> findByUpdateDateAndId(Date after, int afterId, int limit);
+
     public List<Allergy> findByProviderDemographicLastUpdateDate(String providerNo, Integer demographicId,
                                                                  Date updatedAfterThisDateExclusive, int itemsToReturn);
 

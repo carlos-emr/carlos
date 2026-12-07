@@ -101,6 +101,8 @@ class DemographicSoapContractUnitTest extends CarlosUnitTestBase {
         };
         injectDependency(service, "demographicManager", demographicManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_ID)))
+                .thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilege(
                         any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);

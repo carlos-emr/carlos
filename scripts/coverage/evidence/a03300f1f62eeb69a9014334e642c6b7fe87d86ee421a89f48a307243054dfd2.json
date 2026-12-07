@@ -1,0 +1,80 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "373b2124819fcd8158143fd494efbe722306f102",
+  "baselineLane": "Java 25 JAXB compatibility, BPMH history and REST favourite tests. All 816 cases across 5 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "a0f658ee9a5d6cf436a5de4f2565d60796323c88bf62922987ce9a5f8adb5bcf",
+  "baselineSourceTree": "b980b0951634e4a94eaf40110706efa8a5962b42",
+  "baselineTestSourceTree": "f3856fa87c32d67a53818836ce24f006043ad0a7",
+  "comparisonSha256": "b943153570ab91dc5824f5bc6e0fdd4ed5f853136f7b90f0211d98b493e8d7e6",
+  "exclusions": {},
+  "executionDataSha256": "f82b6de13fbe5858adb19fd4318b09c8607d45a6789fc07399839f6eb6a6ef54",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "branches": 97.28260869565217,
+      "instructions": 99.60317460317461,
+      "lines": 100.0,
+      "sourceBlob": "617c2404b66099c958d07684c3699286e2de5b38"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "branches": 57.142857142857146,
+      "instructions": 71.78571428571429,
+      "lines": 72.54901960784314,
+      "sourceBlob": "35febf0ddf5c88fe1970aebe11373dfda80d978b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/FavoriteTo1.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "c524977c70c9a527430ffe68d6efb1a92df8b032"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "7de73d4c65dc4c8d66db68abd342b0384db3e224",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "cb546778e94f37a6a2353372b80d9b5be3969994",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/FavoriteTo1.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "c86c1ab9278625040e1f6c18b4f952a5907e83b4",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "b980b0951634e4a94eaf40110706efa8a5962b42",
+  "verificationInputs": [
+    {
+      "name": "BPMH XML compatibility, historical JSON and favourite owner XML and JSON",
+      "selectedProductionClassCount": 3,
+      "selectedProductionClassSetSha256": "f759fcad28cd8e141a65eb7f56822fc2b5dd00e5d27669cca20bc7d789f4cf71",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 816
+      },
+      "surefireReportSetSha256": "d0bcb3f4cea68ef66b6f53f28abca4f31b0cd96ff3b7f45b34658a1d38395848",
+      "surefireXmlFiles": 5
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

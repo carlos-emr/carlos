@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "24003bce0c49f4062ddc502949faf3bff4f4370b",
+  "comparisonSha256": "eebb3c3f1ada39589044ced4c7ab0e12954108a89708656d80cbc09ea2e0ea79",
+  "baselineCommit": "fddc97da9ee47a6636268b0831a4717cc99c9978",
+  "baselineSourceTree": "24003bce0c49f4062ddc502949faf3bff4f4370b",
+  "baselineReportSha256": "66319fd1fa363949e7a3b2670b17a5de7e0536750af09a806abd07440e05a766",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 Java unit and H2 integration tests for PR #6443 review fixes.",
+  "baselineTestCounts": {
+    "tests": 2413,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the SHA-256-bound XML inventory.",
+  "baselineTestReportsSha256": "4d9d0d6bc1c4a0e17c2c63af2bc6c5362d88ea6886d6a6b50cf1ba7e49e9e2b3",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDaoConsultantFilterIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DashboardDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09MedicationUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.DrugMedicationHistoryUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.BillingreferralEdit2ActionUnitTest",
+    "io.github.carlos_emr.carlos.config.PackagedReportLeaseCheckUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2ActionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerJspIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeMedicationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.spec.CdsSpecificationCrosswalkUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormSelectApPrefillIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormConstructorsUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSelectApPrefillUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSelectValueRestoreUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmAttachmentPersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmAttachmentPersisterUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrugUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2HandlerUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFControllerLogPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFControllerUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieve2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.managers.DashboardManagerAdministrationUnitTest",
+    "io.github.carlos_emr.carlos.managers.RxManagerUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxFavoriteSaveUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteWriteUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCreateNewRxUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCustomNoteTextUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilQuantityTextUnitTest",
+    "io.github.carlos_emr.carlos.utility.DoseTextUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.FavoriteConverterQuantityUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.MedicationDetailsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapperUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "lines": 96.3768115942029,
+      "instructions": 98.3225806451613,
+      "branches": 93.67088607594937,
+      "sourceBlob": "e9da3d51ab2e4d1c78d1d51f0356dae4a8e56b1f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.61111111111111,
+      "sourceBlob": "4161765e23db741dc8c4271c3be533ad69f924bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.68304278922345,
+      "branches": 96.03174603174604,
+      "sourceBlob": "b4931c18987802fa53f224732f003e3fecba761b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "lines": 99.79423868312757,
+      "instructions": 99.19275929549902,
+      "branches": 94.16909620991254,
+      "sourceBlob": "fbc0051556aa040808a7671327e769cac34750c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "lines": 73.76237623762377,
+      "instructions": 77.7019340159272,
+      "branches": 80.20833333333333,
+      "sourceBlob": "3d55f9f1b666bc9ef566dbe5dbc5270ebe71b2f5"
+    }
+  }
+}

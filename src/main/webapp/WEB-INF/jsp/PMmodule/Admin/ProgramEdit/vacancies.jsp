@@ -27,6 +27,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.VacancyTemplate" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.Vacancy" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.service.VacancyTemplateManager" %>
@@ -103,10 +104,10 @@
     %>
     <tr class="b">
         <td style="text-align:left;">
-            <a onclick="openVacancy('<%=v.getId() %>');return false;" href="javascript:void(0)"><%=v.getName() %></a>
+            <a onclick="openVacancy('<%=v.getId() %>');return false;" href="javascript:void(0)"><carlos:encode value='<%= v.getName() %>'/></a>
         </td>
-        <td style="text-align:left;" class="beright"><%=(vt == null ? "No Template for This Vacancy" : vt.getName()) %></td>
-        <td style="text-align:center;"><%= v.getStatus() %></td>
+        <td style="text-align:left;" class="beright"><carlos:encode value='<%= vt == null ? "No Template for This Vacancy" : vt.getName() %>'/></td>
+        <td style="text-align:center;"><carlos:encode value='<%= v.getStatus() %>'/></td>
         <td style="text-align:center;"><%=dateFormatter.format(v.getDateCreated()) %></td>
     </tr>
     <% } %>

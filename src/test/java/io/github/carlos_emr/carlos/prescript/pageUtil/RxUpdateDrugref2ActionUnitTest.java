@@ -173,6 +173,21 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(mockResponse.getStatus())
                 .isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(mockSecurityInfoManager);
+    }
+
+    @Test
+    @DisplayName("should reject HEAD with Allow POST when method is updateDB, before any privilege check")
+    void shouldRejectHead_whenMethodIsUpdateDb() throws Exception {
+        mockRequest.setMethod("HEAD");
+        mockRequest.setParameter("method", "updateDB");
+
+        action.execute();
+
+        assertThat(mockResponse.getStatus())
+                .isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockSecurityInfoManager);
     }
 

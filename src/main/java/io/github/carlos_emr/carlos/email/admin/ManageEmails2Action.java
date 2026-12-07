@@ -379,6 +379,13 @@ public class ManageEmails2Action extends ActionSupport {
             return NONE;
         }
 
+        if (emailLog != null && EmailStatus.UNCONFIRMED.equals(emailLog.getStatus())) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            JSONUtil.jsonResponse(response, ERROR_MESSAGE_ATTRIBUTE,
+                    getLocalizedMessage("admin.manageEmails.deliveryUnconfirmed"));
+            return NONE;
+        }
+
         // A fresh PENDING record may still be in the synchronous transport call. Waiting before
         // exposing recovery avoids opening a duplicate while the first request is still active.
         if (emailLog != null && EmailStatus.PENDING.equals(emailLog.getStatus())

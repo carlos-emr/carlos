@@ -74,6 +74,32 @@ import static org.mockito.Mockito.*;
 @Tag("allergy")
 public class AllergyManagerUnitTest extends AllergyUnitTestBase {
 
+    @Test
+    void shouldApplyConsent_beforeSelectingVisibleSyncRecords() {
+        Date after = new Date(1000);
+        Allergy first = mock(Allergy.class);
+        Allergy second = mock(Allergy.class);
+        when(first.getId()).thenReturn(1);
+        when(second.getId()).thenReturn(2);
+        when(first.getLastUpdateDate()).thenReturn(new Date(2000));
+        when(second.getLastUpdateDate()).thenReturn(new Date(2000));
+        when(mockAllergyDao.findByUpdateDateAndId(after, 0, 3)).thenReturn(List.of(first, second));
+        when(mockPatientConsentManager.filterProviderSpecificConsent(eq(mockLoggedInInfo), anyList()))
+                .thenAnswer(call -> {
+                    var rows = call.<List<Allergy>>getArgument(1);
+                    rows.removeFirst();
+                    return rows;
+                });
+
+        List<Allergy> visible = allergyManager.getUpdatedAfterDateForSync(mockLoggedInInfo, after, 2,
+                rows -> {
+                    assertThat(rows).containsExactly(second);
+                    return rows;
+                });
+
+        assertThat(visible).containsExactly(second);
+    }
+
     @Mock
     private AllergyDao mockAllergyDao;
 

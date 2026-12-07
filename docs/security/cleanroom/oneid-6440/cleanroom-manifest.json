@@ -1,0 +1,74 @@
+{
+  "authorizedSealSigners": {
+    "authorizedOidcSigners": [],
+    "commitPubkeyFingerprint": "256 SHA256:bT+YR/eGIKvrzocta80f6lAoL+keyQq5w7DZBXPbuik cleanroom-6440@carlos-emr (ED25519)",
+    "commitSignersPath": "docs/security/cleanroom/oneid-6440/seals/trust-roots/allowed-commit-signers",
+    "rekorPubkeyPath": "docs/security/cleanroom/oneid-6440/seals/trust-roots/rekor-pubkey.pem",
+    "runPubkeyPath": "docs/security/cleanroom/oneid-6440/seals/trust-roots/cleanroom-run-pubkey.pem",
+    "runPubkeySha256": "28e2535b589eeb3a71dfd3539bbf50ef596073b26846df23bd7784e58e6a7abf",
+    "tsaRootCaPath": "docs/security/cleanroom/oneid-6440/seals/trust-roots/tsa-root-ca.pem"
+  },
+  "baseSha": "67312eb1f14632188c211f83354196ffb296c142",
+  "captureMode": "REMOTE_VM_SANDBOX_CAPTURE",
+  "companionInputs": {
+    "carlosCtl": {
+      "commitSha": "6525c85234c29f9c9e3fb599865b599ec32c373f",
+      "debFilename": "carlos-ctl_1.3.5_all.deb",
+      "debSha256": "8b77618dbe8a99a18165a73130d73b999aacb1f1099b791cc0185ef385867586",
+      "pinFile": "debian/carlos-ctl.pin",
+      "pinTag": "1.3.5",
+      "slsaAttestationVerified": true,
+      "treeSha": "3cfde134c5c33eea80ca9dafe51c6784d4eb6201"
+    },
+    "drugref2026": {
+      "commitSha": "93775a045670d5d6b90238ce1dbc551d174ed788",
+      "pinFile": "debian/drugref.pin",
+      "pinRef": "93775a045670d5d6b90238ce1dbc551d174ed788",
+      "treeSha": "54269954944ae01b4f97b1122c4f4b6a1e6fdd7e",
+      "warFilename": "drugref.war",
+      "warSha256": "1b054207161b75a011aad5b0089be0e61dfd23ff8186da210f7de1da84230e96"
+    }
+  },
+  "harness": "antigravity-devbox-ubuntu-24.04",
+  "isolationMode": "LINUX_USER_NET_NAMESPACE_UNSHARE_PLUS_PATH_GUARD_WRAPPERS",
+  "planIssue": 6440,
+  "prohibitedSourcesDenylist": [
+    "external-emr-forks-and-third-party-repos",
+    "web-search-code-search-and-phase2-live-browsing",
+    "github-issues-prs-discussions-checks-api-reads-including-6440-3972-3983-6464-6565",
+    "pre-baseline-git-history-and-full-history-checkouts",
+    "in-tree-legacy-javadoc-unused-classes-migration-plan-legacy-updates-and-legacy-sso-files",
+    "gpl-2.0-only-contamination"
+  ],
+  "repository": "carlos-emr/carlos",
+  "schemaVersion": 1,
+  "slices": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f"
+  ],
+  "specifications": [
+    {
+      "filename": "oneid-identity-foundation-6440-plan.md",
+      "id": "carlos-oneid-plan-6440",
+      "repoPath": "docs/plans/oneid-identity-foundation-6440-plan.md",
+      "sha256": "d1ea7326090858380b4af4ef624de46f7964149f7b554ebe3d8bef7300e43d20"
+    },
+    {
+      "filename": "ds-connectivity-one-id-open-id-connect-specification.pdf",
+      "id": "ontario-health-oneid-oidc-v1.6.0",
+      "sha256": "a849151ad6acee047e3f3f5bfeaf74fa4289b43beaeb475c9672f841f6b053f8",
+      "sourceUrl": "https://www.ontariohealth.ca/content/dam/ontariohealth/documents/ds-connectivity-one-id-open-id-connect-specification.pdf"
+    },
+    {
+      "filename": "ds-connectivity-one-access-gateway-transport-spec.pdf",
+      "id": "ontario-health-one-access-gateway-v1.0",
+      "sha256": "4f7e8b05fd77ab32bab9b45a4540a4cddf25d194b20b2fead636f8b48f0f6f50",
+      "sourceUrl": "https://www.ontariohealth.ca/content/dam/ontariohealth/documents/ds-connectivity-one-access-gateway-transport-spec.pdf"
+    }
+  ],
+  "targetBranch": "develop"
+}

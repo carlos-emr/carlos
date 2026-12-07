@@ -58,7 +58,7 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "provider_no")
     private String providerNo;
 
-    @Column(name = "favoritename")
+    @Column(name = "favoritename", length = 50, nullable = false)
     private String favoriteName;
 
     @Column(name = "BN", length = 255)
@@ -67,33 +67,37 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "GCN_SEQNO")
     private double gcnSeqNo;
 
+    @Column(length = 120)
     private String customName;
 
     @Column(name = "takemin")
-    private double takeMin;
+    private Double takeMin = 0d;
 
     @Column(name = "takemax")
-    private double takeMax;
+    private Double takeMax = 0d;
 
-    @Column(name = "freqcode")
+    @Column(name = "freqcode", length = 120)
     private String freqCode;
 
+    @Column(length = 1024)
     private String duration;
 
     @Column(name = "durunit")
     private String durationUnit;
 
+    @Column(length = 1024)
     private String quantity;
 
     @Column(name = "`repeat`")
-    private int repeat;
+    private Integer repeat = 0;
 
     @Column(name = "nosubs")
     private boolean noSubs;
 
     private boolean prn;
 
-    private String special;
+    @Column(columnDefinition = "MEDIUMTEXT")
+    private String special = "";
 
     @Column(name = "GN")
     private String gn;
@@ -104,20 +108,28 @@ public class Favorites extends AbstractModel<Integer> {
     @Column(name = "regional_identifier")
     private String regionalIdentifier;
 
+    @Column(length = 50)
     private String unit;
 
+    @Column(length = 50)
     private String method;
 
+    @Column(length = 120)
     private String route;
 
-    @Column(name = "drug_form")
+    @Column(name = "drug_form", length = 120)
     private String drugForm;
 
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String dosage;
 
-    @Column(name = "custom_instructions")
-    private boolean customInstructions;
+    @Column(name = "medication_components", columnDefinition = "MEDIUMTEXT")
+    private String medicationComponents;
 
+    @Column(name = "custom_instructions")
+    private Boolean customInstructions = false;
+
+    @Column(length = 50)
     private String unitName;
 
     private boolean dispenseInternal = false;
@@ -171,7 +183,7 @@ public class Favorites extends AbstractModel<Integer> {
     }
 
     public double getTakeMin() {
-        return takeMin;
+        return takeMin == null ? 0d : takeMin;
     }
 
     public void setTakeMin(double takeMin) {
@@ -179,7 +191,7 @@ public class Favorites extends AbstractModel<Integer> {
     }
 
     public double getTakeMax() {
-        return takeMax;
+        return takeMax == null ? 0d : takeMax;
     }
 
     public void setTakeMax(double takeMax) {
@@ -219,7 +231,7 @@ public class Favorites extends AbstractModel<Integer> {
     }
 
     public int getRepeat() {
-        return repeat;
+        return repeat == null ? 0 : repeat;
     }
 
     public void setRepeat(int repeat) {
@@ -247,7 +259,7 @@ public class Favorites extends AbstractModel<Integer> {
     }
 
     public void setSpecial(String special) {
-        this.special = special;
+        this.special = java.util.Objects.toString(special, "");
     }
 
     public String getGn() {
@@ -314,8 +326,16 @@ public class Favorites extends AbstractModel<Integer> {
         this.dosage = dosage;
     }
 
+    public String getMedicationComponents() {
+        return medicationComponents;
+    }
+
+    public void setMedicationComponents(String medicationComponents) {
+        this.medicationComponents = medicationComponents;
+    }
+
     public boolean isCustomInstructions() {
-        return customInstructions;
+        return Boolean.TRUE.equals(customInstructions);
     }
 
     public void setCustomInstructions(boolean customInstructions) {
