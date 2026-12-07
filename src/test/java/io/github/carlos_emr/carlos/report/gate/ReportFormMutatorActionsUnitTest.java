@@ -159,6 +159,16 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAllowTableSelectionWithOnlyReportReadPrivilege() throws Exception {
+        request.setMethod("POST");
+        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+        request.setParameter("submit", bundle.getString("report.reportFormConfig.button.go"));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+
+        assertThat(new ReportFormConfig2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
     @DisplayName("ReportFormConfig2Action rejects unlisted table on POST with HTTP 400 and persists allowlisted fields")
     void shouldValidateTableAndColumn_inReportFormConfig2Action() throws Exception {
         request.setMethod("POST");

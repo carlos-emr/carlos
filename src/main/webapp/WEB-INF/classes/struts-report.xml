@@ -129,6 +129,7 @@
         <action name="oscarReport/reportByTemplate/GenerateReportAction" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReport2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp</result>
             <result name="fail">/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp</result>
+            <result name="unavailable">/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp</result>
         </action>
         <action name="oscarReport/reportByTemplate/exportTemplateAction" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.ExportTemplate2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp</result>

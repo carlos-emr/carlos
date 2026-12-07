@@ -186,6 +186,8 @@ public class ThirdApptTimeReporter implements Reporter {
                                         break;
                                     }
                                 }
+                            } else {
+                                unbooked = 0;
                             }
                             break;
                         }

@@ -81,18 +81,19 @@ public final class ReportFormConfig2Action extends ActionSupport {
             return NONE;
         }
 
+        Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
+        ResourceBundle bundle = isPost ? ResourceBundle.getBundle("oscarResources", locale) : null;
+        String submit = request.getParameter("submit");
+        boolean selectsTable = isPost && bundle.getString("report.reportFormConfig.button.go").equals(submit);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String requiredRight = isPost ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
+        String requiredRight = isPost && !selectsTable ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
         if (loggedInInfo == null
                 || (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", requiredRight, null)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", requiredRight, null))) {
             throw new SecurityException("missing required sec object (_report or _admin.reporting)");
         }
 
-        if (isPost) {
-            String submit = request.getParameter("submit");
-            Locale locale = request.getLocale() != null ? request.getLocale() : Locale.getDefault();
-            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
+        if (isPost && !selectsTable) {
             String submitAdd = bundle.getString("global.btnAdd");
             String submitDelete = bundle.getString("global.btnDelete");
 

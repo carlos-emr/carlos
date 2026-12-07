@@ -199,8 +199,10 @@ public class Scratch2Action extends JSONAction {
             return rejectRequest(HttpServletResponse.SC_BAD_REQUEST, "Valid offset and limit parameters required");
         }
 
-        ScratchPadDao.ScratchPadHistoryPage historyPage =
-                scratchPadDao.findDateSummaryPageByProviderNo(providerNo, offset, limit);
+        String historyDay = request.getParameter("historyDay");
+        ScratchPadDao.ScratchPadHistoryPage historyPage = historyDay == null
+                ? scratchPadDao.findDateSummaryPageByProviderNo(providerNo, offset, limit)
+                : scratchPadDao.findDateSummaryPageByProviderNo(providerNo, offset, limit, historyDay);
         List<ScratchPadDao.ScratchPadVersionSummary> page = historyPage.versions();
         boolean hasMore = historyPage.hasMore();
 
@@ -214,7 +216,10 @@ public class Scratch2Action extends JSONAction {
             item.put("label", summary.dateTime() != null ? DateUtils.formatDateTime(summary.dateTime(), locale) : "");
         }
         result.put("hasMore", hasMore);
-        result.put("nextOffset", offset + page.size());
+        boolean historyReset = historyDay != null && !historyDay.equals(historyPage.historyDay());
+        result.put("historyDay", historyPage.historyDay());
+        result.put("historyReset", historyReset);
+        result.put("nextOffset", (historyReset ? 0 : offset) + page.size());
         jsonResponse(result);
         return NONE;
     }

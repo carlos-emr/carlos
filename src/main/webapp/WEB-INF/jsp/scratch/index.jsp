@@ -78,6 +78,7 @@
     <script type="text/javascript">
         let dirty = false;
         let isSaving = false;
+        let isLoadingVersions = false;
         let conflictBlocked = false;
         let saveUnconfirmed = false;
         let lastSavedText = "";
@@ -116,7 +117,9 @@
             }
             dirty = saveUnconfirmed || currentValue !== lastSavedText;
             document.getElementById('dirty').value = String(dirty);
-            document.getElementById('savebutton').disabled = !dirty || isSaving || conflictBlocked;
+            document.getElementById('savebutton').disabled = !dirty || isSaving || isLoadingVersions || conflictBlocked;
+            const historyButton = document.getElementById('loadMoreVersions');
+            if (historyButton) historyButton.disabled = isSaving || isLoadingVersions;
             if (dirty) document.getElementById('lastSavedTimestamp').textContent = 'Unsaved changes';
         }
 
@@ -138,12 +141,12 @@
         }
 
         function checkScratch() {
-            if (isSaving || conflictBlocked) return;
+            if (isSaving || isLoadingVersions || conflictBlocked) return;
             const form = document.getElementById('scratch');
             const submittedText = document.getElementById('thetext').value;
             const submittedId = Number(document.getElementById('curr_id').value);
             isSaving = true;
-            document.getElementById('savebutton').disabled = true;
+            setDirty();
             document.getElementById('saveError').hidden = true;
             $.ajax({
                 url: scratchSaveUrl,
@@ -233,18 +236,23 @@
         function loadOlderVersions() {
             const btn = typeof document.querySelector === 'function'
                 ? document.querySelector('#loadMoreVersions') : null;
-            if (!btn || btn.disabled) return;
-            btn.disabled = true;
+            if (!btn || btn.disabled || isSaving || isLoadingVersions) return;
+            isLoadingVersions = true;
+            setDirty();
+            const form = document.getElementById('scratch');
             const offset = currentVersionsOffset();
             const versionsPageSize = scratchDatasetValue('versionsPageSize', 50);
             $.ajax({
                 url: scratchSaveUrl,
                 type: 'GET',
-                data: { method: 'listVersions', offset: offset, limit: versionsPageSize },
+                data: { method: 'listVersions', offset: offset, limit: versionsPageSize, historyDay: form.dataset.historyDay },
                 dataType: 'json',
+                timeout: 30000,
                 success: function(result) {
                     if (result && result.success === true && Array.isArray(result.versions)) {
                         const versions = document.getElementById('scratchVersions');
+                        if (result.historyReset) versions.options.length = 1;
+                        if (typeof result.historyDay === 'string') form.dataset.historyDay = result.historyDay;
                         const existing = new Set(Array.from(versions.options).map(o => o.value));
                         result.versions.forEach(function(item) {
                             if (item && item.id && !existing.has(String(item.id))) {
@@ -257,10 +265,12 @@
                             : offset + result.versions.length;
                         btn.hidden = !result.hasMore;
                     }
-                    btn.disabled = false;
+                    isLoadingVersions = false;
+                    setDirty();
                 },
                 error: function() {
-                    btn.disabled = false;
+                    isLoadingVersions = false;
+                    setDirty();
                 }
             });
         }
@@ -392,6 +402,7 @@
         <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post"
               data-max-bytes="<carlos:encode value='<%= ScratchPad.MAX_TEXT_UTF8_BYTES %>' context="htmlAttribute"/>"
               data-versions-offset="<carlos:encode value='<%= dateIdList.size() %>' context="htmlAttribute"/>"
+              data-history-day="<carlos:encode value='<%= initialVersionsPage.historyDay() %>' context="htmlAttribute"/>"
               data-versions-page-size="<carlos:encode value='<%= pageSize %>' context="htmlAttribute"/>">
             <input type="hidden" name="id" id="curr_id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>" />
             <input type="hidden" name="windowId" id="windowId" value="<%=String.valueOf(System.nanoTime())%>" />

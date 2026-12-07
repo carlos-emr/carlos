@@ -157,6 +157,31 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldCountOnlyContinuousOpenSlots() {
+        ScheduleTemplate template = new ScheduleTemplate();
+        template.setTimecode("A".repeat(8) + "_".repeat(88));
+        ScheduleDate schedule = new ScheduleDate();
+        schedule.setProviderNo("999998");
+        schedule.setDate(Date.valueOf("2026-08-01"));
+        Appointment booked = new Appointment();
+        booked.setStartTime(Time.valueOf("00:15:00"));
+        booked.setEndTime(Time.valueOf("00:40:00"));
+        when(scheduleTemplateDao.findSchedules(any(), eq(List.of("999998"))))
+                .thenReturn(List.<Object[]>of(new Object[]{template, schedule}));
+        when(appointmentDao.findByProviderAndDayandNotStatus("999998", schedule.getDate(), "C"))
+                .thenReturn(List.of(booked));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("templateId", "1");
+        request.setParameter("date_from", "2026-08-01");
+        request.setParameter("scheduleSymbols:list", "A");
+        request.setParameter("provider_no:list", "999998");
+        request.setParameter("apptLength", "30");
+
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat((String) request.getAttribute("resultsethtml")).contains("There are no 3rd appointments available");
+    }
+
+    @Test
     @DisplayName("ThirdApptTimeReporter rejects invalid apptLength or missing date_from")
     void shouldRejectInvalidParameters_inThirdApptTimeReporter() {
         MockHttpServletRequest request = new MockHttpServletRequest();

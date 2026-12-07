@@ -177,6 +177,7 @@ public class RptResultStruct {
         boolean cellTruncated = false;
         int bufferedChars = 0;
         int maxBufferChars = Math.max(maxOutputCharacters, MAX_BUFFER_FALLBACK_CHARS);
+        rowsLoop:
         while (rs.next()) {
             if (rows.size() >= maxRows) {
                 extraRowsExist = true;
@@ -184,22 +185,22 @@ public class RptResultStruct {
             }
             List<String> row = new java.util.ArrayList<>(columns);
             for (int i = 1; i <= columns; i++) {
-                String value = readCellValue(rs, i, columnTypes[i - 1]);
+                String value = readCellValue(rs, i, columnTypes[i - 1], maxBufferChars - bufferedChars);
+                if (value == null) {
+                    cellTruncated = true;
+                    break rowsLoop;
+                }
                 bufferedChars += value.length();
                 row.add(value);
             }
             rows.add(row);
-            if (bufferedChars > maxBufferChars) {
-                cellTruncated = true;
-                break;
-            }
         }
         return new BufferedResult(headers, rows, extraRowsExist, cellTruncated);
     }
 
     private static final int MAX_BUFFER_FALLBACK_CHARS = 1_048_576;
 
-    private static String readCellValue(ResultSet rs, int column, int columnType) throws SQLException {
+    private static String readCellValue(ResultSet rs, int column, int columnType, int budget) throws SQLException {
         if (supportsCharacterStream(columnType)) {
             try (Reader reader = rs.getCharacterStream(column)) {
                 if (reader == null) {
@@ -207,20 +208,23 @@ public class RptResultStruct {
                 }
                 StringBuilder sb = new StringBuilder();
                 char[] buf = new char[2_048];
-                int read;
-                while ((read = reader.read(buf)) != -1) {
-                    sb.append(buf, 0, read);
-                    if (sb.length() > MAX_BUFFER_FALLBACK_CHARS) {
-                        break;
+                while (true) {
+                    int remaining = budget - sb.length();
+                    int read = reader.read(buf, 0, remaining < buf.length ? remaining + 1 : buf.length);
+                    if (read < 0) {
+                        return sb.toString();
                     }
+                    if (read > remaining) {
+                        return null;
+                    }
+                    sb.append(buf, 0, read);
                 }
-                return sb.toString();
             } catch (IOException e) {
                 throw new SQLException("Could not render query result", e);
             }
         }
         String value = rs.getString(column);
-        return value == null ? "" : value;
+        return value == null ? "" : (value.length() <= budget ? value : null);
     }
 
     /**
@@ -255,7 +259,7 @@ public class RptResultStruct {
             }
             rowColor = rowColor.equals("rowColor1") ? "rowColor2" : "rowColor1";
         }
-        if (!stopRendering && rowCount == maxRows && buffered.extraRowsExist()) {
+        if (buffered.extraRowsExist()) {
             rowLimitReached = true;
         }
         html.appendClosingMarkup(TABLE_END);

@@ -471,6 +471,23 @@ class Scratch2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(json.toString()).contains("\"success\":true", "\"id\":\"10\"", "\"hasMore\":true", "\"nextOffset\":1");
     }
 
+    @Test
+    void shouldRestartHistoryOffsetWhenTheDatabaseUsesANewDay() throws Exception {
+        HttpServletRequest request = mockRequest("GET", "999998");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        StringWriter json = new StringWriter();
+        when(request.getParameter("method")).thenReturn("listVersions");
+        when(request.getParameter("offset")).thenReturn("50");
+        when(request.getParameter("historyDay")).thenReturn("2026-08-01");
+        when(response.getWriter()).thenReturn(new PrintWriter(json));
+        var first = new ScratchPadDao.ScratchPadVersionSummary(10, null);
+        when(scratchPadDao.findDateSummaryPageByProviderNo("999998", 50, 50, "2026-08-01"))
+                .thenReturn(new ScratchPadDao.ScratchPadHistoryPage(java.util.List.of(first), true, "2026-08-02"));
+
+        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(json.toString()).contains("\"historyDay\":\"2026-08-02\"", "\"historyReset\":true", "\"nextOffset\":1");
+    }
+
     @ParameterizedTest
     @CsvSource({"POST,0,50,405", "GET,-1,50,400", "GET,0,0,400", "GET,0,201,400", "GET,abc,50,400"})
     @DisplayName("should reject invalid method or pagination bounds on listVersions")

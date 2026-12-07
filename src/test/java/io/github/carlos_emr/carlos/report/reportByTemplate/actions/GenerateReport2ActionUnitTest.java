@@ -132,17 +132,17 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should fail when template is inactive, missing, malformed, or unsupported")
     void shouldFail_whenTemplateIsInactiveOrMissing() throws Exception {
         activeTemplate.setActive(0);
-        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("unavailable");
         assertThat(request.getAttribute("errormsg")).isEqualTo("Report template not found or inactive.");
 
         request.setParameter("templateId", "   ");
-        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("unavailable");
 
         request.setParameter("templateId", "abc");
-        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("unavailable");
 
         request.setParameter("templateId", "-1");
-        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("unavailable");
 
         activeTemplate.setActive(1);
         activeTemplate.setType("unknown");
@@ -150,6 +150,7 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
         reportFactoryMock.when(() -> ReportFactory.getReporter("unknown")).thenReturn(null);
         assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
         assertThat(request.getAttribute("errormsg")).isEqualTo("Unsupported report template type.");
+        assertThat(request.getAttribute("templateid")).isEqualTo("42");
 
         verify(reporter, never()).generateReport(any());
     }

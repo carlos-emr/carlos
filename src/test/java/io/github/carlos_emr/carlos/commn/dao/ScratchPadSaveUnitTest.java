@@ -122,10 +122,21 @@ class ScratchPadSaveUnitTest {
         assertThatThrownBy(() -> dao.saveIfCurrent("999998", 0, "note")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> dao.saveIfCurrent("999998", -1, "note")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> dao.saveIfCurrent("999998", 0, null)).isInstanceOf(IllegalArgumentException.class);
+        verify(dao.entityManager, never()).persist(any());
+    }
+
+    @Test
+    void shouldEnforceUtf8LengthForAnExistingProvider() {
         assertThatThrownBy(() -> dao.saveIfCurrent("999998", 0, "x".repeat(ScratchPad.MAX_TEXT_UTF8_BYTES + 1)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> dao.saveIfCurrent("999998", 0, "\u65e5".repeat(22_000)))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(dao.entityManager, never()).persist(any());
+
+        String exactLimit = "x".repeat(ScratchPad.MAX_TEXT_UTF8_BYTES);
+        ScratchPadDao.SaveResult result = dao.saveIfCurrent("999998", 0, exactLimit);
+        assertThat(result.conflict()).isFalse();
+        assertThat(result.version().getText()).isEqualTo(exactLimit);
+        verify(dao.entityManager).persist(result.version());
     }
 }

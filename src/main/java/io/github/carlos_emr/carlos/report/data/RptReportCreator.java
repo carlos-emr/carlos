@@ -85,9 +85,16 @@ public final class RptReportCreator {
     public String getSelectField(String recordId) throws SQLException {
         StringBuilder ret = new StringBuilder();
         Map<String, Set<String>> allowedColumnsByTable = new HashMap<>();
+        Set<String> formTables = null;
         for (var r : configurationDao().findByReportId(RptReportConfigData.parseReportId(recordId))) {
             String caption = RptReportConfigData.text(r.getCaption());
-            String table = validateAllowedReportTable(RptReportConfigData.text(r.getTableName()));
+            String table = requireValidReportIdentifier(RptReportConfigData.text(r.getTableName()));
+            if (!"demographic".equals(table)) {
+                if (formTables == null) {
+                    formTables = loadAllowedFormTables();
+                }
+                requireFormTable(table, formTables);
+            }
             String column = requireValidReportColumnIdentifier(RptReportConfigData.text(r.getName()));
             validateReportTableAndColumn(table, column, allowedColumnsByTable);
             ret.append(ret.isEmpty() ? " " : ", ");
@@ -111,6 +118,11 @@ public final class RptReportCreator {
         if ("demographic".equals(table)) {
             return table;
         }
+        requireFormTable(table, loadAllowedFormTables());
+        return table;
+    }
+
+    private Set<String> loadAllowedFormTables() {
         EncounterFormDao encounterFormDao;
         try {
             encounterFormDao = encounterFormDaoOverride != null
@@ -125,19 +137,25 @@ public final class RptReportCreator {
             throw new SecurityException("Invalid report SQL identifier");
         }
         List<EncounterForm> forms = encounterFormDao.findAll();
+        Set<String> formTables = new HashSet<>();
         if (forms != null) {
             for (EncounterForm form : forms) {
-                if (form != null && table.equals(form.getFormTable())) {
-                    return table;
+                if (form != null) {
+                    formTables.add(form.getFormTable());
                 }
             }
         }
-        MiscUtils.getLogger().error("Unlisted report table SQL identifier rejected");
-        throw new SecurityException("Invalid report SQL identifier");
+        return formTables;
+    }
+
+    private static void requireFormTable(String table, Set<String> formTables) {
+        if (!formTables.contains(table)) {
+            MiscUtils.getLogger().error("Unlisted report table SQL identifier rejected");
+            throw new SecurityException("Invalid report SQL identifier");
+        }
     }
 
     private Set<String> loadAllowedColumnsForTable(String table) {
-        validateAllowedReportTable(table);
         try {
             List<String> loaded = columnNamesLoader.load("select * from " + table + " where 1=0");
             if (loaded == null || loaded.isEmpty()) {

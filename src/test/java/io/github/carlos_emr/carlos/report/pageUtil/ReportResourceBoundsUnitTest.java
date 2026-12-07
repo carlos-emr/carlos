@@ -311,7 +311,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         java.nio.file.Path tmpDir = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"));
         long beforeCount;
         try (var stream = java.nio.file.Files.list(tmpDir)) {
-            beforeCount = stream.filter(p -> p.getFileName().toString().startsWith("carlos-appt-export-")).count();
+            beforeCount = stream.filter(p -> p.getFileName().toString().startsWith("carlos-patient-export-")).count();
         }
 
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/patientlistbyappt");
@@ -326,7 +326,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         assertThat(resp.getStatus()).isEqualTo(413);
         long afterCount;
         try (var stream = java.nio.file.Files.list(tmpDir)) {
-            afterCount = stream.filter(p -> p.getFileName().toString().startsWith("carlos-appt-export-")).count();
+            afterCount = stream.filter(p -> p.getFileName().toString().startsWith("carlos-patient-export-")).count();
         }
         assertThat(afterCount).isEqualTo(beforeCount);
     }

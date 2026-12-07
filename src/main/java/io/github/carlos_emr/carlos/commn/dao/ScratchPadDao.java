@@ -69,7 +69,11 @@ public interface ScratchPadDao extends AbstractDao<ScratchPad> {
      * @param versions List of lightweight version summaries for the requested page
      * @param hasMore  boolean true if additional older entries exist beyond this page
      */
-    record ScratchPadHistoryPage(List<ScratchPadVersionSummary> versions, boolean hasMore) { }
+    record ScratchPadHistoryPage(List<ScratchPadVersionSummary> versions, boolean hasMore, String historyDay) {
+        public ScratchPadHistoryPage(List<ScratchPadVersionSummary> versions, boolean hasMore) {
+            this(versions, hasMore, java.time.LocalDate.now().toString());
+        }
+    }
 
     /**
      * Result of an atomic save; conflicting text is never persisted.
@@ -131,6 +135,9 @@ public interface ScratchPadDao extends AbstractDao<ScratchPad> {
      * @return ScratchPadHistoryPage bounded summaries and continuation flag
      */
     ScratchPadHistoryPage findDateSummaryPageByProviderNo(String providerNo, int offset, int limit);
+
+    /** Uses the offset only if the history still uses the same calendar day. */
+    ScratchPadHistoryPage findDateSummaryPageByProviderNo(String providerNo, int offset, int limit, String historyDay);
 
     /**
      * Retrieves lightweight historical scratch pad version stubs ({@code id} and {@code dateTime}

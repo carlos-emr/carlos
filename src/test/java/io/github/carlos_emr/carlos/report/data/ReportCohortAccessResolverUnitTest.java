@@ -195,8 +195,9 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
     @DisplayName("should filter locked patients and out-of-site appointments in FixedDaySheetReportService")
-    void shouldExcludeLockedAndOutOfSiteRows_inFixedDaySheetReportService() throws Exception {
+    void shouldExcludeLockedAndOutOfSiteRows_inFixedDaySheetReportService(@TempDir Path tempHome) throws Exception {
         FixedJasperReportDao reports = mock(FixedJasperReportDao.class);
         FixedJasperReportDao.DaySheetRow allowedRow = new FixedJasperReportDao.DaySheetRow(
                 1, "999998", Date.valueOf("2026-08-01"), Time.valueOf("09:00:00"), Time.valueOf("09:15:00"),
@@ -241,9 +242,19 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         assertThat(FixedDaySheetReportService.Style.find("billDaySheet.xml"))
                 .isEqualTo(FixedDaySheetReportService.Style.BILLING);
         assertThat(FixedDaySheetReportService.Style.find("evil.xml")).isNull();
-        assertThatThrownBy(() -> service.writePdf(new MockHttpServletResponse(), "bad-date",
-                FixedDaySheetReportService.Style.LAB))
-                .isInstanceOf(FixedDaySheetReportService.InvalidDateException.class);
+        String previous = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tempHome.toString());
+            assertThatThrownBy(() -> service.writePdf(new MockHttpServletResponse(), "bad-date",
+                    FixedDaySheetReportService.Style.LAB))
+                    .isInstanceOf(FixedDaySheetReportService.InvalidDateException.class);
+        } finally {
+            if (previous == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previous);
+            }
+        }
     }
 
     @Test

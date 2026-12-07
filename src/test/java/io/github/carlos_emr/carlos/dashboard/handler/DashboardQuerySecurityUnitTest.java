@@ -134,6 +134,13 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAllowTheClinicWideWildcardOnlyForClinicWideQueries() {
+        assertThat(IndicatorTemplateXML.validateProviderNo("%", true)).isEqualTo("%");
+        assertThatThrownBy(() -> IndicatorTemplateXML.validateProviderNo("%", false))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     @DisplayName("should bind provider, sharedMetricLabel, and excludedPatient as JDBC ? parameters without interpolation")
     void shouldBindDynamicPlaceholdersAsJdbcParameters_inBuildBoundQuery() {
         DrilldownQueryHandler handler = new DrilldownQueryHandler();

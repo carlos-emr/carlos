@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.report;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -75,7 +76,9 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         request.setParameter("input_date", "2025-01-01");
         request.setParameter("xmlStyle", "untrusted.xml");
-        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(allowed);
+        var login = mock(LoggedInInfo.class);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        when(security.hasPrivilege(same(login), eq("_report"), eq("r"), isNull())).thenReturn(allowed);
         if (fails) doThrow(new java.io.IOException("synthetic export failure")).when(service).writePdf(any(), any(), any(), any());
         try (var context = mockStatic(ServletActionContext.class)) {
             context.when(ServletActionContext::getRequest).thenReturn(request);
@@ -86,7 +89,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
                 verifyNoInteractions(service);
             } else {
                 assertThat(action.execute()).isEqualTo("none");
-                verify(service).writePdf(any(), eq(response), eq("2025-01-01"), eq(FixedDaySheetReportService.Style.LAB));
+                verify(service).writePdf(same(login), eq(response), eq("2025-01-01"), eq(FixedDaySheetReportService.Style.LAB));
                 assertThat(response.getStatus()).isEqualTo(fails ? 500 : 200);
                 if (fails) {
                     assertThat(response.getContentAsByteArray()).isEmpty();

@@ -59,6 +59,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import javax.net.ssl.SSLContext;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -66,6 +67,7 @@ import org.apache.hc.client5.http.entity.UrlEncodedFormEntity;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder;
 import org.apache.hc.core5.http.HttpStatus;
 import org.apache.hc.core5.http.NameValuePair;
 import org.apache.hc.core5.http.message.BasicNameValuePair;
@@ -158,6 +160,10 @@ public class OutcomesDashboardUtils {
      * @return CloseableHttpClient configured HTTP client
      */
     static CloseableHttpClient buildDefaultHttpClient() {
+        return buildHttpClient(null);
+    }
+
+    static CloseableHttpClient buildHttpClient(SSLContext sslContext) {
         ConnectionConfig connectionConfig = ConnectionConfig.custom()
                 .setConnectTimeout(CONNECT_TIMEOUT)
                 .setSocketTimeout(SOCKET_TIMEOUT)
@@ -166,10 +172,14 @@ public class OutcomesDashboardUtils {
                 .setConnectionRequestTimeout(CONNECTION_REQUEST_TIMEOUT)
                 .setResponseTimeout(RESPONSE_TIMEOUT)
                 .build();
+        var connectionManager = PoolingHttpClientConnectionManagerBuilder.create()
+                .setDefaultConnectionConfig(connectionConfig);
+        if (sslContext != null) {
+            connectionManager.setTlsSocketStrategy(ClientTlsStrategyBuilder.create()
+                    .setSslContext(sslContext).buildClassic());
+        }
         return HttpClients.custom()
-                .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
-                        .setDefaultConnectionConfig(connectionConfig)
-                        .build())
+                .setConnectionManager(connectionManager.build())
                 .setDefaultRequestConfig(requestConfig)
                 .disableRedirectHandling()
                 .disableAutomaticRetries()

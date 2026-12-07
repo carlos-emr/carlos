@@ -50,7 +50,7 @@ public class DisplayIndicator2Action extends ActionSupport {
     private static Logger logger = MiscUtils.getLogger();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private static DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
+    private final transient DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
 
     public String execute() {
         return getIndicator();

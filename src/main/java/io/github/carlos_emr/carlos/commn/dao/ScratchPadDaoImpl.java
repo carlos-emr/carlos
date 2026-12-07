@@ -125,27 +125,34 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
     /** {@inheritDoc} */
     @Override
     public List<ScratchPadVersionSummary> findDateSummariesByProviderNo(String providerNo, int offset, int limit) {
-        return queryDateSummaries(providerNo, offset, Math.max(1, Math.min(limit, MAX_HISTORY_PAGE_SIZE)));
+        return queryDateSummaries(providerNo, offset, Math.max(1, Math.min(limit, MAX_HISTORY_PAGE_SIZE)), LocalDate.now());
     }
 
     /** {@inheritDoc} */
     @Override
     public ScratchPadHistoryPage findDateSummaryPageByProviderNo(String providerNo, int offset, int limit) {
+        return findDateSummaryPageByProviderNo(providerNo, offset, limit, null);
+    }
+
+    @Override
+    public ScratchPadHistoryPage findDateSummaryPageByProviderNo(String providerNo, int offset, int limit, String historyDay) {
+        LocalDate today = LocalDate.now();
+        String currentDay = today.toString();
+        int start = historyDay == null || currentDay.equals(historyDay) ? offset : 0;
         int safeLimit = Math.max(1, Math.min(limit, MAX_HISTORY_PAGE_SIZE));
-        List<ScratchPadVersionSummary> fetched = queryDateSummaries(providerNo, offset, safeLimit + 1);
+        List<ScratchPadVersionSummary> fetched = queryDateSummaries(providerNo, start, safeLimit + 1, today);
         boolean hasMore = fetched.size() > safeLimit;
         List<ScratchPadVersionSummary> page = hasMore
                 ? Collections.unmodifiableList(new ArrayList<>(fetched.subList(0, safeLimit)))
                 : Collections.unmodifiableList(fetched);
-        return new ScratchPadHistoryPage(page, hasMore);
+        return new ScratchPadHistoryPage(page, hasMore, currentDay);
     }
 
-    private List<ScratchPadVersionSummary> queryDateSummaries(String providerNo, int offset, int maxRows) {
+    private List<ScratchPadVersionSummary> queryDateSummaries(String providerNo, int offset, int maxRows, LocalDate today) {
         if (providerNo == null || providerNo.isBlank()) {
             return List.of();
         }
         int safeOffset = Math.max(0, offset);
-        LocalDate today = LocalDate.now();
         Timestamp todayStart = Timestamp.valueOf(today.atStartOfDay());
         Timestamp tomorrowStart = Timestamp.valueOf(today.plusDays(1).atStartOfDay());
 

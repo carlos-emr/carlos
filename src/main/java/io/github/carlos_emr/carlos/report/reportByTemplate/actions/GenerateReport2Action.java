@@ -100,9 +100,10 @@ public class GenerateReport2Action extends ActionSupport {
         ReportTemplates storedTemplate = resolveActiveTemplate(request.getParameter("templateId"));
         if (storedTemplate == null) {
             request.setAttribute("errormsg", "Report template not found or inactive.");
-            return "fail";
+            return "unavailable";
         }
 
+        request.setAttribute("templateid", String.valueOf(storedTemplate.getId()));
         Reporter reporter = ReportFactory.getReporter(storedTemplate.getType());
         if (reporter == null) {
             request.setAttribute("errormsg", "Unsupported report template type.");

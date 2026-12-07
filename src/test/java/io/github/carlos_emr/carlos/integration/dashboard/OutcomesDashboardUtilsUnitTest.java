@@ -50,12 +50,8 @@ import java.util.stream.Stream;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
-import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
-import org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -178,23 +174,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "dashboardManager", dashboards);
         ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "clinicDao", clinicDao);
         ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "userPropertyDao", userPropertyDao);
-        Supplier<CloseableHttpClient> testClientFactory = () -> HttpClients.custom()
-                .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
-                        .setTlsSocketStrategy(ClientTlsStrategyBuilder.create()
-                                .setSslContext(loopbackSslContext)
-                                .buildClassic())
-                        .setDefaultConnectionConfig(ConnectionConfig.custom()
-                                .setConnectTimeout(OutcomesDashboardUtils.CONNECT_TIMEOUT)
-                                .setSocketTimeout(OutcomesDashboardUtils.SOCKET_TIMEOUT)
-                                .build())
-                        .build())
-                .setDefaultRequestConfig(RequestConfig.custom()
-                        .setConnectionRequestTimeout(OutcomesDashboardUtils.CONNECTION_REQUEST_TIMEOUT)
-                        .setResponseTimeout(OutcomesDashboardUtils.RESPONSE_TIMEOUT)
-                        .build())
-                .disableRedirectHandling()
-                .disableAutomaticRetries()
-                .build();
+        Supplier<CloseableHttpClient> testClientFactory = () -> OutcomesDashboardUtils.buildHttpClient(loopbackSslContext);
         ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "httpClientFactory", testClientFactory);
 
         login = mock(LoggedInInfo.class);
