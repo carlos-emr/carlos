@@ -593,13 +593,13 @@ Properties oscarVariables = CarlosProperties.getInstance();
 	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.flowsheet" rights="r">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
-	<c:set var="canCreateFlowsheet" value="${false}" />
-	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
-		<c:set var="canCreateFlowsheet" value="${true}" />
-	</security:oscarSec>
-	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.flowsheet" rights="w">
-		<c:set var="canCreateFlowsheet" value="${true}" />
-	</security:oscarSec>
+	<%
+		LoggedInInfo flowsheetLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+		SecurityInfoManager flowsheetSecurity = SpringUtils.getBean(SecurityInfoManager.class);
+		pageContext.setAttribute("canCreateFlowsheet", flowsheetLogin != null
+				&& (flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin", SecurityInfoManager.WRITE, null)
+						|| flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin.flowsheet", SecurityInfoManager.WRITE, null)));
+	%>
 	<c:if test="${canCreateFlowsheet}">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</c:if>
