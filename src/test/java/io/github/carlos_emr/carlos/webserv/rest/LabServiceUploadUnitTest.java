@@ -146,7 +146,7 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void returnsOntarioMessageNumberWhenBatchIsRejected() throws Exception {
+    void shouldReturnTheOntarioMessageNumber_whenTheBatchIsRejected() throws Exception {
         upload.setType("ExcellerisON");
         when(handler.getRejectionReason()).thenReturn("ExcellerisON message 2 could not be imported.");
         var response = uploadResponse();

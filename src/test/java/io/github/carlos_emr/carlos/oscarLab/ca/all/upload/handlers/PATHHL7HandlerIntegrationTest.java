@@ -97,7 +97,7 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
     }
 
     @org.junit.jupiter.api.Test
-    void routesOntarioSeparatelyAndPreservesSourceAndCorrections() throws Exception {
+    void shouldRouteOntarioSeparately_andPreserveSourceAndCorrections() throws Exception {
         String body = ExcellerisOntarioUploadUnitTest.fixtureBody();
         int original = routeOntario(body);
         int correction = routeOntario(body.replace("|7.4|", "|8.1|"));
@@ -125,6 +125,18 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
                 .extracting("labNumber").containsExactlyInAnyOrder(original, correction, retransmission);
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldRefuseANewOntarioUploadBeforeStoringIt_whenItIsNotAnOruR01Event() throws Exception {
+        String body = ExcellerisOntarioUploadUnitTest.fixtureBody().replace("|ORU^R01|", "|ADT^A01^ORU_R01|");
+        long before = em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult();
+        var result = new RouteReportResults();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> MessageUploader.routeReport(
+                        AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result))
+                .isInstanceOf(ca.uhn.hl7v2.HL7Exception.class).hasMessageContaining("ORU^R01");
+        assertThat(result.segmentId).isZero();
+        assertThat(em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult()).isEqualTo(before);
+    }
+
     private int routeOntario(String body) throws Exception {
         var result = new RouteReportResults();
         MessageUploader.routeReport(AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result);
@@ -146,6 +158,40 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
         }
         assertThat(fixtures).as("all six archived reports must be exercised").hasSize(6);
         return fixtures.stream();
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRejectTheBatch_whenAnEnvelopeMessageIsNotARecognizedReport(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        var props = io.github.carlos_emr.CarlosProperties.getInstance();
+        String documentDir = props.getProperty("DOCUMENT_DIR");
+        props.setProperty("DOCUMENT_DIR", dir.toString());
+        try {
+            var uploader = new io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.ExcellerisOntarioHandler();
+            java.nio.file.Path file = dir.resolve("ontario.xml");
+            String report = "<Message><![CDATA[" + ExcellerisOntarioUploadUnitTest.fixtureBody() + "]]></Message>";
+            // The success case runs the real parser and storage, not a stand-in for them.
+            java.nio.file.Files.writeString(file, "<HL7Messages>" + report + "</HL7Messages>");
+            assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isEqualTo("success");
+            assertThat(uploader.getLastLabNo()).isPositive();
+            long stored = em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult();
+            for (String unrecognized : List.of("This is not a laboratory report.", "MSH|^~\\&|QA|QA|||20260312||ADT^A01|1|P|2.3.1")) {
+                java.nio.file.Files.writeString(file, "<HL7Messages><Message><![CDATA[" + unrecognized + "]]></Message></HL7Messages>");
+                assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isNull();
+                assertThat(uploader.getLastLabNo()).isNull();
+                assertThat(uploader.getRejectionReason()).isEqualTo("ExcellerisON message 1 could not be imported.");
+                assertThat(em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult()).isEqualTo(stored);
+            }
+            // A recognized report first does not carry an unrecognized one after it; the upload
+            // transaction then rolls the whole batch back (LabUpload2Action / LabUploadWs).
+            java.nio.file.Files.writeString(file, "<HL7Messages>" + report
+                    + "<Message><![CDATA[This is not a laboratory report.]]></Message></HL7Messages>");
+            assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isNull();
+            assertThat(uploader.getLastLabNo()).isNull();
+            assertThat(uploader.getRejectionReason()).isEqualTo("ExcellerisON message 2 could not be imported.");
+        } finally {
+            if (documentDir == null) props.remove("DOCUMENT_DIR"); else props.setProperty("DOCUMENT_DIR", documentDir);
+        }
     }
 
     @ParameterizedTest(name = "should persist and route PATHL7 report {0}")

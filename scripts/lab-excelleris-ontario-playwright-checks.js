@@ -33,6 +33,14 @@ async function workflow(s) {
   h.assert(reports().length === 0 && sql.value(receipt) === '0' && !archivesNamed(name).length
     && sql.value('SELECT COUNT(*) FROM measurementMap WHERE loinc_code=' + q(loinc)) === '0'
     && sql.value('SELECT COUNT(*) FROM measurementType WHERE type=' + q(target)) === '0', 'Ontario fixture identifiers are in use');
+  // The 4548-4 -> A1C expectation below relies on the stock dictionary, not on this script: no
+  // clinic ExcellerisON mapping for 4548-4, the canonical PATHL7 self-mapping, and one A1C
+  // flowsheet destination. Fail here, naming the cause, rather than later as a filing regression.
+  h.assert(sql.value("SELECT COUNT(*) FROM measurementMap WHERE lab_type='ExcellerisON' AND ident_code='4548-4'") === '0'
+    && sql.value("SELECT COUNT(*) FROM measurementMap WHERE lab_type='PATHL7' AND ident_code='4548-4' AND loinc_code='4548-4'") === '1'
+    && sql.rows("SELECT DISTINCT ident_code FROM measurementMap WHERE lab_type='FLOWSHEET' AND loinc_code='4548-4'").flat().join() === 'A1C'
+    && sql.value("SELECT COUNT(*) FROM measurements WHERE demographicNo=" + patient + " AND type='A1C'") === '0',
+  'The canonical 4548-4 -> A1C route is not the stock configuration, or the patient already has an A1C reading');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-ontario-'));
   const file = path.join(dir, name);
   s.cleanup(() => {

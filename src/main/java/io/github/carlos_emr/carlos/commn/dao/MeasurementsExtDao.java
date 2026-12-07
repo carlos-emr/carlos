@@ -55,6 +55,14 @@ public interface MeasurementsExtDao extends AbstractDao<MeasurementsExt>, CdsExp
 
     List<Integer> findUnmappedMeasuremntIds(List<String> excludeList);
 
-    /** Distinct source type, local observation identifier and name for mapping administration. */
+    /**
+     * The observation codes of stored readings that have no flowsheet type and whose source feed
+     * still has no single flowsheet destination for them, for mapping administration.
+     *
+     * @param matchName whether a mapping must also match the observation name
+     *                  ({@code MAP_BY_IDENTIFIER_AND_NAME})
+     * @return distinct {@code [feed, identifier, name]} rows (name empty when none was stored),
+     *         ordered by feed, identifier and name
+     */
     List<String[]> findUnmappedLabCodes(boolean matchName);
 }

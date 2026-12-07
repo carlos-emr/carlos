@@ -19,7 +19,7 @@ class ExcellerisOntarioMappingIntegrationTest extends CarlosTestBase {
     @Autowired private MeasurementsExtDao extensions;
 
     @Test
-    void prefersOntarioMappingToCanonicalLoincAndIsolatesLocalCodes() {
+    void shouldPreferTheOntarioMapping_overCanonicalLoincWhileIsolatingLocalCodes() {
         String code = "987654-1";
         map("PATHL7", code, code, "Canonical");
         target("QBC", code);
@@ -41,13 +41,58 @@ class ExcellerisOntarioMappingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void listsEachUnresolvedSourceCodeAndNameIncludingAmbiguousCodes() {
+    void shouldListEachUnresolvedSourceCode_includingAmbiguousCodes() {
+        unfiled("QA-U1", "QA-U2", "QA-U1", "QA-M", "QA-A");
+        map("PATHL7", "QA-U2", "XTEST", "QA, result");
+        map("ExcellerisON", "QA-M", "XTEST", "QA, result");
+        map("ExcellerisON", "QA-A", "XTEST", "QA, result");
+        map("ExcellerisON", "QA-A", "XALT", "QA, result");
+        target("QT1", "XTEST");
+        for (boolean byName : new boolean[]{false, true}) {
+            assertThat(extensions.findUnmappedLabCodes(byName)).filteredOn(row -> row[0].equals("ExcellerisON"))
+                    .extracting(row -> row[1]).containsExactlyInAnyOrder("QA-U1", "QA-U2", "QA-A");
+        }
+    }
+
+    @Test
+    void shouldApplyTheNameRule_onlyWhenMappingByIdentifierAndName() {
+        unfiled("QA-N");
+        map("ExcellerisON", "QA-N", "XNAME", "A different name");
+        target("QTN", "XNAME");
+        assertThat(ontarioCodes(extensions.findUnmappedLabCodes(false))).doesNotContain("QA-N");
+        assertThat(ontarioCodes(extensions.findUnmappedLabCodes(true))).contains("QA-N");
+    }
+
+    @Test
+    void shouldNotOfferACode_whenFilingWouldResolveItThroughCanonicalLoinc() {
+        String canonical = "987654-1";
+        unfiled(canonical, "QA-ONLY");
+        map("PATHL7", canonical, canonical, "Canonical");
+        target("QCAN", canonical);
+        // The query alone cannot see the PATHL7 fallback ...
+        assertThat(ontarioCodes(extensions.findUnmappedLabCodes(false))).contains(canonical, "QA-ONLY");
+        // ... so the administration list drops what filing would now resolve, and keeps the rest.
+        assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig().getUnmappedMeasurements())
+                .filteredOn(code -> "ExcellerisON".equals(code.type()))
+                .extracting(code -> code.identifier()).contains("QA-ONLY").doesNotContain(canonical);
+        // A clinic's own ExcellerisON mapping without a flowsheet target still wins over the dictionary.
+        map("ExcellerisON", canonical, "XNONE", "QA, result");
+        assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig().getUnmappedMeasurements())
+                .filteredOn(code -> "ExcellerisON".equals(code.type()))
+                .extracting(code -> code.identifier()).contains(canonical, "QA-ONLY");
+    }
+
+    private static java.util.List<String> ontarioCodes(java.util.List<String[]> rows) {
+        return rows.stream().filter(row -> row[0].equals("ExcellerisON")).map(row -> row[1]).toList();
+    }
+
+    private void unfiled(String... codes) {
         var msg = new Hl7TextMessage();
         msg.setType("ExcellerisON");
         msg.setServiceName("synthetic");
         msg.setBase64EncodedeMessage("UUE=");
         em.persist(msg);
-        for (String code : new String[]{"QA-U1", "QA-U2", "QA-U1", "QA-M", "QA-A"}) {
+        for (String code : codes) {
             var measurement = new Measurement();
             measurement.setType("");
             measurement.setDemographicId(1);
@@ -57,15 +102,6 @@ class ExcellerisOntarioMappingIntegrationTest extends CarlosTestBase {
             ext(measurement, "lab_no", msg.getId().toString());
             ext(measurement, "identifier", code);
             ext(measurement, "name", "QA, result");
-        }
-        map("PATHL7", "QA-U2", "XTEST", "QA, result");
-        map("ExcellerisON", "QA-M", "XTEST", "QA, result");
-        map("ExcellerisON", "QA-A", "XTEST", "QA, result");
-        map("ExcellerisON", "QA-A", "XALT", "QA, result");
-        target("QT1", "XTEST");
-        for (boolean byName : new boolean[]{false, true}) {
-            assertThat(extensions.findUnmappedLabCodes(byName)).filteredOn(row -> row[0].equals("ExcellerisON"))
-                    .extracting(row -> row[1]).containsExactlyInAnyOrder("QA-U1", "QA-U2", "QA-A");
         }
     }
 

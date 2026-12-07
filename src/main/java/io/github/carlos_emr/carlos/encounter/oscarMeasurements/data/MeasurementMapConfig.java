@@ -144,10 +144,31 @@ public class MeasurementMapConfig {
      * Return List of maps containing an identifier and association object.
      * ie: List["type": type, "identifier": identifier, "name": name]
      */
+    /**
+     * The observation codes that still need a flowsheet mapping, each with the source feed that
+     * sent it, for the mapping administration pages.
+     *
+     * <p>A code is listed when a reading stored without a flowsheet type carries it and its feed
+     * still has no single flowsheet destination for it (unknown or ambiguous codes stay listed).
+     * {@code MAP_BY_IDENTIFIER_AND_NAME} applies the same name rule as filing. An ExcellerisON code
+     * is not listed when filing would now resolve it through the canonical PATHL7 LOINC dictionary
+     * (see {@link MeasurementMapDao#findOntarioFlowsheet}). The reading's OBX-3 coding system is
+     * not stored, so that check assumes a standard or unspecified system; a clinic's own
+     * ExcellerisON mapping for the code always takes precedence.</p>
+     *
+     * @return distinct feed, identifier and name triples, ordered by feed, identifier and name
+     */
     public List<UnmappedLabCode> getUnmappedMeasurements() {
         boolean matchName = Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false"));
         return measurementsExtDao.findUnmappedLabCodes(matchName).stream()
-                .map(row -> new UnmappedLabCode(row[0], row[1], row[2])).toList();
+                .map(row -> new UnmappedLabCode(row[0], row[1], row[2]))
+                .filter(code -> !resolvedByCanonicalLoinc(code, matchName))
+                .toList();
+    }
+
+    private boolean resolvedByCanonicalLoinc(UnmappedLabCode code, boolean matchName) {
+        return MeasurementMap.LAB_TYPE.ExcellerisON.name().equals(code.type())
+                && !measurementMapDao.findOntarioFlowsheet(code.identifier(), matchName ? code.name() : null, true).isEmpty();
     }
 
     /** Retains the source-filtered API used by older mapping views. */
@@ -161,6 +182,7 @@ public class MeasurementMapConfig {
         return result;
     }
 
+    /** One unmapped observation code: its source feed, identifier and observation name. */
     public record UnmappedLabCode(String type, String identifier, String name) {}
 
     public void mapMeasurement(String identifier, String loinc, String name, String type) {

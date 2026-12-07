@@ -269,4 +269,22 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
         assertThat(activeLabNumbers()).containsExactly(String.valueOf(correction));
         assertThat(routedToPatient(first)).isOne();
     }
+
+    @Test
+    void shouldReplaceTheOriginalReading_whenTheCorrectionCarriesNoHealthNumber() throws Exception {
+        String original = original();
+        int first = upload(original);
+        assertThat(active()).containsExactly("7.4");
+
+        // Same lab, facility and accession; no PID-3 number. It reaches the same chart by name, birth
+        // date and sex, so it continues the original's history instead of starting its own.
+        String withoutHin = correctionOf(original).replace(hin + "^^^^JHN", "^^^^JHN");
+        assertThat(withoutHin).doesNotContain(hin);
+        int correction = upload(withoutHin);
+        assertThat(routedToPatient(correction)).isOne();
+        assertThat(Hl7textResultsData.getMatchingLabs(Integer.toString(correction)).split(","))
+                .containsExactlyInAnyOrder(String.valueOf(first), String.valueOf(correction));
+        assertThat(active()).containsExactly("8.1");
+        assertThat(activeLabNumbers()).containsExactly(String.valueOf(correction));
+    }
 }

@@ -156,7 +156,7 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
     }
 
     @Test
-    void reportsRejectedOntarioBatchThroughSoap() {
+    void shouldReportTheRejectedOntarioMessage_throughSoap() {
         when(carlosProperties.isOntarioBillingRegion()).thenReturn(true);
         handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("ExcellerisON")).thenReturn(messageHandler);
         fileUploadCheckMock.when(() -> FileUploadCheck.storeSavedFileIfNew(any(java.io.File.class),

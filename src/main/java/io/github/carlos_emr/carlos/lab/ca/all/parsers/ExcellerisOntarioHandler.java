@@ -120,11 +120,34 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         Parser p = new PipeParser();
         p.setValidationContext(new NoValidation());
         var parsed = p.parse(hl7Body.replace("\r\n", "\r").replace('\n', '\r').replace("\\.Zt\\", "\t"));
-        if (!(parsed instanceof ORU_R01 report) || report.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTIReps() != 1
-                || report.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTIReps() == 0) {
-            throw new HL7Exception("ExcellerisON requires one patient and at least one order in an ORU R01 v2.3.1 report");
+        // Reading stays as tolerant as it was before the upload checks below existed: a report
+        // stored by an earlier release (or copied from OSCAR 19) must still open in the viewer and
+        // file from recovery even if it would not be admitted today.
+        if (!(parsed instanceof ORU_R01 report)) {
+            throw new HL7Exception("ExcellerisON requires an ORU R01 v2.3.1 report");
         }
         msg = report;
+    }
+
+    /**
+     * The checks a NEW upload must pass before it is stored: MSH-9 is {@code ORU^R01} (HAPI picks
+     * the structure from MSH-9.3 alone, so an {@code ADT^A01^ORU_R01} message would otherwise
+     * parse as a lab report), and the report names exactly one patient and at least one order.
+     * Not applied when a stored report is read again.
+     *
+     * @throws HL7Exception naming the failed check, without message content
+     */
+    public void requireUploadableReport() throws HL7Exception {
+        var terser = new ca.uhn.hl7v2.util.Terser(msg);
+        String type = terser.get("/MSH-9-1");
+        String event = terser.get("/MSH-9-2");
+        if (!"ORU".equals(type) || !"R01".equals(event)) {
+            throw new HL7Exception("ExcellerisON accepts only ORU^R01 reports");
+        }
+        if (msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTIReps() != 1
+                || msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTIReps() == 0) {
+            throw new HL7Exception("ExcellerisON requires one patient and at least one order in a report");
+        }
     }
 
     public String getHl7Body() {
@@ -352,12 +375,15 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         for (int i = 0; i < getOBRCount(); i++) {
             String section = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i)
                     .getOBR().getObr24_DiagnosticServSectID().getValue();
-            if (section != null && !section.isBlank()) sections.add(section);
+            // An absent OBR-24 is skipped; a present one is kept as sent, whitespace-only included.
+            if (section != null && !section.isEmpty()) sections.add(section);
         }
         return sections.toString();
     }
 
     /** Ontario also sends standard LOINC codes with an unspecified OBX-3 coding system. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an HL7 coding-system code (LN/LOINC); it only selects a mapping dictionary, never an authorization decision.
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an HL7 coding-system code (LN/LOINC); it only selects a mapping dictionary, never an authorization decision")
     public boolean permitsSharedLoinc(int order, int observation) {
         String system = getString(getOBXSegment(order, observation).getObservationIdentifier().getNameOfCodingSystem().getValue());
         return system.isEmpty() || "LN".equalsIgnoreCase(system) || "LOINC".equalsIgnoreCase(system)

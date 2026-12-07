@@ -217,7 +217,7 @@ public class Hl7textResultsData {
     /** Keep all deliveries in the audit trail. A re-enveloped copy must never replace a later correction. */
     static String currentVersion(String[] chain, boolean revisionOrdered, boolean ontario) {
         if (!ontario || chain.length < 2) return currentVersion(chain, revisionOrdered);
-        var ids = Arrays.stream(chain).map(String::trim).map(Integer::valueOf).distinct().toList();
+        var ids = Arrays.stream(chain).map(Hl7textResultsData::chainLabNumber).distinct().toList();
         var reports = currentMessageDao().findByIds(ids);
         if (reports.size() != ids.size()) throw new IllegalStateException("Missing Ontario report in version history");
         var firstDeliveries = new java.util.HashMap<String, Integer>();
@@ -229,6 +229,14 @@ public class Hl7textResultsData {
             firstDeliveries.merge(body, report.getId(), Math::min);
         }
         return Collections.max(firstDeliveries.values()).toString();
+    }
+
+    private static Integer chainLabNumber(String version) {
+        try {
+            return Integer.valueOf(version.trim());
+        } catch (NumberFormatException malformed) {
+            throw new IllegalStateException("Malformed lab number in Ontario version history", malformed);
+        }
     }
 
     private static MessageHandler requireMeasurementHandler(String labNo) {
@@ -315,8 +323,9 @@ public class Hl7textResultsData {
                 // only add if there is a result and it is supposed to be viewed
                 String identifier = h.getOBXIdentifier(i, j);
                 String name = h.getOBXName(i, j);
-                boolean missingName = "".equals(name) && !(ontario && StringUtils.isNotBlank(identifier));
-                if ("".equals(result) || "DNR".equals(result) || missingName || "DNS".equals(h.getOBXResultStatus(i, j))) {
+                boolean missingName = name != null && name.isEmpty() && !(ontario && StringUtils.isNotBlank(identifier));
+                if ((result != null && result.isEmpty()) || "DNR".equals(result) || missingName
+                        || "DNS".equals(h.getOBXResultStatus(i, j))) {
                     continue;
                 }
 
@@ -617,10 +626,13 @@ public class Hl7textResultsData {
                 if (!Objects.equals(selected.getSendingFacility(), candidate.getSendingFacility())) return false;
                 String health = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
                 String other = LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber());
-                if (StringUtils.isNotBlank(health) || StringUtils.isNotBlank(other)) {
-                    return StringUtils.isNotBlank(health) && health.equals(other);
+                if (StringUtils.isNotBlank(health) && StringUtils.isNotBlank(other)) {
+                    // Two different source health numbers are two patients, whatever chart they reached.
+                    return health.equals(other);
                 }
-                // Without a source HIN, separate reports may share history only after both link to one chart.
+                // Without a health number on both, separate reports share history only once both are
+                // linked to the same chart. Otherwise a correction sent without the number would
+                // start its own chain and leave the original's readings beside it.
                 var patient = routedOntarioPatient(selected.getLabNumber());
                 return patient.isPresent() && patient.equals(routedOntarioPatient(candidate.getLabNumber()));
             });

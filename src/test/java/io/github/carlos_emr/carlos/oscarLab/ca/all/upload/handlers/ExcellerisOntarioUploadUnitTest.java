@@ -47,7 +47,7 @@ class ExcellerisOntarioUploadUnitTest {
     @ParameterizedTest
     @CsvSource({"Accession Format Update_ Clinical Phase 1 QA.xml,6,9,44",
             "Accession Format Update_ Clinical Phase 2 QA.xml,3,4,33", "excellerisON-Micro.xml,5,5,86"})
-    void readsEveryOrderAndObservationInTheCompleteVendorEnvelopes(String file, int reportCount, int orderCount, int obxCount) throws Exception {
+    void shouldReadEveryOrderAndObservation_whenParsingTheCompleteVendorEnvelopes(String file, int reportCount, int orderCount, int obxCount) throws Exception {
         var all = messages(file);
         assertThat(all.getLength()).isEqualTo(reportCount);
         int orders = 0;
@@ -63,7 +63,7 @@ class ExcellerisOntarioUploadUnitTest {
     }
 
     @Test
-    void preservesWireDisciplineAndEmbeddedDocumentAndRejectsUnsupportedReports() throws Exception {
+    void shouldPreserveWireDisciplineAndEmbeddedDocument_whenParsingTheFixture() throws Exception {
         String body = fixtureBody();
         var handler = new io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler();
         handler.init(body);
@@ -76,11 +76,42 @@ class ExcellerisOntarioUploadUnitTest {
         handler.init(body.replace("QAONTUNKNOWN^Unmapped, Ontario^L", "QAONTUNKNOWN^^L"));
         assertThat(handler.getOBXCount(1)).isEqualTo(1);
         assertThat(Factory.getHandler(FEED, body.replace("2.3.1", "2.5"))).isNull();
-        assertThat(Factory.getHandler(FEED, body.substring(0, body.indexOf("ORC|")))).isNull();
     }
 
     @Test
-    void enforcesTheNativeByteLimitWithoutTrimmingWireText() {
+    void shouldReadButRefuseToUpload_whenTheReportIsNotOneOrderedOruR01() throws Exception {
+        String body = fixtureBody();
+        var admitted = new io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler();
+        admitted.init(body);
+        admitted.requireUploadableReport();
+        String pid = body.substring(body.indexOf("PID|"), body.indexOf("ORC|"));
+        for (String refused : List.of(
+                body.replace("|ORU^R01|", "|ADT^A01^ORU_R01|"),
+                body.replace("|ORU^R01|", "|ORU^R30^ORU_R01|"),
+                body.substring(0, body.indexOf("ORC|")),
+                body + pid + body.substring(body.indexOf("ORC|")))) {
+            // A stored report (an earlier release, or OSCAR 19) still opens for display and filing ...
+            var handler = Factory.getHandler(FEED, refused);
+            assertThat(handler).isInstanceOf(io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler.class);
+            // ... but a new upload is refused before anything is stored.
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                    ((io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler) handler)::requireUploadableReport)
+                    .isInstanceOf(ca.uhn.hl7v2.HL7Exception.class);
+        }
+    }
+
+    @Test
+    void shouldKeepWhitespaceOnlyDisciplines_whenTheyArePresentOnTheWire() throws Exception {
+        String body = fixtureBody();
+        int second = body.indexOf("||PROTEIN ELECTROPHORESIS|F", body.indexOf("OBR|2|"));
+        String spaced = body.substring(0, second) + "||  |F" + body.substring(second + "||PROTEIN ELECTROPHORESIS|F".length());
+        var handler = new io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler();
+        handler.init(spaced);
+        assertThat(handler.getDiscipline()).startsWith("PROTEIN ELECTROPHORESIS/  /ACUTE HEPATITIS: ");
+    }
+
+    @Test
+    void shouldEnforceTheNativeByteLimit_withoutTrimmingWireText() {
         var row = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
         String discipline = "  ACUTE HEPATITIS / CHEMISTRY  ";
         row.setReportedDiscipline(discipline);
@@ -90,7 +121,7 @@ class ExcellerisOntarioUploadUnitTest {
     }
 
     @Test
-    void rejectsEmptyMalformedAndPartiallyRoutedEnvelopes(@TempDir Path dir) throws Exception {
+    void shouldRejectTheWholeBatch_whenAnEnvelopeIsEmptyMalformedOrPartiallyRouted(@TempDir Path dir) throws Exception {
         var props = CarlosProperties.getInstance();
         String old = props.getProperty("DOCUMENT_DIR");
         props.setProperty("DOCUMENT_DIR", dir.toString());
