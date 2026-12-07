@@ -140,6 +140,22 @@ class OscarDownloadUnitTest {
     }
 
     @Test
+    void shouldRefuseAnExistingDownloadBeforeAUserSignsIn() throws Exception {
+        String filename = "synthetic-before-login.txt";
+        Files.writeString(tempDir.resolve(filename), "synthetic file");
+        var request = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
+        request.getSession().setAttribute("ohipdownload", tempDir.toString());
+        request.setParameter("homepath", "ohipdownload");
+        request.setParameter("filename", filename);
+        var response = new MockHttpServletResponse();
+
+        new OscarDownload().service(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
     void shouldRefuseANonDirectorySessionPath_beforeOpeningAFile() throws Exception {
         var request = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
         request.addParameter("filename", "report.bin");

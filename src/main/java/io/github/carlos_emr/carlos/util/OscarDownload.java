@@ -204,12 +204,9 @@ public class OscarDownload extends GenericDownload {
                     }
                     return;
                 }
-
-                // Fail closed: OscarDownload serves only the OBEC subdirectory or configured billing HOME_DIR.
-                res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
-            } else {
-                res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
             }
+            // All authorized paths serve the file and return above.
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
         } catch (BillingFileWriteException e) {
             sendErrorForCaughtException(res, HttpServletResponse.SC_CONFLICT, e.reason().publicMessage());
         } catch (FileValidationException e) {
