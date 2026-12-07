@@ -49,6 +49,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.xml.sax.InputSource;
@@ -295,14 +297,17 @@ class SoapInboundHardeningIntegrationTest {
         assertThat(result.getResults()).isEmpty();
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @DisplayName("should preserve outbound MCEDT client MTOM attachment limits even when bus caps inbound count at zero")
-    void shouldPreserveMcedtClientAttachments_whenServerBusCapsInboundAtZero() {
+    void shouldPreserveMcedtClientAttachments_whenServerBusCapsInboundAtZero(boolean configuredBus) {
         Bus previous = BusFactory.getThreadDefaultBus(false);
         var outbound = new ExtensionManagerBus();
         outbound.initialize();
         var beans = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
-        beans.registerSingleton("ebsOutboundBus", outbound);
+        if (configuredBus) {
+            beans.registerSingleton("ebsOutboundBus", outbound);
+        }
         BusFactory.setThreadDefaultBus(serverBus);
         try (var spring = org.mockito.Mockito.mockStatic(SpringUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             spring.when(SpringUtils::getBeanFactory).thenReturn(beans);
@@ -321,7 +326,7 @@ class SoapInboundHardeningIntegrationTest {
             EDTDelegate proxy = new EdtClientBuilder(config).build(EDTDelegate.class);
             Client client = ClientProxy.getClient(proxy);
             try {
-                assertThat(client.getBus()).isSameAs(outbound);
+                assertThat(client.getBus()).isSameAs(configuredBus ? outbound : serverBus);
                 assertThat(client.getEndpoint().get(AttachmentDeserializer.ATTACHMENT_MAX_COUNT))
                         .isEqualTo(AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_COUNT);
                 assertThat(client.getEndpoint().get(AttachmentDeserializer.ATTACHMENT_MAX_SIZE))
