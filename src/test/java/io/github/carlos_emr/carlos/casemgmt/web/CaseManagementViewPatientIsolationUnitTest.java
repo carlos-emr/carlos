@@ -22,14 +22,30 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
+import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.services.security.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -42,6 +58,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -117,6 +135,52 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         action.securityInfoManager = security;
         // What the action used to fall back to: the other window's chart, opened last.
         session.setAttribute("casemgmt_DemoNo", "202");
+    }
+
+    @Test
+    void shouldUseTheAuthenticatedProviderForBothIssuesTabsAndTheEFormTimeline() {
+        createAndRegisterMock(IssueDAO.class);
+        createAndRegisterMock(CaseManagementNoteDAO.class);
+        createAndRegisterMock(SecUserRoleDao.class);
+        createAndRegisterMock(GroupNoteDao.class);
+        createAndRegisterMock(DemographicDao.class);
+        createAndRegisterMock(CaseManagementIssueNotesDao.class);
+        createAndRegisterMock(BillingONCHeader1Dao.class);
+        createAndRegisterMock(NoteService.class);
+        createAndRegisterMock(TicklerManager.class);
+        createAndRegisterMock(RolesManager.class);
+        createAndRegisterMock(ProgramManager.class);
+        createAndRegisterMock(AdmissionManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        registerMock(ClientImageManager.class, images);
+        registerMock(SecurityInfoManager.class, security);
+        when(user.getLoggedInProviderNo()).thenReturn("HAR100");
+        when(user.getCurrentFacility()).thenReturn(new Facility());
+        var previous = ActionContext.getContext();
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+        try (var eforms = mockStatic(EFormUtil.class); var paperForms = mockStatic(EctFormData.class)) {
+            var chart = new CaseManagementView2Action();
+            chart.setHideActiveIssue("true");
+            chart.setFilter_roles(new String[]{"a"});
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_oldCme", "101", "0");
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCme", "101", "0");
+            verify(manager).getIssues(101, false);
+            verify(manager).getIssues(101, null);
+            assertThat(request.getAttribute("Issues")).isNotNull();
+            assertThat(request.getAttribute("cme_issues")).isNotNull();
+
+            eforms.when(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null))
+                    .thenReturn(new ArrayList<>());
+            paperForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(101)).thenReturn(new ArrayList<>());
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCmeNotes", "101", "0");
+            eforms.verify(() -> EFormUtil.listPatientEForms(user, EFormUtil.DATE, EFormUtil.CURRENT, "101", null));
+        } finally {
+            if (previous == null) {
+                ActionContext.clear();
+            } else {
+                previous.bind();
+            }
+        }
     }
 
     @Test

@@ -502,6 +502,11 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
             var invalidChart = new NavBarDisplayDAO();
             assertThat(spied.getInfo(bean, request, invalidChart)).isTrue();
             assertThat(invalidChart.numItems()).isZero();
+            bean.demographicNo = "123";
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)).thenReturn(false);
+            var deniedModule = new NavBarDisplayDAO();
+            assertThat(spied.getInfo(bean, request, deniedModule)).isTrue();
+            assertThat(deniedModule.numItems()).isZero();
         } finally {
             if (prevTracker == null) {
                 props.remove("health_tracker");
