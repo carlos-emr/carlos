@@ -119,6 +119,8 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         rolePrivilegeMock = mockStatic(OscarRoleObjectPrivilege.class);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.asciiLowerCase(org.mockito.ArgumentMatchers.any()))
                 .thenCallRealMethod();
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(org.mockito.ArgumentMatchers.any()))
+                .thenCallRealMethod();
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode"))
                 .thenReturn(List.of());
     }
@@ -414,8 +416,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         EctSessionBean bean = encounterSession();
         bean.providerNo = "999998";
         var dao = new NavBarDisplayDAO();
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo("123")).thenReturn("123");
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo("124")).thenReturn("124");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)).thenReturn(true);
         registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class,
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class));
