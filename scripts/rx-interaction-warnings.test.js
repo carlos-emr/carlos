@@ -93,6 +93,22 @@ test('shows nothing and no message when the warning level is none', () => {
   assert.equal(f.message.attributes['data-check-status'], 'off');
 });
 
+test('shows the catalogue limit and a manual review notice for the complete medication list', () => {
+  const f = fixture();
+  render(f.document, {status: 'checked', level: 0, warnings: [major('7', 'THEOPHYLLINE')]});
+  render(f.document, {status: 'too_many_codes', maxCodes: 128, level: 0, warnings: []});
+  assert.deepEqual(f.shown(), []);
+  assert.equal(f.message.attributes['data-check-status'], 'too_many_codes');
+  assert.match(f.message.textContent, /128 distinct ATC codes/);
+  assert.match(f.message.textContent, /manual interaction review of all medications/);
+  render(f.document, {status: 'too_many_codes', maxCodes: '<untrusted>'});
+  assert.doesNotMatch(f.message.textContent, /untrusted/);
+  assert.match(f.message.textContent, /manual interaction review/);
+  render(f.document, {status: 'checked', level: 0, warnings: []});
+  assert.equal(f.message.textContent, '');
+  assert.equal(f.message.attributes['data-check-status'], 'checked');
+});
+
 for (const result of [null, {}, {status: 'unavailable', level: 0, warnings: []}, {status: 'checked'},
   {status: 'checked', warnings: [{randomId: 7, severity: 'major', partner: 'X', summary: '', evidence: '', comment: ''}]},
   {status: 'checked', warnings: [{randomId: '7', severity: 'severe', partner: 'X', summary: '', evidence: '', comment: ''}]},

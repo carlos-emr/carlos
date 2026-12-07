@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
@@ -91,8 +90,7 @@ class HrmReportViewerJspIntegrationTest {
                         "</jsp:include>",
                         "<p id=\"after\">FAKE inbox row after</p>",
                         "</body></html>"))
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
-                .bean(SecurityInfoManager.class, doctorSecurityInfoManager())
+                .grantRole("doctor", "x")
                 .bean(HRMDocumentDao.class, DOCUMENTS)
                 .bean(HRMDocumentToDemographicDao.class, PATIENT_LINKS)
                 .bean(HRMDocumentToProviderDao.class, PROVIDER_LINKS)
@@ -151,14 +149,6 @@ class HrmReportViewerJspIntegrationTest {
         assertThat(page.status()).isEqualTo(403);
         assertThat(page.failure()).isEmpty();
         verify(DOCUMENTS, never()).find(LOCKED_REPORT);
-    }
-
-    private static SecurityInfoManager doctorSecurityInfoManager() {
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        io.github.carlos_emr.carlos.model.security.Secuserrole doctorRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
-        doctorRole.setRoleName("doctor");
-        when(security.getRoles(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(doctorRole));
-        return security;
     }
 
     /** A provider with the _hrm read right the page's security tag checks; patient locks come from SecurityInfoManager. */

@@ -171,6 +171,13 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         return priv;
     }
 
+    private void stubRows(SecObjPrivilege... rows) {
+        doAnswer(invocation -> {
+            java.util.Collection<String> names = invocation.getArgument(0);
+            return java.util.Arrays.stream(rows).filter(row -> names.contains(row.getId().getObjectName())).toList();
+        }).when(mockSecObjPrivilegeDao).findByObjectNames(any());
+    }
+
     /**
      * Configures the mock SecObjPrivilegeDao to return a privilege entry when
      * OscarRoleObjectPrivilege.getPrivilegeProp() is called for the given object name.
@@ -349,6 +356,18 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
     // =========================================================================
     // hasPrivilege (String demographicNo)
     // =========================================================================
+
+    @Test
+    void shouldPreserveAnIndependentAdminGrant_whenAnotherSectionIsDenied() {
+        when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO)).thenReturn(List.of(
+                createRole(TEST_PROVIDER_NO, ROLE_DOCTOR), createRole(TEST_PROVIDER_NO, ROLE_ADMIN)));
+        stubRows(createPrivilege(ROLE_ADMIN, "_admin", "x", 0),
+                createPrivilege(ROLE_ADMIN, "_admin.reporting", "x", 0),
+                createPrivilege(ROLE_DOCTOR, "_admin.reporting", "o", 0));
+
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting", "w", null)).isFalse();
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting, _admin", "w", null)).isTrue();
+    }
 
     /** Tests for {@link SecurityInfoManagerImpl#hasPrivilege(LoggedInInfo, String, String, String)}. */
     @Nested
@@ -1197,12 +1216,7 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
     @DisplayName("Merged-away chart read-only row")
     class MergedChartReadOnly {
 
-        private void stubRows(SecObjPrivilege... rows) {
-            doAnswer(invocation -> {
-                java.util.Collection<String> names = invocation.getArgument(0);
-                return java.util.Arrays.stream(rows).filter(row -> names.contains(row.getId().getObjectName())).toList();
-            }).when(mockSecObjPrivilegeDao).findByObjectNames(any());
-        }
+
 
         @Test
         void shouldRefuseChartWrite_whenEveryoneIsReadOnlyOnThatChart() {
@@ -1348,15 +1362,20 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should preserve default ON/BC clinician-admin access when doctor holds o and admin holds x at priority 0")
-        void shouldPreserveDefaultClinicianAdminAccess_whenDoctorOAndAdminXAtZero() {
+        @DisplayName("should refuse the section but keep _admin for a clinician-admin when doctor holds o and admin holds x at priority 0")
+        void shouldRefuseSectionButKeepAdmin_whenDoctorOAndAdminXAtZero() {
             when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO))
                     .thenReturn(List.of(createRole(TEST_PROVIDER_NO, ROLE_DOCTOR), createRole(TEST_PROVIDER_NO, ROLE_ADMIN)));
             stubRows(
+                    createPrivilege(ROLE_ADMIN, "_admin", "x", 0),
                     createPrivilege(ROLE_ADMIN, "_admin.reporting", "x", 0),
                     createPrivilege(ROLE_DOCTOR, "_admin.reporting", "o", 0));
 
-            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting", "w", (String) null)).isTrue();
+            // The seeded ON/BC rows: at equal priority the doctor's "o" wins on the section object
+            // (#6955); the gate's _admin alternative still admits this login, and a refusal on a
+            // general object never marks the session locked.
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting", "w", (String) null)).isFalse();
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin,_admin.reporting", "w", (String) null)).isTrue();
             verify(mockSession, never()).setAttribute("accountLocked", true);
         }
 

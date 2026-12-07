@@ -133,6 +133,9 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
                 teleplanWr.setDemographicManager(demographicManager);
                 TeleplanSubmission submission = teleplanWr.getSubmission(LoggedInInfo.getLoggedInInfoFromSession(request), testRun, pdArr, dataCenterId);
 
+                if (submission.getNumClaims() == 0) {
+                    throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
+                }
                 BillActivityDAO bActDao = new BillActivityDAO();
                 String batchCount = bActDao.getNextMonthlySequence("");
 
@@ -141,7 +144,7 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
                 String filename = "H" + bActDao.getMonthCode() + UtilDateUtilities.getToday("yyMMdd_HHmmss") + "_" + Misc.forwardZero(batchCount, 3);
 
                 MiscUtils.getLogger().debug("filename: " + filename + " home_dir " + home_dir);
-                MiscUtils.getLogger().debug(submission.toString());
+                MiscUtils.getLogger().debug("Preparing Teleplan batch with {} claims", submission.getNumClaims());
             
             
             /*

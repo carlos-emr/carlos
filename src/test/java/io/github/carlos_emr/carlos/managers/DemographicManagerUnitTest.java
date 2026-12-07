@@ -1838,6 +1838,15 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         }
 
         @Test
+        void shouldKeepExistingSourceHistoryVisible_whenAHeadWithChildrenIsSelectedAsASource() {
+            when(mockDemographicMergedDao.findCurrentByMergedTo(1002)).thenReturn(List.of(new DemographicMerged()));
+
+            assertThatThrownBy(() -> manager.mergeDemographics(mockLoggedInInfo, 1000, List.of(1001, 1002)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verify(mockDemographicMergedDao, never()).persist(any(DemographicMerged.class));
+        }
+
+        @Test
         @DisplayName("should refuse a merge that would create a cycle")
         void shouldRefuseMerge_whenItWouldCreateACycle() {
             DemographicMerged alreadyMerged = new DemographicMerged();

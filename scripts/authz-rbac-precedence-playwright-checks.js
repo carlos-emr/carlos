@@ -6,7 +6,9 @@
  *
  * Scenarios verified against a live CARLOS EMR deployment + MariaDB:
  *   1. Default clinician+admin account (doctor + admin) retains Administration access
- *      despite seeded doctor:o (priority 0) alongside admin:x (priority 0).
+ *      despite seeded doctor:o (priority 0) alongside admin:x (priority 0) on the _admin.*
+ *      sections: at equal priority that "o" refuses the section object itself (#6955), but
+ *      the gate also accepts _admin, which carries only admin:x.
  *   2. Per-provider NORIGHTS ("o") at default priority 0 overrides a doctor role grant on _tickler.
  *   3. Patient-specific priority-0 per-provider lockout overrides a priority-1 role grant on
  *      _demographic$<patient>, and non-canonical numeric aliases (00<id>, +<id>) fail closed.

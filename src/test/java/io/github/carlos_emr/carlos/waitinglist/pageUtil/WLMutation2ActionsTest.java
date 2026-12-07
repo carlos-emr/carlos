@@ -461,7 +461,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
             mockRequest.setParameter("waitingListBean[0].note", "reviewed & ready");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
-            grantRowWrite(42, true);
+            SecurityInfoManager.PrivilegeSnapshot patientAccess = grantPatientWriteAccess();
 
             // The mutation runs first; the page render that follows reads the provider preference
             // from a session this unit test does not populate and fails with an NPE there. Only
@@ -472,6 +472,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
 
             waitingListUtilMock.verify(() ->
                 WLWaitingListUtil.updateWaitingListRecord("7", "reviewed & ready", "42", "2026-06-01"));
+            verify(patientAccess).hasPrivilege("_demographic", "w", "42");
             assertThat(mockResponse.getStatus()).isNotEqualTo(400);
         }
 
@@ -517,7 +518,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
             mockRequest.setParameter("waitingListBean[0].note", "");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
-            grantRowWrite(42, true);
+            grantPatientWriteAccess();
 
             executeThroughMutation();
 
@@ -749,6 +750,21 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
                 .hasMessageContaining("_demographic w");
             waitingListNameUtilMock.verifyNoInteractions();
         }
+    }
+
+    /**
+     * Grants the signed-in provider write access to every patient record. A row update must also
+     * pass the per-patient check in {@code ReportCohortAccessResolver}, which reads a privilege
+     * snapshot and needs the provider number; without both, the update is refused with 403.
+     * The locked-out refusal itself is covered by {@code WLWaitingListNoteLengthActionUnitTest}.
+     */
+    private SecurityInfoManager.PrivilegeSnapshot grantPatientWriteAccess() {
+        SecurityInfoManager.PrivilegeSnapshot snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(snapshot.isAllowedAccessToPatientRecord(anyInt())).thenReturn(true);
+        when(snapshot.hasPrivilege(eq("_demographic"), eq("w"), any())).thenReturn(true);
+        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        return snapshot;
     }
 
     /**

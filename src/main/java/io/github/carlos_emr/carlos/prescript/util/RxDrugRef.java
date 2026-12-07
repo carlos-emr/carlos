@@ -61,6 +61,22 @@ public class RxDrugRef {
     public static int CAT_AI_GENERIC = 18;
 
     private static final Logger logger = MiscUtils.getLogger();
+    /** A complete interaction check cannot fit in one DrugRef request. */
+    public static final class InteractionLimitException extends IllegalArgumentException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+        private final Integer maxCodes;
+
+        public InteractionLimitException(Integer maxCodes) {
+            super("DrugRef interaction request exceeds the per-request limit"
+                    + (maxCodes == null ? "" : " (" + maxCodes + " ATC entries)"));
+            this.maxCodes = maxCodes;
+        }
+
+        public Integer getMaxCodes() {
+            return maxCodes;
+        }
+    }
     private static final List<Map<String, Object>> NO_MATCH_SUGGESTION = List.of(Map.of("id", 0, "name", "None found"));
 
     private String server_url = null;
@@ -879,12 +895,14 @@ public class RxDrugRef {
             if (sources.containsKey("Error")) {
                 throw new Exception("DrugRef: 'interactions_byATC' is not available");
             }
-            // DrugRef keys interactions by source name and leaves out a source that found none,
-            // so an empty struct is "no interactions". Anything else must be the Holbrook list:
-            // a source whose lookup failed answers with its own {"Error": ...} struct here.
+            // Older DrugRef releases omit a source that found no matches. Current
+            // releases return its empty list and distinguish input limits from outages.
             Object holbrook = sources.get("Holbrook Drug Interactions");
             if (holbrook instanceof Vector) {
                 vec = (Vector) holbrook;
+            } else if (holbrook instanceof Map<?, ?> error && "ATC_LIST_TOO_LARGE".equals(error.get("Code"))) {
+                Object limit = error.get("MaxCodes");
+                throw new InteractionLimitException(limit instanceof Integer max && max > 0 ? max : null);
             } else if (!sources.isEmpty()) {
                 throw new Exception("DrugRef: 'interactions_byATC' returned no interaction list");
             }

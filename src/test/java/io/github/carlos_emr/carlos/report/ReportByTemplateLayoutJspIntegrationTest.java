@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
@@ -156,9 +155,8 @@ public class ReportByTemplateLayoutJspIntegrationTest {
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
                 .file("/WEB-INF/struts-tags-stand-in.tld", STRUTS_TAGS_STAND_IN)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("admin", "x"))
+                .grantRole("admin", "x", security)
                 .bean(ReportTemplatesDao.class, templates)
-                .bean(SecurityInfoManager.class, security)
                 .bean(RBTGroupManager.class, groups)
                 .start();
     }

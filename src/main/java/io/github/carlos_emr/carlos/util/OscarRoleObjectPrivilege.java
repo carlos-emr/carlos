@@ -882,7 +882,9 @@ public class OscarRoleObjectPrivilege {
      * @param objectExpression  String object name or comma-separated object expression
      * @param providerNo        String the provider number (per-provider specificity tier)
      * @param activeRoles       Collection of active role names
-     * @param isPatientSpecific boolean {@code true} if evaluating patient-scoped {@code object$N} rows
+     * @param isPatientSpecific boolean {@code true} if evaluating patient-scoped {@code object$N} rows; kept for
+     *                          caller compatibility, since general and patient-specific objects now share one
+     *                          same-priority rule (a held role's bare {@code o} wins)
      * @param rightCustom       String requested right
      * @return boolean evaluation result
      */
@@ -904,16 +906,14 @@ public class OscarRoleObjectPrivilege {
         }
         String normRight = asciiLowerCase(rightCustom.trim());
         if (objectExpression == null || objectExpression.indexOf(',') < 0) {
-            return evaluateSingleObject(rows, normProvider, normRoles, isPatientSpecific, normRight);
+            return evaluateSingleObject(rows, normProvider, normRoles, normRight);
         }
 
         // Evaluate each distinct object independently so a row for one object never overwrites
         // or inverts the priority of a row for another object in the comma-separated expression.
         Map<String, List<PrivilegeRow>> byObject = groupByNormalizedObject(rows);
         for (List<PrivilegeRow> objectRows : byObject.values()) {
-            boolean objectIsPatientSpecific = isPatientSpecific
-                    || (!objectRows.isEmpty() && objectRows.get(0).objectName().indexOf('$') >= 0);
-            if (evaluateSingleObject(objectRows, normProvider, normRoles, objectIsPatientSpecific, normRight)) {
+            if (evaluateSingleObject(objectRows, normProvider, normRoles, normRight)) {
                 return true;
             }
         }
@@ -974,8 +974,7 @@ public class OscarRoleObjectPrivilege {
      * Core deterministic single-object evaluation algorithm.
      */
     private static boolean evaluateSingleObject(List<PrivilegeRow> rows, String normProvider,
-                                                Set<String> normRoles, boolean isPatientSpecific,
-                                                String normRight) {
+                                                Set<String> normRoles, String normRight) {
         boolean checkingNoRights = "o".equals(normRight);
 
         // 1. Global _all restrictions apply universally: _all "o" denies everyone; _all |or| caps at READ.
@@ -1012,53 +1011,34 @@ public class OscarRoleObjectPrivilege {
 
         int maxPriority = Math.max(maxPriority(providerRows), maxPriority(roleRows));
 
-        // 4. Elevated priority (> 0): only rows at the highest priority participate.
-        //    At equal priority > 0, explicit bare "o" deterministically overrides grants.
-        if (maxPriority > 0) {
-            List<PrivilegeRow> topProvider = filterByPriority(providerRows, maxPriority);
-            List<PrivilegeRow> topRoles = filterByPriority(roleRows, maxPriority);
-            if (anyBareNoRights(topRoles)) {
-                return checkingNoRights;
-            }
+        // 4. Only rows at the highest priority the caller holds participate (priority 0 is the
+        //    default tier and keeps every matching row, including any negative-priority ones).
+        List<PrivilegeRow> topProvider = maxPriority > 0 ? filterByPriority(providerRows, maxPriority) : providerRows;
+        List<PrivilegeRow> topRoles = maxPriority > 0 ? filterByPriority(roleRows, maxPriority) : roleRows;
+
+        // 5. Within that tier a non-blank per-provider row is more specific than any role row: it
+        //    authoritatively sets this provider's rights (a provider-level "r" caps write/delete,
+        //    and an explicit provider grant overrides a role-level "o"). A blank provider row sets
+        //    nothing, so it cannot lift a role-level denial.
+        if (anyGrantToken(topProvider)) {
             if (checkingNoRights) {
                 return false;
             }
-            if (anyGrantToken(topProvider)) {
-                // Provider-specific row at the highest priority authoritatively sets this provider's
-                // rights (e.g., provider-level "r" limits write/delete even if an active role holds "x").
-                return evaluateRowsForRight(topProvider, normRight) == RowOutcome.ALLOW;
-            }
-            return evaluateRowsForRight(topRoles, normRight) == RowOutcome.ALLOW;
+            return evaluateRowsForRight(topProvider, normRight) == RowOutcome.ALLOW;
         }
 
-        // 5. Default priority == 0:
-        //    Non-blank per-provider rows have higher specificity than role rows at equal priority 0:
-        //    they authoritatively set this provider's rights (so a provider-level "r" caps write/delete,
-        //    an explicit provider grant overrides a role-level "o", and a blank provider row cannot lift
-        //    a role-level patient lockout).
-        if (anyGrantToken(providerRows)) {
-            if (checkingNoRights) {
-                return false;
-            }
-            return evaluateRowsForRight(providerRows, normRight) == RowOutcome.ALLOW;
+        // 6. Among role rows of the same priority a bare "o" on any held role wins, whatever the
+        //    row order, for general and patient-specific (object$N) objects alike. This is the
+        //    release-line rule (#6955): the seeded doctor "o" beside admin "x" on _admin.security,
+        //    _admin.reporting and the like refuses a doctor+admin login that object, which still
+        //    reaches those pages where the gate also accepts _admin.
+        if (anyBareNoRights(topRoles)) {
+            return checkingNoRights;
         }
-
-        if (isPatientSpecific) {
-            // Patient-specific objects (object$N): any matching role "o" denies access.
-            if (anyBareNoRights(roleRows)) {
-                return checkingNoRights;
-            }
-        } else if (checkingNoRights) {
-            // General object at default priority 0: preserve additive grants across default
-            // multi-role clinicians (e.g., doctor:o + admin:x on _admin.*), while reporting
-            // NORIGHTS when only bare "o" rows match.
-            return anyBareNoRights(roleRows) && !anyGrantToken(roleRows);
-        }
-
         if (checkingNoRights) {
             return false;
         }
-        return evaluateRowsForRight(roleRows, normRight) == RowOutcome.ALLOW;
+        return evaluateRowsForRight(topRoles, normRight) == RowOutcome.ALLOW;
     }
 
     private static RowOutcome evaluateRowsForRight(List<PrivilegeRow> rows, String normRight) {
@@ -1267,6 +1247,23 @@ public class OscarRoleObjectPrivilege {
         List<PrivilegeRow> rows = getPrivilegeRows(objectExpression);
         boolean isPatientSpecific = objectExpression.indexOf(',') < 0 && objectExpression.indexOf('$') >= 0;
         return evaluateRoleCsv(rows, objectExpression, roleNameCsv, isPatientSpecific, rightCustom);
+    }
+
+    /**
+     * Whether a role CSV holds {@code requestedRights} on any object of a comma-separated list.
+     *
+     * <p>Each listed object is an alternative and is evaluated on its own rows, so a denial applies
+     * only to the object it was assigned on: a doctor {@code o} on {@code _admin.reporting} refuses
+     * {@code "_admin.reporting"} but not {@code "_admin, _admin.reporting"} when another held role
+     * grants {@code _admin}. This is the {@code security:oscarSec} tag's entry point (#6955).</p>
+     *
+     * @param roleNames       String comma-separated roles, optionally with the numeric provider number
+     * @param objectNames     String one or more comma-separated security object names
+     * @param requestedRights String required right ({@code r}, {@code u}, {@code w}, {@code d}, {@code x}, {@code o})
+     * @return boolean {@code true} if any listed object grants the right; {@code false} for blank input
+     */
+    public static boolean hasPrivilegeForAnyObject(String roleNames, String objectNames, String requestedRights) {
+        return checkPrivilegeForRoleString(objectNames, roleNames, requestedRights);
     }
 
     private static String buildObjectExpressionFromRows(List<PrivilegeRow> rows) {

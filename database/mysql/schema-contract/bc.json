@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "2c928822b3d3ddb6e0aa789fd872aa9e6070eafee4bb95bb8dd5336c17f7c2f2",
+ "migration_sha256": "2c1c6aa99f1cb046d6183f52a2245ab37de2fb1a9361bbad32e19216ad08e339",
  "province": "bc",
  "schema": {
   "checks": [
@@ -162447,7 +162447,7 @@
    [
     "hl7TextInfo",
     "discipline",
-    "varchar(100)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -168123,7 +168123,7 @@
    [
     "measurementMap",
     "lab_type",
-    "varchar(10)",
+    "varchar(255)",
     "NO",
     null,
     "",

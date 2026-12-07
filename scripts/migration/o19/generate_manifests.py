@@ -908,6 +908,15 @@ _PREVENTION_MAP_RE = re.compile(
     r"WHERE\s+prevention_type\s*=\s*'([^']+)'\s*;", re.I)
 
 
+# Only rewrite a legacy entry when both spellings describe the same recorded product.
+EQUIVALENT_PREVENTION_CODES = {
+    "CHOLERA": "Chol-O", "dTap": "Tdap", "DTaP-HBV-IPV-Hib": "DTaP-HB-IPV-Hib",
+    "Flu": "Inf", "HepA": "HA", "HepAB": "HAHB", "HepB": "HB", "HPV Vaccine": "HPV",
+    "MenC-C": "Men-C-C", "MMRV": "MMR-Var", "Pneumovax": "Pneu-P-23", "Rabies": "Rab",
+    "Typhoid": "Typh-I", "VZ": "Var", "Zostavax": "LZV",
+}
+
+
 def parse_prevention_type_map(text: str) -> Dict[str, str]:
     """legacy prevention_type -> canonical code, from the direct-mapping
     UPDATE statements of the standardize-prevention-types script (the
@@ -2254,7 +2263,8 @@ def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
     data["ROLE_TEMPLATE_MIN_JACCARD"] = getattr(
         ov, "ROLE_TEMPLATE_MIN_JACCARD", 0.3)
     data["PREVENTION_TYPE_MAP"] = dict(sorted(
-        extras.get("prevention_type_map", {}).items()))
+        (old, new) for old, new in extras.get("prevention_type_map", {}).items()
+        if EQUIVALENT_PREVENTION_CODES.get(old) == new))
     data["KNOWN_PREVENTION_TYPES"] = list(
         extras.get("known_prevention_types", []))
     data["PRIMITIVE_COLUMNS"] = primitives
@@ -2559,7 +2569,7 @@ PREFLIGHT_BLOCK_NAMES = (
 WRAPPED_PREFLIGHT_NAMES = ("B3_FLAGGED_COLUMNS", "APPOINTMENT_STATUS_RULES")
 
 
-def preflight_manifest_data(schema: Dict, props_ov) -> Dict:
+def preflight_manifest_data(schema: Dict, props_ov, legacy_prevention_types=None) -> Dict:
     """The preflight manifest (`o19_preflight.json`) as data: table
     classes, patient tables, dropped columns and their emptiness
     predicates, and the property keys the import prunes.
@@ -2599,7 +2609,8 @@ def preflight_manifest_data(schema: Dict, props_ov) -> Dict:
         k for k, spec in props_ov.KEYS.items()
         if spec.get("d") == "dropped-flag")
     data["STOCK_ROLE_NAMES"] = default["STOCK_ROLE_NAMES"]
-    data["LEGACY_PREVENTION_TYPES"] = sorted(schema["PREVENTION_TYPE_MAP"])
+    data["LEGACY_PREVENTION_TYPES"] = sorted(schema["PREVENTION_TYPE_MAP"] if legacy_prevention_types is None
+                                           else legacy_prevention_types)
     # the same in every province (main() refuses otherwise), so not
     # repeated per profile
     data["APPOINTMENT_STATUS_RULES"] = dict(
@@ -2939,7 +2950,7 @@ def main() -> int:
         "o19map-schema": schema,
         "o19map-props": props_manifest_data(
             o19_defaults, ov_props, carlos_defaults, bundle_renames),
-        "o19-preflight": preflight_manifest_data(schema, ov_props),
+        "o19-preflight": preflight_manifest_data(schema, ov_props, extras["prevention_type_map"]),
     }
     targets = [(MANIFEST_DIR / MANIFEST_FILES[kind], emit_json(kind, data))
                for kind, data in outputs.items()]

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/web/OscarSessionListener.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 70.58823529411765,
+    "instructions": 74.64788732394366,
+    "branches": 80.0,
+    "sourceBlob": "263b4bf63f5d584421ed21e896b7cf514d0f031e"
+  },
+  "evidenceSha256": "4f8c93204870dc266899118a252b509c45417f4d5c289ebcf060ef62e644f26f"
+}

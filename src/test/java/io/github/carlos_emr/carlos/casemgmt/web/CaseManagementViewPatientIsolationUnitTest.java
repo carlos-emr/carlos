@@ -71,7 +71,9 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -162,8 +164,8 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
             var chart = new CaseManagementView2Action();
             chart.setHideActiveIssue("true");
             chart.setFilter_roles(new String[]{"a"});
-            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_oldCme", "101", "0");
-            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCme", "101", "0");
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_oldCme", user, "101", "0");
+            ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_newCme", user, "101", "0");
             verify(manager).getIssues(101, false);
             verify(manager).getIssues(101, null);
             assertThat(request.getAttribute("Issues")).isNotNull();
@@ -371,6 +373,36 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute("casemgmt_DemoNo")).isEqualTo("202");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOpenCurrentIssuesWithTheAuthorizedLogin_forEitherCaseManagementMode(boolean newCaseManagement) throws Exception {
+        request.setParameter("demographicNo", "101");
+        request.setParameter("tab", "Current Issues");
+        session.setAttribute("newCaseManagement", String.valueOf(newCaseManagement));
+        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
+        doReturn("Authorized patient").when(action).getDemoName("101");
+        doReturn("46").when(action).getDemoAge("101");
+        doReturn("1980-01-02").when(action).getDemoDOB("101");
+        doNothing().when(action).viewCurrentIssuesTab_newCme(any(), anyString(), nullable(String.class));
+        doNothing().when(action).viewCurrentIssuesTab_oldCme(any(), anyString(), nullable(String.class));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action.view()).isEqualTo(newCaseManagement ? "page.newcasemgmt.view" : "page.casemgmt.view");
+        }
+
+        // The tab gets the same login view() authorized for patient 101, not a second read of the session.
+        if (newCaseManagement) {
+            verify(action).viewCurrentIssuesTab_newCme(same(user), eq("101"), nullable(String.class));
+            verify(action, never()).viewCurrentIssuesTab_oldCme(any(), anyString(), nullable(String.class));
+        } else {
+            verify(action).viewCurrentIssuesTab_oldCme(same(user), eq("101"), nullable(String.class));
+            verify(action, never()).viewCurrentIssuesTab_newCme(any(), anyString(), nullable(String.class));
+        }
+    }
+
     private String readChart(String operation) throws Exception {
         return "viewNotes".equals(operation) ? action.viewNotes() : action.view();
     }
@@ -558,6 +590,17 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("issueIds")).isEqualTo("73,74");
         verify(manager).getActiveNotes("101", new String[]{"73", "74"});
         verify(security, org.mockito.Mockito.atLeastOnce()).isAllowedAccessToPatientRecord(user, 101);
+    }
+
+    @Test
+    void shouldRefuseWithoutSearching_whenTheSearchLoginIsMissing() {
+        request.setParameter("demographicNo", "101");
+        LoggedInInfo.setLoggedInInfoIntoSession(session, null);
+
+        // An explicit refusal, not a NullPointerException from the provider lookup.
+        assertThatThrownBy(() -> action.search()).isInstanceOf(SecurityException.class).hasMessage("missing session");
+
+        verifyNoInteractions(manager);
     }
 
     @Test

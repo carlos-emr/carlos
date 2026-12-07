@@ -53,12 +53,10 @@ class ProviderRoleAssetRegressionTest {
         String jsp = readProviderRoleJsp();
 
         assertThat(jsp)
-                .contains("<%@ page import=\"io.github.carlos_emr.carlos.admin.support.AssignableRoles\" %>")
-                .contains("AssignableRoles.filter(")
-                // The multisites gate is the whole fix: without it the seeded `admin`
-                // role, which holds `_site_access_privacy`, hides itself from the only
-                // account able to grant it.
-                .contains("IsPropertiesOn.isMultisitesEnable()")
+                .contains("targetValidator.assignableRoleNames(loggedInInfo)")
+                .contains("targetValidator.changeStaffRole(loggedInInfo, change.providerNo(), change.role(), change.assignmentId()")
+                .contains("Integer roleId = change.assignmentId();")
+                .doesNotContain("Integer.parseInt(roleId)")
                 // The unguarded narrowing hid the seeded `admin` role from the only
                 // account able to grant it on a standalone install (2026.08 alpha).
                 .doesNotContainPattern("if \\(isSiteAccessPrivacy\\) \\{\\s+"

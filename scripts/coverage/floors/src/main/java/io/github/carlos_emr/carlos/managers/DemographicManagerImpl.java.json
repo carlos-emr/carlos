@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.22222222222223,
-    "instructions": 96.66666666666667,
-    "branches": 86.23188405797102,
-    "sourceBlob": "a2adde8bb071b3a9f5a8b823009051533386f9c6"
+    "lines": 97.1830985915493,
+    "instructions": 96.64607237422771,
+    "branches": 86.02941176470588,
+    "sourceBlob": "c7360e5fd71261c260ef72632e647ff1dc2f4967"
   },
-  "evidenceSha256": "0aaa79f8955a4886beba330f99683315f820cc55754f48e51d212f53c6c15d4c"
+  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
 }

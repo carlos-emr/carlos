@@ -134,15 +134,18 @@ class SecurityTagUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should grant access when live DB active role holds the requested privilege")
+    @DisplayName("should grant access when a role the page names is live and holds the requested privilege")
     void shouldGrantAccess_whenLiveActiveRoleHoldsPrivilege() throws Exception {
         when(mockPrivilegeDao.findByObjectNames(any()))
                 .thenReturn(List.of(privilege("admin", "_admin", "x", 0)));
         when(mockSecurityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(activeRole("admin")));
 
-        SecurityTag tag = createTag("stale_role," + PROVIDER_NO, "_admin", "w", false);
-
-        assertThat(tag.doStartTag()).isEqualTo(EVAL_BODY_INCLUDE);
+        assertThat(createTag("stale_role,Admin," + PROVIDER_NO, "_admin", "w", false).doStartTag())
+                .isEqualTo(EVAL_BODY_INCLUDE);
+        // A live role the page does not name (one granted after the session's login) does not
+        // take part (#6955).
+        assertThat(createTag("stale_role," + PROVIDER_NO, "_admin", "w", false).doStartTag())
+                .isEqualTo(SKIP_BODY);
     }
 
     @Test

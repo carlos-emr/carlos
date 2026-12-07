@@ -233,7 +233,9 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
             }
         }
 
-        if (canonicalDemoNo != null && trimmedObjectName.indexOf(',') >= 0) {
+        // Each object of a comma-separated list is an alternative, evaluated (and looked up) on its
+        // own, with or without a patient: a grant or denial on one never reaches another (#6955).
+        if (trimmedObjectName.indexOf(',') >= 0) {
             for (String singleObject : trimmedObjectName.split(",")) {
                 String trimmed = singleObject.trim();
                 if (!trimmed.isEmpty() && evaluatePrivilege(loggedInInfo, trimmed, privilege,

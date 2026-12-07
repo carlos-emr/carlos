@@ -32,7 +32,9 @@ package io.github.carlos_emr.carlos.login.tld;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Vector;
 
 import jakarta.servlet.ServletContext;
@@ -60,6 +62,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  * <p>Resolves the authenticated provider's live active database roles via {@link SecurityInfoManager}
  * rather than trusting login-frozen {@code session["userrole"]}, and evaluates privileges through
  * {@link OscarRoleObjectPrivilege}'s unified per-object, priority- and {@code o}-aware contract.
+ * Of those live roles only the ones the tag's {@code roleName} names take part, and the provider
+ * number is always evaluated; with no signed-in provider every tag, reversed or not, shows nothing.
  * Synthetic policy queries ({@code roleName="_all"} / {@code roleName="_principal"}) continue to
  * query those policy markers directly (e.g. legacy merged-chart read-only checks).</p>
  */
@@ -89,6 +93,16 @@ public class SecurityTag implements Tag {
     }
 
     public int doStartTag() throws JspException {
+        // A tag is evaluated only for a signed-in provider, whose number is read once and used for
+        // the whole decision (#6955). Without one a tag shows nothing, reversed or not, except a
+        // plain rights="o" lockout tag, which fails closed and shows its lockout body.
+        LoggedInInfo loggedInInfo = resolveLoggedInInfo();
+        String providerNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
+        if (StringUtils.isBlank(providerNo)) {
+            boolean noRightsLockout = rights != null && !reverse
+                    && "o".equals(OscarRoleObjectPrivilege.asciiLowerCase(rights.trim()));
+            return noRightsLockout ? EVAL_BODY_INCLUDE : SKIP_BODY;
+        }
         int ret;
         if (roleName == null || StringUtils.isBlank(objectName) || StringUtils.isBlank(rights)) {
             ret = SKIP_BODY;
@@ -105,7 +119,7 @@ public class SecurityTag implements Tag {
                     // do nothing.
                 }
             }
-            boolean matched = evaluateTag();
+            boolean matched = evaluateTag(loggedInInfo, providerNo);
             ret = matched ? EVAL_BODY_INCLUDE : SKIP_BODY;
         }
 
@@ -115,7 +129,7 @@ public class SecurityTag implements Tag {
         return ret;
     }
 
-    private boolean evaluateTag() {
+    private boolean evaluateTag(LoggedInInfo loggedInInfo, String providerNo) {
         boolean checkingNoRights = "o".equals(OscarRoleObjectPrivilege.asciiLowerCase(rights.trim()));
         String normalizedObjectExpression = validateAndNormalizeObjectExpression(objectName);
         if (normalizedObjectExpression == null) {
@@ -135,12 +149,12 @@ public class SecurityTag implements Tag {
 
         SecurityInfoManager securityInfoManager = OscarRoleObjectPrivilege.findSecurityInfoManager();
         if (securityInfoManager != null) {
-            LoggedInInfo loggedInInfo = resolveLoggedInInfo();
-            if (loggedInInfo == null || StringUtils.isBlank(loggedInInfo.getLoggedInProviderNo())) {
-                return checkingNoRights;
-            }
-            String providerNo = loggedInInfo.getLoggedInProviderNo();
-            List<String> activeRoles = resolveActiveRolesForRequest(securityInfoManager, loggedInInfo, providerNo);
+            // Only roles the page asked about (roleName, normally the login's userrole) that the
+            // login still holds now take part (#6955): a role revoked since login no longer counts,
+            // and a page never gains a role it did not name. The provider number always takes part,
+            // so a page cannot drop an individual provider's lock by leaving it out of roleName.
+            List<String> activeRoles = requestedRolesStillHeld(
+                    resolveActiveRolesForRequest(securityInfoManager, loggedInInfo, providerNo));
             Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(normalizedObjectExpression);
             List<PrivilegeRow> rows = OscarRoleObjectPrivilege.extractRows(vec, normalizedObjectExpression);
             return OscarRoleObjectPrivilege.evaluateRows(rows, normalizedObjectExpression,
@@ -158,6 +172,27 @@ public class SecurityTag implements Tag {
 
         Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(normalizedObjectExpression);
         return OscarRoleObjectPrivilege.checkPrivilege(roleName, vec, rights);
+    }
+
+    /**
+     * Keeps the live roles that the tag's {@code roleName} attribute names, compared trimmed and
+     * ASCII case-insensitively; the attribute's other tokens (such as the provider number) are ignored.
+     */
+    private List<String> requestedRolesStillHeld(List<String> liveRoles) {
+        Set<String> requested = new HashSet<>();
+        for (String token : roleName.split(",")) {
+            String normalized = OscarRoleObjectPrivilege.normalizeRole(token);
+            if (!normalized.isEmpty()) {
+                requested.add(normalized);
+            }
+        }
+        List<String> held = new ArrayList<>();
+        for (String role : liveRoles) {
+            if (requested.contains(OscarRoleObjectPrivilege.normalizeRole(role))) {
+                held.add(role);
+            }
+        }
+        return held;
     }
 
     /**

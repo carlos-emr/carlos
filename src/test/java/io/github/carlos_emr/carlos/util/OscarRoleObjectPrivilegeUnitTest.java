@@ -397,17 +397,23 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should preserve default ON/BC clinician-admin grants when doctor holds o and admin holds x at priority 0")
-        void shouldPreserveDefaultClinicianAdminGrant_whenDoctorHoldsOAndAdminHoldsXAtZero() {
+        @DisplayName("should refuse the section object but keep _admin when the seeded doctor o sits beside admin x at priority 0")
+        void shouldRefuseSectionButKeepAdmin_whenDoctorHoldsOAndAdminHoldsXAtZero() {
             List<PrivilegeRow> rows = List.of(
+                    new PrivilegeRow("_admin", "admin", "x", 0),
                     new PrivilegeRow("_admin.reporting", "admin", "x", 0),
                     new PrivilegeRow("_admin.reporting", "doctor", "o", 0));
 
-            // Clinician holding both doctor and admin retains admin grant; doctor-only is denied.
+            // The seeded ON/BC rows at equal priority: doctor's "o" wins on the section object for a
+            // doctor+admin login (#6955), which still reaches the section through _admin.
             assertThat(OscarRoleObjectPrivilege.evaluateRows(
-                    rows, "_admin.reporting", "999998", List.of("doctor", "admin"), false, "w")).isTrue();
+                    rows, "_admin.reporting", "999998", List.of("doctor", "admin"), false, "w")).isFalse();
             assertThat(OscarRoleObjectPrivilege.evaluateRows(
-                    rows, "_admin.reporting", "999998", List.of("doctor", "admin"), false, "o")).isFalse();
+                    rows, "_admin.reporting", "999998", List.of("doctor", "admin"), false, "o")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(
+                    rows, "_admin,_admin.reporting", "999998", List.of("doctor", "admin"), false, "w")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(
+                    rows, "_admin.reporting", "999998", List.of("admin"), false, "w")).isTrue();
             assertThat(OscarRoleObjectPrivilege.evaluateRows(
                     rows, "_admin.reporting", "100001", List.of("doctor"), false, "r")).isFalse();
         }
@@ -811,11 +817,13 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
             List<PrivilegeRow> mixedSingleRow = List.of(new PrivilegeRow("_admin.reporting", "doctor", "|r||o|", 0));
             assertThat(OscarRoleObjectPrivilege.evaluateRows(mixedSingleRow, "_admin.reporting", "999998", List.of("doctor"), false, "r")).isFalse();
             assertThat(OscarRoleObjectPrivilege.evaluateRows(mixedSingleRow, "_admin.reporting", "999998", List.of("doctor"), false, "o")).isTrue();
-            // Distinct-row additive grant (doctor:o + admin:x) remains preserved.
+            // A bare "o" on one held role refuses the object at equal priority even when another
+            // held role's row grants it (#6955), whichever row comes first.
             List<PrivilegeRow> distinctRows = List.of(
                     new PrivilegeRow("_admin.reporting", "doctor", "|r||o|", 0),
                     new PrivilegeRow("_admin.reporting", "admin", "x", 0));
-            assertThat(OscarRoleObjectPrivilege.evaluateRows(distinctRows, "_admin.reporting", "999998", List.of("doctor", "admin"), false, "w")).isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(distinctRows, "_admin.reporting", "999998", List.of("doctor", "admin"), false, "w")).isFalse();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(distinctRows.reversed(), "_admin.reporting", "999998", List.of("admin", "doctor"), false, "w")).isFalse();
 
             // Competing only-tokens across roles: STOP_DENY deterministically wins regardless of alphabetical role spelling.
             List<PrivilegeRow> alphaOwBetaOr = List.of(

@@ -24,13 +24,11 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -108,18 +106,13 @@ class DemographicLabJspIntegrationTest {
                 new Object[] {report(802, OLDER_OBR_DATE, "FAKE Lytes")}));
         when(HL7_REPORTS.findByDemographicId(PATIENT)).thenReturn(List.<Object[]>of(
                 new Object[] {report(803, NEWER_OBR_DATE, "FAKE TSH")}));
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        io.github.carlos_emr.carlos.model.security.Secuserrole doctorRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
-        doctorRole.setRoleName("doctor");
-        when(security.getRoles(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(doctorRole));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x")
                 // CommonLabResultData's static initializer (and the page's lab-lock lookups)
                 .bean(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class))
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
                 .bean(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class))
-                .bean(SecurityInfoManager.class, security)
                 // Hl7textResultsData's static initializer
                 .bean(MeasurementsDeletedDao.class, mock(MeasurementsDeletedDao.class))
                 .bean(MeasurementDao.class, mock(MeasurementDao.class))

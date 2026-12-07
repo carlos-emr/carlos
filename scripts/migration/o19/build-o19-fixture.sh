@@ -28,7 +28,7 @@
 # Usage:
 #   build-o19-fixture.sh --oscar-src /path/to/oscar --out /path/out \
 #       [--province on|bc] [--db o19_fixture] [--with-olis] \
-#       [--with-updates] \
+#       [--with-beta10-width-canary] [--with-updates] \
 #       [--carlos-ctl-dir /path/to/carlos-ctl] \
 #       [--mysql-cmd mariadb] \
 #       [--mysql-arg -uroot] [--mysql-arg --host=127.0.0.1] ... \
@@ -53,7 +53,7 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-OSCAR_SRC="" OUT="" DB="o19_fixture" WITH_OLIS=0 WITH_UPDATES=0 MYSQL_CMD="mariadb"
+OSCAR_SRC="" OUT="" DB="o19_fixture" WITH_OLIS=0 WITH_UPDATES=0 WIDTH_CANARY=0 MYSQL_CMD="mariadb"
 PROVINCE="on"
 CARLOS_CTL_DIR="${CARLOS_CTL_SRC:-}"
 MYSQL_ARGS=()
@@ -64,6 +64,7 @@ while [ $# -gt 0 ]; do
     --db) DB="$2"; shift 2 ;;
     --province) PROVINCE="$2"; shift 2 ;;
     --with-olis) WITH_OLIS=1; shift ;;
+    --with-beta10-width-canary) WIDTH_CANARY=1; shift ;;
     --with-updates) WITH_UPDATES=1; shift ;;
     --carlos-ctl-dir) CARLOS_CTL_DIR="$2"; shift 2 ;;
     --mysql-cmd) MYSQL_CMD="$2"; shift 2 ;;
@@ -303,6 +304,16 @@ load "fixture clinical.sql" "$SCRIPT_DIR/fixtures/demo-data/clinical.sql" \
 # the other's database, so this file is the one that cannot be shared
 load "fixture clinical-$PROVINCE.sql" \
      "$SCRIPT_DIR/fixtures/demo-data/clinical-$PROVINCE.sql" utf8mb4
+
+# A clinic-adopted lab type that beta10 cannot copy. Add it before either the
+# dump or the standalone source digests are taken.
+if [ "$WIDTH_CANARY" = 1 ]; then
+  run_sql "$DB" <<'SQL'
+ALTER TABLE measurementMap MODIFY lab_type VARCHAR(255) NOT NULL;
+INSERT INTO measurementMap(loinc_code,ident_code,name,lab_type)
+VALUES ('QUAL6954','QUAL6954','Synthetic upgrade fixture','OSCAR19 retained lab label');
+SQL
+fi
 
 mkdir -p "$OUT"
 # mariadb pairs with mariadb-dump (mariadbdump nowhere); mysql pairs with

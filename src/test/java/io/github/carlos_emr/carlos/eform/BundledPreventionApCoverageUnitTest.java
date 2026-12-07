@@ -130,22 +130,10 @@ class BundledPreventionApCoverageUnitTest {
      */
     private static final Map<String, String> IMMUNIZATIONS_WITHOUT_A_TAG = Map.of();
 
-    /**
-     * Renames in the import map that the tags deliberately do not follow, so a tag may read one
-     * side and not the other. Every other rename must leave each tag's answer unchanged.
-     */
-    private static final Map<String, String> RENAMES_TAGS_DO_NOT_FOLLOW = Map.of(
-            "TdP", HELD_FOR_6476,
-            "TdP-IPV", "#6476 asks whether this was pertussis-containing; td_ipv_immunization_date reads Td-IPV only",
-            "H1N1", "CARLOS still records H1N1, read by h1n1_immunization_date; #6476 decides whether the import"
-                    + " should fold it into seasonal influenza",
-            "CTC", "#6476: CTC may mean CT colonography, not low-dose chest CT",
-            "Pneumococcus", "#6476: no formulation is stated, so it is not read as Pneu-P-23",
-            "Pneu", "#6476: the import sends the same concept to both Pneu-C and Pneu-P-23",
-            "Poliovirus", "#6476: the name does not say inactivated or oral",
-            "Tetanus", "#6476: a generic tetanus entry may have been Td",
-            "dTap", "the column ignores case, so this is also the paediatric DTaP; tdap_immunization_date reads Tdap",
-            "dTaP", "the column ignores case, so this is also the paediatric DTaP; tdap_immunization_date reads Tdap");
+    // The current importer leaves these ambiguous source codes intact. An eForm
+    // must not start treating them as a particular formulation or screening test.
+    private static final Set<String> PRESERVED_IMPORT_CODES = Set.of(
+            "TdP", "TdP-IPV", "H1N1", "CTC", "Pneumococcus", "Pneu", "Poliovirus", "Tetanus", "dTaP");
 
     /**
      * Every code each tag behind a clinical choice in #6496 reads, out of all the codes the test
@@ -271,12 +259,17 @@ class BundledPreventionApCoverageUnitTest {
 
     @Test
     void shouldGiveTheSameAnswerBeforeAndAfterTheImportRename_forEveryTag() {
-        assertThat(renames).as("import rename map").hasSizeGreaterThan(30);
-        assertThat(RENAMES_TAGS_DO_NOT_FOLLOW.keySet()).isSubsetOf(renames.keySet());
+        assertThat(renames.keySet()).as("clinically reviewed equivalent source codes").containsExactlyInAnyOrder(
+                "CHOLERA", "DTaP-HBV-IPV-Hib", "Flu", "HPV Vaccine", "HepA", "HepAB", "HepB", "MMRV",
+                "MenC-C", "Pneumovax", "Rabies", "Typhoid", "VZ", "Zostavax", "dTap");
+        assertThat(renames.keySet()).doesNotContainAnyElementsOf(PRESERVED_IMPORT_CODES);
+        assertThat(renames).containsEntry("dTap", "Tdap");
 
         List<String> failures = new ArrayList<>();
         renames.forEach((legacy, current) -> {
-            if (RENAMES_TAGS_DO_NOT_FOLLOW.containsKey(legacy)) return;
+            // The legacy prevention column ignores case, so its dTap can also read
+            // the paediatric DTaP tag. Only the exact stored dTap is renamed.
+            if ("dTap".equals(legacy)) return;
             codesReadByTag.forEach((tag, readCodes) -> {
                 if (readCodes.contains(legacy) != readCodes.contains(current)) {
                     failures.add(tag + (readCodes.contains(legacy) ? " reads " + legacy + " but not " + current
