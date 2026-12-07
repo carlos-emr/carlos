@@ -87,12 +87,17 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
     void prepareFixtures() throws Exception {
         tx = new TransactionTemplate(transactions);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        // A unit test may have initialised the legacy reader first with mocked Spring beans.
-        for (Field field : Hl7textResultsData.class.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers()) && field.getName().endsWith("Dao")) {
-                field.setAccessible(true);
-                saved.put(field, field.get(null));
-                field.set(null, applicationContext.getBean(field.getType()));
+        // A unit test may have initialised the legacy uploader or reader first with mocked or
+        // missing Spring beans (seen in a full lab suite run: MessageUploader's message DAO null).
+        for (Class<?> legacy : List.of(io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader.class,
+                Hl7textResultsData.class)) {
+            for (Field field : legacy.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())
+                        && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
+                    field.setAccessible(true);
+                    saved.put(field, field.get(null));
+                    field.set(null, applicationContext.getBean(field.getType()));
+                }
             }
         }
         var routingField = CommonLabResultData.class.getDeclaredField("patientLabRoutingDao");
