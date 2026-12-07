@@ -85,8 +85,9 @@ public class IndicatorTemplateDaoImpl extends AbstractDaoImpl<IndicatorTemplate>
     @SuppressWarnings("unchecked")
     @Override
     public List<IndicatorTemplate> getSharedIndicatorTemplates() {
-        Query query = entityManager.createQuery("SELECT x FROM IndicatorTemplate x where x.shared = ?1");
+        Query query = entityManager.createQuery("SELECT x FROM IndicatorTemplate x where x.shared = ?1 AND x.active = ?2");
         query.setParameter(1, true);
+        query.setParameter(2, Boolean.TRUE);
         List<IndicatorTemplate> result = query.getResultList();
         return result;
     }
