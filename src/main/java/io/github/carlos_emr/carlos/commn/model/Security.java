@@ -298,6 +298,24 @@ public class Security extends AbstractModel<Integer> {
         this.lastUpdateDate = lastUpdateDate;
     }
 
+    /**
+     * Mirrors on this copy the transparent password-hash upgrade that
+     * {@code SecurityDao#upgradePasswordHashIfUnchanged} wrote to the row: the new hash, and the
+     * upgrade time in both {@code passwordUpdateDate} and {@code lastUpdateDate}.
+     *
+     * <p>A credential version computed from this copy later in the same sign-in (the first MFA
+     * enrolment compares one against the locked row) must match the row, so the copy has to carry
+     * every value the upgrade changed. Pass a whole-second time: the columns store seconds.</p>
+     *
+     * @param newPasswordHash the hash the row now holds
+     * @param upgradedAt the time the upgrade wrote to both change-time columns
+     */
+    public void recordPasswordHashUpgrade(String newPasswordHash, Date upgradedAt) {
+        setPassword(newPasswordHash);
+        setPasswordUpdateDate(upgradedAt);
+        setLastUpdateDate(upgradedAt);
+    }
+
     public String getLastUpdateUser() {
         return lastUpdateUser;
     }

@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -605,9 +606,14 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
             assertThat(upgraded).isTrue();
             assertThat(sec.getPassword()).startsWith("{bcrypt}");
             assertThat(sec.getPasswordUpdateDate()).isNotNull();
+            ArgumentCaptor<Date> upgradedAt = ArgumentCaptor.forClass(Date.class);
             verify(mockSecurityDao).upgradePasswordHashIfUnchanged(
-                    eq(41), eq("LEGACY-SHA-VALUE"), eq(sec.getPassword()), any(Date.class));
+                    eq(41), eq("LEGACY-SHA-VALUE"), eq(sec.getPassword()), upgradedAt.capture());
             verify(mockSecurityDao, never()).merge(any(Security.class));
+            // Whole seconds, mirrored in both change-time columns, as the row stores them.
+            assertThat(upgradedAt.getValue().getTime() % 1000).isZero();
+            assertThat(sec.getPasswordUpdateDate()).isEqualTo(upgradedAt.getValue());
+            assertThat(sec.getLastUpdateDate()).isEqualTo(upgradedAt.getValue());
         }
 
         @Test
