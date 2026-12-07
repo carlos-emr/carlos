@@ -14,6 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import ca.ontario.health.edt.CommonResult;
@@ -202,6 +203,45 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
             assertThat(ActionUtils.getSuccessfulUploads(request)).isNull();
             assertThat(ActionUtils.getUploadResourceId(request)).isNull();
             assertThat(Files.exists(outbox.resolve(filename))).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"refused", "twoAccepted", "acceptedWithoutId"})
+    @DisplayName("should not submit or move a claim unless its upload returned exactly one accepted resource")
+    void shouldNotSubmitOrMoveClaim_unlessUploadReturnedExactlyOneAcceptedResource(String shape) throws Exception {
+        String filename = "FAKE.CLAIM";
+        byte[] claim = pattern(90, 4);
+        Files.write(outbox.resolve(filename), claim);
+        Files.createDirectories(outbox.resolve("sent"));
+        ResourceResult upload = switch (shape) {
+            case "refused" -> receipt(73, "REFUSED", filename);
+            case "twoAccepted" -> {
+                ResourceResult both = receipt(73, "IEDTS0001", filename);
+                both.getResponse().add(receipt(74, "IEDTS0001", filename).getResponse().get(0));
+                yield both;
+            }
+            default -> {
+                ResourceResult missingId = receipt(73, "IEDTS0001", filename);
+                missingId.getResponse().get(0).setResourceID(null);
+                yield missingId;
+            }
+        };
+        EDTDelegate delegate = mock(EDTDelegate.class);
+        when(delegate.upload(anyList())).thenReturn(upload);
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
+            Upload2Action action = spy(new Upload2Action());
+            action.setFileName(filename);
+            action.setResourceType("CL");
+            doReturn("Synthetic disposition").when(action).getText(anyString(), any(String[].class));
+
+            assertThat(action.uploadSubmitToMcedt()).isEqualTo("success");
+
+            verify(delegate, never()).submit(anyList());
+            assertThat(action.getActionErrors()).isNotEmpty();
+            assertThat(Files.readAllBytes(outbox.resolve(filename))).isEqualTo(claim);
+            assertThat(Files.exists(outbox.resolve("sent").resolve(filename))).isFalse();
         }
     }
 
