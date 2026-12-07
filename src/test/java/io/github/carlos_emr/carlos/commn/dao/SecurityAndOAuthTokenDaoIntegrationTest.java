@@ -59,13 +59,11 @@ public class SecurityAndOAuthTokenDaoIntegrationTest extends CarlosTestBase {
 
     @AfterEach
     void cleanUpFixtures() {
+        // Only the password tests commit fixtures. The OAuth token test rolls
+        // back its transaction after this callback, while it still holds locks.
         requiresNewTx().executeWithoutResult(status -> {
             entityManager.createQuery(
                     "DELETE FROM Security s WHERE s.providerNo IN ('720001', '720002')").executeUpdate();
-            entityManager.createQuery(
-                    "DELETE FROM ServiceAccessToken t WHERE t.providerNo IN ('720010', '720011')").executeUpdate();
-            entityManager.createQuery(
-                    "DELETE FROM ServiceRequestToken t WHERE t.providerNo IN ('720010', '720011')").executeUpdate();
         });
     }
 
