@@ -52,6 +52,27 @@ public final class DocumentLink {
     /** Suffix appended to the document description so link documents are recognisable in lists. */
     public static final String DESCRIPTION_SUFFIX = " (link)";
 
+    /**
+     * The file name Add Link gives the page it stores. {@code EDoc} saves every non-empty file name
+     * behind the save's {@code yyyyMMddHHmmss}, so a stored link row is named like
+     * {@code 20261207161206link}; see {@link #isStoredLinkFileName(String)}.
+     */
+    public static final String FILE_NAME = "link";
+
+    private static final Pattern STORED_FILE_NAME = Pattern.compile("(?:\\d{14})?" + FILE_NAME);
+
+    /**
+     * Whether {@code filename} is a {@code docfilename} that Add Link stores: {@link #FILE_NAME},
+     * with or without {@code EDoc}'s fourteen-digit save timestamp in front. Add HTML pages
+     * ({@code ...html}) and any other name are not link pages, whatever their content.
+     *
+     * @param filename String the document's stored file name (may be {@code null})
+     * @return boolean {@code true} only for an Add Link file name
+     */
+    public static boolean isStoredLinkFileName(String filename) {
+        return filename != null && STORED_FILE_NAME.matcher(filename).matches();
+    }
+
     /** ASCII scheme syntax; numeric opaque payloads are still explicit schemes. */
     private static final Pattern EXPLICIT_SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.\\-]*:");
 

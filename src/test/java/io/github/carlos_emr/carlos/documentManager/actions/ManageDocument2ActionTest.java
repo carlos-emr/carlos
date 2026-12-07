@@ -2275,15 +2275,21 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).startsWith("text/html");
     }
 
+    /**
+     * Add Link saves its page as {@code link}, and {@code EDoc} prefixes every stored file name
+     * with the save's {@code yyyyMMddHHmmss}, so a real link row is named like
+     * {@code 20261207161206link}. The display must recognise that name: a bare {@code link}
+     * fixture once hid that no saved link redirected at all.
+     */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @CsvSource({"true, 20261207161206link", "false, 20261207161206link", "false, link"})
     @DisplayName("should display recognised links with a script-free redirect and strict CSP")
-    void shouldEmitStrictNoScriptCsp_whenDisplayingVerifiedDocumentLink(boolean legacy) throws Exception {
+    void shouldEmitStrictNoScriptCsp_whenDisplayingVerifiedDocumentLink(boolean legacy, String filename) throws Exception {
         String url = "http://example.org/report?id=1&ready=1";
         String redirect = legacy
                 ? "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='" + url + "'\n</script>"
                 : io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml(url);
-        prepareDisplayDocument("link", "text/html", redirect);
+        prepareDisplayDocument(filename, "text/html", redirect);
 
         action.display();
 
@@ -2295,6 +2301,24 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute(
                 io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"20261207161206html", "html", "20261207161206link.html", "x20261207161206link", "2026120716link"})
+    @DisplayName("should keep a redirect page in the sandboxed viewer when Add Link did not store it")
+    void shouldSandboxRedirectPage_whenStoredFileNameIsNotAnAddLinkName(String filename) throws Exception {
+        String redirect = io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml("https://example.org/report");
+        prepareDisplayDocument(filename, "text/html", redirect);
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .doesNotContain("allow-top-navigation");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isNull();
     }
 
     @Test

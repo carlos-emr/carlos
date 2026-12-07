@@ -1293,8 +1293,10 @@ public class ManageDocument2Action extends ActionSupport {
         response.setHeader("X-Content-Type-Options", "nosniff");
 
         if (docxml != null && !docxml.trim().equals("")) {
-            // Generated Add Link pages contain only a validated top-level redirect.
-            if ("link".equals(filename)) {
+            // Generated Add Link pages contain only a validated top-level redirect. The stored name
+            // carries EDoc's save timestamp in front of "link"; matching the bare name sent every
+            // saved link to the sandboxed viewer, where the meta refresh is refused.
+            if (DocumentLink.isStoredLinkFileName(filename)) {
                 docxml = DocumentLink.upgradeLegacyRedirectHtml(docxml).orElse(docxml);
                 if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
                     response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);

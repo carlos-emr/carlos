@@ -220,4 +220,23 @@ class DocumentLinkUnitTest {
             assertThat(DocumentLink.isGeneratedRedirectHtml(null)).isFalse();
         }
     }
+
+    @Nested
+    @DisplayName("isStoredLinkFileName")
+    class IsStoredLinkFileName {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"link", "20261207161206link", "19991231235959link"})
+        void shouldRecognizeAddLinkName_withOrWithoutTheSaveTimestamp(String filename) {
+            assertThat(DocumentLink.isStoredLinkFileName(filename)).isTrue();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"html", "20261207161206html", "20261207161206link.html", "x20261207161206link",
+                "2026120716link", "202612071612060link", "20261207161206LINK", "link\n", " link"})
+        void shouldRefuseOtherNames_forEveryNameAddLinkDoesNotStore(String filename) {
+            assertThat(DocumentLink.isStoredLinkFileName(filename)).isFalse();
+        }
+    }
 }
