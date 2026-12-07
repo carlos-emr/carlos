@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "96f1a426eb6987fd93bac25eccbf8c69886f4ff0",
+  "comparisonSha256": "5eeba6b21ebed3f2d6b00e358255ef9a627435e52dd485f199d69bf58b195bcf",
+  "baselineCommit": "9200bd071ff5c4caa371e0bd41bfec68872d1961",
+  "baselineSourceTree": "96f1a426eb6987fd93bac25eccbf8c69886f4ff0",
+  "baselineReportSha256": "2d1b4b686131ba1a300b2e08f18ece7dc7b5271205beb7083778abfc93a274d9",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven Surefire suites with fresh JaCoCo execution on the PR revision",
+  "baselineTestCounts": {
+    "tests": 374,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionCallbackValidationUnitTest",
+    "io.github.carlos_emr.carlos.form.FormPropertyEncoderUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtBaseHrefUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.McedtSecurityTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.MessageResourcesMcedtBundleUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.ResourceRefreshUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.Update2ActionUploadUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Action2UtilsOutboxUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.ActionUtilsOutboxTimestampUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadMailboxSessionUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest"
+  ],
+  "baselineTestReportsSha256": "33c564e5c4a7c3c88c91ed328fdcb4d3798612963310f46b476e3c446c1df7c5",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java": {
+      "lines": 89.23076923076923,
+      "instructions": 88.70056497175142,
+      "branches": 97.91666666666667,
+      "sourceBlob": "8242bcf80b36e2e6d126e60a052791ae225c7811"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FormPropertyEncoder.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fbb575b89c8876469604b796ef909562397b4922"
+    }
+  },
+  "exclusions": {}
+}
