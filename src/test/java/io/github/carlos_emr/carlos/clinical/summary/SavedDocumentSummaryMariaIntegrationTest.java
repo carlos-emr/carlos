@@ -320,7 +320,7 @@ class SavedDocumentSummaryMariaIntegrationTest {
         }
         var shown = service.findCurrent(viewer, key).orElseThrow();
         assertThat(shown.shown().toSummary().overview()).isEqualTo("FAKE first");
-        assertThat(service.hasCurrent(key)).isTrue();
+        assertThat(service.currentOrigin(key)).isPresent();
     }
 
     @Test

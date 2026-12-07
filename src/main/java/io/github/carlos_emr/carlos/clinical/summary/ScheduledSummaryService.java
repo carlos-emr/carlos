@@ -107,8 +107,13 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
     public enum Outcome {
         /** A new summary was saved. */
         DONE,
-        /** A summary of the present bytes was already saved; no model call. */
+        /** A background summary of the present bytes was already saved; no model call. */
         EXISTING,
+        /**
+         * The saved summary of the present bytes was made by the plain Summarize button. The reviewed route opens only
+         * background summaries, so this one is not counted as prepared.
+         */
+        EXISTING_PLAIN,
         NO_TEXT,
         OVER_LIMIT,
         OPTED_OUT,
@@ -179,7 +184,7 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
         /** The log line: the date and counts only. */
         public synchronized String line() {
             return "Background document summaries " + day + ": planned=" + planned + " done=" + count(Outcome.DONE)
-                    + " existing=" + count(Outcome.EXISTING) + " skipped(no-text=" + count(Outcome.NO_TEXT)
+                    + " existing=" + count(Outcome.EXISTING) + " existing-plain=" + count(Outcome.EXISTING_PLAIN) + " skipped(no-text=" + count(Outcome.NO_TEXT)
                     + " over-limit=" + count(Outcome.OVER_LIMIT) + " opt-out=" + count(Outcome.OPTED_OUT)
                     + " merged=" + count(Outcome.MERGED) + " refused=" + count(Outcome.REFUSED) + " not-savable=" + count(Outcome.NOT_SAVABLE)
                     + ") cancelled-for-interactive="
@@ -448,7 +453,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
                 return Outcome.UNAVAILABLE;
             }
             if (key.isEmpty()) return Outcome.NOT_SAVABLE;
-            if (saved.hasCurrent(key.get())) return Outcome.EXISTING;
+            Optional<Origin> there = saved.currentOrigin(key.get());
+            if (there.isPresent()) return existing(there.get());
             ClinicalSummaryTextExtractor.Extract extract = text.read(source.get().filename(), source.get().contentType());
             if (extract.text() == null || extract.text().isBlank()) return Outcome.NO_TEXT;
             if (!extract.complete()) return Outcome.OVER_LIMIT;
@@ -459,7 +465,8 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
             var result = saved.saveDraft(key.get(), patient, Origin.SCHEDULED, null, DraftPayload.of(summary), TraceCounts.NONE);
             return switch (result.outcome()) {
                 case SAVED -> Outcome.DONE;
-                case EXISTING -> Outcome.EXISTING;
+                // The plain Summarize may have saved this key while the background call was running.
+                case EXISTING -> existing(result.summary().orElseThrow().origin());
                 default -> Outcome.REFUSED;
             };
         } catch (BackgroundCallCancelledException cancelled) {
@@ -512,6 +519,11 @@ public class ScheduledSummaryService implements SmartLifecycle, SavedSummaryWith
     /** One of today's patients: how many of their documents are prepared and waiting, and whether they opted out. */
     public record PatientPreparation(int prepared, int waiting, boolean optedOut) {
         @Override public String toString() { return "PatientPreparation[REDACTED]"; }
+    }
+
+    /** What a row that was already there means for the job: only a background row is one the reviewed route opens. */
+    private static Outcome existing(Origin origin) {
+        return origin == Origin.SCHEDULED ? Outcome.EXISTING : Outcome.EXISTING_PLAIN;
     }
 
     private record Finished(int demographicNo, Outcome outcome) {

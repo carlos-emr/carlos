@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  * <p>The caps keep a backlog (a week of faxes for one patient, say) from taking the whole day: at most
  * {@link Limits#perPatient()} documents per patient (the newest) and {@link Limits#perDay()} in all. A patient booked
  * on two days is planned on both; a document already summarised for its present bytes costs no model time the second
- * time ({@link SavedDocumentSummaryService#hasCurrent}).
+ * time ({@link SavedDocumentSummaryService#currentOrigin}).
  *
  * @since 2026-12-03
  */

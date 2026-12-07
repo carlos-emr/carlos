@@ -319,7 +319,7 @@ class ScheduledSummaryServiceUnitTest {
         // Agent 1's N1 on #6506: only a summary made proves the agent is back; an already saved document does not.
         plan(LocalDate.parse("2026-12-03"), job(501, "09:00"), job(502, "10:00"));
         at("2026-12-03T06:00");
-        when(saved.hasCurrent(key(502))).thenReturn(true);
+        when(saved.currentOrigin(key(502))).thenReturn(Optional.of(Origin.SCHEDULED));
         when(summarizer.summarize(TEXT)).thenThrow(new BackgroundAgentUnavailableException(),
                 new BackgroundAgentUnavailableException());
         assertThat(service.step()).isEqualTo(Duration.ofSeconds(30)); // 501, put back
@@ -391,7 +391,7 @@ class ScheduledSummaryServiceUnitTest {
         when(saved.summariesRefused(PATIENT)).thenReturn(true);
         service.step();
         when(saved.summariesRefused(PATIENT)).thenReturn(false);
-        when(saved.hasCurrent(key(502))).thenReturn(true);
+        when(saved.currentOrigin(key(502))).thenReturn(Optional.of(Origin.SCHEDULED));
         service.step();
         verifyNoInteractions(summarizer);
         assertThat(reads).isEmpty();
@@ -560,12 +560,42 @@ class ScheduledSummaryServiceUnitTest {
         LocalDate day = LocalDate.parse("2026-12-03");
         plan(day, job(501, "09:00"), job(502, "10:00"));
         at("2026-12-03T06:00");
-        when(saved.hasCurrent(key(501))).thenReturn(true);
+        when(saved.currentOrigin(key(501))).thenReturn(Optional.of(Origin.SCHEDULED));
         text = (f, t) -> new ClinicalSummaryTextExtractor.Extract("", false, "FAKE no text layer");
         service.step();
         service.step();
         assertThat(service.documentPreparation(day, 501, PATIENT)).contains(ScheduledSummaryService.Preparation.PREPARED);
         assertThat(service.documentPreparation(day, 502, PATIENT)).isEmpty();
+    }
+
+    @Test
+    void shouldShowNothing_whenThePlainRouteSavedDuringTheCall() throws Exception {
+        LocalDate day = LocalDate.parse("2026-12-03");
+        plan(day, job(501, "09:00"));
+        at("2026-12-03T06:00");
+        var plain = new SavedDocumentSummary("0f8fad5b-d9cb-469f-a165-70867728950e", key(501), PATIENT, Origin.INTERACTIVE,
+                "999998", new DraftPayload("{\"overview\":\"FAKE\",\"points\":[]}"), Optional.empty(), null, null,
+                TraceCounts.NONE, Instant.parse("2026-12-03T12:00:00Z"), 0);
+        org.mockito.Mockito.doReturn(DocumentSummarySaveResult.existing(plain))
+                .when(saved).saveDraft(any(), anyInt(), any(), any(), any(), any());
+        service.step();
+        assertThat(service.documentPreparation(day, 501, PATIENT)).isEmpty();
+        assertThat(service.patientPreparations(day)).isEmpty();
+    }
+
+    @Test
+    void shouldShowNothingAndSpendNoModelTime_whenTheSavedRowCameFromThePlainRoute() throws Exception {
+        LocalDate day = LocalDate.parse("2026-12-03");
+        plan(day, job(501, "09:00"));
+        at("2026-12-03T06:00");
+        when(saved.currentOrigin(key(501))).thenReturn(Optional.of(Origin.INTERACTIVE));
+        service.step();
+        verifyNoInteractions(summarizer);
+        assertThat(service.documentPreparation(day, 501, PATIENT)).isEmpty();
+        assertThat(service.patientPreparations(day)).isEmpty();
+        var counts = service.counts().orElseThrow();
+        assertThat(counts.count(Outcome.EXISTING_PLAIN)).isEqualTo(1);
+        assertThat(counts.line()).contains(" existing=0 existing-plain=1 ");
     }
 
     @Test
