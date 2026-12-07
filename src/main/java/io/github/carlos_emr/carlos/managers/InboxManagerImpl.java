@@ -342,10 +342,14 @@ public class InboxManagerImpl implements InboxManager {
         Integer totalDocs = 0;
         Integer totalHL7 = 0;
         Hashtable<String, List<String>> typeDocLab = new Hashtable();
-        Enumeration keys = docType.keys();
-        while (keys.hasMoreElements()) {
-            String keyDocLabId = ((String) keys.nextElement());
-            String valType = (String) docType.get(keyDocLabId);
+        // Count the retained rows, not the docType map: a document and a lab result may share a
+        // segment ID (isSegmentIDUnique keeps both), and the ID-keyed map holds one of them.
+        for (LabResultData data : labdocs) {
+            String keyDocLabId = data.getSegmentID();
+            String valType = data.labType;
+            if (valType == null) {
+                continue;
+            }
 
             if (valType.equalsIgnoreCase("DOC")) {
                 if (typeDocLab.containsKey("DOC")) {

@@ -207,6 +207,18 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
             when(mockLoggedInInfo.getSession()).thenReturn(staleSession);
             // Active DB roles are now empty after revocation.
             when(mockSecUserRoleDao.getUserRoles("100")).thenReturn(java.util.List.of());
+            // Everything else would let the note query run, so only the revoked roles can stop it.
+            org.mockito.Mockito.lenient().when(mockCaseManagementMgr.isClientInProgramDomain("100", "456")).thenReturn(true);
+            ProgramProvider pp = new ProgramProvider();
+            pp.setProgramId(1L);
+            org.mockito.Mockito.lenient().when(mockProgramManager2.getCurrentProgramInDomain(any(LoggedInInfo.class), eq("100")))
+                .thenReturn(pp);
+            var note = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay.class);
+            org.mockito.Mockito.lenient().when(note.getNoteId()).thenReturn(17);
+            var selection = new NoteSelectionResult();
+            selection.getNotes().add(note);
+            org.mockito.Mockito.lenient().when(mockNoteService.findNotes(any(LoggedInInfo.class), any(NoteSelectionCriteria.class)))
+                .thenReturn(selection);
 
             ObjectNode body = objectMapper.createObjectNode();
 

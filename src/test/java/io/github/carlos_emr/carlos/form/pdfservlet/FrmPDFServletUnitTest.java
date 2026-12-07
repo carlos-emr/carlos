@@ -182,12 +182,15 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject non-canonical demographic_no aliases and patient-record lockouts")
-    void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingFormPdf() {
+    void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingFormPdf() throws Exception {
         FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
+        servlet.init(new MockServletConfig()); // the canonical render below reads the servlet context
+        // Every downstream check allows, so an alias can only be refused by canonicalization itself.
         when(securityInfoManager.hasPrivilege(
-                nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+                nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(
-                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
+                nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
 
         for (String alias : java.util.List.of("00123", "+123", " 123", "123,_form")) {
             MockHttpServletResponse aliasResp = new MockHttpServletResponse();
@@ -195,6 +198,21 @@ class FrmPDFServletUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class);
             assertThat(aliasResp.getContentAsByteArray()).isEmpty();
         }
+        verify(securityInfoManager, org.mockito.Mockito.never())
+                .isAllowedAccessToPatientRecord(nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt());
+
+        // The canonical identifier is served while the patient is accessible.
+        MockHttpServletResponse canonicalResp = new MockHttpServletResponse();
+        try {
+            servlet.doPost(authenticatedRequest("123"), canonicalResp);
+        } catch (Exception e) {
+            throw new AssertionError("canonical demographic_no must be served", e);
+        }
+        assertThat(canonicalResp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(canonicalResp.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
+
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
 
         MockHttpServletResponse lockedResp = new MockHttpServletResponse();
         assertThatThrownBy(() -> servlet.doPost(authenticatedRequest("123"), lockedResp))

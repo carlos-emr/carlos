@@ -184,6 +184,7 @@ class PriorityAndInactiveRoleEnforcementUnitTest extends CarlosUnitTestBase {
 
         java.util.Date now = new java.util.Date();
         String userRoles = "doctor,restricted_group,999998";
+        String otherProviderRoles = "doctor,restricted_group,123456";
 
         // 1. EFormUtil.listEForms(sortBy, deleted, userRoles)
         var allowedDef = new io.github.carlos_emr.carlos.commn.model.EForm();
@@ -271,22 +272,35 @@ class PriorityAndInactiveRoleEnforcementUnitTest extends CarlosUnitTestBase {
         deniedMap.put("id", 202);
         deniedMap.put("formName", "Restricted");
         deniedMap.put("roleType", "restricted");
+        java.util.Map<String, Object> lockedMap = new java.util.HashMap<>(allowedMap);
+        lockedMap.put("id", 203);
+        lockedMap.put("formName", "Locked");
+        lockedMap.put("roleType", "provider_locked");
         when(eformDataDao.findByDemographicIdCurrentNoData(42, true))
-                .thenReturn(List.of(allowedMap, deniedMap));
+                .thenReturn(List.of(allowedMap, deniedMap, lockedMap));
         var list4 = io.github.carlos_emr.carlos.eform.EFormUtil.listPatientEFormsNoData("42", userRoles);
         assertThat(list4).extracting(m -> String.valueOf(m.get("formName"))).containsExactly("Allowed");
+        // The provider deny alone hides Locked: another provider with the same roles sees it.
+        var list4Other = io.github.carlos_emr.carlos.eform.EFormUtil.listPatientEFormsNoData("42", otherProviderRoles);
+        assertThat(list4Other).extracting(m -> String.valueOf(m.get("formName"))).containsExactly("Allowed", "Locked");
 
         // 5. listEForms(sortBy, deleted, group, userRoles) -> canListRole
         var allowedRow = new io.github.carlos_emr.carlos.commn.dao.EFormListingRow(
                 "", "1", "Allowed", "SubA", "a.html", "2026-12-06", "10:00", "allowed");
         var deniedRow = new io.github.carlos_emr.carlos.commn.dao.EFormListingRow(
                 "", "2", "Restricted", "SubR", "r.html", "2026-12-06", "10:00", "restricted");
+        var lockedRow = new io.github.carlos_emr.carlos.commn.dao.EFormListingRow(
+                "", "3", "Locked", "SubL", "l.html", "2026-12-06", "10:00", "provider_locked");
         when(eformDao.findLibraryInGroup(true, "grp", io.github.carlos_emr.carlos.eform.EFormUtil.NAME))
-                .thenReturn(List.of(allowedRow, deniedRow));
+                .thenReturn(List.of(allowedRow, deniedRow, lockedRow));
         var list5 = io.github.carlos_emr.carlos.eform.EFormUtil.listEForms(
                 io.github.carlos_emr.carlos.eform.EFormUtil.NAME,
                 io.github.carlos_emr.carlos.eform.EFormUtil.CURRENT, "grp", userRoles);
         assertThat(list5).extracting(m -> String.valueOf(m.get("formName"))).containsExactly("Allowed");
+        var list5Other = io.github.carlos_emr.carlos.eform.EFormUtil.listEForms(
+                io.github.carlos_emr.carlos.eform.EFormUtil.NAME,
+                io.github.carlos_emr.carlos.eform.EFormUtil.CURRENT, "grp", otherProviderRoles);
+        assertThat(list5Other).extracting(m -> String.valueOf(m.get("formName"))).containsExactly("Allowed", "Locked");
 
         // 6. getFormsSameFidSamePatient(fdid, sortBy, userRoles)
         when(eformDataDao.getFormsSameFidSamePatient(101))

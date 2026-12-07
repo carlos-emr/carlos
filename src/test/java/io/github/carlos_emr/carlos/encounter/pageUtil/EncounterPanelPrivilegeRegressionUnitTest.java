@@ -413,14 +413,12 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.anyRowAppliesToCaller(
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.resolveCallerTokens(
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.resolveActiveRoleNames(
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
-        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.normalizeRole(org.mockito.ArgumentMatchers.any()))
-                .thenCallRealMethod();
+        // The row classification (which rows apply to this login, what an _all cap means) runs for
+        // real, through every private helper; only the privilege rows themselves are supplied.
+        rolePrivilegeMock.close();
+        rolePrivilegeMock = mockStatic(OscarRoleObjectPrivilege.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode"))
+                .thenReturn(List.of());
 
         // A nurse-only lock on this patient's episode module does not hide it from the doctor.
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
@@ -428,6 +426,25 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo("success");
         assertThat(action.wasInvoked()).isTrue();
         verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
+
+        // A merged chart's _all read-only cap alone leaves the module readable.
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
+                .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "_all", "|or|", 0),
+                        new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "nurse", "o", 0)));
+        RecordingDisplayAction capped = new RecordingDisplayAction();
+        assertThat(capped.execute()).isEqualTo("success");
+        assertThat(capped.wasInvoked()).isTrue();
+        verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
+
+        // An _all lockout is not a read-only cap: it is enforced through SecurityInfoManager.
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
+                .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "_all", "o", 0)));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
+        RecordingDisplayAction locked = new RecordingDisplayAction();
+        assertThat(locked.execute()).isNull();
+        assertThat(locked.wasInvoked()).isFalse();
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
+        org.mockito.Mockito.clearInvocations(securityInfoManager);
 
         // A row naming the doctor's role is enforced through SecurityInfoManager.
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
@@ -442,6 +459,8 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should resolve live active roles via SecurityInfoManager when getRoleNames called directly")
     void shouldResolveLiveRoles_whenGetRoleNamesCalledDirectly() {
+        // A stale session role must not be used while live roles are available.
+        request.getSession().setAttribute("userrole", "admin");
         RecordingDisplayAction action = new RecordingDisplayAction();
         assertThat(action.getRoleNames(request)).isEqualTo("doctor,999998");
     }
@@ -534,7 +553,8 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
             for (int i = 0; i < secondChart.numItems(); i++) {
                 deniedTitles.add(secondChart.getItem(i).getTitle());
             }
-            assertThat(deniedTitles).doesNotContain("Tracker").contains("allowedUni");
+            // Only the grant made for chart 124 shows; chart 123's diagnosis and program grants do not carry over.
+            assertThat(deniedTitles).containsExactly("allowedUni");
             bean.demographicNo = "unknown";
             var invalidChart = new NavBarDisplayDAO();
             assertThat(spied.getInfo(bean, request, invalidChart)).isTrue();

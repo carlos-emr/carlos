@@ -115,8 +115,13 @@ class InboxManagerImplUnitTest {
                  var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
                          reader.populateHRMdocumentsResultsData(user, "74", "N", null, null, true, 0, 20))
                          .thenReturn(List.of()))) {
-                assertThat(manager.getInboxResults(user, query).getLabdocs())
-                        .containsExactlyInAnyOrder(document, lab);
+                var response = manager.getInboxResults(user, query);
+                assertThat(response.getLabdocs()).containsExactlyInAnyOrder(document, lab);
+                // Totals count both retained rows although the ID-keyed metadata maps collapse them.
+                assertThat(response.getTotalDocs()).isEqualTo(1);
+                assertThat(response.getTotalHl7()).isEqualTo(1);
+                assertThat(response.getTypeDocLab().get("DOC")).containsExactly("42");
+                assertThat(response.getTypeDocLab().get("HL7")).containsExactly("42");
             }
         }
     }

@@ -99,7 +99,8 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
                     eFormDatas = filterRoles(eFormDatas, providerNo,
                             OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, loggedInInfo));
                 } else {
-                    eFormDatas = filterRoles(eFormDatas, roleName);
+                    eFormDatas = filterRolesWithoutLogin(eFormDatas, roleName,
+                            request.getSession().getAttribute("user"));
                 }
                 //Collections.sort(eFormDatas, EFormData.FORM_DATE_COMPARATOR);
                 //Collections.reverse(eFormDatas);
@@ -173,6 +174,40 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
         }
 
         return (filteredResults);
+    }
+
+    /**
+     * Filters the panel when no provider number comes from the login, using the session's legacy
+     * {@code user} attribute as the provider identity.
+     *
+     * <p>The legacy role CSV ({@code userrole,user}) cannot tell an alphanumeric provider number
+     * such as {@code dr001} from a role name, so a provider-specific deny row for that number would
+     * be read as a role row and lose to a role grant. Passing the session provider number separately
+     * keeps it in the provider tier, as the explicit-identity overload does. Only when the session
+     * holds no provider number does the CSV path remain.</p>
+     *
+     * @param eFormDatas      List of stored eForms
+     * @param roleNameCsv     String legacy role CSV, possibly ending with the provider number
+     * @param sessionProvider Object the session {@code user} attribute, or {@code null}
+     * @return List the eForms the caller may see
+     */
+    static List<EFormData> filterRolesWithoutLogin(List<EFormData> eFormDatas, String roleNameCsv,
+                                                   Object sessionProvider) {
+        String providerNo = sessionProvider instanceof String value ? value.trim() : "";
+        if (providerNo.isEmpty()) {
+            return filterRoles(eFormDatas, roleNameCsv);
+        }
+        List<String> roles = new ArrayList<String>();
+        if (roleNameCsv != null) {
+            for (String token : roleNameCsv.split(",")) {
+                String role = token.trim();
+                // "null" is what the legacy concatenation renders for a missing userrole attribute.
+                if (!role.isEmpty() && !role.equals(providerNo) && !"null".equals(role)) {
+                    roles.add(role);
+                }
+            }
+        }
+        return filterRoles(eFormDatas, providerNo, roles);
     }
 
     public static List<EFormData> filterRoles(List<EFormData> eFormDatas, String roleName) {

@@ -107,8 +107,11 @@ class RxAllergyCsrfJspRegressionTest {
 
         // The inactive branch prepares Reactivate as the activate action of rx/deleteAllergy2.
         indexOfRequired(jsp, "labelStatus = \"Inactive\"; labelAction = \"Reactivate\"; actionPath = \"activate\";");
-        int deleteAccess = indexOfRequired(jsp,
-                "if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride( allergyLoggedInInfo, roleName$, \"_allergy\", \"_allergies\", SecurityInfoManager.DELETE, null)) {");
+        // The link is offered on the rule rx/deleteAllergy2 enforces (_allergy update on this
+        // patient), still withheld by a _allergies row that applies to this login without delete.
+        indexOfRequired(jsp, "allergySecurity.hasPrivilege(allergyLoggedInInfo, \"_allergy\", SecurityInfoManager.UPDATE, patient.getDemographicNo())");
+        indexOfRequired(jsp, "allergySecurity.hasPrivilege(allergyLoggedInInfo, \"_allergies\", SecurityInfoManager.DELETE, null)");
+        int deleteAccess = indexOfRequired(jsp, "if (canChangeAllergyStatus) {");
         int actionLink = indexOfRequired(jsp, "class=\"deleteAllergyLink\"");
         int modifyLink = indexOfRequired(jsp, "class=\"modifyAllergyLink\"");
 

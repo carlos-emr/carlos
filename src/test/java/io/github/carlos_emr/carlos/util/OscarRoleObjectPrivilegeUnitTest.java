@@ -302,6 +302,24 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should cap a provider at its concatenated ticked rights over a broader role grant")
+        void shouldCapProviderAtCompositeRights_overDefaultPriorityRoleWrite() {
+            List<PrivilegeRow> rows = List.of(
+                    new PrivilegeRow("_tickler", "doctor", "w", 0),
+                    new PrivilegeRow("_tickler", "999998", "rd", 0));
+
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(rows, "_tickler", "999998", List.of("doctor"), false, "r"))
+                    .isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(rows, "_tickler", "999998", List.of("doctor"), false, "d"))
+                    .isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(rows, "_tickler", "999998", List.of("doctor"), false, "w"))
+                    .isFalse();
+            // Another provider with the same role still gets the role's write.
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(rows, "_tickler", "123456", List.of("doctor"), false, "w"))
+                    .isTrue();
+        }
+
+        @Test
         @DisplayName("should enforce per-provider NORIGHTS at priority 0 over higher-priority role grant")
         void shouldDenyAccess_whenProviderNoRightsConflictsWithHigherPriorityRoleGrant() {
             List<PrivilegeRow> rows = List.of(
@@ -505,6 +523,13 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
                     .thenReturn(List.of(row("nurse", patientFlowsheet, "o", 0)));
             assertThat(doctorCanRead.test("r")).isTrue();
             assertThat(doctorCanRead.test("w")).isTrue();
+
+            // Beside a merged-chart _all read-only cap, the nurse row still does not decide for the
+            // doctor: the cap alone applies, keeping the inherited read and refusing write.
+            when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet)))
+                    .thenReturn(List.of(row("nurse", patientFlowsheet, "o", 0), row("_all", patientFlowsheet, "|or|", 0)));
+            assertThat(doctorCanRead.test("r")).isTrue();
+            assertThat(doctorCanRead.test("w")).isFalse();
 
             // A padded, mixed-case row naming the doctor's own role applies to the doctor.
             when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet)))

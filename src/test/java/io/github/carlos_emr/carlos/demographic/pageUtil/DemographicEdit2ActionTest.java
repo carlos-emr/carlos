@@ -286,51 +286,56 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is null")
-        void shouldReturnError_whenDemographicNoIsNull() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is null")
+        void shouldReturnBadRequest_whenDemographicNoIsNull() throws Exception {
             // No demographic_no parameter set
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is empty")
-        void shouldReturnError_whenDemographicNoIsEmpty() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is empty")
+        void shouldReturnBadRequest_whenDemographicNoIsEmpty() throws Exception {
             addRequestParameter("demographic_no", "");
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is whitespace only")
-        void shouldReturnError_whenDemographicNoIsWhitespace() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is whitespace only")
+        void shouldReturnBadRequest_whenDemographicNoIsWhitespace() throws Exception {
             addRequestParameter("demographic_no", "   ");
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is non-numeric")
-        void shouldReturnError_whenDemographicNoIsNonNumeric() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is non-numeric")
+        void shouldReturnBadRequest_whenDemographicNoIsNonNumeric() throws Exception {
             addRequestParameter("demographic_no", "abc");
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is non-canonical numeric alias or comma-injected")
-        void shouldReturnError_whenDemographicNoIsNonCanonicalAlias() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is non-canonical numeric alias or comma-injected")
+        void shouldReturnBadRequest_whenDemographicNoIsNonCanonicalAlias() throws Exception {
             for (String candidate : List.of("00123", "+123", " 123", "123 ", "0", "-1", "42,_demographic")) {
                 addRequestParameter("demographic_no", candidate);
-                assertThat(executeAction(action)).as("candidate %s", candidate).isEqualTo(ActionSupport.ERROR);
+                assertThat(executeAction(action)).as("candidate %s", candidate).isEqualTo(ActionSupport.NONE);
+                assertThat(getMockResponse().getStatus()).as("candidate %s", candidate).isEqualTo(400);
             }
             verify(mockDemographicDao, never()).getDemographic(anyString());
         }
@@ -346,14 +351,15 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic record not found")
-        void shouldReturnError_whenDemographicNotFound() throws Exception {
+        @DisplayName("should answer 404 when demographic record not found")
+        void shouldReturnNotFound_whenDemographicNotFound() throws Exception {
             addRequestParameter("demographic_no", "99999");
             when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(404);
         }
     }
 

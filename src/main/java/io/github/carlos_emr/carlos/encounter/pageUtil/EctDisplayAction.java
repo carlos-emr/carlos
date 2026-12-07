@@ -638,11 +638,12 @@ public class EctDisplayAction extends ActionSupport {
         String moduleObject = "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd);
         if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
             // An unconfigured module is shown unless a row for this patient applies to this
-            // login. Patient rows that name only other roles or providers do not hide it.
-            List<OscarRoleObjectPrivilege.PrivilegeRow> patientRows =
-                    OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject + "$" + demographicNo);
-            if (!OscarRoleObjectPrivilege.anyRowAppliesToCaller(patientRows,
-                    OscarRoleObjectPrivilege.resolveCallerTokens(securityInfoManager, login))) {
+            // login. Patient rows that name only other roles or providers do not hide it, and an
+            // _all read-only cap (e.g. a merged chart's |or|) still leaves the module readable.
+            List<OscarRoleObjectPrivilege.PrivilegeRow> applicable = OscarRoleObjectPrivilege.rowsAppliedToCaller(
+                    OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject + "$" + demographicNo),
+                    OscarRoleObjectPrivilege.resolveCallerTokens(securityInfoManager, login));
+            if (applicable.isEmpty() || OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(applicable)) {
                 return true;
             }
         }

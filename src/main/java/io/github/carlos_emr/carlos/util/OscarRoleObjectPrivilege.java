@@ -325,16 +325,43 @@ public class OscarRoleObjectPrivilege {
      * @return boolean {@code true} if at least one row applies to the caller
      */
     public static boolean anyRowAppliesToCaller(List<PrivilegeRow> rows, Collection<String> callerTokens) {
+        return !rowsAppliedToCaller(rows, callerTokens).isEmpty();
+    }
+
+    /**
+     * Returns the rows that apply to the caller: those naming {@code _all} or one of the
+     * caller's normalized tokens (provider number or active role), in their original order.
+     *
+     * @param rows         List of privilege rows for one object
+     * @param callerTokens Collection of normalized caller tokens
+     * @return List of applicable rows (empty when none apply)
+     */
+    public static List<PrivilegeRow> rowsAppliedToCaller(List<PrivilegeRow> rows, Collection<String> callerTokens) {
         if (rows == null || rows.isEmpty()) {
-            return false;
+            return Collections.emptyList();
         }
+        List<PrivilegeRow> applicable = new ArrayList<>();
         for (PrivilegeRow row : rows) {
             String role = row.normalizedRole();
             if (EVERYONE.equals(role) || (callerTokens != null && callerTokens.contains(role))) {
-                return true;
+                applicable.add(row);
             }
         }
-        return false;
+        return applicable;
+    }
+
+    /**
+     * Returns whether the rows that apply to the caller are only an {@code _all} read-only cap
+     * (such as the {@code |or|} written when patient records are merged). Such a cap limits
+     * whatever the caller inherits to reading; it does not itself grant or deny read.
+     *
+     * @param applicableRows rows already filtered by {@link #rowsAppliedToCaller}
+     * @return boolean {@code true} if every row is {@code _all} and together they cap at read
+     */
+    public static boolean isOnlyEveryoneReadOnlyCap(List<PrivilegeRow> applicableRows) {
+        return applicableRows != null && !applicableRows.isEmpty()
+                && applicableRows.stream().allMatch(row -> EVERYONE.equals(row.normalizedRole()))
+                && isReadOnlyForEveryone(applicableRows);
     }
 
     /**
@@ -434,18 +461,16 @@ public class OscarRoleObjectPrivilege {
         }
         List<PrivilegeRow> patientRows = patient == null
                 ? Collections.emptyList() : getPrivilegeRows(trimmedOverride + "$" + patient);
-        if (patientRows.isEmpty()) {
+        // Only rows naming this caller or _all configure the override for this caller. Rows that
+        // name only other roles or providers (e.g. nurse:o on _flowsheet.diab2$42) leave it
+        // unconfigured, so the base decision stands, as it does when no override rows exist.
+        List<PrivilegeRow> applicable = rowsAppliedToCaller(patientRows, callerTokens.get());
+        if (applicable.isEmpty()) {
             return true;
         }
-        if (patientRows.stream().allMatch(row -> EVERYONE.equals(row.normalizedRole()))
-                && isReadOnlyForEveryone(patientRows)) {
+        // An _all read-only cap alone (even beside rows for other roles) keeps the inherited read.
+        if (isOnlyEveryoneReadOnlyCap(applicable)) {
             return SecurityInfoManager.READ.equals(asciiLowerCase(privilege.trim()));
-        }
-        // Patient rows that name only other roles or providers (e.g. nurse:o on
-        // _flowsheet.diab2$42) leave the override unconfigured for this caller, so the base
-        // decision stands, as it does when no override rows exist at all.
-        if (!anyRowAppliesToCaller(patientRows, callerTokens.get())) {
-            return true;
         }
         return checkPrivilege.test(trimmedOverride);
     }
@@ -797,7 +822,11 @@ public class OscarRoleObjectPrivilege {
                 .map(OscarRoleObjectPrivilege::asciiLowerCase)
                 .anyMatch(token -> switch (token) {
                     case "r", "u", "w", "d", "x", "*", "or", "ou", "ow", "od", "ox", "o*" -> true;
-                    default -> false;
+                    // Concatenated ticked boxes ("ru", "rd", optionally "o"-prefixed) grant in
+                    // checkRights, so they must select the same tier here: a provider row of
+                    // "rd" caps that provider at read and delete instead of yielding to a role.
+                    default -> COMPOSITE_RIGHTS.matcher(token.startsWith("o") ? token.substring(1) : token)
+                            .matches();
                 });
     }
 
@@ -1166,17 +1195,6 @@ public class OscarRoleObjectPrivilege {
     }
 
     /**
-     * Priority-aware privilege evaluation using the vector returned by {@link #getPrivilegeProp(String)}.
-     *
-     * <p>Replaces the legacy 3-argument {@link #checkPrivilege(String, Properties, List)} overload
-     * that discarded priorities and collapsed multi-object privileges into a single {@link Properties}.</p>
-     *
-     * @param roleName     String comma-separated role list (and optional provider number)
-     * @param privilegeVec List privilege vector returned by {@link #getPrivilegeProp(String)}
-     * @param rightCustom  String required privilege ({@code r}, {@code u}, {@code w}, {@code d}, {@code x}, {@code o})
-     * @return boolean {@code true} if the right is satisfied
-     */
-    /**
      * Explicit-identity priority-aware privilege check for callers that hold a provider number
      * (including alphanumeric {@code provider_no} values such as {@code dr001} or {@code HAR100})
      * and active role list separately, avoiding CSV heuristics.
@@ -1201,6 +1219,24 @@ public class OscarRoleObjectPrivilege {
         return evaluateRows(rows, expression, providerNo, activeRoles, isPatientSpecific, rightCustom);
     }
 
+    /**
+     * Priority-aware privilege evaluation using the vector returned by {@link #getPrivilegeProp(String)}.
+     *
+     * <p>Replaces the legacy 3-argument {@link #checkPrivilege(String, Properties, List)} overload
+     * that discarded priorities and collapsed multi-object privileges into a single {@link Properties}.</p>
+     *
+     * <p><strong>Limit of the CSV form:</strong> only an all-digit token is recognised as the provider
+     * number. An alphanumeric provider number such as {@code dr001} cannot be told apart from a role
+     * name, so a provider-specific row for it is evaluated in the role tier and can lose to a
+     * default-priority role grant. A caller that knows the provider number must use
+     * {@link #checkPrivilege(String, Collection, List, String)} instead. Whether a role name that
+     * looks like a provider number should be treated differently is a separate decision.</p>
+     *
+     * @param roleName     String comma-separated role list (and optional numeric provider number)
+     * @param privilegeVec List privilege vector returned by {@link #getPrivilegeProp(String)}
+     * @param rightCustom  String required privilege ({@code r}, {@code u}, {@code w}, {@code d}, {@code x}, {@code o})
+     * @return boolean {@code true} if the right is satisfied
+     */
     public static boolean checkPrivilege(String roleName, List<Object> privilegeVec, String rightCustom) {
         if (privilegeVec == null || privilegeVec.size() < 2 || StringUtils.isBlank(roleName)
                 || StringUtils.isBlank(rightCustom)) {

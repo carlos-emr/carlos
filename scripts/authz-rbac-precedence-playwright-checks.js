@@ -20,6 +20,10 @@
  * Fixtures: owned FAKE-PW synthetic patient plus throwaway doctor and admin logins from
  * authzReadFixture; temporary secObjPrivilege rows are scoped strictly to the throwaway
  * provider numbers and owned patient ID and deleted in cleanup with zero residual rows.
+ * A row keyed by a throwaway login carries that login's provider number in provider_no, so
+ * removing the login removes it too; rows on the owned patient are also swept by object name.
+ * A run killed before any cleanup leaves rows that name only its own throwaway logins and
+ * synthetic patient, which no later run reuses: each run draws fresh identities.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -41,6 +45,20 @@ async function workflow(s) {
   const { sql, marker, provider, config } = s;
   const fixture = authzReadFixture({ sql, marker, provider, testUser: config.testUser });
   const ownedPrivileges = [];
+  const runLoginProviders = new Set();
+  const patientId = String(s.patient);
+  const patientObject = `_demographic$${patientId}`;
+
+  // A row keyed by one of this run's throwaway logins is stamped with that login's own provider
+  // number: fixture.cleanup() deletes exactly such rows (roleUserGroup = provider_no = login), so
+  // removing the login also removes a row this list lost track of. Every other row is stamped
+  // with the run's shared provider and names only the run's synthetic patient.
+  const stampFor = role => (runLoginProviders.has(role) ? role : provider);
+  const addRunLogin = role => {
+    const login = fixture.addLogin(role);
+    runLoginProviders.add(login.providerNo);
+    return login;
+  };
 
   const cleanupOwnedPrivileges = () => {
     const errors = [];
@@ -49,12 +67,19 @@ async function workflow(s) {
       try {
         sql.execute(
           'DELETE FROM secObjPrivilege WHERE roleUserGroup=? AND objectName=? AND provider_no=?',
-          [entry.role, entry.object, provider],
+          [entry.role, entry.object, entry.stamp],
         );
         ownedPrivileges.splice(i, 1);
       } catch (err) {
         errors.push(err);
       }
+    }
+    // The synthetic patient exists only for this run, so a row naming it with this run's stamp is
+    // this run's, even one whose INSERT committed after the client stopped waiting for it.
+    try {
+      sql.execute('DELETE FROM secObjPrivilege WHERE objectName=? AND provider_no=?', [patientObject, provider]);
+    } catch (err) {
+      errors.push(err);
     }
     if (errors.length > 0) {
       throw errors[0];
@@ -70,17 +95,20 @@ async function workflow(s) {
   });
 
   const insertPrivilege = (role, objectName, privilege, priority) => {
+    // Owned before the INSERT runs: an insert that commits but whose acknowledgement is lost
+    // must still be deleted by cleanup, and deleting a row that never committed is harmless.
+    const stamp = stampFor(role);
+    ownedPrivileges.push({ role, object: objectName, stamp });
     sql.execute(
       'INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege, priority, provider_no) VALUES (?, ?, ?, ?, ?)',
-      [role, objectName, privilege, Number(priority), provider],
+      [role, objectName, privilege, Number(priority), stamp],
     );
-    ownedPrivileges.push({ role, object: objectName });
   };
 
   const dropPrivilege = (role, objectName) => {
     sql.execute(
       'DELETE FROM secObjPrivilege WHERE roleUserGroup=? AND objectName=? AND provider_no=?',
-      [role, objectName, provider],
+      [role, objectName, stampFor(role)],
     );
     const index = ownedPrivileges.findIndex(entry => entry.role === role && entry.object === objectName);
     if (index >= 0) ownedPrivileges.splice(index, 1);
@@ -88,7 +116,6 @@ async function workflow(s) {
       [role, objectName]) === '0', `temporary ${objectName} row for "${role}" was not deleted`);
   };
 
-  const patientId = String(s.patient);
   let docLogin;
   let docSession;
   let adminLogin;
@@ -107,7 +134,7 @@ async function workflow(s) {
   });
 
   await s.step('per-provider default priority-0 NORIGHTS denies _tickler despite doctor role grant', async () => {
-    docLogin = fixture.addLogin('doctor');
+    docLogin = addRunLogin('doctor');
     docSession = await signIn(s, docLogin);
 
     const ticklerUrl = urlFor(config, 'tickler/ViewTicklerMain');
@@ -150,6 +177,20 @@ async function workflow(s) {
     h.assert(classify(before) === 'served',
       `Expected doctor control to open owned demographic before lockout, got ${before.status}/${classify(before)}`);
 
+    // Aliases are probed while the canonical ID is still served, so only their own rejection can
+    // refuse them, and only a refusal CARLOS itself wrote counts: an application 403/oscarSec
+    // redirect or an application 400. A proxy error or a 500 proves nothing about the alias.
+    const rejectedByApp = (result) => refusedByApp(result) || (result.status === 400 && result.fromApp === true);
+    const paddedAlias = await probe(docSession.context,
+      urlFor(config, `demographic/DemographicEdit?demographic_no=00${patientId}`));
+    h.assert(rejectedByApp(paddedAlias),
+      `Expected CARLOS to reject leading-zero alias 00${patientId}, got ${paddedAlias.status}/${classify(paddedAlias)}`);
+
+    const plusAlias = await probe(docSession.context,
+      urlFor(config, `demographic/DemographicEdit?demographic_no=%2B${patientId}`));
+    h.assert(rejectedByApp(plusAlias),
+      `Expected CARLOS to reject plus-prefixed alias +${patientId}, got ${plusAlias.status}/${classify(plusAlias)}`);
+
     insertPrivilege('doctor', `_demographic$${patientId}`, 'x', 1);
     insertPrivilege(docLogin.providerNo, `_demographic$${patientId}`, 'o', 0);
 
@@ -157,21 +198,11 @@ async function workflow(s) {
     h.assert(forbiddenByApp(locked),
       `Expected priority-0 provider lockout to override priority-1 role grant, got ${locked.status}/${classify(locked)}`);
 
-    const paddedAlias = await probe(docSession.context,
-      urlFor(config, `demographic/DemographicEdit?demographic_no=00${patientId}`));
-    h.assert(classify(paddedAlias) !== 'served',
-      `Expected leading-zero alias 00${patientId} not to serve patient record, got ${paddedAlias.status}/${classify(paddedAlias)}`);
-
-    const plusAlias = await probe(docSession.context,
-      urlFor(config, `demographic/DemographicEdit?demographic_no=%2B${patientId}`));
-    h.assert(classify(plusAlias) !== 'served',
-      `Expected plus-prefixed alias +${patientId} not to serve patient record, got ${plusAlias.status}/${classify(plusAlias)}`);
-
     await captureRefusedShot(docSession.context, config, demoUrl, '03-patient-lockout-denied');
   });
 
   await s.step('mid-session role revocation immediately denies oscarSec-guarded pages without logout', async () => {
-    adminLogin = fixture.addLogin('admin');
+    adminLogin = addRunLogin('admin');
     adminSession = await signIn(s, adminLogin);
 
     const adminUrl = urlFor(config, 'administration/index');
@@ -195,7 +226,7 @@ async function workflow(s) {
   await s.step('inactive role assignment grants nothing until activated, without logout (#6611)', async () => {
     // receptionist holds no _admin* grant in the ON or BC seed, so Administration is refused
     // until an ACTIVE admin assignment exists for this throwaway login.
-    const clerkLogin = fixture.addLogin('receptionist');
+    const clerkLogin = addRunLogin('receptionist');
     const clerkSession = await signIn(s, clerkLogin);
     const adminUrl = urlFor(config, 'administration/index');
     try {

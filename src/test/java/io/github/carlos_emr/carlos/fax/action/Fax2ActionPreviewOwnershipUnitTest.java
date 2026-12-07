@@ -307,7 +307,9 @@ class Fax2ActionPreviewOwnershipUnitTest extends CarlosUnitTestBase {
 
         new Fax2Action().getPreview();
 
-        assertThat(response.getStatus()).isNotEqualTo(403);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).startsWith("application/pdf");
+        assertThat(response.getContentAsByteArray()).startsWith("%PDF-".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         verify(fax).resolveAndValidateFilePath(pdf.toString());
         verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
     }
@@ -322,7 +324,9 @@ class Fax2ActionPreviewOwnershipUnitTest extends CarlosUnitTestBase {
 
         new Fax2Action().getPreview();
 
-        assertThat(response.getStatus()).isNotEqualTo(403);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).startsWith("application/pdf");
+        assertThat(response.getContentAsByteArray()).startsWith("%PDF-".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         verify(fax).resolveAndValidateFilePath(pdf.toString());
         verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
     }

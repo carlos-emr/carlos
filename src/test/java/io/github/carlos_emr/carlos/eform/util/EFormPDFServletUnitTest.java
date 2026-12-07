@@ -288,10 +288,12 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject non-canonical demographic_no aliases and patient-record lockouts")
     void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingEFormPdf() {
         EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
+        // Every downstream check allows, so an alias can only be refused by canonicalization itself.
         when(securityInfoManager.hasPrivilege(
-                nullable(LoggedInInfo.class), eq("_eform"), eq("r"), eq("123"))).thenReturn(true);
+                nullable(LoggedInInfo.class), eq("_eform"), eq("r"), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(
-                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
+                nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
 
         for (String alias : java.util.List.of("00123", "+123", " 123", "123,_eform")) {
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/eform/createpdf");
@@ -302,6 +304,23 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class);
             assertThat(resp.getContentAsByteArray()).isEmpty();
         }
+        org.mockito.Mockito.verify(securityInfoManager, org.mockito.Mockito.never())
+                .isAllowedAccessToPatientRecord(nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt());
+
+        // The canonical identifier is served while the patient is accessible.
+        MockHttpServletRequest canonicalReq = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(canonicalReq.getSession(), new LoggedInInfo());
+        canonicalReq.setParameter("demographic_no", "123");
+        MockHttpServletResponse canonicalResp = new MockHttpServletResponse();
+        try {
+            servlet.doPost(canonicalReq, canonicalResp);
+        } catch (Exception e) {
+            throw new AssertionError("canonical demographic_no must be served", e);
+        }
+        assertThat(canonicalResp.getContentAsByteArray()).isNotEmpty();
+
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
 
         MockHttpServletRequest lockedReq = new MockHttpServletRequest("POST", "/eform/createpdf");
         LoggedInInfo.setLoggedInInfoIntoSession(lockedReq.getSession(), new LoggedInInfo());
