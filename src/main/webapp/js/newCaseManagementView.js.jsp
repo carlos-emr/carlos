@@ -3417,9 +3417,16 @@ function updateCPPNote() {
         origCaseNote = $F(caseNote);
         caseMgtEntryfrm.submit();
 
+        // A note add-on runs only if its page registered it here by name. The attribute used to be
+        // eval()'d, which let any markup reaching the note page name code to run; nothing in CARLOS
+        // renders span[note_addon], so add-ons must register in CARLOS_NOTE_ADDON_HANDLERS.
+        var noteAddonHandlers = window.CARLOS_NOTE_ADDON_HANDLERS || {};
         jQuery("span[note_addon]").each(function (i) {
             var func = jQuery(this).attr('note_addon');
-            eval(func + "()");
+            if (func && Object.prototype.hasOwnProperty.call(noteAddonHandlers, func)
+                    && typeof noteAddonHandlers[func] === 'function') {
+                noteAddonHandlers[func]();
+            }
         });
 
 

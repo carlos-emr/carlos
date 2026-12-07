@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.common;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -32,9 +33,13 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,8 +49,8 @@ import java.util.regex.Pattern;
  * Requests without a window context preserve the legacy standalone entry points.
  *
  * <p>Skips parameter inspection whenever no authenticated HTTP session exists, and never invokes
- * {@code getParameter*()} on web-service ({@code /ws/*}) write methods so unauthenticated or
- * web-service POST bodies are never parsed into heap by Tomcat before CXF/OAuth guards execute
+ * servlet parameter parsing on web-service ({@code /ws/*}) write methods. Signed context on these
+ * requests is validated from the query string before CXF/OAuth guards handle the body
  * (issues #6677 / #6854).</p>
  *
  * @since 2026-10-24
@@ -63,22 +68,42 @@ public final class ChartProgramContextFilter implements Filter {
         }
         String containerPath = ContainerRequestPath.of(http);
         boolean readMethod = isReadMethod(http.getMethod());
-        if (isWebServicePath(containerPath) && !readMethod) {
-            // Never trigger servlet form-body parsing on /ws/* POST/PUT/PATCH/DELETE requests;
-            // CXF/OAuth/SOAP guards own body validation and size limits for those endpoints.
-            chain.doFilter(request, response);
+        try {
+            HttpServletRequest contextRequest = isWebServicePath(containerPath) && !readMethod
+                    ? queryOnlyRequest(http)
+                    : contextValidationRequest(http, containerPath, readMethod);
+            if (contextRequest.getParameterValues(ChartProgramContext.PARAMETER) != null) {
+                ChartProgramContext.token(contextRequest);
+            }
+        } catch (SecurityException | IllegalArgumentException invalidContext) {
+            ((HttpServletResponse) response).sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid chart context");
             return;
         }
-        if (http.getParameterValues(ChartProgramContext.PARAMETER) != null) {
-            try {
-                ChartProgramContext.token(contextValidationRequest(http, containerPath, readMethod));
-            } catch (SecurityException invalidContext) {
-                ((HttpServletResponse) response).sendError(HttpServletResponse.SC_FORBIDDEN,
-                        "Invalid chart context");
-                return;
+        chain.doFilter(request, response);
+    }
+
+    @SuppressFBWarnings(value = "SERVLET_QUERY_STRING", justification = "The allowlisted query fields are used only "
+            + "to verify the signed session context and patient binding. Query values are neither echoed nor logged.")
+    private static HttpServletRequest queryOnlyRequest(HttpServletRequest request) {
+        Map<String, List<String>> queryParameters = new HashMap<>();
+        String query = request.getQueryString();
+        if (query != null && !query.isEmpty()) {
+            for (String entry : query.split("&")) {
+                String[] pair = entry.split("=", 2);
+                String name = URLDecoder.decode(pair[0], StandardCharsets.UTF_8);
+                if (ChartProgramContext.PARAMETER.equals(name) || isPatientParameter(name)) {
+                    String value = pair.length == 2 ? URLDecoder.decode(pair[1], StandardCharsets.UTF_8) : "";
+                    queryParameters.computeIfAbsent(name, ignored -> new ArrayList<>()).add(value);
+                }
             }
         }
-        chain.doFilter(request, response);
+        return new HttpServletRequestWrapper(request) {
+            @Override
+            public String[] getParameterValues(String name) {
+                List<String> values = queryParameters.get(name);
+                return values == null ? null : values.toArray(String[]::new);
+            }
+        };
     }
 
     private static boolean hasAuthenticatedSession(HttpServletRequest request) {
@@ -137,9 +162,10 @@ public final class ChartProgramContextFilter implements Filter {
                 return Collections.enumeration(getParameterMap().keySet());
             }
 
-            private boolean isPatientParameter(String name) {
-                return "demographicNo".equals(name) || "demographic_no".equals(name);
-            }
         };
+    }
+
+    private static boolean isPatientParameter(String name) {
+        return "demographicNo".equals(name) || "demographic_no".equals(name);
     }
 }

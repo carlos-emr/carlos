@@ -93,6 +93,18 @@ public interface ServiceRequestTokenDao extends AbstractDao<ServiceRequestToken>
     ServiceRequestToken findByTokenId(String token);
 
     /**
+     * Loads the request token with a row lock ({@code SELECT ... FOR UPDATE}) held until the
+     * caller's transaction ends. Must be called inside a transaction, as the first read of the
+     * row, by code that then updates or deletes that row: a locking read sees the latest committed
+     * state and opens no snapshot, so a concurrent approval, exchange or expiry cleanup makes the
+     * caller wait and then observe the outcome instead of failing with MariaDB error 1020.
+     *
+     * @param token String the request token identifier
+     * @return ServiceRequestToken the locked row, or {@code null} if no such token exists
+     */
+    ServiceRequestToken findByTokenIdForUpdate(String token);
+
+    /**
      * Atomically deletes the request token with the given id and returns the number of rows removed
      * (0 or 1). Used to consume an OAuth 1.0a request token exactly once: the DB row lock serializes
      * concurrent {@code /token} exchanges, so only the caller whose delete removes the row (rowcount
@@ -101,8 +113,25 @@ public interface ServiceRequestTokenDao extends AbstractDao<ServiceRequestToken>
     int deleteByTokenId(String token);
 
     /**
+     * Deletes all OAuth request tokens bound to the given provider.
+     *
+     * @param providerNo String the authorizing provider number
+     * @return int number of deleted request token rows
+     */
+    int deleteByProviderNo(String providerNo);
+
+    /**
+     * Deletes all OAuth request tokens belonging to the given registered service client.
+     *
+     * @param clientId Integer the service client identifier
+     * @return int number of deleted request token rows
+     */
+    int deleteByClientId(Integer clientId);
+
+    /**
      * Atomically sets {@code verifier} (and {@code providerNo} when non-blank) on the pending
-     * request token {@code tokenId} only if no verifier has been issued yet.
+     * request token {@code tokenId} only if no verifier has been issued yet. The row's
+     * {@code dateCreated} issue time is preserved, so consent never extends the token's expiry.
      *
      * @param tokenId String the request token identifier
      * @param verifier String the newly generated OAuth verifier

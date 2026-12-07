@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1e73a583fae3636a5fb916c9b4eada66e7a6e20e",
+  "comparisonSha256": "911c3ac38cccaa196b6d40342256e3b431ca14e3e52142570126c17bab96d88f",
+  "baselineCommit": "4a2793bdb2ddef509abddf910487b588cbdd2deb",
+  "baselineSourceTree": "1e73a583fae3636a5fb916c9b4eada66e7a6e20e",
+  "baselineReportSha256": "21fd0160f02673d3b80925e46f84cb100d3529d26ec7d002500b59df637bb91a",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 191,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.report.ReportActionSecurityMigrationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolverUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataReportingAccountIntegrationTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptByExample2ActionAuditUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ThirdApptAndInrReporterSecurityUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportScope.java": {
+      "lines": 86.36363636363636,
+      "instructions": 93.4959349593496,
+      "branches": 66.66666666666667,
+      "sourceBlob": "97943dc37c16348203e4d7d664cfef178d25c363"
+    }
+  },
+  "exclusions": {}
+}

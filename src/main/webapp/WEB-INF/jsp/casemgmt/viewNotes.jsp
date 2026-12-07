@@ -60,7 +60,8 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -99,8 +100,14 @@
     String paramDemoNo = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("demographicNo"));
 
 	LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoFromSession(request);
-	SecurityManager securityManager = new SecurityManager();
-	if(securityManager.hasWriteAccess("_" + request.getParameter("issue_code"),roleName$)) {
+	String issueCodeParam = request.getParameter("issue_code");
+	String issueOverride = issueCodeParam != null && !issueCodeParam.isBlank() ? "_" + issueCodeParam : "";
+	String canonicalParamDemoNo = paramDemoNo.isEmpty()
+			? null
+			: OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(paramDemoNo);
+	boolean validDemoParam = paramDemoNo.isEmpty() || canonicalParamDemoNo != null;
+	if(validDemoParam && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+			loggedInInfo, roleName$, "_casemgmt.notes", issueOverride, SecurityInfoManager.WRITE, canonicalParamDemoNo)) {
 %>
 <a href="javascript:void(0)" title='Add Item' onclick="return showEdit(event,'${carlos:forJavaScriptAttribute(cppTitle)}','',0,'','','','<carlos:encode value='<%= (String) request.getAttribute("addUrl") %>' context="javaScriptAttribute"/>0', '<carlos:encode value='<%= paramCmd %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("identUrl") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("cppIssue") %>' context="javaScriptAttribute"/>','','<carlos:encode value='<%= paramDemoNo %>' context="javaScriptAttribute"/>');">+</a>
 <% } else { %>

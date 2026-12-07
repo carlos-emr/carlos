@@ -84,6 +84,11 @@ import java.util.Map;
  */
 public final class OAuthRequestGuardInInterceptor extends AbstractPhaseInterceptor<Message> {
 
+    public static final String XML_MEDIA_EXTENSION = "xml";
+    public static final String JSON_MEDIA_EXTENSION = "json";
+    static final Map<String, String> MEDIA_TYPE_EXTENSIONS = Map.of(
+            XML_MEDIA_EXTENSION, "application/xml", JSON_MEDIA_EXTENSION, "application/json");
+
     /** Strict upper bound (8 KiB) for OAuth handshake and consent form bodies. */
     public static final int MAX_BODY_BYTES = 8 * 1024;
 
@@ -416,6 +421,10 @@ public final class OAuthRequestGuardInInterceptor extends AbstractPhaseIntercept
         }
         while (path.endsWith("/") && path.length() > 1) {
             path = path.substring(0, path.length() - 1);
+        }
+        int extensionStart = path.lastIndexOf('.');
+        if (extensionStart >= 0 && MEDIA_TYPE_EXTENSIONS.containsKey(path.substring(extensionStart + 1))) {
+            path = path.substring(0, extensionStart);
         }
         return asciiEndsWithIgnoreCase(path, "/authorize");
     }

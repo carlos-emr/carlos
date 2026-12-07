@@ -72,9 +72,10 @@
                 || !endDateString.matches("[0-9]{2}/[0-9]{4}")) throw new ParseException("Invalid report month", 0);
         startDate = dateFormatter.parse(startDateString);
         endDate = dateFormatter.parse(endDateString);
-        if (startDate.after(endDate)) throw new ParseException("Reversed report range", 0);
-    } catch (ParseException e) {
-        response.sendError(400, "Select a valid start and end month");
+        ProviderServiceReportUIBean.validateDateRange(startDate, endDate);
+    } catch (ParseException | IllegalArgumentException e) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select a valid start and end month within "
+                + ProviderServiceReportUIBean.MAX_MONTH_SPAN + " months");
         return;
     }
 

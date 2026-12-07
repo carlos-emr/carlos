@@ -13,19 +13,22 @@
 package io.github.carlos_emr.carlos.admin.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 /**
  * View gate for {@code admin/securityupdatesecurity.jsp}. Requires {@code r} on {@code _admin}
- * or {@code _admin.userAdmin} and enforces {@link UserAdminTargetValidator#mayAdministerLogin}
- * when a numeric {@code keyword} (security record ID) is supplied.
+ * or {@code _admin.userAdmin}, requires a positive {@code keyword} (security record ID), and
+ * enforces {@link UserAdminTargetValidator#mayAdministerLogin} on it before publishing the checked
+ * ID to the page as the {@code securityEditId} request attribute.
  *
  * @since 2026-04-13
  */
@@ -57,6 +60,7 @@ public final class ViewSecurityUpdateSecurity2Action extends ActionSupport {
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean authorized = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
@@ -66,19 +70,29 @@ public final class ViewSecurityUpdateSecurity2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }
 
-        Integer securityNo;
-        try {
-            securityNo = Integer.valueOf(request.getParameter("keyword"));
-            if (securityNo <= 0) throw new NumberFormatException();
-        } catch (NumberFormatException invalidId) {
-            ServletActionContext.getResponse().sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
-                    "Choose a valid login.");
+        Integer securityNo = parseSecurityNo(request.getParameter("keyword"));
+        if (securityNo == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid security record identifier");
             return NONE;
         }
         if (!targetValidator.mayAdministerLogin(loggedInInfo, securityNo)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
+        // The page reads this checked identifier, never the raw parameter, so it shows only this login.
         request.setAttribute("securityEditId", securityNo);
         return SUCCESS;
+    }
+
+    private static Integer parseSecurityNo(String raw) {
+        String trimmed = StringUtils.trimToNull(raw);
+        if (trimmed == null) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(trimmed);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

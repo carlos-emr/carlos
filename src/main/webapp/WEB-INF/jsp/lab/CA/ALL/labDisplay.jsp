@@ -1633,7 +1633,7 @@ input[id^='acklabel_']{
 
     <fieldset <%= versionChainReliable ? "" : "disabled" %>>
     <form name="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
-          id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" onsubmit="javascript:void(0);"
+          id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" onsubmit="return false;"
           action="javascript:void(0);">
         <input type="hidden" name="CSRF-TOKEN" value="">
 
@@ -1779,7 +1779,14 @@ input[id^='acklabel_']{
 
                                 <% } %>
 </div>
-                            </td>
+                            <% if (remoteFacilityIdString == null && hl7Lab != null && "ExcellerisON".equals(handler.getMsgType())
+                                        && StringUtils.isNotBlank(hl7Lab.getDiscipline())) { %>
+                                <div class="text-break" data-testid="lab-discipline">
+                                    <strong><fmt:message key="oscarMDS.index.msgDiscipline"/></strong>
+                                    <span><carlos:encode value='<%= hl7Lab.getDiscipline() %>' context="html"/></span>
+                                </div>
+                                <% } %>
+                                </td>
                         </tr>
                         <tr>
                             <td>

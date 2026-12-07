@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.admin.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +50,10 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -60,6 +64,7 @@ import static org.mockito.Mockito.when;
  * @since 2026-12-06
  */
 @Tag("unit")
+@Tag("service")
 @Tag("security")
 @Tag("admin")
 @DisplayName("UserAdminTargetValidator")
@@ -149,6 +154,16 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAssignRole(actor, "admin")).isTrue();
             assertThat(validator.mayAssignRole(actor, "siteroot")).isTrue();
             assertThat(validator.mayAssignRole(actor, "nonexistent")).isFalse();
+            // An unrestricted super-administrator may still administer their own account.
+            assertThat(validator.mayAdministerProvider(actor, "100")).isTrue();
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("100"))).containsExactly("100");
+        }
+
+        @Test
+        void shouldManageUnconfiguredLegacyAssignments_whenSuperAdmin() {
+            // A role deleted from secRole (or stored in another case) can still be cleaned up.
+            assertThat(validator.mayManageExistingRole(actor, "nonexistent")).isTrue();
+            assertThat(validator.mayManageExistingRole(actor, "ADMIN")).isTrue();
         }
     }
 
@@ -201,6 +216,72 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAssignRole(actor, "custom_super")).isFalse();
             assertThat(validator.mayAssignRole(actor, "doctor")).isTrue();
         }
+
+        @Test
+        void shouldWithholdRolesGrantingUnheldProtectedRights_fromDelegatedAdmin() {
+            for (String right : List.of("r", "u", "w", "d")) {
+                when(securityInfoManager.hasPrivilege(actor, "_admin.document", right, null)).thenReturn(true);
+            }
+            when(securityInfoManager.hasPrivilege(actor, "_team_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            when(secObjPrivilegeDao.findByObjectName("_admin.%")).thenReturn(java.util.Arrays.asList(
+                    privilege("doctor", "_admin.document", "x"),     // held by the actor
+                    privilege("doctor", "_admin.reporting", "o"),    // a deny only narrows the target
+                    privilege("doctor", "xadmin.reporting", "r"),    // LIKE '_' wildcard match, not protected
+                    privilege("nurse", "_admin.reporting", "r"),     // not held by the actor
+                    privilege("siteroot", "_admin.userAdmin", "w"),  // re-delegation, held but never assignable
+                    privilege(null, "_admin.reporting", "r"),
+                    new SecObjPrivilege(),
+                    null));
+            when(secObjPrivilegeDao.findByObjectName("_site_access_privacy%")).thenReturn(null);
+            when(secObjPrivilegeDao.findByObjectName("_team_access_privacy%"))
+                    .thenReturn(List.of(privilege("doctor", "_team_access_privacy", "r")));
+
+            assertThat(validator.assignableRoleNames(actor)).containsExactly("doctor");
+            assertThat(validator.mayAssignRole(actor, "nurse")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "siteroot")).isFalse();
+            assertThat(validator.mayManageExistingRole(actor, "nurse")).isFalse();
+            assertThat(validator.mayManageExistingRole(actor, "doctor")).isTrue();
+        }
+
+        @Test
+        void shouldRefuseOwnAccount_whenActorIsNotSuperAdmin() {
+            when(secUserRoleDao.getUserRoles("203")).thenReturn(List.of(userRole("203", "doctor", true)));
+
+            assertThat(validator.mayAdministerProvider(actor, "100")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, " 100 ")).isFalse();
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("100", " 100", "203")))
+                    .containsExactly("203");
+            Security ownLogin = new Security();
+            ownLogin.setProviderNo("100");
+            when(securityDao.find(11)).thenReturn(ownLogin);
+            assertThat(validator.mayAdministerLogin(actor, 11)).isFalse();
+        }
+
+        @Test
+        void shouldManageOnlyAssignableExistingRoles_whenActorLacksFullAdminWrite() {
+            assertThat(validator.mayManageExistingRole(actor, "doctor")).isTrue();
+            assertThat(validator.mayManageExistingRole(actor, "admin")).isFalse();
+            assertThat(validator.mayManageExistingRole(actor, "custom_super")).isFalse();
+            assertThat(validator.mayManageExistingRole(actor, "nonexistent")).isFalse();
+        }
+    }
+
+    @Test
+    void shouldRejectMalformedOrUnheldPrivileges_whenDelegatedAdministrationIsEvaluated() {
+        assertThat(validator.mayAdministerProvider(null, "200")).isFalse();
+        assertThat(validator.mayAdministerLogin(actor, null)).isFalse();
+        assertThat(validator.assignableRoleNames(null)).isEmpty();
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document,$42", "r")).isFalse();
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document$", "r")).isFalse();
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document", " ")).isFalse();
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document", "z")).isFalse();
+
+        for (String right : List.of("r", "u", "w", "d")) {
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_document$42", "x")).isFalse();
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_document", right, "42")).thenReturn(true);
+        }
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document$42", "x")).isTrue();
     }
 
     @Nested
@@ -211,7 +292,7 @@ class UserAdminTargetValidatorUnitTest {
         void enableMultisiteSiteScope() {
             CarlosProperties.getInstance().setProperty("multisites", "on");
             when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(true);
             when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of(site(1)));
             when(siteDao.getActiveSitesByProviderNo("200")).thenReturn(List.of(site(1)));
             when(siteDao.getActiveSitesByProviderNo("300")).thenReturn(List.of(site(2)));
@@ -236,41 +317,177 @@ class UserAdminTargetValidatorUnitTest {
         }
 
         @Test
-        void shouldRestrictSiteAssignmentAndSuperRootRole_forSiteScopedAdmin() {
+        void shouldFailClosed_whenSitePrivacyPolicyCannotBeRead() {
+            var failure = new IllegalStateException("Site policy unavailable");
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenThrow(failure);
+
+            assertThatThrownBy(() -> validator.isSuperAdmin(actor)).isSameAs(failure);
+            assertThatThrownBy(() -> validator.mayAdministerProvider(actor, "300")).isSameAs(failure);
+        }
+
+        @Test
+        void shouldRestrictSiteAssignmentAdminRoleAndUnrestrictedAdminTargets_forSiteScopedAdmin() {
+            when(secObjPrivilegeDao.findByObjectNames(List.of("_admin", "_all")))
+                    .thenReturn(List.of(privilege("custom_super", "_admin", "w")));
+            when(secUserRoleDao.getUserRoles("210")).thenReturn(List.of(userRole("210", "admin", true)));
+            when(siteDao.getActiveSitesByProviderNo("210")).thenReturn(List.of(site(1)));
+
             assertThat(validator.mayAssignSite(actor, 1)).isTrue();
             assertThat(validator.mayAssignSite(actor, 2)).isFalse();
             assertThat(validator.mayAssignSites(actor, List.of(1))).isTrue();
             assertThat(validator.mayAssignSites(actor, List.of(1, 2))).isFalse();
             assertThat(validator.mayAssignRole(actor, "siteroot")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "admin")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "custom_super")).isFalse();
             assertThat(validator.mayAssignRole(actor, "doctor")).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "210")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "100")).isFalse();
+
+            // A site-scoped full administrator holds _admin w, so protected sub-object grants do not limit it.
+            when(secObjPrivilegeDao.findByObjectName("_admin.%"))
+                    .thenReturn(List.of(privilege("nurse", "_admin.reporting", "r")));
+            assertThat(validator.mayAssignRole(actor, "nurse")).isTrue();
+
+            // Batch filtering hoists actor lookups and matches per-target decisions
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "doctor", true)));
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("200", "200", "210", "300", "-1", " ")))
+                    .containsExactly("200");
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of())).isEmpty();
+            assertThat(validator.filterAdministrableProviderNos(null, List.of("200"))).isEmpty();
+            assertThat(validator.assignedActiveSiteIds(null)).isEmpty();
+            assertThat(validator.sharesActiveSiteWith(null, "200")).isFalse();
+            when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of());
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("200"))).isEmpty();
+            assertThat(validator.sharesActiveSiteWith(actor, "200")).isFalse();
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(false);
+            assertThat(validator.filterAdministrableProviderNos(actor, java.util.Arrays.asList("200", null)))
+                    .containsExactly("200");
         }
 
         @Test
-        void shouldProtectAdminAndPrivacyObjectsAndEnforcePrivilegeCeiling_forNonSuperAdmin() {
+        void shouldProtectCaseInsensitiveCommaAndScopedObjects_forNonSuperAdmin() {
             assertThat(validator.isProtectedSecurityObject("_admin")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_ADMIN")).isTrue();
             assertThat(validator.isProtectedSecurityObject("_admin.billing")).isTrue();
-            assertThat(validator.isProtectedSecurityObject("_all")).isTrue();
-            assertThat(validator.isProtectedSecurityObject("_site_access_privacy")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_ALL")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_SITE_ACCESS_PRIVACY")).isTrue();
             assertThat(validator.isProtectedSecurityObject("_team_access_privacy")).isTrue();
             assertThat(validator.isProtectedSecurityObject("_site_access_privacy$12")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_demographic,_admin")).isTrue();
             assertThat(validator.isProtectedSecurityObject("_demographic")).isFalse();
 
             assertThat(validator.isPrivilegedRoleGroup("admin")).isTrue();
             assertThat(validator.isPrivilegedRoleGroup("ADMIN")).isTrue();
-            assertThat(validator.isPrivilegedRoleGroup("_principal")).isTrue();
-            assertThat(validator.isPrivilegedRoleGroup("siteroot")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("_PRINCIPAL")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("SiteRoot")).isTrue();
             assertThat(validator.isPrivilegedRoleGroup("doctor")).isFalse();
 
-            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "w", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilege(actor, "_demographic", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_demographic", "w", null)).thenReturn(false);
+            // A resource suffix is checked read-only against that resource, so its own override decides.
             when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "81")).thenReturn(true);
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$81", "r")).isTrue();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$82", "r")).isFalse();
+            // A suffix carrying another '$' is malformed: refused before any lookup, even one that would grant.
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "81$82")).thenReturn(true);
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$81$82", "r")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).isTrue();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_admin", "r")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic,_admin", "r")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_site_access_privacy", "o")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$", "r")).isFalse();
+
+            // Scoped $ override uses hasPrivilegeReadOnly so patient-specific deny overrides base grant
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "123")).thenReturn(false);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "456")).thenReturn(true);
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$123", "r")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$456", "r")).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("Shared staff administration lock")
+    class StaffAdministrationLock {
+
+        @Test
+        void shouldTakeTheLockThenRefuse_whenNoAdministratorIsSignedIn() {
+            assertThatThrownBy(() -> validator.lockForStaffAdministration(null))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verify(secRoleDao).lockRoleAdministration();
+        }
+
+        @Test
+        void shouldAllowFullAndDelegatedAdministrators_afterRecheckingUnderTheLock() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            validator.lockForStaffAdministration(actor);
+
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            assertThat(validator.changeStaffLogin(actor, () -> "written")).isEqualTo("written");
+            verify(secRoleDao, times(2)).lockRoleAdministration();
+        }
+
+        @Test
+        void shouldRefuseBeforeTheWrite_whenTheAdministratorNoLongerHoldsUserAdminWrite() {
+            // Rights read after the lock decide: a grant removed a moment earlier is honoured.
+            assertThatThrownBy(() -> validator.changeStaffLogin(actor, () -> {
+                throw new AssertionError("The login writer ran without current authority");
+            })).isInstanceOf(SecurityException.class).hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verify(secRoleDao).lockRoleAdministration();
+        }
+
+        @Test
+        void shouldPassTheStoredFormerRoleToTheWriter_whenTheAssignmentBelongsToTheTarget() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            when(secUserRoleDao.find(12L)).thenReturn(userRole("200", "doctor", true));
+
+            assertThat(validator.changeStaffRole(actor, "200", "nurse", 12, former -> "was " + former))
+                    .isEqualTo("was doctor");
+            // A delete names no new role, and a page that checks the assignment itself passes none.
+            assertThat(validator.changeStaffRole(actor, "200", null, null, former -> "former " + former))
+                    .isEqualTo("former null");
+            verify(secRoleDao, times(2)).lockRoleAdministration();
+        }
+
+        @Test
+        void shouldRefuseBeforeTheWriter_whenTheTargetRoleOrAssignmentIsOutOfScope() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            when(secUserRoleDao.find(13L)).thenReturn(userRole("201", "doctor", true));
+            Function<String, String> writer = former -> {
+                throw new AssertionError("The role writer ran for a refused change");
+            };
+
+            // An unconfigured role, a missing assignment, and another provider's assignment.
+            for (Runnable change : List.<Runnable>of(
+                    () -> validator.changeStaffRole(actor, "200", "nonexistent", null, writer),
+                    () -> validator.changeStaffRole(actor, "200", "nurse", 12, writer),
+                    () -> validator.changeStaffRole(actor, "200", "nurse", 13, writer))) {
+                assertThatThrownBy(change::run)
+                        .isInstanceOf(SecurityException.class)
+                        .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+        }
+
+        @Test
+        void shouldRefuseADelegatedAdministrator_whenTheTargetOrStoredRoleIsAdministrative() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "admin", true)));
+            when(secUserRoleDao.getUserRoles("203")).thenReturn(List.of(userRole("203", "doctor", true)));
+            when(secUserRoleDao.find(14L)).thenReturn(userRole("203", "admin", true));
+            Function<String, String> writer = former -> {
+                throw new AssertionError("The role writer ran for a refused change");
+            };
+
+            assertThatThrownBy(() -> validator.changeStaffRole(actor, "200", "-", null, writer))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            // The target is ordinary, but the stored assignment it would replace grants administration.
+            assertThatThrownBy(() -> validator.changeStaffRole(actor, "203", "-", 14, writer))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
     }
 }

@@ -751,7 +751,7 @@
                 <fieldset>
                     <legend><fmt:message key="inboxmanager.document.Comment"/></legend>
                     <form name="acknowledgeForm_<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" id="acknowledgeForm_<carlos:encode value='<%= docId %>' context="htmlAttribute"/>"
-                          onsubmit="updateStatus('acknowledgeForm_<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>');" method="post"
+                          onsubmit="updateStatus('acknowledgeForm_<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>'); return false;" method="post"
                           action="javascript:void(0);">
 
                         <table width="100%" height="100%" border="0" cellspacing="0" cellpadding="0">

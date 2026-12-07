@@ -49,7 +49,6 @@
 	if (session.getAttribute("userrole") == null) {
 		response.sendRedirect(request.getContextPath() + "/logoutPage");
 	}
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     String country = request.getLocale().getCountry();
     String orderByRequest = request.getParameter("orderby");
     String orderBy = "";
@@ -250,12 +249,8 @@
                     </thead>
                     <tbody>
                     <%
-                        ArrayList<HashMap<String, ? extends Object>> eForms;
-                        if (groupView.equals("")) {
-                            eForms = EFormUtil.listPatientEForms(orderBy, EFormUtil.CURRENT, demographic_no, roleName$);
-                        } else {
-                            eForms = EFormUtil.listPatientEForms(orderBy, EFormUtil.CURRENT, demographic_no, groupView, roleName$);
-                        }
+                        ArrayList<HashMap<String, ? extends Object>> eForms =
+                                EFormUtil.listPatientEForms(loggedInInfo, orderBy, EFormUtil.CURRENT, demographic_no, groupView);
 
                         for (int i = 0; i < eForms.size(); i++) {
                             HashMap<String, ? extends Object> curform = eForms.get(i);

@@ -142,7 +142,8 @@
     // replaces enforces _measurement, while this page requires only _eform read. Without the check a
     // user with eForm access alone received the patient's full dated HT/WT/HEAD series.
     boolean measurementsPermitted = SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(
-            LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "r", eForm.getDemographicNo());
+            LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "r",
+            LegacyMeasurementHistory.measurementPrivilegeDemographic(eForm.getDemographicNo()));
     eForm.setFormHtml(LegacyMeasurementHistory.embed(
             eForm.getFormHtml(), eForm, measurementsPermitted));
 
