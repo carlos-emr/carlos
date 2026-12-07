@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "554a24b16e8a44b4cb07441a190c4efdb7653740",
+  "comparisonSha256": "eceebb0c4e8588ef8ef981354ab4dc351ee8f2c4963060b86a2c4de465cdec28",
+  "baselineCommit": "d2c222adafe638631ffc8339075809058b3bfc0c",
+  "baselineSourceTree": "554a24b16e8a44b4cb07441a190c4efdb7653740",
+  "baselineReportSha256": "c4e38de809af456e974490da12d9ac9ef98442a36281dd6f6dacd1dd2f15fee3",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven Surefire suites with fresh JaCoCo execution on the PR revision",
+  "baselineTestCounts": {
+    "tests": 840,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomTemplateUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentLinkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.MessageResourcesMcedtBundleUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.Update2ActionUploadUnitTest",
+    "io.github.carlos_emr.carlos.measurements.web.MeasurementData2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.measurements.web.MeasurementDataPostGuardUnitTest",
+    "io.github.carlos_emr.carlos.utility.ActionMessageTextUnitTest",
+    "io.github.carlos_emr.carlos.utility.FormSubmissionGuardUnitTest",
+    "io.github.carlos_emr.carlos.utility.FormSubmissionGuardWiringRegressionTest",
+    "io.github.carlos_emr.carlos.utility.HtmlResponseUnitTest",
+    "io.github.carlos_emr.carlos.web.JsonResponseHeaderRegressionTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineTestReportsSha256": "f30d46149ffd5701e74b69a100dba72d1b523184a783a08141e0991a31141699",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 81.63265306122449,
+      "instructions": 79.69052224371373,
+      "branches": 100.0,
+      "sourceBlob": "9d7e2ccb6f611e25b2292081ed5a0c4acdd9c756"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/HtmlResponse.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "87e5e70ec95d99ab9667c2c80283635dbb6877df"
+    }
+  },
+  "exclusions": {}
+}
