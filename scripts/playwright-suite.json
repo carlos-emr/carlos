@@ -376,7 +376,7 @@
         "PREAUTH_DOS_MONITORING_USER",
         "PREAUTH_DOS_MONITORING_PASSWORD"
       ],
-      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, unprotected multipart GET /index passes, and normal clinician login and heartbeat remain healthy. With PREAUTH_DOS_MONITORING_URL (the loopback Tomcat /monitoring URL) and a monitoring-role Tomcat account in PREAUTH_DOS_MONITORING_USER/PASSWORD, it also verifies JavaMelody still records the signed-in page's JSP renders."
+      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, an unprotected multipart GET that reaches CSRFGuard (/logoutPage) passes, and normal clinician login and heartbeat remain healthy. With PREAUTH_DOS_MONITORING_URL (the loopback Tomcat /monitoring URL) and a monitoring-role Tomcat account in PREAUTH_DOS_MONITORING_USER/PASSWORD, it also verifies that opening the signed-in schedule raises JavaMelody's hit count for that view's JSP."
     },
     {
       "name": "application-health",

@@ -25,14 +25,16 @@
  *   3. Inbound SOAP multipart and compressed probes (#6592, #6676): POST /ws/LoginService
  *      with Content-Type: multipart/related or Content-Encoding: gzip answers 415 (or 403/400
  *      if blocked earlier by front-door WAF), never 200/500.
- *   4. Unprotected multipart passthrough (#6563): unauthenticated multipart GET /index
- *      is not rejected with 400/413 by CSRFGuard.
+ *   4. Unprotected multipart passthrough (#6563): unauthenticated multipart GET /logoutPage
+ *      is not rejected with 400/413 by CSRFGuard. (/index would not test it: RootEntryRedirectFilter
+ *      forwards it to the login JSP before CSRFGuard, which filters REQUEST dispatches only.)
  *   5. Normal clinical login workflow: logs in through the login page, verifies the
  *      authenticated heartbeat returns {"valid":true}, and optionally captures verification
  *      screenshots to PREAUTH_DOS_SCREENSHOT_DIR.
  *   6. JavaMelody JSP timing (#6588 review): when PREAUTH_DOS_MONITORING_URL names the
- *      loopback-only Tomcat /monitoring endpoint, the signed-in page's JSP renders appear in
- *      JavaMelody's JSP counter, proving CarlosMonitoringFilter kept JSP timing while it still
+ *      loopback-only Tomcat /monitoring endpoint, opening the signed-in schedule raises
+ *      JavaMelody's hit count for that one view (/WEB-INF/jsp/provider/providercontrol),
+ *      proving CarlosMonitoringFilter kept JSP timing while it still
  *      never reads request bodies. /monitoring is refused at the nginx edge, so this step needs
  *      the direct loopback Tomcat URL; without it the result reports jspTiming "not-configured".
  *      web.xml also puts /monitoring behind BASIC auth (Tomcat role "monitoring") with a
@@ -100,11 +102,11 @@ async function jspCounterSnapshot(request, monitoringUrl, user, password) {
     + (resp.status() === 401 ? ' (set PREAUTH_DOS_MONITORING_USER/PASSWORD to a "monitoring" role account)' : ''));
   const body = await resp.json();
   assert(Array.isArray(body), `JavaMelody's jsp counter export is not a list: ${JSON.stringify(body).slice(0, 200)}`);
-  const views = body.filter((r) => r && typeof r.name === 'string');
-  return {
-    total: views.reduce((sum, r) => sum + (Number(r.hits) || 0), 0),
-    names: views.map((r) => r.name),
-  };
+  const hits = new Map();
+  for (const row of body) {
+    if (row && typeof row.name === 'string') hits.set(row.name, Number(row.hits) || 0);
+  }
+  return hits;
 }
 
 function assertNoSessionCookie(names, description) {
@@ -192,29 +194,28 @@ async function main(state = {}) {
     `expected 415 (or WAF refusal) for gzip SOAP POST, got ${soapGzip.status()}`,
   );
 
-  // #6563: unprotected multipart GET must not be rejected with 400/413 by CSRFGuard.
-  const multipartGet = await anon.get(app('/index'), {
+  // #6563: unprotected multipart GET must not be rejected with 400/413 by CSRFGuard. The route
+  // must reach CSRFGuard: /index is answered by RootEntryRedirectFilter's forward to the login
+  // JSP, and CSRFGuard filters REQUEST dispatches only, so /logoutPage is probed instead.
+  const multipartGet = await anon.get(app('/logoutPage?request_locale=en'), {
     failOnStatusCode: false,
+    maxRedirects: 0,
     headers: { 'Content-Type': 'multipart/form-data; boundary=unprotected' },
   });
   assert(
     multipartGet.status() === 200,
-    `expected 200 for unprotected multipart GET /index, got ${multipartGet.status()}`,
+    `expected 200 for unprotected multipart GET /logoutPage, got ${multipartGet.status()}`,
   );
+  assertNoSessionCookie(setCookieNames(multipartGet), 'unprotected multipart GET /logoutPage');
 
-  // #6588 review: read JavaMelody's JSP counter before the browser renders anything, so the
-  // check below proves this run's own JSP renders were timed.
+  // #6588 review: JavaMelody's JSP counter, read through the loopback-only /monitoring page.
   const monitoringUrl = process.env.PREAUTH_DOS_MONITORING_URL || '';
   const monitoringUser = process.env.PREAUTH_DOS_MONITORING_USER || '';
   const monitoringPassword = process.env.PREAUTH_DOS_MONITORING_PASSWORD || '';
-  let jspBefore = null;
   if (monitoringUrl) {
     const parsed = new URL(monitoringUrl);
     assert(['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname),
       'PREAUTH_DOS_MONITORING_URL must be a loopback URL: /monitoring only answers loopback callers');
-    // An anonymous context: the loopback restriction and the monitoring account admit the
-    // caller, never a clinical session.
-    jspBefore = await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword);
   }
 
   // Capture login page screenshot if requested before logging in.
@@ -239,15 +240,22 @@ async function main(state = {}) {
 
   await screenshot(signedInPage, screenshotDir, 'authenticated-clinical-home');
 
-  // #6588 review: JavaMelody must still time the JSPs Struts forwards to for ordinary pages.
+  // #6588 review: JavaMelody must still time the JSP Struts forwards to for a signed-in page.
+  // Count one known view before and after this session renders it, so neither the anonymous
+  // login page nor an older entry for the view can satisfy the check. An anonymous request
+  // context reads the counter: the loopback restriction and the monitoring account admit it,
+  // never a clinical session.
   let jspTiming = 'not-configured';
-  if (jspBefore) {
-    const jspAfter = await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword);
-    assert(jspAfter.total > jspBefore.total,
-      `JavaMelody timed no JSP render while the login and signed-in pages loaded (jsp hits ${jspBefore.total} -> ${jspAfter.total})`);
-    assert(jspAfter.names.some((name) => name.startsWith('/WEB-INF/jsp/')),
-      `JavaMelody's jsp counter lists no /WEB-INF/jsp view: ${JSON.stringify(jspAfter.names.slice(0, 10))}`);
-    jspTiming = `recorded (${jspAfter.total - jspBefore.total} JSP render(s) during this check)`;
+  if (monitoringUrl) {
+    const view = '/WEB-INF/jsp/provider/providercontrol';
+    const before = (await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword)).get(view) || 0;
+    const schedule = await signedInPage.goto(app('/provider/providercontrol'), { waitUntil: 'domcontentloaded' });
+    assert(schedule && schedule.status() === 200,
+      `expected 200 for the signed-in schedule page, got ${schedule && schedule.status()}`);
+    const after = (await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword)).get(view) || 0;
+    assert(after > before,
+      `JavaMelody timed no render of ${view} while the signed-in schedule loaded (hits ${before} -> ${after})`);
+    jspTiming = `recorded (${view} hits ${before} -> ${after})`;
   }
 
   assertStrictPage(recorder);
