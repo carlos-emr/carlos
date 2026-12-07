@@ -79,7 +79,7 @@ public class MyGroupMembershipService {
      */
     @Transactional
     public int deleteSelectedMembers(Map<String, String[]> parameters) {
-        return deleteSelectedMembers(null, parameters);
+        return removeMembers(selectedMembers(parameters));
     }
 
     /**
@@ -101,6 +101,10 @@ public class MyGroupMembershipService {
                 }
             }
         }
+        return removeMembers(members);
+    }
+
+    private int removeMembers(List<SelectedMember> members) {
         int deleted = 0;
         for (SelectedMember member : members) {
             MyGroupPrimaryKey key = new MyGroupPrimaryKey();
