@@ -47,6 +47,11 @@ public class DrilldownQueryHandler extends AbstractQueryHandler {
     }
 
     @Override
+    protected boolean isPatientScopedResult() {
+        return true;
+    }
+
+    @Override
     public List<?> execute() {
 
         logger.info("Executing Drilldown Query");
@@ -58,8 +63,9 @@ public class DrilldownQueryHandler extends AbstractQueryHandler {
 
     @Override
     public void setQuery(String query) {
-        String finalQuery = super.buildQuery(query);
-        super.setQuery(finalQuery);
+        BoundQuery built = super.buildBoundQuery(query);
+        super.setBoundQuery(built);
+        super.setQuery(built.sql());
     }
 
     public List<String[]> getTable() {
