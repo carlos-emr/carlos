@@ -183,6 +183,24 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return query.getResultList();
     }
 
+    @Override
+    public List<Hl7TextInfo> findLabelHistory(String accession, String feed, String facility, String healthNumber) {
+        if (accession == null || accession.isBlank()) return List.of();
+        boolean ontario = "ExcellerisON".equals(feed);
+        String health = LabRoutingLookupDao.hl7HealthNumber(healthNumber);
+        if (ontario && (facility == null || facility.isBlank() || health == null || health.isBlank())) return List.of();
+        List<Hl7TextInfo> history = entityManager.createQuery("""
+                select h from Hl7TextInfo h left join Hl7TextMessage m on m.id = h.labNumber
+                where h.accessionNumber = :accession and
+                  ((:ontario = false and coalesce(m.type, '') <> 'ExcellerisON') or
+                   (:ontario = true and m.type = 'ExcellerisON' and h.sendingFacility = :facility))
+                order by h.obrDate desc
+                """, Hl7TextInfo.class).setParameter("accession", accession).setParameter("ontario", ontario)
+                .setParameter("facility", facility).getResultList();
+        return ontario ? history.stream().filter(h -> facility.equals(h.getSendingFacility())
+                && health.equals(LabRoutingLookupDao.hl7HealthNumber(h.getHealthNumber()))).toList() : history;
+    }
+
     // Calgary labs are associated by Accession number usually. Glucose labs are not, but can be
     // found by filler number
     @Override
@@ -201,7 +219,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
 
     @Override
     public List<Hl7TextMessageInfo> getMatchingLabs(String hl7msg) {
-        String sql = "SELECT a.lab_no as id, m2.message, a.lab_no AS lab_no_A, b.lab_no AS lab_no_B, a.obr_date as labDate_A, b.obr_date as labDate_B FROM hl7TextInfo a, hl7TextInfo b, hl7TextMessage m2 WHERE m2.lab_id = a.lab_no AND a.accessionNum !='' AND a.accessionNum=b.accessionNum AND b.lab_no IN ( SELECT lab_id FROM hl7TextMessage WHERE message=?1 ) ORDER BY a.obr_date, a.lab_no";
+        String sql = "SELECT a.lab_no as id, m2.message, a.lab_no AS lab_no_A, b.lab_no AS lab_no_B, a.obr_date as labDate_A, b.obr_date as labDate_B FROM hl7TextInfo a, hl7TextInfo b, hl7TextMessage m2 WHERE m2.lab_id = a.lab_no AND COALESCE(m2.type,'') <> 'ExcellerisON' AND a.accessionNum !='' AND a.accessionNum=b.accessionNum AND b.lab_no IN ( SELECT lab_id FROM hl7TextMessage WHERE message=?1 ) ORDER BY a.obr_date, a.lab_no";
         Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo.class);
         try {
             query.setParameter(1, (new String(Base64.getEncoder().encode(hl7msg.getBytes(MiscUtils.DEFAULT_UTF8_ENCODING)), MiscUtils.DEFAULT_UTF8_ENCODING)));
@@ -219,7 +237,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     @Override
     public List<Hl7TextMessageInfo2> getMatchingLabsByAccessionNo(String accession) {
         if (accession != null) {
-            String sql = "SELECT a.lab_no as id,  m2.message,  a.lab_no AS lab_no_A,  a.obr_date as labDate_A  FROM hl7TextInfo a, hl7TextMessage m2  WHERE  m2.lab_id = a.lab_no AND  a.accessionNum = ?1 ORDER BY a.obr_date, a.lab_no";
+            String sql = "SELECT a.lab_no as id,  m2.message,  a.lab_no AS lab_no_A,  a.obr_date as labDate_A  FROM hl7TextInfo a, hl7TextMessage m2  WHERE m2.lab_id = a.lab_no AND COALESCE(m2.type,'') <> 'ExcellerisON' AND a.accessionNum = ?1 ORDER BY a.obr_date, a.lab_no";
             Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo2.class);
 
             query.setParameter(1, accession);
@@ -270,7 +288,17 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findByLabIdViaMagic(Integer labNo) {
-        String sql = "SELECT a, b FROM Hl7TextInfo a, Hl7TextInfo b WHERE a.accessionNumber <> '' AND a.accessionNumber = b.accessionNumber AND b.labNumber = ?1 ORDER BY a.finalResultCount, a.obrDate, a.labNumber";
+        String sql = """
+                select a, b from Hl7TextInfo b left join Hl7TextMessage mb on mb.id = b.labNumber
+                join Hl7TextInfo a on a.accessionNumber = b.accessionNumber
+                left join Hl7TextMessage ma on ma.id = a.labNumber
+                where b.labNumber = ?1 and a.accessionNumber <> '' and
+                      (a.labNumber = b.labNumber or
+                       (coalesce(ma.type, '') <> 'ExcellerisON' and coalesce(mb.type, '') <> 'ExcellerisON') or
+                       (ma.type = 'ExcellerisON' and mb.type = 'ExcellerisON' and
+                        a.sendingFacility <> '' and a.sendingFacility = b.sendingFacility))
+                order by a.finalResultCount, a.obrDate, a.labNumber
+                """;
         Query q = entityManager.createQuery(sql);
         q.setParameter(1, labNo);
         return q.getResultList();
@@ -613,7 +641,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
 
     @Override
     public List<Hl7TextInfo> findByFillerOrderNumber(String fillerOrderNum) {
-        String sql = "SELECT h FROM " + modelClass.getName() + " h WHERE h.fillerOrderNum = ?1 ORDER BY id";
+        String sql = "SELECT h FROM " + modelClass.getName() + " h WHERE h.fillerOrderNum = ?1 AND NOT EXISTS (SELECT m.id FROM Hl7TextMessage m WHERE m.id = h.labNumber AND m.type = 'ExcellerisON') ORDER BY h.id";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, fillerOrderNum);
         return query.getResultList();

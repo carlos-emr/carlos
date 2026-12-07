@@ -232,7 +232,7 @@
 					</thead>
 					<tbody>
 					<%
-						ArrayList<HashMap<String, ? extends Object>> forms = EFormUtil.listPatientEForms(orderBy, EFormUtil.DELETED, demographic_no, null);
+						ArrayList<HashMap<String, ? extends Object>> forms = EFormUtil.listPatientEForms(loggedInInfo, orderBy, EFormUtil.DELETED, demographic_no, null);
 						for (int i=0; i< forms.size(); i++) {
 							HashMap<String, ? extends Object> curform = forms.get(i);
 					%>

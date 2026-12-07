@@ -195,6 +195,64 @@ class NotesServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
+        @DisplayName("should ignore stale session userrole when active DB roles have been revoked")
+        void shouldReturnEmptyNotes_whenSessionUserRoleIsStaleAndDbRolesRevoked() {
+            Provider testProvider = new Provider();
+            testProvider.setProviderNo("100");
+            var staleSession = new org.springframework.mock.web.MockHttpSession();
+            staleSession.setAttribute("userrole", "doctor,admin");
+            staleSession.setAttribute("user", "100");
+            when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(testProvider);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("100");
+            when(mockLoggedInInfo.getSession()).thenReturn(staleSession);
+            // Active DB roles are now empty after revocation.
+            when(mockSecUserRoleDao.getUserRoles("100")).thenReturn(java.util.List.of());
+            // Everything else would let the note query run, so only the revoked roles can stop it.
+            org.mockito.Mockito.lenient().when(mockCaseManagementMgr.isClientInProgramDomain("100", "456")).thenReturn(true);
+            ProgramProvider pp = new ProgramProvider();
+            pp.setProgramId(1L);
+            org.mockito.Mockito.lenient().when(mockProgramManager2.getCurrentProgramInDomain(any(LoggedInInfo.class), eq("100")))
+                .thenReturn(pp);
+            var note = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay.class);
+            org.mockito.Mockito.lenient().when(note.getNoteId()).thenReturn(17);
+            var selection = new NoteSelectionResult();
+            selection.getNotes().add(note);
+            org.mockito.Mockito.lenient().when(mockNoteService.findNotes(any(LoggedInInfo.class), any(NoteSelectionCriteria.class)))
+                .thenReturn(selection);
+
+            ObjectNode body = objectMapper.createObjectNode();
+
+            Response response = request().path("/notes/456/all")
+                .query("numToReturn", 20)
+                .query("offset", 0)
+                .post(body);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            NoteSelectionTo1 result = response.readEntity(NoteSelectionTo1.class);
+            assertThat(result.getNotelist()).isEmpty();
+            org.mockito.Mockito.verifyNoInteractions(mockNoteService);
+        }
+
+        @Test
+        @DisplayName("should return empty notes without querying roles when provider number is null or blank, or when role list is null")
+        void shouldReturnEmptyNotes_whenLoggedInProviderNoIsNullOrBlank() {
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(null).thenReturn("   ").thenReturn("100");
+            when(mockSecUserRoleDao.getUserRoles("100")).thenReturn(null);
+
+            for (int i = 0; i < 3; i++) {
+                Response response = request().path("/notes/456/all")
+                    .query("numToReturn", 20)
+                    .query("offset", 0)
+                    .post(objectMapper.createObjectNode());
+
+                assertThat(response.getStatus()).isEqualTo(200);
+                NoteSelectionTo1 result = response.readEntity(NoteSelectionTo1.class);
+                assertThat(result.getNotelist()).isEmpty();
+            }
+            org.mockito.Mockito.verifyNoInteractions(mockNoteService);
+        }
+
+        @Test
         @DisplayName("should write midnight and epoch-day note timestamps as epoch milliseconds")
         void shouldWriteNoteTimestampsAsEpochMillis_whenTheyFallOnMidnightOrEpochDay() {
             // Issue #3877: an observation date picked as a bare date is stored at midnight and used
