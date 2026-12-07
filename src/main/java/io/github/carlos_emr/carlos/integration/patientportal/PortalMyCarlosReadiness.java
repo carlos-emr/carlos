@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.DocumentIdCalculator;
 import java.util.ArrayList;
 import java.util.List;
@@ -154,6 +155,8 @@ public final class PortalMyCarlosReadiness {
         }
     }
 
+    // IMPROPER_UNICODE is a false positive: only the Level enum's own name is lower-cased, with Locale.ROOT.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "enum constant name, folded with Locale.ROOT")
     private static void record(Level level, String mode, String outcome, String goLiveRef) {
         String state = mode + " " + outcome;
         String previous = (level == Level.APPROVAL ? LAST_APPROVAL : LAST_SENDER).getAndSet(state);

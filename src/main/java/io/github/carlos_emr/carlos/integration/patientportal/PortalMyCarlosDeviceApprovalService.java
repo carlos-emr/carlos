@@ -16,6 +16,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -758,7 +759,10 @@ final class PortalMyCarlosDeviceApprovalService {
             return value == null ? null : value.toInstant();
         }
         static void timestamp(PreparedStatement statement, int index, Instant value) throws SQLException {
-            statement.setTimestamp(index, value == null ? null : Timestamp.from(value), utc());
+            // MariaDB Connector/J throws a NullPointerException for setTimestamp(index, null, calendar), and
+            // MariaDbCompatibilityDriver passes it straight through, so an empty time is bound as SQL NULL.
+            if (value == null) statement.setNull(index, Types.TIMESTAMP);
+            else statement.setTimestamp(index, Timestamp.from(value), utc());
         }
         static Bytes bytes(byte[] value) { return value == null ? null : new Bytes(value);
         }
