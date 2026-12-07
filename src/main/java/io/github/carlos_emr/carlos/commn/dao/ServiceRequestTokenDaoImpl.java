@@ -67,4 +67,23 @@ public class ServiceRequestTokenDaoImpl extends AbstractDaoImpl<ServiceRequestTo
         query.setParameter(1, token);
         return query.executeUpdate();
     }
+
+    @Override
+    public int setVerifierIfUnset(String tokenId, String verifier, String providerNo) {
+        if (providerNo != null && !providerNo.isBlank()) {
+            Query query = this.entityManager.createQuery(
+                    "UPDATE ServiceRequestToken x SET x.verifier = ?1, x.providerNo = ?2 "
+                            + "WHERE x.tokenId = ?3 AND (x.verifier IS NULL OR x.verifier = '')");
+            query.setParameter(1, verifier);
+            query.setParameter(2, providerNo);
+            query.setParameter(3, tokenId);
+            return query.executeUpdate();
+        }
+        Query query = this.entityManager.createQuery(
+                "UPDATE ServiceRequestToken x SET x.verifier = ?1 "
+                        + "WHERE x.tokenId = ?2 AND (x.verifier IS NULL OR x.verifier = '')");
+        query.setParameter(1, verifier);
+        query.setParameter(2, tokenId);
+        return query.executeUpdate();
+    }
 }

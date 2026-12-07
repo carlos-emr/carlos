@@ -52,6 +52,7 @@ public class DemographicSetEligibility2Action extends ActionSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @Override
     public String execute() throws java.io.IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

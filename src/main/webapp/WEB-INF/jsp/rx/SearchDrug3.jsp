@@ -1001,9 +1001,9 @@ function renderRxStage() {
                                                     <a href="javascript:goOMD();" title="<fmt:message key="SearchDrug.help.OMD"/>"><fmt:message key="SearchDrug.msgOMDLookup"/></a>
                                                     <%}%>
                                                     <security:oscarSec roleName="<%=roleName2$%>" objectName="_rx" rights="x">
-                                                    <input id="saveButton" type="button"  class="btn btn-primary btn-sm" onclick="updateSaveAllDrugsPrintCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveAndPrint"/>" title="<fmt:message key="SearchDrug.help.SaveAndPrint"/>" />
+                                                    <input id="saveButton" type="button"  class="btn btn-primary btn-sm" onpointerdown="keepQuantityFocusedUntilSaveClick(event)" onclick="this.focus(); updateSaveAllDrugsPrintCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveAndPrint"/>" title="<fmt:message key="SearchDrug.help.SaveAndPrint"/>" />
                                                     </security:oscarSec>
-                                                    <input id="saveOnlyButton" type="button"  class="btn btn-secondary btn-sm" onclick="updateSaveAllDrugsCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveOnly"/>" title="<fmt:message key="SearchDrug.help.Save"/>"/>
+                                                    <input id="saveOnlyButton" type="button"  class="btn btn-secondary btn-sm" onpointerdown="keepQuantityFocusedUntilSaveClick(event)" onclick="this.focus(); updateSaveAllDrugsCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveOnly"/>" title="<fmt:message key="SearchDrug.help.Save"/>"/>
                                                 </div>
                                             </td>
 
@@ -2147,24 +2147,10 @@ function renderRxStage() {
         var data="demoNo="+demoNo+"&showall=<%=showall%>&rand=" +  Math.floor(Math.random()*10001);
         var url= ctx + "/rx/rePrescribe2";
         data += "&method=repcbAllLongTerm";
-        var pricePanels = '#rxText [id^="cost_"]';
-        var previouslyStaged;
         CarlosAjax.updater({success: 'rxText'}, url, {
             onFailure: reportRefusedRequest, method: 'post', parameters: data, insertion: 'bottom',
-            onSuccess: function () {
-                previouslyStaged = new Set(document.querySelectorAll(pricePanels));
-                renderRxStage();
-            },
-            onComplete: function (transport) {
-                // This path inserts the cards without running their inline calculation scripts.
-                if (!transport.updateSucceeded) return;
-                for (const panel of document.querySelectorAll(pricePanels)) {
-                    if (!previouslyStaged.has(panel)) {
-                        refreshDrugPrice(panel.id.slice('cost_'.length), panel.dataset.priceQuantity);
-                    }
-                }
-            }
-				});
+            evalScripts: true, onSuccess: renderRxStage
+        });
         return false;
     }
 
@@ -3064,8 +3050,19 @@ function getReRxCheckboxByUiRefId(uiRefId) {
     return document.getElementById('reRxCheckBox_' + uiRefId);
 }
 
-function updateQty(element) {
-    return requestRxCalculation(element, 'updateQty', false);
+// Quantity blur displays a calculation status above the buttons. Keep the pressed
+// button under the pointer until a real click (including touch) has completed.
+function keepQuantityFocusedUntilSaveClick(event) {
+    if (event.isPrimary && event.button === 0 && document.activeElement?.matches('#drugForm input[id^="quantity_"]')) {
+        event.preventDefault();
+    }
+}
+
+function updateQty(element, nextFocus) {
+    // The button's click focuses it and commits the edit before the existing save
+    // validation runs. A refused calculation still blocks both saving and printing.
+    const movingToSave = nextFocus?.id === 'saveButton' || nextFocus?.id === 'saveOnlyButton';
+    return requestRxCalculation(element, 'updateQty', false, movingToSave);
 }
 
 function parseIntr(element, deferPrice) {
@@ -3110,7 +3107,7 @@ function markRxTextInput(field) {
     showRxCalculationState(card, rand);
 }
 
-function requestRxCalculation(element, action, deferPrice) {
+function requestRxCalculation(element, action, deferPrice, finishBeforeSave = false) {
     if (!element) return false;
     const rand = element.id.split('_')[1];
     const card = document.getElementById('set_' + rand);
@@ -3158,7 +3155,7 @@ function requestRxCalculation(element, action, deferPrice) {
         + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId;
 
     CarlosAjax.request(ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
-        method: 'POST', parameters: data, synchronous: instructions,
+        method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
         requestHeaders: {Accept: 'application/json'},
         onFailure: fail,
         onSuccess(transport) {

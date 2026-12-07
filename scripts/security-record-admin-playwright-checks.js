@@ -15,12 +15,16 @@
  * row, the search no longer lists it, and the deleted login is refused at the
  * front door (lands on /loginfailed, never on the schedule).
  *
+ * The delegated staff login edits an ordinary account. A second, protected clinic
+ * administrator is visible to the full administrator only.
  * Fixtures: one marker-named provider row, its security row (password hash and PIN
  * copied from the configured test login so config.testPassword/testPin sign it in)
  * and one doctor role, all seeded by SQL and removed by cleanup, which asserts they
  * are gone. No demo row is touched.
  */
 const { authenticatedProbe } = require('./lib/authenticated-probe');
+const { authzReadFixture } = require('./lib/authz-read-fixture');
+const { signIn } = require('./lib/authz-read-probe');
 const h = require('./lib/playwright-harness');
 const { clickOpensPopupOrNavigates, dataTableRows } = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
@@ -133,8 +137,26 @@ async function workflow(s) {
   const before = snapshot();
   h.assert(before && before[0] === userName, 'The security fixture snapshot is incomplete');
 
-  const { page: admin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
-    { context, recorder, label: 'security-admin', timeout: TIMEOUT });
+  const accounts = authzReadFixture({ sql, marker: s.marker, provider: s.provider, testUser: config.testUser });
+  s.cleanup(() => accounts.cleanup());
+  const delegated = accounts.addLogin(accounts.addRole({ _appointment: 'r', '_admin.userAdmin': 'w' }));
+  const clinicAdmin = accounts.addLogin('admin');
+  const { page: fullAdmin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
+    { context, recorder, label: 'security-full-admin', timeout: TIMEOUT });
+  const delegate = await signIn(s, delegated);
+  s.cleanup(() => delegate.context.close());
+  const { page: admin } = await clickOpensPopupOrNavigates(delegate.page, delegate.page.locator('#admin-panel,#admin2').first(),
+    { context: delegate.context, recorder, label: 'security-delegated-admin', timeout: TIMEOUT });
+  await s.step('the full administrator can find the protected login and delegated staff see no matching account', async () => {
+    const fullSearch = await openSection(fullAdmin, 'input[name="keyword"]');
+    const fullResults = await searchByUserName(fullAdmin, fullSearch, clinicAdmin.username);
+    h.assert(await fullResults.rows.getByRole('link', { name: clinicAdmin.username, exact: true }).count() === 1,
+      'The protected login did not appear for the full clinic administrator');
+    const staffSearch = await openSection(admin, 'input[name="keyword"]');
+    const staffResults = await searchByUserName(admin, staffSearch, clinicAdmin.username);
+    h.assert(await staffResults.rows.getByRole('link', { name: clinicAdmin.username, exact: true }).count() === 0,
+      'The protected login appeared in the delegated staff list');
+  });
   let frame;
   await s.step('search by user name lists exactly the owned login with its provider number', async () => {
     frame = await openSection(admin, 'input[name="keyword"]');

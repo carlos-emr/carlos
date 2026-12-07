@@ -108,7 +108,7 @@ jobs:
           repository: carlos-emr/carlos-ctl
           # Manual/default-branch jobs must not execute a runtime-selected external ref.
           # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: 1cceef2b960f93cebc278f46ccf54b3be9885696
+          ref: 4dd81079b63ff892dda18638e3569de3a8769d66
           path: target/companion-cli/source
           persist-credentials: false
       - name: Build and verify the companion package from source
@@ -191,7 +191,7 @@ jobs:
           if [[ "$CARLOS_PROVINCE" == on ]]; then
             cpp_checks+=(--only provider-preferences-cpp-dx)
           fi
-          bash scripts/deb-docker-validation.sh suite \
+          bash scripts/deb-docker-validation.sh suite --expect-all \
             "${cpp_checks[@]}" \
             --only gap-clinical-chart-notes-pagination \
             --only echart-two-patient-isolation --only echart-note-lifecycle \
@@ -202,6 +202,7 @@ jobs:
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read --only echart-notes-pagination-retry \
             --only lab-version-ingestion --only lab-qualified-results \
+            --only native-cast-inbox-lab-dates --only measurement-map-admin \
             --only double-submit-chart-note --only report-cdm --only cdm-measurement-report \
             --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
       - name: Verify server errors across the installed browser run

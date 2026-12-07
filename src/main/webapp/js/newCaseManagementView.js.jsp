@@ -50,6 +50,7 @@
 <fmt:message var="noteSavingLabel" key="web.record.details.saving"/>
 <fmt:message var="noteChangedDuringSignLabel" key="oscarEncounter.signSave.noteChangedDuringCheck"/>
 <fmt:message var="noteEditorLabel" key="encounter.noteBrowser.encounterNote"/>
+<fmt:message var="noteLoadErrorLabel" key="tickler.ticklerMain.errorNoteLoadFailed"/>
 <fmt:message var="invalidObservationDateLabel" key="encounter.observationDateInvalid.msg"/>
 <fmt:message var="draftSavingLabel" key="encounter.draftSaving.msg"/>
 <fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
@@ -57,6 +58,8 @@
     var invalidObservationDateError = "${carlos:forJavaScriptBlock(invalidObservationDateLabel)}";
 
     var noteEditorLabel = "${carlos:forJavaScriptBlock(noteEditorLabel)}";
+    var noteLoadError = "${carlos:forJavaScriptBlock(noteLoadErrorLabel)}";
+    var noteEditRequest = 0;
 
     var ctx;        //url context
     var providerNo;
@@ -2364,29 +2367,35 @@ function updateCPPNote() {
 
     }
 
-    function fetchNote(nId) {
-        var url = chartActionUrl("/CaseManagementView");
-        var fullId = "full" + nId;
-        var params = "method=viewNote&raw=true&noteId=" + nId + "&demographicNo=" + encodeURIComponent(demographicNo);
-        var noteTxtArea = "caseNote_note" + nId;
+    function fetchNote(nId, target, openEditor) {
+        const attempt = ++noteEditRequest;
+        const patient = String(demographicNo);
+        const previousEditor = $(caseNote);
+        const current = () => attempt === noteEditRequest && target.isConnected
+            && String(demographicNo) === patient && $(caseNote) === previousEditor;
+        const failed = () => { if (current()) alert(noteLoadError); };
 
-        CarlosAjax.request(
-            url,
-            {
-                method: 'post',
-                postBody: params,
-                evalScripts: true,
-                onSuccess: function (response) {
-                    $(noteTxtArea).update(response.responseText);
-                    adjustCaseNote();
-                    $(noteTxtArea).focus();
-                    setCaretPosition($(noteTxtArea), $(noteTxtArea).value.length);
-                    origCaseNote = $F(noteTxtArea);
-                    $(fullId).value = "true";
+        CarlosAjax.request(chartActionUrl("/CaseManagementView"), {
+            method: 'post',
+            postBody: "method=viewNote&raw=true&format=json&noteId=" + encodeURIComponent(nId)
+                + "&demographicNo=" + encodeURIComponent(patient),
+            onFailure: failed,
+            onSuccess: function (response) {
+                if (!current()) return;
+                let note;
+                try {
+                    note = JSON.parse(response.responseText);
+                } catch (error) {
+                    failed();
+                    return;
                 }
+                if (!note || note.noteId !== nId || note.patient !== patient || typeof note.text !== 'string') {
+                    failed();
+                    return;
+                }
+                openEditor(note.text);
             }
-        );
-
+        });
     }
 
     function toggleFullViewForAll() {
@@ -2463,6 +2472,7 @@ function updateCPPNote() {
         const noteId = "n" + id;
         const noteTxtId = "txt" + id;
         const quitImgId = "quitImg" + id;
+        $("full" + id).value = "false";
         const line = $(noteTxtId).innerHTML.substr(0, 50).replace(/<br>/g, " ");
         $(noteTxtId).update(line);
         document.getElementById(quitImgId)?.remove();
@@ -2566,15 +2576,18 @@ function updateCPPNote() {
         return input;
     }
 
-    function editNote(e) {
+    function editNote(e, storedText) {
         Event.stop(e);
-        // Defer the entire switch, including locks and editor teardown, until issue fields settle.
         if (deferNoteSaveUntilIssues(function () { editNote(e); })) return false;
 
         var el = Event.element(e);
-        var payload;
-        var regEx = /\d+/;
-        var nId = regEx.exec(el.id);
+        var nId = /\d+/.exec(el.id)[0];
+        if (nId.charAt(0) !== "0" && typeof storedText !== "string") {
+            // Keep the current editor and its autosave intact until this note has been read.
+            fetchNote(nId, el, function (text) { editNote(e, text); });
+            return false;
+        }
+        ++noteEditRequest;
         var txt = "n" + nId;
         var xpandId = "xpImg" + nId;
 
@@ -2643,19 +2656,8 @@ function updateCPPNote() {
         }
 
         //place text in textarea for editing
-        var isFull = "full" + nId;
         var txtId = "txt" + nId;
-
-        if ($F(isFull) == "true") {
-            // Take the TEXT of the rendered note, not its innerHTML: the view HTML-escapes
-            // the note (escapeNoteText), and innerHTML would hand the entities back as
-            // literal "&amp;" / "&lt;" to be resaved corrupted. <br> elements become
-            // newlines first so line breaks survive the round trip.
-            payload = renderedNoteText($(txtId));
-            payload = payload.replace(/^\s+|\s+$/g, "");
-            payload += "\n";
-        } else
-            payload = "";
+        var payload = typeof storedText === "string" ? storedText : renderedNoteText($(txtId));
 
         Element.remove(txtId);
         caseNote = "caseNote_note" + nId;
@@ -2674,17 +2676,11 @@ function updateCPPNote() {
                     ctx + "/encounter/graphics/" + (selectedForPrint ? "printerGreen.png" : "printer.png"));
         }
 
-        if ($F(isFull) == "true") {
-            //position cursor at end of text
-            adjustCaseNote();
-            setCaretPosition($(caseNote), $(caseNote).value.length);
-            $(caseNote).focus();
-            origCaseNote = $F(caseNote);
-
-        } else {
-            fetchNote(nId);
-            Element.stopObserving(txt, 'click', fullView);
-        }
+        adjustCaseNote();
+        setCaretPosition(input, input.value.length);
+        input.focus();
+        origCaseNote = input.value;
+        Element.stopObserving(txt, 'click', fullView);
 
     jQuery('#' + caseNote).on('keyup', monitorCaseNote);
     jQuery('#' + caseNote).on('paste', function(e) {
@@ -3107,7 +3103,7 @@ function updateCPPNote() {
 
         updatedNoteId = -1;
         clearAutoSaveTimer();
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
         var saveConfirmed = false;
         CarlosAjax.request(
             url,
@@ -3235,7 +3231,7 @@ function updateCPPNote() {
 
         var url = chartActionUrl("/CaseManagementEntry");
 
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
         var noteLockConflict = false;
 
         CarlosAjax.request(
@@ -3346,7 +3342,7 @@ function updateCPPNote() {
         // (the saving status shows, and Save, Sign and Bill wait), so the submission carries
         // the note as it was when Sign & Save was chosen and no other save starts meanwhile.
         clearAutoSaveTimer();
-        var restoreControls = beginNoteSwitchSave();
+        var restoreControls = beginNoteSwitchSave(true);
         noteSignPreflightPending = true;
         whenStillSignedIn(function () {
             // A disabled control is left out of a form submission: restore them first. A key
@@ -3456,8 +3452,8 @@ function updateCPPNote() {
     var closeWithoutSaveMsg;
     function closeEnc(e) {
         Event.stop(e);
-        // The editor cannot display the queued text until the signing check settles.
-        if (heldNoteInsertions.length) {
+        // An unconfirmed save or incoming clinical text must settle before Close discards the editor.
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
             alert(noteSavingMessage);
             return false;
         }
@@ -3635,6 +3631,7 @@ function updateCPPNote() {
     var pendingIssueDeletes = new Set();
     var queuedNoteSave = null;
     var noteSwitchSavePending = false;
+    var noteSaveAwaitingConfirmation = false;
     var noteSavingMessage = "${carlos:forJavaScriptBlock(noteSavingLabel)}";
     var noteChangedDuringSignMessage = "${carlos:forJavaScriptBlock(noteChangedDuringSignLabel)}";
     var sessionEndedNotSavedError = "${carlos:forJavaScriptBlock(sessionEndedNotSavedText)}";
@@ -3734,11 +3731,12 @@ function updateCPPNote() {
             .then(settle);
     }
 
-    function beginNoteSwitchSave() {
+    function beginNoteSwitchSave(protectNoteOnClose) {
         noteSwitchSavePending = true;
         var form = document.forms["caseManagementEntryForm"];
         // The first chart load runs before the note form has been rendered.
         if (!form) return function () { noteSwitchSavePending = false; };
+        noteSaveAwaitingConfirmation = Boolean(protectNoteOnClose);
         // The toolbar's Save, Sign & Save, Sign, Bill and Attach are <input type="image">,
         // which form.elements leaves out: hold them too.
         var images = form.querySelectorAll ? Array.from(form.querySelectorAll('input[type="image"]')) : [];
@@ -3753,6 +3751,7 @@ function updateCPPNote() {
         form.setAttribute("aria-busy", "true");
         return function () {
             noteSwitchSavePending = false;
+            noteSaveAwaitingConfirmation = false;
             controls.forEach(function (entry) { entry.control.disabled = entry.disabled; });
             if (status) status.textContent = previousStatus;
             form.removeAttribute("aria-busy");
@@ -4070,6 +4069,7 @@ function updateCPPNote() {
      * @param {Event|null} e - The triggering event, or null if called programmatically
      */
     function newNote(e) {
+        ++noteEditRequest;
         if (e != null)
             Event.stop(e);
 
@@ -4992,7 +4992,7 @@ function autoSave() {
     }
 
     window.addEventListener("beforeunload", function (event) {
-        if (heldNoteInsertions.length) {
+        if (noteSaveAwaitingConfirmation || heldNoteInsertions.length) {
             event.preventDefault();
             event.returnValue = true;
         }
