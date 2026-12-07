@@ -21,7 +21,12 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,31 +45,43 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProvider2Action;
 import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurity2Action;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.web.GroupPreference2Action;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.MfaManager;
+import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action;
 import io.github.carlos_emr.carlos.security.MfaActions2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Authorization tests for staff roles, login administration, and MFA changes.
+ * Security boundary unit tests across admin role/provider/group/MFA/preference actions
+ * covering #6546, #6603, #6612, #6726, and #6811.
  *
  * @since 2026-12-06
  */
@@ -72,7 +89,7 @@ import static org.mockito.Mockito.when;
 @Tag("web")
 @Tag("security")
 @Tag("admin")
-@DisplayName("Staff role and login administration")
+@DisplayName("Admin privilege ceiling, multisite scope, and preference security")
 @Isolated("Temporarily sets multisites property")
 class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
@@ -431,8 +448,9 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
-            // Non-numeric / overflowing / non-positive keyword fails closed with 400
-            for (String badKeyword : List.of("not-numeric", "-5", "0", "99999999999")) {
+            // Blank / non-numeric / overflowing / non-positive keyword fails closed with 400: the page
+            // has no login to show without a checked identifier.
+            for (String badKeyword : List.of("  ", "not-numeric", "-5", "0", "99999999999")) {
                 response = new MockHttpServletResponse();
                 servletCtx.when(ServletActionContext::getResponse).thenReturn(response);
                 request.setParameter("keyword", badKeyword);
@@ -443,7 +461,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("Provider, login and MFA access")
+    @DisplayName("Provider, site, group, view-gate, and MFA scope checks")
     class TargetAndSiteBoundaries {
 
         @Test
@@ -501,6 +519,32 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
             verifyNoInteractions(mfaManager);
+        }
+
+        @Test
+        void shouldRefuseCrossSiteMember_inAdminSaveMyGroup() throws Exception {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.schedule.groupCreate", "w", null)).thenReturn(true);
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+            when(targetValidator.sharesActiveSiteWith(actor, "300")).thenReturn(false);
+            request.setParameter("data", new String[]{"1"});
+            request.setParameter("provider_no1", "300");
+
+            AdminSaveMyGroup2Action action = new AdminSaveMyGroup2Action(securityInfoManager, targetValidator);
+
+            assertThatThrownBy(action::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            // In-scope site member -> SUCCESS
+            when(targetValidator.sharesActiveSiteWith(actor, "200")).thenReturn(true);
+            request.setParameter("provider_no1", "200");
+            assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+
+            // Null data parameter under site-scoped actor -> SUCCESS
+            request.removeAllParameters();
+            assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
         }
 
         @Test
