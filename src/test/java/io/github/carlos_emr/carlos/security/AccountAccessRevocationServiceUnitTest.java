@@ -376,6 +376,128 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldClearMfaAndDeleteGrantsBeforeCommit_whenResetMatchesTheStoredLogin() {
+        Security verified = mfaLogin("FAKE-enc-secret");
+        Security current = mfaLogin("FAKE-enc-secret");
+        when(securityDao.findForUpdate(42)).thenReturn(current);
+        HttpSession keep = new MockHttpSession();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(service.resetMfaAndRevoke(actor, verified, keep)).isTrue();
+
+            assertThat(current.getMfaSecret()).isNull();
+            assertThat(current.getLastUpdateUser()).isEqualTo("999998");
+            verify(securityArchives).archiveRecord(current);
+            verify(accessTokens).deleteByProviderNo("100");
+            verify(requestTokens).deleteByProviderNo("100");
+            verify(soapTokens).revokeAllForAccountChange(42);
+            verify(sessions, never()).invalidateUserSessions(eq(42), any());
+            logActionMock.verify(() -> LogAction.addLogSynchronous(actor,
+                    "SecurityManager.updateSecurityRecord", "id=42"));
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+
+            verify(sessions).invalidateUserSessions(42, keep);
+            verify(liveness).evict(42, "100");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void shouldChangeNothing_whenMfaResetReadAnOlderLogin() {
+        Security verified = mfaLogin("FAKE-enc-secret");
+        Security reEnrolled = mfaLogin("FAKE-enc-other-secret");
+        when(securityDao.findForUpdate(42)).thenReturn(reEnrolled);
+        Security renamed = mfaLogin("FAKE-enc-secret");
+        renamed.setUserName("renamed");
+
+        assertThat(service.resetMfaAndRevoke(actor, verified, null)).isFalse();
+        when(securityDao.findForUpdate(42)).thenReturn(renamed);
+        assertThat(service.resetMfaAndRevoke(actor, verified, null)).isFalse();
+        when(securityDao.findForUpdate(42)).thenReturn(null);
+        assertThat(service.resetMfaAndRevoke(actor, verified, null)).isFalse();
+
+        assertThat(reEnrolled.getMfaSecret()).isEqualTo("FAKE-enc-other-secret");
+        verifyNoInteractions(securityArchives, accessTokens, requestTokens, soapTokens, sessions);
+    }
+
+    @Test
+    void shouldPropagateGrantFailure_soTheMfaResetRollsBack() {
+        Security current = mfaLogin("FAKE-enc-secret");
+        when(securityDao.findForUpdate(42)).thenReturn(current);
+        when(requestTokens.deleteByProviderNo("100")).thenThrow(new IllegalStateException("Grant deletion failed"));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThatThrownBy(() -> service.resetMfaAndRevoke(actor, mfaLogin("FAKE-enc-secret"), null))
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+            verifyNoInteractions(sessions, liveness);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void shouldDeleteLoginAndGrantsTogether_thenExpireSessionsAfterCommit() {
+        Security current = mfaLogin("FAKE-enc-secret");
+        when(securityDao.findForUpdate(42)).thenReturn(current);
+        HttpSession keep = new MockHttpSession();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(service.deleteLoginAndRevoke(actor, 42, keep)).isSameAs(current);
+
+            verify(securityDao).remove(current);
+            verify(accessTokens).deleteByProviderNo("100");
+            verify(requestTokens).deleteByProviderNo("100");
+            verify(sessions, never()).invalidateUserSessions(eq(42), any());
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+
+            verify(sessions).invalidateUserSessions(42, keep);
+            verify(liveness).evict(42, "100");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void shouldReturnNullWithoutRevoking_whenLoginToDeleteIsGone() {
+        assertThat(service.deleteLoginAndRevoke(actor, 42, null)).isNull();
+
+        verify(securityDao, never()).remove(any(Security.class));
+        verifyNoInteractions(accessTokens, requestTokens, soapTokens, sessions);
+    }
+
+    @Test
+    void shouldPropagateGrantFailure_soTheLoginDeletionRollsBack() {
+        when(securityDao.findForUpdate(42)).thenReturn(mfaLogin("FAKE-enc-secret"));
+        when(accessTokens.deleteByProviderNo("100")).thenThrow(new IllegalStateException("Grant deletion failed"));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThatThrownBy(() -> service.deleteLoginAndRevoke(actor, 42, null))
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+            verifyNoInteractions(sessions, liveness);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    private static Security mfaLogin(String encryptedSecret) {
+        Security login = new Security();
+        login.setId(42);
+        login.setUserName("FAKE-login");
+        login.setProviderNo("100");
+        login.setPassword("FAKE-hash");
+        login.setMfaSecret(encryptedSecret);
+        login.setLastUpdateDate(new java.util.Date(1_700_000_000_000L));
+        return login;
+    }
+
+    @Test
     void shouldLeaveInMemoryAccessAlone_whenGrantDeletionAbortsAdminEdit() {
         when(requestTokens.deleteByProviderNo("100")).thenThrow(new IllegalStateException("Grant deletion failed"));
         long before = service.currentRevocationEpoch();

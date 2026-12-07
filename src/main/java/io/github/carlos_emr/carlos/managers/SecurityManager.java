@@ -86,16 +86,37 @@ public class SecurityManager {
         LogAction.addLogSynchronous(loggedInInfo, "SecurityManager.updateSecurityRecord", "id=" + security.getId());
     }
 
-    /** Updates only MFA and audit fields under the verified login's credential version. */
+    /**
+     * Stores a first-time MFA enrollment secret only while the locked login still has no secret.
+     *
+     * <p>The submitted login copy is read when the one-time code is posted, so a second setup
+     * window that was opened before the first one finished can read the secret the first window
+     * just committed. Comparing against that copy would then let the later window replace a
+     * working authenticator. Checking for an empty secret under the row lock makes concurrent
+     * first-time setups produce exactly one enrollment.</p>
+     *
+     * @param actor LoggedInInfo the user completing enrollment
+     * @param verified Security the login copy verified during sign-in
+     * @param encryptedSecret String the encrypted secret staged for this setup
+     * @throws IllegalStateException if the login changed or already has an MFA secret
+     */
     @org.springframework.transaction.annotation.Transactional
-    public void updateMfaSecretIfCurrent(LoggedInInfo actor, Security verified, String encryptedSecret) {
+    public void enrollMfaSecretIfUnregistered(LoggedInInfo actor, Security verified, String encryptedSecret) {
+        if (encryptedSecret == null || encryptedSecret.isEmpty()) {
+            throw new IllegalArgumentException("An MFA enrollment needs a secret");
+        }
         String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
-        String expectedSecret = verified.getMfaSecret();
         Security current = securityDao.findForUpdate(verified.getId());
-        if (current == null || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)
-                || !java.util.Objects.equals(current.getMfaSecret(), expectedSecret)) {
+        if (current == null || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)) {
             throw new IllegalStateException("Login credentials changed before the MFA update");
         }
+        if (!current.isMfaRegistrationNeeded()) {
+            throw new IllegalStateException("Login already completed MFA enrollment");
+        }
+        storeMfaSecret(actor, current, encryptedSecret);
+    }
+
+    private void storeMfaSecret(LoggedInInfo actor, Security current, String encryptedSecret) {
         securityArchiveDao.archiveRecord(current);
         current.setMfaSecret(encryptedSecret);
         current.setLastUpdateUser(actor.getLoggedInProviderNo());

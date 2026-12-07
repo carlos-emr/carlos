@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.security;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,7 +51,6 @@ public final class MfaActions2Action extends ActionSupport {
     public static final String METHOD_RESET_MFA = "resetMfa";
 
     private final transient SecurityManager securityManager;
-    private final transient MfaManager mfaManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient AccountAccessRevocationService accountAccessRevocationService;
 
@@ -61,7 +59,6 @@ public final class MfaActions2Action extends ActionSupport {
      */
     public MfaActions2Action() {
         this(SpringUtils.getBean(SecurityManager.class),
-                SpringUtils.getBean(MfaManager.class),
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(AccountAccessRevocationService.class));
     }
@@ -70,16 +67,13 @@ public final class MfaActions2Action extends ActionSupport {
      * Creates the action with explicit collaborators for dependency injection and testing.
      *
      * @param securityManager SecurityManager security account manager
-     * @param mfaManager MfaManager MFA credential manager
      * @param securityInfoManager SecurityInfoManager authorization manager
      * @param accountAccessRevocationService AccountAccessRevocationService active access revocation service
      */
     public MfaActions2Action(SecurityManager securityManager,
-            MfaManager mfaManager,
             SecurityInfoManager securityInfoManager,
             AccountAccessRevocationService accountAccessRevocationService) {
         this.securityManager = securityManager;
-        this.mfaManager = mfaManager;
         this.securityInfoManager = securityInfoManager;
         this.accountAccessRevocationService = accountAccessRevocationService;
     }
@@ -102,7 +96,12 @@ public final class MfaActions2Action extends ActionSupport {
      * these checks any authenticated user could reset an arbitrary account's MFA by supplying its
      * {@code securityId}.
      *
-     * @return {@link #NONE}; a 405 status is set instead when the request is not a POST.
+     * <p>The secret reset and the deletion of the login's SOAP and OAuth grants commit together
+     * ({@link AccountAccessRevocationService#resetMfaAndRevoke}); the login's browser sessions end
+     * after that commit.</p>
+     *
+     * @return {@link #NONE}; a 405 status is set when the request is not a POST, and 409 when the
+     *         login changed after it was loaded
      */
     // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
@@ -138,20 +137,21 @@ public final class MfaActions2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        this.mfaManager.resetMfaSecret(loggedInInfo, security);
         jakarta.servlet.http.HttpSession currentSession = request.getSession(false);
         Object actingSecurityCode = currentSession != null
                 ? currentSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE)
                 : null;
+        // An administrator resetting their own MFA keeps no session: every session of that login ends.
         jakarta.servlet.http.HttpSession keepSession = Integer.valueOf(securityIdValue).equals(actingSecurityCode)
                 ? null
                 : currentSession;
-        this.accountAccessRevocationService.revokeLogin(
-                loggedInInfo,
-                securityIdValue,
-                security.getProviderNo(),
-                AccountAccessRevocationService.Reason.MFA_RESET,
-                keepSession);
+        // The secret is cleared and the login's grants are deleted in one transaction; browser
+        // sessions end after it commits. A failure rolls the reset back and propagates.
+        if (!this.accountAccessRevocationService.resetMfaAndRevoke(loggedInInfo, security, keepSession)) {
+            // The login changed after it was loaded; nothing was reset.
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         return NONE;
     }
 }

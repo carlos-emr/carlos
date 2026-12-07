@@ -28,6 +28,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.security.NoteLockSessionHandoff;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
@@ -2574,6 +2575,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
         CasemgmtNoteLock cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock" + patient); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- authorized patient's cached lock
         try {
+            // A credential change may have rotated this session's identifier and failed to move its
+            // locks. Retry that move first; while it is still pending, the lease is not known to be
+            // lost, so answer an unmarked conflict and let the editor retry.
+            if (!NoteLockSessionHandoff.resumePending(casemgmtNoteLockDao, request.getSession())) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                return null;
+            }
             if (cached != null && cached.getNoteId() != null && Math.max(0L, cached.getNoteId()) == selectedId) {
                 CasemgmtNoteLock stored = casemgmtNoteLockDao.find(cached.getId());
                 if (ownsNoteLock(cached, patient, selectedId, provider, sessionId)

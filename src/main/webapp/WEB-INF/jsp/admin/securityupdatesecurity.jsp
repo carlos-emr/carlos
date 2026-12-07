@@ -200,6 +200,9 @@
 			mfaNote.style.display = showMfaNote ? 'inline' : 'none';
 	}
 
+	<fmt:message key="admin.securityAddRecord.mfa.reset.failed" var="mfaResetFailedText"/>
+	var mfaResetFailedMessage = "${carlos:forJavaScript(mfaResetFailedText)}";
+
 	/**
 	 * Handles the reset MFA action for a given sec ID.
 	 *
@@ -224,10 +227,12 @@
 				if (response.ok) {
 					updateMfaElementsVisibility(true, false);
 				} else {
-					console.log("error resetting MFA");
+					// 409: the login changed after this page loaded; any other status: the reset
+					// and its grant revocation rolled back together. Either way nothing changed.
+					alert(mfaResetFailedMessage);
 				}
 			}).catch(function() {
-				console.log("error resetting MFA");
+				alert(mfaResetFailedMessage);
 			});
 		}
 	}

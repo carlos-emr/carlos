@@ -116,7 +116,12 @@ public interface MfaManager {
     String getQRCodeImageData(Integer securityId, String secret);
 
     /**
-     * Saves an MFA secret for a given sec record.
+     * Saves a first-time MFA enrollment secret for a given sec record.
+     *
+     * <p>The secret is stored only while the login still has none; an administrator's MFA reset
+     * goes through {@code AccountAccessRevocationService#resetMfaAndRevoke} so the reset and the
+     * revocation of the login's grants commit together.</p>
+     *
      * @param loggedInInfo information about the logged in user
      * @param security the sec object
      * @param mfaSecret the mfa secret
@@ -132,11 +137,4 @@ public interface MfaManager {
      * @throws Exception If an error occurs during the process of retrieving the MFA secret.
      */
     String getMfaSecret(Security security) throws Exception;
-
-    /**
-     * Resets the MFA secret for a given sec record.
-     * @param loggedInInfo Information about the logged-in user.
-     * @param security The sec object representing the user's sec record.
-     */
-    void resetMfaSecret(LoggedInInfo loggedInInfo, Security security);
 }

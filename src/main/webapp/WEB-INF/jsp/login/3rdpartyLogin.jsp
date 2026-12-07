@@ -153,6 +153,7 @@
                     pendingMfaFields = null;
                     hide("login_div");
                     hide("oauthMfaForm");
+                    hide("oauthFacilityForm");
                     show("scope_div");
                     show("loggedin_div");
                     setText("providerName", data.providerName || "");
@@ -187,10 +188,59 @@
                 return;
             }
 
+            // A provider assigned to several facilities is sent to the facility picker before the
+            // OAuth request is bound. Offer the same choices here; the server binds the request
+            // and answers JSON once a permitted facility is chosen, and the consent form resumes.
+            if (response.ok && showFacilityChoices(challenge)) {
+                pendingMfaFields = null;
+                hide("login_div");
+                hide("oauthMfaForm");
+                return;
+            }
+
             pendingMfaFields = null;
             hide("oauthMfaForm");
+            hide("oauthFacilityForm");
             show("login_div");
             showLoginError("Please sign in again.");
+        }
+
+        function showFacilityChoices(picker) {
+            const list = el("oauthFacilityChoices");
+            const choices = [];
+            for (const form of picker.querySelectorAll("form")) {
+                // Login2Action.SELECTED_FACILITY_ID names the picker's facility field.
+                if (!form.querySelector('input[type="hidden"][name="selectedFacilityId"]')) continue;
+                const fields = new URLSearchParams();
+                for (const field of form.querySelectorAll('input[type="hidden"][name]')) {
+                    fields.set(field.name, field.value);
+                }
+                choices.push({ name: form.querySelector("button")?.textContent.trim() || "", fields });
+            }
+            if (choices.length === 0 || !list) return false;
+            list.replaceChildren();
+            for (const choice of choices) {
+                const item = document.createElement("li");
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "btn btn-outline-primary mb-2 w-100";
+                // Facility names are data: textContent only, never markup.
+                button.textContent = choice.name;
+                button.addEventListener("click", async () => {
+                    const formData = new URLSearchParams(choice.fields);
+                    formData.set("ajaxResponse", "true");
+                    formData.set("oauth_token", el("oauth_token")?.value || "");
+                    try {
+                        await submitLogin("${pageContext.request.contextPath}/select_facility", formData);
+                    } catch (error) {
+                        showLoginError("Network error. Please try again.");
+                    }
+                });
+                item.appendChild(button);
+                list.appendChild(item);
+            }
+            show("oauthFacilityForm");
+            return true;
         }
 
         window.submitCredentials = async () => {
@@ -296,6 +346,10 @@
                        autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="\d{6}">
                 <button class="btn btn-lg btn-primary" type="submit"><fmt:message key="mfa.otp.handler.verify.button"/></button>
             </form>
+            <div id="oauthFacilityForm" class="form-signin" style="display:none;">
+                <h2 class="form-signin-heading h5">Choose the facility to work in</h2>
+                <ul id="oauthFacilityChoices" class="list-unstyled mb-0"></ul>
+            </div>
             <div id="login_error" class="form-text text-danger" style="display:none;" role="alert">
                 <strong>Login Failed: </strong><span id="oauthLoginErrorText"></span>
             </div>

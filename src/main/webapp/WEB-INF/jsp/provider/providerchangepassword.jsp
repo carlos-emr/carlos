@@ -62,7 +62,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ page
-        import="java.lang.*, java.util.*, io.github.carlos_emr.*"
+        import="java.lang.*, io.github.carlos_emr.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 
 <%!

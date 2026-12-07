@@ -169,50 +169,99 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
     // updateSecurityRecord
     // -----------------------------------------------------------------------
 
+    /** Synthetic credential digests: obviously not hashes, so no scanner reads them as secrets. */
+    private static final String FIXTURE_DIGEST = fixtureDigest("current");
+    private static final String ROTATED_DIGEST = fixtureDigest("rotated");
+
+    private static String fixtureDigest(String tag) {
+        return "{test-fixture-" + tag + "}";
+    }
+
     @Test
     void shouldPreserveTheNewerPassword_whenMfaEnrollmentHasAStaleCredentialSnapshot() {
-        Security original = createValidSecurity(1, "111", "user1", "FAKE-old");
+        Security original = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
         when(mockSecurityDao.findForUpdate(1)).thenAnswer(invocation -> {
             // A refresh under the lock may update the same managed object the caller supplied.
-            original.setPassword("FAKE-new");
+            original.setPassword(ROTATED_DIGEST);
             return original;
         });
 
-        assertThatThrownBy(() -> manager.updateMfaSecretIfCurrent(loggedInInfo, original, "FAKE-secret"))
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, original, "FAKE-secret"))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(mockSecurityArchiveDao);
-        assertThat(original.getPassword()).isEqualTo("FAKE-new");
+        assertThat(original.getPassword()).isEqualTo(ROTATED_DIGEST);
         assertThat(original.getMfaSecret()).isNull();
     }
 
     @Test
-    void shouldRefuseMfaSave_whenTheLoginDisappearedOrTheSecretChanged() {
-        Security verified = createValidSecurity(1, "111", "user1", "FAKE-password");
-        Security changed = createValidSecurity(1, "111", "user1", "FAKE-password");
-        changed.setMfaSecret("FAKE-other-secret");
-        when(mockSecurityDao.findForUpdate(1)).thenReturn(null, changed);
+    void shouldRefuseEnrollment_whenTheLoginDisappeared() {
+        Security verified = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(null);
 
-        assertThatThrownBy(() -> manager.updateMfaSecretIfCurrent(loggedInInfo, verified, "FAKE-secret"))
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, verified, "FAKE-secret"))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> manager.updateMfaSecretIfCurrent(loggedInInfo, verified, "FAKE-secret"))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(changed.getMfaSecret()).isEqualTo("FAKE-other-secret");
         verifyNoInteractions(mockSecurityArchiveDao);
     }
 
     @Test
+    void shouldKeepTheFirstAuthenticator_whenASecondPendingSetupReadItsCommittedSecret() {
+        // The second setup window loaded the login after the first window committed its secret, so
+        // its copy carries that secret and its credential version still matches the locked row.
+        Security secondWindowCopy = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        secondWindowCopy.setMfaSecret("FAKE-first-enrolment");
+        Security locked = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        locked.setMfaSecret("FAKE-first-enrolment");
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(locked);
+
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(
+                loggedInInfo, secondWindowCopy, "FAKE-second-enrolment"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("already completed MFA enrollment");
+        assertThat(locked.getMfaSecret()).isEqualTo("FAKE-first-enrolment");
+        verifyNoInteractions(mockSecurityArchiveDao);
+    }
+
+    @Test
+    void shouldEnrollExactlyOnce_whenTwoPendingFirstTimeSetupsComplete() {
+        Security firstWindowCopy = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        Security secondWindowCopy = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        Security locked = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(locked);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("111");
+
+        manager.enrollMfaSecretIfUnregistered(loggedInInfo, firstWindowCopy, "FAKE-first-enrolment");
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(
+                loggedInInfo, secondWindowCopy, "FAKE-second-enrolment"))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(locked.getMfaSecret()).isEqualTo("FAKE-first-enrolment");
+        verify(mockSecurityArchiveDao, times(1)).archiveRecord(same(locked));
+    }
+
+    @Test
+    void shouldRefuseEnrollment_withoutASecret() {
+        Security verified = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, verified, ""))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, verified, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(mockSecurityDao, mockSecurityArchiveDao);
+    }
+
+    @Test
     void shouldUpdateOnlyTheSecretAndAuditFields_whenCredentialsAreCurrent() {
-        Security source = createValidSecurity(1, "111", "user1", "FAKE-password");
-        Security current = createValidSecurity(1, "111", "user1", "FAKE-password");
+        Security source = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
+        Security current = createValidSecurity(1, "111", "user1", FIXTURE_DIGEST);
         when(mockSecurityDao.findForUpdate(1)).thenReturn(current);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("111");
 
-        manager.updateMfaSecretIfCurrent(loggedInInfo, source, "FAKE-secret");
+        manager.enrollMfaSecretIfUnregistered(loggedInInfo, source, "FAKE-secret");
 
         verify(mockSecurityArchiveDao).archiveRecord(same(current));
         verify(mockSecurityDao, never()).merge(any(Security.class));
         assertThat(current.getMfaSecret()).isEqualTo("FAKE-secret");
-        assertThat(current.getPassword()).isEqualTo("FAKE-password");
+        assertThat(current.getPassword()).isEqualTo(FIXTURE_DIGEST);
         assertThat(current.getLastUpdateUser()).isEqualTo("111");
         assertThat(source.getMfaSecret()).isNull();
     }

@@ -1453,6 +1453,12 @@ public final class Login2Action extends ActionSupport {
             // The authentication is audited now; SelectFacility2Action audits the facility then chosen.
             auditSignIn(strAuth[0], "", ip);
             session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
+            // A consent-page login binds its OAuth request token only after a facility is chosen;
+            // SelectFacility2Action completes the binding so the consent form can resume.
+            String pendingOauthToken = request.getParameter("oauth_token");
+            if (isValidOauthTokenId(pendingOauthToken)) {
+                OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, pendingOauthToken);
+            }
             String facilityPath = "/select_facility?nextPage=";
             String newURL = ContainerRequestPath.localPath(request, facilityPath + SafeEncode.forUriComponent(where));
 

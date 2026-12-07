@@ -258,6 +258,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
                     mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class));
             registerMock(io.github.carlos_emr.carlos.commn.dao.FacilityDao.class,
                     mock(io.github.carlos_emr.carlos.commn.dao.FacilityDao.class));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao.class,
+                    mock(io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao.class));
             SelectFacility2Action selectAction = new SelectFacility2Action();
             assertThat(selectAction.execute()).isEqualTo(ActionSupport.NONE);
             assertThat(postResp.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");

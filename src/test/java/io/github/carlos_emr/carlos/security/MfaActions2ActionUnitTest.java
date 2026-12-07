@@ -21,10 +21,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -51,7 +51,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
 
     private SecurityManager securityManager;
-    private MfaManager mfaManager;
     private SecurityInfoManager securityInfoManager;
     private AccountAccessRevocationService accountAccessRevocationService;
     private LoggedInInfo loggedInInfo;
@@ -61,14 +60,13 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         securityManager = mock(SecurityManager.class);
-        mfaManager = mock(MfaManager.class);
         securityInfoManager = mock(SecurityInfoManager.class);
         accountAccessRevocationService = mock(AccountAccessRevocationService.class);
         loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityManager.class, securityManager);
-        registerMock(MfaManager.class, mfaManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(AccountAccessRevocationService.class, accountAccessRevocationService);
+        when(accountAccessRevocationService.resetMfaAndRevoke(any(), any(), any())).thenReturn(true);
 
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
@@ -89,7 +87,7 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
             action.execute();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verify(mfaManager, never()).resetMfaSecret(any(), any());
+            verifyNoInteractions(accountAccessRevocationService);
         }
     }
 
@@ -107,7 +105,7 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("missing required sec object (_admin or _admin.userAdmin)");
-            verify(mfaManager, never()).resetMfaSecret(any(), any());
+            verifyNoInteractions(accountAccessRevocationService);
         }
     }
 
@@ -126,13 +124,46 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
             MfaActions2Action action = new MfaActions2Action();
             action.execute();
 
-            verify(mfaManager).resetMfaSecret(loggedInInfo, security);
-            verify(accountAccessRevocationService).revokeLogin(
-                    loggedInInfo,
-                    42,
-                    "200",
-                    AccountAccessRevocationService.Reason.MFA_RESET,
-                    request.getSession(false));
+            verify(accountAccessRevocationService).resetMfaAndRevoke(
+                    loggedInInfo, security, request.getSession(false));
+            verify(accountAccessRevocationService, never()).revokeLogin(any(), any(), any(), any(), any());
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        }
+    }
+
+    @Test
+    @DisplayName("should answer 409 and change nothing when the login changed after it was loaded")
+    void shouldAnswerConflict_whenLoginChangedBeforeReset() {
+        request.setMethod("POST");
+        Security security = mock(Security.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(securityManager.find(any(), any())).thenReturn(security);
+        when(accountAccessRevocationService.resetMfaAndRevoke(any(), any(), any())).thenReturn(false);
+        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+            sac.when(ServletActionContext::getRequest).thenReturn(request);
+            sac.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new MfaActions2Action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        }
+    }
+
+    @Test
+    @DisplayName("should propagate a rolled-back reset instead of reporting success")
+    void shouldPropagateFailure_whenResetTransactionFails() {
+        request.setMethod("POST");
+        Security security = mock(Security.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(securityManager.find(any(), any())).thenReturn(security);
+        when(accountAccessRevocationService.resetMfaAndRevoke(any(), any(), any()))
+                .thenThrow(new IllegalStateException("grant deletion failed"));
+        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+            sac.when(ServletActionContext::getRequest).thenReturn(request);
+            sac.when(ServletActionContext::getResponse).thenReturn(response);
+
+            MfaActions2Action action = new MfaActions2Action();
+            assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
         }
     }
 
@@ -152,12 +183,7 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
 
             new MfaActions2Action().execute();
 
-            verify(accountAccessRevocationService).revokeLogin(
-                    loggedInInfo,
-                    42,
-                    "200",
-                    AccountAccessRevocationService.Reason.MFA_RESET,
-                    null);
+            verify(accountAccessRevocationService).resetMfaAndRevoke(loggedInInfo, security, null);
 
             // Also cover request without an existing HTTP session
             MockHttpServletRequest noSessionReq = new MockHttpServletRequest("POST", "/mfa/resetMfa");
@@ -168,12 +194,8 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
                 lii.when(() -> LoggedInInfo.getLoggedInInfoFromSession(noSessionReq)).thenReturn(loggedInInfo);
                 new MfaActions2Action().execute();
             }
-            verify(accountAccessRevocationService, org.mockito.Mockito.times(2)).revokeLogin(
-                    loggedInInfo,
-                    42,
-                    "200",
-                    AccountAccessRevocationService.Reason.MFA_RESET,
-                    null);
+            verify(accountAccessRevocationService, org.mockito.Mockito.times(2))
+                    .resetMfaAndRevoke(loggedInInfo, security, null);
         }
     }
 }

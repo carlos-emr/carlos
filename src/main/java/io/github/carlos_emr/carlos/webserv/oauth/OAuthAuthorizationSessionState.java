@@ -40,6 +40,12 @@ public final class OAuthAuthorizationSessionState {
     private static final String AUTHORIZATION_NONCE_PREFIX = "oauth.authorize.nonce.";
     private static final String NONCE_ORDER_ATTRIBUTE = "oauth.authorize.nonceOrder";
     private static final Object NONCE_MONITOR = new Object();
+    /**
+     * The request token a consent-page login carried while the provider still has to choose a
+     * facility. Deliberately outside {@link #AUTHORIZATION_NONCE_PREFIX}: it is written after the
+     * login's session rotation and must not be copied by {@link #snapshotNonces}.
+     */
+    private static final String FACILITY_SELECTION_TOKEN_ATTRIBUTE = "oauth.login.facilitySelectionToken";
 
     private OAuthAuthorizationSessionState() {
     }
@@ -163,6 +169,39 @@ public final class OAuthAuthorizationSessionState {
                 session.setAttribute(NONCE_ORDER_ATTRIBUTE, new ArrayList<>(order));
             }
         }
+    }
+
+    /**
+     * Holds the request token a consent-page login carried until the provider chooses a facility.
+     *
+     * <p>A provider assigned to more than one facility signs in to a session that is restricted to
+     * the facility picker. The request token is bound to the provider only once a permitted
+     * facility is chosen ({@link #takeTokenHeldForFacilitySelection}), so the consent page can
+     * resume the original request afterwards.</p>
+     *
+     * @param session HttpSession the authenticated, facility-pending session
+     * @param tokenId String the validated OAuth request token identifier
+     */
+    public static void holdTokenForFacilitySelection(HttpSession session, String tokenId) {
+        if (session == null || tokenId == null || tokenId.isBlank()) {
+            return;
+        }
+        session.setAttribute(FACILITY_SELECTION_TOKEN_ATTRIBUTE, tokenId);
+    }
+
+    /**
+     * Removes and returns the request token held by {@link #holdTokenForFacilitySelection}.
+     *
+     * @param session HttpSession the session that just completed facility selection, or {@code null}
+     * @return String the held request token identifier, or {@code null} when none was held
+     */
+    public static String takeTokenHeldForFacilitySelection(HttpSession session) {
+        if (session == null) {
+            return null;
+        }
+        Object held = session.getAttribute(FACILITY_SELECTION_TOKEN_ATTRIBUTE);
+        session.removeAttribute(FACILITY_SELECTION_TOKEN_ATTRIBUTE);
+        return held instanceof String tokenId && !tokenId.isBlank() ? tokenId : null;
     }
 
     /**

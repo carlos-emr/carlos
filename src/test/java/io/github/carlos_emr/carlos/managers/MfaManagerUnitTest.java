@@ -161,7 +161,7 @@ class MfaManagerUnitTest extends CarlosUnitTestBase {
             }
 
             assertThat(sec.getMfaSecret()).isNull();
-            verify(mockSecurityManager).updateMfaSecretIfCurrent(loggedInInfo, sec, "ENCRYPTED");
+            verify(mockSecurityManager).enrollMfaSecretIfUnregistered(loggedInInfo, sec, "ENCRYPTED");
         }
     }
 
@@ -186,31 +186,6 @@ class MfaManagerUnitTest extends CarlosUnitTestBase {
 
                 assertThat(result).isEqualTo("DECRYPTED_SECRET");
             }
-        }
-    }
-
-    // -----------------------------------------------------------------------
-    // resetMfaSecret
-    // -----------------------------------------------------------------------
-
-    @Nested
-    @DisplayName("resetMfaSecret")
-    class ResetMfaSecret {
-
-        @Test
-        @DisplayName("should set MFA secret to null and update via SecurityManager")
-        void shouldClearSecret_andUpdate() {
-            Security sec = new Security();
-            sec.setId(1);
-            sec.setProviderNo("111");
-            sec.setUserName("admin");
-            sec.setPassword("hash");
-            sec.setMfaSecret("SOME_SECRET");
-
-            manager.resetMfaSecret(loggedInInfo, sec);
-
-            assertThat(sec.getMfaSecret()).isEqualTo("SOME_SECRET");
-            verify(mockSecurityManager).updateMfaSecretIfCurrent(loggedInInfo, sec, null);
         }
     }
 

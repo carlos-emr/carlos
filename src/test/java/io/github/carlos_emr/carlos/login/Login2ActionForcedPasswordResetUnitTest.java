@@ -1278,6 +1278,54 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should hold the consent-page OAuth token until a facility is chosen")
+    void shouldHoldOauthTokenForFacilitySelection_whenProviderHasMultipleFacilities() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(providerDao.getFacilityIds("999998")).thenReturn(Arrays.asList(10, 11));
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        request.setParameter("oauth_token", "oauth-123");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/select_facility?nextPage=provider");
+            // Not bound yet: the binding waits for the facility, so consent cannot complete early.
+            verify(serviceRequestTokenDao, never()).findByTokenId(anyString());
+            assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(request.getSession(false)))
+                    .isEqualTo("oauth-123");
+        }
+    }
+
+    @Test
+    @DisplayName("should not hold a malformed OAuth token for facility selection")
+    void shouldNotHoldMalformedOauthToken_whenProviderHasMultipleFacilities() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(providerDao.getFacilityIds("999998")).thenReturn(Arrays.asList(10, 11));
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        request.setParameter("oauth_token", "bad token <script>");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            action.execute();
+
+            assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(request.getSession(false)))
+                    .isNull();
+        }
+    }
+
+    @Test
     @DisplayName("should audit the accepted sign-in when completing it fails before the facility is known")
     void shouldAuditTheAcceptedSignIn_whenCompletingItFails() throws Exception {
         Security security = forcedResetSecurity();

@@ -46,7 +46,7 @@
 %>
 
 <%@ page
-        import="java.lang.*, java.util.*"
+        import="java.lang.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Security" %>

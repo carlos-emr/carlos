@@ -71,7 +71,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -149,7 +148,6 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
     private SecurityDelete2Action createAction() {
         return new SecurityDelete2Action(
-                mockSecurityDao,
                 new CarlosMethodSecurity(mockSecurityInfoManager),
                 mockRevocationService);
     }
@@ -228,7 +226,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
                     .hasMessageContaining("(_admin or _admin.userAdmin)");
                 verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin", "w", null);
                 verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin.userAdmin", "w", null);
-                verifyNoInteractions(mockSecurityDao);
+                verifyNoInteractions(mockSecurityDao, mockRevocationService);
             }
         }
 
@@ -275,7 +273,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
                     .hasMessageContaining("(_admin or _admin.userAdmin)");
                 verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin", "w", null);
                 verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_admin.userAdmin", "w", null);
-                verifyNoInteractions(mockSecurityDao);
+                verifyNoInteractions(mockSecurityDao, mockRevocationService);
             }
         }
 
@@ -387,7 +385,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             assertThat(mockResponse.isCommitted()).isTrue();
             verify(mockSecurityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), any());
-            verifyNoInteractions(mockSecurityDao);
+            verifyNoInteractions(mockSecurityDao, mockRevocationService);
         }
     }
 
@@ -400,15 +398,22 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         void shouldDeleteEntity_whenValidIdProvided() throws Exception {
             SecurityDelete2Action action = createActionWithPrivilege();
             mockRequest.setParameter("keyword", "42");
+            MockHttpSession currentSession = (MockHttpSession) mockRequest.getSession(true);
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("testuser");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockRevocationService.deleteLoginAndRevoke(mockLoggedInInfo, 42, currentSession))
+                    .thenReturn(entity);
 
             String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            verify(mockSecurityDao).remove(entity);
+            assertThat(currentSession.isInvalid()).isFalse();
+            verify(mockRevocationService).deleteLoginAndRevoke(mockLoggedInInfo, 42, currentSession);
+            verify(mockRevocationService, never()).revokeLogin(any(), any(), any(), any(), any());
+            verifyNoInteractions(mockSecurityDao);
+            logActionMock.verify(() -> LogAction.addLog(eq("doc1"), eq(LogConst.DELETE),
+                    eq(LogConst.CON_SECURITY), eq("42"), anyString()));
             assertThat((String) mockRequest.getAttribute("msg"))
                 .contains("Security entry deleted for user: testuser");
         }
@@ -418,13 +423,13 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         void shouldSetNotFoundMessage_whenEntityDoesNotExist() throws Exception {
             SecurityDelete2Action action = createActionWithPrivilege();
             mockRequest.setParameter("keyword", "999");
-            when(mockSecurityDao.find(999)).thenReturn(null);
+            when(mockRevocationService.deleteLoginAndRevoke(any(), eq(999), any())).thenReturn(null);
 
             action.execute();
 
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("Security entry not found.");
-            verify(mockSecurityDao, never()).remove(any());
+            logActionMock.verifyNoInteractions();
         }
 
         @Test
@@ -437,7 +442,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("Invalid security identifier.");
-            verify(mockSecurityDao, never()).remove(any());
+            verifyNoInteractions(mockRevocationService);
         }
 
         @Test
@@ -452,20 +457,27 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should set error message when DAO remove throws RuntimeException")
-        void shouldSetErrorMessage_whenDaoRemoveThrows() throws Exception {
+        @DisplayName("should report a retryable failure and skip the delete audit when the transaction fails")
+        void shouldReportRetryableFailure_whenDeleteTransactionThrows() throws Exception {
             SecurityDelete2Action action = createActionWithPrivilege();
             mockRequest.setParameter("keyword", "42");
-
-            Security entity = mock(Security.class);
-            when(entity.getUserName()).thenReturn("testuser");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
-            doThrow(new RuntimeException("DB error")).when(mockSecurityDao).remove(entity);
+            Security deleted = mock(Security.class);
+            when(deleted.getUserName()).thenReturn("testuser");
+            when(mockRevocationService.deleteLoginAndRevoke(any(), eq(42), any()))
+                    .thenThrow(new RuntimeException("grant cleanup failed"))
+                    .thenReturn(deleted);
 
             action.execute();
 
             assertThat((String) mockRequest.getAttribute("msg"))
-                .isEqualTo("Failed to delete security entry.");
+                .isEqualTo("Failed to delete security entry. Nothing was changed; try again.");
+            logActionMock.verifyNoInteractions();
+
+            // The row is still there after a rolled-back attempt, so the same request can be retried.
+            mockRequest.removeAttribute("msg");
+            action.execute();
+            assertThat((String) mockRequest.getAttribute("msg")).isEqualTo("Security entry deleted for user: testuser");
+            verify(mockRevocationService, org.mockito.Mockito.times(2)).deleteLoginAndRevoke(any(), eq(42), any());
         }
 
         @Test
@@ -476,14 +488,13 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("testuser");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockRevocationService.deleteLoginAndRevoke(any(), eq(42), any())).thenReturn(entity);
 
             logActionMock.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenThrow(new RuntimeException("audit failed"));
 
             action.execute();
 
-            verify(mockSecurityDao).remove(entity);
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("Security entry was deleted, but audit logging failed. Escalate for review.");
         }
@@ -496,7 +507,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("O'Brien & <Co>");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockRevocationService.deleteLoginAndRevoke(any(), eq(42), any())).thenReturn(entity);
 
             action.execute();
 
@@ -506,55 +517,6 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
                 .contains("O'Brien & <Co>")
                 .doesNotContain("&amp;")
                 .doesNotContain("&lt;");
-        }
-
-        @Test
-        @DisplayName("should revoke login access in order after delete while keeping caller session for rendering")
-        void shouldRevokeAccessInOrderAndKeepCurrentSession_whenDeletingLogin() throws Exception {
-            SecurityDelete2Action action = createActionWithPrivilege();
-            mockRequest.setParameter("keyword", "42");
-            MockHttpSession currentSession = (MockHttpSession) mockRequest.getSession(true);
-
-            Security entity = mock(Security.class);
-            when(entity.getUserName()).thenReturn("testuser");
-            when(entity.getProviderNo()).thenReturn("200");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(currentSession.isInvalid()).isFalse();
-            var order = org.mockito.Mockito.inOrder(mockSecurityDao, mockRevocationService);
-            order.verify(mockSecurityDao).remove(entity);
-            order.verify(mockRevocationService).revokeLogin(
-                    mockLoggedInInfo,
-                    42,
-                    "200",
-                    AccountAccessRevocationService.Reason.LOGIN_DELETED,
-                    currentSession);
-        }
-
-        @Test
-        @DisplayName("should still record audit and surface escalation message when revocation fails after delete")
-        void shouldSurfaceRevocationFailureAndKeepAudit_whenRevocationThrows() throws Exception {
-            SecurityDelete2Action action = createActionWithPrivilege();
-            mockRequest.setParameter("keyword", "42");
-
-            Security entity = mock(Security.class);
-            when(entity.getUserName()).thenReturn("testuser");
-            when(entity.getProviderNo()).thenReturn("200");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
-            doThrow(new RuntimeException("revocation failed")).when(mockRevocationService)
-                    .revokeLogin(any(), eq(42), eq("200"),
-                            eq(AccountAccessRevocationService.Reason.LOGIN_DELETED), any());
-
-            action.execute();
-
-            verify(mockSecurityDao).remove(entity);
-            logActionMock.verify(() -> LogAction.addLog(eq("doc1"), eq(LogConst.DELETE),
-                    eq(LogConst.CON_SECURITY), eq("42"), anyString()));
-            assertThat((String) mockRequest.getAttribute("msg"))
-                    .isEqualTo("Security entry was deleted, but active access revocation failed. Escalate for review.");
         }
     }
 }

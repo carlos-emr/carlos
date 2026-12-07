@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -46,7 +45,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * Admin action for permanently deleting a security (user account) record.
  *
  * <p>Requires either {@code _admin w} or {@code _admin.userAdmin w} privilege and POST method.
- * Performs a hard delete via {@link SecurityDao} and logs the action for the audit trail.</p>
+ * Performs a hard delete through {@link AccountAccessRevocationService#deleteLoginAndRevoke}, which
+ * removes the login and its persisted grants in one transaction, and logs the action for the audit
+ * trail.</p>
  *
  * @since 2026-04-05
  */
@@ -59,7 +60,6 @@ public class SecurityDelete2Action extends ActionSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final transient SecurityDao securityDao;
     private final transient CarlosMethodSecurity methodSecurity;
     private final transient AccountAccessRevocationService accountAccessRevocationService;
 
@@ -70,14 +70,11 @@ public class SecurityDelete2Action extends ActionSupport {
      * {@code SpringUtils} service-locator style. That keeps security and DAO
      * wiring explicit and easier to verify in tests.</p>
      *
-     * @param securityDao the DAO used to find and remove security records
      * @param methodSecurity the helper that evaluates the shared admin write policy
      * @param accountAccessRevocationService service that revokes active sessions and API tokens for deleted logins
      */
-    public SecurityDelete2Action(SecurityDao securityDao,
-                                 CarlosMethodSecurity methodSecurity,
+    public SecurityDelete2Action(CarlosMethodSecurity methodSecurity,
                                  AccountAccessRevocationService accountAccessRevocationService) {
-        this.securityDao = securityDao;
         this.methodSecurity = methodSecurity;
         this.accountAccessRevocationService = accountAccessRevocationService;
     }
@@ -114,64 +111,55 @@ public class SecurityDelete2Action extends ActionSupport {
     }
 
     /**
-     * Parses the security ID, locates the entity, removes it, and sets a feedback message.
+     * Parses the security ID, deletes the login together with its persisted grants, and sets a
+     * feedback message.
+     *
+     * <p>The row and its SOAP/OAuth grants are removed in one transaction
+     * ({@link AccountAccessRevocationService#deleteLoginAndRevoke}), so a failed grant deletion
+     * leaves the row in place and the administrator can retry the same delete. Browser sessions
+     * end after that transaction commits.</p>
      *
      * @param loggedInInfo the current session context
      * @param securityNoStr the raw security-number parameter value
      */
     private void executeDelete(HttpServletRequest request, LoggedInInfo loggedInInfo, String securityNoStr) {
+        int securityNo;
         try {
-            int securityNo = Integer.parseInt(securityNoStr);
-            Security entity = securityDao.find(securityNo);
-            if (entity != null) {
-                String userName = entity.getUserName();
-                String providerNo = entity.getProviderNo();
-                try {
-                    securityDao.remove(entity);
-                } catch (RuntimeException e) {
-                    MiscUtils.getLogger().error("Failed to delete security entry", e);
-                    request.setAttribute("msg", "Failed to delete security entry.");
-                    return;
-                }
-                boolean revocationFailed = false;
-                try {
-                    accountAccessRevocationService.revokeLogin(
-                            loggedInInfo,
-                            securityNo,
-                            providerNo,
-                            AccountAccessRevocationService.Reason.LOGIN_DELETED,
-                            request.getSession(false));
-                } catch (RuntimeException e) {
-                    revocationFailed = true;
-                    logger.error("Active access revocation failed after security entry deletion", e);
-                }
-                boolean auditFailed = false;
-                try {
-                    LogAction.addLog(
-                        loggedInInfo.getLoggedInProviderNo(),
-                        LogConst.DELETE,
-                        LogConst.CON_SECURITY,
-                        securityNoStr,
-                        request.getRemoteAddr()
-                    );
-                } catch (RuntimeException e) {
-                    auditFailed = true;
-                    logger.error("Audit log failed after security entry deletion", e);
-                }
-                if (revocationFailed && auditFailed) {
-                    request.setAttribute("msg", "Security entry was deleted, but access revocation and audit logging failed. Escalate for review.");
-                } else if (auditFailed) {
-                    request.setAttribute("msg", "Security entry was deleted, but audit logging failed. Escalate for review.");
-                } else if (revocationFailed) {
-                    request.setAttribute("msg", "Security entry was deleted, but active access revocation failed. Escalate for review.");
-                } else {
-                    request.setAttribute("msg", "Security entry deleted for user: ".concat(userName));
-                }
-            } else {
-                request.setAttribute("msg", "Security entry not found.");
-            }
+            securityNo = Integer.parseInt(securityNoStr);
         } catch (NumberFormatException e) {
             request.setAttribute("msg", "Invalid security identifier.");
+            return;
+        }
+        Security deleted;
+        try {
+            deleted = accountAccessRevocationService.deleteLoginAndRevoke(
+                    loggedInInfo, securityNo, request.getSession(false));
+        } catch (RuntimeException e) {
+            logger.error("Failed to delete security entry and revoke its access", e);
+            request.setAttribute("msg", "Failed to delete security entry. Nothing was changed; try again.");
+            return;
+        }
+        if (deleted == null) {
+            request.setAttribute("msg", "Security entry not found.");
+            return;
+        }
+        boolean auditFailed = false;
+        try {
+            LogAction.addLog(
+                loggedInInfo.getLoggedInProviderNo(),
+                LogConst.DELETE,
+                LogConst.CON_SECURITY,
+                securityNoStr,
+                request.getRemoteAddr()
+            );
+        } catch (RuntimeException e) {
+            auditFailed = true;
+            logger.error("Audit log failed after security entry deletion", e);
+        }
+        if (auditFailed) {
+            request.setAttribute("msg", "Security entry was deleted, but audit logging failed. Escalate for review.");
+        } else {
+            request.setAttribute("msg", "Security entry deleted for user: ".concat(deleted.getUserName()));
         }
     }
 }

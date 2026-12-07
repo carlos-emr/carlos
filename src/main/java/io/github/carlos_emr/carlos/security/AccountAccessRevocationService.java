@@ -9,7 +9,6 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
-import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -29,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -253,6 +251,67 @@ public class AccountAccessRevocationService {
         return true;
     }
 
+    /**
+     * Clears a login's MFA secret and deletes its persisted grants in one transaction, then expires
+     * its browser sessions and pending MFA challenges after that transaction commits.
+     *
+     * <p>Clearing the secret alone leaves the account live, so the reset is only safe when the
+     * grants go with it: if a grant deletion fails, the whole transaction rolls back and the
+     * previous MFA secret stays in place.</p>
+     *
+     * @param actor LoggedInInfo the administrator performing the reset
+     * @param verified Security the login copy the administrator loaded
+     * @param keep HttpSession the administrator's own session to keep, or {@code null} when the
+     *             administrator reset their own MFA and every session must end
+     * @return boolean {@code false} when the login disappeared or its credentials or MFA secret
+     *         changed after {@code verified} was loaded; nothing is changed then
+     */
+    @Transactional
+    public boolean resetMfaAndRevoke(LoggedInInfo actor, Security verified, HttpSession keep) {
+        Objects.requireNonNull(verified, "verified login must not be null");
+        String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
+        String expectedSecret = verified.getMfaSecret();
+        Security current = securityDao.findForUpdate(verified.getId());
+        if (current == null || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)
+                || !Objects.equals(current.getMfaSecret(), expectedSecret)) {
+            return false;
+        }
+        securityArchives.archiveRecord(current);
+        current.setMfaSecret(null);
+        current.setLastUpdateUser(actor.getLoggedInProviderNo());
+        current.setLastUpdateDate(new Date());
+        LogAction.addLogSynchronous(actor, "SecurityManager.updateSecurityRecord", "id=" + current.getId());
+        revokeAfterCommit(actor, current.getId(), current.getProviderNo(), current.getProviderNo(),
+                Reason.MFA_RESET, keep, null);
+        return true;
+    }
+
+    /**
+     * Deletes a login row and its persisted grants in one transaction, then expires its browser
+     * sessions and pending MFA challenges after that transaction commits.
+     *
+     * <p>OAuth access tokens belong to the provider number, and a provider with a second login
+     * stays live through it. If the row were deleted first and grant cleanup then failed, a retry
+     * would find no row and never reach the cleanup. Deleting both together keeps the row in place
+     * for a retry when anything fails.</p>
+     *
+     * @param actor LoggedInInfo the administrator deleting the login
+     * @param securityNo Integer the {@code security_no} to delete
+     * @param keep HttpSession the administrator's own session to keep, or {@code null}
+     * @return Security the deleted login (detached), or {@code null} when no such login exists
+     */
+    @Transactional
+    public Security deleteLoginAndRevoke(LoggedInInfo actor, Integer securityNo, HttpSession keep) {
+        Security current = securityDao.findForUpdate(securityNo);
+        if (current == null) {
+            return null;
+        }
+        securityDao.remove(current);
+        revokeAfterCommit(actor, current.getId(), current.getProviderNo(), current.getProviderNo(),
+                Reason.LOGIN_DELETED, keep, null);
+        return current;
+    }
+
     /** Deletes grants in the credential transaction and expires in-memory access after it commits. */
     @Transactional
     public void revokeAfterAdminEdit(LoggedInInfo actor, Integer securityNo, String oldProviderNo,
@@ -270,7 +329,9 @@ public class AccountAccessRevocationService {
                     markRevoked(securityNo, oldProviderNo);
                     PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
                     int revokedSessions = sessions.invalidateUserSessions(securityNo, keep);
-                    if (keep != null) {
+                    // Only the signed-in user's own credential change rotates the kept session;
+                    // an administrator's kept session belongs to another login and stays as it is.
+                    if (keep != null && request != null) {
                         rotateSessionWithNoteLocks(request, keep);
                     }
                     var entry = new OscarLog();
@@ -449,18 +510,16 @@ public class AccountAccessRevocationService {
         return revoked;
     }
 
+    /**
+     * Rotates the kept session's identifier and hands its clinical note locks to the new one.
+     *
+     * <p>The rotation cannot be undone, so a failed lock transfer is remembered on the session and
+     * retried by {@link NoteLockSessionHandoff#resumePending} before the chart declares a lock lost.</p>
+     */
     private void rotateSessionWithNoteLocks(HttpServletRequest request, HttpSession session) {
         String oldSessionId = session.getId();
-        String newSessionId = request.changeSessionId();
-        List<Long> transferred = noteLocks.transferSessionOwnership(oldSessionId, newSessionId);
-        for (String name : Collections.list(session.getAttributeNames())) {
-            if (name.startsWith("casemgmtNoteLock")
-                    && session.getAttribute(name) instanceof CasemgmtNoteLock cached
-                    && Objects.equals(oldSessionId, cached.getSessionId())
-                    && transferred.contains(cached.getId())) {
-                cached.setSessionId(newSessionId);
-            }
-        }
+        request.changeSessionId();
+        NoteLockSessionHandoff.transfer(noteLocks, session, oldSessionId);
     }
 
     private void markRevoked(Integer securityNo, String providerNo) {
