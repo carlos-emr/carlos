@@ -666,7 +666,8 @@ public class CaseManagementView2Action extends ActionSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void viewCurrentIssuesTab_oldCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
+    // Package-private so a unit test can confirm view() hands it the login view() authorized.
+    void viewCurrentIssuesTab_oldCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         long startTime = System.currentTimeMillis();
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -927,7 +928,8 @@ public class CaseManagementView2Action extends ActionSupport {
     /**
      * New CME
      */
-    private void viewCurrentIssuesTab_newCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
+    // Package-private so a unit test can confirm view() hands it the login view() authorized.
+    void viewCurrentIssuesTab_newCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicId = Integer.parseInt(demoNo);

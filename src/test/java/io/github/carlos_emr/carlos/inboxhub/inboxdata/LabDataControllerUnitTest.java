@@ -166,6 +166,42 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnPopulatedCountsWithoutPatientRule_whenNoLoginIsGiven() throws Exception {
+        InboxhubQuery query = emptyPatientQuery();
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            var result = new LabDataController().getCategoryData(query);
+
+            assertThat(categoryData.constructed()).containsExactly(result);
+            verify(result).populateCountsAndPatients();
+            org.mockito.Mockito.verify(result, org.mockito.Mockito.never()).setHrmPatientReadable(any());
+        }
+    }
+
+    @Test
+    void shouldLimitHrmCountsToReadablePatients_whenALoginIsGiven() throws Exception {
+        createAndRegisterMock(SecurityInfoManager.class);
+        InboxhubQuery query = emptyPatientQuery();
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            var result = new LabDataController().getCategoryData(mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
+
+            // The HRM counts and patient list are filtered by what this login may open, before they are read.
+            var order = org.mockito.Mockito.inOrder(result);
+            order.verify(result).setHrmPatientReadable(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).populateCountsAndPatients();
+        }
+    }
+
+    private static InboxhubQuery emptyPatientQuery() {
+        InboxhubQuery query = new InboxhubQuery();
+        query.setSearchProviderNo("-1");
+        query.setDemographicNo("0");
+        query.setPatientFirstName("");
+        query.setPatientLastName("");
+        query.setPatientHealthNumber("");
+        return query;
+    }
+
+    @Test
     void shouldMarkInboxDocumentsIncomplete_whenDocumentResultsOmitRows() {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
