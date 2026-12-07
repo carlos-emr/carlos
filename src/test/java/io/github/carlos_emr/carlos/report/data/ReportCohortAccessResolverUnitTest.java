@@ -371,6 +371,33 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
                     SELECT d.demographic_no, m.dataField FROM demographic d
                     JOIN measurements m ON m.demographic_no = 102 WHERE d.demographic_no = 101
                     """, props, "999998")).isInstanceOf(QueryByExampleAccessDeniedException.class);
+            assertThatThrownBy(() -> data.execute("SELECT last_name FROM demographic", props, "999998"))
+                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+        }
+    }
+
+    @Test
+    void shouldIgnoreRowsWithMissingOrInvalidPatientNumbersWhenApplyingReportScope() throws Exception {
+        String url = "jdbc:h2:mem:qbe_invalid_id_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        try (Connection setup = DriverManager.getConnection(url, "sa", ""); var statement = setup.createStatement()) {
+            statement.execute("CREATE TABLE measurements (patient_id VARCHAR(24), dataField VARCHAR(24))");
+            statement.execute("INSERT INTO measurements VALUES ('101', 'visible'), (NULL, 'missing'), "
+                    + "('   ', 'blank'), ('unknown', 'malformed'), ('0', 'invalid')");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
+            when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+            when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
+
+            var resolver = new ReportCohortAccessResolver(securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+            var data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
+            data.setLoggedInInfo(loggedInInfo);
+            data.setCohortAccessResolver(resolver);
+            var properties = new Properties();
+            properties.setProperty("db_name", "testdb");
+
+            var result = data.execute("SELECT patient_id, dataField FROM measurements", properties, "999998");
+
+            assertThat(result.rowCount()).isEqualTo(1);
+            assertThat(result.html()).contains("visible").doesNotContain("missing", "blank", "malformed", "invalid");
         }
     }
 

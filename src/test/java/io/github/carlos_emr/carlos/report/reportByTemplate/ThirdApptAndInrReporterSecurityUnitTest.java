@@ -205,6 +205,15 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("resultsethtml")).contains("There are no 3rd appointments available");
 
+        booked.setStartTime(Time.valueOf("08:50:00"));
+        booked.setEndTime(Time.valueOf("09:00:01"));
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat((String) request.getAttribute("resultsethtml")).contains("There are no 3rd appointments available");
+
+        booked.setEndTime(Time.valueOf("09:00:00"));
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat((String) request.getAttribute("csv")).contains("3rd Appointment Date,2026-08-01,Days Waiting,0");
+
         when(scheduleTemplateDao.findSchedules(any(), eq(List.of("999998"))))
                 .thenThrow(new IllegalStateException("Lookup failed"));
         assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();

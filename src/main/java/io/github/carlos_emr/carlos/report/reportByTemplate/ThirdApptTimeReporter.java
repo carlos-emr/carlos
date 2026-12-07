@@ -28,6 +28,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -57,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 public class ThirdApptTimeReporter implements Reporter {
 
     private static final int MINUTES_PER_DAY = 24 * 60;
+    private static final int SECONDS_PER_MINUTE = 60;
     private static final int THIRD_APPOINTMENT_TARGET = 3;
 
     /**
@@ -143,7 +145,7 @@ public class ThirdApptTimeReporter implements Reporter {
                 sortedAppts.sort(Comparator.comparing(Appointment::getStartTime,
                         Comparator.nullsLast(Comparator.naturalOrder())));
 
-                int latestApptMin = -1;
+                int latestApptEnd = -1;
                 int unbooked = 0;
                 int apptIndex = 0;
 
@@ -152,14 +154,14 @@ public class ThirdApptTimeReporter implements Reporter {
                         codePos++, iTotalMin += duration) {
                     String code = timecodes.substring(codePos, codePos + 1);
 
-                    int slotEnd = iTotalMin + duration;
+                    int slotStart = iTotalMin * SECONDS_PER_MINUTE;
+                    int slotEnd = (iTotalMin + duration) * SECONDS_PER_MINUTE;
                     while (apptIndex < sortedAppts.size()) {
                         Appointment appt = sortedAppts.get(apptIndex);
-                        int startMin = parseMinutesOfDay(appt.getStartTime());
-                        if (startMin >= slotEnd) {
+                        if (secondsOfDay(appt.getStartTime()) >= slotEnd) {
                             break;
                         }
-                        latestApptMin = Math.max(latestApptMin, parseMinutesOfDay(appt.getEndTime()));
+                        latestApptEnd = Math.max(latestApptEnd, secondsOfDay(appt.getEndTime()));
                         apptIndex++;
                     }
 
@@ -167,7 +169,7 @@ public class ThirdApptTimeReporter implements Reporter {
                     for (String schedSymbol : schedSymbols) {
                         if (code.equals(schedSymbol)) {
                             codeMatch = true;
-                            if (iTotalMin >= latestApptMin) {
+                            if (slotStart >= latestApptEnd) {
                                 unbooked += duration;
                                 if (unbooked >= apptLength) {
                                     unbooked = 0;
@@ -214,21 +216,14 @@ public class ThirdApptTimeReporter implements Reporter {
         return true;
     }
 
-    private static int parseMinutesOfDay(Date time) {
+    private static int secondsOfDay(Date time) {
         if (time == null) {
             return -1;
         }
-        String formatted = ConversionUtils.toTimeString(time);
-        if (formatted == null || formatted.length() < 5) {
-            return -1;
-        }
-        try {
-            int hours = Integer.parseInt(formatted.substring(0, 2));
-            int mins = Integer.parseInt(formatted.substring(3, 5));
-            return hours * 60 + mins;
-        } catch (NumberFormatException _) {
-            return -1;
-        }
+        Calendar localTime = Calendar.getInstance();
+        localTime.setTime(time);
+        int minutes = localTime.get(Calendar.HOUR_OF_DAY) * 60 + localTime.get(Calendar.MINUTE);
+        return minutes * SECONDS_PER_MINUTE + localTime.get(Calendar.SECOND);
     }
 
     private String makeHTML(int numDays, String requestDate, String thirdDate) {
