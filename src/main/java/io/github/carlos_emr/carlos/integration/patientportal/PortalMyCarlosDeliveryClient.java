@@ -64,10 +64,11 @@ final class PortalMyCarlosDeliveryClient {
      * Raw bounded bytes are retained before interpreting any event or checkpoint.
      *
      * <p>Every read asks for the binding-level kinds ({@code sending_stopped}, {@code sending_resumed}) with
-     * {@code kinds=v2}. A portal answering a read without it leaves those kinds out of the page, so a CARLOS
-     * that cannot parse them never meets them. A portal from before them refuses any query key it does not
-     * know with exactly 400 {@code invalid_cursor}: only that answer is read once more without the key, for
-     * this read only. Any other refusal stays the caller's error.
+     * {@code kinds=v2}. The sync requires consecutive event numbers, so the portal must give a stop or resume no
+     * number for a clinic that has not read with that key: leaving a numbered event out of a page would be a
+     * gap. A portal from before these kinds refuses any query key it does not know with exactly 400
+     * {@code invalid_cursor}: only that answer is read once more without the key, for this read only. Any other
+     * refusal stays the caller's error.
      */
     byte[] fetchEvents(long after) {
         if (after < 0) throw invalid();
