@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -126,6 +127,14 @@ class UserAdminTargetValidatorUnitTest {
     private static SecUserRole userRole(String providerNo, String roleName, boolean active) {
         SecUserRole r = new SecUserRole(roleName, providerNo);
         r.setActive(active);
+        return r;
+    }
+
+    private static Secuserrole sessionRole(String roleName, int activeyn) {
+        Secuserrole r = new Secuserrole();
+        r.setProviderNo("100");
+        r.setRoleName(roleName);
+        r.setActiveyn(activeyn);
         return r;
     }
 
@@ -314,6 +323,46 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAdministerProvider(actor, "206")).isTrue();
             assertThat(validator.mayAdministerProvider(actor, "-1")).isFalse();
             assertThat(validator.mayAdministerProvider(actor, " ")).isFalse();
+        }
+
+        @Test
+        void shouldTreatTheSuperRootHolder_asTheUnrestrictedAdministratorDespiteSitePrivacy() {
+            // The shipped configuration names admin as the super-root role and the seed grants admin
+            // _site_access_privacy: the installation's real administrators must stay unrestricted.
+            when(securityInfoManager.getRoles(actor)).thenReturn(List.of(sessionRole("SiteRoot", 1)));
+            when(secUserRoleDao.getUserRoles("205")).thenReturn(List.of(userRole("205", "siteroot", true)));
+            when(secUserRoleDao.getUserRoles("210")).thenReturn(List.of(userRole("210", "admin", true)));
+
+            assertThat(validator.isSiteScoped(actor)).isFalse();
+            assertThat(validator.isSuperAdmin(actor)).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "300")).as("no shared site").isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "205")).as("another super-root holder").isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "210")).as("an admin holder").isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "100")).as("own account").isTrue();
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("300", "205", "210")))
+                    .containsExactlyInAnyOrder("300", "205", "210");
+            assertThat(validator.mayAssignRole(actor, "siteroot")).isTrue();
+            assertThat(validator.mayAssignRole(actor, "admin")).isTrue();
+            assertThat(validator.mayAssignSite(actor, 2)).isTrue();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_admin", "x")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("siteroot")).isTrue();
+
+            // An inactive super-root assignment does not count.
+            when(securityInfoManager.getRoles(actor)).thenReturn(List.of(sessionRole("siteroot", 0)));
+            assertThat(validator.isSiteScoped(actor)).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "205")).isFalse();
+
+            // Nor does the role without full _admin write: such a holder stays site-scoped.
+            when(securityInfoManager.getRoles(actor)).thenReturn(List.of(sessionRole("siteroot", 1)));
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
+            assertThat(validator.isSiteScoped(actor)).isTrue();
+            assertThat(validator.isSuperAdmin(actor)).isFalse();
+
+            // With no super-root role configured nobody is exempt.
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            CarlosProperties.getInstance().setProperty(UserAdminTargetValidator.MULTIOFFICE_ADMIN_ROLE_PROP, " ");
+            assertThat(validator.isSiteScoped(actor)).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "300")).isFalse();
         }
 
         @Test
