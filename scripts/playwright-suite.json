@@ -20077,9 +20077,9 @@
       "assertsDatabase": true,
       "provinces": ["all"],
       "timeoutSec": 420,
-      "env": ["LAB_UPLOAD_DOCUMENT_STORE"],
+      "env": ["EXCLUSIVE", "LAB_UPLOAD_DOCUMENT_STORE"],
       "mutates": ["providerLabRoutingLock"],
-      "fixtures": "Owned synthetic patient, Ontario lab messages and clinic measurement mapping. Deletes the receipt, archive, reports, measurements and mapping after the run.",
+      "fixtures": "Owned synthetic patient, Ontario lab messages and clinic measurement mapping. Deletes the receipt, archive, reports, measurements and mapping after the run. Requires the stock 4548-4 PATHL7 dictionary row and its single A1C flowsheet destination. The Ontario mapping rows are clinic-wide and filing takes report chain locks, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "Exercises rejected batches, exact retries, corrected results, full wire discipline on both report views, and Ontario measurement mapping administration."
     },
     {

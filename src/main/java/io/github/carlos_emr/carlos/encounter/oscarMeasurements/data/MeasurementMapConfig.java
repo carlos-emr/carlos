@@ -148,38 +148,23 @@ public class MeasurementMapConfig {
      * The observation codes that still need a flowsheet mapping, each with the source feed that
      * sent it, for the mapping administration pages.
      *
-     * <p>A code is listed when a reading stored without a flowsheet type carries it and its feed
-     * still has no single flowsheet destination for it (unknown or ambiguous codes stay listed).
-     * {@code MAP_BY_IDENTIFIER_AND_NAME} applies the same name rule as filing. An ExcellerisON code
-     * is not listed when filing would now resolve it through the canonical PATHL7 LOINC dictionary
-     * (see {@link MeasurementMapDao#findOntarioFlowsheet}). The reading's OBX-3 coding system is
-     * not stored, so that check assumes a standard or unspecified system; a clinic's own
-     * ExcellerisON mapping for the code always takes precedence.</p>
+     * <p>A code is listed when a reading was stored without a flowsheet type and its feed still has
+     * no single flowsheet destination for it (unknown or ambiguous codes stay listed).
+     * {@code MAP_BY_IDENTIFIER_AND_NAME} applies the same name rule as filing.</p>
+     *
+     * <p>An ExcellerisON code stays listed even when the stock PATHL7 LOINC dictionary knows it.
+     * Filing uses that dictionary only for a standard or unspecified coding system (OBX-3.3), and a
+     * reading that filing could resolve was stored with its flowsheet type and is not listed. The
+     * coding system is not stored with the reading, so this list cannot tell the two apart. Hiding
+     * such a code would leave a clinic-coded result off every flowsheet with nothing to map;
+     * an ExcellerisON mapping created here is what filing uses for it from then on.</p>
      *
      * @return distinct feed, identifier and name triples, ordered by feed, identifier and name
      */
     public List<UnmappedLabCode> getUnmappedMeasurements() {
         boolean matchName = Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false"));
         return measurementsExtDao.findUnmappedLabCodes(matchName).stream()
-                .map(row -> new UnmappedLabCode(row[0], row[1], row[2]))
-                .filter(code -> !resolvedByCanonicalLoinc(code, matchName))
-                .toList();
-    }
-
-    private boolean resolvedByCanonicalLoinc(UnmappedLabCode code, boolean matchName) {
-        return MeasurementMap.LAB_TYPE.ExcellerisON.name().equals(code.type())
-                && !measurementMapDao.findOntarioFlowsheet(code.identifier(), matchName ? code.name() : null, true).isEmpty();
-    }
-
-    /** Retains the source-filtered API used by older mapping views. */
-    public ArrayList<HashMap<String, String>> getUnmappedMeasurements(String type) {
-        var result = new ArrayList<HashMap<String, String>>();
-        for (var code : getUnmappedMeasurements()) {
-            if (type == null || type.isBlank() || type.equals(code.type())) {
-                result.add(new HashMap<>(Map.of("type", code.type(), "identifier", code.identifier(), "name", code.name())));
-            }
-        }
-        return result;
+                .map(row -> new UnmappedLabCode(row[0], row[1], row[2])).toList();
     }
 
     /** One unmapped observation code: its source feed, identifier and observation name. */

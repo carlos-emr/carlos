@@ -64,22 +64,24 @@ class ExcellerisOntarioMappingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldNotOfferACode_whenFilingWouldResolveItThroughCanonicalLoinc() {
+    void shouldKeepOfferingACode_whenOnlyTheCanonicalDictionaryKnowsIt() {
+        // A reading stored without a type was not resolved when it was filed, for example because
+        // its coding system was the clinic's own. The stored reading no longer says which, so the
+        // code stays offered for an ExcellerisON mapping instead of disappearing.
         String canonical = "987654-1";
         unfiled(canonical, "QA-ONLY");
         map("PATHL7", canonical, canonical, "Canonical");
         target("QCAN", canonical);
-        // The query alone cannot see the PATHL7 fallback ...
-        assertThat(ontarioCodes(extensions.findUnmappedLabCodes(false))).contains(canonical, "QA-ONLY");
-        // ... so the administration list drops what filing would now resolve, and keeps the rest.
-        assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig().getUnmappedMeasurements())
-                .filteredOn(code -> "ExcellerisON".equals(code.type()))
-                .extracting(code -> code.identifier()).contains("QA-ONLY").doesNotContain(canonical);
-        // A clinic's own ExcellerisON mapping without a flowsheet target still wins over the dictionary.
-        map("ExcellerisON", canonical, "XNONE", "QA, result");
+        assertThat(maps.findOntarioFlowsheet(canonical, null, true)).isNotEmpty();
+        assertThat(maps.findOntarioFlowsheet(canonical, null, false)).isEmpty();
         assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig().getUnmappedMeasurements())
                 .filteredOn(code -> "ExcellerisON".equals(code.type()))
                 .extracting(code -> code.identifier()).contains(canonical, "QA-ONLY");
+        // Once the clinic maps it, it is no longer offered.
+        map("ExcellerisON", canonical, canonical, "QA, result");
+        assertThat(new io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig().getUnmappedMeasurements())
+                .filteredOn(code -> "ExcellerisON".equals(code.type()))
+                .extracting(code -> code.identifier()).contains("QA-ONLY").doesNotContain(canonical);
     }
 
     private static java.util.List<String> ontarioCodes(java.util.List<String[]> rows) {

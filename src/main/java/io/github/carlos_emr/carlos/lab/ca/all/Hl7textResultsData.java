@@ -214,7 +214,11 @@ public class Hl7textResultsData {
         return currentVersion(versions, revisionOrdered, first != null && "ExcellerisON".equals(first.getType()));
     }
 
-    /** Keep all deliveries in the audit trail. A re-enveloped copy must never replace a later correction. */
+    /**
+     * Keep all deliveries in the audit trail. A re-enveloped or resent copy must never replace a
+     * later correction: each distinct report (see {@link #ontarioReportIdentity}) counts from its
+     * first delivery, and the newest such first delivery is current.
+     */
     static String currentVersion(String[] chain, boolean revisionOrdered, boolean ontario) {
         if (!ontario || chain.length < 2) return currentVersion(chain, revisionOrdered);
         var ids = Arrays.stream(chain).map(Hl7textResultsData::chainLabNumber).distinct().toList();
@@ -226,9 +230,45 @@ public class Hl7textResultsData {
             if (!"ExcellerisON".equals(report.getType()) || StringUtils.isBlank(body)) {
                 throw new IllegalStateException("Incomplete Ontario report in version history");
             }
-            firstDeliveries.merge(body, report.getId(), Math::min);
+            firstDeliveries.merge(ontarioReportIdentity(body), report.getId(), Math::min);
         }
         return Collections.max(firstDeliveries.values()).toString();
+    }
+
+    /**
+     * What makes two Ontario deliveries the same report: the message with its transmission fields
+     * cleared. A laboratory resends a report with a new message time (MSH-7) and control ID
+     * (MSH-10); counted as a new version, that resend would become current and put the original
+     * results back over a later correction. Every other byte, results and statuses included,
+     * still distinguishes a version. Segment terminators are normalized for the same reason.
+     *
+     * @param base64Body the stored, Base64-encoded HL7 message
+     * @return the comparison key; never the message itself in a log
+     */
+    static String ontarioReportIdentity(String base64Body) {
+        byte[] decoded;
+        try {
+            decoded = java.util.Base64.getMimeDecoder().decode(base64Body);
+        } catch (IllegalArgumentException malformed) {
+            throw new IllegalStateException("Unreadable Ontario report in version history", malformed);
+        }
+        // ISO-8859-1 maps every byte to one character, so no content is lost or merged.
+        String message = new String(decoded, java.nio.charset.StandardCharsets.ISO_8859_1)
+                .replace("\r\n", "\r").replace('\n', '\r');
+        StringBuilder identity = new StringBuilder(message.length());
+        for (String segment : message.split("\r")) {
+            if (segment.isEmpty()) continue;
+            if (segment.startsWith("MSH") && segment.length() > 3) {
+                String separator = String.valueOf(segment.charAt(3));
+                String[] fields = segment.split(java.util.regex.Pattern.quote(separator), -1);
+                // fields[0] is "MSH" and fields[1] is MSH-2, so MSH-n is fields[n - 1].
+                if (fields.length > 6) fields[6] = "";
+                if (fields.length > 9) fields[9] = "";
+                segment = String.join(separator, fields);
+            }
+            identity.append(segment).append('\r');
+        }
+        return identity.toString();
     }
 
     private static Integer chainLabNumber(String version) {

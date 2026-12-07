@@ -271,6 +271,47 @@ class ExcellerisOntarioCorrectionFilingIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldReplaceTheOriginalReading_whenACorrectionWithoutAHealthNumberIsMatchedByHand() throws Exception {
+        String original = original();
+        int first = upload(original);
+        assertThat(active()).containsExactly("7.4");
+
+        // No health number and a sex the chart does not have: nothing routes it automatically.
+        String unmatched = correctionOf(original).replace(hin + "^^^^JHN", "^^^^JHN")
+                .replaceAll("(?m)^(PID\\|.*)\\|F$", "$1|M");
+        int correction = upload(unmatched);
+        assertThat(routedToPatient(correction)).isZero();
+        assertThat(active()).containsExactly("7.4");
+
+        // Staff match it to the chart that holds the original: it continues that history.
+        matching.matchPatientLab(Integer.toString(correction), "HL7", patient, "999998");
+        assertThat(routedToPatient(correction)).isOne();
+        assertThat(Hl7textResultsData.getMatchingLabs(Integer.toString(correction)).split(","))
+                .containsExactlyInAnyOrder(String.valueOf(first), String.valueOf(correction));
+        assertThat(active()).containsExactly("8.1");
+        assertThat(activeLabNumbers()).containsExactly(String.valueOf(correction));
+    }
+
+    @Test
+    void shouldKeepTheCorrection_whenTheOriginalIsResentWithNewTransportFields() throws Exception {
+        String original = original();
+        int first = upload(original);
+        int correction = upload(correctionOf(original));
+        assertThat(active()).containsExactly("8.1");
+
+        // A resend of the original carries a new message time (MSH-7) and control ID (MSH-10).
+        // Those identify the transmission, not the report; it must not become the newest version.
+        String resent = original.replaceFirst("(?m)^(MSH(?:\\|[^|\\r\\n]*){5})\\|[^|\\r\\n]*((?:\\|[^|\\r\\n]*){2})\\|[^|\\r\\n]*",
+                "$1|20260313090000$2|RESENT-CONTROL-ID");
+        assertThat(resent).contains("|20260313090000||ORU^R01|RESENT-CONTROL-ID|").isNotEqualTo(original);
+        int retransmission = upload(resent);
+        assertThat(Hl7textResultsData.getMatchingLabs(Integer.toString(retransmission)).split(","))
+                .contains(String.valueOf(first), String.valueOf(correction), String.valueOf(retransmission));
+        assertThat(active()).containsExactly("8.1");
+        assertThat(activeLabNumbers()).containsExactly(String.valueOf(correction));
+    }
+
+    @Test
     void shouldReplaceTheOriginalReading_whenTheCorrectionCarriesNoHealthNumber() throws Exception {
         String original = original();
         int first = upload(original);
