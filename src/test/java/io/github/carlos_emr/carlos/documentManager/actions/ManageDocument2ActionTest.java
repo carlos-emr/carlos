@@ -1283,6 +1283,42 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         return link;
     }
 
+    @Test
+    @DisplayName("should render an existing page and return no image for a missing or out-of-range page without caching it")
+    void shouldReturnNoImage_whenThePageIsMissingOrOutsideTheDocument() throws Exception {
+        try (org.apache.pdfbox.pdmodel.PDDocument pdf = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(200, 200)));
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(200, 200)));
+            pdf.save(tempDir.resolve("two-pages.pdf").toFile());
+        }
+        Document document = new Document();
+        document.setDocfilename("two-pages.pdf");
+        // Only the unconfigured directories are supplied; every path check below is the real validator.
+        // A static mock is thread-local, so the bounded render task runs on this thread.
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, Mockito.CALLS_REAL_METHODS);
+             MockedStatic<io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask> bounded =
+                     mockStatic(io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask.class)) {
+            bounded.when(() -> io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask.runWithin(
+                    anyInt(), anyString(), any(java.util.concurrent.Callable.class)))
+                    .thenAnswer(invocation -> ((java.util.concurrent.Callable<?>) invocation.getArgument(2)).call());
+            paths.when(() -> PathValidationUtils.resolveConfiguredDirectory(nullable(String.class), eq("DOCUMENT_DIR")))
+                    .thenReturn(tempDir.toFile());
+            paths.when(() -> PathValidationUtils.resolveConfiguredDirectory(nullable(String.class), eq("DOCUMENT_CACHE_DIR")))
+                    .thenReturn(tempDir.toFile());
+
+            byte[] rendered = action.createCacheVersion2(document, 2);
+            assertThat(rendered).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
+            assertThat(tempDir.resolve("two-pages.pdf_2.png")).hasBinaryContent(rendered);
+
+            assertThat(action.createCacheVersion2(document, 3)).isEmpty();
+            assertThat(action.createCacheVersion2(document, 0)).isEmpty();
+            assertThat(action.createCacheVersion2(document, null)).isEmpty();
+        }
+        assertThat(tempDir.resolve("two-pages.pdf_3.png")).doesNotExist();
+        assertThat(tempDir.resolve("two-pages.pdf_0.png")).doesNotExist();
+        assertThat(tempDir.resolve("two-pages.pdf_null.png")).doesNotExist();
+    }
+
     private MockedStatic<PathValidationUtils> cachePaths() {
         MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
         // This unit fixture has no startup properties; the action may already have

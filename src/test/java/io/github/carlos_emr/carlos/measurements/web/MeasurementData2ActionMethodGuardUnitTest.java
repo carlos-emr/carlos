@@ -608,6 +608,23 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).contains("\"success\":false");
     }
 
+    @Test
+    @DisplayName("should report success without opening a write when a save carries no measurement values")
+    void shouldWriteNothing_whenASaveCarriesNoMeasurementValues() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        new MeasurementData2Action().execute();
+
+        verify(measurements, never()).batchPersistAtomically(anyList());
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+    }
+
     /** The single list saveValues handed to the atomic batch write. */
     @SuppressWarnings("unchecked")
     private List<Measurement> savedBatch() {

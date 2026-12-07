@@ -6,7 +6,8 @@
 // exact stored text and that none of it became markup or ran.
 //
 //   formInvoice      a new invoice (formId=0) is prefilled from the patient: the run-owned synthetic patient's
-//                    address carries the value into the c_address attribute;
+//                    address carries a shorter value (demographic.address holds 60 characters) into the
+//                    c_address attribute;
 //   formGrowthChart  one saved formGrowthChart row of the owned patient carries the value in patientName,
 //                    recordNo and the first row's comment.
 //
@@ -18,6 +19,9 @@ const { runWorkflow } = require('./lib/workflow-session');
 // Closes the attribute and the element, and opens a textarea-escaping, script-bearing element.
 // `window.__carlosFormXss` is set only if any part of it runs.
 const PAYLOAD_TAIL = `'"></textarea><svg onload="window.__carlosFormXss=1"></svg><img src=x onerror="window.__carlosFormXss=1">&amp;`;
+// The same attack in the 60 characters demographic.address holds after the 23-character run marker.
+const ADDRESS_TAIL = `&lt;"'><svg onload=__carlosFormXss=1>`;
+const ADDRESS_LENGTH = 60;
 
 async function openForm(s, view, formId) {
   const query = new URLSearchParams({ demographic_no: s.patient, formId: String(formId) });
@@ -48,12 +52,14 @@ if (require.main === module) {
     const value = `${marker} O'Brien & "Co" ${PAYLOAD_TAIL}`;
 
     await s.step('formInvoice shows a stored address as literal text in its attribute', async () => {
-      sql.execute(`UPDATE demographic SET address=${sqlString(value)} WHERE demographic_no=${patient}
+      const address = `${marker}${ADDRESS_TAIL}`;
+      assert(address.length <= ADDRESS_LENGTH, `The address payload is ${address.length} characters`);
+      sql.execute(`UPDATE demographic SET address=${sqlString(address)} WHERE demographic_no=${patient}
         AND last_name=${sqlString(marker)}`);
-      assert(sql.value(`SELECT address FROM demographic WHERE demographic_no=${patient}`) === value,
+      assert(sql.value(`SELECT address FROM demographic WHERE demographic_no=${patient}`) === address,
         'The synthetic patient address was not stored');
       const page = await openForm(s, 'formInvoice', 0);
-      assert(await fieldValue(page, 'c_address') === value, 'formInvoice changed the stored address');
+      assert(await fieldValue(page, 'c_address') === address, 'formInvoice changed the stored address');
       await assertInert(page, 'formInvoice');
       await page.close();
     });
@@ -80,4 +86,4 @@ if (require.main === module) {
   }, { openMaster: false });
 }
 
-module.exports = { PAYLOAD_TAIL };
+module.exports = { PAYLOAD_TAIL, ADDRESS_TAIL };
