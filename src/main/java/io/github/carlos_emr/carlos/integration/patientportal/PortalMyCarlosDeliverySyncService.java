@@ -223,7 +223,9 @@ final class PortalMyCarlosDeliverySyncService {
      * delivery held under another key, or an accepted device bound elsewhere, is still refused.
      */
     private boolean unknownToCarlos(String clinic, PortalMyCarlosDeliveryClient.Event event) {
-        if (event.deliveryId() == null) return devices.findByKidForUpdate(event.deviceKid()).isEmpty();
+        // An event that names no device is not "an unknown device": it is left to the binding check below.
+        if (event.deliveryId() == null && event.deviceKid() != null)
+            return devices.findByKidForUpdate(event.deviceKid()).isEmpty();
         if (bindings.findByClinicRecipientForUpdate(clinic, event.recipientId()).isPresent()) return false;
         return outbox.findForDelivery(clinic, event.deliveryId()).isEmpty();
     }

@@ -307,9 +307,11 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     void shouldHoldYoungDeviceEvent_forAnUnacceptedDeviceOfAKnownRecipient() throws Exception {
         portalSends(anchor(1, NOW - 30, KNOWN_RECIPIENT));
         assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
+        portalSends(deviceRemoved(1, NOW - 30, KNOWN_RECIPIENT));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
         assertEquals(0, committed);
         assertTrue(acks.isEmpty());
-        assertEquals(List.of("unknown_binding"), quarantined);
+        assertEquals(List.of("unknown_binding", "unknown_binding"), quarantined);
         assertTrue(audited.isEmpty());
     }
 
