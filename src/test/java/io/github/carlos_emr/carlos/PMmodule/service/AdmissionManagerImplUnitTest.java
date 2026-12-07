@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.JointAdmission;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -923,5 +924,13 @@ class AdmissionManagerImplUnitTest extends CarlosUnitTestBase {
 
         logActionMock.verify(() -> LogAction.addLogSynchronous(loggedInInfo, "AdmissionManager.findAdmissionsByProgramAndDate", "admission id=7"));
         logActionMock.verify(() -> LogAction.addLogSynchronous(loggedInInfo, "AdmissionManager.findAdmissionsByProgramAndDate", "admission id=8"));
+    }
+
+    @DisplayName("should say no dependent is in a different program from the head, whatever the list, because the check is a constant")
+    @Test
+    void shouldSayNoDependentIsElsewhere_forAnyList() {
+        assertThat(manager.isDependentInDifferentProgramFromHead(CLIENT_ID, List.of(new JointAdmission()))).isFalse();
+        assertThat(manager.isDependentInDifferentProgramFromHead(CLIENT_ID, List.of())).isFalse();
+        assertThat(manager.isDependentInDifferentProgramFromHead(CLIENT_ID, null)).isFalse();
     }
 }
