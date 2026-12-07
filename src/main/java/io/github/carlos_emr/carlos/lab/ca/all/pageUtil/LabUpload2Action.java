@@ -113,6 +113,7 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
         String service = request.getParameter("service");
         String outcome = "";
         String audit = "";
+        String rejectionReason = null;
         Integer httpCode = 200;
 
         ArrayList<Object> clientInfo = getClientInfo(service);
@@ -226,7 +227,10 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
                     outcome = "uploaded previously";
                     httpCode = HttpServletResponse.SC_CONFLICT;
                 } else {
-                    audit = msgHandler == null ? null : msgHandler.getRejectionReason();
+                    // A handler may name the rejected part of a batch (fixed text, no PHI). Without
+                    // one, the release contract is an empty audit, never null.
+                    rejectionReason = msgHandler == null ? null : msgHandler.getRejectionReason();
+                    if (rejectionReason != null) audit = rejectionReason;
                     outcome = "upload failed";
                     httpCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
                 }
@@ -250,7 +254,11 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
         request.setAttribute(REQUEST_ATTRIBUTE_AUDIT, audit);
 
         if (request.getParameter("use_http_response_code") != null) {
-            if (httpCode < HttpServletResponse.SC_BAD_REQUEST) {
+            // A named rejection is answered with the same XML result view (outcome and audit),
+            // under its failure status, so a sender reading the status can also read which
+            // message of the batch was refused. sendError would drop the reason (errorpage.jsp
+            // never renders it outside DISPLAY_ERROR).
+            if (httpCode < HttpServletResponse.SC_BAD_REQUEST || rejectionReason != null) {
                 // A delivered lab must reach the sender as 200. sendError(200) dispatched to
                 // errorpage.jsp, which normalizes every status below 400 to 500, so each delivery
                 // was answered as a failure and the sender's retry then drew 409 (#4086). Answer

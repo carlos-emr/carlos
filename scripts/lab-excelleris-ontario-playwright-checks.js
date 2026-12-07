@@ -102,7 +102,12 @@ async function workflow(s) {
     }
   });
   await s.step('a correction is filed once and a repackaged original cannot undo it', async () => {
-    await upload(xml.replace('|7.4|', '|8.1|').replaceAll('|F\n', '|C\n'), 'Uploaded successfully');
+    // Only the ORC and OBR statuses become C. PID-8 (sex) also ends its line with F; changing it
+    // would stop the correction matching the chart, and an unmatched report is never filed.
+    const correction = xml.replace('|7.4|', '|8.1|').replace(/^((?:ORC|OBR)\|.*)\|F$/gm, '$1|C');
+    h.assert(/^OBR\|1\|.*\|C$/m.test(correction) && /^PID\|.*\|F$/m.test(correction),
+      'Correction fixture must change only the order statuses');
+    await upload(correction, 'Uploaded successfully');
     await expectValue(sql, localValue, '8.1', 'Corrected Ontario value did not replace the original');
     await upload(xml.replace('<!-- Synthetic', '<!-- Repackaged synthetic'), 'Uploaded successfully');
     h.assert(reports().length === 3, 'Expected a source record for each distinct envelope delivery');
