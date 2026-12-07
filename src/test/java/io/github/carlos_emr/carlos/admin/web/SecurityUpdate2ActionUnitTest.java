@@ -358,6 +358,25 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should refuse before touching any login when the session has no login or the provider is blank")
+    void shouldRefuseBeforeTouchingTheLogin_whenSessionLoginIsMissingOrProviderIsBlank() {
+        request.setParameter("provider_no", "   ");
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        renderAndPost(SecurityEditVersion.of(login));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), null);
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).findForUpdate(any());
+        verify(securityDao, never()).saveEntity(any());
+        verifyNoInteractions(revocationService);
+    }
+
+    @Test
     void shouldAcceptExpireFlagAndRejectNullProviderNo_whenUpdatingLogin() throws Exception {
         request.setParameter("b_ExpireSet", "1");
         request.setParameter("date_ExpireDate", "2027-01-01");

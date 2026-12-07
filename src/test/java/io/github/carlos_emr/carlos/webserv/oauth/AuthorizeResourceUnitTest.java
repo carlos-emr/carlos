@@ -743,6 +743,8 @@ class AuthorizeResourceUnitTest {
                 .isEqualTo("http://partner.example:8080");
         assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:80/cb"))
                 .isEqualTo("https://partner.example:80");
+        assertThat(AuthorizeResource.callbackOriginForCsp("https://Partner.Example/cb"))
+                .isEqualTo("https://partner.example");
         assertThat(AuthorizeResource.callbackOriginForCsp("https:///cb")).isNull();
         assertThat(AuthorizeResource.callbackOriginForCsp("http://[::1]:8080/cb")).isNull();
         assertThat(AuthorizeResource.callbackOriginForCsp("https://partner.example:0/cb")).isNull();

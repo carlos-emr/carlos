@@ -175,6 +175,8 @@ public class SecurityAndOAuthTokenDaoIntegrationTest extends CarlosTestBase {
         assertThat(serviceRequestTokenDao.deleteByProviderNo("720010")).isEqualTo(2);
         assertThat(serviceAccessTokenDao.deleteByProviderNo("   ")).isZero();
         assertThat(serviceRequestTokenDao.deleteByProviderNo(null)).isZero();
+        assertThat(serviceAccessTokenDao.deleteByProviderNo(null)).isZero();
+        assertThat(serviceRequestTokenDao.deleteByProviderNo("   ")).isZero();
 
         assertThat(serviceAccessTokenDao.deleteByClientId(10)).isEqualTo(1);
         assertThat(serviceRequestTokenDao.deleteByClientId(10)).isEqualTo(1);
