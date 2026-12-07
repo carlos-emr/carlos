@@ -248,6 +248,41 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRemoveTheArchiveAndItsPatientManifest_whenRegistrationFails() throws Exception {
+        String zipName = "rourke2009_export-2026-12-07.10.00.00-000001.zip";
+        Files.writeString(directory.resolve(zipName), "SYNTHETIC-ARCHIVE");
+        Files.writeString(directory.resolve(zipName + ".patients"), "hash\n1\n101\n");
+        Files.writeString(directory.resolve(FILE), "SYNTHETIC-REGISTERED-ARCHIVE");
+        var failure = new IllegalStateException("synthetic DataExport failure");
+        org.mockito.Mockito.doThrow(failure).when(exports).persist(any());
+        DataExport export = new DataExport();
+        export.setFile(zipName);
+
+        assertThatThrownBy(() -> new RourkeExport2Action().registerExport(export)).isSameAs(failure);
+
+        assertThat(directory.resolve(zipName)).doesNotExist();
+        assertThat(directory.resolve(zipName + ".patients")).doesNotExist();
+        assertThat(failure.getSuppressed()).isEmpty();
+        // Only the failed export's own files are removed.
+        assertThat(directory.resolve(FILE)).exists();
+    }
+
+    @Test
+    void shouldKeepTheArchive_whenRegistrationSucceeds() throws Exception {
+        String zipName = "rourke2009_export-2026-12-07.10.00.00-000002.zip";
+        Files.writeString(directory.resolve(zipName), "SYNTHETIC-ARCHIVE");
+        Files.writeString(directory.resolve(zipName + ".patients"), "hash\n1\n101\n");
+        DataExport export = new DataExport();
+        export.setFile(zipName);
+
+        new RourkeExport2Action().registerExport(export);
+
+        verify(exports).persist(export);
+        assertThat(directory.resolve(zipName)).exists();
+        assertThat(directory.resolve(zipName + ".patients")).exists();
+    }
+
+    @Test
     void shouldOmitRestrictedPatientsAndIsolateConcurrentArchives_whenGeneratingRourkeExport(@TempDir Path tmpDir)
             throws Exception {
         // Plant a stale Rourke2009Export.xml in shared tmpDir to prove per-export staging never reuses it.

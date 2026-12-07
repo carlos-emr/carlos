@@ -310,7 +310,7 @@ public class RourkeExport2Action extends ActionSupport {
         Timestamp runDate = new Timestamp(Calendar.getInstance().getTimeInMillis());
         dataExport.setDaterun(runDate);
         dataExport.setFile(filename);
-        dataExportDAO.persist(dataExport);
+        registerExport(dataExport);
         LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.EXPORT, LogConst.CON_DEMOGRAPHIC, filename, request.getRemoteAddr());
 
         dataExportList.add(dataExport);
@@ -318,6 +318,40 @@ public class RourkeExport2Action extends ActionSupport {
         log.info("Export Rourke 2009 completed");
 
         return "display";
+    }
+
+    /**
+     * Records a published archive in {@code DataExport}. Downloads require that row, so an archive
+     * whose registration fails could never be served; it and its patient manifest are removed
+     * rather than left on disk outside the export lifecycle.
+     *
+     * @param dataExport DataExport the row naming the published archive
+     * @throws RuntimeException the persistence failure, with any cleanup failure suppressed on it
+     */
+    void registerExport(DataExport dataExport) {
+        try {
+            dataExportDAO.persist(dataExport);
+        } catch (RuntimeException failure) {
+            try {
+                File destDir = PathValidationUtils.resolveConfiguredDirectory(
+                        CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
+                String zipName = dataExport.getFile();
+                deleteAfterFailure(PathValidationUtils.validateGeneratedChildPath(zipName, destDir).toPath(), failure);
+                deleteAfterFailure(PathValidationUtils.validateGeneratedChildPath(zipName + AUDIENCE_SUFFIX, destDir).toPath(), failure);
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+    /** Removes one file a failed export left behind; each file is attempted even when another cannot be. */
+    private static void deleteAfterFailure(Path leftover, Throwable failure) {
+        try {
+            Files.deleteIfExists(leftover);
+        } catch (IOException | RuntimeException cleanup) {
+            failure.addSuppressed(cleanup);
+        }
     }
 
     /**
@@ -3968,17 +4002,25 @@ public class RourkeExport2Action extends ActionSupport {
                     Files.deleteIfExists(stagedZip.toPath());
                     continue;
                 }
+                boolean audienceCreated = false;
                 try (var archive = Files.newInputStream(stagedZip.toPath())) {
                     List<String> audience = new ArrayList<>();
                     audience.add(DigestUtils.sha256Hex(archive));
                     audience.add(Integer.toString(includedPatients.size()));
                     includedPatients.forEach(patient -> audience.add(patient.toString()));
-                    Files.write(audienceFile, audience, java.nio.file.StandardOpenOption.CREATE_NEW);
+                    try (var manifest = Files.newBufferedWriter(audienceFile, java.nio.charset.StandardCharsets.UTF_8,
+                            java.nio.file.StandardOpenOption.CREATE_NEW)) {
+                        // From here the manifest is this export's own, so a failure must remove it too.
+                        audienceCreated = true;
+                        for (String line : audience) {
+                            manifest.write(line);
+                            manifest.newLine();
+                        }
+                    }
                 } catch (IOException failure) {
-                    try {
-                        Files.deleteIfExists(destFile.toPath());
-                    } catch (IOException cleanup) {
-                        failure.addSuppressed(cleanup);
+                    deleteAfterFailure(destFile.toPath(), failure);
+                    if (audienceCreated) {
+                        deleteAfterFailure(audienceFile, failure);
                     }
                     throw failure;
                 }

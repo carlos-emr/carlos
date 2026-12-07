@@ -75,6 +75,11 @@
     if (teleplanScope == null) {
         teleplanScope = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of());
     }
+    BcTeleplanAccessValidator.Scope generateScope =
+            (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+    if (generateScope == null) {
+        generateScope = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of());
+    }
     boolean canGenerateAll = Boolean.TRUE.equals(
             request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE));
 %>
@@ -225,8 +230,9 @@
                     String billinggroup_no;
                     int Count = 0;
                     for (Provider p : providerDao.getActiveProviders()) {
+                        // Offer only practitioner numbers the generator accepts for this caller.
                         if (p.getOhipNo() != null && !p.getOhipNo().isEmpty()
-                                && (teleplanScope.permitsProviderNo(p.getProviderNo()) || teleplanScope.permitsOhipNo(p.getOhipNo()))) {
+                                && generateScope.permitsOhipNo(p.getOhipNo())) {
                             proFirst = p.getFirstName();
                             proLast = p.getLastName();
                             proOHIP = p.getOhipNo();

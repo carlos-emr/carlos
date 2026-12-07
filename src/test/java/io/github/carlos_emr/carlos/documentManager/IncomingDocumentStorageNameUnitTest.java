@@ -69,6 +69,20 @@ class IncomingDocumentStorageNameUnitTest {
     }
 
     @Test
+    void shouldLeaveRoomForEveryPageCacheName_whenTheDisplayNameIsAtTheLongest() {
+        String stored = IncomingDocumentStorageName.candidate("a".repeat(400) + ".pdf", STAMP, 9999);
+        // The widest name ManageDocument2Action.cacheName can derive: both numbers at their widest int form.
+        String widestCacheName = stored + "_" + Integer.MIN_VALUE + "_" + Integer.MIN_VALUE + "dpi.png";
+
+        assertThat(stored).endsWith(".pdf");
+        assertThat(stored.getBytes(StandardCharsets.UTF_8)).hasSize(IncomingDocumentStorageName.MAX_STORED_NAME_BYTES);
+        assertThat(widestCacheName.getBytes(StandardCharsets.UTF_8))
+                .hasSize(IncomingDocumentStorageName.FILESYSTEM_NAME_BYTES);
+        assertThat((stored + "_1.png").getBytes(StandardCharsets.UTF_8).length)
+                .isLessThan(IncomingDocumentStorageName.FILESYSTEM_NAME_BYTES);
+    }
+
+    @Test
     void shouldKeepAnExactlyFittingName_whenAtTheByteLimit() {
         String prefix = STAMP + "~";
         String display = "a".repeat(IncomingDocumentStorageName.MAX_STORED_NAME_BYTES - prefix.length() - 4) + ".pdf";

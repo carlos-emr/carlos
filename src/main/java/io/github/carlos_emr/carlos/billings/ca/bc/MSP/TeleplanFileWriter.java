@@ -164,7 +164,10 @@ public class TeleplanFileWriter {
             }
         }
 
-        Set<String> contributingPractitioners = new LinkedHashSet<>();
+        // The claim file carries only the claim lines' practitioners; the HTML report also names each
+        // provider section that contributed a claim. BillActivity records the two sets per file.
+        Set<String> mspPractitioners = new LinkedHashSet<>();
+        Set<String> htmlPractitioners = new LinkedHashSet<>();
         for (String providerBillingNumber : providerBillingNumbers) {
             appendToHTML(HtmlTeleplanHelper.htmlNewProviderSection(providerBillingNumber, new Date()));
             log.debug("For Provider  :" + providerBillingNumber);
@@ -183,10 +186,10 @@ public class TeleplanFileWriter {
                 Claims c = null;
                 if (billType.equals("MSP") || billType.equals("ICBC")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
-                    c = createMSPICBCLines(billing_no, dataCenterId, demoName, contributingPractitioners);
+                    c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners);
                 } else if (billType.equals("WCB")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
-                    c = createWCB2(loggedInInfo, billing_no, contributingPractitioners);
+                    c = createWCB2(loggedInInfo, billing_no, mspPractitioners);
                 }
 
                 if (c == null) {
@@ -194,7 +197,7 @@ public class TeleplanFileWriter {
                     continue;  // Not sure if this is great but at least it contines
                 }
                 if (c.getNumClaims() > 0) {
-                    contributingPractitioners.add(StringUtils.trimToNull(providerBillingNumber));
+                    htmlPractitioners.add(StringUtils.trimToNull(providerBillingNumber));
                 }
 
                 providerClaimsCount += c.getNumClaims();
@@ -213,6 +216,7 @@ public class TeleplanFileWriter {
             increaseClaims(providerClaimsCount);
             appendToHTML(HtmlTeleplanHelper.htmlFooter(providerBillingNumber, providerClaimsCount, providerTotals));
         }
+        htmlPractitioners.addAll(mspPractitioners);
         appendToHTML(HtmlTeleplanHelper.htmlFooter("", totalClaims, bigTotal));
         appendToHTML(HtmlTeleplanHelper.htmlBottom());
 
@@ -224,7 +228,8 @@ public class TeleplanFileWriter {
                 bigTotal,
                 logList,
                 totalClaims,
-                contributingPractitioners);
+                mspPractitioners,
+                htmlPractitioners);
         return submission;
     }
 

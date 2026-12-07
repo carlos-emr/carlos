@@ -60,7 +60,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  * provider/site scoping (every batch referencing the file must fall within the caller's permitted
  * scope), verifies the requested report type ({@code msp} or {@code html}) when supplied, and
  * serves only from canonical {@code HOME_DIR}. Every file goes out as an attachment of type
- * {@code application/octet-stream} with {@code nosniff} and emits a {@link LogAction} audit entry.</p>
+ * {@code application/octet-stream} with {@code nosniff}, and only after its {@link LogAction} audit entry
+ * has been written; a download whose audit cannot be written is refused with 500.</p>
  *
  * @since 2026-10-22
  */
@@ -175,13 +176,22 @@ public final class DownloadBilling2Action extends ActionSupport {
             return NONE;
         }
 
+        // The audit record is written before any byte leaves: a file whose read cannot be recorded is not served.
+        try {
+            LogAction.addLogStrict(loggedInInfo.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_BILLING,
+                    filename, request.getRemoteAddr(), null, null);
+        } catch (RuntimeException auditFailure) {
+            logger.error("Teleplan batch download refused: the audit record could not be written ({})",
+                    auditFailure.getClass().getSimpleName());
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return NONE;
+        }
+
         response.setContentType("application/octet-stream");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(filename, "teleplan"));
         response.setContentLength(contents.length);
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_BILLING,
-                filename, request.getRemoteAddr());
         response.getOutputStream().write(contents); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- attachment download, octet-stream with nosniff
         return NONE;
     }

@@ -29,8 +29,21 @@ import java.util.regex.Pattern;
  */
 public final class IncomingDocumentStorageName {
 
-    /** Largest stored basename, in UTF-8 bytes, that common Linux filesystems accept. */
-    static final int MAX_STORED_NAME_BYTES = 255;
+    /** Largest basename, in UTF-8 bytes, that common Linux filesystems accept. */
+    static final int FILESYSTEM_NAME_BYTES = 255;
+
+    /**
+     * Room kept for the longest page-cache name the document viewer derives from a stored name:
+     * {@code "_" + page + "_" + dpi + "dpi.png"}, with both numbers at their widest {@code int}
+     * form (11 characters each), is 31 bytes.
+     */
+    static final int PAGE_CACHE_SUFFIX_BYTES = 31;
+
+    /**
+     * Largest stored basename, in UTF-8 bytes: a stored name and every page-cache name derived from
+     * it both fit {@link #FILESYSTEM_NAME_BYTES}.
+     */
+    static final int MAX_STORED_NAME_BYTES = FILESYSTEM_NAME_BYTES - PAGE_CACHE_SUFFIX_BYTES;
 
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS", Locale.ROOT);
     private static final Pattern STORED = Pattern.compile("^\\d{17}(?:-\\d{1,4})?~(.+)$");

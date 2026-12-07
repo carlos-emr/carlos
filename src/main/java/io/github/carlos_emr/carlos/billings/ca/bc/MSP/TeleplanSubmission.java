@@ -66,25 +66,35 @@ public class TeleplanSubmission {
     private BigDecimal bigTotal = null;
     private ArrayList logList = null;
     private int totalClaims = 0;
-    private final java.util.Set<String> practitioners;
+    private final java.util.Set<String> mspPractitioners;
+    private final java.util.Set<String> htmlPractitioners;
 
 
     /**
      * Creates a new instance of TeleplanSubmission
      */
     public TeleplanSubmission() {
-        practitioners = java.util.Set.of();
+        mspPractitioners = java.util.Set.of();
+        htmlPractitioners = java.util.Set.of();
     }
 
     public TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,
                               ArrayList<String> billingToBeMarkedAsBilled, ArrayList billingmasterToBeMarkedAsBilled, BigDecimal bigTotal, ArrayList logList, int totalClaims) {
         this(mspFileStr, mspHtmlStr, sequenceNum, billingToBeMarkedAsBilled, billingmasterToBeMarkedAsBilled,
-                bigTotal, logList, totalClaims, java.util.Set.of());
+                bigTotal, logList, totalClaims, java.util.Set.of(), java.util.Set.of());
     }
 
+    /**
+     * Creates a submission that records which practitioners each published file covers.
+     *
+     * @param mspPractitioners Set the practitioner numbers of the claim lines in the MSP file
+     * @param htmlPractitioners Set the practitioner numbers the HTML report shows: the claim lines'
+     *                          and each contributing provider section's
+     */
     TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,
                        ArrayList<String> billingToBeMarkedAsBilled, ArrayList billingmasterToBeMarkedAsBilled,
-                       BigDecimal bigTotal, ArrayList logList, int totalClaims, java.util.Set<String> practitioners) {
+                       BigDecimal bigTotal, ArrayList logList, int totalClaims,
+                       java.util.Set<String> mspPractitioners, java.util.Set<String> htmlPractitioners) {
         this.mspFileStr = mspFileStr;
         this.mspHtmlStr = mspHtmlStr;
         this.sequenceNum = sequenceNum;
@@ -93,7 +103,8 @@ public class TeleplanSubmission {
         this.bigTotal = bigTotal;
         this.logList = logList;
         this.totalClaims = totalClaims;
-        this.practitioners = new java.util.LinkedHashSet<>(practitioners);
+        this.mspPractitioners = new java.util.LinkedHashSet<>(mspPractitioners);
+        this.htmlPractitioners = new java.util.LinkedHashSet<>(htmlPractitioners);
     }
 
 
@@ -179,7 +190,8 @@ public class TeleplanSubmission {
                 fileName + ".html",
                 fileName,
                 providerNo,
-                practitioners,
+                mspPractitioners,
+                htmlPractitioners,
                 this.getHtmlFile(),
                 this.getMspFile(),
                 new Date(),

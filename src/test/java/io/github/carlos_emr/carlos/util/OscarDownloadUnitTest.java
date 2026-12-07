@@ -640,6 +640,10 @@ class OscarDownloadUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(nonObecReq.getSession(), login);
         nonObecReq.getSession().setAttribute("user", "999998");
         nonObecReq.getSession().setAttribute("obecdownload", obecDir.toString());
+        // Token and _report r present, so only the OBEC filename pattern can refuse this request.
+        Mockito.when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(true);
+        BoundedSessionAttributes.put(nonObecReq.getSession(), Obec2Action.DOWNLOAD_CATEGORY,
+                Obec2Action.DOWNLOAD_PREFIX + "notobec.txt", Boolean.TRUE);
         nonObecReq.addParameter("homepath", "obecdownload");
         nonObecReq.addParameter("filename", "notobec.txt");
         var nonObecResp = new MockHttpServletResponse();
@@ -715,12 +719,23 @@ class OscarDownloadUnitTest {
         htmlBatch.setProviderOhipNo("11111");
         htmlBatch.setCreator("100001");
         Mockito.when(billActivityDao.findCurrentByFilename("HA0009.htm")).thenReturn(List.of(htmlBatch));
+        // The trimmed name is a permitted batch file, so only the raw-name guard can refuse the padded one.
+        Mockito.when(billActivityDao.findCurrentByFilename("HA0009.001")).thenReturn(List.of(htmlBatch));
         LoggedInInfo.setLoggedInInfoIntoSession(bcNoLoginReq.getSession(), bcLogin);
 
+        Mockito.clearInvocations(billActivityDao);
         bcNoLoginReq.setParameter("filename", " HA0009.001");
         var bcNormResp = new MockHttpServletResponse();
         new OscarDownload().service(bcNoLoginReq, bcNormResp);
         assertThat(bcNormResp.getStatus()).isEqualTo(403);
+        Mockito.verifyNoInteractions(billActivityDao);
+
+        // Control: the exact name is served, so the refusal above came from the raw-name guard.
+        bcNoLoginReq.setParameter("filename", "HA0009.001");
+        var bcExactResp = new MockHttpServletResponse();
+        new OscarDownload().service(bcNoLoginReq, bcExactResp);
+        assertThat(bcExactResp.getStatus()).isEqualTo(200);
+        assertThat(bcExactResp.getContentAsString()).isEqualTo("SYNTHETIC-BC-GUARD");
 
         // Unrecognized type parameter returns HTTP 400.
         bcNoLoginReq.setParameter("filename", "HA0009.htm");

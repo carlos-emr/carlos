@@ -129,6 +129,24 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         assertThat(scope.permitsOhipNo("11111")).isTrue();
         assertThat(scope.permitsOhipNo("22222")).isFalse();
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
+        // Read access lists the caller's archive but offers no provider the generator would accept.
+        var readOnlyGenerate = (BcTeleplanAccessValidator.Scope) request.getAttribute(
+                ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+        assertThat(readOnlyGenerate.permitsOhipNo("11111")).isFalse();
+
+        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+        var writerRequest = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
+        LoggedInInfo.setLoggedInInfoIntoSession(writerRequest.getSession(), login);
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(writerRequest);
+
+            assertThat(new ViewBillingTeleplanGroupReport2Action().execute()).isEqualTo("success");
+        }
+        var generate = (BcTeleplanAccessValidator.Scope) writerRequest.getAttribute(
+                ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+        assertThat(generate.unrestricted()).isFalse();
+        assertThat(generate.permitsOhipNo("11111")).isTrue();
+        assertThat(generate.permitsOhipNo("22222")).isFalse();
     }
 
     @ParameterizedTest
@@ -406,6 +424,32 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(
                 security, login, "11111,00|0000", providerDataDao, siteDao, providerDao))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing)");
+    }
+
+    @Test
+    @DisplayName("should never place the 00000 placeholder practitioner in a restricted scope")
+    void shouldExcludeUnassignedPractitioner_whenScopeIsRestricted() {
+        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+        // The caller's own provider record carries the placeholder, and only the caller holds it.
+        when(providerDataDao.findByProviderNo("100001")).thenReturn(provider("100001", " 00000 "));
+        when(providerDao.getBillableProvidersByOHIPNo("00000")).thenReturn(List.of(billableProvider("100001", "00000")));
+
+        var read = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao, siteDao, providerDao);
+        var write = BcTeleplanAccessValidator.resolveGenerateScope(security, login, providerDataDao, siteDao, providerDao);
+
+        assertThat(read.allowedOhipNos()).isEmpty();
+        assertThat(write.allowedOhipNos()).isEmpty();
+        assertThat(write.permitsOhipNo("00000")).isFalse();
+        // A scope assembled with the placeholder still refuses it; an unrestricted scope is unchanged.
+        var handBuilt = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of("100001"), java.util.Set.of("00000", "11111"));
+        assertThat(handBuilt.permitsOhipNo("00000")).isFalse();
+        assertThat(handBuilt.permitsOhipNo(" 11111 ")).isTrue();
+        assertThat(new BcTeleplanAccessValidator.Scope(true, java.util.Set.of(), java.util.Set.of()).permitsOhipNo("00000")).isTrue();
+        assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(
+                security, login, "00000,00|0000", providerDataDao, siteDao, providerDao))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.billing)");
     }

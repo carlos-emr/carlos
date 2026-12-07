@@ -38,6 +38,11 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
 
     /** Request attribute holding the caller's resolved {@link BcTeleplanAccessValidator.Scope}. */
     public static final String SCOPE_ATTRIBUTE = "teleplanReadScope";
+    /**
+     * Request attribute holding the caller's {@link BcTeleplanAccessValidator.Scope} for generation:
+     * the practitioner numbers {@code ViewGenTeleplanGroupReport2Action} would accept as a selection.
+     */
+    public static final String GENERATE_SCOPE_ATTRIBUTE = "teleplanGenerateScope";
     /** Request attribute indicating whether the caller may generate clinic-wide {@code all} batches. */
     public static final String CAN_GENERATE_ALL_ATTRIBUTE = "teleplanCanGenerateAll";
 
@@ -77,7 +82,7 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
 
     /**
      * Enforces billing read authorization and exposes the caller's BC Teleplan provider/site
-     * scope to the JSP.
+     * read scope (archive listing) and generation scope (provider selection) to the JSP.
      *
      * @return String the Struts result string ({@link #SUCCESS})
      * @throws Exception if the underlying Struts framework signals an error
@@ -91,8 +96,12 @@ public final class ViewBillingTeleplanGroupReport2Action extends ActionSupport {
         BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);
         BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
                 securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
+        // The provider list offers only selections the generator accepts, which is the write scope.
+        BcTeleplanAccessValidator.Scope generateScope = BcTeleplanAccessValidator.resolveGenerateScope(
+                securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
         boolean canGenerateAll = BcTeleplanAccessValidator.canGenerateAll(securityInfoManager, loggedInInfo);
         request.setAttribute(SCOPE_ATTRIBUTE, scope);
+        request.setAttribute(GENERATE_SCOPE_ATTRIBUTE, generateScope);
         request.setAttribute(CAN_GENERATE_ALL_ATTRIBUTE, canGenerateAll);
 
         return SUCCESS;

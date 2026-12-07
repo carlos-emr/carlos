@@ -170,7 +170,22 @@ class DownloadBilling2ActionUnitTest {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"" + MSP_FILE + "\"");
         assertThat(response.getContentLength()).isEqualTo(MSP_TEXT.length());
-        logAction.verify(() -> LogAction.addLog(eq("100001"), eq(LogConst.READ), eq(LogConst.CON_BILLING), eq(MSP_FILE), any()));
+        logAction.verify(() -> LogAction.addLogStrict(eq("100001"), eq(LogConst.READ), eq(LogConst.CON_BILLING),
+                eq(MSP_FILE), any(), nullable(String.class), nullable(String.class)));
+    }
+
+    @Test
+    void shouldRefuseTheDownload_whenTheAuditRecordCannotBeWritten() throws IOException {
+        logAction.when(() -> LogAction.addLogStrict(eq("100001"), eq(LogConst.READ), eq(LogConst.CON_BILLING),
+                        eq(MSP_FILE), any(), nullable(String.class), nullable(String.class)))
+                .thenThrow(new IllegalStateException("synthetic audit store failure"));
+
+        assertThat(download(MSP_FILE)).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentType()).isNull();
     }
 
     @Test

@@ -211,6 +211,12 @@ public final class ScopedExportDrafts {
         private final StringBuilder buffer = new StringBuilder();
         private long byteCount;
         private boolean exceeded;
+        /**
+         * Whether the last character written was a high surrogate, counted (as {@link #utf8Length}
+         * counts an unpaired one) as one byte. A low surrogate opening the next write completes the
+         * pair, which encodes as four bytes, so the pair is never undercounted when a caller splits it.
+         */
+        private boolean pendingHighSurrogate;
 
         /**
          * Creates a bounded writer with the given UTF-8 byte ceiling.
@@ -228,9 +234,13 @@ public final class ScopedExportDrafts {
             }
             long added = 0L;
             int end = off + len;
+            boolean trailingHighSurrogate = false;
             for (int i = off; i < end; i++) {
                 char c = cbuf[i];
-                if (c < 0x80) {
+                trailingHighSurrogate = false;
+                if (i == off && pendingHighSurrogate && Character.isLowSurrogate(c)) {
+                    added += 3L; // the high half was already counted as one byte; the pair is four
+                } else if (c < 0x80) {
                     added += 1L;
                 } else if (c < 0x800) {
                     added += 2L;
@@ -239,6 +249,7 @@ public final class ScopedExportDrafts {
                     i++;
                 } else if (Character.isSurrogate(c)) {
                     added += 1L;
+                    trailingHighSurrogate = Character.isHighSurrogate(c);
                 } else {
                     added += 3L;
                 }
@@ -250,6 +261,7 @@ public final class ScopedExportDrafts {
                 }
             }
             byteCount += added;
+            pendingHighSurrogate = trailingHighSurrogate;
             buffer.append(cbuf, off, len);
         }
 

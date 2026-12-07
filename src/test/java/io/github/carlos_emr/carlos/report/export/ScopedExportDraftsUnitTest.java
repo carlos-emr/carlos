@@ -183,6 +183,57 @@ class ScopedExportDraftsUnitTest {
         assertThat(ScopedExportDrafts.newClinicalCsvWriter().isExceeded()).isFalse();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "split={0}")
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @DisplayName("should count a supplementary character as four bytes whether or not its surrogate pair is split")
+    void shouldCountSurrogatePairAsFourBytes_whetherOrNotTheWriteSplitsIt(boolean split) throws Exception {
+        String emoji = "\uD83D\uDE00"; // one supplementary character: four UTF-8 bytes
+        assertThat(ScopedExportDrafts.utf8Length(emoji, 16)).isEqualTo(4);
+
+        try (var fits = new ScopedExportDrafts.BoundedCsvWriter(4)) {
+            write(fits, emoji, split);
+            assertThat(fits.isExceeded()).isFalse();
+            assertThat(fits.toString()).isEqualTo(emoji);
+        }
+        try (var tooSmall = new ScopedExportDrafts.BoundedCsvWriter(3)) {
+            write(tooSmall, emoji, split);
+            assertThat(tooSmall.isExceeded()).isTrue();
+            assertThat(tooSmall.toString()).isEmpty();
+        }
+        // Repeated split pairs are never undercounted: ten characters are forty bytes, not twenty.
+        try (var repeated = new ScopedExportDrafts.BoundedCsvWriter(39)) {
+            for (int i = 0; i < 10; i++) {
+                write(repeated, emoji, split);
+            }
+            assertThat(repeated.isExceeded()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should count an unpaired surrogate as one byte, as the draft store does")
+    void shouldCountUnpairedSurrogateAsOneByte_whenNoLowSurrogateFollows() throws Exception {
+        try (var writer = new ScopedExportDrafts.BoundedCsvWriter(2)) {
+            writer.write('\uD83D'); // a high surrogate whose next write is not its low half
+            writer.write('a');
+            assertThat(writer.isExceeded()).isFalse();
+            assertThat(ScopedExportDrafts.utf8Length(writer.toString(), 16)).isEqualTo(2);
+        }
+        try (var lowFirst = new ScopedExportDrafts.BoundedCsvWriter(2)) {
+            lowFirst.write('\uDE00'); // a lone low surrogate never completes an earlier pair
+            lowFirst.write('\uDE00');
+            assertThat(lowFirst.isExceeded()).isFalse();
+        }
+    }
+
+    private static void write(java.io.Writer writer, String text, boolean split) throws java.io.IOException {
+        if (split) {
+            writer.write(text.charAt(0));
+            writer.write(text.charAt(1));
+        } else {
+            writer.write(text);
+        }
+    }
+
     @Test
     @DisplayName("should expose idleExpiryTask runnable and account for retained Dx object overhead")
     void shouldExposeIdleExpiryTaskAndAccountForDxHeapOverhead_whenEnforcingBudgets() {

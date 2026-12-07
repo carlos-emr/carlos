@@ -70,6 +70,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public final class BcTeleplanAccessValidator {
 
+    /**
+     * Placeholder practitioner number used where no real practitioner applies. A provider record
+     * carrying it does not identify the caller's claims, so restricted scopes never include it
+     * (matching {@link BillActivity}, which never records it as a batch practitioner).
+     */
+    static final String UNASSIGNED_PRACTITIONER = "00000";
+
     /** Teleplan artifact column binding for download requests. */
     public enum ReportType {
         ANY,
@@ -96,7 +103,12 @@ public final class BcTeleplanAccessValidator {
             if (unrestricted) {
                 return true;
             }
-            return ohipNo != null && !ohipNo.isBlank() && allowedOhipNos.contains(ohipNo.trim());
+            if (ohipNo == null || ohipNo.isBlank()) {
+                return false;
+            }
+            String trimmed = ohipNo.trim();
+            // The all-zero placeholder names no practitioner, so it can never be one of the caller's own.
+            return !UNASSIGNED_PRACTITIONER.equals(trimmed) && allowedOhipNos.contains(trimmed);
         }
 
         /**
@@ -520,7 +532,8 @@ public final class BcTeleplanAccessValidator {
                 continue;
             }
             ProviderData pd = providerDataDao.findByProviderNo(providerNo);
-            if (pd != null && pd.getOhipNo() != null && !pd.getOhipNo().isBlank()) {
+            if (pd != null && pd.getOhipNo() != null && !pd.getOhipNo().isBlank()
+                    && !UNASSIGNED_PRACTITIONER.equals(pd.getOhipNo().trim())) {
                 candidateOhipNos.add(pd.getOhipNo().trim());
             }
         }
