@@ -122,8 +122,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     private String execute() throws Exception {
         return new SecurityUpdate2Action(
                 methodSecurity,
-                new SecurityRecordUpdateService(securityDao, securityManager),
-                revocationService).execute();
+                new SecurityRecordUpdateService(securityDao, securityManager, revocationService)).execute();
     }
 
     @Test
@@ -240,43 +239,37 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
-        verify(revocationService).revokeLogin(
+        verify(revocationService).revokeAfterAdminEdit(
                 any(),
                 org.mockito.ArgumentMatchers.eq(41),
-                org.mockito.ArgumentMatchers.eq("700123"),
-                org.mockito.ArgumentMatchers.eq(AccountAccessRevocationService.Reason.ADMIN_EDIT),
-                org.mockito.ArgumentMatchers.same(request.getSession(false)));
-        verify(revocationService).evictLiveness(41, "700999");
+                org.mockito.ArgumentMatchers.eq("700123"), org.mockito.ArgumentMatchers.eq("700999"));
     }
 
     @Test
-    void shouldNotPreserveActingSession_whenAdminEditsOwnLogin() throws Exception {
-        request.getSession(true).setAttribute(
-                io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 41);
+    void shouldRevokeAccess_whenAdminChangesMfa() throws Exception {
         request.setParameter("enableMfa", "1");
 
         String result = execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        verify(revocationService).revokeLogin(
+        verify(revocationService).revokeAfterAdminEdit(
                 any(),
                 org.mockito.ArgumentMatchers.eq(41),
-                org.mockito.ArgumentMatchers.eq("700123"),
-                org.mockito.ArgumentMatchers.eq(AccountAccessRevocationService.Reason.ADMIN_EDIT),
-                org.mockito.ArgumentMatchers.isNull());
+                org.mockito.ArgumentMatchers.eq("700123"), org.mockito.ArgumentMatchers.eq("700123"));
     }
 
     @Test
-    void shouldStillAuditAndReportSaved_whenRevocationThrowsAfterCommit() throws Exception {
+    void shouldReportFailureWithoutSaveAudit_whenGrantDeletionFails() throws Exception {
         request.setParameter("enableMfa", "1");
-        org.mockito.Mockito.when(revocationService.revokeLogin(any(), any(), any(), any(), any()))
-                .thenThrow(new RuntimeException("FAKE-revocation-failure"));
+        org.mockito.Mockito.doThrow(new RuntimeException("FAKE-revocation-failure"))
+                .when(revocationService).revokeAfterAdminEdit(any(), any(), any(), any());
 
         String result = execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
-        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(any(), any(), any(), any(), any()));
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(any(), any(), any(), any(), any()), never());
     }
 
     @Test
@@ -294,13 +287,10 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         String result = execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        verify(revocationService).revokeLogin(
+        verify(revocationService).revokeAfterAdminEdit(
                 any(),
                 org.mockito.ArgumentMatchers.eq(41),
-                org.mockito.ArgumentMatchers.eq("700123"),
-                org.mockito.ArgumentMatchers.eq(AccountAccessRevocationService.Reason.ADMIN_EDIT),
-                org.mockito.ArgumentMatchers.same(request.getSession(false)));
-        verify(revocationService, never()).evictLiveness(any(), any());
+                org.mockito.ArgumentMatchers.eq("700123"), org.mockito.ArgumentMatchers.isNull());
     }
 
     @Test

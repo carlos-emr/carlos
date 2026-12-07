@@ -12,11 +12,14 @@ import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePinHandler;
 
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -86,10 +89,18 @@ public class SecurityRecordUpdateService {
 
     private final SecurityDao securityDao;
     private final SecurityManager securityManager;
+    private final AccountAccessRevocationService revocations;
 
     public SecurityRecordUpdateService(SecurityDao securityDao, SecurityManager securityManager) {
+        this(securityDao, securityManager, null);
+    }
+
+    @Autowired
+    public SecurityRecordUpdateService(SecurityDao securityDao, SecurityManager securityManager,
+                                       AccountAccessRevocationService revocations) {
         this.securityDao = securityDao;
         this.securityManager = securityManager;
+        this.revocations = revocations;
     }
 
     /**
@@ -100,6 +111,19 @@ public class SecurityRecordUpdateService {
      * @throws NumberFormatException when a submitted lock flag is not a number (nothing is written)
      */
     public UpdateResult update(SecurityRecordUpdateCommand edit) {
+        return updateRecord(edit);
+    }
+
+    /** Saves the admin edit and revokes persisted grants in the same transaction. */
+    public UpdateResult updateAndRevoke(SecurityRecordUpdateCommand edit, LoggedInInfo actor) {
+        UpdateResult result = updateRecord(edit);
+        if (result.revokesAccess()) {
+            revocations.revokeAfterAdminEdit(actor, edit.securityNo(), result.providerNoBefore(), result.providerNoAfter());
+        }
+        return result;
+    }
+
+    private UpdateResult updateRecord(SecurityRecordUpdateCommand edit) {
         // Locked even without a version, so an unversioned save cannot land between another
         // request's comparison and its write.
         Security security = securityDao.findForUpdate(edit.securityNo());

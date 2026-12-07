@@ -148,6 +148,10 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Security findForUpdate(Integer securityNo) {
+        return lockSecurity(securityNo);
+    }
+
+    private Security lockSecurity(Integer securityNo) {
         if (securityNo == null) {
             return null;
         }
@@ -158,6 +162,20 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
         // find() only locks an instance this persistence context had already loaded. Read the row
         // again under the lock so MariaDB REPEATABLE READ also returns the committed state.
         entityManager.refresh(security, LockModeType.PESSIMISTIC_WRITE);
+        return security;
+    }
+
+    @Override
+    @Transactional
+    public Security resetPasswordIfCurrent(Integer securityNo, String expectedVersion, String newPasswordHash) {
+        Security security = lockSecurity(securityNo);
+        if (security == null || newPasswordHash == null || !Boolean.TRUE.equals(security.isForcePasswordReset())
+                || !io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(security).equals(expectedVersion)) {
+            return null;
+        }
+        security.setPassword(newPasswordHash);
+        security.setForcePasswordReset(Boolean.FALSE);
+        security.setPasswordUpdateDate(new Date());
         return security;
     }
 

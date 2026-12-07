@@ -22,10 +22,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -230,6 +232,69 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
         verify(accessTokens).deleteByProviderNo("999998");
         verify(requestTokens).deleteByProviderNo("999998");
         verify(liveness).evict(99, "999998");
+    }
+
+    @Test
+    void shouldRevokeUpdatedLoginAndLeaveOtherCurrentSession_whenProviderHasMultipleLogins() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpSession current = (MockHttpSession) request.getSession(true);
+        String originalId = current.getId();
+        Security updated = new Security();
+        updated.setId(100);
+        updated.setProviderNo("999998");
+
+        service.rotateAfterOwnPasswordChange(actor, updated, request);
+
+        assertThat(current.isInvalid()).isFalse();
+        assertThat(current.getId()).isEqualTo(originalId);
+        verify(sessions).invalidateUserSessions(100, null);
+        verify(sessions, never()).invalidateUserSessions(eq(99), any());
+        verify(soapTokens).revokeAllForAccountChange(100);
+        verify(accessTokens).deleteByProviderNo("999998");
+        verify(liveness).evict(100, "999998");
+    }
+
+    @Test
+    void shouldDeleteGrantsInAdminEditAndInvalidateSessionsAfterCommit() {
+        long before = service.currentRevocationEpoch();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.revokeAfterAdminEdit(actor, 42, "100", "101");
+
+            verify(soapTokens).revokeAllForAccountChange(42);
+            verify(accessTokens).deleteByProviderNo("100");
+            verify(requestTokens).deleteByProviderNo("100");
+            verifyNoInteractions(sessions, liveness);
+            assertThat(service.wasRevokedSince(42, "100", before)).isFalse();
+
+            var callbacks = TransactionSynchronizationManager.getSynchronizations();
+            assertThat(callbacks).hasSize(1);
+            callbacks.getFirst().afterCommit();
+
+            verify(sessions).invalidateUserSessions(42, null);
+            verify(liveness).evict(42, "100");
+            verify(liveness).evict(42, "101");
+            assertThat(service.wasRevokedSince(42, "100", before)).isTrue();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void shouldLeaveInMemoryAccessAlone_whenGrantDeletionAbortsAdminEdit() {
+        when(requestTokens.deleteByProviderNo("100")).thenThrow(new IllegalStateException("Grant deletion failed"));
+        long before = service.currentRevocationEpoch();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThatThrownBy(() -> service.revokeAfterAdminEdit(actor, 42, "100", "100"))
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+            assertThat(service.wasRevokedSince(42, "100", before)).isFalse();
+            verifyNoInteractions(sessions, liveness);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test

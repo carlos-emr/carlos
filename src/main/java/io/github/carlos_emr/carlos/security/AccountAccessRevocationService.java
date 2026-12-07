@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.login.PendingMfaChallengeCache;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
@@ -21,6 +22,8 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Objects;
@@ -175,31 +178,72 @@ public class AccountAccessRevocationService {
         if (securityNo != null) {
             PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
         }
-        int revokedSoap;
-        int revokedOAuth = 0;
+        Revoked grants;
         int revokedSessions;
         try {
             // Delete persisted bearer/OAuth grants before irreversible HTTP session invalidation
             // so a DB failure cannot tear down sessions while leaving bearer tokens committed.
-            revokedSoap = (securityNo != null && securityNo > 0)
-                    ? soapTokens.revokeAllForAccountChange(securityNo)
-                    : 0;
-            if (providerNo != null && !providerNo.isBlank()) {
-                revokedOAuth = accessTokens.deleteByProviderNo(providerNo);
-                requestTokens.deleteByProviderNo(providerNo);
-            }
+            grants = deleteLoginGrants(securityNo, providerNo);
             revokedSessions = securityNo != null ? sessions.invalidateUserSessions(securityNo, keep) : 0;
         } finally {
             liveness.evict(securityNo, providerNo);
         }
 
-        String actorProviderNo = resolveAuditProviderNo(actor, providerNo);
-        String detail = "securityNo=" + securityNo
+        auditLoginRevocation(actor, securityNo, providerNo, reason, revokedSessions, grants);
+        return new Revoked(revokedSessions, grants.soapTokens(), grants.oauthTokens());
+    }
+
+    /** Deletes grants in the credential transaction and expires in-memory access after it commits. */
+    @Transactional
+    public void revokeAfterAdminEdit(LoggedInInfo actor, Integer securityNo, String oldProviderNo,
+                                     String newProviderNo) {
+        Revoked grants = deleteLoginGrants(securityNo, oldProviderNo);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    markRevoked(securityNo, oldProviderNo);
+                    PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
+                    int revokedSessions = sessions.invalidateUserSessions(securityNo, null);
+                    var entry = new OscarLog();
+                    entry.setProviderNo(resolveAuditProviderNo(actor, oldProviderNo));
+                    entry.setAction(AUDIT_ACTION);
+                    entry.setContent(Reason.ADMIN_EDIT.name());
+                    entry.setContentId(loginRevocationDetail(securityNo, revokedSessions, grants));
+                    LogAction.addLogSynchronousInNewTransaction(entry);
+                } catch (RuntimeException failure) {
+                    logger.error("Unable to expire in-memory access after an administrative credential edit", failure);
+                } finally {
+                    liveness.evict(securityNo, oldProviderNo);
+                    if (!Objects.equals(oldProviderNo, newProviderNo)) {
+                        liveness.evict(securityNo, newProviderNo);
+                    }
+                }
+            }
+        });
+    }
+
+    private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {
+        int revokedSoap = securityNo != null && securityNo > 0 ? soapTokens.revokeAllForAccountChange(securityNo) : 0;
+        int revokedOAuth = 0;
+        if (providerNo != null && !providerNo.isBlank()) {
+            revokedOAuth = accessTokens.deleteByProviderNo(providerNo);
+            requestTokens.deleteByProviderNo(providerNo);
+        }
+        return new Revoked(0, revokedSoap, revokedOAuth);
+    }
+
+    private static void auditLoginRevocation(LoggedInInfo actor, Integer securityNo, String providerNo,
+                                             Reason reason, int revokedSessions, Revoked grants) {
+        auditRevocationSafely(resolveAuditProviderNo(actor, providerNo), reason,
+                loginRevocationDetail(securityNo, revokedSessions, grants));
+    }
+
+    private static String loginRevocationDetail(Integer securityNo, int revokedSessions, Revoked grants) {
+        return "securityNo=" + securityNo
                 + " sessions=" + revokedSessions
-                + " soap=" + revokedSoap
-                + " oauth=" + revokedOAuth;
-        auditRevocationSafely(actorProviderNo, reason, detail);
-        return new Revoked(revokedSessions, revokedSoap, revokedOAuth);
+                + " soap=" + grants.soapTokens()
+                + " oauth=" + grants.oauthTokens();
     }
 
     /**
@@ -315,9 +359,23 @@ public class AccountAccessRevocationService {
         if (providerNo == null || providerNo.isBlank()) {
             providerNo = actor.getLoggedInSecurity().getProviderNo();
         }
-        HttpSession currentSession = request != null ? request.getSession(false) : null;
-        Revoked revoked = doRevokeLogin(actor, securityNo, providerNo, Reason.PASSWORD_CHANGED, currentSession);
-        if (request != null && currentSession != null) {
+        return rotateAfterPasswordChange(actor, securityNo, providerNo, request);
+    }
+
+    /** Revokes the login that was written, which can differ from the actor's login. */
+    @Transactional
+    public Revoked rotateAfterOwnPasswordChange(LoggedInInfo actor, Security updated, HttpServletRequest request) {
+        Objects.requireNonNull(updated, "updated login must not be null");
+        return rotateAfterPasswordChange(actor, updated.getId(), updated.getProviderNo(), request);
+    }
+
+    private Revoked rotateAfterPasswordChange(LoggedInInfo actor, Integer securityNo, String providerNo,
+                                              HttpServletRequest request) {
+        boolean sameLogin = securityNo != null && actor != null && actor.getLoggedInSecurity() != null
+                && securityNo.equals(actor.getLoggedInSecurity().getId());
+        HttpSession keep = sameLogin && request != null ? request.getSession(false) : null;
+        Revoked revoked = doRevokeLogin(actor, securityNo, providerNo, Reason.PASSWORD_CHANGED, keep);
+        if (keep != null) {
             request.changeSessionId();
         }
         return revoked;

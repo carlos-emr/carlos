@@ -72,6 +72,33 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         return sec;
     }
 
+    @Test
+    void shouldPreserveNewerAdminPassword_whenForcedResetUsesAnOlderCredentialVersion() {
+        Security login = createSecurity("100001", "forced-reset-version", "staged-hash");
+        login.setForcePasswordReset(true);
+        var passwordDate = new Date(1_700_000_000_000L);
+        login.setPasswordUpdateDate(passwordDate);
+        String stagedVersion = io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(login);
+        login.setPassword("new-admin-hash");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(securityDao.resetPasswordIfCurrent(login.getId(), stagedVersion, "stale-challenge-hash")).isNull();
+        Security latest = securityDao.find(login.getId());
+        assertThat(latest.getPassword()).isEqualTo("new-admin-hash");
+        assertThat(latest.isForcePasswordReset()).isTrue();
+        assertThat(latest.getPasswordUpdateDate().getTime()).isEqualTo(passwordDate.getTime());
+
+        String latestVersion = io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(latest);
+        assertThat(securityDao.resetPasswordIfCurrent(login.getId(), latestVersion, "legitimate-reset-hash")).isNotNull();
+        entityManager.flush();
+        entityManager.clear();
+        Security reset = securityDao.find(login.getId());
+        assertThat(reset.getPassword()).isEqualTo("legitimate-reset-hash");
+        assertThat(reset.isForcePasswordReset()).isFalse();
+        assertThat(reset.getPasswordUpdateDate()).isAfter(passwordDate);
+    }
+
     @Nested
     @DisplayName("findByProviderSite")
     class FindByProviderSite {

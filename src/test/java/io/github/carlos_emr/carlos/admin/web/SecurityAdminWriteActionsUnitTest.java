@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
-import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -75,7 +74,6 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
         methodSecurity = mock(CarlosMethodSecurity.class);
         registerMock(CarlosMethodSecurity.class, methodSecurity);
         registerMock(SecurityRecordUpdateService.class, mock(SecurityRecordUpdateService.class));
-        registerMock(AccountAccessRevocationService.class, mock(AccountAccessRevocationService.class));
         servletActionContextMock = org.mockito.Mockito.mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
@@ -96,8 +94,7 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
                     (Function<CarlosMethodSecurity, ActionSupport>) methodSecurity ->
                             new SecurityUpdate2Action(
                                     methodSecurity,
-                                    mock(SecurityRecordUpdateService.class),
-                                    mock(AccountAccessRevocationService.class)))
+                                    mock(SecurityRecordUpdateService.class)))
         );
     }
 

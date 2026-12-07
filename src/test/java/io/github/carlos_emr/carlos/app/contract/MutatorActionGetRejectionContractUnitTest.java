@@ -2095,12 +2095,7 @@ class MutatorActionGetRejectionContractUnitTest {
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
             SecurityRecordUpdateService securityRecords = (SecurityRecordUpdateService)
                     autoMocks.computeIfAbsent(SecurityRecordUpdateService.class, Mockito::mock);
-            io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
-                    (io.github.carlos_emr.carlos.security.AccountAccessRevocationService)
-                            autoMocks.computeIfAbsent(
-                                    io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
-                                    Mockito::mock);
-            return new SecurityUpdate2Action(methodSecurity, securityRecords, revocations);
+            return new SecurityUpdate2Action(methodSecurity, securityRecords);
         }
         if (actionClass.equals(DemographicMergeRecord2Action.class)) {
             return new DemographicMergeRecord2Action(

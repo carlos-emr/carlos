@@ -9,6 +9,8 @@ const {runWorkflow}=require('./lib/workflow-session');
 const {oauthHeader}=require('./oauth-rest-surfaces-playwright-checks');
 const {cleanupClients}=require('./oauth-token-lifecycle-playwright-checks');
 const {failureMark,consumeExpectedFailure,waitUntil}=require('./lib/concurrency-support');
+const {throwawayLoginFixture}=require('./lib/throwaway-login-fixture');
+const {decodeQrPng,parseOtpauthUrl,totp,wrongTotp}=require('./lib/mfa-otp');
 const q=h.sqlString;
 const MODES=['scoped','legacy-restricted','legacy-full'];
 const fields=text=>Object.fromEntries(new URLSearchParams(text.trim()));
@@ -126,6 +128,61 @@ async function callbackWorkflow(s,credentials) {
     h.assert(!location&&!/oauth_token|oauth_verifier|oauth_token_secret/.test(body),'Invalid signature exposed credentials or redirected');
     assert.deepEqual(counts(),before,'Invalid signature issued or removed credentials');
     h.assert(receiver.requests.length===received,'Invalid signature navigated to the callback receiver');
+  });
+  await s.step('inline MFA signs in on the shipped consent page and approves the original grant', async () => {
+    const login = throwawayLoginFixture({ sql, marker, provider, testUser: config.testUser });
+    s.cleanup(() => login.cleanup());
+    login.create();
+    sql.execute(`UPDATE security SET usingMfa=1 WHERE security_no=${login.securityNo}`);
+
+    const request = await requestToken(registered);
+    const page = await anonymous.newPage();
+    try {
+      const authorizeUrl = app('/ws/oauth/authorize?oauth_token=' + encodeURIComponent(request.oauth_token));
+      await page.goto(authorizeUrl, { waitUntil: 'load' });
+      const nonce = page.locator('input[name="session_authenticity_token"]');
+      const originalNonce = await nonce.inputValue();
+      h.assert(originalNonce && !(await page.locator('#scopeForm').isVisible()), 'Anonymous consent did not stage the original nonce');
+      await page.locator('#username').fill(login.username);
+      await page.locator('#password').fill(config.testPassword);
+      await page.locator('#pin').fill(config.testPin);
+      await page.locator('#login_div button').click();
+
+      const form = page.locator('#oauthMfaForm');
+      const code = page.locator('#oauthMfaCode');
+      const qr = page.locator('#oauthMfaQr');
+      await qr.waitFor({ state: 'visible' });
+      const { account, secret } = parseOtpauthUrl(decodeQrPng(await qr.getAttribute('src')));
+      h.assert(account === login.username, 'OAuth enrolment displayed another login’s QR code');
+      const postCode = async value => {
+        await code.fill(value);
+        await form.locator('button[type="submit"]').click();
+      };
+      await postCode(wrongTotp(secret));
+      await page.locator('#login_error').waitFor({ state: 'visible' });
+      h.assert(/invalid mfa code/i.test(await page.locator('#oauthLoginErrorText').innerText()),
+        'The real MFA handler did not report an invalid code');
+      h.assert(!(await page.locator('#scopeForm').isVisible()), 'A refused OTP disclosed consent');
+
+      await postCode(totp(secret));
+      const approve = page.locator('#scopeForm button[type="submit"]');
+      await approve.waitFor({ state: 'visible' });
+      h.assert(page.url() === authorizeUrl && await nonce.inputValue() === originalNonce,
+        'MFA completion left the consent page or changed its original nonce');
+      const before = receiver.requests.length;
+      const [approval] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/ws/oauth/authorize')),
+        approve.click(),
+      ]);
+      h.assert(approval.status() === 303, 'Native consent could not approve the original request after MFA');
+      await waitUntil(() => receiver.requests.length === before + 1, 'browser OAuth callback after inline MFA');
+      h.assert(receiver.requests[before].url.searchParams.get('oauth_token') === request.oauth_token,
+        'MFA approval redirected with another request token');
+      h.assert(sql.value(`SELECT providerNo FROM ServiceRequestToken WHERE clientId=${client.id} AND tokenId=${q(request.oauth_token)}`) === login.providerNo,
+        'The original grant was not approved for the MFA login');
+    } finally {
+      await page.close();
+    }
   });
   const tokens=[];
   for(const [label,callback] of [['exact',registered],['extended query',registered+'&context=owned-value'],

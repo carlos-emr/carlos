@@ -533,7 +533,12 @@ public final class Login2Action extends ActionSupport {
             userName = terminalCredentials.getUserName();
 
             try {
-                persistNewPassword(userName, newPassword);
+                if (!persistNewPassword(terminalCredentials, newPassword)) {
+                    auditForcedPasswordResetFailure(userName, "stale_credential_version");
+                    removeAttributesFromSession(request);
+                    response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+                    return NONE;
+                }
             } catch (RuntimeException e) {
                 logger.error("Forced password reset failed before password persistence completed", e);
                 try {
@@ -691,6 +696,14 @@ public final class Login2Action extends ActionSupport {
                 response.sendRedirect(loginFailedRedirectUrl(message("login.errorSecurityRecordMissing")));
                 return NONE;
             }
+            String verifiedHash = cl.getVerifiedStoredPassword();
+            if (verifiedHash != null && !verifiedHash.equals(security.getPassword())) {
+                logger.warn("Rejected login because password changed concurrently after verification: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(userName));
+                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+                return NONE;
+            }
+
             // Default mandatory password-reset enforcement to enabled. Older deployments that did
             // not define the property still need server-side forced-reset handling when the
             // Security row is flagged, otherwise a missing config key silently bypasses a security
@@ -700,7 +713,7 @@ public final class Login2Action extends ActionSupport {
                     && forcedpasswordchange) {
 
                 try {
-                    setUserInfoToSession(request, userName, password, pin, nextPage);
+                    setUserInfoToSession(request, userName, password, pin, nextPage, security);
                 } catch (Exception e) {
                     logger.error("Unable to stage forced password reset credentials", e);
                     String newURL = loginFailedRedirectUrl(message("login.errorResetStaging"));
@@ -710,14 +723,6 @@ public final class Login2Action extends ActionSupport {
                 }
 
                 response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
-                return NONE;
-            }
-
-            String verifiedHash = cl.getVerifiedStoredPassword();
-            if (verifiedHash != null && !verifiedHash.equals(security.getPassword())) {
-                logger.warn("Rejected login because password changed concurrently after verification: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                        LogSafe.sanitize(userName));
-                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
                 return NONE;
             }
 
@@ -1480,7 +1485,7 @@ public final class Login2Action extends ActionSupport {
             return oauthBindingResult;
         }
 
-        if ("provider".equals(where)) {
+        if ("provider".equals(where) && !ajaxResponse) {
             response.sendRedirect(buildDefaultProviderSchedulePath());
             return NONE;
         }
@@ -1758,13 +1763,14 @@ public final class Login2Action extends ActionSupport {
      * @param password String the plain-text password (will be encoded before caching)
      * @param pin String the 4-digit PIN (must match [0-9]{4} pattern)
      * @param nextPage String the relative URL to redirect to after password reset (validated before caching)
+     * @param security Security the verified login snapshot
      * @see SecurityManager#encodePassword for password encoding algorithm
      * @see #removeAttributesFromSession for cleanup after password reset
      * @see RedirectValidationUtils#isValidRelativeRedirect for redirect URL validation logic
      * @see LoginCredentialCache for the server-side credential store
      */
     private void setUserInfoToSession(HttpServletRequest request, String userName, String password, String pin,
-                                      String nextPage) {
+                                      String nextPage, Security security) {
         // Validate nextPage before caching to prevent open redirect (CWE-601 defense in depth)
         String validatedNextPage = nextPage;
         if (!RedirectValidationUtils.isValidRelativeRedirect(validatedNextPage)) {
@@ -1781,7 +1787,8 @@ public final class Login2Action extends ActionSupport {
         // server-side cache keyed by a cryptographically random opaque token, and store
         // only the opaque token in the session. See LoginCredentialCache for details.
         LoginCredentialCache.LoginCredentials credentials = new LoginCredentialCache.LoginCredentials(
-                userName, securityManager.encodePassword(password), pin, validatedNextPage);
+                userName, securityManager.encodePassword(password), pin, validatedNextPage, security.getId(),
+                io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(security));
 
         // Invalidate any previously issued token on this session before minting a new one,
         // so that stale cache entries do not outlive the current login attempt.
@@ -2027,23 +2034,17 @@ public final class Login2Action extends ActionSupport {
      * policy, CSRF token, and credential-cache token. Do not call this helper directly from a new
      * endpoint without preserving those gates.
      *
-     * @param userName String the username of the account to update
+     * @param credentials LoginCredentials the originally verified login and credential version
      * @param newPassword String the new plain-text password (will be encoded before storage)
-     * @throws IllegalStateException if the user's security record cannot be found
-     * @see #getSecurity for retrieving the Security record
+     * @return whether the change was applied
      * @see SecurityManager#encodePassword for password hashing
-     * @see SecurityDao#saveEntity for database persistence
      */
-    private void persistNewPassword(String userName, String newPassword) {
-
-        Security security = getSecurity(userName);
+    private boolean persistNewPassword(LoginCredentialCache.LoginCredentials credentials, String newPassword) {
+        Security security = securityDao.resetPasswordIfCurrent(credentials.getSecurityNo(),
+                credentials.getCredentialVersion(), securityManager.encodePassword(newPassword));
         if (security == null) {
-            throw new IllegalStateException("Security record not found for forced password reset user.");
+            return false;
         }
-        security.setPassword(securityManager.encodePassword(newPassword));
-        security.setForcePasswordReset(Boolean.FALSE);
-        security.setPasswordUpdateDate(new Date());
-        securityDao.saveEntity(security);
         try {
             accountAccessRevocationService.revokeLogin(
                     null,
@@ -2056,7 +2057,7 @@ public final class Login2Action extends ActionSupport {
             logger.error("Forced password reset committed, but active access revocation failed for securityId={}",
                     security.getId(), e);
         }
-
+        return true;
     }
 
     /**

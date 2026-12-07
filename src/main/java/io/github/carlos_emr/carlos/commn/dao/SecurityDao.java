@@ -89,4 +89,7 @@ public interface SecurityDao extends AbstractDao<Security> {
      */
     int upgradePasswordHashIfUnchanged(Integer securityNo, String expectedCurrentPassword,
             String newPasswordHash, Date updatedAt);
+
+    /** Clears a forced reset only when the locked login still matches the verified credential version. */
+    Security resetPasswordIfCurrent(Integer securityNo, String expectedVersion, String newPasswordHash);
 }

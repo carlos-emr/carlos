@@ -537,8 +537,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
         when(securityManager.encodePassword(newPassword)).thenReturn("encoded-new-password");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
-        doThrow(new RuntimeException("database unavailable"))
-                .when(securityDao).saveEntity(org.mockito.ArgumentMatchers.any(Security.class));
+        when(securityDao.resetPasswordIfCurrent(eq(12345), anyString(), eq("encoded-new-password")))
+                .thenThrow(new RuntimeException("database unavailable"));
         Login2Action action = newAction(OLD_PASSWORD, newPassword, newPassword);
 
         try (LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
@@ -1895,6 +1895,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             token = cacheCredentials();
             when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
             when(securityManager.encodePassword(password)).thenReturn("encoded-new-password");
+            stubSavedPasswordReset(security);
         }
         stubSuccessfulProviderLogin();
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
@@ -1919,7 +1920,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
             if (reset) {
                 assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
-                verify(securityDao).saveEntity(security);
+                verify(securityDao).resetPasswordIfCurrent(eq(12345), anyString(), eq("encoded-new-password"));
                 assertThat(security.isForcePasswordReset()).isFalse();
             } else {
                 verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
@@ -2317,7 +2318,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Login2Action action = newAction(null, null, null);
 
         ReflectionTestUtils.invokeMethod(action, "setUserInfoToSession", request, USERNAME, password, "2026",
-                "https://evil.example/phish");
+                "https://example.invalid/unsafe-redirect", forcedResetSecurity());
 
         String token = (String) request.getSession(false)
                 .getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
@@ -2336,7 +2337,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Login2Action action = newAction(null, null, null);
 
         ReflectionTestUtils.invokeMethod(action, "setUserInfoToSession", request, USERNAME,
-                VALID_PASSWORD, "2026", "/provider/providercontrol.jsp");
+                VALID_PASSWORD, "2026", "/provider/providercontrol.jsp", forcedResetSecurity());
 
         String newToken = (String) request.getSession(false)
                 .getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
@@ -2481,10 +2482,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String encodedNewPassword = "encoded-new-password";
         Security security = forcedResetSecurity();
         Provider provider = activeProvider();
-        ArgumentCaptor<Security> securityCaptor = ArgumentCaptor.forClass(Security.class);
-
         when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
         when(securityManager.encodePassword(newPassword)).thenReturn(encodedNewPassword);
+        stubSavedPasswordReset(security);
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
         when(providerDao.getProvider("999998")).thenReturn(provider);
         when(providerManager.getProvider("999998")).thenReturn(provider);
@@ -2515,14 +2515,12 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             InOrder inOrder = inOrder(credentialCacheSpy, securityDao);
             inOrder.verify(credentialCacheSpy).peek(token);
             inOrder.verify(credentialCacheSpy).consume(token);
-            inOrder.verify(securityDao).saveEntity(securityCaptor.capture());
+            inOrder.verify(securityDao).resetPasswordIfCurrent(eq(12345), anyString(), eq(encodedNewPassword));
         }
 
-        Security persistedSecurity = securityCaptor.getValue();
-        assertThat(persistedSecurity).isSameAs(security);
-        assertThat(persistedSecurity.getPassword()).isEqualTo(encodedNewPassword);
-        assertThat(persistedSecurity.isForcePasswordReset()).isFalse();
-        assertThat(persistedSecurity.getPasswordUpdateDate()).isNotNull();
+        assertThat(security.getPassword()).isEqualTo(encodedNewPassword);
+        assertThat(security.isForcePasswordReset()).isFalse();
+        assertThat(security.getPasswordUpdateDate()).isNotNull();
     }
 
     @Test
@@ -2539,6 +2537,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
         when(securityManager.encodePassword(newPassword)).thenReturn(encodedNewPassword);
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+        stubSavedPasswordReset(security);
         when(providerDao.getProvider("999998")).thenReturn(provider);
         when(providerManager.getProvider("999998")).thenReturn(provider);
         when(providerPreferenceDao.find("999998")).thenReturn(new ProviderPreference());
@@ -2743,6 +2742,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     void shouldRevokeAccess_whenForcedPasswordResetPersistsNewPassword() throws Exception {
         cacheCredentials();
         Security security = forcedResetSecurity();
+        stubSavedPasswordReset(security);
         when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(security));
         when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
         when(securityManager.matchesPassword(VALID_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(false);
@@ -2755,7 +2755,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
             action.execute();
 
-            verify(securityDao).saveEntity(security);
+            verify(securityDao).resetPasswordIfCurrent(eq(12345), anyString(), eq("encoded-new-password"));
             verify(accountAccessRevocationService).revokeLogin(
                     null,
                     12345,
@@ -2770,6 +2770,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     void shouldNotReportPersistenceFailure_whenRevocationThrowsInPersistNewPassword() throws Exception {
         cacheCredentials();
         Security security = forcedResetSecurity();
+        stubSavedPasswordReset(security);
         when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(security));
         when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
         when(securityManager.matchesPassword(VALID_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(false);
@@ -2787,7 +2788,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
             action.execute();
 
-            verify(securityDao).saveEntity(security);
+            verify(securityDao).resetPasswordIfCurrent(eq(12345), anyString(), eq("encoded-new-password"));
             assertThat(response.getRedirectedUrl()).doesNotContain("errorResetPersistence");
         }
     }
@@ -3240,9 +3241,21 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
     private String cacheCredentials() {
         String token = LoginCredentialCache.getInstance().store(
-                new LoginCredentialCache.LoginCredentials(USERNAME, ENCODED_OLD_PASSWORD, "2026", null));
+                new LoginCredentialCache.LoginCredentials(USERNAME, ENCODED_OLD_PASSWORD, "2026", null, 12345,
+                        io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(forcedResetSecurity())));
         request.getSession().setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
         return token;
+    }
+
+    private void stubSavedPasswordReset(Security security) {
+        when(securityDao.resetPasswordIfCurrent(eq(security.getId()),
+                eq(io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(security)), anyString()))
+                .thenAnswer(call -> {
+                    security.setPassword(call.getArgument(2));
+                    security.setForcePasswordReset(false);
+                    security.setPasswordUpdateDate(new java.util.Date());
+                    return security;
+                });
     }
 
     private Security forcedResetSecurity() {

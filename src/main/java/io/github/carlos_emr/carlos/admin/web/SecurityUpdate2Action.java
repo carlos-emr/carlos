@@ -23,14 +23,12 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateCommand;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -83,13 +81,11 @@ public class SecurityUpdate2Action extends ActionSupport {
 
     private final transient CarlosMethodSecurity methodSecurity;
     private final transient SecurityRecordUpdateService securityRecordUpdateService;
-    private final transient AccountAccessRevocationService accountAccessRevocationService;
 
     /** Struts creates this action through its no-argument constructor when Spring does not. */
     public SecurityUpdate2Action() {
         this(SpringUtils.getBean(CarlosMethodSecurity.class),
-                SpringUtils.getBean(SecurityRecordUpdateService.class),
-                SpringUtils.getBean(AccountAccessRevocationService.class));
+                SpringUtils.getBean(SecurityRecordUpdateService.class));
     }
 
     /**
@@ -97,15 +93,12 @@ public class SecurityUpdate2Action extends ActionSupport {
      *
      * @param methodSecurity the shared admin write policy
      * @param securityRecordUpdateService the locked write of the form
-     * @param accountAccessRevocationService service that revokes active sessions and API tokens on access-changing edits
      */
     @Autowired
     public SecurityUpdate2Action(CarlosMethodSecurity methodSecurity,
-                                 SecurityRecordUpdateService securityRecordUpdateService,
-                                 AccountAccessRevocationService accountAccessRevocationService) {
+                                 SecurityRecordUpdateService securityRecordUpdateService) {
         this.methodSecurity = methodSecurity;
         this.securityRecordUpdateService = securityRecordUpdateService;
-        this.accountAccessRevocationService = accountAccessRevocationService;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -167,32 +160,19 @@ public class SecurityUpdate2Action extends ActionSupport {
                 "1".equals(request.getParameter("enableMfa")),
                 SecurityEditVersion.isPresent(renderedVersion) ? renderedVersion.trim() : null);
 
-        SecurityRecordUpdateService.UpdateResult result = securityRecordUpdateService.update(edit);
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String auditProvider = (String) request.getSession().getAttribute("user");
+        SecurityRecordUpdateService.UpdateResult result;
+        try {
+            result = securityRecordUpdateService.updateAndRevoke(edit, actor);
+        } catch (RuntimeException failure) {
+            logger.error("Security record update failed for securityNo={}", LogSafe.sanitizeObject(securityNo), failure);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return outcome(request, OUTCOME_FAILED);
+        }
         switch (result.outcome()) {
             case SAVED -> {
-                if (result.revokesAccess()) {
-                    HttpSession currentSession = request.getSession(false);
-                    Object actingSecurityCode = currentSession != null
-                            ? currentSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE)
-                            : null;
-                    HttpSession keepSession = securityNo.equals(actingSecurityCode) ? null : currentSession;
-                    try {
-                        accountAccessRevocationService.revokeLogin(
-                                LoggedInInfo.getLoggedInInfoFromSession(request),
-                                securityNo,
-                                result.providerNoBefore(),
-                                AccountAccessRevocationService.Reason.ADMIN_EDIT,
-                                keepSession);
-                        if (result.providerNoAfter() != null
-                                && !result.providerNoAfter().equals(result.providerNoBefore())) {
-                            accountAccessRevocationService.evictLiveness(securityNo, result.providerNoAfter());
-                        }
-                    } catch (RuntimeException e) {
-                        logger.error("Security record saved, but active access revocation failed for securityNo={}",
-                                LogSafe.sanitizeObject(securityNo), e);
-                    }
-                }
-                LogAction.addLog((String) request.getSession().getAttribute("user"), LogConst.UPDATE, LogConst.CON_SECURITY, // nosemgrep: java.servlets.security.tainted-session-from-http-request.tainted-session-from-http-request -- the session is only read (literal key "user"); the request values go to the OscarLog audit row through LogAction.addLog, and nothing here writes to the session
+                LogAction.addLog(auditProvider, LogConst.UPDATE, LogConst.CON_SECURITY,
                         request.getParameter("security_no") + "->" + rawUserName, request.getRemoteAddr());
                 return outcome(request, OUTCOME_SAVED);
             }

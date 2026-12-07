@@ -124,7 +124,7 @@
                 securityManager.updateSecurityRecord(loggedInInfo, s);
                 try {
                     SpringUtils.getBean(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class)
-                            .rotateAfterOwnPasswordChange(loggedInInfo, request);
+                            .rotateAfterOwnPasswordChange(loggedInInfo, s, request);
                 } catch (RuntimeException revocationFailure) {
                     io.github.carlos_emr.carlos.utility.MiscUtils.getLogger()
                             .error("Password/PIN updated, but active access revocation failed", revocationFailure);
