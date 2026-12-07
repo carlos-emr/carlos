@@ -79,6 +79,11 @@ async function workflow(s) {
         const actual = await page.locator('[data-testid="lab-discipline"] span').first().innerText();
         h.assert(actual === discipline, view + ' shortened or changed the Ontario discipline');
       }
+      const expectedPdf = Buffer.from(xml.match(/\^Base64\^([A-Za-z0-9+/=]+)/)[1], 'base64');
+      const download = await page.request.get(h.appUrl(s.config.baseUrl,
+        '/lab/DownloadEmbeddedDocumentFromLab?labNo=' + id + '&segment=2&group=0'));
+      h.assert(download.status() === 200 && (download.headers()['content-type'] || '').startsWith('application/pdf')
+        && (await download.body()).equals(expectedPdf), 'Ontario lab document download changed the embedded PDF');
       await h.gotoApp(page, s.config.baseUrl, '/encounter/oscarMeasurements/ViewAddMeasurementMap');
       await h.assertNotErrorPage(page, 'measurement mapping');
       const entry = page.locator('select[name="identifier"] option').filter({hasText: unknown});
