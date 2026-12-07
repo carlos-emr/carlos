@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,14 +38,18 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
     private static final String EXPECTED_SESSION_LOG_REFERENCE = "abcdefgh...";
 
     private CasemgmtNoteLockDao casemgmtNoteLockDao;
+    private UserSessionManager userSessionManager;
+    private EFormRenderApprovalService approvalService;
     private LogCapture logs;
 
     @BeforeEach
     void setUp() {
         casemgmtNoteLockDao = mock(CasemgmtNoteLockDao.class);
+        userSessionManager = mock(UserSessionManager.class);
+        approvalService = mock(EFormRenderApprovalService.class);
         registerMock(CasemgmtNoteLockDao.class, casemgmtNoteLockDao);
-        registerMock(UserSessionManager.class, mock(UserSessionManager.class));
-        registerMock(EFormRenderApprovalService.class, mock(EFormRenderApprovalService.class));
+        registerMock(UserSessionManager.class, userSessionManager);
+        registerMock(EFormRenderApprovalService.class, approvalService);
         // Session destruction also initializes Fax2Action. Mocking MiscUtils.getLogger()
         // here would permanently replace that class's static logger with the test mock.
         logs = LogCapture.forLogger(OscarSessionListener.class);
@@ -135,5 +140,91 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
             assertThat(faxLogs.messages().toString()).doesNotContain("PRIVATE_CLINICAL_PATH");
             assertThat(faxLogs.events()).allMatch(event -> event.getThrown() == null);
         }
+    }
+
+    @Test
+    @DisplayName("should still unregister session from registry when note-lock database cleanup throws")
+    void shouldUnregisterSession_whenDatabaseCleanupFails() throws Exception {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
+        when(session.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenReturn(42);
+        when(casemgmtNoteLockDao.removeAllForSession(RAW_SESSION_ID))
+                .thenThrow(new RuntimeException("FAKE-database-unavailable"));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        verify(userSessionManager).unregisterUserSession(42, session);
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
+        assertThat(logs.messages().toString()).doesNotContain(RAW_SESSION_ID);
+    }
+
+    @Test
+    @DisplayName("should run independent cleanup steps when preview invalidation throws")
+    void shouldRunRemainingCleanup_whenFaxPreviewInvalidationFails() throws Exception {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
+        when(session.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenReturn(42);
+        doThrow(new RuntimeException("FAKE-preview-failure"))
+                .when(approvalService).invalidateStagedFaxPreviewsForSession(RAW_SESSION_ID);
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        verify(userSessionManager).unregisterUserSession(42, session);
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
+        assertThat(logs.messages().toString()).doesNotContain(RAW_SESSION_ID);
+    }
+
+    @Test
+    @DisplayName("should release locks left under previous session identifiers whose transfer failed")
+    void shouldReleasePendingHandoffLocks_whenSessionEndsBeforeTheTransferIsRetried() {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
+        when(session.getAttribute(io.github.carlos_emr.carlos.security.NoteLockSessionHandoff.PENDING_ATTRIBUTE))
+                .thenReturn(new java.util.ArrayList<>(List.of("FAKE-previous-1", "FAKE-previous-2")));
+        // One previous identifier failing must not keep the other's locks.
+        when(casemgmtNoteLockDao.removeAllForSession("FAKE-previous-1"))
+                .thenThrow(new RuntimeException("FAKE-database-unavailable"));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
+        verify(casemgmtNoteLockDao).removeAllForSession("FAKE-previous-1");
+        verify(casemgmtNoteLockDao).removeAllForSession("FAKE-previous-2");
+        assertThat(logs.messages().toString())
+                .doesNotContain(RAW_SESSION_ID)
+                .doesNotContain("FAKE-previous");
+    }
+
+    @Test
+    @DisplayName("should not touch the database for pending handoffs when the session held no provider")
+    void shouldSkipPendingHandoffCleanup_whenSessionHeldNoProvider() {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute(io.github.carlos_emr.carlos.security.NoteLockSessionHandoff.PENDING_ATTRIBUTE))
+                .thenReturn(new java.util.ArrayList<>(List.of("FAKE-previous-1")));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        org.mockito.Mockito.verifyNoInteractions(casemgmtNoteLockDao);
+    }
+
+    @Test
+    @DisplayName("should still release the current identifier's locks when the pending handoffs cannot be read")
+    void shouldReleaseCurrentLocks_whenPendingHandoffsCannotBeRead() {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
+        when(session.getAttribute(io.github.carlos_emr.carlos.security.NoteLockSessionHandoff.PENDING_ATTRIBUTE))
+                .thenThrow(new IllegalStateException("FAKE-session-invalidated"));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
+        verify(casemgmtNoteLockDao, org.mockito.Mockito.times(1)).removeAllForSession(org.mockito.ArgumentMatchers.anyString());
     }
 }

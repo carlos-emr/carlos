@@ -76,8 +76,10 @@
 <%@ page import="io.github.carlos_emr.SxmlMisc" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.security.AccountAccessRevocationService" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
@@ -211,6 +213,7 @@
 
                 Provider p = providerDao.getProvider(request.getParameter("provider_no"));
                 if (p != null) {
+                    String statusBefore = p.getStatus();
                     p.setLastName(request.getParameter("last_name"));
                     p.setFirstName(request.getParameter("first_name"));
                     p.setProviderType(request.getParameter("provider_type"));
@@ -242,6 +245,16 @@
                     }
 
                     providerDao.updateProvider(p);
+                    try {
+                        SpringUtils.getBean(AccountAccessRevocationService.class).revokeIfDeactivated(
+                                LoggedInInfo.getLoggedInInfoFromSession(request),
+                                p.getProviderNo(),
+                                statusBefore,
+                                p.getStatus(),
+                                session);
+                    } catch (RuntimeException revocationFailure) {
+                        MiscUtils.getLogger().error("Provider updated, but active access revocation failed", revocationFailure);
+                    }
 
 
                     UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);

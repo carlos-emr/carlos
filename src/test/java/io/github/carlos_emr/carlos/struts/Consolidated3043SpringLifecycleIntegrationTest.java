@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.prescript.gate.ViewAddRxComment2Action;
 import io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2Action;
 import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceipt2Action;
 import io.github.carlos_emr.carlos.schedule.web.ScheduleDateSave2Action;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.MfaActions2Action;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.tickler.TicklerData;
@@ -232,6 +233,7 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(SecurityManager.class, mock(SecurityManager.class));
         replaceSpringUtilsBean(UserSessionManager.class, mock(UserSessionManager.class));
         replaceSpringUtilsBean(MfaManager.class, mock(MfaManager.class));
+        replaceSpringUtilsBean(AccountAccessRevocationService.class, mock(AccountAccessRevocationService.class));
         replaceSpringUtilsBean(BillingFormConfigurationService.class, mock(BillingFormConfigurationService.class));
         replaceSpringUtilsBean(DemographicProviderReassignmentService.class, mock(DemographicProviderReassignmentService.class));
         replaceSpringUtilsBean(DocumentAttachmentManager.class, mock(DocumentAttachmentManager.class));

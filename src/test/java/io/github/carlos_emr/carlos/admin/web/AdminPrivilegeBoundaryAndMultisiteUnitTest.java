@@ -56,7 +56,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.web.GroupPreference2Action;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
-import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -505,7 +504,8 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
             SecurityManager securityManager = mock(SecurityManager.class);
-            MfaManager mfaManager = mock(MfaManager.class);
+            io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
+                    mock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class);
             Security adminSec = new Security();
             adminSec.setProviderNo("999998");
             when(securityManager.find(actor, 42)).thenReturn(adminSec);
@@ -514,12 +514,12 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("method", MfaActions2Action.METHOD_RESET_MFA);
             request.setParameter("securityId", "42");
             MfaActions2Action mfaAction = new MfaActions2Action(
-                    securityManager, mfaManager, securityInfoManager, targetValidator);
+                    securityManager, securityInfoManager, revocations, targetValidator);
 
             assertThatThrownBy(mfaAction::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
-            verifyNoInteractions(mfaManager);
+            verifyNoInteractions(revocations);
         }
 
         @Test

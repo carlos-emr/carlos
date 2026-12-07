@@ -23,7 +23,11 @@ package io.github.carlos_emr.carlos.webserv.oauth.util;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextFilter;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OscarRequestTokenService;
@@ -127,6 +131,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
     private static final String TEST_NONCE_HEADER = "X-Test-Stage-Nonce";
     private static final String CONSUMER_KEY = "consumer-key";
     private static final String CONSUMER_SECRET = "consumer-secret";
+    private static final int SECURITY_NO = 42;
 
     private static java.nio.file.Path baseDir;
     private static Tomcat tomcat;
@@ -136,6 +141,8 @@ class OAuthAuthorizeHardeningIntegrationTest {
     private static Server restServer;
     private static OscarOAuthDataProvider provider;
     private static ProviderDao providerDao;
+    private static SecurityDao securityDao;
+    private static AccountLivenessResolver accountLivenessResolver;
     @AutoClose
     private static AutoCloseable tokenManagerConfiguration;
 
@@ -166,6 +173,8 @@ class OAuthAuthorizeHardeningIntegrationTest {
         tokenManagerConfiguration = RejectingTokenManager.configure();
         provider = mock(OscarOAuthDataProvider.class);
         providerDao = mock(ProviderDao.class);
+        securityDao = mock(SecurityDao.class);
+        accountLivenessResolver = mock(AccountLivenessResolver.class);
         baseDir = Files.createTempDirectory("carlos-oauth-hardening");
         java.nio.file.Path docBase = Files.createDirectories(baseDir.resolve("webapp"));
 
@@ -191,6 +200,8 @@ class OAuthAuthorizeHardeningIntegrationTest {
                 if (user != null) {
                     HttpSession session = http.getSession(true);
                     session.setAttribute("user", user);
+                    // AuthorizeResource re-reads the session's login before approving consent.
+                    session.setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, SECURITY_NO);
                     String nonce = http.getHeader(TEST_NONCE_HEADER);
                     if (nonce != null) {
                         session.setAttribute("oauth.authorize.nonce.req-tok-1", nonce);
@@ -199,7 +210,10 @@ class OAuthAuthorizeHardeningIntegrationTest {
                 chain.doFilter(request, response);
             }
         });
-        addFilter(context, "LoginFilter", new LoginFilter());
+        LoginFilter loginFilter = new LoginFilter();
+        // The seeded session is a signed-in login; LoginFilter re-checks it is still live on every request.
+        ReflectionTestUtils.invokeMethod(loginFilter, "setAccountLivenessResolver", accountLivenessResolver);
+        addFilter(context, "LoginFilter", loginFilter);
         addFilter(context, "ChartProgramContextFilter", new ChartProgramContextFilter());
 
         CXFNonSpringServlet cxfServlet = new CXFNonSpringServlet() {
@@ -217,6 +231,8 @@ class OAuthAuthorizeHardeningIntegrationTest {
 
                 AuthorizeResource authorizeResource = new AuthorizeResource();
                 ReflectionTestUtils.setField(authorizeResource, "provider", provider);
+                ReflectionTestUtils.setField(authorizeResource, "providerDao", providerDao);
+                ReflectionTestUtils.setField(authorizeResource, "securityDao", securityDao);
 
                 AccessTokenResource tokenResource = new AccessTokenResource(provider, paramParser, verifier);
 
@@ -238,6 +254,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
                 OAuthInterceptor oauthInterceptor = new OAuthInterceptor();
                 ReflectionTestUtils.setField(oauthInterceptor, "oauthDataProvider", provider);
                 ReflectionTestUtils.setField(oauthInterceptor, "providerDao", providerDao);
+                ReflectionTestUtils.setField(oauthInterceptor, "accountLivenessResolver", accountLivenessResolver);
                 ReflectionTestUtils.setField(oauthInterceptor, "verifier", verifier);
 
                 JAXRSServerFactoryBean restFactory = new JAXRSServerFactoryBean();
@@ -289,7 +306,24 @@ class OAuthAuthorizeHardeningIntegrationTest {
 
     @BeforeEach
     void resetMocks() {
-        reset(provider, providerDao);
+        reset(provider, providerDao, securityDao, accountLivenessResolver);
+        when(accountLivenessResolver.isLoginLive(SECURITY_NO)).thenReturn(true);
+    }
+
+    /** Makes provider 999998 an active account whose login is the seeded session's. */
+    private static void stubLiveProvider() {
+        Provider activeProvider = new Provider();
+        activeProvider.setProviderNo("999998");
+        activeProvider.setStatus("1");
+        when(providerDao.getProvider("999998")).thenReturn(activeProvider);
+        Security login = new Security();
+        login.setId(SECURITY_NO);
+        login.setProviderNo("999998");
+        login.setBExpireset(0);
+        login.setForcePasswordReset(Boolean.FALSE);
+        // AuthorizeResource passes a boxed Integer, which resolves to find(Object), not find(int).
+        when(securityDao.find((Object) Integer.valueOf(SECURITY_NO))).thenReturn(login);
+        when(accountLivenessResolver.isProviderLive("999998")).thenReturn(true);
     }
 
     @Test
@@ -370,12 +404,13 @@ class OAuthAuthorizeHardeningIntegrationTest {
         token.setCallback("oob");
         when(provider.getRequestToken("req-tok-1")).thenReturn(token);
         when(provider.finalizeAuthorization(token, "999998")).thenReturn("ver-123");
+        stubLiveProvider();
 
         byte[] body = "oauth_token=req-tok-1&session_authenticity_token=nonce-1&oauthDecision=allow"
                 .getBytes(StandardCharsets.UTF_8);
         HttpResponse<String> response = sendPost("/carlos/ws/oauth/authorize", body, false, "999998", "nonce-1");
 
-        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(response.body()).isEqualTo("oauth_verifier=ver-123");
         verify(provider).finalizeAuthorization(token, "999998");
     }
@@ -438,14 +473,11 @@ class OAuthAuthorizeHardeningIntegrationTest {
         sat.setTokenId("at-res");
         sat.setTokenSecret("at-res-secret");
         sat.setProviderNo("999998");
-        Provider activeProvider = new Provider();
-        activeProvider.setProviderNo("999998");
-        activeProvider.setStatus("1");
+        stubLiveProvider();
 
         when(provider.getClient(CONSUMER_KEY)).thenReturn(client);
         when(provider.getAccessTokenSecret("at-res", CONSUMER_KEY)).thenReturn("at-res-secret");
         when(provider.findUnexpiredAccessToken("at-res", CONSUMER_KEY)).thenReturn(sat);
-        when(providerDao.getProvider("999998")).thenReturn(activeProvider);
 
         String path = "/carlos/ws/services/oauth/info";
         Map<String, String> params = baseOAuthParams("nonce-rest-" + chunked);

@@ -528,6 +528,29 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should answer 403 and persist nothing when the selected patient is outside the caller's write scope")
+        void shouldReject403_whenSelectedPatientIsNotWritable() throws Exception {
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull()))
+                .thenReturn(true);
+            mockRequest.setMethod("POST");
+            mockRequest.setParameter("update", "Y");
+            mockRequest.setParameter("waitingListId", "7");
+            mockRequest.setParameter("demographicNumSelected", "waitingListBean[0].demographicNo");
+            mockRequest.setParameter("wlNoteSelected", "waitingListBean[0].note");
+            mockRequest.setParameter("onListSinceSelected", "waitingListBean[0].onListSince");
+            mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
+            mockRequest.setParameter("waitingListBean[0].note", "reviewed & ready");
+            mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
+            allowWaitingListPatient(false);
+
+            String result = new WLSetupDisplayWaitingList2Action().execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(403);
+            waitingListUtilMock.verifyNoInteractions();
+        }
+
+        @Test
         @DisplayName("should answer 400 and persist nothing when the selectors span more than one row")
         void shouldReject400_whenSelectorsSpanMultipleRows() throws Exception {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull()))
@@ -766,6 +789,18 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         return snapshot;
+    }
+
+    /**
+     * Makes the cohort check grant or refuse write access to the selected waiting-list patient:
+     * a row is updated only for a patient the caller may write and is not locked out of.
+     */
+    private void allowWaitingListPatient(boolean writable) {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        SecurityInfoManager.PrivilegeSnapshot snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(snapshot.isAllowedAccessToPatientRecord(anyInt())).thenReturn(true);
+        when(snapshot.hasPrivilege(eq("_demographic"), eq("w"), eq("42"))).thenReturn(writable);
+        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
     }
 
     /**

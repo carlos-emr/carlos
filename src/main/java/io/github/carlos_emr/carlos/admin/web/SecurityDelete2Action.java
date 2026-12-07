@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,8 +48,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * Admin action for permanently deleting a security (user account) record.
  *
  * <p>Requires either {@code _admin w} or {@code _admin.userAdmin w} privilege, POST method,
- * and target-provider authorization via {@link UserAdminTargetValidator}. Performs a hard
- * delete via {@link SecurityDao} and logs the action for the audit trail.</p>
+ * and target-provider authorization via {@link UserAdminTargetValidator}. Performs a hard delete through {@link AccountAccessRevocationService#deleteLoginAndRevoke}, which
+ * removes the login and its persisted grants in one transaction, and logs the action for the audit
+ * trail.</p>
  *
  * @since 2026-04-05
  */
@@ -64,21 +66,30 @@ public class SecurityDelete2Action extends ActionSupport {
     private final transient SecurityDao securityDao;
     private final transient CarlosMethodSecurity methodSecurity;
     private final transient UserAdminTargetValidator targetValidator;
+    private final transient AccountAccessRevocationService accountAccessRevocationService;
 
     /**
      * Creates the Spring-managed action.
      *
-     * @param securityDao     SecurityDao DAO used to find and remove security records
-     * @param methodSecurity  CarlosMethodSecurity helper evaluating the shared admin write policy
+     * <p>This action uses constructor injection instead of the older
+     * {@code SpringUtils} service-locator style. That keeps security and DAO
+     * wiring explicit and easier to verify in tests.</p>
+     *
+     * @param securityDao SecurityDao DAO used to lock the login before its target scope is checked
+     * @param methodSecurity CarlosMethodSecurity helper evaluating the shared admin write policy
      * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
+     * @param accountAccessRevocationService AccountAccessRevocationService deletes the login with its
+     *        persisted grants and ends its sessions after commit
      */
     @Autowired
     public SecurityDelete2Action(SecurityDao securityDao,
                                  CarlosMethodSecurity methodSecurity,
-                                 UserAdminTargetValidator targetValidator) {
+                                 UserAdminTargetValidator targetValidator,
+                                 AccountAccessRevocationService accountAccessRevocationService) {
         this.securityDao = securityDao;
         this.methodSecurity = methodSecurity;
         this.targetValidator = targetValidator;
+        this.accountAccessRevocationService = accountAccessRevocationService;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -113,11 +124,16 @@ public class SecurityDelete2Action extends ActionSupport {
     }
 
     /**
-     * Parses the security ID, locates the entity, verifies target scope, removes it, and sets a feedback message.
+     * Parses the security ID, verifies target scope, deletes the login together with its persisted
+     * grants, and sets a feedback message.
      *
-     * @param request       HttpServletRequest current servlet request
-     * @param loggedInInfo  LoggedInInfo current session context
-     * @param securityNoStr String raw security-number parameter value
+     * <p>The row and its SOAP/OAuth grants are removed in one transaction
+     * ({@link AccountAccessRevocationService#deleteLoginAndRevoke}), so a failed grant deletion
+     * leaves the row in place and the administrator can retry the same delete. Browser sessions
+     * end after that transaction commits.</p>
+     *
+     * @param loggedInInfo the current session context
+     * @param securityNoStr the raw security-number parameter value
      */
     private void executeDelete(HttpServletRequest request, LoggedInInfo loggedInInfo, String securityNoStr) {
         final int securityNo;
@@ -127,37 +143,49 @@ public class SecurityDelete2Action extends ActionSupport {
             request.setAttribute("msg", "Invalid security identifier.");
             return;
         }
-        Security removed;
+        Security deleted;
         try {
-            removed = targetValidator.changeStaffLogin(loggedInInfo, () -> {
+            // The staff-administration lock, the target check and the delete share one transaction,
+            // so the login cannot be re-pointed to another provider between the check and the delete.
+            deleted = targetValidator.changeStaffLogin(loggedInInfo, () -> {
                 Security entity = securityDao.findForUpdate(securityNo);
-                if (entity != null) {
-                    if (!targetValidator.mayAdministerProvider(loggedInInfo, entity.getProviderNo())) {
-                        throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-                    }
-                    securityDao.remove(entity);
+                if (entity == null) {
+                    return null;
                 }
-                return entity;
+                if (!targetValidator.mayAdministerProvider(loggedInInfo, entity.getProviderNo())) {
+                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                }
+                return accountAccessRevocationService.deleteLoginAndRevoke(
+                        loggedInInfo, securityNo, request.getSession(false));
             });
         } catch (SecurityException denied) {
             throw denied;
         } catch (RuntimeException e) {
-            MiscUtils.getLogger().error("Failed to delete security entry", e);
-            request.setAttribute("msg", "Failed to delete security entry.");
+            logger.error("Failed to delete security entry and revoke its access", e);
+            request.setAttribute("msg", "Failed to delete security entry. Nothing was changed; try again.");
             return;
         }
-        if (removed == null) {
+        if (deleted == null) {
             request.setAttribute("msg", "Security entry not found.");
             return;
         }
+        boolean auditFailed = false;
         try {
-            LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.DELETE,
-                    LogConst.CON_SECURITY, securityNoStr, request.getRemoteAddr());
+            LogAction.addLog(
+                loggedInInfo.getLoggedInProviderNo(),
+                LogConst.DELETE,
+                LogConst.CON_SECURITY,
+                securityNoStr,
+                request.getRemoteAddr()
+            );
         } catch (RuntimeException e) {
+            auditFailed = true;
             logger.error("Audit log failed after security entry deletion", e);
-            request.setAttribute("msg", "Security entry was deleted, but audit logging failed. Escalate for review.");
-            return;
         }
-        request.setAttribute("msg", "Security entry deleted for user: " + removed.getUserName());
+        if (auditFailed) {
+            request.setAttribute("msg", "Security entry was deleted, but audit logging failed. Escalate for review.");
+        } else {
+            request.setAttribute("msg", "Security entry deleted for user: ".concat(deleted.getUserName()));
+        }
     }
 }

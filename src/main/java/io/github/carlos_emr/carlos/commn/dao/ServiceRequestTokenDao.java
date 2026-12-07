@@ -113,6 +113,22 @@ public interface ServiceRequestTokenDao extends AbstractDao<ServiceRequestToken>
     int deleteByTokenId(String token);
 
     /**
+     * Deletes all OAuth request tokens bound to the given provider.
+     *
+     * @param providerNo String the authorizing provider number
+     * @return int number of deleted request token rows
+     */
+    int deleteByProviderNo(String providerNo);
+
+    /**
+     * Deletes all OAuth request tokens belonging to the given registered service client.
+     *
+     * @param clientId Integer the service client identifier
+     * @return int number of deleted request token rows
+     */
+    int deleteByClientId(Integer clientId);
+
+    /**
      * Atomically sets {@code verifier} (and {@code providerNo} when non-blank) on the pending
      * request token {@code tokenId} only if no verifier has been issued yet. The row's
      * {@code dateCreated} issue time is preserved, so consent never extends the token's expiry.

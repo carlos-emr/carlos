@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/LoginInfoBean.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.17,
+    "sourceBlob": "e0499861de5c9f549720273a15eeb3e5bd69efa5",
+    "instructions": 92.19,
+    "branches": 83.33
+  },
+  "evidenceSha256": "fbcb8b7b7637d70aa24bb86ef094daa230babd2161df54a9f3496f3b4f36e0b3"
+}

@@ -32,12 +32,16 @@ import java.security.SecureRandom;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceClientDao;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.commn.model.ServiceClient;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -59,7 +63,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * session could mutate the OAuth trust store). Read operations require
  * {@code _admin r}; write operations require full {@code _admin w} privilege.</p>
  *
- * <p>Mutating dispatches ({@code add}, {@code delete}) require POST; read
+ * <p>Mutating dispatches ({@code add}, {@code delete}, {@code revokeToken}) require POST; read
  * dispatches ({@code list}, {@code listTokens}) permit GET.</p>
  *
  * @since 2026-05-19
@@ -78,6 +82,7 @@ public class ClientManage2Action extends ActionSupport {
 
     private final transient ServiceClientDao serviceClientDao;
     private final transient ServiceAccessTokenDao serviceAccessTokenDao;
+    private final transient OAuthClientRevocationService oauthClientRevocationService;
     private final transient CarlosMethodSecurity methodSecurity;
 
     /**
@@ -92,6 +97,7 @@ public class ClientManage2Action extends ActionSupport {
     public ClientManage2Action() {
         this(SpringUtils.getBean(ServiceClientDao.class),
                 SpringUtils.getBean(ServiceAccessTokenDao.class),
+                SpringUtils.getBean(OAuthClientRevocationService.class),
                 SpringUtils.getBean(CarlosMethodSecurity.class));
     }
 
@@ -100,15 +106,18 @@ public class ClientManage2Action extends ActionSupport {
      *
      * @param serviceClientDao DAO used to read and mutate service client records
      * @param serviceAccessTokenDao DAO used to read and delete service access tokens
+     * @param oauthClientRevocationService transactional service for atomic client and token removal
      * @param methodSecurity method-level authorization facade for admin privileges
-     * @since 2026-05-19
+     * @since 2026-12-06
      */
     @Autowired
     public ClientManage2Action(ServiceClientDao serviceClientDao,
             ServiceAccessTokenDao serviceAccessTokenDao,
+            OAuthClientRevocationService oauthClientRevocationService,
             CarlosMethodSecurity methodSecurity) {
         this.serviceClientDao = serviceClientDao;
         this.serviceAccessTokenDao = serviceAccessTokenDao;
+        this.oauthClientRevocationService = oauthClientRevocationService;
         this.methodSecurity = methodSecurity;
     }
 
@@ -205,10 +214,53 @@ public class ClientManage2Action extends ActionSupport {
                 error = "Delete Failure: Cannot remove Client with empty id.";
             } else {
                 try {
-                    serviceClientDao.remove(Integer.parseInt(id));
-                    success = true;
+                    int clientId = Integer.parseInt(id);
+                    if (clientId <= 0) {
+                        error = "Delete Failure: Invalid client identifier.";
+                    } else {
+                        OAuthClientRevocationService.DeletionResult deletion =
+                                oauthClientRevocationService.deleteClient(clientId);
+                        if (!deletion.deleted()) {
+                            error = "Delete Failure: Client not found.";
+                        } else {
+                            auditOAuthRevocation(request, "OAuthClient.delete",
+                                    "clientId=" + clientId
+                                            + " accessTokens=" + deletion.accessTokensDeleted()
+                                            + " requestTokens=" + deletion.requestTokensDeleted());
+                            success = true;
+                        }
+                    }
                 } catch (NumberFormatException e) {
                     error = "Delete Failure: Invalid client identifier.";
+                }
+            }
+        } else if ("revokeToken".equals(method)) {
+            String id = request.getParameter("id");
+            json.put("id", id);
+            if (id == null || id.isEmpty()) {
+                error = "Revoke Failure: Cannot revoke access token with empty id.";
+            } else {
+                try {
+                    int tokenDbId = Integer.parseInt(id);
+                    if (tokenDbId <= 0) {
+                        error = "Revoke Failure: Invalid access token identifier.";
+                    } else {
+                        ServiceAccessToken token = serviceAccessTokenDao.find(tokenDbId);
+                        if (token == null) {
+                            error = "Revoke Failure: Access token not found.";
+                        } else {
+                            Integer clientId = token.getClientId();
+                            String providerNo = token.getProviderNo();
+                            serviceAccessTokenDao.remove(token);
+                            auditOAuthRevocation(request, "OAuthAccessToken.revoke",
+                                    "tokenDbId=" + tokenDbId
+                                            + " clientId=" + clientId
+                                            + " providerNo=" + LogSafe.sanitize(providerNo));
+                            success = true;
+                        }
+                    }
+                } catch (NumberFormatException e) {
+                    error = "Revoke Failure: Invalid access token identifier.";
                 }
             }
         } else {
@@ -220,6 +272,17 @@ public class ClientManage2Action extends ActionSupport {
 
         writeJson(response, json);
         return NONE;
+    }
+
+    private void auditOAuthRevocation(HttpServletRequest request, String content, String detail) {
+        try {
+            LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+            String actorProviderNo = actor != null && actor.getLoggedInProviderNo() != null
+                    ? actor.getLoggedInProviderNo() : "";
+            LogAction.addLogSynchronous(actorProviderNo, LogConst.DELETE, content, detail, request.getRemoteAddr());
+        } catch (RuntimeException e) {
+            logger.error("Audit log failed after OAuth revocation ({})", content, e);
+        }
     }
 
     private void writeJson(HttpServletResponse response, Object payload) throws IOException {

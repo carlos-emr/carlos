@@ -1483,7 +1483,7 @@ class MutatorActionGetRejectionContractUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"add", "delete"})
+    @ValueSource(strings = {"add", "delete", "revokeToken"})
     @DisplayName("ClientManage2Action should reject GET for mutation dispatches")
     void shouldRejectGet_forClientManageMutationDispatch(String method) throws Exception {
         assertRejectsUnsafeMethod(
@@ -2122,7 +2122,12 @@ class MutatorActionGetRejectionContractUnitTest {
                     (SecurityDao) autoMocks.computeIfAbsent(SecurityDao.class, Mockito::mock);
             UserAdminTargetValidator targetValidator =
                     (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
-            return new SecurityDelete2Action(securityDao, methodSecurity, targetValidator);
+            io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
+                    (io.github.carlos_emr.carlos.security.AccountAccessRevocationService)
+                            autoMocks.computeIfAbsent(
+                                    io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
+                                    Mockito::mock);
+            return new SecurityDelete2Action(securityDao, methodSecurity, targetValidator, revocations);
         }
         if (actionClass.equals(SecurityAddSecurity2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);

@@ -83,6 +83,26 @@ public class ServiceRequestTokenDaoImpl extends AbstractDaoImpl<ServiceRequestTo
     }
 
     @Override
+    public int deleteByProviderNo(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return 0;
+        }
+        Query query = this.entityManager.createQuery("DELETE FROM ServiceRequestToken x WHERE x.providerNo = ?1");
+        query.setParameter(1, providerNo);
+        return query.executeUpdate();
+    }
+
+    @Override
+    public int deleteByClientId(Integer clientId) {
+        if (clientId == null) {
+            return 0;
+        }
+        Query query = this.entityManager.createQuery("DELETE FROM ServiceRequestToken x WHERE x.clientId = ?1");
+        query.setParameter(1, clientId);
+        return query.executeUpdate();
+    }
+
+    @Override
     public int setVerifierIfUnset(String tokenId, String verifier, String providerNo) {
         // dateCreated is declared "ON UPDATE CURRENT_TIMESTAMP" in the schema, and it is the issue
         // time the one-hour request-token expiry is measured from. Assigning it to itself is an
