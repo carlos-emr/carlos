@@ -59,8 +59,10 @@ public class ExtractBean extends Object implements Serializable {
     private static Logger logger = MiscUtils.getLogger();
     private final java.util.Set<Integer> billIdsToMark = new java.util.LinkedHashSet<>();
     private final java.util.Set<Integer> masterIdsToMark = new java.util.LinkedHashSet<>();
+    private final java.util.Set<String> claimPractitioners = new java.util.LinkedHashSet<>();
     public java.util.Set<Integer> getBillIdsToMark() { return java.util.Set.copyOf(billIdsToMark); }
     public java.util.Set<Integer> getMasterIdsToMark() { return java.util.Set.copyOf(masterIdsToMark); }
+    public java.util.Set<String> getClaimPractitioners() { return java.util.Collections.unmodifiableSet(claimPractitioners); }
 
     private LogTeleplanTxDao logTeleplanTxDao = SpringUtils.getBean(LogTeleplanTxDao.class);
     private BillingmasterDAO billingmasterDao = SpringUtils.getBean(BillingmasterDAO.class);
@@ -170,6 +172,7 @@ public class ExtractBean extends Object implements Serializable {
                         recordCount++;
 
                         value += "\n" + dataLine + "\r";
+                        claimPractitioners.add(bm.getPractitionerNo());
                         logValue = dataLine;
                         setLog(logNo, logValue);
 
@@ -290,6 +293,7 @@ public class ExtractBean extends Object implements Serializable {
                     }
 
                     setAsBilledMaster(String.valueOf(wcbClaim.getBillingmasterNo()));
+                    claimPractitioners.add(wcbClaim.getPractitionerNo());
                     BigTotal = BigTotal.add(amount);
                     recordCount++;
                     /////////////////////////////////////

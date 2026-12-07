@@ -331,9 +331,8 @@ public final class BcTeleplanAccessValidator {
     /**
      * Evaluates whether a caller may access a single {@link BillActivity} row.
      *
-     * <p>Clinic-wide or unscoped rows ({@code providerOhipNo} null, blank, or {@code "all"})
-     * require an unrestricted caller ({@code scope.unrestricted() == true}); restricted callers
-     * fail closed rather than falling back to {@code batch.getCreator()}.</p>
+     * <p>Only clinic-wide callers may access a file with no verified practitioner scope.
+     * An invoice header and the creator can both differ from the practitioners in a file.</p>
      *
      * @param batch BillActivity the batch record
      * @param scope Scope the caller's resolved scope
@@ -343,14 +342,18 @@ public final class BcTeleplanAccessValidator {
         if (batch == null || scope == null) {
             return false;
         }
-        if (scope.unrestricted()) {
-            return true;
-        }
-        String batchOhip = batch.getProviderOhipNo();
-        if (batchOhip == null || batchOhip.isBlank() || AsciiStrings.equalsIgnoreCase("all", batchOhip.trim())) {
-            return false;
-        }
-        return scope.permitsOhipNo(batchOhip);
+        return permitsPractitioners(batch.getTeleplanMspPractitioners(), scope)
+                && permitsPractitioners(batch.getTeleplanHtmlPractitioners(), scope);
+    }
+
+    public static boolean permitsFileInBatch(String filename, BillActivity batch, Scope scope) {
+        return batch != null && scope != null
+                && (!filename.equals(batch.getOhipFilename()) || permitsPractitioners(batch.getTeleplanMspPractitioners(), scope))
+                && (!filename.equals(batch.getHtmlFilename()) || permitsPractitioners(batch.getTeleplanHtmlPractitioners(), scope));
+    }
+
+    private static boolean permitsPractitioners(List<String> practitioners, Scope scope) {
+        return scope.unrestricted() || (!practitioners.isEmpty() && practitioners.stream().allMatch(scope::permitsOhipNo));
     }
 
     /**
@@ -376,7 +379,7 @@ public final class BcTeleplanAccessValidator {
         }
         boolean typeMatched = false;
         for (BillActivity batch : batches) {
-            if (!permitsBatch(batch, scope)) {
+            if (!permitsFileInBatch(filename, batch, scope)) {
                 return false;
             }
             boolean matchesMsp = filename.equals(batch.getOhipFilename());

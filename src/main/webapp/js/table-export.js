@@ -182,7 +182,7 @@ var TableExport = (function () {
         return text;
     }
 
-    function serializeExcelCell(cell) {
+    function serializeExcelCell(cell, inferNumbers) {
         var isHeader = cell.tagName === "TH";
         var tag = isHeader ? "th" : "td";
         var raw = cell.textContent === null || cell.textContent === undefined ? "" : String(cell.textContent);
@@ -193,8 +193,12 @@ var TableExport = (function () {
         }
         var fullText = controlPrefix ? controlPrefix[0] + trimmed : trimmed;
 
-        if (!isHeader && !controlPrefix && isPlainNumeric(trimmed)) {
-            return "<td x:num>" + escapeHtml(trimmed) + "</td>";
+        var numericValue = cell.dataset ? cell.dataset.exportNumber : undefined;
+        if (numericValue === undefined && inferNumbers) {
+            numericValue = trimmed;
+        }
+        if (!isHeader && !controlPrefix && isPlainNumeric(numericValue)) {
+            return "<td x:num>" + escapeHtml(numericValue) + "</td>";
         }
         var guarded = sanitizeCell(fullText) !== fullText;
         var body = (guarded ? "&#65279;" : "") + escapeHtml(fullText);
@@ -203,12 +207,13 @@ var TableExport = (function () {
 
     function buildExcelWorkbook(table, sheetName) {
         var safeSheet = escapeHtml(sanitizeSheetName(sheetName));
+        var inferNumbers = !table.dataset || table.dataset.exportTypes !== "explicit";
         var rowsHtml = "";
         for (var r = 0; r < table.rows.length; r++) {
             var row = table.rows[r];
             rowsHtml += "<tr>";
             for (var c = 0; c < row.cells.length; c++) {
-                rowsHtml += serializeExcelCell(row.cells[c]);
+                rowsHtml += serializeExcelCell(row.cells[c], inferNumbers);
             }
             rowsHtml += "</tr>";
         }

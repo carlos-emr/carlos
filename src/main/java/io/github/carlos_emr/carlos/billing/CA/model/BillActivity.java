@@ -30,8 +30,11 @@
 
 package io.github.carlos_emr.carlos.billing.CA.model;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
+import java.util.regex.Pattern;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -47,6 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 @Entity
 @Table(name = "billactivity")
 public class BillActivity extends AbstractModel<Integer> {
+    private static final Pattern TELEPLAN_PRACTITIONER = Pattern.compile("[0-9]{5}");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -65,6 +69,12 @@ public class BillActivity extends AbstractModel<Integer> {
 
     @Column(name = "providerohipno")
     private String providerOhipNo;
+
+    @Column(name = "teleplan_msp_practitioners", columnDefinition = "MEDIUMTEXT")
+    private String teleplanMspPractitioners;
+
+    @Column(name = "teleplan_html_practitioners", columnDefinition = "MEDIUMTEXT")
+    private String teleplanHtmlPractitioners;
 
     @Column(name = "groupno")
     private String groupNo;
@@ -137,6 +147,39 @@ public class BillActivity extends AbstractModel<Integer> {
 
     public void setProviderOhipNo(String providerOhipNo) {
         this.providerOhipNo = providerOhipNo;
+    }
+
+    public List<String> getTeleplanMspPractitioners() {
+        return readPractitioners(teleplanMspPractitioners);
+    }
+
+    public List<String> getTeleplanHtmlPractitioners() {
+        return readPractitioners(teleplanHtmlPractitioners);
+    }
+
+    private static List<String> readPractitioners(String recorded) {
+        if (recorded == null || recorded.isEmpty()) {
+            return List.of();
+        }
+        List<String> practitioners = List.of(recorded.split(",", -1));
+        return practitioners.stream().allMatch(TELEPLAN_PRACTITIONER.asMatchPredicate()) ? practitioners : List.of();
+    }
+
+    public void recordTeleplanMspPractitioners(Collection<String> practitioners) {
+        teleplanMspPractitioners = encodePractitioners(practitioners);
+    }
+
+    public void recordTeleplanHtmlPractitioners(Collection<String> practitioners) {
+        teleplanHtmlPractitioners = encodePractitioners(practitioners);
+    }
+
+    /** An absent or unverifiable practitioner makes the entire file clinic-wide. */
+    private static String encodePractitioners(Collection<String> practitioners) {
+        if (practitioners == null || practitioners.isEmpty()) {
+            return null;
+        }
+        List<String> normalized = practitioners.stream().map(value -> value == null ? "" : value.trim()).distinct().sorted().toList();
+        return normalized.stream().allMatch(TELEPLAN_PRACTITIONER.asMatchPredicate()) ? String.join(",", normalized) : null;
     }
 
     public String getGroupNo() {

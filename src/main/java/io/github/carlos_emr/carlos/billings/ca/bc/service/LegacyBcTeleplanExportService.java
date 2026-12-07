@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -114,6 +115,8 @@ public class LegacyBcTeleplanExportService {
             String suffix = String.format(java.util.Locale.ROOT, "%03d", next);
             String claimFilename = "H" + selection.monthCode() + group.getKey() + "." + suffix;
             StringBuilder claimFile = new StringBuilder();
+            List<BillActivity> groupActivity = new ArrayList<>();
+            var groupPractitioners = new LinkedHashSet<String>();
             int providerBatch = 1;
             for (Provider provider : group.getValue()) {
                 // Lock source rows on this transaction's connection before the legacy reader hydrates them.
@@ -162,11 +165,18 @@ public class LegacyBcTeleplanExportService {
                 batch.setMonthCode(selection.monthCode()); batch.setBatchCount(next);
                 batch.setHtmlFilename(htmlFilename); batch.setOhipFilename(claimFilename);
                 batch.setProviderOhipNo(provider.getOhipNo()); batch.setGroupNo(group.getKey());
+                var practitionerScope = new LinkedHashSet<>(extract.getClaimPractitioners());
+                practitionerScope.add(provider.getOhipNo());
+                batch.recordTeleplanHtmlPractitioners(practitionerScope);
+                groupPractitioners.addAll(practitionerScope);
                 batch.setCreator(creator); batch.setHtmlContext(extract.getHtmlCode()); batch.setOhipContext(extract.getValue());
                 batch.setClaimRecord(extract.getOhipClaim() + "/" + extract.getOhipRecord());
                 batch.setUpdateDateTime(new java.util.Date()); batch.setStatus("A"); batch.setTotal(extract.getTotalAmount());
-                activity.add(batch);
+                groupActivity.add(batch);
             }
+            // Every surviving reference to a shared MSP file must carry its complete scope.
+            groupActivity.forEach(batch -> batch.recordTeleplanMspPractitioners(groupPractitioners));
+            activity.addAll(groupActivity);
             if (providerBatch > 1) artifacts.put(claimFilename, claimFile.toString());
         }
         if (activity.isEmpty()) return 0;

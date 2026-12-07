@@ -1361,6 +1361,41 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveTheUnicodeNameOfAnIncomingPdfThroughChartDownload() throws Exception {
+        String filename = "紹介状.pdf";
+        Path incomingDir = configureIncomingDocumentDirectories();
+        createIncomingSource(incomingDir, filename, "original-content");
+        setupSuccessfulAddIncomingRequest(filename);
+        var filedDocument = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+        try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            edocs.verify(() -> EDocUtil.addDocumentSQL(filedDocument.capture()));
+        }
+        assertThat(filedDocument.getValue().getFileName()).isEqualTo(filename);
+
+        var document = new Document();
+        document.setDocfilename(filedDocument.getValue().getFileName());
+        document.setContenttype("application/pdf");
+        when(documentDao.getDocument("42")).thenReturn(document);
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(100)));
+        when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), eq("100"))).thenReturn(true);
+        request = new MockHttpServletRequest("GET", "/documentManager/ManageDocument");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        request.setParameter("doc_no", "42");
+        response = new MockHttpServletResponse();
+        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+
+        new TestManageDocument2Action().display();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Content-Disposition")).contains("filename*=UTF-8''%E7%B4%B9%E4%BB%8B%E7%8A%B6.pdf");
+        assertThat(response.getContentAsString()).isEqualTo("original-content");
+    }
+
+    @Test
     @DisplayName("Moves the exact incoming source file when the queue filename has safe special characters")
     void shouldMoveIncomingDocumentUsingExactSourceFilename_whenFilenameContainsQueueSafeSpecialCharacters() throws Exception {
         Path incomingDir = configureIncomingDocumentDirectories();

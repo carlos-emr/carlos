@@ -51,9 +51,10 @@ for (const value of ['＝1+1', '＋SUM(A1)', '＠SUM(A1)']) {
     assert.equal(exportCsv([value]), `﻿"\t${value}"\r\n`));
 }
 
-function exportExcel(rows, sheetName = 'CARLOS Invoices') {
+function exportExcel(rows, sheetName = 'CARLOS Invoices', exportTypes) {
   const table = {
     innerHTML: '<b>raw-innerHTML-must-not-be-used</b>',
+    dataset: {exportTypes},
     rows: rows.map(cells => ({
       cells: cells.map(cell => (typeof cell === 'string' ? {textContent: cell, tagName: 'TD'} : cell)),
     })),
@@ -65,6 +66,19 @@ function exportExcel(rows, sheetName = 'CARLOS Invoices') {
   assert.ok(anchor.href.startsWith('data:application/vnd.ms-excel;base64,'));
   return Buffer.from(anchor.href.split(',')[1], 'base64').toString('utf8');
 }
+
+test('billing export writes numerical currency values and keeps site labels and invoice identifiers as text', () => {
+  const html = exportExcel([[
+    {textContent: '$12.34', tagName: 'TD', dataset: {exportNumber: '12.34'}},
+    {textContent: '$-2.50', tagName: 'TD', dataset: {exportNumber: '-2.50'}},
+    '1E03',
+    '0019283',
+  ]], 'CARLOS Invoices', 'explicit');
+  assert.match(html, /<td x:num>12\.34<\/td><td x:num>-2\.50<\/td>/);
+  assert.match(html, /<td class="carlos-text" x:str>1E03<\/td>/);
+  assert.match(html, /<td class="carlos-text" x:str>0019283<\/td>/);
+  assert.doesNotMatch(html, /<td x:num>(?:1E03|0019283)<\/td>/);
+});
 
 test('excel export preserves fixed worksheet name and declares UTF-8 and text format CSS', () => {
   const html = exportExcel([

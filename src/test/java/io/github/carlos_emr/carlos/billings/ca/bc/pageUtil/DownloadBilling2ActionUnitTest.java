@@ -119,6 +119,8 @@ class DownloadBilling2ActionUnitTest {
         batch.setOhipFilename(MSP_FILE);
         batch.setHtmlFilename(HTML_FILE);
         batch.setProviderOhipNo("11111");
+        batch.recordTeleplanMspPractitioners(java.util.List.of("11111"));
+        batch.recordTeleplanHtmlPractitioners(java.util.List.of("11111"));
         batch.setCreator("100001");
         when(billActivityDao.findCurrentByFilename(MSP_FILE)).thenReturn(List.of(batch));
         when(billActivityDao.findCurrentByFilename(HTML_FILE)).thenReturn(List.of(batch));
@@ -205,6 +207,8 @@ class DownloadBilling2ActionUnitTest {
         BillActivity otherBatch = new BillActivity();
         otherBatch.setOhipFilename(MSP_FILE);
         otherBatch.setProviderOhipNo("22222");
+        otherBatch.recordTeleplanMspPractitioners(java.util.List.of("22222"));
+        otherBatch.recordTeleplanHtmlPractitioners(java.util.List.of("22222"));
         otherBatch.setCreator("200002");
         when(billActivityDao.findCurrentByFilename(MSP_FILE)).thenReturn(List.of(otherBatch));
 
@@ -223,6 +227,8 @@ class DownloadBilling2ActionUnitTest {
         BillActivity otherSiteBatch = new BillActivity();
         otherSiteBatch.setOhipFilename(MSP_FILE);
         otherSiteBatch.setProviderOhipNo("33333");
+        otherSiteBatch.recordTeleplanMspPractitioners(java.util.List.of("33333"));
+        otherSiteBatch.recordTeleplanHtmlPractitioners(java.util.List.of("33333"));
         otherSiteBatch.setCreator("300003");
         when(billActivityDao.findCurrentByFilename(MSP_FILE)).thenReturn(List.of(otherSiteBatch));
 

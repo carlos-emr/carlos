@@ -224,7 +224,7 @@ public class TeleplanFileWriter {
                 bigTotal,
                 logList,
                 totalClaims,
-                contributingPractitioners.size() == 1 ? contributingPractitioners.iterator().next() : null);
+                contributingPractitioners);
         return submission;
     }
 

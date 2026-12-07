@@ -149,7 +149,7 @@ public final class DownloadBilling2Action extends ActionSupport {
         BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
                 securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
         for (BillActivity batch : batches) {
-            if (!BcTeleplanAccessValidator.permitsBatch(batch, scope)) {
+            if (!BcTeleplanAccessValidator.permitsFileInBatch(filename, batch, scope)) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return NONE;
             }

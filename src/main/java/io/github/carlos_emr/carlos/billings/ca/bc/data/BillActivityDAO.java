@@ -106,19 +106,22 @@ public class BillActivityDAO {
 
     public int saveBillactivity(String monthCode, String batchCount, String htmlFilename, String mspFilename,
                                 String providerNo, String htmlFile, String mspFile, Date date, int records, String fileTotal) {
-        return saveBillactivity(monthCode, batchCount, htmlFilename, mspFilename, providerNo, null,
+        return saveBillactivity(monthCode, batchCount, htmlFilename, mspFilename, providerNo, java.util.Set.of(),
                 htmlFile, mspFile, date, records, fileTotal);
     }
 
     public int saveBillactivity(String monthCode, String batchCount, String htmlFilename, String mspFilename,
-                                String providerNo, String practitionerNo, String htmlFile, String mspFile,
+                                String providerNo, java.util.Set<String> practitioners, String htmlFile, String mspFile,
                                 Date date, int records, String fileTotal) {
         BillActivity b = new BillActivity();
         b.setMonthCode(monthCode);
         b.setBatchCount(Integer.valueOf(batchCount));
         b.setHtmlFilename(htmlFilename);
         b.setOhipFilename(mspFilename);
-        b.setProviderOhipNo(practitionerNo == null ? "" : practitionerNo);
+        b.recordTeleplanMspPractitioners(practitioners);
+        b.recordTeleplanHtmlPractitioners(practitioners);
+        List<String> verified = b.getTeleplanMspPractitioners();
+        b.setProviderOhipNo(verified.size() == 1 ? verified.getFirst() : "");
         b.setGroupNo("");
         b.setCreator(providerNo);
         b.setHtmlContext(htmlFile);

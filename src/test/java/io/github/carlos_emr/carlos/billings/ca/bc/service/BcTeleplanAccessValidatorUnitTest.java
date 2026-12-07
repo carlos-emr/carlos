@@ -282,6 +282,32 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRequireAllVerifiedPractitioners_andRefuseUnverifiedHistoricalFiles() {
+        var authorized = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of("11111", "22222"));
+        var firstOnly = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of("11111"));
+        var clinic = new BcTeleplanAccessValidator.Scope(true, java.util.Set.of(), java.util.Set.of());
+        var batch = batch("HA0001.001", "HA11111_001.htm", "11111", "100001");
+        batch.recordTeleplanMspPractitioners(List.of("11111", "22222"));
+        batch.recordTeleplanHtmlPractitioners(List.of("11111", "22222"));
+        for (var type : List.of(BcTeleplanAccessValidator.ReportType.MSP, BcTeleplanAccessValidator.ReportType.HTML)) {
+            String filename = type == BcTeleplanAccessValidator.ReportType.MSP ? batch.getOhipFilename() : batch.getHtmlFilename();
+            assertThat(BcTeleplanAccessValidator.permitsDownload(filename, List.of(batch), type, firstOnly)).isFalse();
+            assertThat(BcTeleplanAccessValidator.permitsDownload(filename, List.of(batch), type, authorized)).isTrue();
+        }
+
+        batch.recordTeleplanHtmlPractitioners(List.of("11111"));
+        assertThat(BcTeleplanAccessValidator.permitsDownload(batch.getHtmlFilename(), List.of(batch),
+                BcTeleplanAccessValidator.ReportType.HTML, firstOnly)).isTrue();
+        assertThat(BcTeleplanAccessValidator.permitsDownload(batch.getOhipFilename(), List.of(batch),
+                BcTeleplanAccessValidator.ReportType.MSP, firstOnly)).isFalse();
+
+        batch.recordTeleplanMspPractitioners(List.of());
+        batch.recordTeleplanHtmlPractitioners(List.of());
+        assertThat(BcTeleplanAccessValidator.permitsBatch(batch, authorized)).isFalse();
+        assertThat(BcTeleplanAccessValidator.permitsBatch(batch, clinic)).isTrue();
+    }
+
+    @Test
     @DisplayName("should reject OHIP number shared with an out-of-scope provider for both download and generation")
     void shouldDenySharedOhipNumber_whenOutOfScopeProviderSharesSameNumber() {
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
@@ -380,6 +406,8 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         ba.setOhipFilename(ohipFile);
         ba.setHtmlFilename(htmlFile);
         ba.setProviderOhipNo(ohipNo);
+        ba.recordTeleplanMspPractitioners(java.util.Collections.singletonList(ohipNo));
+        ba.recordTeleplanHtmlPractitioners(java.util.Collections.singletonList(ohipNo));
         ba.setCreator(creator);
         return ba;
     }

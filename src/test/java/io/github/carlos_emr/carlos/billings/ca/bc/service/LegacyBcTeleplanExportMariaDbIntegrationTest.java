@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -43,6 +44,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired LegacyBcTeleplanExportService service;
     @Autowired TeleplanExportCoordinator coordinator;
     @Autowired DataSource dataSource;
+    @Autowired CacheManager cacheManager;
     @TempDir Path directory;
     JdbcTemplate jdbc;
     String previousHome;
@@ -54,6 +56,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @BeforeEach
     void seedCommittedSource() {
         jdbc=new JdbcTemplate(dataSource);
+        cacheManager.getCache(io.github.carlos_emr.carlos.config.CacheConfig.ACTIVE_PROVIDERS).clear();
         CarlosProperties properties=CarlosProperties.getInstance();
         previousHome=properties.getProperty("HOME_DIR"); previousCenter=properties.getProperty("dataCenterId");
         properties.setProperty("HOME_DIR",directory.toString()); properties.setProperty("dataCenterId","00001");
@@ -74,6 +77,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             jdbc.update("DELETE FROM billingmaster WHERE billingmaster_no IN (?,?)",MASTER,MASTER+10);
             jdbc.update("DELETE FROM billing WHERE billing_no IN (?,?)",BILL,BILL+10);
             jdbc.update("DELETE FROM provider WHERE provider_no IN ('BC60','BC61','BC62')");
+            cacheManager.getCache(io.github.carlos_emr.carlos.config.CacheConfig.ACTIVE_PROVIDERS).clear();
         }
         var properties=CarlosProperties.getInstance();
         if(previousHome==null) properties.remove("HOME_DIR"); else properties.setProperty("HOME_DIR",previousHome);
@@ -106,8 +110,11 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             assertThat(action.execute()).isEqualTo("success");
             assertThat(generated.getStatus()).isEqualTo(200);
             assertThat(generate.getAttribute("error")).isNull();
-            var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename FROM billactivity WHERE creator='BC60'");
+            var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename, "
+                    + "teleplan_msp_practitioners, teleplan_html_practitioners FROM billactivity WHERE creator='BC60'");
             assertThat(batch.get("provideroHipNo")).isEqualTo("91234");
+            assertThat(batch.get("teleplan_msp_practitioners")).isEqualTo("91234");
+            assertThat(batch.get("teleplan_html_practitioners")).isEqualTo("91234");
 
             var downloads = new DownloadBilling2Action(security, SpringUtils.getBean(BillActivityDao.class),
                     SpringUtils.getBean(ProviderDataDao.class));
@@ -127,6 +134,57 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         } finally {
             if (previous == null) ActionContext.clear(); else previous.bind();
         }
+    }
+
+    @Test
+    void shouldRecordEachPractitionerFromTheClaimsInACorrectedInvoice() throws Exception {
+        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,"
+                + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
+                + "VALUES (?,?,'O','20261101','15.00','1','81234','91235','00001','00100','0')", MASTER + 10, BILL);
+
+        assertThat(service.generate(selection(), "BC60")).isEqualTo(1);
+
+        var dao = SpringUtils.getBean(BillActivityDao.class);
+        int id = jdbc.queryForObject("SELECT id FROM billactivity WHERE creator='BC60'", Integer.class);
+        var batch = dao.find(id);
+        assertThat(batch.getProviderOhipNo()).isEqualTo("91234");
+        assertThat(batch.getTeleplanMspPractitioners()).containsExactly("91234", "91235");
+        assertThat(batch.getTeleplanHtmlPractitioners()).containsExactly("91234", "91235");
+        assertThat(Files.readString(directory.resolve(batch.getOhipFilename()))).contains("91234", "91235");
+
+        var firstOnly = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of("91234"));
+        var both = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of("91234", "91235"));
+        assertThat(BcTeleplanAccessValidator.permitsBatch(batch, firstOnly)).isFalse();
+        assertThat(BcTeleplanAccessValidator.permitsBatch(batch, both)).isTrue();
+    }
+
+    @Test
+    void shouldKeepTheFullClaimFileScopeWhenAnotherProvidersActivityIsRetired() throws Exception {
+        jdbc.update("INSERT INTO provider (provider_no,first_name,last_name,ohip_no,billing_no,provider_type,status,comments,lastUpdateDate) "
+                + "VALUES ('BC61','FAKE','Second','91235','81234','doctor','1','',NOW())");
+        jdbc.update("INSERT INTO billing (billing_no,provider_no,provider_ohip_no,demographic_no,demographic_name,billingtype,status,billing_date,visitdate) "
+                + "VALUES (?,'BC61','91235',985561,'FAKE,Second','MSP','O','2026-11-01','2026-11-01')", BILL + 10);
+        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
+                + "VALUES (?,?,'O','20261101','12.34','1','81234','91235','00001','00100','0')", MASTER + 10, BILL + 10);
+        assertThat(service.generate(new LegacyBcTeleplanExportService.Selection("all", "K", "V03", ""), "BC60")).isEqualTo(2);
+        var submittedFiles = jdbc.queryForList("SELECT DISTINCT ohipFilename FROM billactivity WHERE creator='BC60'", String.class);
+        assertThat(submittedFiles).hasSize(1);
+        String msp = submittedFiles.getFirst();
+        assertThat(Files.readString(directory.resolve(msp))).contains(String.valueOf(MASTER), String.valueOf(MASTER + 10));
+        jdbc.update("UPDATE billactivity SET status='D' WHERE creator='BC60' AND provideroHipNo='91235'");
+
+        var dao = SpringUtils.getBean(BillActivityDao.class);
+        var active = dao.findCurrentByFilename(msp);
+        assertThat(active).singleElement().satisfies(batch -> {
+            assertThat(batch.getTeleplanMspPractitioners()).containsExactly("91234", "91235");
+            assertThat(batch.getTeleplanHtmlPractitioners()).containsExactly("91234");
+        });
+        var firstOnly = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of("91234"));
+        var both = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of("91234", "91235"));
+        assertThat(BcTeleplanAccessValidator.permitsDownload(msp, active, BcTeleplanAccessValidator.ReportType.MSP, firstOnly)).isFalse();
+        assertThat(BcTeleplanAccessValidator.permitsDownload(msp, active, BcTeleplanAccessValidator.ReportType.MSP, both)).isTrue();
+        assertThat(BcTeleplanAccessValidator.permitsDownload(active.getFirst().getHtmlFilename(), active,
+                BcTeleplanAccessValidator.ReportType.HTML, firstOnly)).isTrue();
     }
 
     @Test

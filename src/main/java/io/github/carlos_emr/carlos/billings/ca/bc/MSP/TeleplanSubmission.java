@@ -66,7 +66,7 @@ public class TeleplanSubmission {
     private BigDecimal bigTotal = null;
     private ArrayList logList = null;
     private int totalClaims = 0;
-    private String practitionerNo;
+    private java.util.Set<String> practitioners = java.util.Set.of();
 
 
     /**
@@ -78,12 +78,12 @@ public class TeleplanSubmission {
     public TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,
                               ArrayList<String> billingToBeMarkedAsBilled, ArrayList billingmasterToBeMarkedAsBilled, BigDecimal bigTotal, ArrayList logList, int totalClaims) {
         this(mspFileStr, mspHtmlStr, sequenceNum, billingToBeMarkedAsBilled, billingmasterToBeMarkedAsBilled,
-                bigTotal, logList, totalClaims, null);
+                bigTotal, logList, totalClaims, java.util.Set.of());
     }
 
     TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,
                        ArrayList<String> billingToBeMarkedAsBilled, ArrayList billingmasterToBeMarkedAsBilled,
-                       BigDecimal bigTotal, ArrayList logList, int totalClaims, String practitionerNo) {
+                       BigDecimal bigTotal, ArrayList logList, int totalClaims, java.util.Set<String> practitioners) {
         this.mspFileStr = mspFileStr;
         this.mspHtmlStr = mspHtmlStr;
         this.sequenceNum = sequenceNum;
@@ -92,7 +92,7 @@ public class TeleplanSubmission {
         this.bigTotal = bigTotal;
         this.logList = logList;
         this.totalClaims = totalClaims;
-        this.practitionerNo = practitionerNo;
+        this.practitioners = new java.util.LinkedHashSet<>(practitioners);
     }
 
 
@@ -178,7 +178,7 @@ public class TeleplanSubmission {
                 fileName + ".html",
                 fileName,
                 providerNo,
-                practitionerNo,
+                practitioners,
                 this.getHtmlFile(),
                 this.getMspFile(),
                 new Date(),

@@ -1274,7 +1274,9 @@ public class ManageDocument2Action extends ActionSupport {
         contentType = d.getContenttype();
         filename = d.getDocfilename();
 
-        Path file = PathValidationUtils.validateExistingPath(new File(DOCUMENT_DIR, filename), PathValidationUtils.resolveConfiguredDirectory(DOCUMENT_DIR, "DOCUMENT_DIR")).toPath();
+        File documentDirectory = PathValidationUtils.resolveConfiguredDirectory(
+                CarlosProperties.getInstance().getProperty("DOCUMENT_DIR", DOCUMENT_DIR), "DOCUMENT_DIR");
+        Path file = PathValidationUtils.validateExistingPath(new File(documentDirectory, filename), documentDirectory).toPath();
 
         if (Files.exists(file)) {
             contentBytes = Files.readAllBytes(file);
@@ -1550,9 +1552,9 @@ public class ManageDocument2Action extends ActionSupport {
                 IncomingDocumentCapacityResponse.filingRejected(request, response);
                 return NONE;
             }
-            String fileName = sourcePdfName;
+            String originalSanitized = sanitizeIncomingDocumentDestinationFileName(sourcePdfName);
             String user = (String) request.getSession().getAttribute("user");
-            EDoc newDoc = new EDoc(documentDescription, docType, fileName, "", user, user, source, 'A', formattedDate, "", "", "demographic", demographic_no, 0);
+            EDoc newDoc = new EDoc(documentDescription, docType, originalSanitized, "", user, user, source, 'A', formattedDate, "", "", "demographic", demographic_no, false);
 
             // if the document was added in the context of a program
             ProgramManager2 programManager = SpringUtils.getBean(ProgramManager2.class);
@@ -1564,9 +1566,6 @@ public class ManageDocument2Action extends ActionSupport {
             newDoc.setDocClass(docClass);
             newDoc.setDocSubClass(docSubClass);
             newDoc.setDocPublic("0");
-            fileName = newDoc.getFileName();
-            String originalSanitized = sanitizeIncomingDocumentDestinationFileName(fileName);
-
             String doc_no = "";
             String storedFileName = null;
             File destFile = null;
@@ -1678,8 +1677,7 @@ public class ManageDocument2Action extends ActionSupport {
     }
 
     /**
-     * Sanitizes the generated destination filename. Missing generated metadata keeps
-     * the legacy timestamp fallback, but unsafe provided names are rejected.
+     * Keeps the validated incoming basename for chart display and rejects unsafe destinations.
      */
     private String sanitizeIncomingDocumentDestinationFileName(String fileName) {
         if (fileName == null || fileName.trim().isEmpty()) {
@@ -1687,7 +1685,7 @@ public class ManageDocument2Action extends ActionSupport {
         }
         rejectIncomingDocumentPathComponents(fileName);
 
-        String sanitizedFileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "");
+        String sanitizedFileName = fileName.replaceAll("[^\\p{L}\\p{M}\\p{N} ._-]", "").strip();
         if (sanitizedFileName.trim().isEmpty()) {
             log.warn("Incoming document destination filename became empty after sanitization");
             throw new SecurityException("Invalid filename");
