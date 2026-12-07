@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.Detail;
@@ -32,6 +33,7 @@ import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -527,7 +529,7 @@ class ReSubmit2ActionUnitTest {
     @Test
     @DisplayName("should answer success with the failure as an action error, and fetch no list, when submit fails")
     void shouldAnswerSuccessWithAnError_whenTheSubmitServiceFails() throws Exception {
-        try (Scenario scenario = new Scenario("POST")) {
+        try (Scenario scenario = new Scenario("POST"); LogCapture logs = LogCapture.forLogger(ReSubmit2Action.class)) {
             scenario.ids("5");
             scenario.edt.answers.put("submit", args -> {
                 throw new IllegalStateException("fake failure");
@@ -543,6 +545,9 @@ class ReSubmit2ActionUnitTest {
             assertThat(action.getActionErrors()).containsExactly("TEXT");
             assertThat(scenario.edt.calls).containsExactly("submit");
             assertThat(scenario.request.getSession().getAttribute("resourceListSent")).isNull();
+            assertThat(logs.messages()).containsExactly("Unable to submit resource ");
+            assertThat(logs.events().get(0).getLevel()).isEqualTo(org.apache.logging.log4j.Level.ERROR);
+            assertThat(logs.events().get(0).getThrown()).isInstanceOf(IllegalStateException.class).hasMessage("fake failure");
         }
     }
 
@@ -820,7 +825,7 @@ class ReSubmit2ActionUnitTest {
     @Test
     @DisplayName("should keep the success message and add the list fault, with an empty list, when listing fails")
     void shouldKeepTheMessageAndAddTheFault_whenTheListFails() throws Exception {
-        try (Scenario scenario = new Scenario("POST")) {
+        try (Scenario scenario = new Scenario("POST"); LogCapture logs = LogCapture.forLogger(ReSubmit2Action.class)) {
             answerSubmitOk(scenario);
             scenario.edt.answers.put("list", args -> {
                 throw new IllegalStateException("fake failure");
@@ -836,6 +841,32 @@ class ReSubmit2ActionUnitTest {
             assertThat(action.getActionMessages()).containsExactly("TEXT");
             assertThat(action.getActionErrors()).containsExactly("TEXT");
             assertThat(scenario.sentList()).isEmpty();
+            assertThat(logs.messages()).containsExactly("Unable to load resource list ");
+            assertThat(logs.events().get(0).getLevel()).isEqualTo(org.apache.logging.log4j.Level.ERROR);
+            assertThat(logs.events().get(0).getThrown()).isInstanceOf(IllegalStateException.class).hasMessage("fake failure");
+        }
+    }
+
+    @Test
+    @DisplayName("should send an empty list and keep the size when the service answers a detail whose data is null")
+    void shouldSendAnEmptyList_whenTheServiceDataIsNull() throws Exception {
+        try (Scenario scenario = new Scenario("POST")) {
+            answerSubmitOk(scenario);
+            // The generated Detail never returns null data (its getData() creates an empty list), so this uses
+            // a stand-in to reach the action's own null check; it pins that check as it is.
+            Detail detail = mock(Detail.class);
+            when(detail.getData()).thenReturn(null);
+            when(detail.getResultSize()).thenReturn(BigInteger.valueOf(3));
+            scenario.edt.answers.put("list", args -> detail);
+            scenario.edt.answers.put("getTypeList", args -> typeListOf(typeData("T1", "Type One")));
+            ReSubmit2Action action = scenario.action();
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.sentList()).isEmpty();
+            assertThat(scenario.request.getSession().getAttribute("resultSize")).isEqualTo(BigInteger.valueOf(3));
+            assertThat(action.getActionErrors()).isEmpty();
         }
     }
 
