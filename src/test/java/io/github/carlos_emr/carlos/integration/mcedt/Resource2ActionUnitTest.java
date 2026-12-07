@@ -30,6 +30,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -113,10 +115,47 @@ class Resource2ActionUnitTest {
         }
     }
 
+    /** A mock response whose output stream records that it was closed, which the mock itself does not show. */
+    private static final class ClosingResponse extends MockHttpServletResponse {
+        boolean outputClosed;
+
+        @Override
+        public ServletOutputStream getOutputStream() {
+            ServletOutputStream target = super.getOutputStream();
+            return new ServletOutputStream() {
+                @Override
+                public boolean isReady() {
+                    return target.isReady();
+                }
+
+                @Override
+                public void setWriteListener(WriteListener listener) {
+                    target.setWriteListener(listener);
+                }
+
+                @Override
+                public void write(int b) throws java.io.IOException {
+                    target.write(b);
+                }
+
+                @Override
+                public void flush() throws java.io.IOException {
+                    target.flush();
+                }
+
+                @Override
+                public void close() throws java.io.IOException {
+                    outputClosed = true;
+                    target.close();
+                }
+            };
+        }
+    }
+
     /** One request, the stand-in service and the static mocks the action reads. */
     private static final class Scenario implements AutoCloseable {
         final MockHttpServletRequest request = new MockHttpServletRequest();
-        final MockHttpServletResponse response = new MockHttpServletResponse();
+        final ClosingResponse response = new ClosingResponse();
         final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         final FakeEdt edt = new FakeEdt();
@@ -616,6 +655,8 @@ class Resource2ActionUnitTest {
             assertThat(scenario.response.getHeader("Content-Transfer-Encoding")).isEqualTo("binary");
             // The mock response is committed by a flush of its output stream: the action flushes after each entry.
             assertThat(scenario.response.isCommitted()).isTrue();
+            // The archive is closed, which closes the response stream (finishing it would leave it open).
+            assertThat(scenario.response.outputClosed).isTrue();
             String disposition = scenario.response.getHeader("Content-Disposition");
             assertThat(disposition).matches("attachment; filename=\"mcedt_download_\\d+\\.zip\"");
             long stamp = Long.parseLong(disposition.replaceAll("\\D+", ""));
