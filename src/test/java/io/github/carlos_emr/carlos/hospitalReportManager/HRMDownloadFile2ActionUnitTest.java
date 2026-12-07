@@ -146,6 +146,26 @@ class HRMDownloadFile2ActionUnitTest {
         assertThat(parsed.getFilename()).isEqualTo("Synthetic-Patient-Report" + extension);
     }
 
+    @Test
+    @DisplayName("should serve octet-stream with no suffix when the HRM report has no file extension")
+    void shouldServeOctetStream_whenHrmReportHasNoExtension() throws Exception {
+        MockHttpServletResponse response = executeHrmDownload("Synthetic", "Patient", "Report", null);
+
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+        assertThat(ContentDisposition.parse(response.getHeader("Content-Disposition")).getFilename())
+                .isEqualTo("Synthetic-Patient-Report");
+    }
+
+    @Test
+    @DisplayName("should strip surrounding whitespace from the HRM file extension before mapping it")
+    void shouldMapContentType_whenHrmExtensionHasSurroundingWhitespace() throws Exception {
+        MockHttpServletResponse response = executeHrmDownload("Synthetic", "Patient", "Report", " .PDF\t");
+
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(ContentDisposition.parse(response.getHeader("Content-Disposition")).getFilename())
+                .isEqualTo("Synthetic-Patient-Report.PDF");
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @DisplayName("should answer 404 with no download headers when the HRM report has no content")
