@@ -1090,6 +1090,7 @@
     "test:echart-fault-recovery-playwright": "node scripts/echart-fault-recovery-playwright-checks.js",
     "test:consolidated-2action-di-playwright": "node scripts/consolidated-2action-di-playwright-checks.js",
     "test:login-oauth-session-playwright": "node scripts/login-oauth-session-playwright-checks.js",
+    "test:authz-rbac-precedence-playwright": "node scripts/authz-rbac-precedence-playwright-checks.js",
     "test:report-dashboard-scratch-security-playwright": "node scripts/report-dashboard-scratch-security-playwright-checks.js"
   },
   "dependencies": {

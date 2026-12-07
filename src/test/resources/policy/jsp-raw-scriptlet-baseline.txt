@@ -337,7 +337,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/DisplayMeasurementTypes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroup.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroupStyle.jsp
-94	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/HealthTrackerPage.jspf
+92	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/HealthTrackerPage.jspf
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/HistoryIndex.jsp
 7	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSadd.jsp
 3	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDScomplete.jsp
@@ -347,7 +347,7 @@
 3	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/SelectMeasurementGroup.jsp
-68	2	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf
+66	2	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf
 26	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp
 3	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp
 6	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap2.jsp

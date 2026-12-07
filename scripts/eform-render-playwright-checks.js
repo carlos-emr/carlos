@@ -31,6 +31,8 @@
  *   2. the background image resolves through displayImage
  *   3. the downloaded PDF retains both authored pages and right-edge content
  *   4. pagination preserves percentage-positioned field coordinates
+ *   5. the admin preview (no-patient sentinel "-1") and the patient render both embed the legacy
+ *      measurement-history payload, i.e. the _measurement read check passed on both surfaces
  *
  * Requires pdftotext from poppler-utils to inspect the actual PDF content and positions.
  *
@@ -137,6 +139,8 @@ window.onbeforeunload = function confirmExit() {
 function formPrint() {
   window.print();
 }
+// Growth-chart forms fetch oscarMeasurements/SetupDisplayHistory; naming the route makes the
+// renderer embed the measurement payload, which the checks below look for.
 </script>
 </head>
 <body onload="">
@@ -330,6 +334,22 @@ async function assertNotErrorPage(page, label) {
   assert(text.trim().length > 0, `${label} rendered a blank page`);
 }
 
+/**
+ * The measurement-history payload LegacyMeasurementHistory embeds for forms that name the legacy route.
+ * Its presence proves the _measurement read check passed: on the admin preview that check is asked
+ * about the no-patient sentinel "-1", which must reach the general object rather than be refused as
+ * a malformed patient number (a refusal embeds nothing and the form would fetch the dead route).
+ */
+async function assertMeasurementPayloadEmbedded(page, label) {
+  const payload = await page.evaluate(() => {
+    const element = document.getElementById('carlos-legacy-measurement-history');
+    if (!element) return null;
+    try { return Object.keys(JSON.parse(element.textContent)).sort(); } catch (error) { return ['unparsable']; }
+  });
+  assert(payload !== null, `${label} did not embed the measurement-history payload`);
+  assert(JSON.stringify(payload) === '["HEAD","HT","WT"]', `${label} embedded an unexpected payload: ${JSON.stringify(payload)}`);
+}
+
 async function assertImageLoaded(page, selector, label) {
   const loaded = await page.locator(selector).evaluate((img) => ({
     complete: img.complete,
@@ -420,6 +440,8 @@ legacyHarness.runLegacyCheck('eform-render',async context=>{
     cancellation?.throwIfCancelled();
     await assertNotErrorPage(managerPreview, 'manager preview popup');
     cancellation?.throwIfCancelled();
+    await assertMeasurementPayloadEmbedded(managerPreview, 'manager preview popup');
+    cancellation?.throwIfCancelled();
     await assertImageLoaded(managerPreview, '#BGImage1', 'manager preview background image');
     cancellation?.throwIfCancelled();
     const managerPreviewState = await managerPreview.evaluate(() => ({
@@ -434,6 +456,8 @@ legacyHarness.runLegacyCheck('eform-render',async context=>{
     const popup = await openImportedEform(context, importedFid, patient);
     cancellation?.throwIfCancelled();
     await assertNotErrorPage(popup, 'render-pipeline eForm popup');
+    cancellation?.throwIfCancelled();
+    await assertMeasurementPayloadEmbedded(popup, 'render-pipeline eForm popup');
     cancellation?.throwIfCancelled();
 
     await popup.fill('#patient_nameL', 'Playwright');

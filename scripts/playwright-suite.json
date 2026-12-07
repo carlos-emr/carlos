@@ -20346,6 +20346,20 @@
       "notes": "#6861 (#6575, #6778, #6779, #6799, #6662, #6546): verifies shipped clients.jsp standalone OAuth token revocation UI and client-delete cascade, OAuth authorize MFA nonce preservation/cap=8/active-account refusal, LoginFilter 503 liveness resilience and revocation redirect, and atomic login lockout under concurrent bursts."
     },
     {
+      "name": "authz-rbac-precedence",
+      "script": "scripts/authz-rbac-precedence-playwright-checks.js",
+      "tiers": [
+        "extended"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "fixtures": "Owned FAKE-PW synthetic patient plus throwaway doctor, admin and receptionist logins from authzReadFixture; temporary secObjPrivilege and secUserRole rows are scoped exclusively to the throwaway provider numbers and owned patient ID and deleted in cleanup with zero residue.",
+      "notes": "#6859 (#6601, #6609, #6610, #6611, #6636, #6816): verifies default clinician+admin Administration preservation, per-provider default priority-0 NORIGHTS override on _tickler, mixed-case padded role-row normalization on a patient object, priority-0 per-provider patient lockout over priority-1 role grant plus non-canonical numeric alias rejection (00<id>, +<id>), immediate mid-session role revocation on oscarSec-guarded pages, and an inactive role assignment that grants nothing until activated."
+    },
+    {
       "name": "report-dashboard-scratch-security",
       "script": "scripts/report-dashboard-scratch-security-playwright-checks.js",
       "tiers": [
