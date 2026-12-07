@@ -111,7 +111,7 @@
             const byteCounter = typeof document.querySelector === 'function'
                 ? document.querySelector('#byteCounter') : null;
             if (byteCounter) {
-                const maxScratchUtf8Bytes = scratchDatasetValue('maxBytes', 65535);
+                const maxScratchUtf8Bytes = scratchDatasetValue('maxBytes', 16777215);
                 byteCounter.textContent = byteLen.toLocaleString() + ' / ' + maxScratchUtf8Bytes.toLocaleString() + ' bytes';
                 byteCounter.style.color = byteLen > maxScratchUtf8Bytes ? '#b02a37' : '#666';
             }
