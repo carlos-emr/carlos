@@ -65,6 +65,9 @@ class CasemgmtNoteLockDaoIntegrationTest {
 
         try (var em = factory.createEntityManager()) {
             em.getTransaction().begin();
+            Long lockId = dao(em).findByNoteDemo(1, 28L).getId();
+            assertThat(dao(em).lockOwnedNote(lockId, "1001", 1, 28L, "old-session")).isTrue();
+            assertThat(dao(em).lockOwnedNote(lockId, "1001", 1, 28L, "other-session")).isFalse();
             assertThat(dao(em).transferSessionOwnership("old-session", "new-session")).hasSize(2);
             em.getTransaction().commit();
             em.clear();

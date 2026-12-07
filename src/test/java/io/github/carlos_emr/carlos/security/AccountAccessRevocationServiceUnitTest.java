@@ -126,6 +126,36 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRevokeOnlyAfterCommit_whenAForcedResetSucceeds() {
+        Security updated = actor.getLoggedInSecurity();
+        when(securityDao.resetPasswordIfCurrent(99, "current", "FAKE-hash")).thenReturn(updated);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(service.resetPasswordAndRevoke(99, "current", "FAKE-hash")).isTrue();
+            verify(accessTokens).deleteByProviderNo("999998");
+            verify(sessions, never()).invalidateUserSessions(99, null);
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+            verify(sessions).invalidateUserSessions(99, null);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void shouldRejectAMismatchedOrReboundLogin_whenStartingASelfServiceChange() {
+        var request = new MockHttpServletRequest();
+        Security verified = actor.getLoggedInSecurity();
+        var other = new Security();
+        other.setId(100);
+        assertThat(service.updateOwnCredentials(actor, other, "FAKE-hash", null, request)).isFalse();
+
+        assertThat(service.updateOwnCredentials(actor, verified, "FAKE-hash", null, request)).isFalse();
+        when(securityDao.findForUpdate(99)).thenReturn(other);
+        assertThat(service.updateOwnCredentials(actor, verified, "FAKE-hash", null, request)).isFalse();
+        verifyNoInteractions(securityArchives, accessTokens, sessions);
+    }
+
+    @Test
     void shouldSkipAllGrantDeletion_whenForcedResetHasBecomeStale() {
         assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
         verifyNoInteractions(soapTokens, accessTokens, requestTokens, sessions);

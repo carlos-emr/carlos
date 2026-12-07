@@ -186,6 +186,21 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseMfaSave_whenTheLoginDisappearedOrTheSecretChanged() {
+        Security verified = createValidSecurity(1, "111", "user1", "FAKE-password");
+        Security changed = createValidSecurity(1, "111", "user1", "FAKE-password");
+        changed.setMfaSecret("FAKE-other-secret");
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(null, changed);
+
+        assertThatThrownBy(() -> manager.updateMfaSecretIfCurrent(loggedInInfo, verified, "FAKE-secret"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> manager.updateMfaSecretIfCurrent(loggedInInfo, verified, "FAKE-secret"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(changed.getMfaSecret()).isEqualTo("FAKE-other-secret");
+        verifyNoInteractions(mockSecurityArchiveDao);
+    }
+
+    @Test
     void shouldUpdateOnlyTheSecretAndAuditFields_whenCredentialsAreCurrent() {
         Security source = createValidSecurity(1, "111", "user1", "FAKE-password");
         Security current = createValidSecurity(1, "111", "user1", "FAKE-password");

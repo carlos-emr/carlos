@@ -150,6 +150,41 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheChange_whenTheSignedInLoginIsMissingOrBelongsToAnotherProvider() {
+        request.setParameter("new_password", COMPLIANT);
+        var signedIn = LoggedInInfo.getLoggedInInfoFromSession(request);
+        when(signedIn.getLoggedInSecurity()).thenReturn(null);
+        assertRefusedPasswordChange();
+
+        when(signedIn.getLoggedInSecurity()).thenReturn(stored);
+        when(securityDao.find(Integer.valueOf(202))).thenReturn(null);
+        assertRefusedPasswordChange();
+
+        var rebound = new Security();
+        rebound.setProviderNo("222");
+        when(securityDao.find(Integer.valueOf(202))).thenReturn(rebound);
+        assertRefusedPasswordChange();
+    }
+
+    @Test
+    void shouldRefuseTheChange_whenPasswordVerificationOrTheLockedSnapshotFails() {
+        request.setParameter("new_password", COMPLIANT);
+        when(securityManager.matchesPassword(CURRENT, "{bcrypt}FAKE-stored-hash")).thenReturn(false);
+        assertRefusedPasswordChange();
+        when(securityManager.matchesPassword(CURRENT, "{bcrypt}FAKE-stored-hash")).thenReturn(true);
+        when(revocationService.updateOwnCredentials(any(), any(), any(), any(), any())).thenReturn(false);
+        assertRefusedPasswordChange();
+
+        verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
+    }
+
+    private void assertRefusedPasswordChange() {
+        assertThat(save()).isEqualTo("form");
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("preferenceValidationError")).isNotNull();
+    }
+
+    @Test
     @DisplayName("should store nothing when the new password is shorter than the minimum")
     void shouldStoreNothing_whenNewPasswordIsTooShort() {
         request.setParameter("new_password", TOO_SHORT);
