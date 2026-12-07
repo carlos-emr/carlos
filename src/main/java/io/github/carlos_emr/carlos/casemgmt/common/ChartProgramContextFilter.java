@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.common;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -81,6 +82,8 @@ public final class ChartProgramContextFilter implements Filter {
         chain.doFilter(request, response);
     }
 
+    @SuppressFBWarnings(value = "SERVLET_QUERY_STRING", justification = "The allowlisted query fields are used only "
+            + "to verify the signed session context and patient binding. Query values are neither echoed nor logged.")
     private static HttpServletRequest queryOnlyRequest(HttpServletRequest request) {
         Map<String, List<String>> queryParameters = new HashMap<>();
         String query = request.getQueryString();
