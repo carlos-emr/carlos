@@ -359,6 +359,18 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(metadataTransactions.commits).isEqualTo(1);
     }
 
+    @Test
+    void shouldSaveMetadata_whenTheOptionalDescriptionIsOmitted() {
+        Document document = prepareMetadata();
+        request.removeParameter("documentDescription");
+
+        metadata("ajax");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getDocdesc()).isNull();
+        assertThat(metadataTransactions.commits).isEqualTo(1);
+    }
+
     @ParameterizedTest @ValueSource(strings = {"GET", "HEAD"})
     void providerUnlinkRequiresPost(String verb) {
         prepareMetadata(); request.setMethod(verb); action.removeLinkFromDocument();
@@ -901,6 +913,18 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheChartDownload_whenTheStoredPdfIsMissing() throws Exception {
+        prepareDisplayOfPatientDocument();
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+        Files.delete(tempDir.resolve("stored.pdf"));
+
+        assertThatThrownBy(action::display).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Local document file is missing");
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
     void shouldWriteOneReadRowNamingThePatient_whenADocumentIsDisplayed() throws Exception {
         prepareDisplayOfPatientDocument();
 
@@ -1366,6 +1390,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         Path incomingDir = configureIncomingDocumentDirectories();
         createIncomingSource(incomingDir, filename, "original-content");
         setupSuccessfulAddIncomingRequest(filename);
+        request.removeParameter("documentDescription");
         var filedDocument = org.mockito.ArgumentCaptor.forClass(EDoc.class);
         try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
             edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");

@@ -1457,7 +1457,7 @@ public class ManageDocument2Action extends ActionSupport {
         String pdfName = request.getParameter("pdfName");
         String demographic_no = request.getParameter("demog");
         String observationDate = request.getParameter("observationDate");
-        String documentDescription = request.getParameter("documentDescription");
+        String documentDescription = java.util.Objects.toString(request.getParameter("documentDescription"), "");
         String docType = request.getParameter("docType");
         String docClass = request.getParameter("docClass");
         String docSubClass = request.getParameter("docSubClass");
@@ -1502,7 +1502,7 @@ public class ManageDocument2Action extends ActionSupport {
         // document.docdesc holds Document.DESCRIPTION_MAX_LENGTH characters and the packaged
         // database cuts a longer description off without an error. Measured as EDoc stores it
         // (trimmed) and refused before the queued file is read, moved or filed.
-        if (documentDescription != null && !Document.descriptionFits(documentDescription.trim())) {
+        if (!Document.descriptionFits(documentDescription.trim())) {
             IncomingDocumentCapacityResponse.filingDescriptionTooLong(request, response);
             return NONE;
         }
