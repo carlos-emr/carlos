@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -45,7 +46,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -70,7 +73,7 @@ class ViewSettleBG2ActionUnitTest {
     /** One request, the mocked collaborators and the static mocks the action reads. */
     private static final class Scenario implements AutoCloseable {
         final MockHttpServletRequest request = new MockHttpServletRequest();
-        final MockHttpServletResponse response = new MockHttpServletResponse();
+        final MockHttpServletResponse response = spy(new MockHttpServletResponse());
         final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         final MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class);
@@ -210,6 +213,20 @@ class ViewSettleBG2ActionUnitTest {
 
             scenario.assertRefusedWith405(scenario.action().execute());
             assertThat(scenario.response.getErrorMessage()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should set Allow before it sends the error, because a header set after the error is dropped")
+    void shouldSetTheAllowHeaderBeforeSendingTheError_whenItRefuses() throws Exception {
+        try (Scenario scenario = new Scenario("GET")) {
+            scenario.request.setParameter("settled", "false");
+
+            scenario.action().execute();
+
+            InOrder order = inOrder(scenario.response);
+            order.verify(scenario.response).setHeader("Allow", "POST");
+            order.verify(scenario.response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
     }
 
