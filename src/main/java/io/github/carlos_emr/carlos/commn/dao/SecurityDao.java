@@ -73,17 +73,23 @@ public interface SecurityDao extends AbstractDao<Security> {
     Security findForUpdate(Integer securityNo);
 
     /**
-     * Atomically updates only {@code password} and {@code passwordUpdateDate} for the given
-     * security row when its stored password still equals {@code expectedCurrentPassword}.
+     * Atomically updates only {@code password}, {@code passwordUpdateDate} and
+     * {@code lastUpdateDate} for the given security row when its stored password still equals
+     * {@code expectedCurrentPassword}.
      *
      * <p>Used during transparent password-hash migration so a slow BCrypt hash cannot overwrite
      * concurrent administrative changes (MFA, forced reset, expiry, or password rotation) via a
      * full-entity {@code merge()}.</p>
      *
+     * <p>{@code lastUpdateDate} is written explicitly rather than left to the column's
+     * {@code ON UPDATE CURRENT_TIMESTAMP}, so the caller can mirror the update on its copy with
+     * {@link Security#recordPasswordHashUpgrade} and still compute the row's credential version.</p>
+     *
      * @param securityNo Integer the {@code security_no} primary key
      * @param expectedCurrentPassword String the password hash/value matched before the upgrade
      * @param newPasswordHash String the newly encoded BCrypt password hash
-     * @param updatedAt Date timestamp recorded in {@code passwordUpdateDate}
+     * @param updatedAt Date timestamp recorded in {@code passwordUpdateDate} and
+     *        {@code lastUpdateDate}; pass a whole-second time, which is what the columns store
      * @return int number of updated rows (1 if applied, 0 if missing or concurrently changed)
      * @since 2026-12-06
      */

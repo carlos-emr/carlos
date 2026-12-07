@@ -1019,8 +1019,9 @@ public final class Login2Action extends ActionSupport {
                 response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
                 return NONE;
             }
-            security.setPassword(terminalChallenge.pendingUpgradeNewHash());
-            security.setPasswordUpdateDate(upgradedAt);
+            // Every column the upgrade wrote, lastUpdateDate included: the first MFA enrolment
+            // below compares this copy's credential version with the locked row.
+            security.recordPasswordHashUpgrade(terminalChallenge.pendingUpgradeNewHash(), upgradedAt);
         }
 
         if (registrationChallenge) {

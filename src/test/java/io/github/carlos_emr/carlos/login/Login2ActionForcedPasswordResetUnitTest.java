@@ -2944,9 +2944,15 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             submitMfaCode(step2, "123456");
             step2.execute();
 
+            ArgumentCaptor<Date> upgradedAt = ArgumentCaptor.forClass(Date.class);
             verify(securityDao).upgradePasswordHashIfUnchanged(
-                    eq(12345), eq("LEGACY-SHA-HASH"), eq("{bcrypt}UPGRADED-MFA-HASH"), any(Date.class));
+                    eq(12345), eq("LEGACY-SHA-HASH"), eq("{bcrypt}UPGRADED-MFA-HASH"), upgradedAt.capture());
             assertThat(mfaUser.getPassword()).isEqualTo("{bcrypt}UPGRADED-MFA-HASH");
+            // The copy carries every column the upgrade wrote, so a credential version computed
+            // from it (the first MFA enrolment) matches the stored row.
+            assertThat(upgradedAt.getValue().getTime() % 1000).isZero();
+            assertThat(mfaUser.getPasswordUpdateDate()).isEqualTo(upgradedAt.getValue());
+            assertThat(mfaUser.getLastUpdateDate()).isEqualTo(upgradedAt.getValue());
         } finally {
             restoreProperty("mfa.enabled", originalMfaProp);
         }
