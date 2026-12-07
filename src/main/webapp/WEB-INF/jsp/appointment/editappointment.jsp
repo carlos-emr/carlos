@@ -1516,7 +1516,7 @@
                         <label for="emailPt"><fmt:message key="Appointment.formEmailReminder"/>:</label>
                     </td>
                     <td>
-                <input type="checkbox" class="form-check-input" name="emailPt" id="emailPt" value="email reminder" <%= emailReminderTicked ? "checked" : "" %>>
+                <input type="checkbox" class="form-check-input" name="emailPt" id="emailPt" value="email reminder" <% if (emailReminderTicked) { %>checked<% } %>>
                 <input type="hidden" name="emailPtShown" value="1">
                 <%-- #5887: what happened to the reminder for this start, or when it will go. --%>
                 <% io.github.carlos_emr.carlos.appointment.reminder.ReminderStatusLine emailReminderStatus = apptFromRequest == null ? null
@@ -1603,7 +1603,7 @@
             <tr>
                 <td style="padding-left:10px;"><label><fmt:message key="Appointment.msgTelephone"/>:</label> <carlos:encode value='<%= StringUtils.trimToEmpty(phone) %>' context="html"/>
                     <br>
-                    <label><fmt:message key="Appointment.msgRosterStatus"/>:</label> <carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.equalsIgnoreCase("NR", StringUtils.trimToEmpty(rosterstatus)) ? rosterstatusDisplay : rosterstatus) %>' context="html"/>
+                    <span><fmt:message key="Appointment.msgRosterStatus"/>:</span> <carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.equalsIgnoreCase("NR", StringUtils.trimToEmpty(rosterstatus)) ? rosterstatusDisplay : rosterstatus) %>' context="html"/>
                 </td>
             </tr>
         </table>

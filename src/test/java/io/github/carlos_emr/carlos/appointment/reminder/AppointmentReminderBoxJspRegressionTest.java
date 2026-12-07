@@ -64,7 +64,7 @@ class AppointmentReminderBoxJspRegressionTest {
                 "pros.isPropertyActive(\"emailApptReminder\")",
                 "AppointmentReminderChoice.isOnForm(request)",
                 "AppointmentReminderChoice.isRequested(apptFromRequest.getId())",
-                "name=\"emailPt\" id=\"emailPt\" value=\"email reminder\" <%= emailReminderTicked ? \"checked\" : \"\" %>>",
+                "name=\"emailPt\" id=\"emailPt\" value=\"email reminder\" <% if (emailReminderTicked) { %>checked<% } %>>",
                 "<input type=\"hidden\" name=\"emailPtShown\" value=\"1\">",
                 "<% } else { %>");
     }

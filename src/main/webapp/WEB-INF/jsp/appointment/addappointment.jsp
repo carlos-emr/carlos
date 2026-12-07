@@ -1546,7 +1546,7 @@ Ontario, Canada
                                 <div class="form-check mt-1">
                                     <%-- #5887: emailPtShown tells the action the box was on this form. --%>
                                     <input type="checkbox" class="form-check-input" name="emailPt" id="emailPt" value="email reminder"
-                                           <%= io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice.isTicked(request) ? "checked" : "" %>>
+                                           <% if (io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice.isTicked(request)) { %>checked<% } %>>
                                     <input type="hidden" name="emailPtShown" value="1">
                                 </div>
                             </div>
