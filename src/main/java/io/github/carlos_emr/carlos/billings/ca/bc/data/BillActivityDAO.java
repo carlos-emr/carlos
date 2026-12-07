@@ -104,13 +104,21 @@ public class BillActivityDAO {
     }
 
 
-    public int saveBillactivity(String monthCode, String batchCount, String htmlFilename, String mspFilename, String providerNo, String htmlFile, String mspFile, Date date, int records, String fileTotal) {
+    public int saveBillactivity(String monthCode, String batchCount, String htmlFilename, String mspFilename,
+                                String providerNo, String htmlFile, String mspFile, Date date, int records, String fileTotal) {
+        return saveBillactivity(monthCode, batchCount, htmlFilename, mspFilename, providerNo, null,
+                htmlFile, mspFile, date, records, fileTotal);
+    }
+
+    public int saveBillactivity(String monthCode, String batchCount, String htmlFilename, String mspFilename,
+                                String providerNo, String practitionerNo, String htmlFile, String mspFile,
+                                Date date, int records, String fileTotal) {
         BillActivity b = new BillActivity();
         b.setMonthCode(monthCode);
         b.setBatchCount(Integer.valueOf(batchCount));
         b.setHtmlFilename(htmlFilename);
         b.setOhipFilename(mspFilename);
-        b.setProviderOhipNo("");
+        b.setProviderOhipNo(practitionerNo == null ? "" : practitionerNo);
         b.setGroupNo("");
         b.setCreator(providerNo);
         b.setHtmlContext(htmlFile);

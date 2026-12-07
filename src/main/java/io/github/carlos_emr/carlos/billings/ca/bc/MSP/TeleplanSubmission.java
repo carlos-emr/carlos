@@ -66,6 +66,7 @@ public class TeleplanSubmission {
     private BigDecimal bigTotal = null;
     private ArrayList logList = null;
     private int totalClaims = 0;
+    private String practitionerNo;
 
 
     /**
@@ -76,6 +77,13 @@ public class TeleplanSubmission {
 
     public TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,
                               ArrayList<String> billingToBeMarkedAsBilled, ArrayList billingmasterToBeMarkedAsBilled, BigDecimal bigTotal, ArrayList logList, int totalClaims) {
+        this(mspFileStr, mspHtmlStr, sequenceNum, billingToBeMarkedAsBilled, billingmasterToBeMarkedAsBilled,
+                bigTotal, logList, totalClaims, null);
+    }
+
+    TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,
+                       ArrayList<String> billingToBeMarkedAsBilled, ArrayList billingmasterToBeMarkedAsBilled,
+                       BigDecimal bigTotal, ArrayList logList, int totalClaims, String practitionerNo) {
         this.mspFileStr = mspFileStr;
         this.mspHtmlStr = mspHtmlStr;
         this.sequenceNum = sequenceNum;
@@ -84,6 +92,7 @@ public class TeleplanSubmission {
         this.bigTotal = bigTotal;
         this.logList = logList;
         this.totalClaims = totalClaims;
+        this.practitionerNo = practitionerNo;
     }
 
 
@@ -169,6 +178,7 @@ public class TeleplanSubmission {
                 fileName + ".html",
                 fileName,
                 providerNo,
+                practitionerNo,
                 this.getHtmlFile(),
                 this.getMspFile(),
                 new Date(),

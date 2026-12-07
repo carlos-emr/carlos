@@ -156,7 +156,7 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
                     map.put("error", "Failed to write file. Please contact administrator");
                     MiscUtils.getLogger().error("Failed to write file to {}", LogSafe.sanitize(destFolder)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 } else {
-                    map.put("name", docFile.getName());
+                    map.put("name", sanitizedFileName);
                     map.put("size", docFile.length());
                 }
 
@@ -430,9 +430,8 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
 
     /**
      * Sanitizes a filename for use in incoming documents to prevent path traversal and HTTP header
-     * parameter injection. Delegates to {@link PathValidationUtils#validateFileName(String)} after
-     * extracting and checking the basename so the stored filename conforms to the strict
-     * {@code [a-zA-Z0-9._-]} allowlist.
+     * parameter injection. Preserves Unicode letters, marks, and numbers in the basename
+     * and strips delimiters before validating the result as a single path component.
      *
      * @param fileName String the original uploaded filename
      * @return String sanitized filename safe for filesystem and header operations, or {@code null}
@@ -452,7 +451,9 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
             return null;
         }
         try {
-            return PathValidationUtils.validateFileName(baseName);
+            String safeName = baseName.replaceAll("\\s+", "_")
+                    .replaceAll("[^\\p{L}\\p{M}\\p{N}._-]", "");
+            return PathValidationUtils.validatePathComponent(safeName, "incoming PDF filename");
         } catch (FileValidationException e) {
             return null;
         }

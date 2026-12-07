@@ -36,7 +36,10 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -161,6 +164,7 @@ public class TeleplanFileWriter {
             }
         }
 
+        Set<String> contributingPractitioners = new LinkedHashSet<>();
         for (String providerBillingNumber : providerBillingNumbers) {
             appendToHTML(HtmlTeleplanHelper.htmlNewProviderSection(providerBillingNumber, new Date()));
             log.debug("For Provider  :" + providerBillingNumber);
@@ -179,15 +183,18 @@ public class TeleplanFileWriter {
                 Claims c = null;
                 if (billType.equals("MSP") || billType.equals("ICBC")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
-                    c = createMSPICBCLines(billing_no, dataCenterId, demoName);
+                    c = createMSPICBCLines(billing_no, dataCenterId, demoName, contributingPractitioners);
                 } else if (billType.equals("WCB")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
-                    c = createWCB2(loggedInInfo, billing_no);
+                    c = createWCB2(loggedInInfo, billing_no, contributingPractitioners);
                 }
 
                 if (c == null) {
                     log.error("Billing # " + billing_no + " has no associated WCB record");
                     continue;  // Not sure if this is great but at least it contines
+                }
+                if (c.getNumClaims() > 0) {
+                    contributingPractitioners.add(StringUtils.trimToNull(providerBillingNumber));
                 }
 
                 providerClaimsCount += c.getNumClaims();
@@ -216,11 +223,12 @@ public class TeleplanFileWriter {
                 billingmasterToBeMarkedAsBilled,
                 bigTotal,
                 logList,
-                totalClaims);
+                totalClaims,
+                contributingPractitioners.size() == 1 ? contributingPractitioners.iterator().next() : null);
         return submission;
     }
 
-    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no) {
+    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, Set<String> contributingPractitioners) {
 
 
         //setMasDAO(new BillingmasterDAO());
@@ -244,6 +252,7 @@ public class TeleplanFileWriter {
 
         Claims claims = new Claims();
         claims.increaseClaims();
+        contributingPractitioners.add(StringUtils.trimToNull(bm.getPractitionerNo()));
 
         claims.addToTotal(bm.getBillingAmountBigDecimal());
 
@@ -303,7 +312,8 @@ public class TeleplanFileWriter {
 
 
     //This needs to handle having multiple billingmaster line per billing but from now 
-    private Claims createMSPICBCLines(String billing_no, String dataCenterId, String demoName) {
+    private Claims createMSPICBCLines(String billing_no, String dataCenterId, String demoName,
+                                     Set<String> contributingPractitioners) {
         log.debug("createMSPICBCLines Start");
 
         List billMasterList = billingmasterDAO.getBillingMasterWithStatus(billing_no, "O");
@@ -313,6 +323,7 @@ public class TeleplanFileWriter {
             bm.setDatacenter(dataCenterId);
 
             claims.increaseClaims();
+            contributingPractitioners.add(StringUtils.trimToNull(bm.getPractitionerNo()));
             String logNo = getNextSequenceNumber();
             String dataLine = getClaimDetailRecord(bm, logNo);  //NEED TO IMPLEMENT this method
             appendToFile("\n" + dataLine + "\r");

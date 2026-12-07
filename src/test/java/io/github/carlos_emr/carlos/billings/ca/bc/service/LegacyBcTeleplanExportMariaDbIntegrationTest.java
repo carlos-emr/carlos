@@ -2,10 +2,18 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.sql.DataSource;
+import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -14,10 +22,15 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** Live generator transaction and cross-entry-point lock contracts. @since 2026-11-09 */
 @Tag("integration") @Tag("dao") @Tag("mariadb-native")
@@ -69,6 +82,51 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
 
     private LegacyBcTeleplanExportService.Selection selection() {
         return new LegacyBcTeleplanExportService.Selection("91234,BC60","K","V03","");
+    }
+
+    @Test
+    void shouldDownloadBothFilesGeneratedByTheDefaultForm_forTheContributingPractitioner() throws Exception {
+        jdbc.update("UPDATE billing SET appointment_no=0, clinic_no=0 WHERE billing_no=?", BILL);
+        jdbc.update("UPDATE billingmaster SET demographic_no=985560, appointment_no=0, paymentMethod=0, "
+                + "dx_code1='250' WHERE billingmaster_no=?", MASTER);
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("BC60");
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        var generate = new MockHttpServletRequest("POST", "/billing/CA/BC/GenerateTeleplanFile");
+        generate.setParameter("providers", "91234");
+        LoggedInInfo.setLoggedInInfoIntoSession(generate.getSession(), login);
+        var generated = new MockHttpServletResponse();
+        var previous = ActionContext.getContext();
+        ActionContext.of().withServletRequest(generate).withServletResponse(generated).bind();
+        try {
+            var action = new GenerateTeleplanFile2Action();
+            ReflectionTestUtils.setField(action, "securityInfoManager", security);
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(generated.getStatus()).isEqualTo(200);
+            assertThat(generate.getAttribute("error")).isNull();
+            var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename FROM billactivity WHERE creator='BC60'");
+            assertThat(batch.get("provideroHipNo")).isEqualTo("91234");
+
+            var downloads = new DownloadBilling2Action(security, SpringUtils.getBean(BillActivityDao.class),
+                    SpringUtils.getBean(ProviderDataDao.class));
+            for (String type : java.util.List.of("msp", "html")) {
+                var request = new MockHttpServletRequest("GET", "/billing/CA/BC/DownloadBilling");
+                request.setSession(generate.getSession());
+                request.setParameter("type", type);
+                request.setParameter("filename", (String) batch.get(type.equals("msp") ? "ohipFilename" : "htmlFilename"));
+                var response = new MockHttpServletResponse();
+                ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
+
+                downloads.execute();
+
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(response.getContentAsByteArray()).isNotEmpty();
+            }
+        } finally {
+            if (previous == null) ActionContext.clear(); else previous.bind();
+        }
     }
 
     @Test

@@ -28,6 +28,7 @@ import static org.mockito.Mockito.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
@@ -117,6 +118,9 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     void shouldDownloadRecordedExport_whenDispatchedThroughExecute() throws Exception {
         byte[] bytes = {80, 75, 3, 4, 0, 1};
         Files.write(directory.resolve(FILE), bytes);
+        Files.write(directory.resolve(FILE + ".patients"), List.of(DigestUtils.sha256Hex(bytes), "1", "101"));
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
         logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.READ), eq(LogConst.CON_DOCUMENT), eq(FILE), any()));
@@ -126,6 +130,48 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         verify(exports, never()).persist(any());
+    }
+
+    @Test
+    void shouldRefuseArchive_whenAnyIncludedPatientIsOutsideDownloadersScope() throws Exception {
+        byte[] bytes = {80, 75, 3, 4, 0, 1};
+        Files.write(directory.resolve(FILE), bytes);
+        Files.write(directory.resolve(FILE + ".patients"), List.of(DigestUtils.sha256Hex(bytes), "2", "101", "102"));
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
+
+        assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "invalid count", "negative count", "truncated", "duplicate", "invalid patient", "extra row", "wrong archive"})
+    void shouldRequireRegeneration_whenAudienceCannotBeVerified(String invalid) throws Exception {
+        byte[] bytes = {80, 75, 3, 4, 0, 1};
+        Files.write(directory.resolve(FILE), bytes);
+        String hash = DigestUtils.sha256Hex(bytes);
+        List<String> audience = switch (invalid) {
+            case "missing" -> List.of();
+            case "invalid count" -> List.of(hash, "unknown");
+            case "negative count" -> List.of(hash, "-1");
+            case "truncated" -> List.of(hash, "2", "101");
+            case "duplicate" -> List.of(hash, "2", "101", "101");
+            case "invalid patient" -> List.of(hash, "1", "0");
+            case "extra row" -> List.of(hash, "1", "101", "102");
+            case "wrong archive" -> List.of(DigestUtils.sha256Hex("another archive"), "1", "101");
+            default -> throw new IllegalArgumentException(invalid);
+        };
+        if (!audience.isEmpty()) {
+            Files.write(directory.resolve(FILE + ".patients"), audience);
+        }
+
+        assertThat(new RourkeExport2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @ParameterizedTest
@@ -248,6 +294,8 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(firstZip).matches("rourke2009_export-[0-9.\\-]+\\.zip");
         assertThat(secondZip).matches("rourke2009_export-[0-9.\\-]+\\.zip").isNotEqualTo(firstZip);
+        assertThat(Files.readAllLines(directory.resolve(firstZip + ".patients")))
+                .containsExactly(DigestUtils.sha256Hex(Files.readAllBytes(directory.resolve(firstZip))), "1", "101");
         verify(rourke2009Dao, never()).findAllDistinctForms(102);
 
         StringBuilder xml = new StringBuilder();
