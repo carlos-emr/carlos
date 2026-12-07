@@ -326,6 +326,53 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
     }
 
+    /**
+     * Opening the page tells it what to offer: a billing writer scoped to its own practitioner number is not offered
+     * All Providers, nor any other practitioner, nor a batch file outside its scope.
+     */
+    @Test
+    void shouldPublishTheCallersOwnScope_whenThePageOpensForABillingWriter() throws Exception {
+        request.setMethod("GET");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
+                .isEqualTo(Boolean.FALSE);
+        var generate = (io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope)
+                request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+        assertThat(generate.unrestricted()).isFalse();
+        assertThat(generate.permitsOhipNo(PRACTITIONER)).isTrue();
+        assertThat(generate.permitsOhipNo(OTHER_PRACTITIONER)).isFalse();
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE)).isNotNull();
+        assertNothingRead();
+    }
+
+    @Test
+    void shouldOfferAllProviders_whenThePageOpensForAClinicWideBillingAdministrator() throws Exception {
+        grantClinicWideBillingAdmin();
+        request.setMethod("GET");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+    }
+
+    /** The page offers only what publishPageScopes allows, and nothing when it allows nothing. */
+    @Test
+    void shouldOfferOnlyScopedChoices_onTheGenerationPage() throws IOException {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp"),
+                StandardCharsets.UTF_8);
+        assertThat(page)
+                .contains("<% if (canGenerateAll) { %>\n            <option value=\"all\">All Providers</option>")
+                .contains("if (!generateScope.permitsOhipNo(provider.getOhip_no())) {")
+                .contains("<c:when test=\"${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}\">")
+                .contains("<c:when test=\"${downloadableMsp.contains(billAct.ohipfilename)}\">")
+                .contains("<c:when test=\"${downloadableHtml.contains(billAct.htmlfilename)}\">")
+                .contains("readScope = noScope;")
+                .contains("generateScope = noScope;");
+    }
+
     /** Each archive year reopens this page for that year; they opened the simulation, which has no Activity List. */
     @Test
     void shouldOpenEachArchiveYear_onTheGenerationPage() throws IOException {
