@@ -212,6 +212,89 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /**
+     * A billing writer whose scope is its own practitioner number cannot send a batch whose claim file holds another
+     * practitioner's claims: the refusal comes before Teleplan is contacted or the batch is marked sent.
+     */
+    @Test
+    void shouldRefuseToSendABatch_whenItsClaimFileHoldsAnotherPractitionersClaims() {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), nullable(String.class)))
+                .thenReturn(true);
+        scopeCallerToPractitioner("999998", "12345");
+        var batch = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billing.CA.model.BillActivity.class);
+        when(batch.getOhipFilename()).thenReturn("H1201231_120000_001");
+        when(batch.getTeleplanMspPractitioners()).thenReturn(List.of("54321"));
+        when(createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class)
+                .findCurrentByFilename("H1201231_120000_001")).thenReturn(List.of(batch));
+        var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
+        legacyBatch.setOhipfilename("H1201231_120000_001");
+
+        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
+                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
+                             (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
+             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
+             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
+            assertThatThrownBy(() -> postAs("999998", null, "sendFile", "42", "7"))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.billing)");
+            assertThat(userPassDao.constructed()).isEmpty();
+            assertThat(service.constructed()).isEmpty();
+            verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
+        }
+    }
+
+    /** A clinic-wide billing administrator is not checked, and the page it returns to offers All Providers. */
+    @Test
+    void shouldReturnToTheSubmissionPage_withTheCallersScopes_whenTeleplanCannotBeReached() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
+                .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
+        legacyBatch.setOhipfilename("H1201231_120000_001");
+        var batches = createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+
+        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
+                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
+                             (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
+             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
+                     (client, context) -> when(client.getTeleplanAPI("fake-user", "fake-pass"))
+                             .thenThrow(new IllegalStateException("unreachable")))) {
+            assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
+
+            assertThat(request.getAttribute("error")).isNotNull();
+            assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
+                    .isEqualTo(Boolean.TRUE);
+            assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE))
+                    .isEqualTo(new io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope(
+                            true, java.util.Set.of(), java.util.Set.of()));
+            verifyNoInteractions(batches);
+            verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
+        }
+    }
+
+    /** Scopes the caller's billing to its own provider record holding {@code practitioner}, held by no one else. */
+    private void scopeCallerToPractitioner(String providerNo, String practitioner) {
+        var callerRecord = new io.github.carlos_emr.carlos.commn.model.ProviderData();
+        callerRecord.set(providerNo);
+        callerRecord.setOhipNo(practitioner);
+        when(createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class)
+                .findByProviderNo(providerNo)).thenReturn(callerRecord);
+        var holder = new io.github.carlos_emr.carlos.commn.model.Provider();
+        holder.setProviderNo(providerNo);
+        when(createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class)
+                .getBillableProvidersByOHIPNo(practitioner)).thenReturn(List.of(holder));
+    }
+
+    /** As {@link #postAs(String, String, String, String)}, naming the batch {@code id} a sendFile posts. */
+    private String postAs(String providerNo, String superUser, String method, String num, String id) throws Exception {
+        request.addParameter("id", id);
+        return postAs(providerNo, superUser, method, num);
+    }
+
     /** A login with billing read access posting one of the superuser writes, with BILLING_SUPERUSER set to {@code superUser}. */
     private String postAs(String providerNo, String superUser, String method) throws Exception {
         return postAs(providerNo, superUser, method, "42");
