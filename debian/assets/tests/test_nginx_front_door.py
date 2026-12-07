@@ -40,6 +40,15 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[3]
 SITE = ROOT / "debian" / "assets" / "nginx" / "carlos-emr.conf"
 LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.conf"
+# Declarations no published release shipped live here, not in the conffile
+# above, so an operator who kept an edited limits file still gets them.
+SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
+HTTP_FILES = (LIMITS, SITE_HTTP)
+
+
+def http_text():
+    """The http-level declarations the package installs, all files together."""
+    return "\n".join(f.read_text(encoding="utf-8") for f in HTTP_FILES)
 
 LISTEN_HTTP = "/etc/carlos-emr/nginx/listen-http.conf"
 LISTEN_HTTPS = "/etc/carlos-emr/nginx/listen-https.conf"
@@ -286,7 +295,7 @@ def catch_all_answer(server_addr, host, request_uri):
 
 
 def limit_req_zones():
-    text = LIMITS.read_text(encoding="utf-8")
+    text = http_text()
     return {m.group(1): int(m.group(2))
             for m in re.finditer(r"^limit_req_zone\s+\S+\s+zone=(\w+):\S+\s+rate=(\d+)r/s;", text, re.M)}
 
@@ -645,17 +654,20 @@ class TestRouterModel(unittest.TestCase):
 
 class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
     """Pins the #6777 IPv6 /64 rate-limit key mapping and #6642 enforcing
-    form-action CSP policy in carlos-emr-limits.conf and carlos-emr-headers.conf."""
+    form-action CSP policy in carlos-emr-site-http.conf and carlos-emr-headers.conf,
+    and every zone in either http-level file keying on the mapped address."""
 
     HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"
 
     def test_every_limit_zone_keys_on_normalized_ipv6_prefix_variable(self):
-        text = LIMITS.read_text(encoding="utf-8")
-        self.assertRegex(text, r"map\s+\$binary_remote_addr\s+\$carlos_rate_limit_key\s*\{")
-        self.assertIn(r'"~\A(?s)\x00{10}\xff\xff(.{4})\z" $1;', text)
-        self.assertIn(r'"~\A(?s)(.{8}).{8}\z"             $1;', text)
+        site_http = SITE_HTTP.read_text(encoding="utf-8")
+        self.assertRegex(site_http, r"map\s+\$binary_remote_addr\s+\$carlos_rate_limit_key\s*\{")
+        self.assertIn(r'"~\A(?s)\x00{10}\xff\xff(.{4})\z" $1;', site_http)
+        self.assertIn(r'"~\A(?s)(.{8}).{8}\z"             $1;', site_http)
+        text = http_text()
+        self.assertEqual(len(re.findall(r"^\s*map\s+\$binary_remote_addr\s+\$carlos_rate_limit_key\b", text, re.M)), 1)
         zones = re.findall(r"^limit_(?:req|conn)_zone\s+(\S+)\s+zone=(\w+):", text, re.M)
-        self.assertGreaterEqual(len(zones), 9)
+        self.assertGreaterEqual(len(zones), 11)
         for key, name in zones:
             with self.subTest(zone=name):
                 self.assertEqual(key, "$carlos_rate_limit_key")
@@ -667,8 +679,8 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             re.compile(r"^add_header\s+Content-Security-Policy\s+\$carlos_enforcing_csp\s+always;", re.M),
         )
 
-        limits = parse(tokenize(LIMITS.read_text(encoding="utf-8")))[0]
-        csp_maps = [children for name, args, children in limits
+        http_level = parse(tokenize(http_text()))[0]
+        csp_maps = [children for name, args, children in http_level
                     if name == "map" and args == ["$uri", "$carlos_enforcing_csp"]]
         self.assertEqual(len(csp_maps), 1)
         entries = [(d, args[0]) for d, args, _ in csp_maps[0]]
@@ -727,11 +739,13 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             limits_path = Path(tmp) / "carlos-emr-limits.conf"
+            site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
             state_path = Path(tmp) / "preinst-nginx-limit-zones"
             env = {
                 "PATH": "/usr/bin:/bin",
                 "CARLOS_ALLOW_UPGRADE_DURING_CDS_IMPORT": "1",
                 "CARLOS_NGINX_LIMITS_CONF": str(limits_path),
+                "CARLOS_NGINX_SITE_HTTP_CONF": str(site_http_path),
                 "CARLOS_NGINX_LIMITS_STATE": str(state_path),
             }
 
@@ -760,6 +774,24 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             )
             self.assertEqual(probe2.returncode, 1, "identical zone keys must keep graceful reload")
             self.assertFalse(state_path.exists())
+
+            def upgrade_then_probe(site_http_after):
+                pre = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0"],
+                                     capture_output=True, text=True, env=env, check=False)
+                self.assertEqual(pre.returncode, 0, pre.stderr)
+                site_http_path.write_text(site_http_after, encoding="utf-8")
+                return subprocess.run(
+                    ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                    capture_output=True, text=True, env=env, check=False,
+                ).returncode
+
+            # Case 3: the zones in carlos-emr-site-http.conf are compared too, so a
+            # later key change there restarts nginx rather than failing a reload.
+            site_http = SITE_HTTP.read_text(encoding="utf-8")
+            site_http_path.write_text(site_http, encoding="utf-8")
+            self.assertEqual(upgrade_then_probe(site_http), 1)
+            self.assertEqual(
+                upgrade_then_probe(site_http.replace("$carlos_rate_limit_key", "$binary_remote_addr")), 0)
 
 
 if __name__ == "__main__":

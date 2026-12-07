@@ -6,7 +6,7 @@
  * Standalone Chromium browser verification for CARLOS EMR enforcing CSP policies (#6642 / #6891).
  *
  * Reads the shipped baseline CSP strings directly from ResponseDefaultsFilter.java,
- * EFormContentSecurityPolicy.java, and debian/assets/nginx/conf.d/carlos-emr-limits.conf so the
+ * EFormContentSecurityPolicy.java, and debian/assets/nginx/conf.d/carlos-emr-site-http.conf so the
  * browser checks cannot drift from production configuration, then exercises real Chromium CSP
  * enforcement over loopback HTTP servers:
  *   1. Standard routes enforce frame-ancestors 'self', base-uri 'self', object-src 'none', and
@@ -36,13 +36,13 @@ const EFORM_CSP_JAVA = path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'c
   'carlos', 'eform', 'EFormContentSecurityPolicy.java');
 const ANNOTATE_JSP = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp',
   'documentManager', 'annotateDocument.jsp');
-const NGINX_LIMITS = path.join(ROOT, 'debian', 'assets', 'nginx', 'conf.d', 'carlos-emr-limits.conf');
+const NGINX_SITE_HTTP = path.join(ROOT, 'debian', 'assets', 'nginx', 'conf.d', 'carlos-emr-site-http.conf');
 
 function readShippedPolicies() {
   const filterSrc = fs.readFileSync(FILTER_JAVA, 'utf8');
   const eformSrc = fs.readFileSync(EFORM_CSP_JAVA, 'utf8');
   const annotateJspSrc = fs.readFileSync(ANNOTATE_JSP, 'utf8');
-  const nginxSrc = fs.readFileSync(NGINX_LIMITS, 'utf8');
+  const nginxSrc = fs.readFileSync(NGINX_SITE_HTTP, 'utf8');
 
   const baseNoForm = filterSrc.match(/BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION\s*=\s*"([^"]+)"/);
   assert.ok(baseNoForm, 'ResponseDefaultsFilter must define BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION');
@@ -53,7 +53,7 @@ function readShippedPolicies() {
   const baseline = `${baseNoForm[1]}; form-action 'self'`;
   assert.ok(
     nginxSrc.includes(`default "${baseline}";`),
-    `carlos-emr-limits.conf default CSP must match Java baseline (${baseline})`,
+    `carlos-emr-site-http.conf default CSP must match Java baseline (${baseline})`,
   );
   assert.ok(
     eformSrc.includes("form-action 'self'"),

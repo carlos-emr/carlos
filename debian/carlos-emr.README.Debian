@@ -150,6 +150,8 @@ inputs, including how to skip the Maven compile with a prebuilt WAR).
   /etc/carlos-emr/modsecurity/           WAF policy and exclusions (conffiles)
   /etc/carlos-emr/tls/                   the served certificate and key
   /etc/nginx/sites-available/carlos-emr  the front door (conffile)
+  /etc/nginx/conf.d/carlos-emr-*.conf    its rate limits and the declarations
+                                         the site needs (conffiles)
   /etc/mysql/mariadb.conf.d/60-carlos-emr.cnf   MariaDB settings (conffile)
 
   /var/lib/carlos-emr/CarlosDocument/     PATIENT DOCUMENTS
@@ -1018,6 +1020,13 @@ See docs/cds-import-operator-guide.md for recovering such an import afterwards.
 Your conffiles are offered as three-way merges. Your credential files are left
 alone. Read /usr/share/carlos-emr/skel/ afterwards to see whether new settings
 are available that your files predate.
+
+Keeping your own /etc/nginx/conf.d/carlos-emr-limits.conf is safe: whatever the
+new front door needs that the limits file did not declare before arrives in a
+new file, /etc/nginx/conf.d/carlos-emr-site-http.conf (the client-address key,
+the Content-Security-Policy map and the OAuth connection zones). Your limits
+keep counting by the bare client address until you merge the new key into
+your copy; "sudo nginx -t" checks the result.
 
 Earlier packages copied a 15-second db_remove_abandoned_timeout into
 /etc/carlos-emr/carlos.properties. On upgrade, configure removes that setting
