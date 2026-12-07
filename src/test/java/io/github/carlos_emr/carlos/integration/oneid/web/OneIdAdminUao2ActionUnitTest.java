@@ -560,4 +560,69 @@ class OneIdAdminUao2ActionUnitTest {
             verify(dao).merge(row);
         }
     }
+
+    @Test
+    @DisplayName("should treat a lower-case post as a POST because the method is compared ignoring case")
+    void shouldTreatALowerCasePostAsAPost_whenTheMethodIsCompared() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("post")) {
+            scenario.grantOnly(CONFIG, "w");
+            post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            verify(dao).persist(any(OneIdUaoAuthority.class));
+        }
+    }
+
+    @Test
+    @DisplayName("should record the actor and the time when an authority is deactivated")
+    void shouldRecordTheTime_whenAnAuthorityIsDeactivated() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            OneIdUaoAuthority row = existing("999997", "fake-upi", "Kept name", true, true);
+            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
+            post(scenario, "deactivate", "999997", "fake-upi", null);
+            Instant before = Instant.now();
+
+            action(scenario).execute();
+
+            assertThat(row.getUpdatedAt()).isBetween(before, Instant.now());
+            assertThat(row.getUpdatedBySecurityNo()).isEqualTo(OneIdActionScenario.SECURITY_NO);
+        }
+    }
+
+    @Test
+    @DisplayName("should clear the default flag of an existing authority when an update does not send defaultAuthority")
+    void shouldClearTheDefaultFlag_whenAnUpdateSendsNoDefaultAuthority() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            OneIdUaoAuthority row = existing("999997", "fake-upi", "Name", true, true);
+            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
+            post(scenario, "save", "999997", "fake-upi", "Name");
+
+            action(scenario).execute();
+
+            assertThat(row.isDefaultAuthority()).isFalse();
+            assertThat(row.isActive()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should treat DEACTIVATE in capitals as an ordinary update that keeps an active authority active")
+    void shouldKeepTheAuthorityActive_whenTheOperationIsDeactivateInCapitals() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            OneIdUaoAuthority row = existing("999997", "fake-upi", "Name", false, true);
+            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
+            post(scenario, "DEACTIVATE", "999997", "fake-upi", "Name");
+
+            action(scenario).execute();
+
+            assertThat(row.isActive()).isTrue();
+            verify(dao).merge(row);
+            verifyNoInteractions(grantDao, queueDao);
+        }
+    }
 }

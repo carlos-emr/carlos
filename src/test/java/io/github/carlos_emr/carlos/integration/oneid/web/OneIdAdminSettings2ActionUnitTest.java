@@ -22,7 +22,11 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUaoSelectionSource;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
@@ -557,6 +561,318 @@ class OneIdAdminSettings2ActionUnitTest {
 
             verify(configService).saveDraft(anyLong(), any(), eq(new ProfileSecrets("fake-1", "fake-2", "fake-3",
                     "fake-4", "fake-5", "fake-6", "fake-7")), any(), anyString(), anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("should treat a lower-case post as a POST because the method is compared ignoring case")
+    void shouldTreatALowerCasePostAsAPost_whenTheMethodIsCompared() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("post")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", "validate");
+
+            action(scenario).execute();
+
+            assertThat(scenario.response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            verify(configService).validateDraft(false, OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.REMOTE_ADDR);
+        }
+    }
+
+    @Test
+    @DisplayName("should confirm onboarding when confirmOnboardingFields is true in capitals")
+    void shouldClearTheMarkers_whenConfirmOnboardingFieldsIsTrueInCapitals() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("confirmOnboardingFields", "TRUE");
+            scenario.request.setParameter("clientId", "fake-client");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).doesNotContain("clientId");
+        }
+    }
+
+    @Test
+    @DisplayName("should force the loader's deployment id onto a stored draft that carries another one")
+    void shouldForceTheDeploymentId_whenTheStoredDraftCarriesAnotherOne() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            when(storedConfig.getDraftProfileJson()).thenReturn(OneIdProfileRuntimeLoader.serializeProfileJson(
+                    OneIdRegistrationProfile.defaultDraft("fake-other-deployment", OneIdEnvironment.PST)));
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getDeploymentId()).isEqualTo(DEPLOYMENT);
+        }
+    }
+
+    @Test
+    @DisplayName("should drop control characters at both ends of the gateway scopes text")
+    void shouldTrimControlCharacters_whenTheGatewayScopesAreSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("registeredGatewayScopes", "\u0001scope.a scope.b\u0001");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedGatewayScopes()).containsExactly("scope.a", "scope.b");
+        }
+    }
+
+    @Test
+    @DisplayName("should bind every posted text field to its own draft field, each trimmed")
+    void shouldBindEachTextField_whenEveryFieldIsPostedWithItsOwnValue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            String[] names = {"issuer", "authorizeUrl", "tokenUrl", "tokenAssertionAudience", "revocationUrl",
+                    "revocationAssertionAudience", "endSessionUrl", "jwksUrl", "clientId", "callbackUri",
+                    "postLogoutRedirectUri", "signingKeystorePath", "activeSigningKeyAlias",
+                    "decryptionKeystorePath", "activeDecryptionKeyAlias", "gatewayBaseOrigin",
+                    "gatewayClientId", "gatewayMtlsKeystorePath", "gatewayMtlsKeyAlias"};
+            for (String name : names) {
+                scenario.request.setParameter(name, "  fake-" + name + "  ");
+            }
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getIssuer()).isEqualTo("fake-issuer");
+            assertThat(draft.getAuthorizeUrl()).isEqualTo("fake-authorizeUrl");
+            assertThat(draft.getTokenUrl()).isEqualTo("fake-tokenUrl");
+            assertThat(draft.getCanonicalAssertionAudience()).isEqualTo("fake-tokenAssertionAudience");
+            assertThat(draft.getRevocationUrl()).isEqualTo("fake-revocationUrl");
+            assertThat(draft.getRevocationAssertionAudience()).isEqualTo("fake-revocationAssertionAudience");
+            assertThat(draft.getEndSessionUrl()).isEqualTo("fake-endSessionUrl");
+            assertThat(draft.getJwksUrl()).isEqualTo("fake-jwksUrl");
+            assertThat(draft.getClientId()).isEqualTo("fake-clientId");
+            assertThat(draft.getCallbackUri()).isEqualTo("fake-callbackUri");
+            assertThat(draft.getPostLogoutRedirectUri()).isEqualTo("fake-postLogoutRedirectUri");
+            assertThat(draft.getSigningKeystorePath()).isEqualTo("fake-signingKeystorePath");
+            assertThat(draft.getActiveSigningKeyAlias()).isEqualTo("fake-activeSigningKeyAlias");
+            assertThat(draft.getDecryptionKeystorePath()).isEqualTo("fake-decryptionKeystorePath");
+            assertThat(draft.getActiveDecryptionKeyAlias()).isEqualTo("fake-activeDecryptionKeyAlias");
+            assertThat(draft.getGatewayBaseOrigin()).isEqualTo("fake-gatewayBaseOrigin");
+            assertThat(draft.getGatewayClientId()).isEqualTo("fake-gatewayClientId");
+            assertThat(draft.getGatewayMtlsKeystorePath()).isEqualTo("fake-gatewayMtlsKeystorePath");
+            assertThat(draft.getGatewayMtlsKeyAlias()).isEqualTo("fake-gatewayMtlsKeyAlias");
+        }
+    }
+
+    @Test
+    @DisplayName("should take the response mode, JWE mode, authority mode and UAO source each from its own parameter")
+    void shouldBindEachMode_whenEveryModeIsPostedWithANonDefaultValue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("responseMode", " FORM_POST ");
+            scenario.request.setParameter("jweMode", " REQUIRED ");
+            scenario.request.setParameter("authorityMode", " FEDERATION_ENTITLEMENT ");
+            scenario.request.setParameter("uaoSelectionSource", " BROKER ");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getResponseMode()).isEqualTo(OneIdResponseMode.FORM_POST);
+            assertThat(draft.getJweMode()).isEqualTo(OneIdJweMode.REQUIRED);
+            assertThat(draft.getAuthorityMode()).isEqualTo(OneIdAuthorityMode.FEDERATION_ENTITLEMENT);
+            assertThat(draft.getUaoSelectionSource()).isEqualTo(OneIdUaoSelectionSource.BROKER);
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the default of each mode when its parameter is blank or not a known value")
+    void shouldKeepEachDefaultMode_whenTheModeParameterIsBlankOrUnknown() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("responseMode", "   ");
+            scenario.request.setParameter("jweMode", "NOPE");
+            scenario.request.setParameter("authorityMode", "form_post");
+            scenario.request.setParameter("uaoSelectionSource", "");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getResponseMode()).isEqualTo(OneIdResponseMode.QUERY);
+            assertThat(draft.getJweMode()).isEqualTo(OneIdJweMode.NONE);
+            assertThat(draft.getAuthorityMode()).isEqualTo(OneIdAuthorityMode.LOCAL_AUTHORIZATION);
+            assertThat(draft.getUaoSelectionSource()).isEqualTo(OneIdUaoSelectionSource.RP_PICKER);
+        }
+    }
+
+    @ParameterizedTest(name = "provisionalFields=\"{0}\" empties the list")
+    @ValueSource(strings = {"", "   ", " , ,"})
+    @DisplayName("should clear the provisional fields when the list is sent empty or blank")
+    void shouldClearTheProvisionalFields_whenTheListIsSentEmptyOrBlank(String raw) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("provisionalFields", raw);
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST).getProvisionalFields())
+                    .isNotEmpty();
+            assertThat(draft.getProvisionalFields()).isEmpty();
+        }
+    }
+
+    private void storeADraftListingAsProvisional(java.util.Set<String> listed,
+                                                 java.util.function.Consumer<OneIdRegistrationProfile> shape) {
+        OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+        shape.accept(stored);
+        stored.setProvisionalFields(new java.util.LinkedHashSet<>(listed));
+        when(storedConfig.getDraftProfileJson())
+                .thenReturn(OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+    }
+
+    @Test
+    @DisplayName("should clear the marker of each of the 19 text fields when onboarding is confirmed and each has a value")
+    void shouldClearEveryMarker_whenOnboardingIsConfirmedAndEveryFieldHasAValue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            String[] params = {"issuer", "authorizeUrl", "tokenUrl", "tokenAssertionAudience", "revocationUrl",
+                    "revocationAssertionAudience", "endSessionUrl", "jwksUrl", "clientId", "callbackUri",
+                    "postLogoutRedirectUri", "signingKeystorePath", "activeSigningKeyAlias",
+                    "decryptionKeystorePath", "activeDecryptionKeyAlias", "gatewayBaseOrigin",
+                    "gatewayClientId", "gatewayMtlsKeystorePath", "gatewayMtlsKeyAlias"};
+            java.util.Set<String> listed = new java.util.LinkedHashSet<>();
+            for (String name : params) {
+                scenario.request.setParameter(name, "fake-" + name);
+                listed.add("tokenAssertionAudience".equals(name) ? "canonicalAssertionAudience" : name);
+            }
+            listed.add("fake-unrelated-marker");
+            storeADraftListingAsProvisional(listed, profile -> { });
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).containsExactly("fake-unrelated-marker");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the marker of a field whose value is blank when onboarding is confirmed")
+    void shouldKeepTheMarker_whenOnboardingIsConfirmedAndTheFieldIsBlank() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(java.util.Set.of("gatewayMtlsKeyAlias", "gatewayClientId"), profile -> {
+                profile.setGatewayMtlsKeyAlias("   ");
+                profile.setGatewayClientId(null);
+            });
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).containsExactlyInAnyOrder("gatewayMtlsKeyAlias", "gatewayClientId");
+        }
+    }
+
+    @Test
+    @DisplayName("should clear the canonical audience marker by the canonical audience and not by the revocation audience")
+    void shouldClearTheCanonicalAudienceMarker_whenOnlyTheCanonicalAudienceHasAValue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(
+                    java.util.Set.of("canonicalAssertionAudience", "revocationAssertionAudience"), profile -> {
+                        profile.setCanonicalAssertionAudience("fake-audience");
+                        profile.setRevocationAssertionAudience(null);
+                    });
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).containsExactly("revocationAssertionAudience");
+        }
+    }
+
+    @Test
+    @DisplayName("should drop the empty entry a leading comma would give the gateway scopes")
+    void shouldDropTheEmptyScope_whenTheScopesStartWithAComma() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("registeredGatewayScopes", ",scope.a,scope.b");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedGatewayScopes()).containsExactly("scope.a", "scope.b");
+        }
+    }
+
+    @ParameterizedTest(name = "registeredGatewayScopes=\"{0}\" keeps the stored scopes")
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("should keep the stored gateway scopes when the scopes are sent blank")
+    void shouldKeepTheStoredScopes_whenTheScopesAreSentBlank(String raw) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(java.util.Set.of(), profile ->
+                    profile.setApprovedGatewayScopes(java.util.List.of("fake.stored.scope")));
+            scenario.request.setParameter("registeredGatewayScopes", raw);
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedGatewayScopes()).containsExactly("fake.stored.scope");
+        }
+    }
+
+    /** Stubs a stored draft that has inbound back-channel logout switched on. */
+    private void storeADraftWithBackchannelLogoutOn() {
+        OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+        stored.setInboundBackchannelLogoutEnabled(true);
+        when(storedConfig.getDraftProfileJson())
+                .thenReturn(OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+    }
+
+    @Test
+    @DisplayName("should switch inbound back-channel logout on when the checkbox value is true in any case")
+    void shouldEnableBackchannelLogout_whenTheCheckboxIsSentAsTrueInCapitals() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("inboundBackchannelLogoutEnabled", "TRUE");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.isInboundBackchannelLogoutEnabled()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should switch inbound back-channel logout off when only the submitted marker is sent (box unticked)")
+    void shouldDisableBackchannelLogout_whenOnlyTheSubmittedMarkerIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftWithBackchannelLogoutOn();
+            scenario.request.setParameter("inboundBackchannelLogoutSubmitted", "1");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.isInboundBackchannelLogoutEnabled()).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should switch inbound back-channel logout off when the checkbox value is anything but true")
+    void shouldDisableBackchannelLogout_whenTheCheckboxValueIsNotTrue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftWithBackchannelLogoutOn();
+            scenario.request.setParameter("inboundBackchannelLogoutEnabled", "yes");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.isInboundBackchannelLogoutEnabled()).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should leave inbound back-channel logout as stored when neither the checkbox nor the marker is sent")
+    void shouldKeepBackchannelLogout_whenNeitherParameterIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftWithBackchannelLogoutOn();
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.isInboundBackchannelLogoutEnabled()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should start from the default draft when the stored draft text is blank")
+    void shouldStartFromTheDefaultDraft_whenTheStoredDraftTextIsBlank() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            // The page that follows a save reads the stored text again without the blank guard, so the
+            // blank text is served only until the draft is saved.
+            java.util.concurrent.atomic.AtomicBoolean saved = new java.util.concurrent.atomic.AtomicBoolean();
+            when(configService.saveDraft(anyLong(), any(), any(), any(), anyString(), anyString())).thenAnswer(call -> {
+                saved.set(true);
+                return outcome;
+            });
+            when(storedConfig.getDraftProfileJson()).thenAnswer(call -> saved.get() ? null : "   ");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PST);
+            assertThat(draft.getIssuer()).isEqualTo(OneIdEnvironment.PST.getOidcOrigin());
         }
     }
 }

@@ -428,4 +428,40 @@ class OneIdAdminRecovery2ActionUnitTest {
             order.verify(linkDao).findAllByDeploymentId(any(byte[].class));
         }
     }
+
+    @Test
+    @DisplayName("should treat a lower-case post as a POST because the method is compared ignoring case")
+    void shouldTreatALowerCasePostAsAPost_whenTheMethodIsCompared() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("post")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "disableAndReconcile");
+            scenario.request.setParameter("reason", "ADMIN_RECOVERY");
+            when(lifecycleService.disableAndReconcileLinks(any(), anyString(), anyString()))
+                    .thenReturn(new ReconciliationSummary(1, 2, 3, "REF-9"));
+
+            action(scenario).execute();
+
+            assertThat(scenario.response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            verify(lifecycleService).disableAndReconcileLinks(OneIdActionScenario.SECURITY_NO, "ADMIN_RECOVERY",
+                    OneIdActionScenario.REMOTE_ADDR);
+        }
+    }
+
+    @Test
+    @DisplayName("should carry the trimmed and upper-cased reason in the emergency unlink request")
+    void shouldCarryTheNormalisedReason_whenTheEmergencyUnlinkReasonIsPaddedLowerCase() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "emergencyUnlink");
+            scenario.request.setParameter("reason", " staff_departure ");
+            scenario.request.setParameter("targetSecurityNo", "17");
+            when(linkService.unlinkAccount(any(UnlinkRequest.class))).thenReturn("REF-7");
+
+            action(scenario).execute();
+
+            verify(linkService).unlinkAccount(new UnlinkRequest(DEPLOYMENT, 17, OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.PROVIDER_NO, true, null, "ADMIN_EMERGENCY_UNLINK:STAFF_DEPARTURE", null,
+                    OneIdActionScenario.REMOTE_ADDR));
+        }
+    }
 }
