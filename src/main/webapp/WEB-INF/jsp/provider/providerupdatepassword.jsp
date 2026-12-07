@@ -53,6 +53,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecurityDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.security.AccountAccessRevocationService" %>
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 	SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
@@ -65,10 +66,16 @@
 
 <%
     SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
-    List<Security> ss = securityDao.findByProviderNo(curUser_no);
-    for (Security s : ss) {
-
+    Security signedIn = loggedInInfo == null ? null : loggedInInfo.getLoggedInSecurity();
+    Security s = signedIn == null ? null : securityDao.find(signedIn.getId());
+    if (s == null || !curUser_no.equals(s.getProviderNo())) {
+        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+        return;
+    }
+    {
         boolean pinUpdateRequired = false;
+        String updatedPin = null;
+        String updatedPasswordHash = null;
         String errorMsg = "";
         //check if the user will change the  PIN
         if (request.getParameter("pin") != null && request.getParameter("pin").length() > 0 &&
@@ -87,8 +94,7 @@
                 errorMsg = "PIN Update Error: New PIN must be different from the existing PIN. ";
             } else {
                 pinUpdateRequired = true;
-                s.setPin(newPin);
-                s.setPinUpdateDate(new java.util.Date());
+                updatedPin = newPin;
             }
         }
 
@@ -106,8 +112,7 @@
 		     	if (securityManager.matchesPassword(newPassword, s.getPassword())) {
                     errorMsg = errorMsg + " Password Update Error: New Password must be different from the existing Password. ";
                 } else {
-		         s.setPassword(securityManager.encodePassword(newPassword));
-                    s.setPasswordUpdateDate(new java.util.Date());
+		         updatedPasswordHash = securityManager.encodePassword(newPassword);
                     passwordUpdateRequired = true;
                 }
             } else {
@@ -119,20 +124,19 @@
         if (passwordUpdateRequired || pinUpdateRequired) {
 
            	 if(securityManager.checkPasswordAgainstPrevious(newPassword, s.getProviderNo())) {
+                passwordUpdateRequired = false;
+                pinUpdateRequired = false;
                 errorMsg = errorMsg + " Password Update Error: Password cannot be one of your previous records";
             } else {
-                securityManager.updateSecurityRecord(loggedInInfo, s);
-                try {
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class)
-                            .rotateAfterOwnPasswordChange(loggedInInfo, s, request);
-                } catch (RuntimeException revocationFailure) {
-                    io.github.carlos_emr.carlos.utility.MiscUtils.getLogger()
-                            .error("Password/PIN updated, but active access revocation failed", revocationFailure);
+                boolean saved = SpringUtils.getBean(AccountAccessRevocationService.class)
+                        .updateOwnCredentials(loggedInInfo, s, updatedPasswordHash, updatedPin, request);
+                if (saved) {
+                    LogAction.addLog(curUser_no, LogConst.UPDATE, "Password/PIN update.", "", request.getRemoteAddr());
+                } else {
+                    passwordUpdateRequired = false;
+                    pinUpdateRequired = false;
+                    errorMsg += " Login credentials changed. Please retry.";
                 }
-
-                //Log the action
-                String ip = request.getRemoteAddr();
-                LogAction.addLog(curUser_no, LogConst.UPDATE, "Password/PIN update.", "", ip);
             }
         }
 

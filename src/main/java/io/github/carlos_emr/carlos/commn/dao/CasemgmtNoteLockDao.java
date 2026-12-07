@@ -46,6 +46,9 @@ public interface CasemgmtNoteLockDao extends AbstractDao<CasemgmtNoteLock> {
     /** Atomically removes locks still owned by the destroyed session. */
     int removeAllForSession(String sessionId);
 
+    /** Moves the previous session's persisted note locks and returns the IDs it owned. */
+    List<Long> transferSessionOwnership(String oldSessionId, String newSessionId);
+
     List<CasemgmtNoteLock> findBySession(String sessionId);
 
     /** Locks the matched lease for the caller's transaction if its observed ownership still holds. */

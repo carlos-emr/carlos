@@ -4,9 +4,12 @@
  */
 package io.github.carlos_emr.carlos.security;
 
+import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
+import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
@@ -27,6 +30,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -54,6 +58,8 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     private ServiceAccessTokenDao accessTokens;
     private ServiceRequestTokenDao requestTokens;
     private SecurityDao securityDao;
+    private SecurityArchiveDao securityArchives;
+    private CasemgmtNoteLockDao noteLocks;
     private AccountLivenessResolver liveness;
     private AccountAccessRevocationService service;
     private LoggedInInfo actor;
@@ -66,8 +72,10 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
         requestTokens = mock(ServiceRequestTokenDao.class);
         securityDao = mock(SecurityDao.class);
         liveness = mock(AccountLivenessResolver.class);
+        securityArchives = mock(SecurityArchiveDao.class);
+        noteLocks = mock(CasemgmtNoteLockDao.class);
         service = new AccountAccessRevocationService(
-                sessions, soapTokens, accessTokens, requestTokens, securityDao, liveness);
+                sessions, soapTokens, accessTokens, requestTokens, securityDao, liveness, securityArchives, noteLocks);
 
         actor = new LoggedInInfo();
         Security actorSec = new Security();
@@ -77,6 +85,50 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.commn.model.Provider actorProv = new io.github.carlos_emr.carlos.commn.model.Provider();
         actorProv.setProviderNo("999998");
         actor.setLoggedInProvider(actorProv);
+    }
+
+    @Test
+    void shouldTransferOnlyTheKeptSessionsNoteLocks_afterCredentialTransactionCommits() {
+        Security verified = actor.getLoggedInSecurity();
+        verified.setPassword("FAKE-old");
+        when(securityDao.findForUpdate(99)).thenReturn(verified);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpSession keep = (MockHttpSession) request.getSession();
+        String oldSessionId = keep.getId();
+        CasemgmtNoteLock cached = new CasemgmtNoteLock();
+        cached.setId(41L);
+        cached.setSessionId(oldSessionId);
+        keep.setAttribute("casemgmtNoteLock10", cached);
+        CasemgmtNoteLock displaced = new CasemgmtNoteLock();
+        displaced.setId(42L);
+        displaced.setSessionId(oldSessionId);
+        keep.setAttribute("casemgmtNoteLock11", displaced);
+        when(noteLocks.transferSessionOwnership(org.mockito.ArgumentMatchers.eq(oldSessionId), anyString()))
+                .thenReturn(List.of(41L));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(service.updateOwnCredentials(actor, verified, "FAKE-new", "0000", request)).isTrue();
+            assertThat(verified.getPassword()).isEqualTo("FAKE-new");
+            verify(securityArchives).archiveRecord(verified);
+            verify(accessTokens).deleteByProviderNo("999998");
+            verify(sessions, never()).invalidateUserSessions(99, keep);
+            assertThat(keep.getId()).isEqualTo(oldSessionId);
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+
+            verify(sessions).invalidateUserSessions(99, keep);
+            assertThat(keep.getId()).isNotEqualTo(oldSessionId);
+            assertThat(cached.getSessionId()).isEqualTo(keep.getId());
+            assertThat(displaced.getSessionId()).isEqualTo(oldSessionId);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void shouldSkipAllGrantDeletion_whenForcedResetHasBecomeStale() {
+        assertThat(service.resetPasswordAndRevoke(99, "stale", "FAKE-hash")).isFalse();
+        verifyNoInteractions(soapTokens, accessTokens, requestTokens, sessions);
     }
 
     @Test

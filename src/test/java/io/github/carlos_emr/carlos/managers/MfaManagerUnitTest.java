@@ -160,8 +160,8 @@ class MfaManagerUnitTest extends CarlosUnitTestBase {
                 manager.saveMfaSecret(loggedInInfo, sec, "MYSECRET");
             }
 
-            assertThat(sec.getMfaSecret()).isEqualTo("ENCRYPTED");
-            verify(mockSecurityManager).updateSecurityRecord(loggedInInfo, sec);
+            assertThat(sec.getMfaSecret()).isNull();
+            verify(mockSecurityManager).updateMfaSecretIfCurrent(loggedInInfo, sec, "ENCRYPTED");
         }
     }
 
@@ -209,8 +209,8 @@ class MfaManagerUnitTest extends CarlosUnitTestBase {
 
             manager.resetMfaSecret(loggedInInfo, sec);
 
-            assertThat(sec.getMfaSecret()).isNull();
-            verify(mockSecurityManager).updateSecurityRecord(loggedInInfo, sec);
+            assertThat(sec.getMfaSecret()).isEqualTo("SOME_SECRET");
+            verify(mockSecurityManager).updateMfaSecretIfCurrent(loggedInInfo, sec, null);
         }
     }
 

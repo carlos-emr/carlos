@@ -537,7 +537,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
         when(securityManager.encodePassword(newPassword)).thenReturn("encoded-new-password");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
-        when(securityDao.resetPasswordIfCurrent(eq(12345), anyString(), eq("encoded-new-password")))
+        when(accountAccessRevocationService.resetPasswordAndRevoke(eq(12345), anyString(), eq("encoded-new-password")))
                 .thenThrow(new RuntimeException("database unavailable"));
         Login2Action action = newAction(OLD_PASSWORD, newPassword, newPassword);
 
@@ -1941,7 +1941,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
             if (reset) {
                 assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
-                verify(securityDao).resetPasswordIfCurrent(eq(12345), anyString(), eq("encoded-new-password"));
+                verify(accountAccessRevocationService).resetPasswordAndRevoke(eq(12345), anyString(), eq("encoded-new-password"));
                 assertThat(security.isForcePasswordReset()).isFalse();
             } else {
                 verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
@@ -2533,10 +2533,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
             assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
-            InOrder inOrder = inOrder(credentialCacheSpy, securityDao);
+            InOrder inOrder = inOrder(credentialCacheSpy, accountAccessRevocationService);
             inOrder.verify(credentialCacheSpy).peek(token);
             inOrder.verify(credentialCacheSpy).consume(token);
-            inOrder.verify(securityDao).resetPasswordIfCurrent(eq(12345), anyString(), eq(encodedNewPassword));
+            inOrder.verify(accountAccessRevocationService).resetPasswordAndRevoke(eq(12345), anyString(), eq(encodedNewPassword));
         }
 
         assertThat(security.getPassword()).isEqualTo(encodedNewPassword);
@@ -2776,19 +2776,14 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
             action.execute();
 
-            verify(securityDao).resetPasswordIfCurrent(eq(12345), anyString(), eq("encoded-new-password"));
-            verify(accountAccessRevocationService).revokeLogin(
-                    null,
-                    12345,
-                    "999998",
-                    AccountAccessRevocationService.Reason.PASSWORD_CHANGED,
-                    null);
+            verify(accountAccessRevocationService).resetPasswordAndRevoke(eq(12345), anyString(), eq("encoded-new-password"));
+
         }
     }
 
     @Test
-    @DisplayName("should not misreport persistence failure if revocation throws after forced password reset commits")
-    void shouldNotReportPersistenceFailure_whenRevocationThrowsInPersistNewPassword() throws Exception {
+    @DisplayName("should refuse a forced password reset when revocation prevents its transaction from committing")
+    void shouldReportPersistenceFailure_whenRevocationAbortsTheCredentialTransaction() throws Exception {
         cacheCredentials();
         Security security = forcedResetSecurity();
         stubSavedPasswordReset(security);
@@ -2797,11 +2792,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(securityManager.matchesPassword(VALID_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(false);
         when(securityManager.checkPasswordAgainstPrevious(VALID_PASSWORD, "999998")).thenReturn(false);
         when(securityManager.encodePassword(VALID_PASSWORD)).thenReturn("encoded-new-password");
-        when(accountAccessRevocationService.revokeLogin(
-                org.mockito.ArgumentMatchers.isNull(), eq(12345), eq("999998"),
-                eq(AccountAccessRevocationService.Reason.PASSWORD_CHANGED),
-                org.mockito.ArgumentMatchers.isNull()))
-                .thenThrow(new RuntimeException("FAKE-revocation-blip"));
+        when(accountAccessRevocationService.resetPasswordAndRevoke(eq(12345), anyString(), eq("encoded-new-password")))
+                .thenThrow(new RuntimeException("FAKE-grant-deletion-failure"));
         stubSuccessfulProviderLogin();
 
         try (MockedConstruction<LoginCheckLogin> mockedLogin = mockConstruction(LoginCheckLogin.class,
@@ -2809,8 +2801,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             Login2Action action = newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD);
             action.execute();
 
-            verify(securityDao).resetPasswordIfCurrent(eq(12345), anyString(), eq("encoded-new-password"));
-            assertThat(response.getRedirectedUrl()).doesNotContain("errorResetPersistence");
+            verify(accountAccessRevocationService).resetPasswordAndRevoke(eq(12345), anyString(), eq("encoded-new-password"));
+            assertThat(decodedRedirect()).contains(Login2Action.message(request, "login.errorResetPersistence"));
         }
     }
 
@@ -3269,13 +3261,13 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     private void stubSavedPasswordReset(Security security) {
-        when(securityDao.resetPasswordIfCurrent(eq(security.getId()),
+        when(accountAccessRevocationService.resetPasswordAndRevoke(eq(security.getId()),
                 eq(io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(security)), anyString()))
                 .thenAnswer(call -> {
                     security.setPassword(call.getArgument(2));
                     security.setForcePasswordReset(false);
                     security.setPasswordUpdateDate(new java.util.Date());
-                    return security;
+                    return true;
                 });
     }
 

@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -83,6 +84,23 @@ public class SecurityManager {
         securityDao.merge(security);
 
         LogAction.addLogSynchronous(loggedInInfo, "SecurityManager.updateSecurityRecord", "id=" + security.getId());
+    }
+
+    /** Updates only MFA and audit fields under the verified login's credential version. */
+    @org.springframework.transaction.annotation.Transactional
+    public void updateMfaSecretIfCurrent(LoggedInInfo actor, Security verified, String encryptedSecret) {
+        String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
+        String expectedSecret = verified.getMfaSecret();
+        Security current = securityDao.findForUpdate(verified.getId());
+        if (current == null || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)
+                || !java.util.Objects.equals(current.getMfaSecret(), expectedSecret)) {
+            throw new IllegalStateException("Login credentials changed before the MFA update");
+        }
+        securityArchiveDao.archiveRecord(current);
+        current.setMfaSecret(encryptedSecret);
+        current.setLastUpdateUser(actor.getLoggedInProviderNo());
+        current.setLastUpdateDate(new Date());
+        LogAction.addLogSynchronous(actor, "SecurityManager.updateSecurityRecord", "id=" + current.getId());
     }
 
     @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",

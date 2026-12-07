@@ -1005,7 +1005,8 @@ public final class Login2Action extends ActionSupport {
 
         if (terminalChallenge.pendingUpgradeExpectedHash() != null
                 && terminalChallenge.pendingUpgradeNewHash() != null) {
-            Date upgradedAt = new Date();
+            // The persisted credential version uses the database's whole-second timestamp.
+            Date upgradedAt = Date.from(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
             int updated = securityDao.upgradePasswordHashIfUnchanged(
                     security.getId(),
                     terminalChallenge.pendingUpgradeExpectedHash(),
@@ -2040,24 +2041,8 @@ public final class Login2Action extends ActionSupport {
      * @see SecurityManager#encodePassword for password hashing
      */
     private boolean persistNewPassword(LoginCredentialCache.LoginCredentials credentials, String newPassword) {
-        Security security = securityDao.resetPasswordIfCurrent(credentials.getSecurityNo(),
+        return accountAccessRevocationService.resetPasswordAndRevoke(credentials.getSecurityNo(),
                 credentials.getCredentialVersion(), securityManager.encodePassword(newPassword));
-        if (security == null) {
-            return false;
-        }
-        try {
-            accountAccessRevocationService.revokeLogin(
-                    null,
-                    security.getId(),
-                    security.getProviderNo(),
-                    AccountAccessRevocationService.Reason.PASSWORD_CHANGED,
-                    null);
-        } catch (RuntimeException e) {
-            // Password persistence already committed; do not misreport persistence_failure to the user.
-            logger.error("Forced password reset committed, but active access revocation failed for securityId={}",
-                    security.getId(), e);
-        }
-        return true;
     }
 
     /**

@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
@@ -171,8 +172,11 @@ public class UserPreference2Action extends ActionSupport {
         if (!getParameter(request, "new_password").isEmpty()) {
             try {
                 changePassword(request);
-            } catch (Exception e) {
-                logger.error("Error", e);
+            } catch (IllegalArgumentException e) {
+                return refuseSave("Current password did not match.");
+            } catch (RuntimeException e) {
+                logger.error("Unable to save changed login credentials", e);
+                return refuseSave("The password change could not be saved. Please retry.");
             }
         }
 
@@ -236,30 +240,22 @@ public class UserPreference2Action extends ActionSupport {
         return loggedInInfo;
     }
 
-    private void changePassword(HttpServletRequest request) throws Exception {
+    private void changePassword(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-
+        Security signedIn = loggedInInfo.getLoggedInSecurity();
+        Security current = signedIn == null ? null : securityDao.find(signedIn.getId());
         String currentPassword = getParameter(request, "current_password");
         String newPassword = getParameter(request, "new_password");
-
-        //get password from db
-        Security secRecord = securityDao.getByProviderNo(providerNo);
-
-        if (Objects.nonNull(secRecord) && this.securityManager.matchesPassword(currentPassword, secRecord.getPassword())) {
-            secRecord.setPassword(this.securityManager.encodePassword(newPassword));
-            securityDao.merge(secRecord);
-            try {
-                SpringUtils.getBean(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class)
-                        .rotateAfterOwnPasswordChange(loggedInInfo, request);
-            } catch (RuntimeException e) {
-                logger.error("Password changed for provider, but active access revocation failed", e);
-            }
-
-            logger.info("password changed for providers");
-        } else {					
-            throw new Exception("Current password did not match.");   
+        if (current == null || !Objects.equals(loggedInInfo.getLoggedInProviderNo(), current.getProviderNo())
+                || !securityManager.matchesPassword(currentPassword, current.getPassword())) {
+            throw new IllegalArgumentException("Current password did not match.");
         }
+        String passwordHash = securityManager.encodePassword(newPassword);
+        if (!SpringUtils.getBean(AccountAccessRevocationService.class)
+                .updateOwnCredentials(loggedInInfo, current, passwordHash, null, request)) {
+            throw new IllegalStateException("Login credentials changed. Please retry.");
+        }
+        logger.info("Provider changed their password");
     }
 
     public static String getTextData(Map<String, String> prefs, String key) {

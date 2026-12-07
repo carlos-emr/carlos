@@ -58,6 +58,24 @@ class CasemgmtNoteLockDaoIntegrationTest {
     }
 
     @Test
+    void shouldTransferPersistedLocks_whenTheOwningSessionIdRotates() {
+        seed("1001", 1, 28, "old-session");
+        seed("1001", 2, 29, "old-session");
+        seed("1001", 3, 31, "other-session");
+
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).transferSessionOwnership("old-session", "new-session")).hasSize(2);
+            em.getTransaction().commit();
+            em.clear();
+
+            assertThat(dao(em).findBySession("old-session")).isEmpty();
+            assertThat(dao(em).findBySession("new-session")).hasSize(2);
+            assertThat(dao(em).findBySession("other-session")).hasSize(1);
+        }
+    }
+
+    @Test
     void shouldPreserveTransferredLock_whenOriginalSessionReleasesFromStalePersistenceContext() {
         seed("1001", 1, 0, "first-session");
         try (var first = factory.createEntityManager(); var second = factory.createEntityManager()) {

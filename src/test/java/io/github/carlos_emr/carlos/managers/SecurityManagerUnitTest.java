@@ -169,6 +169,39 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
     // updateSecurityRecord
     // -----------------------------------------------------------------------
 
+    @Test
+    void shouldPreserveTheNewerPassword_whenMfaEnrollmentHasAStaleCredentialSnapshot() {
+        Security original = createValidSecurity(1, "111", "user1", "FAKE-old");
+        when(mockSecurityDao.findForUpdate(1)).thenAnswer(invocation -> {
+            // A refresh under the lock may update the same managed object the caller supplied.
+            original.setPassword("FAKE-new");
+            return original;
+        });
+
+        assertThatThrownBy(() -> manager.updateMfaSecretIfCurrent(loggedInInfo, original, "FAKE-secret"))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(mockSecurityArchiveDao);
+        assertThat(original.getPassword()).isEqualTo("FAKE-new");
+        assertThat(original.getMfaSecret()).isNull();
+    }
+
+    @Test
+    void shouldUpdateOnlyTheSecretAndAuditFields_whenCredentialsAreCurrent() {
+        Security source = createValidSecurity(1, "111", "user1", "FAKE-password");
+        Security current = createValidSecurity(1, "111", "user1", "FAKE-password");
+        when(mockSecurityDao.findForUpdate(1)).thenReturn(current);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("111");
+
+        manager.updateMfaSecretIfCurrent(loggedInInfo, source, "FAKE-secret");
+
+        verify(mockSecurityArchiveDao).archiveRecord(same(current));
+        verify(mockSecurityDao, never()).merge(any(Security.class));
+        assertThat(current.getMfaSecret()).isEqualTo("FAKE-secret");
+        assertThat(current.getPassword()).isEqualTo("FAKE-password");
+        assertThat(current.getLastUpdateUser()).isEqualTo("111");
+        assertThat(source.getMfaSecret()).isNull();
+    }
+
     @Nested
     @DisplayName("updateSecurityRecord")
     class UpdateSecurityRecord {

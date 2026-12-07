@@ -4,9 +4,12 @@
  */
 package io.github.carlos_emr.carlos.security;
 
+import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
+import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -16,6 +19,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.SoapTokenService;
+import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
@@ -25,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -74,6 +80,8 @@ public class AccountAccessRevocationService {
     private final ServiceRequestTokenDao requestTokens;
     private final SecurityDao securityDao;
     private final AccountLivenessResolver liveness;
+    private final SecurityArchiveDao securityArchives;
+    private final CasemgmtNoteLockDao noteLocks;
 
     /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
     private final AtomicLong revocationSequence = new AtomicLong(0L);
@@ -89,6 +97,8 @@ public class AccountAccessRevocationService {
      * @param requestTokens ServiceRequestTokenDao OAuth request token DAO
      * @param securityDao SecurityDao login record DAO
      * @param liveness AccountLivenessResolver cached liveness resolver to evict
+     * @param securityArchives SecurityArchiveDao credential history storage
+     * @param noteLocks CasemgmtNoteLockDao ownership of in-progress clinical notes
      */
     @Autowired
     public AccountAccessRevocationService(UserSessionManager sessions,
@@ -96,13 +106,17 @@ public class AccountAccessRevocationService {
                                           ServiceAccessTokenDao accessTokens,
                                           ServiceRequestTokenDao requestTokens,
                                           SecurityDao securityDao,
-                                          AccountLivenessResolver liveness) {
+                                          AccountLivenessResolver liveness,
+                                          SecurityArchiveDao securityArchives,
+                                          CasemgmtNoteLockDao noteLocks) {
         this.sessions = Objects.requireNonNull(sessions, "sessions must not be null");
         this.soapTokens = Objects.requireNonNull(soapTokens, "soapTokens must not be null");
         this.accessTokens = Objects.requireNonNull(accessTokens, "accessTokens must not be null");
         this.requestTokens = Objects.requireNonNull(requestTokens, "requestTokens must not be null");
         this.securityDao = Objects.requireNonNull(securityDao, "securityDao must not be null");
         this.liveness = Objects.requireNonNull(liveness, "liveness must not be null");
+        this.securityArchives = Objects.requireNonNull(securityArchives, "securityArchives must not be null");
+        this.noteLocks = Objects.requireNonNull(noteLocks, "noteLocks must not be null");
     }
 
     /**
@@ -193,10 +207,61 @@ public class AccountAccessRevocationService {
         return new Revoked(revokedSessions, grants.soapTokens(), grants.oauthTokens());
     }
 
+    /** Saves a forced password reset and removes its persisted grants atomically. */
+    @Transactional
+    public boolean resetPasswordAndRevoke(Integer securityNo, String version, String passwordHash) {
+        Security updated = securityDao.resetPasswordIfCurrent(securityNo, version, passwordHash);
+        if (updated == null) {
+            return false;
+        }
+        revokeAfterCommit(null, updated.getId(), updated.getProviderNo(), updated.getProviderNo(),
+                Reason.PASSWORD_CHANGED, null, null);
+        return true;
+    }
+
+    /** Updates only the verified, signed-in login and removes its grants in the same transaction. */
+    @Transactional
+    public boolean updateOwnCredentials(LoggedInInfo actor, Security verified, String passwordHash,
+                                        String pin, HttpServletRequest request) {
+        Security signedIn = actor.getLoggedInSecurity();
+        if (signedIn == null || !Objects.equals(signedIn.getId(), verified.getId())) {
+            return false;
+        }
+        String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
+        String expectedPin = verified.getPin();
+        Security current = securityDao.findForUpdate(verified.getId());
+        if (current == null || !Objects.equals(actor.getLoggedInProviderNo(), current.getProviderNo())
+                || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)
+                || !Objects.equals(current.getPin(), expectedPin)) {
+            return false;
+        }
+
+        securityArchives.archiveRecord(current);
+        Date now = new Date();
+        if (passwordHash != null) {
+            current.setPassword(passwordHash);
+            current.setPasswordUpdateDate(now);
+        }
+        if (pin != null) {
+            current.setPin(pin);
+            current.setPinUpdateDate(now);
+        }
+        current.setLastUpdateDate(now);
+        current.setLastUpdateUser(actor.getLoggedInProviderNo());
+        revokeAfterCommit(actor, current.getId(), current.getProviderNo(), current.getProviderNo(),
+                Reason.PASSWORD_CHANGED, request.getSession(false), request);
+        return true;
+    }
+
     /** Deletes grants in the credential transaction and expires in-memory access after it commits. */
     @Transactional
     public void revokeAfterAdminEdit(LoggedInInfo actor, Integer securityNo, String oldProviderNo,
                                      String newProviderNo) {
+        revokeAfterCommit(actor, securityNo, oldProviderNo, newProviderNo, Reason.ADMIN_EDIT, null, null);
+    }
+
+    private void revokeAfterCommit(LoggedInInfo actor, Integer securityNo, String oldProviderNo, String newProviderNo,
+                                   Reason reason, HttpSession keep, HttpServletRequest request) {
         Revoked grants = deleteLoginGrants(securityNo, oldProviderNo);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -204,15 +269,18 @@ public class AccountAccessRevocationService {
                 try {
                     markRevoked(securityNo, oldProviderNo);
                     PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
-                    int revokedSessions = sessions.invalidateUserSessions(securityNo, null);
+                    int revokedSessions = sessions.invalidateUserSessions(securityNo, keep);
+                    if (keep != null) {
+                        rotateSessionWithNoteLocks(request, keep);
+                    }
                     var entry = new OscarLog();
                     entry.setProviderNo(resolveAuditProviderNo(actor, oldProviderNo));
                     entry.setAction(AUDIT_ACTION);
-                    entry.setContent(Reason.ADMIN_EDIT.name());
+                    entry.setContent(reason.name());
                     entry.setContentId(loginRevocationDetail(securityNo, revokedSessions, grants));
                     LogAction.addLogSynchronousInNewTransaction(entry);
                 } catch (RuntimeException failure) {
-                    logger.error("Unable to expire in-memory access after an administrative credential edit", failure);
+                    logger.error("Unable to expire in-memory access after a credential change", failure);
                 } finally {
                     liveness.evict(securityNo, oldProviderNo);
                     if (!Objects.equals(oldProviderNo, newProviderNo)) {
@@ -376,9 +444,23 @@ public class AccountAccessRevocationService {
         HttpSession keep = sameLogin && request != null ? request.getSession(false) : null;
         Revoked revoked = doRevokeLogin(actor, securityNo, providerNo, Reason.PASSWORD_CHANGED, keep);
         if (keep != null) {
-            request.changeSessionId();
+            rotateSessionWithNoteLocks(request, keep);
         }
         return revoked;
+    }
+
+    private void rotateSessionWithNoteLocks(HttpServletRequest request, HttpSession session) {
+        String oldSessionId = session.getId();
+        String newSessionId = request.changeSessionId();
+        List<Long> transferred = noteLocks.transferSessionOwnership(oldSessionId, newSessionId);
+        for (String name : Collections.list(session.getAttributeNames())) {
+            if (name.startsWith("casemgmtNoteLock")
+                    && session.getAttribute(name) instanceof CasemgmtNoteLock cached
+                    && Objects.equals(oldSessionId, cached.getSessionId())
+                    && transferred.contains(cached.getId())) {
+                cached.setSessionId(newSessionId);
+            }
+        }
     }
 
     private void markRevoked(Integer securityNo, String providerNo) {

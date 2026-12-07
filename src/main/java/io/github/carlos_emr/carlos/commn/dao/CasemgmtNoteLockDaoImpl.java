@@ -99,6 +99,21 @@ public class CasemgmtNoteLockDaoImpl extends AbstractDaoImpl<CasemgmtNoteLock> i
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public List<Long> transferSessionOwnership(String oldSessionId, String newSessionId) {
+        List<CasemgmtNoteLock> transferred = entityManager.createQuery(
+                "select lock from CasemgmtNoteLock lock where lock.sessionId = :session", CasemgmtNoteLock.class)
+                .setParameter("session", oldSessionId)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList().stream()
+                .filter(lock -> oldSessionId.equals(lock.getSessionId()))
+                .toList();
+        transferred.forEach(lock -> lock.setSessionId(newSessionId));
+        return transferred.stream().map(CasemgmtNoteLock::getId).toList();
+    }
+
+    @Override
     public List<CasemgmtNoteLock> findBySession(String sessionId) {
         Query query = entityManager.createQuery("select lock from CasemgmtNoteLock lock where lock.sessionId = :sessionId");
 

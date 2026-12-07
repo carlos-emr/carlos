@@ -90,8 +90,10 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, userPropertyDao);
         registerMock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class, revocationService);
 
+        stored.setId(202);
+        stored.setProviderNo("999998");
         stored.setPassword("{bcrypt}FAKE-stored-hash");
-        when(securityDao.getByProviderNo("999998")).thenReturn(stored);
+        when(securityDao.find(Integer.valueOf(202))).thenReturn(stored);
         when(securityManager.matchesPassword(CURRENT, "{bcrypt}FAKE-stored-hash")).thenReturn(true);
         when(securityManager.encodePassword(any())).thenReturn("{bcrypt}FAKE-new-hash");
         when(userPropertyDao.getDemographicProperties("999998")).thenReturn(List.of());
@@ -100,6 +102,9 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         request.addPreferredLocale(Locale.ENGLISH);
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
+        when(user.getLoggedInSecurity()).thenReturn(stored);
+        when(revocationService.updateOwnCredentials(user, stored, "{bcrypt}FAKE-new-hash", null, request))
+                .thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         request.setParameter("current_password", CURRENT);
         request.setParameter("pref.colour", "blue");
@@ -122,25 +127,26 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         assertThat(save()).isEqualTo("form");
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(stored.getPassword()).isEqualTo("{bcrypt}FAKE-new-hash");
-        verify(securityDao).merge(stored);
-        verify(revocationService).rotateAfterOwnPasswordChange(any(LoggedInInfo.class), any());
+        verify(securityDao).find(Integer.valueOf(202));
+        verify(securityDao, never()).getByProviderNo("999998");
+        verify(revocationService).updateOwnCredentials(any(LoggedInInfo.class),
+                org.mockito.ArgumentMatchers.eq(stored), org.mockito.ArgumentMatchers.eq("{bcrypt}FAKE-new-hash"),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq(request));
         verify(userPropertyDao).saveProp(any(UserProperty.class));
         assertThat(request.getAttribute("preferenceValidationError")).isNull();
     }
 
     @Test
-    @DisplayName("should still complete preferences save if post-password-change revocation fails")
-    void shouldStillSavePreferences_whenRevocationThrowsAfterPasswordChange() {
+    void shouldRejectPreferenceChanges_whenGrantDeletionAbortsTheCredentialTransaction() {
         request.setParameter("new_password", COMPLIANT);
-        when(revocationService.rotateAfterOwnPasswordChange(any(LoggedInInfo.class), any()))
-                .thenThrow(new RuntimeException("FAKE-revocation-failure"));
+        when(revocationService.updateOwnCredentials(any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("FAKE-grant-deletion-failure"));
 
         assertThat(save()).isEqualTo("form");
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(securityDao).merge(stored);
-        verify(userPropertyDao).saveProp(any(UserProperty.class));
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(stored.getPassword()).isEqualTo("{bcrypt}FAKE-stored-hash");
+        verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
     }
 
     @Test
