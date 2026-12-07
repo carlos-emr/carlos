@@ -744,7 +744,7 @@
                 <% if (clinicalExportToken != null) { %>
                 <form method="post" action="<%= request.getContextPath() %>/report/ViewClinicalExport">
                     <input type="hidden" name="exportToken"
-                           value="<carlos:encode value='<%= clinicalExportToken %>' context='htmlAttribute'/>">
+                           value="<carlos:encode value='<%= clinicalExportToken %>' context="htmlAttribute"/>">
                     <input type="submit" name="getCSV"
                            value="<fmt:message key="report.ClinicalReports.msgExporttoCSV"/>">
                     <input type="submit" name="getXLS"
