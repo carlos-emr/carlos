@@ -700,78 +700,9 @@ case "$1" in
             exit 1
         fi
         install -d -m 0750 -o root -g carlos "${STATE}/catalina"
-        # CATALINA_BASE/bin is not part of the packaged layout; remove any
-        # directory or symlink planted while CATALINA_BASE was service-owned so
-        # it cannot persist a writable bin/setenv.sh hook across upgrades.
-        if [ -L "${STATE}/catalina/bin" ]; then
-            echo "carlos-emr: WARNING: removing unexpected symlink at ${STATE}/catalina/bin." >&2
-            rm -f -- "${STATE}/catalina/bin"
-        elif [ -e "${STATE}/catalina/bin" ]; then
-            echo "carlos-emr: WARNING: removing unexpected path at ${STATE}/catalina/bin." >&2
-            rm -rf -- "${STATE}/catalina/bin"
-        fi
-        for catalina_dir_spec in \
-            "webapps:0550:root" \
-            "lib:0750:root" \
-            "work:0750:carlos" \
-            "temp:0750:carlos" \
-            "prefs:0750:carlos"; do
-            catalina_name="${catalina_dir_spec%%:*}"
-            catalina_rest="${catalina_dir_spec#*:}"
-            catalina_mode="${catalina_rest%%:*}"
-            catalina_owner="${catalina_rest#*:}"
-            catalina_subdir="${STATE}/catalina/${catalina_name}"
-            if [ -L "${catalina_subdir}" ]; then
-                echo "carlos-emr: WARNING: replacing unexpected symlink at ${catalina_subdir} with a directory." >&2
-                rm -f -- "${catalina_subdir}"
-            elif [ -e "${catalina_subdir}" ] && [ ! -d "${catalina_subdir}" ]; then
-                echo "carlos-emr: WARNING: replacing unexpected non-directory at ${catalina_subdir} with a directory." >&2
-                rm -f -- "${catalina_subdir}"
-            fi
-            if [ "${catalina_name}" = "webapps" ]; then
-                # Revoke carlos ownership first (keeping 0750 during cleanup) so
-                # find/rm never traverse a carlos-writable directory, then lock
-                # the empty appBase to 0550.
-                install -d -m 0750 -o "${catalina_owner}" -g carlos "${catalina_subdir}"
-                if [ -n "$(find -P "${catalina_subdir}" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
-                    echo "carlos-emr: WARNING: removing unexpected entries from ${catalina_subdir} (appBase must stay empty)." >&2
-                    find -P "${catalina_subdir}" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-                fi
-                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
-            elif [ "${catalina_name}" = "lib" ]; then
-                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
-                if id -u carlos >/dev/null 2>&1 \
-                    && [ -n "$(find -P "${catalina_subdir}" -mindepth 1 -user carlos -print -quit 2>/dev/null)" ]; then
-                    echo "carlos-emr: WARNING: removing service-owned entries from ${catalina_subdir}; place site libraries there as root." >&2
-                    find -P "${catalina_subdir}" -mindepth 1 -user carlos -prune -exec rm -rf -- {} +
-                fi
-            else
-                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
-            fi
-        done
-
-        # conf and logs are symlinks, following the same layout the
-        # distribution's own tomcat11 package uses: configuration belongs in
-        # /etc and logs in /var/log, while Tomcat insists on finding both
-        # under CATALINA_BASE (and Log4j2 resolves csrf.log/waf.log through
-        # logs). Replace any non-symlink path (such as a real directory
-        # planted before an upgrade) and pass -T so ln can never silently
-        # create a nested symlink inside an existing directory.
-        #
-        # Never recursively remove a mountpoint or a directory containing a
-        # mountpoint (such as a legacy log volume mounted at or beneath
-        # catalina/logs): check mountpoint(1), st_dev boundaries, and
-        # /proc/self/mountinfo before deleting, fail closed if any mount is
-        # present or mount state cannot be verified, and pass
-        # --one-file-system to rm as defense in depth.
-        for catalina_link_spec in \
-            "conf:${CONF_DIR}/tomcat" \
-            "logs:/var/log/carlos-emr/tomcat"; do
-            catalina_link="${STATE}/catalina/${catalina_link_spec%%:*}"
-            catalina_target="${catalina_link_spec#*:}"
-            if [ ! -L "${catalina_link}" ]; then
-                catalina_mount_rc=0
-                catalina_mount_hit="$(python3 -c '
+        require_unmounted_catalina_tree() {
+            catalina_mount_rc=0
+            catalina_mount_hit="$(python3 -c '
 import os, re, stat, sys
 
 target = os.path.normpath(sys.argv[1])
@@ -857,24 +788,105 @@ if stat.S_ISDIR(target_stat.st_mode):
         except OSError as exc:
             print(f"walk error under {current}: {exc}", file=sys.stderr)
             sys.exit(2)
-' "${catalina_link}")" || catalina_mount_rc=$?
-                if [ "${catalina_mount_rc}" -eq 0 ] && [ -z "${catalina_mount_hit}" ] \
-                    && command -v mountpoint >/dev/null 2>&1 \
-                    && mountpoint -q --nofollow -- "${catalina_link}" 2>/dev/null; then
-                    catalina_mount_hit="${catalina_link}"
+' "${1}")" || catalina_mount_rc=$?
+            if [ "${catalina_mount_rc}" -eq 0 ] && [ -z "${catalina_mount_hit}" ] \
+                && command -v mountpoint >/dev/null 2>&1 \
+                && mountpoint -q --nofollow -- "${1}" 2>/dev/null; then
+                catalina_mount_hit="${1}"
+            fi
+            if [ "${catalina_mount_rc}" -ne 0 ] && [ "${catalina_mount_rc}" -ne 3 ]; then
+                printf 'carlos-emr: ERROR: could not verify mountpoints under %s; refusing to recursively remove it.\n' "${1}" >&2
+                printf 'carlos-emr: ERROR: Inspect %s, ensure nothing is mounted there, migrate or remove it by hand,\n' "${1}" >&2
+                printf 'carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr\n' >&2
+                exit 1
+            fi
+            if [ -n "${catalina_mount_hit}" ]; then
+                printf 'carlos-emr: ERROR: %s has a mounted filesystem at %s; refusing to delete it.\n' "${1}" "${catalina_mount_hit}" >&2
+                printf 'carlos-emr: ERROR: Migrate any needed files from %s and unmount %s,\n' "${1}" "${catalina_mount_hit}" >&2
+                printf 'carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr\n' >&2
+                exit 1
+            fi
+        }
+
+        # Verify every tree before the first removal or ownership change inside
+        # them. A nested bind mount can share its parent's device number.
+        for catalina_check_name in conf logs bin webapps lib; do
+            catalina_check_path="${STATE}/catalina/${catalina_check_name}"
+            if [ ! -L "${catalina_check_path}" ]; then
+                require_unmounted_catalina_tree "${catalina_check_path}"
+            fi
+        done
+        # CATALINA_BASE/bin is not part of the packaged layout; remove any
+        # directory or symlink planted while CATALINA_BASE was service-owned so
+        # it cannot persist a writable bin/setenv.sh hook across upgrades.
+        if [ -L "${STATE}/catalina/bin" ]; then
+            echo "carlos-emr: WARNING: removing unexpected symlink at ${STATE}/catalina/bin." >&2
+            rm -f -- "${STATE}/catalina/bin"
+        elif [ -e "${STATE}/catalina/bin" ]; then
+            echo "carlos-emr: WARNING: removing unexpected path at ${STATE}/catalina/bin." >&2
+            rm -rf --one-file-system -- "${STATE}/catalina/bin"
+        fi
+        for catalina_dir_spec in \
+            "webapps:0550:root" \
+            "lib:0750:root" \
+            "work:0750:carlos" \
+            "temp:0750:carlos" \
+            "prefs:0750:carlos"; do
+            catalina_name="${catalina_dir_spec%%:*}"
+            catalina_rest="${catalina_dir_spec#*:}"
+            catalina_mode="${catalina_rest%%:*}"
+            catalina_owner="${catalina_rest#*:}"
+            catalina_subdir="${STATE}/catalina/${catalina_name}"
+            if [ -L "${catalina_subdir}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected symlink at ${catalina_subdir} with a directory." >&2
+                rm -f -- "${catalina_subdir}"
+            elif [ -e "${catalina_subdir}" ] && [ ! -d "${catalina_subdir}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected non-directory at ${catalina_subdir} with a directory." >&2
+                rm -f -- "${catalina_subdir}"
+            fi
+            if [ "${catalina_name}" = "webapps" ]; then
+                # Revoke carlos ownership first (keeping 0750 during cleanup) so
+                # find/rm never traverse a carlos-writable directory, then lock
+                # the empty appBase to 0550.
+                install -d -m 0750 -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if [ -n "$(find -P "${catalina_subdir}" -xdev -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing unexpected entries from ${catalina_subdir} (appBase must stay empty)." >&2
+                    find -P "${catalina_subdir}" -xdev -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system -- {} +
                 fi
-                if [ "${catalina_mount_rc}" -ne 0 ] && [ "${catalina_mount_rc}" -ne 3 ]; then
-                    printf 'carlos-emr: ERROR: could not verify mountpoints under %s; refusing to recursively remove it.\n' "${catalina_link}" >&2
-                    printf 'carlos-emr: ERROR: Inspect %s, ensure nothing is mounted there, migrate or remove it by hand,\n' "${catalina_link}" >&2
-                    printf 'carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr\n' >&2
-                    exit 1
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            elif [ "${catalina_name}" = "lib" ]; then
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if id -u carlos >/dev/null 2>&1 \
+                    && [ -n "$(find -P "${catalina_subdir}" -xdev -mindepth 1 -user carlos -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing service-owned entries from ${catalina_subdir}; place site libraries there as root." >&2
+                    find -P "${catalina_subdir}" -xdev -mindepth 1 -user carlos -prune -exec rm -rf --one-file-system -- {} +
                 fi
-                if [ -n "${catalina_mount_hit}" ]; then
-                    printf 'carlos-emr: ERROR: %s has a mounted filesystem at %s; refusing to delete it.\n' "${catalina_link}" "${catalina_mount_hit}" >&2
-                    printf 'carlos-emr: ERROR: Migrate any needed files to %s, unmount %s and remove %s,\n' "${catalina_target}" "${catalina_mount_hit}" "${catalina_link}" >&2
-                    printf 'carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr\n' >&2
-                    exit 1
-                fi
+            else
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            fi
+        done
+
+        # conf and logs are symlinks, following the same layout the
+        # distribution's own tomcat11 package uses: configuration belongs in
+        # /etc and logs in /var/log, while Tomcat insists on finding both
+        # under CATALINA_BASE (and Log4j2 resolves csrf.log/waf.log through
+        # logs). Replace any non-symlink path (such as a real directory
+        # planted before an upgrade) and pass -T so ln can never silently
+        # create a nested symlink inside an existing directory.
+        #
+        # Never recursively remove a mountpoint or a directory containing a
+        # mountpoint (such as a legacy log volume mounted at or beneath
+        # catalina/logs): check mountpoint(1), st_dev boundaries, and
+        # /proc/self/mountinfo before deleting, fail closed if any mount is
+        # present or mount state cannot be verified, and pass
+        # --one-file-system to rm as defense in depth.
+        for catalina_link_spec in \
+            "conf:${CONF_DIR}/tomcat" \
+            "logs:/var/log/carlos-emr/tomcat"; do
+            catalina_link="${STATE}/catalina/${catalina_link_spec%%:*}"
+            catalina_target="${catalina_link_spec#*:}"
+            if [ ! -L "${catalina_link}" ]; then
+                require_unmounted_catalina_tree "${catalina_link}"
                 if [ "${catalina_mount_rc}" -eq 0 ]; then
                     printf 'carlos-emr: WARNING: replacing unexpected non-symlink path at %s with symlink to %s.\n' "${catalina_link}" "${catalina_target}" >&2
                     rm -rf --one-file-system -- "${catalina_link}"
