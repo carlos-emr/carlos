@@ -142,11 +142,13 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         mergeRole(686003, "delegated_ua6860");
         mergeRole(686004, "siteroot6860");
         mergeRole(686005, "siteadmin6860");
+        mergeRole(686008, "reporting6860");
 
         savePrivilege("admin", "_admin", "x");
         savePrivilege("delegated_ua6860", "_admin.userAdmin", "w");
         savePrivilege("siteadmin6860", "_admin", "w");
         savePrivilege("siteadmin6860", "_site_access_privacy", "r");
+        savePrivilege("reporting6860", "_admin.reporting", "r");
 
         activeSiteA = createSite("FAKE-SiteA-6860", (byte) 1);
         activeSiteB = createSite("FAKE-SiteB-6860", (byte) 1);
@@ -267,9 +269,15 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAdministerProvider(delegated, "686004")).isTrue();
         assertThat(validator.mayAssignRole(delegated, "admin")).isFalse();
         assertThat(validator.mayAssignRole(delegated, "doctor")).isTrue();
+        // Role ceiling: no role granting a protected right the delegate lacks, and no re-delegation.
+        assertThat(validator.mayAssignRole(delegated, "reporting6860")).isFalse();
+        assertThat(validator.mayAssignRole(delegated, "delegated_ua6860")).isFalse();
+        // A delegated administrator never administers their own account.
+        assertThat(validator.mayAdministerProvider(delegated, "686002")).isFalse();
 
         assertThat(validator.mayAdministerProvider(superAdmin, "686001")).isTrue();
         assertThat(validator.mayAssignRole(superAdmin, "admin")).isTrue();
+        assertThat(validator.mayAssignRole(superAdmin, "reporting6860")).isTrue();
 
         assertThatThrownBy(() -> privilegeService.addPrivileges(
                 delegated,

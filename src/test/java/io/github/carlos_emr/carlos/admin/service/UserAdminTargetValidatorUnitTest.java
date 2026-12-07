@@ -151,6 +151,9 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAssignRole(actor, "admin")).isTrue();
             assertThat(validator.mayAssignRole(actor, "siteroot")).isTrue();
             assertThat(validator.mayAssignRole(actor, "nonexistent")).isFalse();
+            // An unrestricted super-administrator may still administer their own account.
+            assertThat(validator.mayAdministerProvider(actor, "100")).isTrue();
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("100"))).containsExactly("100");
         }
 
         @Test
@@ -209,6 +212,47 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAssignRole(actor, "admin")).isFalse();
             assertThat(validator.mayAssignRole(actor, "custom_super")).isFalse();
             assertThat(validator.mayAssignRole(actor, "doctor")).isTrue();
+        }
+
+        @Test
+        void shouldWithholdRolesGrantingUnheldProtectedRights_fromDelegatedAdmin() {
+            for (String right : List.of("r", "u", "w", "d")) {
+                when(securityInfoManager.hasPrivilege(actor, "_admin.document", right, null)).thenReturn(true);
+            }
+            when(securityInfoManager.hasPrivilege(actor, "_team_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            when(secObjPrivilegeDao.findByObjectName("_admin.%")).thenReturn(java.util.Arrays.asList(
+                    privilege("doctor", "_admin.document", "x"),     // held by the actor
+                    privilege("doctor", "_admin.reporting", "o"),    // a deny only narrows the target
+                    privilege("doctor", "xadmin.reporting", "r"),    // LIKE '_' wildcard match, not protected
+                    privilege("nurse", "_admin.reporting", "r"),     // not held by the actor
+                    privilege("siteroot", "_admin.userAdmin", "w"),  // re-delegation, held but never assignable
+                    privilege(null, "_admin.reporting", "r"),
+                    new SecObjPrivilege(),
+                    null));
+            when(secObjPrivilegeDao.findByObjectName("_site_access_privacy%")).thenReturn(null);
+            when(secObjPrivilegeDao.findByObjectName("_team_access_privacy%"))
+                    .thenReturn(List.of(privilege("doctor", "_team_access_privacy", "r")));
+
+            assertThat(validator.assignableRoleNames(actor)).containsExactly("doctor");
+            assertThat(validator.mayAssignRole(actor, "nurse")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "siteroot")).isFalse();
+            assertThat(validator.mayManageExistingRole(actor, "nurse")).isFalse();
+            assertThat(validator.mayManageExistingRole(actor, "doctor")).isTrue();
+        }
+
+        @Test
+        void shouldRefuseOwnAccount_whenActorIsNotSuperAdmin() {
+            when(secUserRoleDao.getUserRoles("203")).thenReturn(List.of(userRole("203", "doctor", true)));
+
+            assertThat(validator.mayAdministerProvider(actor, "100")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, " 100 ")).isFalse();
+            assertThat(validator.filterAdministrableProviderNos(actor, List.of("100", " 100", "203")))
+                    .containsExactly("203");
+            Security ownLogin = new Security();
+            ownLogin.setProviderNo("100");
+            when(securityDao.find(11)).thenReturn(ownLogin);
+            assertThat(validator.mayAdministerLogin(actor, 11)).isFalse();
         }
 
         @Test
@@ -294,6 +338,12 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAssignRole(actor, "custom_super")).isFalse();
             assertThat(validator.mayAssignRole(actor, "doctor")).isTrue();
             assertThat(validator.mayAdministerProvider(actor, "210")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "100")).isFalse();
+
+            // A site-scoped full administrator holds _admin w, so protected sub-object grants do not limit it.
+            when(secObjPrivilegeDao.findByObjectName("_admin.%"))
+                    .thenReturn(List.of(privilege("nurse", "_admin.reporting", "r")));
+            assertThat(validator.mayAssignRole(actor, "nurse")).isTrue();
 
             // Batch filtering hoists actor lookups and matches per-target decisions
             when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "doctor", true)));

@@ -11,7 +11,7 @@ installation needs so that some account keeps unrestricted authority.
 | Caller | Held privileges | Reach |
 |---|---|---|
 | **Unrestricted administrator** (super-administrator) | `_admin` write, and **not** site-scoped | Every account, role, site and `secObjPrivilege` row, as before #6860. |
-| **Delegated user administrator** | `_admin.userAdmin` write without `_admin` write | Accounts and roles that grant neither `_admin` nor `_all`. |
+| **Delegated user administrator** | `_admin.userAdmin` write without `_admin` write | Other accounts, and roles that grant neither `_admin` nor `_all` and no protected right the caller lacks (see below). |
 | **Site-scoped administrator** | `multisites=on` and `_site_access_privacy` read | Only providers sharing an *active* site with the caller, only the caller's own active sites, never the configured super-root role (`multioffice.admin.role.name`), and never accounts holding `_admin`/`_all`. This applies even when the caller also holds `_admin` write. |
 
 Every administrator who is not unrestricted is held to these ceilings:
@@ -20,8 +20,26 @@ Every administrator who is not unrestricted is held to these ceilings:
   `_all`, whether through the `admin` role, a custom role, or a provider-keyed grant.
 - They cannot assign `admin`, the super-root role, or any role granting `_admin` or `_all`. They can
   replace or remove an existing assignment only when they could assign its role.
+- They cannot administer their own account: it is not listed, and changing its roles, login, MFA or
+  provider record is refused. This stops a delegated administrator from granting themselves a role or
+  removing one that restricts them.
 - They cannot rebind a login to another provider (`Security.provider_no`).
 - Only an unrestricted administrator can change `secObjPrivilege` rows (Provider Privilege).
+
+A delegated user administrator (without `_admin` write) is held to one more ceiling, the same one
+the Provider Privilege editor applies:
+
+- They can assign or remove a role only when they hold every right it grants on protected objects:
+  `_admin.*`, `_site_access_privacy` and `_team_access_privacy`. Deny (`o`) rows do not count, because
+  they only narrow the holder's access.
+- No role granting `_admin.userAdmin` can be assigned or removed by them. Only an unrestricted
+  administrator delegates user administration.
+
+Example: the seed `doctor` role grants `_admin.document` (`x`) and `_admin.flowsheet` (`r`). A
+delegated administrator can assign `doctor` only while holding both rights, for example by holding
+`doctor` themselves. A role granting `_admin.reporting` cannot be handed out by a delegated
+administrator who lacks `_admin.reporting`. A site-scoped administrator who holds `_admin` write is
+not limited by this ceiling.
 
 The site-access lookup fails closed: if the `_site_access_privacy` check errors, the operation fails.
 It is never treated as unrestricted.

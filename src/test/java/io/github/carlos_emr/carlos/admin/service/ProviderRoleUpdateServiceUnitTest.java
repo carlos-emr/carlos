@@ -1,7 +1,14 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.admin.service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -37,6 +44,26 @@ class ProviderRoleUpdateServiceUnitTest {
         row.setRoleName(roleName);
         when(entityManager.find(Secuserrole.class, 12, LockModeType.PESSIMISTIC_WRITE)).thenReturn(row);
         return row;
+    }
+
+    @Test
+    void shouldRefuseEveryRoleChange_whenADelegatedAdministratorTargetsTheirOwnAccount() {
+        // A real validator: the actor lacks _admin w, so even an ordinary role on their own account is refused.
+        var targets = new UserAdminTargetValidator(mock(SecurityInfoManager.class), mock(SiteDao.class),
+                mock(SecUserRoleDao.class), mock(SecurityDao.class), mock(SecObjPrivilegeDao.class), mock(SecRoleDao.class));
+        var ownService = new ProviderRoleUpdateService(targets, roles);
+        ReflectionTestUtils.setField(ownService, "entityManager", entityManager);
+        when(entityManager.find(ProviderData.class, "74", LockModeType.PESSIMISTIC_WRITE)).thenReturn(new ProviderData());
+        var self = new LoggedInInfo();
+        var provider = new Provider();
+        provider.setProviderNo("74");
+        self.setLoggedInProvider(provider);
+
+        assertThatThrownBy(() -> ownService.add(self, "74", "doctor")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> ownService.replace(self, "74", 12, "nurse", "doctor"))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> ownService.delete(self, "74", 12, "nurse")).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(roles);
     }
 
     @Test

@@ -12,6 +12,7 @@
  * Fixtures (all named by the run marker, all removed and proven gone by cleanup):
  *   - a role granting `_admin.userAdmin` all rights and nothing on `_admin` (the delegation);
  *   - a role granting `_admin.unlockAccount` read only;
+ *   - a role granting `_admin.reporting` read, a protected right the delegated login does not hold;
  *   - a delegated login holding doctor plus the delegation role;
  *   - a target login holding doctor plus the unlock-read role (an ordinary, administrable account).
  * The shared test login (an `admin` holder) is the privileged target the delegation must not reach
@@ -21,6 +22,10 @@
  *   1. The delegated administrator's role editor offers no `admin` role, and adding `admin` to the
  *      target, or any role to the admin-holding test login, is refused with nothing written.
  *   2. The delegated administrator can still add an ordinary role to the target (positive control).
+ *   2a. The role ceiling: the editor offers neither the `_admin.reporting` role nor the delegation
+ *      role itself, and adding either to the target is refused with nothing written.
+ *   2b. The delegated administrator's own account is not listed, adding a role to it is refused, and
+ *      its own security record does not open.
  *   3. The security-record editor opens for the target and is refused for the admin-holding login;
  *      a save that rebinds the target login to the admin's provider number is refused and the
  *      security row keeps its provider number.
@@ -47,9 +52,11 @@ async function workflow(s) {
   const hex = marker.replace(/^FAKE-PW/, '');
   const delegationRole = `FAKEdeleg${hex}`;
   const unlockRole = `FAKEunlk${hex}`;
+  const reportingRole = `FAKErept${hex}`;
   const D = q(delegationRole);
   const U = q(unlockRole);
-  const ownedRoles = `${D},${U}`;
+  const R = q(reportingRole);
+  const ownedRoles = `${D},${U},${R}`;
   const adminProvider = s.provider;
 
   h.assert(sql.value(`SELECT COUNT(*) FROM secUserRole WHERE provider_no=${q(adminProvider)}
@@ -77,7 +84,8 @@ async function workflow(s) {
   s.cleanup(() => target.cleanup());
 
   // Each role copies doctor's sign-in rights minus any _admin grant, then adds its own.
-  for (const [role, object, right] of [[D, '_admin.userAdmin', 'x'], [U, '_admin.unlockAccount', 'r']]) {
+  for (const [role, object, right] of [[D, '_admin.userAdmin', 'x'], [U, '_admin.unlockAccount', 'r'],
+    [R, '_admin.reporting', 'r']]) {
     sql.execute(`INSERT INTO secRole (role_name,description) VALUES (${role},${role});
       INSERT INTO secObjPrivilege (roleUserGroup,objectName,privilege,priority,provider_no)
         SELECT ${role},objectName,privilege,priority,provider_no FROM secObjPrivilege
@@ -106,7 +114,9 @@ async function workflow(s) {
   const securityNo = user => sql.value(`SELECT security_no FROM security WHERE user_name=${q(user)}`);
   const targetSecurityNo = securityNo(target.username);
   const adminSecurityNo = securityNo(config.testUser);
-  h.assert(/^[1-9]\d*$/.test(targetSecurityNo) && /^[1-9]\d*$/.test(adminSecurityNo), 'Security rows are missing');
+  const ownSecurityNo = securityNo(delegated.username);
+  h.assert(/^[1-9]\d*$/.test(targetSecurityNo) && /^[1-9]\d*$/.test(adminSecurityNo)
+    && /^[1-9]\d*$/.test(ownSecurityNo), 'Security rows are missing');
 
   async function session(username, label) {
     const ctx = await h.newContext(context.browser(), config);
@@ -167,6 +177,31 @@ async function workflow(s) {
       }), 'Delegated ordinary role add');
       h.assert(sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${where} AND activeyn=1`) === '1',
         'The delegated administrator could not add an ordinary role');
+    });
+
+    await s.step('the role ceiling withholds unheld _admin rights and the delegation itself', async () => {
+      const offered = roleOptions(await served(await get(admin.ctx, rolePage(targetMarker)), 'Delegated ProviderRole list'));
+      h.assert(!offered.includes(reportingRole), 'The delegated role editor offered a role granting _admin.reporting');
+      h.assert(!offered.includes(delegationRole), 'The delegated role editor offered the delegation role itself');
+      for (const [role, label] of [[reportingRole, 'add a role granting an unheld _admin right'],
+        [delegationRole, 'add the delegation role (re-delegation)']]) {
+        const before = sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${roleRows(targetNo)}`);
+        await refused(await post(admin.ctx, '/admin/ProviderRole', {
+          providerId: targetNo, roleNew: role, submit: 'Add', 'CSRF-TOKEN': admin.token,
+        }), 'secUserRole', roleRows(targetNo), before, label);
+      }
+    });
+
+    await s.step('the delegated administrator cannot administer their own account', async () => {
+      const ownNo = delegated.providerNo;
+      const page = await served(await get(admin.ctx, rolePage(marker)), 'Delegated own-name search');
+      h.assert(!page.includes(`value="${ownNo}"`), "The delegated role editor listed the administrator's own account");
+      const before = sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${roleRows(ownNo)}`);
+      await refused(await post(admin.ctx, '/admin/ProviderRole', {
+        providerId: ownNo, roleNew: ordinaryRole, submit: 'Add', 'CSRF-TOKEN': admin.token,
+      }), 'secUserRole', roleRows(ownNo), before, 'add a role to the own account');
+      await refused(await get(admin.ctx, `/admin/ViewSecurityUpdateSecurity?keyword=${ownSecurityNo}`),
+        'security', `security_no=${ownSecurityNo} AND provider_no=${q(ownNo)}`, '1', 'view the own login record');
     });
 
     await s.step('security records: the target opens, the admin login and a rebinding save are refused', async () => {

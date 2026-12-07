@@ -24,8 +24,10 @@ package io.github.carlos_emr.carlos.admin.service;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
@@ -60,7 +62,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *       administrator holding {@code _admin.userAdmin w} without full {@code _admin w} cannot
  *       administer accounts that hold full {@code _admin} / {@code _all} authority, cannot assign
  *       the {@code admin} role or any role granting {@code _admin} / {@code _all}, and cannot
- *       rebind {@code Security.providerNo} or escalate via {@code secObjPrivilege}.</li>
+ *       rebind {@code Security.providerNo} or escalate via {@code secObjPrivilege}. Such an
+ *       administrator also cannot assign or remove a role that grants protected {@code _admin.*}
+ *       or access-privacy rights they do not hold themselves, nor any role granting
+ *       {@code _admin.userAdmin} (user administration is delegated only by a full administrator).
+ *       No administrator except an unrestricted super-administrator may administer their own
+ *       account.</li>
  *   <li><strong>Multisite boundary ({@code multisites=on} and {@code _site_access_privacy r}):</strong>
  *       a site-scoped administrator may act only on providers, logins, site assignments, and group
  *       memberships sharing at least one active site with the actor, and may never administer or
@@ -97,7 +104,17 @@ public class UserAdminTargetValidator {
     /** Configuration property naming the multisite super-root role. */
     public static final String MULTIOFFICE_ADMIN_ROLE_PROP = "multioffice.admin.role.name";
 
+    /** The delegation object itself; a role granting it is never assignable by a delegated administrator. */
+    public static final String USER_ADMIN_SECURITY_OBJECT = "_admin.userAdmin";
+
     private static final List<String> PRIVILEGED_ADMIN_OBJECTS = List.of(ADMIN_SECURITY_OBJECT, ALL_SECURITY_OBJECT);
+
+    /**
+     * {@code secObjPrivilege.objectName} LIKE patterns that reach every protected object below
+     * {@code _admin} / {@code _all} ({@link #isProtectedSecurityObject} confirms each match).
+     */
+    private static final List<String> PROTECTED_SUB_OBJECT_PATTERNS =
+            List.of(ADMIN_SECURITY_OBJECT + ".%", SITE_ACCESS_PRIVACY + "%", TEAM_ACCESS_PRIVACY + "%");
 
     private final SecurityInfoManager securityInfoManager;
     private final SiteDao siteDao;
@@ -338,7 +355,9 @@ public class UserAdminTargetValidator {
      *
      * @param actor      LoggedInInfo the acting administrator
      * @param providerNo String the target provider number
-     * @return boolean {@code true} when the target is within both the actor's site scope and privilege ceiling
+     * @return boolean {@code true} when the target is within both the actor's site scope and privilege
+     *         ceiling; always {@code false} for the actor's own provider number unless the actor is an
+     *         unrestricted super-administrator
      */
     public boolean mayAdministerProvider(LoggedInInfo actor, String providerNo) {
         if (actor == null) {
@@ -351,7 +370,9 @@ public class UserAdminTargetValidator {
         }
 
         String target = StringUtils.trimToNull(providerNo);
-        if (target == null || target.startsWith("-")) {
+        if (target == null || target.startsWith("-") || target.equals(StringUtils.trim(actor.getLoggedInProviderNo()))) {
+            // Below super-admin, an administrator never administers their own account: otherwise a
+            // delegated or site-scoped admin could grant themselves roles or strip a restricting one.
             return false;
         }
         if (siteScoped && (!sharesActiveSiteWith(actor, target) || holdsSuperRootRole(target))) {
@@ -389,12 +410,13 @@ public class UserAdminTargetValidator {
         Set<String> privilegedGroupsLower = fullAdminGrantingGroups();
         String superRoot = siteScoped ? superRootRoleName() : null;
         String superRootLower = superRoot != null ? asciiLower(superRoot) : null;
+        String self = StringUtils.trim(actor.getLoggedInProviderNo());
 
         Set<String> allowed = new HashSet<>();
         Set<String> seen = new HashSet<>();
         for (String raw : providerNos) {
             String target = StringUtils.trimToNull(raw);
-            if (target == null || target.startsWith("-") || !seen.add(raw)) {
+            if (target == null || target.startsWith("-") || target.equals(self) || !seen.add(raw)) {
                 continue;
             }
             if (matchesSiteScope(target, siteScoped, actorSites, superRootLower)
@@ -436,7 +458,11 @@ public class UserAdminTargetValidator {
      *
      * <p>Only unrestricted super-administrators ({@code _admin w} without multisite
      * {@code _site_access_privacy}) may assign {@code admin}, the configured super-root role,
-     * or any role granting {@code _admin} or {@code _all}.</p>
+     * or any role granting {@code _admin} or {@code _all}. An administrator without full
+     * {@code _admin w} is further limited to roles whose grants on protected objects
+     * ({@code _admin.*}, {@code _site_access_privacy}, {@code _team_access_privacy}) they hold
+     * themselves, and never a role granting {@code _admin.userAdmin}. Deny ({@code o}) rows are
+     * ignored: they only narrow the target's access.</p>
      *
      * @param actor LoggedInInfo the acting administrator
      * @return List&lt;String&gt; assignable role names in configured display order; never {@code null}
@@ -462,11 +488,15 @@ public class UserAdminTargetValidator {
                 IsPropertiesOn.isMultisitesEnable(),
                 CarlosProperties.getInstance().getProperty(MULTIOFFICE_ADMIN_ROLE_PROP, ""));
 
-        if (isFullAdmin(actor) && !siteScoped) {
+        boolean fullAdmin = isFullAdmin(actor);
+        if (fullAdmin && !siteScoped) {
             return filtered;
         }
 
         Set<String> privilegedGroupsLower = fullAdminGrantingGroups();
+        // A site-scoped full administrator already holds _admin w, which every _admin.* page accepts,
+        // so only a delegated administrator is held to the protected sub-object ceiling.
+        Set<String> beyondDelegatedCeiling = fullAdmin ? Collections.emptySet() : rolesBeyondDelegatedCeiling(actor);
         List<String> ceilingFiltered = new ArrayList<>(filtered.size());
         for (String roleName : filtered) {
             String trimmed = StringUtils.trimToNull(roleName);
@@ -474,7 +504,8 @@ public class UserAdminTargetValidator {
                 continue;
             }
             String roleLower = asciiLower(trimmed);
-            if (ADMIN_ROLE_NAME.equals(roleLower) || privilegedGroupsLower.contains(roleLower)) {
+            if (ADMIN_ROLE_NAME.equals(roleLower) || privilegedGroupsLower.contains(roleLower)
+                    || beyondDelegatedCeiling.contains(roleLower)) {
                 continue;
             }
             ceilingFiltered.add(roleName);
@@ -576,6 +607,15 @@ public class UserAdminTargetValidator {
         if (actor == null || isProtectedSecurityObject(objectName)) {
             return false;
         }
+        return holdsEveryRight(actor, objectName, privilege);
+    }
+
+    /**
+     * Checks whether the actor holds every right in {@code privilege} on {@code objectName}
+     * (with any {@code $} resource suffix), ignoring deny ({@code o}) bits. Applies no
+     * protected-object or super-admin rule of its own.
+     */
+    private boolean holdsEveryRight(LoggedInInfo actor, String objectName, String privilege) {
         String trimmedObj = StringUtils.trimToNull(objectName);
         if (trimmedObj == null || trimmedObj.indexOf(',') >= 0) {
             return false;
@@ -595,7 +635,7 @@ public class UserAdminTargetValidator {
             char c = normalized.charAt(i);
             switch (c) {
                 case 'o' -> {
-                    // Explicit deny (NORIGHTS) on a non-protected object does not escalate privileges.
+                    // An explicit deny (NORIGHTS) only narrows access, so it needs no matching right.
                 }
                 case 'r', 'u', 'w', 'd' -> {
                     if (!actorHoldsRight(actor, baseObj, String.valueOf(c), resourceSuffix)) {
@@ -644,6 +684,41 @@ public class UserAdminTargetValidator {
             }
         }
         return false;
+    }
+
+    /**
+     * Returns the lower-cased role groups a delegated (non-full) administrator may not assign or
+     * remove: those granting {@code _admin.userAdmin}, or any right on a protected sub-object
+     * ({@code _admin.*}, {@code _site_access_privacy}, {@code _team_access_privacy}) the actor does
+     * not hold. This is the same ceiling the privilege editor applies, read from the role's rows.
+     */
+    private Set<String> rolesBeyondDelegatedCeiling(LoggedInInfo actor) {
+        Set<String> beyond = new HashSet<>();
+        Map<String, Boolean> heldGrants = new HashMap<>();
+        for (String pattern : PROTECTED_SUB_OBJECT_PATTERNS) {
+            List<SecObjPrivilege> rows = secObjPrivilegeDao.findByObjectName(pattern);
+            if (rows == null) {
+                continue;
+            }
+            for (SecObjPrivilege row : rows) {
+                if (row == null || row.getId() == null) {
+                    continue;
+                }
+                String group = StringUtils.trimToNull(row.getId().getRoleUserGroup());
+                String objectName = row.getId().getObjectName();
+                if (group == null || !isGrantingPrivilege(row.getPrivilege()) || !isProtectedSecurityObject(objectName)) {
+                    continue;
+                }
+                String objectLower = asciiLower(objectName.trim());
+                boolean held = heldGrants.computeIfAbsent(objectLower + '|' + asciiLower(row.getPrivilege().trim()),
+                        key -> !asciiLower(USER_ADMIN_SECURITY_OBJECT).equals(baseObjectName(objectName))
+                                && holdsEveryRight(actor, objectName, row.getPrivilege()));
+                if (!held) {
+                    beyond.add(asciiLower(group));
+                }
+            }
+        }
+        return beyond;
     }
 
     private Set<String> fullAdminGrantingGroups() {
