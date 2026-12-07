@@ -24,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+@org.junit.jupiter.api.Tag("unit")
+@org.junit.jupiter.api.Tag("lab")
 @Isolated("Overrides legacy lab configuration and routing")
 class ExcellerisOntarioUploadUnitTest {
     private static final String FEED = "ExcellerisON";

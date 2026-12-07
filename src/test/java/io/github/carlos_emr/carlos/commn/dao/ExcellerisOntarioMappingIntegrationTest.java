@@ -14,24 +14,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("integration")
 @Tag("dao")
 class ExcellerisOntarioMappingIntegrationTest extends CarlosTestBase {
-    @PersistenceContext private EntityManager em;
+    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     @Autowired private MeasurementMapDao maps;
     @Autowired private MeasurementsExtDao extensions;
 
     @Test
     void prefersOntarioMappingToCanonicalLoincAndIsolatesLocalCodes() {
-        String code = "987654-8";
+        String code = "987654-1";
         map("PATHL7", code, code, "Canonical");
         target("QBC", code);
         assertThat(maps.findOntarioFlowsheet(code, null, true)).singleElement().satisfies(row -> assertThat(row[0]).isEqualTo("QBC"));
         assertThat(maps.findOntarioFlowsheet(code, null, false)).isEmpty();
+        map("PATHL7", "987654-8", "987654-8", "Bad check digit");
+        target("QXX", "987654-8");
+        assertThat(maps.findOntarioFlowsheet("987654-8", null, true)).isEmpty();
         map("PATHL7", "LOCAL", code, "Ontario _ %");
         assertThat(maps.findOntarioFlowsheet("LOCAL", null, true)).isEmpty();
         map("ExcellerisON", code, "XONT", "Ontario _ %");
         target("QON", "XONT");
         assertThat(maps.findOntarioFlowsheet(code, "Ontario _ %", true)).singleElement().satisfies(row -> assertThat(row[0]).isEqualTo("QON"));
         assertThat(maps.findOntarioFlowsheet(code, "Ontario %", true)).isEmpty();
-        assertThat(maps.findMeasurements("FLOWSHEET", code, "%")).allSatisfy(row ->
+        assertThat(maps.findMeasurements("FLOWSHEET", code, "%")).isNotEmpty().allSatisfy(row ->
                 assertThat(((MeasurementMap) row[0]).getLabType()).isNotEqualTo("ExcellerisON"));
         target("QOD", "XONT");
         assertThat(maps.findOntarioFlowsheet(code, null, true)).isEmpty();

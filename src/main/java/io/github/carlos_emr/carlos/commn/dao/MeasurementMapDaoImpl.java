@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import org.apache.commons.validator.routines.checkdigit.LuhnCheckDigit;
 
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
@@ -186,13 +187,16 @@ public class MeasurementMapDaoImpl extends AbstractDaoImpl<MeasurementMap> imple
                    (:shared = true and m.labType = 'PATHL7' and m.loincCode = m.identCode
                     and not exists (select x.id from MeasurementMap x
                                     where x.labType = 'ExcellerisON' and x.identCode = :code)))
+                order by m.loincCode
                 """, String.class).setParameter("code", identifier).setParameter("name", observationName)
-                .setParameter("shared", sharedLoinc && identifier.matches("[0-9]{1,7}-[0-9]"))
+                .setParameter("shared", sharedLoinc && identifier.matches("[0-9]{1,7}-[0-9]")
+                        && LuhnCheckDigit.LUHN_CHECK_DIGIT.isValid(identifier.replace("-", "")))
                 .setMaxResults(2).getResultList();
         if (codes.size() != 1 || codes.getFirst() == null) return List.of();
         List<Object[]> destinations = entityManager.createQuery("""
                 select distinct t.type, t.measuringInstruction from MeasurementMap m, MeasurementType t
                 where m.loincCode = :code and m.labType = 'FLOWSHEET' and m.identCode = t.type
+                order by t.type, t.measuringInstruction
                 """, Object[].class).setParameter("code", codes.getFirst()).setMaxResults(2).getResultList();
         return destinations.size() == 1 ? destinations : List.of();
     }

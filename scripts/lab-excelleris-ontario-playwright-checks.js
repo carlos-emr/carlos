@@ -71,6 +71,8 @@ async function workflow(s) {
     const id = ids[0];
     h.assert(sql.value('SELECT discipline FROM hl7TextInfo WHERE lab_no=' + id) === discipline, 'Stored discipline differs from the wire');
     await expectValue(sql, localValue, '7.4', 'Ontario local code did not file to its configured flowsheet target');
+    await expectValue(sql, 'SELECT dataField FROM measurements WHERE demographicNo=' + patient + " AND type='A1C'", '5.7',
+      'Canonical 4548-4 with an unspecified coding system did not reach the A1C flowsheet');
     const page = await s.context.newPage();
     try {
       for (const view of ['ViewLabDisplay', 'ViewLabDisplayAjax']) {
