@@ -83,8 +83,11 @@ public class OrganizationMessage2Action extends MessageBannerAction {
         }
     }
 
-    /** A blank value is allowed (the save defaults it); otherwise a plain integer within bounds. */
-    private static boolean isIntegerInRange(String value, int min, int max) {
+    /**
+     * A blank value is allowed (the save defaults it); otherwise one or two plain digits no greater
+     * than {@code max}. Digits alone cannot be negative, so zero is the implicit minimum.
+     */
+    private static boolean isDigitsAtMost(String value, int max) {
         if (StringUtils.isBlank(value)) {
             return true;
         }
@@ -92,8 +95,7 @@ public class OrganizationMessage2Action extends MessageBannerAction {
         if (trimmed.length() > 2 || !trimmed.chars().allMatch(c -> c >= '0' && c <= '9')) {
             return false;
         }
-        int parsed = Integer.parseInt(trimmed);
-        return parsed >= min && parsed <= max;
+        return Integer.parseInt(trimmed) <= max;
     }
 
     /** {@code null} and {@code 0} both mean "every facility" to the list query and the form. */
@@ -205,7 +207,7 @@ public class OrganizationMessage2Action extends MessageBannerAction {
                 ? dto.getExpiry_minute()
                 : request.getParameter("expiry_minute");
         if (!isValidExpiryDay(dto.getExpiry_day())
-                || !isIntegerInRange(expiryHour, 0, 23) || !isIntegerInRange(expiryMinute, 0, 59)) {
+                || !isDigitsAtMost(expiryHour, 23) || !isDigitsAtMost(expiryMinute, 59)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }

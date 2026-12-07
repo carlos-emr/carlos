@@ -2062,10 +2062,11 @@ public class ProviderProperty2Action extends ActionSupport {
      * Whether multisite {@code _site_access_privacy} restricts the caller's provider choices.
      *
      * <p>Fails closed: {@code hasPrivilege} answers {@code false} when the policy lookup fails, which
-     * here would mean "not restricted" and offer every provider, so the lookup error propagates.</p>
+     * here would mean "not restricted" and offer every provider, so the lookup error propagates.
+     * {@link #execute()} has already refused a request without a logged-in provider.</p>
      */
     private boolean isSiteRestricted(LoggedInInfo loggedInInfo) {
-        return loggedInInfo != null && IsPropertiesOn.isMultisitesEnable()
+        return IsPropertiesOn.isMultisitesEnable()
                 && securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_site_access_privacy",
                         SecurityInfoManager.READ, null);
     }
