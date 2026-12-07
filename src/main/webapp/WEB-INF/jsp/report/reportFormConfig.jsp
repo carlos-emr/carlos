@@ -16,7 +16,6 @@
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
          import="java.util.*, io.github.carlos_emr.carlos.report.data.*" %>
 
-<%@ page import="org.apache.commons.lang3.*" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptReportConfigData" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptReportItem" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptTableFieldNameCaption" %>
@@ -38,41 +37,11 @@
     String tableName = request.getParameter("tableName");
     if (tableName == null) tableName = vecTableName.size() >= 1 ? (String) vecTableName.get(0) : "";
 
-// add/delete action 
-    String submitAdd = bundle.getString("global.btnAdd");
-    String submitDelete = bundle.getString("global.btnDelete");
+    // Writes are handled exclusively in POST-only ReportFormConfig2Action (#6628).
     String submitGo = bundle.getString("report.reportFormConfig.button.go");
-
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitAdd)) {
-        String strCapName = request.getParameter("selField") != null ? request.getParameter("selField") : "";
-        String[] strTemp = strCapName.split("\\|");
-        if (strTemp.length > 1) {
-            String fieldName = strTemp[1];
-            String fieldCaption = strTemp[0];
-            confObj.setReport_id(Integer.parseInt(reportId));
-            confObj.setTable_name(tableName);
-            confObj.setName(fieldName);
-            confObj.setCaption(fieldCaption);
-            confObj.setSave(SAVE_AS);
-            confObj.insertRecordWithOrder();
-        }
-    }
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitDelete)) {
-        String strCapName = request.getParameter("selConfig") != null ? request.getParameter("selConfig") : "";
-        String[] strTemp = strCapName.split("\\|");
-        if (strTemp.length > 1) {
-            String fieldName = strTemp[1];
-            String fieldCaption = strTemp[0];
-            confObj.setReport_id(Integer.parseInt(reportId));
-            confObj.setTable_name(tableName);
-            confObj.setName(fieldName);
-            confObj.setCaption(fieldCaption);
-            confObj.setSave(SAVE_AS);
-            confObj.deleteRecord();
-        }
-    }
     if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitGo)) {
-        tableName = request.getParameter("selTable") != null ? request.getParameter("selTable") : "";
+        String candidateTable = request.getParameter("selTable") != null ? request.getParameter("selTable") : "";
+        tableName = tableObj.isAllowedTable(candidateTable) ? candidateTable : "";
     }
 
 // get display data
@@ -152,7 +121,7 @@
                             String formName = (String) vecFormTable.get(i);
                             String formTable = (String) vecFormTable.get(i + 1);
                     %>
-                    <option value="<%=formTable%>"><%=formName%>
+                    <option value="<carlos:encode value='<%= formTable %>' context="htmlAttribute"/>"><carlos:encode value='<%= formName %>' context="html"/>
                     </option>
                     <% } %>
                     </select> <input type="submit" name="submit" value="<fmt:message key='report.reportFormConfig.button.go'/>"/></td>
@@ -163,14 +132,14 @@
                         href="<%= request.getContextPath() %>/report/ViewReportFormDemoConfig?id=<carlos:encode value='<%= reportId %>' context="uriComponent"/>&tableName=<%="demographic"%>&formTableName=<carlos:encode value='<%= tableName %>' context="uriComponent"/>&configTableName=<carlos:encode value='<%= tableName %>' context="uriComponent"/>"><fmt:message key="report.reportFormConfig.label.patientProfile"/></a> <br/>
                     <select size=28 name="selField" ondblclick="javascript:onSelField();">
                         <%
-                            String strMatchConfig = "";
+                            Set<String> configuredFields = new HashSet<>();
                             for (int i = 0; i < vecConfigField.size(); i++) {
-                                strMatchConfig += StringUtils.replace((String) vecConfigField.get(i), "|", "\\|") + "|";
+                                configuredFields.add((String) vecConfigField.get(i));
                             }
                             for (int i = 0; i < vecTableField.size(); i++) {
                                 String color = i % 2 == 0 ? "#EEEEFF" : "";
                                 String captionName = (String) vecTableField.get(i);
-                                if (captionName.matches(strMatchConfig)) continue;
+                                if (configuredFields.contains(captionName)) continue;
                                 String captionNameAttr = SafeEncode.forHtmlAttribute(captionName);
                                 String captionNameHtml = SafeEncode.forHtml(captionName);
                         %>

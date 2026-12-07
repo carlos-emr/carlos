@@ -122,3 +122,4 @@ common/V1.0.59.62__queue_lab_measurement_filing.sql
 common/V1.0.59.63__widen_oscar_lab_fields.sql
 on/V1.0.59.64__widen_oscar_billing_fields.sql
 common/V1.0.59.65__finish_oscar_text_widening.sql
+common/V1.0.59.67__index_scratch_pad_provider_history.sql

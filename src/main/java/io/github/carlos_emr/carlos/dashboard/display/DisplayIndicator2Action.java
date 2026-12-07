@@ -50,7 +50,7 @@ public class DisplayIndicator2Action extends ActionSupport {
     private static Logger logger = MiscUtils.getLogger();
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private static DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
+    private final transient DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
 
     public String execute() {
         return getIndicator();
@@ -68,12 +68,20 @@ public class DisplayIndicator2Action extends ActionSupport {
         String indicatorId = request.getParameter("indicatorId");
         int id = 0;
         if (indicatorId != null && !indicatorId.isEmpty()) {
-            id = Integer.parseInt(indicatorId);
+            try {
+                id = Integer.parseInt(indicatorId);
+            } catch (NumberFormatException _) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
         }
 
-        String providerNo = null;
-        if (dashboardManager.getRequestedProviderNo(loggedInInfo) != null) {
+        String providerNo;
+        try {
             providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+        } catch (IllegalArgumentException _) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
 
         IndicatorBean indicatorPanelBean;

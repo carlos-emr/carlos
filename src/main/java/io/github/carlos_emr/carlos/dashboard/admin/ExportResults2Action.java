@@ -54,12 +54,20 @@ public class ExportResults2Action extends ActionSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null)
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)) {
             return "unauthorized";
         }
 
-        String providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
-        int indicatorId = Integer.parseInt(request.getParameter("indicatorId"));
+        String providerNo;
+        int indicatorId;
+        try {
+            providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+            indicatorId = Integer.parseInt(request.getParameter("indicatorId"));
+        } catch (IllegalArgumentException _) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         String indicatorName = request.getParameter("indicatorName");
         String metricLabel = request.getParameter("sharedMetricLabel");
 

@@ -8,7 +8,9 @@
  * shared_outcomes_dashboard_key=carlos-5053-fixture
  * shared_outcomes_dashboard_salt=8f3c21ab56789def1234567890abcdef
  * shared_outcomes_dashboard_clinic_id=TEST_CLINIC_5053
- * shared_outcomes_dashboard_send_url=http://127.0.0.1:18335/send   (#5335)
+ * shared_outcomes_dashboard_send_url=https://127.0.0.1:18335/send   (#5335)
+ * Set SHARED_OUTCOMES_TLS_CERT and SHARED_OUTCOMES_TLS_KEY to PEM files for the
+ * listener. Use a certificate for IP 127.0.0.1 trusted by the application's JVM.
  * Set SHARED_OUTCOMES_TEST_FIXTURE=true after configuring them and restarting.
  * All dashboard requests are fulfilled by Playwright; no external service is contacted.
  * The send URL is the one destination the application itself calls: this script listens on
@@ -18,7 +20,8 @@
  * The throwaway login, its grants, a synthetic indicator template and its patients, and login side
  * effects are removed by cleanup.
  */
-const http = require('node:http');
+const https = require('node:https');
+const { readFileSync } = require('node:fs');
 const { pbkdf2Sync, createDecipheriv } = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
@@ -74,7 +77,11 @@ function sharedIndicatorXml(marker) {
 function startSendListener() {
   const received = [];
   const listener = { received, status: 200 };
-  listener.server = http.createServer((req, res) => {
+  const tls = {
+    cert: readFileSync(process.env.SHARED_OUTCOMES_TLS_CERT),
+    key: readFileSync(process.env.SHARED_OUTCOMES_TLS_KEY),
+  };
+  listener.server = https.createServer(tls, (req, res) => {
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
@@ -111,6 +118,7 @@ async function workflow(s) {
       `DELETE FROM indicatorTemplate WHERE name LIKE ${h.sqlString(s.marker + '%')}`,
       `DELETE FROM dashboard WHERE name=${owned}`,
       `DELETE FROM demographic WHERE last_name=${owned} AND provider_no=${provider}`,
+      `DELETE FROM property WHERE provider_no=${provider} AND name='dashboard_share'`,
       `DELETE FROM secObjPrivilege WHERE roleUserGroup=${provider}
         AND objectName IN (${GRANTS.map(g => h.sqlString(g[0])).join(',')})`,
     ].join(';'));
@@ -125,6 +133,7 @@ async function workflow(s) {
   await listener.ready;
   fixture.create();
   const provider = h.sqlString(fixture.providerNo);
+  s.sql.execute(`INSERT INTO property (provider_no,name,value) VALUES (${provider},'dashboard_share','yes')`);
   for (const [object, right] of GRANTS) {
     s.sql.execute(`INSERT INTO secObjPrivilege (roleUserGroup,objectName,privilege,priority,provider_no)
       VALUES (${provider},${h.sqlString(object)},${h.sqlString(right)},0,${h.sqlString(s.provider)})`);
@@ -257,7 +266,7 @@ async function workflow(s) {
 
     h.assert(listener.received.length === before + 1,
       `The send URL received ${listener.received.length - before} posts; expected one (is shared_outcomes_dashboard_send_url `
-      + `http://127.0.0.1:${SEND_PORT}/send?)`);
+      + `https://127.0.0.1:${SEND_PORT}/send?)`);
     const post = listener.received[listener.received.length - 1];
     h.assert(post.method === 'POST' && post.url === '/send', `Unexpected delivery ${post.method} ${post.url}`);
     h.assert(post.form.get('version') === '1.1', 'The metric delivery protocol version changed');
@@ -339,6 +348,8 @@ if (require.main === module) runWorkflow('shared-outcomes-launch', workflow, {
     if (process.env.SHARED_OUTCOMES_TEST_FIXTURE !== 'true') {
       throw new h.SkipCheck('Configure the documented synthetic Shared Outcomes properties on a disposable install');
     }
+    h.assert(process.env.SHARED_OUTCOMES_TLS_CERT && process.env.SHARED_OUTCOMES_TLS_KEY,
+      'Set SHARED_OUTCOMES_TLS_CERT and SHARED_OUTCOMES_TLS_KEY for the loopback HTTPS listener');
   },
 });
 module.exports = { workflow };

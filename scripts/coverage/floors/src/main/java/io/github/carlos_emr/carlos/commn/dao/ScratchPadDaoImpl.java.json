@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScratchPadDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.0,
+    "instructions": 95.72368421052632,
+    "branches": 81.25,
+    "sourceBlob": "b960b145752e2d76b0885ebe0598a970560a0447"
+  },
+  "evidenceSha256": "a284e2f0823f4fa501bfc6d866692f49cd1c69d7e2a94270b16d5a3cb96b7d7d"
+}

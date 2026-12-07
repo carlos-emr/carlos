@@ -53,27 +53,28 @@
 <%
 
 
-    ArrayList arrList = (ArrayList) session.getAttribute("ClinicalReports");
-    if (arrList != null) {
-        String id = request.getParameter("id");
+    List<ReportEvaluator> reports = (List<ReportEvaluator>) session.getAttribute("ClinicalReports");
+    String key = request.getParameter("key");
 
-        if (id != null) {
-            ReportEvaluator re = (ReportEvaluator) arrList.get(Integer.parseInt(id));
-
-            String filename = re.getName().replaceAll("/", "---").replaceAll(" ", "_"); // "report.txt";
-            response.setHeader("Content-Disposition", ContentDisposition.attachment()
-                    .filename(filename + ".csv", StandardCharsets.UTF_8).build().toString());
-
-            out.write(re.getCSV());
-        } else {
-            response.setHeader("Content-Disposition", ContentDisposition.attachment().filename("report.csv").build().toString());
-            for (int i = 0; i < arrList.size(); i++) {
-                ReportEvaluator re = (ReportEvaluator) arrList.get(i);
-                String filename = re.getName().replaceAll("/", "---").replaceAll(" ", "_"); // "report.txt";
-
-                String reportNameCell = SpreadsheetCsv.sanitizeCell(filename);
-                out.write("\"" + reportNameCell.replace("\"", "\"\"") + "\"," + re.getCSV() + '\n');
-            }
+    if (key != null || request.getParameter("id") != null) {
+        ReportEvaluator report = reports == null || key == null ? null : reports.stream()
+                .filter(item -> key.equals(item.getKey())).findFirst().orElse(null);
+        if (report == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            response.setContentType("text/plain; charset=UTF-8");
+            %>This report is no longer available.<%
+            return;
+        }
+        String filename = report.getName().replace("/", "---").replace(" ", "_");
+        response.setHeader("Content-Disposition", ContentDisposition.attachment()
+                .filename(filename + ".csv", StandardCharsets.UTF_8).build().toString());
+        out.write(report.getCSV());
+    } else if (reports != null) {
+        response.setHeader("Content-Disposition", ContentDisposition.attachment().filename("report.csv").build().toString());
+        for (ReportEvaluator report : reports) {
+            String filename = report.getName().replace("/", "---").replace(" ", "_");
+            String reportNameCell = SpreadsheetCsv.sanitizeCell(filename);
+            out.write("\"" + reportNameCell.replace("\"", "\"\"") + "\"," + report.getCSV() + '\n');
         }
     } else {
         response.setHeader("Content-Disposition", ContentDisposition.attachment().filename("error.csv").build().toString());
