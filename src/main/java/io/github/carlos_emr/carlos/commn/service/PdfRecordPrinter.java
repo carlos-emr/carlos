@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.commn.service;
 
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
@@ -767,9 +768,9 @@ public class PdfRecordPrinter {
                 phrase.add(chunk);
             }
             if (compact) {
-                phrase.add(note.getNote() + "\n");
+                phrase.add(NoteMarkdown.toPlainText(note.getNote()) /* printed without formatting marks (#4349) */ + "\n");
             } else {
-                phrase.add(note.getNote() + "\n\n");
+                phrase.add(NoteMarkdown.toPlainText(note.getNote()) + "\n\n");
             }
             p.add(phrase);
             document.add(p);

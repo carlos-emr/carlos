@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.print;
 
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
@@ -655,9 +656,9 @@ public class OscarChartPrinter implements java.io.Closeable {
                 PdfFonts.addText(phrase, "Impression/Plan: (" + formatter.format(note.getObservation_date()) + ")\n", obsfont);
             }
             if (compact) {
-                PdfFonts.addText(phrase, note.getNote() + "\n", phrase.getFont());
+                PdfFonts.addText(phrase, NoteMarkdown.toPlainText(note.getNote()) /* printed without formatting marks (#4349) */ + "\n", phrase.getFont());
             } else {
-                PdfFonts.addText(phrase, note.getNote() + "\n\n", phrase.getFont());
+                PdfFonts.addText(phrase, NoteMarkdown.toPlainText(note.getNote()) + "\n\n", phrase.getFont());
             }
             p.add(phrase);
             document.add(p);

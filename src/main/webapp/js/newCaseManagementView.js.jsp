@@ -2252,8 +2252,7 @@ function updateCPPNote() {
         //$(txt).style.height = divHeight;
 
         var txtId = "txt" + nId;
-        var line = $(txtId).innerHTML.substr(0, 90);
-        line = line.replace(/<br>/g, " ");
+        var line = noteSummaryHtml($(txtId), 90);
         var dateValue = $(dateId) != null ? $(dateId).innerHTML : "";
         dateValue = dateValue.substring(0, dateValue.indexOf(" "));
         line = "<div id='" + date + "' style='width:10%;'><b>" + dateValue + "<\/b><\/div><div id='" + content + "' style='float:left; width:70%;'>" + line + "<\/div>";
@@ -2300,7 +2299,7 @@ function updateCPPNote() {
 
         var dateValue = $("obs" + nId) != null ? $("obs" + nId).innerHTML : "";
         dateValue = dateValue.substring(0, dateValue.indexOf(" "));
-        var line = $("txt" + nId).innerHTML.substr(0, 90).replace(/<br>/g, " ");
+        var line = noteSummaryHtml($("txt" + nId), 90);
         $(txt).style.overflow = "hidden";
         $(txt).setStyle('height', '14px');
         $("txt" + nId).hide();
@@ -2456,7 +2455,7 @@ function updateCPPNote() {
         const noteId = "n" + id;
         const noteTxtId = "txt" + id;
         const quitImgId = "quitImg" + id;
-        const line = $(noteTxtId).innerHTML.substr(0, 50).replace(/<br>/g, " ");
+        const line = noteSummaryHtml($(noteTxtId), 50);
         $(noteTxtId).update(line);
         document.getElementById(quitImgId)?.remove();
 
@@ -2533,7 +2532,36 @@ function updateCPPNote() {
      * @param {Event} e - The click event on the note element
      */
     // The plain text of a rendered note view: <br> elements as newlines, entities decoded.
+    /**
+     * The start of a shown note as escaped HTML for its one-line folded view: its visible text (not
+     * the stored text in a formatted note's template), on one line, cut to max characters. Cutting
+     * text rather than HTML never leaves half a tag or entity (#4349).
+     */
+    function noteSummaryHtml(el, max) {
+        var text = "";
+        if (el) {
+            var clone = el.cloneNode(true);
+            var hidden = clone.querySelectorAll ? clone.querySelectorAll("template") : [];
+            for (var i = 0; i < hidden.length; i++) {
+                hidden[i].parentNode.removeChild(hidden[i]);
+            }
+            var breaks = clone.getElementsByTagName("br");
+            while (breaks.length > 0) {
+                breaks[0].parentNode.replaceChild(document.createTextNode(" "), breaks[0]);
+            }
+            text = (clone.textContent || "").replace(/\s+/g, " ").trim();
+        }
+        var div = document.createElement("div");
+        div.textContent = text.substr(0, max);
+        return div.innerHTML;
+    }
+
     function renderedNoteText(el) {
+        // A formatted note (#4349) keeps its stored text, marks and all, in a template.
+        var source = el.querySelector ? el.querySelector("template.note-src") : null;
+        if (source) {
+            return source.content.textContent;
+        }
         var clone = el.cloneNode(true);
         var breaks = clone.getElementsByTagName("br");
         while (breaks.length > 0) {

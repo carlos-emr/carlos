@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
@@ -200,7 +201,8 @@ public class ChartSpaceNoteSearchLoader {
             if (note == null || note.isLocked() || (note.isEmailNote() && !mayReadEmail)) {
                 continue;
             }
-            String text = note.getNote() == null ? "" : note.getNote();
+            // Shown without its formatting marks (NoteMarkdown): the snippet is plain text.
+            String text = NoteMarkdown.toPlainText(note.getNote());
             String provider = note.getProviderName() == null ? "" : note.getProviderName();
             StringBuilder all = new StringBuilder(text).append('\n').append(provider);
             if (note.getEditorNames() != null) {
