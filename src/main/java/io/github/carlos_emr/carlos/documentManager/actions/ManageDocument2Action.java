@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import org.springframework.web.context.WebApplicationContext;
@@ -1345,15 +1346,36 @@ public class ManageDocument2Action extends ActionSupport {
 
     /**
      * Keeps the popup in the application origin so the logout listener can close it.
-     * The stored body is isolated from the viewer with no sandbox permissions.
+     *
+     * <p>The stored body runs in an iframe whose sandbox grants only {@code allow-same-origin}:
+     * no scripts, forms, popups, plugins or top-level navigation, so stored markup stays inert.
+     * Same-origin access exists only so this viewer's own script can size the frame to the
+     * document. A fixed viewport-sized frame prints as a single clipped page; a frame as tall
+     * as its document prints every page. Sandbox flags persist across navigations inside the
+     * frame, so a link followed from the document is just as inert.</p>
      */
     private static void writeStoredDocumentViewer(HttpServletResponse response, String storedHtml) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         String viewer = """
                 <!doctype html><html><head><meta charset="utf-8"><title>Document</title>
-                <link rel="icon" href="../images/favicon.ico"></head><body>
-                <iframe sandbox title="Document" style="position:fixed;inset:0;width:100%;height:100%;border:0" srcdoc="
-                """ + Encode.forHtmlAttribute(storedHtml) + "\"></iframe></body></html>";
+                <link rel="icon" href="../images/favicon.ico">
+                <style>html,body{margin:0;height:100%}#storedDocument{display:block;width:100%;height:100%;border:0}                @media print{html,body{height:auto}}</style></head><body>
+                <iframe id="storedDocument" sandbox="allow-same-origin" title="Document" srcdoc="                """ + SafeEncode.forHtmlAttribute(storedHtml) + """
+                "></iframe>
+                <script>(function () {
+                  var frame = document.getElementById('storedDocument');
+                  function fit() {
+                    try {
+                      var doc = frame.contentDocument;
+                      if (!doc || !doc.documentElement) { return; }
+                      var height = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
+                      frame.style.height = Math.max(height, window.innerHeight) + 'px';
+                    } catch (e) { /* the frame stays viewport-sized */ }
+                  }
+                  frame.addEventListener('load', fit);
+                  window.addEventListener('beforeprint', fit);
+                  window.addEventListener('resize', fit);
+                }());</script></body></html>""";
         HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, viewer);
     }
 

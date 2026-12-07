@@ -2205,8 +2205,9 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getContentAsString()).contains("<iframe sandbox", "srcdoc=\"")
-                .doesNotContain("<script>alert(1)</script>");
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .doesNotContain("<script>alert(1)</script>", "allow-scripts", "allow-forms", "allow-popups",
+                        "allow-top-navigation", "allow-modals");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(request.getAttribute(
                 io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
@@ -2246,8 +2247,9 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getContentAsString()).contains("<iframe sandbox", "srcdoc=\"")
-                .doesNotContain("<script>alert(1)</script>");
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .doesNotContain("<script>alert(1)</script>", "allow-scripts", "allow-forms", "allow-popups",
+                        "allow-top-navigation", "allow-modals");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Disposition")).startsWith("inline;");
         assertThat(request.getAttribute(
@@ -2295,8 +2297,9 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getContentAsString()).contains("<iframe sandbox", "srcdoc=\"")
-                .doesNotContain("<script>alert(1)</script>");
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .doesNotContain("<script>alert(1)</script>", "allow-scripts", "allow-forms", "allow-popups",
+                        "allow-top-navigation", "allow-modals");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(request.getAttribute(
                 io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
@@ -2329,7 +2332,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         action = new TestManageDocument2Action();
         prepareDisplayDocument("legacy.html", null, "<html><body>Passive</body></html>");
         action.display();
-        assertThat(response.getContentAsString()).contains("<iframe sandbox", "Passive");
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "Passive");
         assertThat(response.getContentType()).startsWith("text/html");
     }
 

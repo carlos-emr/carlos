@@ -106,7 +106,9 @@ async function openStoredDocumentPopup(s) {
     (doctype,docClass,docdesc,docfilename,doccreator,source,program_id,updatedatetime,status,contenttype,
      contentdatetime,public1,observationdate,number_of_pages,restrictToProgram,docxml)
     VALUES ('others','',${sqlString(marker)},${sqlString(marker + '.html')},${sqlString(provider)},'',0,NOW(),'A',
-      'text/html; charset=UTF-8',NOW(),0,CURDATE(),1,0,${sqlString('<p id="document-body">' + marker + '</p>')});
+      'text/html; charset=UTF-8',NOW(),0,CURDATE(),1,0,${sqlString('<p id="document-body">' + marker + '</p>'
+        + '<script>document.body.setAttribute("data-script-ran", "yes")</script>'
+        + '<div id="document-tail" style="height:3000px"></div>')});
     SELECT LAST_INSERT_ID()`);
   await assert(/^[1-9]\d*$/.test(documentNo), 'HTML document fixture was not created');
   s.cleanup(() => {
@@ -133,10 +135,20 @@ async function openStoredDocumentPopup(s) {
   await popup.waitForLoadState('domcontentloaded');
   await assertAuthenticatedPage(popup, 'standalone HTML document viewer');
   const iframe = popup.locator('iframe[sandbox]');
-  await assert(await iframe.getAttribute('sandbox') === '', 'Stored document iframe has sandbox permissions');
-  const body = iframe.contentFrame().locator('#document-body');
+  // allow-same-origin only lets the viewer size the frame for printing; scripts stay disabled.
+  await assert(await iframe.getAttribute('sandbox') === 'allow-same-origin',
+    'Stored document iframe grants sandbox permissions beyond allow-same-origin');
+  const frame = iframe.contentFrame();
+  const body = frame.locator('#document-body');
   await body.waitFor({ state: 'visible' });
   await assert(await body.innerText() === marker, 'Stored HTML body was not rendered in the popup');
+  await assert(await frame.locator('body').getAttribute('data-script-ran') === null,
+    'A script in the stored HTML document ran inside the viewer');
+  // A viewport-sized frame prints one clipped page; the viewer grows it to the document.
+  await popup.waitForFunction(() => {
+    const viewer = document.getElementById('storedDocument');
+    return viewer && viewer.getBoundingClientRect().height >= 3000;
+  }, null, { timeout: 10000 });
   return popup;
 }
 
