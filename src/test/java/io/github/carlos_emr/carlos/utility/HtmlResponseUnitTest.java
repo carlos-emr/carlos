@@ -28,8 +28,11 @@ import java.nio.charset.StandardCharsets;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,6 +70,127 @@ class HtmlResponseUnitTest {
     void shouldIgnoreQuotedSemicolons_whenResolvingCharset() {
         assertThat(HtmlResponse.resolveCharset("text/html; title=\"a;b\"; charset=ISO-8859-1"))
                 .isEqualTo(StandardCharsets.ISO_8859_1);
+    }
+
+    @Nested
+    @DisplayName("decodeStoredHtml")
+    class DecodeStoredHtml {
+
+        private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
+
+        @Test
+        @DisplayName("should decode as UTF-8 when a bare content type holds valid UTF-8")
+        void shouldDecodeUtf8_whenBareContentTypeHoldsValidUtf8() {
+            byte[] html = "<p>Ren\u00e9e \u2014 37\u00b0C</p>".getBytes(StandardCharsets.UTF_8);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", html)).isEqualTo("<p>Ren\u00e9e \u2014 37\u00b0C</p>");
+        }
+
+        @Test
+        @DisplayName("should fall back to windows-1252 when bytes are not valid UTF-8")
+        void shouldFallBackToWindows1252_whenBytesAreNotValidUtf8() {
+            byte[] html = "<p>Ren\u00e9e \u2014 37\u00b0C 5\u00b5g</p>".getBytes(WINDOWS_1252);
+
+            assertThat(HtmlResponse.decodeStoredHtml(null, html)).isEqualTo("<p>Ren\u00e9e \u2014 37\u00b0C 5\u00b5g</p>");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "<meta charset=\"iso-8859-1\">",
+                "<META CHARSET=latin1>",
+                "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-1252\">"})
+        @DisplayName("should honour a meta charset when the content type declares none")
+        void shouldHonourMetaCharset_whenContentTypeDeclaresNone(String meta) {
+            // 0x80 is the euro sign in windows-1252, which browsers use for an ISO-8859-1 label.
+            byte[] html = ("<html><head>" + meta + "</head><body>Ren\u00e9e \u20ac</body></html>").getBytes(WINDOWS_1252);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", html)).endsWith("<body>Ren\u00e9e \u20ac</body></html>");
+        }
+
+        @Test
+        @DisplayName("should prefer the content type charset to a meta charset")
+        void shouldPreferContentTypeCharset_toMetaCharset() {
+            byte[] html = "<meta charset=\"windows-1252\"><p>Ren\u00e9e</p>".getBytes(StandardCharsets.UTF_8);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html; charset=UTF-8", html)).endsWith("<p>Ren\u00e9e</p>");
+        }
+
+        @Test
+        @DisplayName("should read an ISO-8859-1 content type charset as windows-1252")
+        void shouldReadIso88591ContentType_asWindows1252() {
+            byte[] html = "<p>\u20ac</p>".getBytes(WINDOWS_1252);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html; charset=ISO-8859-1", html)).isEqualTo("<p>\u20ac</p>");
+        }
+
+        @Test
+        @DisplayName("should let a byte order mark win and drop it from the text")
+        void shouldLetByteOrderMarkWin_andDropIt() {
+            byte[] body = "<p>Ren\u00e9e</p>".getBytes(StandardCharsets.UTF_8);
+            byte[] html = new byte[body.length + 3];
+            html[0] = (byte) 0xEF;
+            html[1] = (byte) 0xBB;
+            html[2] = (byte) 0xBF;
+            System.arraycopy(body, 0, html, 3, body.length);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html; charset=windows-1252", html)).isEqualTo("<p>Ren\u00e9e</p>");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"UTF-16BE", "UTF-16LE"})
+        @DisplayName("should decode UTF-16 when the document starts with its byte order mark")
+        void shouldDecodeUtf16_whenDocumentStartsWithItsByteOrderMark(String charsetName) {
+            Charset charset = Charset.forName(charsetName);
+            byte[] bom = "\uFEFF".getBytes(charset);
+            byte[] body = "<p>Ren\u00e9e</p>".getBytes(charset);
+            byte[] html = new byte[bom.length + body.length];
+            System.arraycopy(bom, 0, html, 0, bom.length);
+            System.arraycopy(body, 0, html, bom.length, body.length);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", html)).isEqualTo("<p>Ren\u00e9e</p>");
+        }
+
+        @Test
+        @DisplayName("should read a UTF-16 meta charset as UTF-8")
+        void shouldReadUtf16MetaCharset_asUtf8() {
+            byte[] html = "<meta charset=\"utf-16\"><p>Ren\u00e9e</p>".getBytes(StandardCharsets.UTF_8);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", html)).endsWith("<p>Ren\u00e9e</p>");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"text/html; charset=not-a-charset", "text/html; charset=bad charset", "text/html; charset=\"\""})
+        @DisplayName("should sniff when the content type charset is unusable")
+        void shouldSniff_whenContentTypeCharsetIsUnusable(String contentType) {
+            byte[] html = "<p>Ren\u00e9e</p>".getBytes(WINDOWS_1252);
+
+            assertThat(HtmlResponse.decodeStoredHtml(contentType, html)).isEqualTo("<p>Ren\u00e9e</p>");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<meta charset=\"no-such-charset\">", "<meta charset=\"bad:name\">"})
+        @DisplayName("should ignore a meta charset that names no known charset")
+        void shouldIgnoreMetaCharset_whenItNamesNoKnownCharset(String meta) {
+            byte[] html = (meta + "<p>Ren\u00e9e</p>").getBytes(WINDOWS_1252);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", html)).endsWith("<p>Ren\u00e9e</p>");
+        }
+
+        @Test
+        @DisplayName("should not look for a meta charset past the standard prescan window")
+        void shouldNotLookForMetaCharset_pastPrescanWindow() {
+            String late = "<!--" + "x".repeat(1100) + "--><meta charset=\"windows-1252\"><p>caf\u00e9</p>";
+            byte[] html = late.getBytes(StandardCharsets.UTF_8);
+
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", html)).isEqualTo(late);
+        }
+
+        @Test
+        @DisplayName("should return empty text when there are no bytes")
+        void shouldReturnEmptyText_whenThereAreNoBytes() {
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", null)).isEmpty();
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", new byte[0])).isEmpty();
+        }
     }
 
     @Test

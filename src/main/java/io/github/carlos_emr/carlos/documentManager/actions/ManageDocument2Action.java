@@ -1332,7 +1332,7 @@ public class ManageDocument2Action extends ActionSupport {
             return;
         }
         if (isHtml) {
-            writeStoredDocumentViewer(response, new String(contentBytes, HtmlResponse.resolveCharset(contentType)));
+            writeStoredDocumentViewer(response, HtmlResponse.decodeStoredHtml(contentType, contentBytes));
             return;
         }
         response.setContentType(contentType);

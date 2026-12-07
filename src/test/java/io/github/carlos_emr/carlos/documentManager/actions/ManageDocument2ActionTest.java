@@ -37,6 +37,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.io.PrintWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -2291,6 +2292,22 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute(
                 io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<html><head><meta charset=\"iso-8859-1\"></head><body>Ren\u00e9e 37\u00b0C 5\u00b5g</body></html>",
+            "<html><body>Ren\u00e9e 37\u00b0C 5\u00b5g</body></html>"})
+    @DisplayName("should show a Latin-1 HTML document stored without a charset as its own characters")
+    void shouldDecodeLegacyLatin1Html_whenStoredContentTypeHasNoCharset(String document) throws Exception {
+        Files.write(tempDir.resolve("legacy.html"), document.getBytes(StandardCharsets.ISO_8859_1));
+        prepareDisplayDocument("legacy.html", "text/html", "");
+
+        action.display();
+
+        assertThat(response.getContentAsString())
+                .contains("Ren\u00e9e 37\u00b0C 5\u00b5g")
+                .doesNotContain("\uFFFD");
     }
 
     @ParameterizedTest
