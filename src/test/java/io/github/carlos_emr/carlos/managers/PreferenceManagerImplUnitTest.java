@@ -428,6 +428,19 @@ class PreferenceManagerImplUnitTest {
         }
 
         @Test
+        @DisplayName("should write the calendar year, not the week year, for a date at the turn of the year")
+        void shouldWriteTheCalendarYear_atTheTurnOfTheYear() {
+            // 30 Dec 2019 and 1 Jan 2021 fall in the first week of the following and the last week of the
+            // previous week-year in most locales, so a week-year pattern would print 2020 for both.
+            List<CaseManagementNoteExt> rows = List.of(
+                    ext("Start Date", null, day(2019, 12, 30)),
+                    ext("Resolution Date", null, day(2021, 1, 1)));
+
+            assertThat(PreferenceManagerImpl.getNoteExt("Start Date", rows)).isEqualTo("2019-12-30");
+            assertThat(PreferenceManagerImpl.getNoteExt("Resolution Date", rows)).isEqualTo("2021-01-01");
+        }
+
+        @Test
         @DisplayName("should write the date in the server's own day, zero-padded")
         void shouldWriteTheDate_zeroPadded() {
             List<CaseManagementNoteExt> rows = List.of(ext("Start Date", null, day(2021, 2, 3)));
