@@ -264,6 +264,58 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseBeforeReadingTheLogin_whenNoAdministratorIsSignedIn() {
+        // Admin write is held through the method check, but there is no signed-in actor whose
+        // scope the target could be checked against, so nothing is read or written.
+        org.springframework.mock.web.MockHttpSession anonymous = new org.springframework.mock.web.MockHttpSession();
+        anonymous.setAttribute("user", "999998");
+        request.setSession(anonymous);
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verifyNoInteractions(securityDao);
+    }
+
+    @Test
+    void shouldRefuseTheEdit_whenTheSubmittedProviderNoIsBlank() {
+        request.setParameter("provider_no", "   ");
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(targetValidator, never()).mayAdministerProvider(any(), anyString());
+        verify(securityDao, never()).findForUpdate(any());
+        verify(securityDao, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldClearTheExpiryFlag_whenTheCheckboxIsNotPosted() throws Exception {
+        login.setBExpireset(1);
+        renderAndPost(SecurityEditVersion.of(login));
+        request.removeParameter("b_ExpireSet");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
+        assertThat(login.getBExpireset()).isZero();
+        verify(securityDao).saveEntity(login);
+    }
+
+    @Test
+    void shouldReportFailureWithoutReadingAnyLogin_whenSecurityNoIsMissing() throws Exception {
+        request.removeParameter("security_no");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
+        verify(targetValidator, never()).mayAdministerLogin(any(), any());
+        verifyNoInteractions(securityDao);
+    }
+
+    @Test
     void shouldAcceptExpireFlagAndRejectNullProviderNo_whenUpdatingLogin() throws Exception {
         io.github.carlos_emr.carlos.utility.LoggedInInfo authenticatedNonSuper =
                 mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);

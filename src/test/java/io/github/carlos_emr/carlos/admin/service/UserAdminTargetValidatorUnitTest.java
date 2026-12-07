@@ -51,6 +51,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -398,6 +400,39 @@ class UserAdminTargetValidatorUnitTest {
             when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "456")).thenReturn(true);
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$123", "r")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$456", "r")).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("Shared staff administration lock")
+    class StaffAdministrationLock {
+
+        @Test
+        void shouldTakeTheLockThenRefuse_whenNoAdministratorIsSignedIn() {
+            assertThatThrownBy(() -> validator.lockForStaffAdministration(null))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verify(secRoleDao).lockRoleAdministration();
+        }
+
+        @Test
+        void shouldAllowFullAndDelegatedAdministrators_afterRecheckingUnderTheLock() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            validator.lockForStaffAdministration(actor);
+
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            assertThat(validator.changeStaffLogin(actor, () -> "written")).isEqualTo("written");
+            verify(secRoleDao, times(2)).lockRoleAdministration();
+        }
+
+        @Test
+        void shouldRefuseBeforeTheWrite_whenTheAdministratorNoLongerHoldsUserAdminWrite() {
+            // Rights read after the lock decide: a grant removed a moment earlier is honoured.
+            assertThatThrownBy(() -> validator.changeStaffLogin(actor, () -> {
+                throw new AssertionError("The login writer ran without current authority");
+            })).isInstanceOf(SecurityException.class).hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verify(secRoleDao).lockRoleAdministration();
         }
     }
 }
