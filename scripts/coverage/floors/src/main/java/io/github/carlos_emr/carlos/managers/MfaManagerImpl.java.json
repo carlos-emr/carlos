@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/MfaManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d7946e590bef4890d2f6999d3c2af17d992f13fe"
+  },
+  "evidenceSha256": "1bb858e41509cbfb48b7fb8b3f4478f222af013b811e6944b01ac1844c119441"
+}
