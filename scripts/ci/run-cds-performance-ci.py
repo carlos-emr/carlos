@@ -116,6 +116,7 @@ def main() -> int:
     )
     parser.add_argument("--cli-source", type=Path, required=True)
     parser.add_argument("--build-container", default="carlos-tomcat-dev")
+    parser.add_argument("--maven", default="mvn")
     args = parser.parse_args()
     repository = Path(__file__).resolve().parents[2]
     nonce = uuid.uuid4().hex
@@ -199,7 +200,7 @@ def main() -> int:
                               "-t", image, str(context)])
             # One Maven writer and a real WAR: no substitutions of test classes in the installed engine.
             status["stage"] = "CANDIDATE_WAR_BUILD"
-            build(["mvn", "-B", "-DskipTests", "package"])
+            build([args.maven, "-B", "-DskipTests", "package"])
             wars = list((repository / "target").glob("carlos-*.war"))
             if len(wars) != 1 or wars[0].is_symlink():
                 raise RuntimeError("one exact packaged candidate WAR is required")
@@ -301,7 +302,7 @@ def main() -> int:
             cp_file = "/workspace/target/cds-performance-dependencies.txt"
             build(
                 [
-                    "mvn",
+                    args.maven,
                     "-B",
                     "-q",
                     "dependency:build-classpath",

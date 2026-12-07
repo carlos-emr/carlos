@@ -30,11 +30,13 @@ WRAPPER = '/workspace/.github/actions/dev-container/bin/mvn'
 SETTINGS = ROOT / '.github/actions/dev-container/maven-alternate-central-settings.xml'
 GOOGLE_CENTRAL = 'https://storage.googleapis.com/maven-central/maven2'
 WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.yml',
-             'cds-export-installed.yml', 'maven-project.yml', 'sonarcloud.yml')
+             'cds-export-installed.yml', 'cds-import-performance.yml', 'cds-export-performance.yml',
+             'maven-project.yml', 'sonarcloud.yml')
 # The CDS harnesses run Maven in the build container from their --maven option. Its
 # default, plain mvn, stays for runs outside these workflows (the native tier's release
 # verifier, the documented manual runs), so each workflow passes the wrapper to the harness.
-HARNESSES = ('scripts/ci/run-cds-native-tier.py', 'scripts/ci/run-cds-export-installed-ci.py')
+HARNESSES = ('scripts/ci/run-cds-native-tier.py', 'scripts/ci/run-cds-export-installed-ci.py',
+             'scripts/ci/run-cds-performance-ci.py')
 # `make` (.devcontainer/development/scripts/make), a bare `mvn` and the Maven scripts in
 # maven-project.yml look Maven up on PATH, so their container script must first put the
 # wrapper on the container's own PATH: escaped in a double-quoted script, so that the
@@ -70,6 +72,12 @@ CENTRAL_RATE_LIMIT = (
     '(https://repo.maven.apache.org/maven2): transfer failed for '
     'https://repo.maven.apache.org/maven2/org/springframework/spring-framework-bom/7.0.11/'
     'spring-framework-bom-7.0.11.pom, status: 429 @ line 500, column 25')
+LOCK_PLUGIN_RATE_LIMIT = (
+    '[ERROR] Plugin se.vandmo:dependency-lock-maven-plugin:1.1.1 or one of its dependencies could not be resolved:\n'
+    '[ERROR] \tThe following artifacts could not be resolved: se.vandmo:dependency-lock-maven-plugin:pom:1.1.1 '
+    '(absent): Could not transfer artifact se.vandmo:dependency-lock-maven-plugin:pom:1.1.1 from/to central '
+    '(https://repo.maven.apache.org/maven2): transfer failed for https://repo.maven.apache.org/maven2/'
+    'se/vandmo/dependency-lock-maven-plugin/1.1.1/dependency-lock-maven-plugin-1.1.1.pom, status: 429')
 SUREFIRE_PROVIDER_RATE_LIMIT = (
     '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test '
     '(default-test) on project carlos: Failed to collect dependencies at '
@@ -447,7 +455,7 @@ sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
             return completed, json.loads(calls.read_text())
 
     def test_wrapper_retries_a_quiet_central_rate_limit_once_through_the_mirror(self):
-        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT, BUILD_JOB_RATE_LIMIT):
+        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT, BUILD_JOB_RATE_LIMIT, LOCK_PLUGIN_RATE_LIMIT):
             with self.subTest(message=message):
                 completed, calls = self.run_wrapper(message, 1)
                 self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
