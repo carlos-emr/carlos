@@ -46,6 +46,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
 /**
@@ -109,6 +111,18 @@ class ProgramQueueManagerImplUnitTest {
         assertThatThrownBy(() -> manager.getProgramQueue("q"))
                 .isInstanceOf(NumberFormatException.class);
         verifyNoInteractions(queueDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" 12", "12 "})
+    @DisplayName("should refuse an id with a space around it and not trim it")
+    void shouldThrowNumberFormat_whenAnIdHasASpaceAround(String padded) {
+        assertThatThrownBy(() -> manager.getProgramQueue(padded)).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.getActiveProgramQueue(padded, "42")).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.getActiveProgramQueue("7", padded)).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.rejectQueue(padded, "42", "n", "r")).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.rejectQueue("7", padded, "n", "r")).isInstanceOf(NumberFormatException.class);
+        verifyNoInteractions(queueDao, referralDao);
     }
 
     @Test
