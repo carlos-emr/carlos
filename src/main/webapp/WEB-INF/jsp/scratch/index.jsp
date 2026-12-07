@@ -400,10 +400,10 @@
             <button type="button" id="openCurrentScratch" onclick="openCurrentScratch()" hidden>Open current scratchpad</button>
         </div>
         <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post"
-              data-max-bytes="<carlos:encode value='<%= ScratchPad.MAX_TEXT_UTF8_BYTES %>' context="htmlAttribute"/>"
-              data-versions-offset="<carlos:encode value='<%= dateIdList.size() %>' context="htmlAttribute"/>"
+              data-max-bytes="<carlos:encode value='<%= Integer.toString(ScratchPad.MAX_TEXT_UTF8_BYTES) %>' context="htmlAttribute"/>"
+              data-versions-offset="<carlos:encode value='<%= Integer.toString(dateIdList.size()) %>' context="htmlAttribute"/>"
               data-history-day="<carlos:encode value='<%= initialVersionsPage.historyDay() %>' context="htmlAttribute"/>"
-              data-versions-page-size="<carlos:encode value='<%= pageSize %>' context="htmlAttribute"/>">
+              data-versions-page-size="<carlos:encode value='<%= Integer.toString(pageSize) %>' context="htmlAttribute"/>">
             <input type="hidden" name="id" id="curr_id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>" />
             <input type="hidden" name="windowId" id="windowId" value="<%=String.valueOf(System.nanoTime())%>" />
             <input type="hidden" name="dirty" value=false id="dirty" />
