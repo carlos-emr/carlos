@@ -894,7 +894,7 @@
                             <div class="col-lg-5 text-end DoNotPrint">
                                 <button type="button" class="btn btn-sm btn-secondary"
                                         onclick="fsPopup(465,635,'<%= SafeEncode.forJavaScriptAttribute(
-                                                request.getContextPath() + "/prevention/AddPrevention?prevention="
+                                                request.getContextPath() + "/prevention/ViewAddPreventionData?prevention="
                                                 + SafeEncode.forUriComponent(prevType) + "&demographic_no=" + safeDemoNoUri) %>','addPreventionData<%= Math.abs(prevType.hashCode()) %>')">
                                     <i class="fa-solid fa-plus"></i>
                                 </button>
@@ -915,7 +915,7 @@
                             <div class="prevention-value" role="button" tabindex="0"
                                  onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                                  onclick="fsPopup(465,635,'<%= SafeEncode.forJavaScriptAttribute(
-                                         request.getContextPath() + "/prevention/AddPrevention?id="
+                                         request.getContextPath() + "/prevention/ViewAddPreventionData?id="
                                          + SafeEncode.forUriComponent(String.valueOf(hdata.get("id")))
                                          + "&demographic_no=" + safeDemoNoUri) %>','addPreventionData')"
                                  data-bs-toggle="popover" data-bs-html="true" data-bs-trigger="hover focus"
