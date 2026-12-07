@@ -103,6 +103,11 @@ class ObecDataWriteFileUnitTest {
         assertThat(Files.readString(obecDir.resolve(second))).isEqualTo("OBEC-SECOND");
     }
     @Test
+    void shouldReturnNoFilename_whenDocumentDirectoryPropertiesAreMissing() {
+        assertThat(new ObecData().writeFile("OBEC", null)).isEmpty();
+    }
+
+    @Test
     void shouldReturnNoFilename_whenEveryCandidateAlreadyExists() {
         Properties properties = new Properties();
         properties.setProperty("DOCUMENT_DIR", documentDir.toString());
