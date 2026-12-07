@@ -45,8 +45,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  * Runs the two "attached to" queries of {@link HRMDocumentToDemographicDao}
  * ({@code findHRMDocumentsAttachedToConsultation} and {@code findHRMDocumentsAttachedToEForm}) against an
  * isolated in-memory H2 database with the real Hibernate mappings of {@link HRMDocumentToDemographic},
- * {@link ConsultDocs} and {@link EFormDocs}. No other test calls them. {@code HRMDocumentToDemographicDaoIntegrationTest}
- * needs the whole Spring context and covers the other methods. No Spring context is started; the DAO's entity
+ * {@link ConsultDocs} and {@link EFormDocs}. No other test calls them. {@code HRMDocumentToDemographicDaoIntegrationTest} (through the Spring
+ * context) only persists, finds a row and calls {@code findHrmIdsForDemographic}.
+ * No Spring context is started; the DAO's entity
  * manager is set by reflection, as the field is injected in production. All ids are synthetic.
  *
  * <p>Limits of this harness. Both queries are plain JPQL with a sub-select, with no vendor syntax, so nothing
