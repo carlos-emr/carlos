@@ -58,7 +58,72 @@ public class RptResultStruct {
     private static final String CELL_START = "<td>";
     private static final String CELL_END = "</td>";
 
-    public record StructuredResult(String html, int rowCount, boolean truncated, boolean rowLimitReached) {
+    /**
+     * One rendered result.
+     *
+     * @param html encoded table markup
+     * @param rowCount rows rendered
+     * @param truncated whether the output budget cut the table short
+     * @param rowLimitReached whether rows beyond the row limit were left out
+     * @param withheldRows rows the patient filter left out (always 0 for an unfiltered result)
+     */
+    public record StructuredResult(String html, int rowCount, boolean truncated, boolean rowLimitReached,
+            int withheldRows) {
+
+        /** An unfiltered result: no rows were withheld. */
+        public StructuredResult(String html, int rowCount, boolean truncated, boolean rowLimitReached) {
+            this(html, rowCount, truncated, rowLimitReached, 0);
+        }
+    }
+
+    /**
+     * Which rows of a result that carries a patient number column may be shown (issue #6628).
+     *
+     * <p>A row whose patient column holds a positive patient number is shown only when
+     * {@code allowedPatient} accepts that number. Every other row names no patient: the column is
+     * NULL or blank, holds CARLOS's "no patient" values 0 or a negative number (for example an
+     * appointment booked for no patient), or holds something that is not a patient number. Such a
+     * row is about no patient the caller could be locked out of, so it is shown when
+     * {@code showRowsWithoutPatient} is true; a caller with patient lockouts gets
+     * {@code false}, so their results fail closed.</p>
+     *
+     * @param patientColumn 1-based index of the patient number column
+     * @param allowedPatient accepts the positive patient numbers the caller may see
+     * @param showRowsWithoutPatient whether rows that name no patient are shown
+     */
+    record PatientRowFilter(int patientColumn, IntPredicate allowedPatient, boolean showRowsWithoutPatient) {
+
+        PatientRowFilter {
+            if (patientColumn <= 0 || allowedPatient == null) {
+                throw new IllegalArgumentException("A patient row filter needs a column and a predicate");
+            }
+        }
+
+        /**
+         * The positive patient number a row names, or {@code null} when it names none.
+         *
+         * @param raw the text of the patient column, {@code null} for SQL NULL
+         * @return the patient number, or {@code null} for NULL, blank, zero, negative or non-numeric text
+         */
+        static Integer patientNumber(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            try {
+                int parsed = Integer.parseInt(raw.trim());
+                return parsed > 0 ? parsed : null;
+            } catch (NumberFormatException _) {
+                return null;
+            }
+        }
+
+        boolean permits(List<String> row) {
+            if (patientColumn > row.size()) {
+                return false;
+            }
+            Integer patient = patientNumber(row.get(patientColumn - 1));
+            return patient == null ? showRowsWithoutPatient : allowedPatient.test(patient);
+        }
     }
     
     public static String getStructure(ResultSet rs) throws SQLException {
@@ -99,24 +164,8 @@ public class RptResultStruct {
      */
     public static StructuredResult getStructureWithCount(ResultSet rs, int maxOutputCharacters, int maxRows)
             throws SQLException {
-        return getStructureWithCount(rs, maxOutputCharacters, maxRows, -1, null);
-    }
-
-    /**
-     * Generates an encoded HTML table within output and row budgets, optionally filtering
-     * rows by a demographic identifier column predicate.
-     *
-     * @param rs                  ResultSet positioned before its first row
-     * @param maxOutputCharacters int maximum rendered HTML characters
-     * @param maxRows             int maximum rows to render
-     * @param demographicColumn   int 1-based column index of the demographic ID, or {@code -1} if unfiltered
-     * @param allowedDemographic  IntPredicate returning true when the row's demographic ID may be rendered
-     * @return StructuredResult encoded HTML markup, rendered row count, and truncation state
-     * @throws SQLException if the result set cannot be read
-     */
-    public static StructuredResult getStructureWithCount(ResultSet rs, int maxOutputCharacters, int maxRows,
-                                                         int demographicColumn, IntPredicate allowedDemographic)
-            throws SQLException {
+        // Patient-filtered results never stream: they are buffered, the ResultSet is closed, and the
+        // patient numbers are checked in one batch (bufferRows/renderBufferedRows).
         validateLimits(maxOutputCharacters, maxRows);
         LimitedHtmlBuilder html = new LimitedHtmlBuilder(maxOutputCharacters);
         ResultSetMetaData rsmd = rs.getMetaData();
@@ -132,22 +181,11 @@ public class RptResultStruct {
         boolean stopRendering = false;
         String rowColor = "rowColor1";
         while (!stopRendering && rowCount < maxRows && rs.next()) {
-            if (!isRowPermitted(rs, demographicColumn, allowedDemographic)) {
-                continue;
-            }
             rowCount++;
             stopRendering = !appendRow(html, rs, columnTypes, rowColor);
             rowColor = rowColor.equals("rowColor1") ? "rowColor2" : "rowColor1";
         }
-        boolean rowLimitReached = false;
-        if (!stopRendering && rowCount == maxRows) {
-            while (rs.next()) {
-                if (isRowPermitted(rs, demographicColumn, allowedDemographic)) {
-                    rowLimitReached = true;
-                    break;
-                }
-            }
-        }
+        boolean rowLimitReached = !stopRendering && rowCount == maxRows && rs.next();
         html.appendClosingMarkup(TABLE_END);
         return new StructuredResult(html.toString(), rowCount, html.isTruncated(), rowLimitReached);
     }
@@ -228,24 +266,37 @@ public class RptResultStruct {
     }
 
     /**
-     * Renders a {@link BufferedResult} into an HTML table after filtering rows against a
-     * precomputed batch {@code allowedDemographic} predicate.
+     * Renders a {@link BufferedResult} into an HTML table, leaving out the rows {@code filter}
+     * does not permit and counting them.
+     *
+     * @param buffered the rows read from the closed ResultSet
+     * @param maxOutputCharacters maximum number of rendered HTML characters
+     * @param maxRows maximum number of rows to render
+     * @param filter which rows may be shown
+     * @return the table, its row count, truncation state and the number of rows withheld
      */
     static StructuredResult renderBufferedRows(BufferedResult buffered, int maxOutputCharacters, int maxRows,
-                                               int demographicColumn, IntPredicate allowedDemographic) {
+                                               PatientRowFilter filter) {
         validateLimits(maxOutputCharacters, maxRows);
+        // Counted over every buffered row, not only those rendered before the output budget ran
+        // out, so the page can say how many rows the patient filter left out.
+        int withheldRows = 0;
+        for (List<String> row : buffered.rows()) {
+            if (!filter.permits(row)) {
+                withheldRows++;
+            }
+        }
         LimitedHtmlBuilder html = new LimitedHtmlBuilder(maxOutputCharacters);
         html.appendMarkup("<table id='results'>");
         if (!appendBufferedHeaders(html, buffered.headers())) {
             html.appendClosingMarkup(TABLE_END);
-            return new StructuredResult(html.toString(), 0, true, false);
+            return new StructuredResult(html.toString(), 0, true, false, withheldRows);
         }
         int rowCount = 0;
-        boolean stopRendering = false;
         boolean rowLimitReached = false;
         String rowColor = "rowColor1";
         for (List<String> row : buffered.rows()) {
-            if (!isBufferedRowPermitted(row, demographicColumn, allowedDemographic)) {
+            if (!filter.permits(row)) {
                 continue;
             }
             if (rowCount >= maxRows) {
@@ -253,8 +304,7 @@ public class RptResultStruct {
                 break;
             }
             rowCount++;
-            stopRendering = !appendBufferedRow(html, row, rowColor);
-            if (stopRendering) {
+            if (!appendBufferedRow(html, row, rowColor)) {
                 break;
             }
             rowColor = rowColor.equals("rowColor1") ? "rowColor2" : "rowColor1";
@@ -263,7 +313,8 @@ public class RptResultStruct {
             rowLimitReached = true;
         }
         html.appendClosingMarkup(TABLE_END);
-        return new StructuredResult(html.toString(), rowCount, html.isTruncated() || buffered.cellTruncated(), rowLimitReached);
+        return new StructuredResult(html.toString(), rowCount, html.isTruncated() || buffered.cellTruncated(),
+                rowLimitReached, withheldRows);
     }
 
     private static boolean appendBufferedHeaders(LimitedHtmlBuilder html, List<String> headers) {
@@ -292,42 +343,6 @@ public class RptResultStruct {
             }
         }
         return html.appendMarkup("</tr>");
-    }
-
-    private static boolean isBufferedRowPermitted(List<String> row, int demographicColumn, IntPredicate allowedDemographic) {
-        if (demographicColumn <= 0 || allowedDemographic == null) {
-            return true;
-        }
-        if (demographicColumn > row.size()) {
-            return false;
-        }
-        String raw = row.get(demographicColumn - 1);
-        if (raw == null) {
-            return false;
-        }
-        try {
-            int id = Integer.parseInt(raw.trim());
-            return id > 0 && allowedDemographic.test(id);
-        } catch (NumberFormatException _) {
-            return false;
-        }
-    }
-
-    private static boolean isRowPermitted(ResultSet rs, int demographicColumn, IntPredicate allowedDemographic)
-            throws SQLException {
-        if (demographicColumn <= 0 || allowedDemographic == null) {
-            return true;
-        }
-        String raw = rs.getString(demographicColumn);
-        if (raw == null) {
-            return false;
-        }
-        try {
-            int id = Integer.parseInt(raw.trim());
-            return id > 0 && allowedDemographic.test(id);
-        } catch (NumberFormatException _) {
-            return false;
-        }
     }
 
     private static void validateLimits(int maxOutputCharacters, int maxRows) {

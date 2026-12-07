@@ -353,6 +353,10 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
             assertThat(result.rowCount()).isEqualTo(1);
             assertThat(result.html()).contains("AllowedPatient").doesNotContain("LockedPatient");
+            // The page says the result is limited on every run, and gets no count: whether a row
+            // was withheld would tell the user whether the locked patient matched the query.
+            assertThat(result.patientRestricted()).isTrue();
+            assertThat(result.withheldRows()).isZero();
             // Verified single batch authorization call (no N+1 per-row storm)
             org.mockito.Mockito.verify(resolver, org.mockito.Mockito.times(1))
                     .filterAllowedDemographics(eq(loggedInInfo), any());
@@ -360,19 +364,21 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             // Synthetic literal alias bypass attempt must be rejected
             assertThatThrownBy(() -> data.execute(
                     "SELECT 101 AS demographic_no, last_name FROM demographic", props, "999998"))
-                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+                    .isInstanceOf(QueryByExampleScopeRefusedException.class)
+                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
 
             // Multi-demographic self-join bypass attempt must be rejected
             assertThatThrownBy(() -> data.execute(
                     "SELECT d1.demographic_no, d2.last_name FROM demographic d1 JOIN demographic d2 ON d1.demographic_no = 101",
                     props, "999998"))
-                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+                    .isInstanceOf(QueryByExampleScopeRefusedException.class);
             assertThatThrownBy(() -> data.execute("""
                     SELECT d.demographic_no, m.dataField FROM demographic d
                     JOIN measurements m ON m.demographic_no = 102 WHERE d.demographic_no = 101
-                    """, props, "999998")).isInstanceOf(QueryByExampleAccessDeniedException.class);
+                    """, props, "999998")).isInstanceOf(QueryByExampleScopeRefusedException.class);
             assertThatThrownBy(() -> data.execute("SELECT last_name FROM demographic", props, "999998"))
-                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+                    .isInstanceOf(QueryByExampleScopeRefusedException.class)
+                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
         }
     }
 
@@ -387,15 +393,18 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldIgnoreRowsWithMissingOrInvalidPatientNumbersWhenApplyingReportScope() throws Exception {
+    void shouldKeepRowsThatNameNoPatient_whenTheCallerHasNoPatientLockouts() throws Exception {
         String url = "jdbc:h2:mem:qbe_invalid_id_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
         try (Connection setup = DriverManager.getConnection(url, "sa", ""); var statement = setup.createStatement()) {
             statement.execute("CREATE TABLE measurements (patient_id VARCHAR(24), dataField VARCHAR(24))");
             statement.execute("INSERT INTO measurements VALUES ('101', 'visible'), (NULL, 'missing'), "
-                    + "('   ', 'blank'), ('unknown', 'malformed'), ('0', 'invalid')");
+                    + "('   ', 'blank'), ('unknown', 'malformed'), ('0', 'nopatient'), ('102', 'mergedaway')");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
             when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
             when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
+            // 102 is locked for everyone (a merged-away chart): not one of this caller's own
+            // lockouts, so the caller is not patient-restricted, but its row is still withheld.
+            when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(false);
 
             var resolver = new ReportCohortAccessResolver(securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
             var data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
@@ -406,11 +415,16 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
             var result = data.execute("SELECT patient_id, dataField FROM measurements", properties, "999998");
 
-            assertThat(result.rowCount()).isEqualTo(1);
-            assertThat(result.html()).contains("visible").doesNotContain("missing", "blank", "malformed", "invalid");
+            // A row that names no patient (an appointment booked for no one, an unmatched outer
+            // join) is about no patient the caller could be locked out of: it stays (#6628).
+            assertThat(result.rowCount()).isEqualTo(5);
+            assertThat(result.html()).contains("visible", "missing", "blank", "malformed", "nopatient")
+                    .doesNotContain("mergedaway");
+            assertThat(result.withheldRows()).isEqualTo(1);
+            assertThat(result.patientRestricted()).isFalse();
 
             assertThat(data.execute("SELECT patient_id, dataField FROM measurements WHERE patient_id IS NULL",
-                    properties, "999998").rowCount()).isZero();
+                    properties, "999998").rowCount()).isEqualTo(1);
         }
     }
 
@@ -435,7 +449,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             Properties props = new Properties();
             props.setProperty("db_name", "testdb");
             assertThatThrownBy(() -> data.execute("SELECT demographic_no, last_name FROM demographic", props, "999998"))
-                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+                    .isInstanceOf(QueryByExampleScopeRefusedException.class)
+                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
         }
     }
 
