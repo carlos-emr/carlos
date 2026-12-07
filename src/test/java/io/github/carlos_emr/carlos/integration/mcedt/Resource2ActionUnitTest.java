@@ -470,6 +470,8 @@ class Resource2ActionUnitTest {
             assertThat(action.getActionMessages()).isEmpty();
             assertThat(action.getActionErrors()).containsExactly("TEXT");
             assertThat(logs.messages()).containsExactly("Unable to delete");
+            assertThat(logs.events().get(0).getLevel()).isEqualTo(org.apache.logging.log4j.Level.ERROR);
+            assertThat(logs.events().get(0).getThrown()).isInstanceOf(IllegalStateException.class).hasMessage("fake failure");
         }
     }
 
@@ -531,6 +533,8 @@ class Resource2ActionUnitTest {
             assertThat(action.getActionErrors()).containsExactly("TEXT");
             assertThat(action.getActionMessages()).isEmpty();
             assertThat(logs.messages()).containsExactly("Unable to submit");
+            assertThat(logs.events().get(0).getLevel()).isEqualTo(org.apache.logging.log4j.Level.ERROR);
+            assertThat(logs.events().get(0).getThrown()).isInstanceOf(IllegalStateException.class).hasMessage("fake failure");
         }
     }
 
@@ -610,6 +614,8 @@ class Resource2ActionUnitTest {
             long after = System.currentTimeMillis();
             assertThat(scenario.response.getContentType()).isEqualTo("application/zip");
             assertThat(scenario.response.getHeader("Content-Transfer-Encoding")).isEqualTo("binary");
+            // The mock response is committed by a flush of its output stream: the action flushes after each entry.
+            assertThat(scenario.response.isCommitted()).isTrue();
             String disposition = scenario.response.getHeader("Content-Disposition");
             assertThat(disposition).matches("attachment; filename=\"mcedt_download_\\d+\\.zip\"");
             long stamp = Long.parseLong(disposition.replaceAll("\\D+", ""));
@@ -785,6 +791,8 @@ class Resource2ActionUnitTest {
             assertThat(action.getDetail()).isNull();
             assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST)).isNull();
             assertThat(logs.messages()).containsExactly("Unable to load resource list ");
+            assertThat(logs.events().get(0).getLevel()).isEqualTo(org.apache.logging.log4j.Level.ERROR);
+            assertThat(logs.events().get(0).getThrown()).isInstanceOf(IllegalStateException.class).hasMessage("fake failure");
         }
     }
 
@@ -806,6 +814,8 @@ class Resource2ActionUnitTest {
             assertThat(action.getTypeListResult()).isNull();
             assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_TYPE_LIST)).isNull();
             assertThat(logs.messages()).containsExactly("Unable to load type list");
+            assertThat(logs.events().get(0).getLevel()).isEqualTo(org.apache.logging.log4j.Level.ERROR);
+            assertThat(logs.events().get(0).getThrown()).isInstanceOf(IllegalStateException.class).hasMessage("fake failure");
         }
     }
 
