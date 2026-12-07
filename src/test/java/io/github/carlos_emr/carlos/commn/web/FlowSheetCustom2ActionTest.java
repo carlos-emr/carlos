@@ -397,7 +397,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("newflowsheet");
+        assertThat(mockRequest.getAttribute("createdFlowsheetName")).isEqualTo("Clinic Diabetes Flow");
         assertThat(action.registeredName).isEqualTo("clinic_diabetes_flow");
         verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
     }
@@ -415,7 +416,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("newflowsheet");
+        assertThat(mockRequest.getAttribute("createdFlowsheetName")).isEqualTo("Admin Diabetes Flow");
         assertThat(action.registeredName).isEqualTo("clinic_diabetes_flow");
         verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
     }
@@ -464,9 +466,28 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldRejectMissingOrBlankDisplayNameBeforeCreatingAnything() throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+        addRequestParameter("method", "createNewFlowSheet");
+        addRequestParameter("dxcodeTriggers", "250");
+
+        TestableCreateNewFlowSheetAction missing = new TestableCreateNewFlowSheetAction();
+        assertThat(executeAction(missing)).isEqualTo("newflowsheet");
+        assertThat(missing.registeredName).isNull();
+
+        addRequestParameter("displayName", "   ");
+        TestableCreateNewFlowSheetAction blank = new TestableCreateNewFlowSheetAction();
+        assertThat(executeAction(blank)).isEqualTo("newflowsheet");
+        assertThat(blank.registeredName).isNull();
+        assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("A display name is required to create a flowsheet.");
+        verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));
+    }
+
+    @Test
     @DisplayName("should skip existing generated flowsheet names and register after persist")
     void shouldAllocateUniqueFlowSheetName_whenExistingNameCollides() throws Exception {
         allowPrivilege("_admin.flowsheet", "w");
+        allowPrivilege("_flowsheet", "w");
         addRequestParameter("method", "createNewFlowSheet");
         addRequestParameter("displayName", "Collision Safe Flow");
         addRequestParameter("dxcodeTriggers", "icd9:250");

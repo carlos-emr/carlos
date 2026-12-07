@@ -688,7 +688,12 @@ public class FlowSheetCustom2Action extends ActionSupport {
             return ERROR;
         }
         dxcodeTriggers = dxcodeTriggers.trim();
-        String displayName = request.getParameter("displayName");
+        String displayName = StringUtils.trimToNull(request.getParameter("displayName"));
+        if (displayName == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            request.setAttribute("errorMessage", "A display name is required to create a flowsheet.");
+            return "newflowsheet";
+        }
         String warningColour = request.getParameter("warningColour");
         String recommendationColour = request.getParameter("recommendationColour");
 
@@ -710,6 +715,10 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
         request.setAttribute("flowsheet", fsuc.getName());
         request.setAttribute("displayName", fsuc.getDisplayName());
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_flowsheet", "w", null)) {
+            request.setAttribute("createdFlowsheetName", fsuc.getDisplayName());
+            return "newflowsheet";
+        }
         return SUCCESS;
     }
 

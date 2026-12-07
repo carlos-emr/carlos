@@ -34,10 +34,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -386,32 +388,40 @@ public class MeasurementData2Action extends ActionSupport {
 
         try {
 
-            Enumeration e = request.getParameterNames();
-            Map<String, String> measurements = new HashMap<String, String>();
+            Enumeration<String> names = request.getParameterNames();
+            Map<String, String> measurements = new LinkedHashMap<>();
+            List<String> invalidKeys = new ArrayList<>();
 
-            while (e.hasMoreElements()) {
-                String key = (String) e.nextElement();
-                String values[] = request.getParameterValues(key);
+            while (names.hasMoreElements()) {
+                String key = names.nextElement();
                 if (key.equals("action") || key.equals("demographicNo") || key.equals("appointmentNo")
                         || key.equals("json") || key.equals("CSRF-TOKEN"))
                     continue;
                 if (!isValidMeasurementType(key)) {
+                    invalidKeys.add(key);
                     continue;
                 }
-                //if(values.length>0 && values[0]!=null && values[0].length()>0) {
-                if (values.length > 0) {
-                    measurements.put(key, values[0]);
-                    Measurement m = new Measurement();
-                    m.setComments("");
-                    m.setDataField(values[0]);
-                    m.setDateObserved(new Date());
-                    m.setDemographicId(demographicNo);
-                    m.setMeasuringInstruction("");
-                    m.setProviderNo(providerNo);
-                    m.setType(key);
-                    m.setAppointmentNo(appointmentNo);
-                    measurementDao.persist(m);
+                String value = request.getParameter(key);
+                if (value != null) {
+                    measurements.put(key, value);
                 }
+            }
+            if (!invalidKeys.isEmpty()) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                writeJson(objectMapper.writeValueAsString(Map.of("success", false, "invalidKeys", invalidKeys)));
+                return null;
+            }
+            for (Map.Entry<String, String> entry : measurements.entrySet()) {
+                Measurement m = new Measurement();
+                m.setComments("");
+                m.setDataField(entry.getValue());
+                m.setDateObserved(new Date());
+                m.setDemographicId(demographicNo);
+                m.setMeasuringInstruction("");
+                m.setProviderNo(providerNo);
+                m.setType(entry.getKey());
+                m.setAppointmentNo(appointmentNo);
+                measurementDao.persist(m);
             }
 
             if (isJsonRequest) {

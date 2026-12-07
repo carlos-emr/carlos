@@ -2211,18 +2211,23 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).startsWith("text/html");
     }
 
-    @Test
-    @DisplayName("should emit strict no-script redirect CSP for unmodified DocumentLink docxml")
-    void shouldEmitStrictNoScriptCsp_whenDisplayingVerifiedDocumentLink() throws Exception {
-        String verifiedRedirect = io.github.carlos_emr.carlos.documentManager.DocumentLink
-                .toRedirectHtml("https://example.org/report?id=1&ready=1");
-        prepareDisplayDocument("link", "text/html", verifiedRedirect);
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should display recognised links with a script-free redirect and strict CSP")
+    void shouldEmitStrictNoScriptCsp_whenDisplayingVerifiedDocumentLink(boolean legacy) throws Exception {
+        String url = "http://example.org/report?id=1&ready=1";
+        String redirect = legacy
+                ? "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='" + url + "'\n</script>"
+                : io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml(url);
+        prepareDisplayDocument("link", "text/html", redirect);
 
         action.display();
 
         assertThat(response.getHeader("Content-Security-Policy"))
                 .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.LINK_REDIRECT_CSP);
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getContentAsString())
+                .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml(url));
         assertThat(request.getAttribute(
                 io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);

@@ -59,6 +59,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -543,16 +544,33 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should skip invalid measurement type keys and control params on saveValues")
-    void shouldSkipInvalidTypes_whenSavingBatchValues() throws Exception {
+    @DisplayName("should refuse a batch with invalid measurement keys before writing any values")
+    void shouldRejectInvalidTypes_whenSavingBatchValues() throws Exception {
         request.setMethod("POST");
         request.setParameter("action", "saveValues");
         request.setParameter("demographicNo", "1373");
         request.setParameter("appointmentNo", "0");
         request.setParameter("json", "true");
         request.setParameter("CSRF-TOKEN", "tok-123");
-        request.setParameter("BAD']\");alert(1);//", "99");
         request.setParameter("WT", "72");
+        request.setParameter("O2/SAT", "99");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"O2/SAT\"]");
+        verify(measurements, never()).persist(any(Measurement.class));
+    }
+
+    @Test
+    void shouldPreserveTheFirstSuppliedBatchValueAndSkipAbsentValues() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("WT", "72", "99");
+        request.setParameter("HT", new String[0]);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
         assertThat(new MeasurementData2Action().execute()).isNull();
@@ -560,6 +578,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class);
         verify(measurements).persist(saved.capture());
         assertThat(saved.getValue().getType()).isEqualTo("WT");
+        assertThat(saved.getValue().getDataField()).isEqualTo("72");
     }
 
     @Test

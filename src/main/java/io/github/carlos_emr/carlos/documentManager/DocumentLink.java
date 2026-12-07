@@ -169,6 +169,21 @@ public final class DocumentLink {
     private static final String REDIRECT_HTML_MIDDLE = "\">\n"
             + "</head><body>\n"
             + "<p><a href=\"";
+    private static final String LEGACY_REDIRECT_PREFIX =
+            "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='";
+    private static final String LEGACY_REDIRECT_SUFFIX = "'\n</script>";
+
+    /** Rewrites the former Add Link format as a validated, script-free redirect. */
+    public static Optional<String> upgradeLegacyRedirectHtml(String html) {
+        if (html == null || !html.startsWith(LEGACY_REDIRECT_PREFIX) || !html.endsWith(LEGACY_REDIRECT_SUFFIX)) {
+            return Optional.empty();
+        }
+        String url = html.substring(LEGACY_REDIRECT_PREFIX.length(), html.length() - LEGACY_REDIRECT_SUFFIX.length());
+        if (url.indexOf('\'') >= 0) {
+            return Optional.empty();
+        }
+        return normalizeUrl(url).map(DocumentLink::toRedirectHtml);
+    }
 
     /**
      * Builds the stored HTML page for a normalized link.

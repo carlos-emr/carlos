@@ -1297,7 +1297,11 @@ public class ManageDocument2Action extends ActionSupport {
             // Unmodified DocumentLink redirect pages use a strict default-src 'none'/script-src 'none'
             // policy so top-level <meta http-equiv="refresh"> still navigates in Chromium; every other
             // stored HTML docxml response uses bare `sandbox` CSP (disabling scripts, forms, and origin).
-            boolean isVerifiedLinkRedirect = "link".equals(filename) && DocumentLink.isGeneratedRedirectHtml(docxml);
+            boolean linkDocument = "link".equals(filename);
+            if (linkDocument) {
+                docxml = DocumentLink.upgradeLegacyRedirectHtml(docxml).orElse(docxml);
+            }
+            boolean isVerifiedLinkRedirect = linkDocument && DocumentLink.isGeneratedRedirectHtml(docxml);
             response.setHeader("Content-Security-Policy",
                     isVerifiedLinkRedirect ? DocumentLink.LINK_REDIRECT_CSP : "sandbox");
             request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);

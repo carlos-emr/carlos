@@ -30,6 +30,8 @@
 --%>
 
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@taglib uri="jakarta.tags.core" prefix="c" %>
+<%@taglib uri="carlos" prefix="carlos" %>
 <%@page import="java.util.*, java.util.*" %>
 <%@page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao,io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated,io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -79,6 +81,14 @@
     <div class="navbar" id="demoHeader"><div class="container-fluid">
         <a class="navbar-brand" href="javascript:void(0)">New Flowsheet</a>
     </div></div>
+<c:choose>
+<c:when test="${not empty createdFlowsheetName}">
+    <p class="alert alert-success" role="status">Created flowsheet ${carlos:forHtml(createdFlowsheetName)}.</p>
+</c:when>
+<c:otherwise>
+    <c:if test="${not empty errorMessage}">
+        <p class="alert alert-danger" role="alert">${carlos:forHtml(errorMessage)}</p>
+    </c:if>
 <form action="FlowSheetCustomAction" method="post" onsubmit="return checkForm()">
     <input type="hidden" name="method" value="createNewFlowSheet"/>
     <table border="0">
@@ -102,5 +112,7 @@
     </table>
     <input type="submit" name="Submit" value="Create"/>
 </form>
+</c:otherwise>
+</c:choose>
 </body>
 </html>

@@ -166,6 +166,16 @@ class DocumentLinkUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+            "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='https://example.org/",
+            "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='https://example.org/it's'\n</script>"
+    })
+    void shouldOnlyUpgradeCompleteLegacyLinkDocuments(String html) {
+        assertThat(DocumentLink.upgradeLegacyRedirectHtml(html)).isEmpty();
+    }
+
     @Nested
     @DisplayName("toRedirectHtml")
     class ToRedirectHtml {
