@@ -43,7 +43,10 @@ public interface CasemgmtNoteLockDao extends AbstractDao<CasemgmtNoteLock> {
     /** Atomically release only a lock still owned by this authenticated session. */
     int removeForSession(String providerNo, Integer demographicNo, Long noteId, String sessionId);
 
-    /** Atomically removes locks still owned by the destroyed session. */
+    /**
+     * Atomically removes locks still owned by the destroyed session, in a transaction of its own:
+     * the session listener calls it outside any request transaction and from after-commit callbacks.
+     */
     int removeAllForSession(String sessionId);
 
     /** Moves the previous session's persisted note locks and returns the IDs it owned. */

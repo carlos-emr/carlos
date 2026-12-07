@@ -12,8 +12,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,6 +64,69 @@ class CasemgmtNoteLockDaoIntegrationTest {
             em.persist(lock);
             em.getTransaction().commit();
         }
+    }
+
+    /**
+     * The DAO as the application gets it: a Spring transaction proxy over the container-shared
+     * EntityManager, both driven by one {@link JpaTransactionManager}.
+     */
+    private CasemgmtNoteLockDao transactionalDao(JpaTransactionManager transactions) {
+        CasemgmtNoteLockDaoImpl target = new CasemgmtNoteLockDaoImpl();
+        target.entityManager = SharedEntityManagerCreator.createSharedEntityManager(factory);
+        ProxyFactory proxyFactory = new ProxyFactory(target);
+        proxyFactory.setProxyTargetClass(true);
+        proxyFactory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        return (CasemgmtNoteLockDao) proxyFactory.getProxy();
+    }
+
+    private void assertOnlyLiveSessionLockRemains() {
+        try (var em = factory.createEntityManager()) {
+            assertThat(dao(em).findBySession("destroyed-session")).isEmpty();
+            assertThat(dao(em).findBySession("live-session")).hasSize(1);
+        }
+    }
+
+    @Test
+    void shouldRemoveDestroyedSessionLocks_whenNoTransactionIsActive() {
+        seed("1001", 1, 0, "destroyed-session");
+        seed("1001", 2, 7, "destroyed-session");
+        seed("1001", 3, 0, "live-session");
+        CasemgmtNoteLockDao proxied = transactionalDao(new JpaTransactionManager(factory));
+        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+
+        assertThat(proxied.removeAllForSession("destroyed-session")).isEqualTo(2);
+
+        assertOnlyLiveSessionLockRemains();
+    }
+
+    /**
+     * AccountAccessRevocationService expires a revoked login's sessions after its transaction
+     * commits, so OscarSessionListener releases their note locks from an afterCommit callback,
+     * where the committed transaction's EntityManager is still bound to the thread. The bulk
+     * delete must run in a transaction of its own there, not fail with
+     * TransactionRequiredException and leave the locks held.
+     */
+    @Test
+    void shouldRemoveDestroyedSessionLocks_whenCalledAfterAnotherTransactionCommits() {
+        seed("1001", 1, 0, "destroyed-session");
+        seed("1001", 2, 7, "destroyed-session");
+        seed("1001", 3, 0, "live-session");
+        JpaTransactionManager transactions = new JpaTransactionManager(factory);
+        CasemgmtNoteLockDao proxied = transactionalDao(transactions);
+        AtomicInteger removed = new AtomicInteger(-1);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(proxied.findBySession("live-session")).hasSize(1);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    removed.set(proxied.removeAllForSession("destroyed-session"));
+                }
+            });
+        });
+
+        assertThat(removed).hasValue(2);
+        assertOnlyLiveSessionLockRemains();
     }
 
     @Test
