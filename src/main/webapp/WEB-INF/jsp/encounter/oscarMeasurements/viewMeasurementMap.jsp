@@ -193,10 +193,10 @@
                         <th valign="bottom" class="Header">--</th>
                         <%
                             MeasurementMapConfig map = new MeasurementMapConfig();
-                            var unmapped = map.getUnmappedMeasurements();
-                            var types = new java.util.TreeSet<String>();
+                            List<MeasurementMapConfig.UnmappedLabCode> unmapped = map.getUnmappedMeasurements();
+                            Set<String> types = new TreeSet<String>();
                             for (String source : map.getLabTypes()) if (source != null && !source.isBlank()) types.add(source);
-                            for (var code : unmapped) types.add(code.type());
+                            for (MeasurementMapConfig.UnmappedLabCode code : unmapped) types.add(code.type());
                             types.remove("FLOWSHEET");
                             for (String type : types) {%>
                         <th valign="bottom" class="Header"><carlos:encode value='<%= type %>' context="html"/>
@@ -267,7 +267,7 @@
                             </h4>
                             <ul>
                                 <%
-                                    for (var code : unmapped) {
+                                    for (MeasurementMapConfig.UnmappedLabCode code : unmapped) {
                                         if (!type.equals(code.type())) continue;
                                 %>
                                 <li><carlos:encode value='<%= code.identifier() %>' context="html"/> — <carlos:encode value='<%= code.name() %>' context="html"/></li>

@@ -132,7 +132,7 @@
                                 <%
                                     String identifier = request.getParameter("identifier");
                                     if (identifier == null) identifier = "";
-                                    for (var code : mmc.getUnmappedMeasurements()) {
+                                    for (MeasurementMapConfig.UnmappedLabCode code : mmc.getUnmappedMeasurements()) {
                                         String value = code.identifier() + "," + code.type() + "," + code.name();
                                         String display = "(" + code.type() + ") " + code.identifier() + " - " + code.name();
                                 %>
