@@ -159,6 +159,18 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRecordTheClaimAndHtmlOwnersSeparatelyWhenTheInvoiceHeaderDiffers() throws Exception {
+        jdbc.update("UPDATE billingmaster SET practitioner_no='91235' WHERE billingmaster_no=?", MASTER);
+
+        assertThat(service.generate(selection(), "BC60")).isEqualTo(1);
+
+        int id = jdbc.queryForObject("SELECT id FROM billactivity WHERE creator='BC60'", Integer.class);
+        var batch = SpringUtils.getBean(BillActivityDao.class).find(id);
+        assertThat(batch.getTeleplanMspPractitioners()).containsExactly("91235");
+        assertThat(batch.getTeleplanHtmlPractitioners()).containsExactly("91234", "91235");
+    }
+
+    @Test
     void shouldKeepTheFullClaimFileScopeWhenAnotherProvidersActivityIsRetired() throws Exception {
         jdbc.update("INSERT INTO provider (provider_no,first_name,last_name,ohip_no,billing_no,provider_type,status,comments,lastUpdateDate) "
                 + "VALUES ('BC61','FAKE','Second','91235','81234','doctor','1','',NOW())");

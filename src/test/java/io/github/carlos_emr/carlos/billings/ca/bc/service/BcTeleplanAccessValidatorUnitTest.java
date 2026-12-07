@@ -305,6 +305,11 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         batch.recordTeleplanHtmlPractitioners(List.of());
         assertThat(BcTeleplanAccessValidator.permitsBatch(batch, authorized)).isFalse();
         assertThat(BcTeleplanAccessValidator.permitsBatch(batch, clinic)).isTrue();
+        assertThat(BcTeleplanAccessValidator.permitsBatch(null, authorized)).isFalse();
+        assertThat(BcTeleplanAccessValidator.permitsBatch(batch, null)).isFalse();
+
+        batch.recordTeleplanMspPractitioners(List.of("11111", "00000"));
+        assertThat(batch.getTeleplanMspPractitioners()).isEmpty();
     }
 
     @Test

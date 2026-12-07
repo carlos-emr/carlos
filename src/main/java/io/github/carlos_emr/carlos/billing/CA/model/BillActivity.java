@@ -50,7 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 @Entity
 @Table(name = "billactivity")
 public class BillActivity extends AbstractModel<Integer> {
-    private static final Pattern TELEPLAN_PRACTITIONER = Pattern.compile("[0-9]{5}");
+    private static final Pattern TELEPLAN_PRACTITIONER = Pattern.compile("(?!00000)[0-9]{5}");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

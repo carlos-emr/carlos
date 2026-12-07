@@ -66,13 +66,14 @@ public class TeleplanSubmission {
     private BigDecimal bigTotal = null;
     private ArrayList logList = null;
     private int totalClaims = 0;
-    private java.util.Set<String> practitioners = java.util.Set.of();
+    private final java.util.Set<String> practitioners;
 
 
     /**
      * Creates a new instance of TeleplanSubmission
      */
     public TeleplanSubmission() {
+        practitioners = java.util.Set.of();
     }
 
     public TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,

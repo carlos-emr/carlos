@@ -120,7 +120,7 @@ public class LegacyBcTeleplanExportService {
             int providerBatch = 1;
             for (Provider provider : group.getValue()) {
                 // Lock source rows on this transaction's connection before the legacy reader hydrates them.
-                List<?> eligible = entityManager.createNativeQuery("SELECT b.billing_no,bm.billingmaster_no FROM billing b "
+                List<?> eligible = entityManager.createNativeQuery("SELECT b.billing_no,bm.billingmaster_no,bm.practitioner_no FROM billing b "
                         + "JOIN billingmaster bm ON bm.billing_no=b.billing_no WHERE b.provider_ohip_no=?1 "
                         + "AND b.status IN ('O','W') AND bm.billingstatus IN ('O','W') "
                         + "AND b.billingtype IN ('MSP','ICBC','WCB') ORDER BY b.billing_no,bm.billingmaster_no FOR UPDATE")
@@ -146,11 +146,20 @@ public class LegacyBcTeleplanExportService {
                 java.util.Set<Integer> marked = extract.getMasterIdsToMark();
                 if (marked.isEmpty()) throw new IllegalStateException("Eligible claims produced no Teleplan records");
                 Map<Integer, java.util.Set<Integer>> pendingByInvoice = new LinkedHashMap<>();
+                var claimPractitioners = new LinkedHashSet<String>();
+                int matchedClaims = 0;
                 for (Object row : eligible) {
                     Object[] ids = (Object[]) row;
+                    int masterId = ((Number) ids[1]).intValue();
                     pendingByInvoice.computeIfAbsent(((Number) ids[0]).intValue(), ignored -> new java.util.HashSet<>())
-                            .add(((Number) ids[1]).intValue());
+                            .add(masterId);
+                    if (marked.contains(masterId)) {
+                        // Only the claim lines actually serialized into this file contribute ownership.
+                        claimPractitioners.add((String) ids[2]);
+                        matchedClaims++;
+                    }
                 }
+                if (matchedClaims != marked.size()) throw new IllegalStateException("Teleplan export contains an unlocked claim");
                 for (Integer billId : extract.getBillIdsToMark()) {
                     java.util.Set<Integer> pending = pendingByInvoice.get(billId);
                     if (pending == null || !marked.containsAll(pending)) {
@@ -165,10 +174,10 @@ public class LegacyBcTeleplanExportService {
                 batch.setMonthCode(selection.monthCode()); batch.setBatchCount(next);
                 batch.setHtmlFilename(htmlFilename); batch.setOhipFilename(claimFilename);
                 batch.setProviderOhipNo(provider.getOhipNo()); batch.setGroupNo(group.getKey());
-                var practitionerScope = new LinkedHashSet<>(extract.getClaimPractitioners());
-                practitionerScope.add(provider.getOhipNo());
-                batch.recordTeleplanHtmlPractitioners(practitionerScope);
-                groupPractitioners.addAll(practitionerScope);
+                var htmlPractitioners = new LinkedHashSet<>(claimPractitioners);
+                htmlPractitioners.add(provider.getOhipNo());
+                batch.recordTeleplanHtmlPractitioners(htmlPractitioners);
+                groupPractitioners.addAll(claimPractitioners);
                 batch.setCreator(creator); batch.setHtmlContext(extract.getHtmlCode()); batch.setOhipContext(extract.getValue());
                 batch.setClaimRecord(extract.getOhipClaim() + "/" + extract.getOhipRecord());
                 batch.setUpdateDateTime(new java.util.Date()); batch.setStatus("A"); batch.setTotal(extract.getTotalAmount());

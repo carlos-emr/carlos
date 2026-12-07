@@ -46,6 +46,15 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepTheLegacyEmptySubmissionConstructor() {
+        var submission = new TeleplanSubmission();
+
+        assertThat(submission.getMspFile()).isNull();
+        assertThat(submission.getHtmlFile()).isNull();
+        assertThat(submission.getNumClaims()).isZero();
+    }
+
+    @Test
     void shouldPreserveCsvRendering_withNullElementsAndLiteralNull() {
         ArrayList<String> ids = new ArrayList<>(Arrays.asList("one", null, "null", ""));
         TeleplanSubmission submission = submission(ids, ids);
