@@ -162,6 +162,31 @@ public class RptTableFieldNameCaption {
         return ret;
     }
 
+    /**
+     * Checks whether {@code tableName} is a bare allowlisted report table ({@code demographic}
+     * or an {@link EncounterForm} form table).
+     *
+     * @param tableName String candidate table name
+     * @return boolean true when allowlisted
+     */
+    public boolean isAllowedTable(String tableName) {
+        return validateEncounterFormTableName(tableName) != null;
+    }
+
+    /**
+     * Checks whether {@code columnName} is an actual column of the allowlisted {@code tableName}.
+     *
+     * @param tableName  String allowlisted table name
+     * @param columnName String candidate column name
+     * @return boolean true when tableName is allowlisted and columnName exists in its metadata
+     */
+    public boolean isAllowedColumn(String tableName, String columnName) {
+        if (!isAllowedTable(tableName) || columnName == null || !columnName.matches("^\\w+$")) {
+            return false;
+        }
+        return getMetaNameList(tableName).contains(columnName);
+    }
+
     private String validateEncounterFormTableName(String tableName) {
         // Validate table name to prevent SQL injection.
         // Table names are interpolated as identifiers, so only bare identifier characters are allowed.
@@ -170,6 +195,9 @@ public class RptTableFieldNameCaption {
                 logger.error("Invalid table name: {}", LogSafe.sanitize(tableName));
             }
             return null;
+        }
+        if ("demographic".equals(tableName)) {
+            return tableName;
         }
 
         // Additional validation: check against known form tables

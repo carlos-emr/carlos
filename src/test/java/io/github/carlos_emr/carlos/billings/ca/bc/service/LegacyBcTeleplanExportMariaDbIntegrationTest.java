@@ -137,7 +137,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRecordEachPractitionerFromTheClaimsInACorrectedInvoice() throws Exception {
+    void shouldRecordEachPractitioner_whenTheClaimsAreInACorrectedInvoice() throws Exception {
         jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,"
                 + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "
                 + "VALUES (?,?,'O','20261101','15.00','1','81234','91235','00001','00100','0')", MASTER + 10, BILL);
@@ -159,7 +159,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRecordTheClaimAndHtmlOwnersSeparatelyWhenTheInvoiceHeaderDiffers() throws Exception {
+    void shouldRecordTheClaimAndHtmlOwnersSeparately_whenTheInvoiceHeaderDiffers() throws Exception {
         jdbc.update("UPDATE billingmaster SET practitioner_no='91235' WHERE billingmaster_no=?", MASTER);
 
         assertThat(service.generate(selection(), "BC60")).isEqualTo(1);
@@ -171,7 +171,7 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldKeepTheFullClaimFileScopeWhenAnotherProvidersActivityIsRetired() throws Exception {
+    void shouldKeepTheFullClaimFileScope_whenAnotherProvidersActivityIsRetired() throws Exception {
         jdbc.update("INSERT INTO provider (provider_no,first_name,last_name,ohip_no,billing_no,provider_type,status,comments,lastUpdateDate) "
                 + "VALUES ('BC61','FAKE','Second','91235','81234','doctor','1','',NOW())");
         jdbc.update("INSERT INTO billing (billing_no,provider_no,provider_ohip_no,demographic_no,demographic_name,billingtype,status,billing_date,visitdate) "

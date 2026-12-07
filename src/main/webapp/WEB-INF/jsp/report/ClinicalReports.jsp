@@ -365,7 +365,7 @@
                         ReportEvaluator re = arrList.get(i);
                     %>
                     <li title="<carlos:encode value='<%= re.getName() %>' context="htmlAttribute"/>"><%=re.getNumeratorCount()%> / <%=re.getDenominatorCount()%>&nbsp;
-                        <a style="text-decoration:none;" target="_blank" href="<%= request.getContextPath() %>/report/ViewReportExport?id=<%=i%>"><fmt:message key="report.ClinicalReports.msgCSV"/></a>&nbsp;
+                        <a style="text-decoration:none;" target="_blank" href="<carlos:encode value='<%= request.getContextPath() + "/report/ViewReportExport?key=" + re.getKey() %>' context="htmlAttribute"/>"><fmt:message key="report.ClinicalReports.msgCSV"/></a>&nbsp;
                         <form method="post" action="<%= request.getContextPath() %>/report/RemoveClinicalReport" style="display:inline;">
                             <input type="hidden" name="key" value="<carlos:encode value='<%= re.getKey() %>' context="htmlAttribute"/>"/>
                             <a style="text-decoration:none;" href="javascript:void(0);" onclick="this.closest('form').submit();"><fmt:message key="report.ClinicalReports.msgDel"/></a>

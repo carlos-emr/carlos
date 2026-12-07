@@ -46,7 +46,7 @@ class TeleplanSubmissionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepTheLegacyEmptySubmissionConstructor() {
+    void shouldKeepTheLegacyEmptySubmission_whenConstructedWithoutAFile() {
         var submission = new TeleplanSubmission();
 
         assertThat(submission.getMspFile()).isNull();

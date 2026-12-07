@@ -13670,7 +13670,9 @@
    "updatedatetime",
    "status",
    "total",
-   "sentdate"
+   "sentdate",
+   "teleplan_msp_practitioners",
+   "teleplan_html_practitioners"
   ],
   "billcenter": [
    "billcenter_code",
@@ -44335,7 +44337,9 @@
      "updatedatetime",
      "status",
      "total",
-     "sentdate"
+     "sentdate",
+     "teleplan_msp_practitioners",
+     "teleplan_html_practitioners"
     ],
     "billcenter": [
      "billcenter_code",
