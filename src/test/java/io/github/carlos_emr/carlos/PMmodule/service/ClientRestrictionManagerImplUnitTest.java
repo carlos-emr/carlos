@@ -50,7 +50,7 @@ import org.junit.jupiter.params.provider.EnumSource;
  * <p>The DAO is a mock and all data is invented. The five list methods are driven through one table
  * ({@link Listing}) because they share one filter. That filter compares each restriction's end date with
  * <em>itself</em>, so a restriction that has already ended is still listed; the test named for it pins that
- * as it is. Only {@code checkClientRestriction} compares the end date with the date it is given, and the
+ * as it is (a known defect, tracked in #6982). Only {@code checkClientRestriction} compares the end date with the date it is given, and the
  * duplicate check of {@code saveClientRestriction} goes through it.</p>
  */
 @DisplayName("ClientRestrictionManagerImpl")
@@ -170,6 +170,7 @@ class ClientRestrictionManagerImplUnitTest {
         assertThat(listing.call(manager, AS_OF_DATE)).containsExactly(started);
     }
 
+    // Known defect, tracked in #6982: an ended restriction should not be listed; this test changes with that fix.
     @ParameterizedTest
     @EnumSource(Listing.class)
     @DisplayName("should still list a restriction that ended before the date, because its end date is compared with itself")
