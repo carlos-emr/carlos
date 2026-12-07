@@ -213,7 +213,9 @@ class SpringXmlClassReferenceUnitTest {
         Element root = document.getDocumentElement();
         for (Node child = root.getFirstChild(); child != null;) {
             Node next = child.getNextSibling();
-            boolean expiryFactory = child instanceof Element element && "reportCsvExpiry".equals(element.getAttribute("id"));
+            boolean expiryFactory = child instanceof Element element
+                    && ("reportCsvExpiry".equals(element.getAttribute("id"))
+                    || "scopedExportDraftsExpiry".equals(element.getAttribute("id")));
             if (!taskNamespace.equals(child.getNamespaceURI()) && !expiryFactory) root.removeChild(child);
             child = next;
         }
@@ -227,14 +229,21 @@ class SpringXmlClassReferenceUnitTest {
         assertThat(expiry.getAttribute("fixed-delay")).isEqualTo("60000");
         expiry.setAttribute("initial-delay", "0");
         expiry.setAttribute("fixed-delay", "10");
+        Element scopedExpiry = (Element) document.getElementsByTagNameNS(taskNamespace, "scheduled").item(2);
+        assertThat(scopedExpiry).as("idle scoped export draft expiry is registered").isNotNull();
+        assertThat(scopedExpiry.getAttribute("ref")).isEqualTo("scopedExportDraftsExpiry");
+        assertThat(scopedExpiry.getAttribute("fixed-delay")).isEqualTo("60000");
+        scopedExpiry.setAttribute("initial-delay", "0");
+        scopedExpiry.setAttribute("fixed-delay", "10");
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var oscarJobRan = new CountDownLatch(1);
         var csvSwept = new CountDownLatch(1);
+        var scopedSwept = new CountDownLatch(1);
         List<ScheduledTask> registered = new ArrayList<>();
         var idleSession = new MockHttpSession();
         try (var context = new GenericApplicationContext()) {
-            // Seed the real factory's store before starting Spring. Reading the token would itself purge it.
+            // Seed the real factories' stores before starting Spring. Reading the token would itself purge it.
             Object store = ReflectionTestUtils.getField(ReportCsvDownloads.class, "PROCESS");
             long expiredAtStart = System.nanoTime() - TimeUnit.MINUTES.toNanos(ReportCsvDownloads.LIFETIME_MINUTES);
             ReflectionTestUtils.invokeMethod(ReportCsvDownloads.class, "keep", store, idleSession,
@@ -242,6 +251,17 @@ class SpringXmlClassReferenceUnitTest {
             Object sessionResults = idleSession.getAttribute("carlos.reportByTemplate.csvDownloads");
             assertThat(sessionResults).isNotNull();
             assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).isEqualTo(3L);
+
+            Object scopedStore = ReflectionTestUtils.getField(
+                    io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.class, "PROCESS");
+            long scopedExpiredAtStart = System.nanoTime()
+                    - TimeUnit.MINUTES.toNanos(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.LIFETIME_MINUTES);
+            ReflectionTestUtils.invokeMethod(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.class,
+                    "putClinicalCsv", scopedStore, idleSession, "999998", "abc", 1024L, scopedExpiredAtStart);
+            Object scopedSessionDrafts = idleSession.getAttribute("carlos.report.scopedExportDrafts");
+            assertThat(scopedSessionDrafts).isNotNull();
+            assertThat(ReflectionTestUtils.getField(scopedSessionDrafts, "bytes")).isEqualTo(3L);
+
             context.getBeanFactory().registerSingleton("labMeasurementFilingService", new Object() {
                 public void recoverPendingFilings() throws InterruptedException {
                     started.countDown();
@@ -251,12 +271,21 @@ class SpringXmlClassReferenceUnitTest {
             context.getBeanFactory().addBeanPostProcessor(new BeanPostProcessor() {
                 @Override
                 public Object postProcessAfterInitialization(Object bean, String name) {
-                    if (!"reportCsvExpiry".equals(name)) return bean;
-                    Runnable sweep = (Runnable) bean;
-                    return (Runnable) () -> {
-                        sweep.run();
-                        if (started.getCount() == 0) csvSwept.countDown();
-                    };
+                    if ("reportCsvExpiry".equals(name)) {
+                        Runnable sweep = (Runnable) bean;
+                        return (Runnable) () -> {
+                            sweep.run();
+                            if (started.getCount() == 0) csvSwept.countDown();
+                        };
+                    }
+                    if ("scopedExportDraftsExpiry".equals(name)) {
+                        Runnable sweep = (Runnable) bean;
+                        return (Runnable) () -> {
+                            sweep.run();
+                            if (started.getCount() == 0) scopedSwept.countDown();
+                        };
+                    }
+                    return bean;
                 }
             });
             new XmlBeanDefinitionReader(context).registerBeanDefinitions(document, null);
@@ -266,7 +295,9 @@ class SpringXmlClassReferenceUnitTest {
                 context.getBean(TaskScheduler.class).schedule(oscarJobRan::countDown, Instant.now());
                 assertThat(oscarJobRan.await(5, TimeUnit.SECONDS)).as("Oscar job ran during recovery").isTrue();
                 assertThat(csvSwept.await(5, TimeUnit.SECONDS)).as("real report store swept during recovery").isTrue();
+                assertThat(scopedSwept.await(5, TimeUnit.SECONDS)).as("real scoped export store swept during recovery").isTrue();
                 assertThat(ReflectionTestUtils.getField(sessionResults, "bytes")).as("scheduled removal of idle bytes").isEqualTo(0L);
+                assertThat(ReflectionTestUtils.getField(scopedSessionDrafts, "bytes")).as("scheduled removal of idle scoped draft bytes").isEqualTo(0L);
                 context.getBeansOfType(ScheduledTaskRegistrar.class).values()
                         .forEach(registrar -> registered.addAll(registrar.getScheduledTasks()));
             } finally {
@@ -275,7 +306,7 @@ class SpringXmlClassReferenceUnitTest {
         } finally {
             idleSession.invalidate();
         }
-        assertThat(registered).hasSize(2).allMatch(scheduled -> scheduled.nextExecution() == null);
+        assertThat(registered).hasSize(3).allMatch(scheduled -> scheduled.nextExecution() == null);
     }
 
     @Test

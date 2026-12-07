@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "2c1c6aa99f1cb046d6183f52a2245ab37de2fb1a9361bbad32e19216ad08e339",
+ "migration_sha256": "d8f2da77f731148d2f4c237728e24f5c5f2fab802c366975e60b39bb88e2328e",
  "province": "bc",
  "schema": {
   "checks": [
@@ -9095,6 +9095,30 @@
     "utf8mb4_general_ci",
     null,
     13
+   ],
+   [
+    "billactivity",
+    "teleplan_html_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    17
+   ],
+   [
+    "billactivity",
+    "teleplan_msp_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    16
    ],
    [
     "billactivity",

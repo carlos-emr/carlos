@@ -565,7 +565,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/editCodeDesc.jsp
 5	0	src/main/webapp/WEB-INF/jsp/oscarReport/manageProvider.jsp
 18	0	src/main/webapp/WEB-INF/jsp/oscarReport/mis_report_form.jsp
-4	0	src/main/webapp/WEB-INF/jsp/oscarReport/obec.jsp
+2	0	src/main/webapp/WEB-INF/jsp/oscarReport/obec.jsp
 4	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp
 12	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp
 12	0	src/main/webapp/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp

@@ -104,13 +104,38 @@ public class BillActivityDAO {
     }
 
 
-    public int saveBillactivity(String monthCode, String batchCount, String htmlFilename, String mspFilename, String providerNo, String htmlFile, String mspFile, Date date, int records, String fileTotal) {
+    public int saveBillactivity(String monthCode, String batchCount, String htmlFilename, String mspFilename,
+                                String providerNo, String htmlFile, String mspFile, Date date, int records, String fileTotal) {
+        return saveBillactivity(monthCode, batchCount, htmlFilename, mspFilename, providerNo, java.util.Set.of(),
+                java.util.Set.of(), htmlFile, mspFile, date, records, fileTotal);
+    }
+
+    /**
+     * Records a published Teleplan batch with the practitioners each of its files covers.
+     *
+     * <p>Download scope is decided per file, so the two sets are recorded separately: the MSP
+     * claim file holds only its claim lines' practitioners, while the HTML report also names each
+     * contributing provider section. An empty or invalid set is recorded as unverified, which only
+     * an unrestricted reader may download.</p>
+     *
+     * @param mspPractitioners Set the claim lines' practitioner numbers (the MSP file's scope)
+     * @param htmlPractitioners Set the practitioner numbers the HTML report shows
+     * @return int the new activity's identifier
+     */
+    public int saveBillactivity(String monthCode, String batchCount, String htmlFilename, String mspFilename,
+                                String providerNo, java.util.Set<String> mspPractitioners,
+                                java.util.Set<String> htmlPractitioners, String htmlFile, String mspFile,
+                                Date date, int records, String fileTotal) {
         BillActivity b = new BillActivity();
         b.setMonthCode(monthCode);
         b.setBatchCount(Integer.valueOf(batchCount));
         b.setHtmlFilename(htmlFilename);
         b.setOhipFilename(mspFilename);
-        b.setProviderOhipNo("");
+        b.recordTeleplanMspPractitioners(mspPractitioners);
+        b.recordTeleplanHtmlPractitioners(htmlPractitioners);
+        // The display column names the report's single practitioner, as the legacy export does.
+        List<String> verified = b.getTeleplanHtmlPractitioners();
+        b.setProviderOhipNo(verified.size() == 1 ? verified.getFirst() : "");
         b.setGroupNo("");
         b.setCreator(providerNo);
         b.setHtmlContext(htmlFile);
