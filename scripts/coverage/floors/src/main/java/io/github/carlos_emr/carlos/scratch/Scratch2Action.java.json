@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/scratch/Scratch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.82608695652173,
+    "branches": 84.21052631578948,
+    "sourceBlob": "a3a164a2769a1090f78ea82fcb99100ebbeecfe7"
+  },
+  "evidenceSha256": "a284e2f0823f4fa501bfc6d866692f49cd1c69d7e2a94270b16d5a3cb96b7d7d"
+}

@@ -534,7 +534,7 @@
     "scripts/schedule-provider-response.test.js": "caa378b289a576e77ec96a97e84857e31862c6da75a57f920cbce5dcd1dfb09d",
     "scripts/schedule-reason-policy.test.js": "8dcc5d1ff222156215a35781983f82b18fec3a120a55c0cc5c8bcfd9497e575a",
     "scripts/schedule-role-access.test.js": "a2e10d35bc6f3d3f7748b7fd4be612c0ce0da68b4385c9da7a034b0c34fd81b0",
-    "scripts/scratchpad-save.test.js": "a9877911eb576c57f91faa86f38e8cc3de489fc05de0d79735d20e435211a19b",
+    "scripts/scratchpad-save.test.js": "1433ac52a207d71c3beb86e12d6b581c13f8ad10cb4d2e1b19dd7981a8139967",
     "scripts/scratchpad-workflow.test.js": "821706a4d834ecd0dc995d5b418d98752078b0021f70d5cb12d30037e29e5299",
     "scripts/script-signal-safety.test.js": "8110703c102ee5f29f6fa4b09c198b6fb3de1d56b2e228d7ae29fb828d4a658a",
     "scripts/second-patient-window.test.js": "d6ffc7d7f75a46476b7b1c330c21a8b337f33f358cf4927a6913cda85dc45119",

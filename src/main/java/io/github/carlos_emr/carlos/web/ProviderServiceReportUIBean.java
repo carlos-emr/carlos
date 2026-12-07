@@ -27,6 +27,11 @@
 package io.github.carlos_emr.carlos.web;
 
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
@@ -48,6 +53,9 @@ import io.github.carlos_emr.carlos.util.DateUtils;
 
 public class ProviderServiceReportUIBean {
 
+    /** Maximum inclusive month span accepted per provider service report export (5 years). */
+    public static final int MAX_MONTH_SPAN = 60;
+
     private static Logger logger = MiscUtils.getLogger();
 
     private ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
@@ -59,8 +67,33 @@ public class ProviderServiceReportUIBean {
     private SimpleDateFormat dateFormatter = new SimpleDateFormat("yyyy-MM", Locale.ROOT);
 
     public ProviderServiceReportUIBean(Date startDate, Date endDate) {
+        validateDateRange(startDate, endDate);
         this.startDate = startDate;
         this.endDate = endDate;
+    }
+
+    /**
+     * Validates that the report date range is non-null, non-reversed, and does not exceed
+     * {@link #MAX_MONTH_SPAN} inclusive months.
+     *
+     * @param startDate Date inclusive start month
+     * @param endDate   Date inclusive end month
+     * @throws IllegalArgumentException if either date is null, reversed, or exceeds {@link #MAX_MONTH_SPAN}
+     */
+    public static void validateDateRange(Date startDate, Date endDate) {
+        if (startDate == null || endDate == null) {
+            throw new IllegalArgumentException("Start and end dates are required");
+        }
+        if (startDate.after(endDate)) {
+            throw new IllegalArgumentException("Start date must not be after end date");
+        }
+        ZoneId zone = ZoneId.systemDefault();
+        YearMonth startYm = YearMonth.from(LocalDate.ofInstant(Instant.ofEpochMilli(startDate.getTime()), zone));
+        YearMonth endYm = YearMonth.from(LocalDate.ofInstant(Instant.ofEpochMilli(endDate.getTime()), zone));
+        long inclusiveMonths = ChronoUnit.MONTHS.between(startYm, endYm) + 1L;
+        if (inclusiveMonths < 1L || inclusiveMonths > MAX_MONTH_SPAN) {
+            throw new IllegalArgumentException("Report range cannot exceed " + MAX_MONTH_SPAN + " months");
+        }
     }
 
     /** Quotes a report label as text so spreadsheet programs cannot evaluate saved names as formulas. */
