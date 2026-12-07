@@ -225,6 +225,22 @@ class NoteLockSessionHandoffUnitTest {
         verifyNoInteractions(noteLocks);
     }
 
+    @Test
+    @DisplayName("should expose the pending previous identifiers so the session listener can release their locks")
+    void shouldExposePendingIdentifiers_whenATransferFailed() {
+        assertThat(NoteLockSessionHandoff.pendingPreviousSessionIds(null)).isEmpty();
+        assertThat(NoteLockSessionHandoff.pendingPreviousSessionIds(session)).isEmpty();
+        when(noteLocks.transferSessionOwnership(previousSessionId, session.getId()))
+                .thenThrow(new DataAccessResourceFailureException("connection reset"));
+        NoteLockSessionHandoff.transfer(noteLocks, session, previousSessionId);
+
+        List<String> pending = NoteLockSessionHandoff.pendingPreviousSessionIds(session);
+
+        assertThat(pending).containsExactly(previousSessionId);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> pending.add("other"))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
     private static CasemgmtNoteLock lock(Long id, String sessionId) {
         CasemgmtNoteLock lock = new CasemgmtNoteLock();
         lock.setId(id);

@@ -35,9 +35,12 @@ import io.github.carlos_emr.carlos.fax.action.Fax2Action;
 import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
+import io.github.carlos_emr.carlos.security.NoteLockSessionHandoff;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import java.util.List;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionEvent;
@@ -61,6 +64,7 @@ public class OscarSessionListener implements HttpSessionListener {
         // Capture the security code upfront while session attributes are guaranteed accessible
         // before any downstream cleanup runs.
         Integer userSecurityCode = readUserSecurityCode(session, sessionRef);
+        List<String> pendingHandoffIds = readPendingHandoffIds(session, sessionRef);
 
         try {
             PendingMfaChallenges.clearFromSession(session);
@@ -109,10 +113,41 @@ public class OscarSessionListener implements HttpSessionListener {
                 int removedLocks = casemgmtNoteLockDao.removeAllForSession(id);
                 // Lock.toString() includes the raw session token and patient details.
                 MiscUtils.getLogger().info("Removed {} note locks for destroyed session", removedLocks);
+                removePendingHandoffLocks(casemgmtNoteLockDao, pendingHandoffIds, sessionRef);
             }
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Failed to remove note locks for destroyed session {}",
                     sessionRef, e);
+        }
+    }
+
+    /**
+     * Releases locks still owned by identifiers this session had before a rotation whose lock
+     * transfer failed (see {@link NoteLockSessionHandoff}). No live session carries those
+     * identifiers, so without this the rows would block other providers until a manual takeover.
+     * The ownership-checked DELETE leaves a lock alone once another session has taken it over.
+     */
+    private static void removePendingHandoffLocks(CasemgmtNoteLockDao noteLocks, List<String> previousIds,
+                                                  String sessionRef) {
+        for (String previousId : previousIds) {
+            try {
+                int removed = noteLocks.removeAllForSession(previousId);
+                MiscUtils.getLogger().info("Removed {} note locks left under a previous identifier of destroyed session {}",
+                        removed, sessionRef);
+            } catch (RuntimeException e) {
+                MiscUtils.getLogger().error("Failed to remove note locks left under a previous identifier of destroyed session {}",
+                        sessionRef, e);
+            }
+        }
+    }
+
+    private static List<String> readPendingHandoffIds(HttpSession session, String sessionRef) {
+        try {
+            return NoteLockSessionHandoff.pendingPreviousSessionIds(session);
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().warn("Unable to read pending note-lock handoffs for destroyed session {}",
+                    sessionRef, e);
+            return List.of();
         }
     }
 

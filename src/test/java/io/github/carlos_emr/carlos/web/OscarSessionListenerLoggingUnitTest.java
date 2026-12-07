@@ -177,4 +177,54 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
         verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
         assertThat(logs.messages().toString()).doesNotContain(RAW_SESSION_ID);
     }
+
+    @Test
+    @DisplayName("should release locks left under previous session identifiers whose transfer failed")
+    void shouldReleasePendingHandoffLocks_whenSessionEndsBeforeTheTransferIsRetried() {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
+        when(session.getAttribute(io.github.carlos_emr.carlos.security.NoteLockSessionHandoff.PENDING_ATTRIBUTE))
+                .thenReturn(new java.util.ArrayList<>(List.of("FAKE-previous-1", "FAKE-previous-2")));
+        // One previous identifier failing must not keep the other's locks.
+        when(casemgmtNoteLockDao.removeAllForSession("FAKE-previous-1"))
+                .thenThrow(new RuntimeException("FAKE-database-unavailable"));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
+        verify(casemgmtNoteLockDao).removeAllForSession("FAKE-previous-1");
+        verify(casemgmtNoteLockDao).removeAllForSession("FAKE-previous-2");
+        assertThat(logs.messages().toString())
+                .doesNotContain(RAW_SESSION_ID)
+                .doesNotContain("FAKE-previous");
+    }
+
+    @Test
+    @DisplayName("should not touch the database for pending handoffs when the session held no provider")
+    void shouldSkipPendingHandoffCleanup_whenSessionHeldNoProvider() {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute(io.github.carlos_emr.carlos.security.NoteLockSessionHandoff.PENDING_ATTRIBUTE))
+                .thenReturn(new java.util.ArrayList<>(List.of("FAKE-previous-1")));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        org.mockito.Mockito.verifyNoInteractions(casemgmtNoteLockDao);
+    }
+
+    @Test
+    @DisplayName("should still release the current identifier's locks when the pending handoffs cannot be read")
+    void shouldReleaseCurrentLocks_whenPendingHandoffsCannotBeRead() {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
+        when(session.getAttribute(io.github.carlos_emr.carlos.security.NoteLockSessionHandoff.PENDING_ATTRIBUTE))
+                .thenThrow(new IllegalStateException("FAKE-session-invalidated"));
+
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
+        verify(casemgmtNoteLockDao, org.mockito.Mockito.times(1)).removeAllForSession(org.mockito.ArgumentMatchers.anyString());
+    }
 }

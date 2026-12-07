@@ -88,6 +88,18 @@ public final class NoteLockSessionHandoff {
         return stillPending.isEmpty();
     }
 
+    /**
+     * Previous identifiers of this session whose locks have not moved to the current identifier.
+     * The session listener releases their locks when the session ends: no live session carries
+     * such an identifier, so nothing else would ever delete those rows.
+     *
+     * @param session HttpSession the session, or {@code null}
+     * @return List&lt;String&gt; the pending identifiers, empty when none are pending
+     */
+    public static List<String> pendingPreviousSessionIds(HttpSession session) {
+        return session == null ? List.of() : List.copyOf(pendingIdentifiers(session));
+    }
+
     private static boolean moveLocks(CasemgmtNoteLockDao noteLocks, HttpSession session, String previousSessionId) {
         String currentSessionId = session.getId();
         if (previousSessionId == null || previousSessionId.equals(currentSessionId)) {
