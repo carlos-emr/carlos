@@ -35,8 +35,11 @@ WORKFLOWS = ('cds-transfer.yml', 'cds-import-native.yml', 'cds-export-resources.
 # The CDS harnesses run Maven in the build container from their --maven option. Its
 # default, plain mvn, stays for runs outside these workflows (the native tier's release
 # verifier, the documented manual runs), so each workflow passes the wrapper to the harness.
-HARNESSES = ('scripts/ci/run-cds-native-tier.py', 'scripts/ci/run-cds-export-installed-ci.py',
-             'scripts/ci/run-cds-performance-ci.py')
+HARNESS_WORKFLOWS = {
+    'scripts/ci/run-cds-native-tier.py': ('cds-transfer.yml', 'cds-import-native.yml'),
+    'scripts/ci/run-cds-export-installed-ci.py': ('cds-export-installed.yml',),
+    'scripts/ci/run-cds-performance-ci.py': ('cds-import-performance.yml', 'cds-export-performance.yml'),
+}
 # `make` (.devcontainer/development/scripts/make), a bare `mvn` and the Maven scripts in
 # maven-project.yml look Maven up on PATH, so their container script must first put the
 # wrapper on the container's own PATH: escaped in a double-quoted script, so that the
@@ -354,16 +357,19 @@ class CiMavenRateLimitTest(unittest.TestCase):
                     self.assertNotIn(marker, text, name + ' lets a release build fetch through the mirror')
 
     def test_cds_harnesses_run_their_maven_commands_through_the_wrapper(self):
-        for harness in HARNESSES:
-            invocations = [(name, arguments) for name in WORKFLOWS
-                           for arguments in workflow_harness_maven_arguments(workflow(name), harness)]
-            self.assertTrue(invocations, harness)
-            for name, arguments in invocations:
+        for harness, expected_workflows in HARNESS_WORKFLOWS.items():
+            callers = set()
+            for name in WORKFLOWS:
+                for arguments in workflow_harness_maven_arguments(workflow(name), harness):
+                    callers.add(name)
+                    with self.subTest(workflow=name, harness=harness):
+                        self.assertEqual(arguments, [WRAPPER])
+            for name in expected_workflows:
                 with self.subTest(workflow=name, harness=harness):
-                    self.assertEqual(arguments, [WRAPPER])
+                    self.assertIn(name, callers, f'{name} must invoke {harness}')
 
     def test_harness_workflow_check_respects_folded_arguments_and_command_boundaries(self):
-        harness = HARNESSES[0]
+        harness = 'scripts/ci/run-cds-native-tier.py'
         start = f'      - run: >-\n          python3 {harness}\n'
         self.assertEqual(list(workflow_harness_maven_arguments(
             start + f'          --maven "{WRAPPER}"\n', harness)), [[WRAPPER]])
@@ -381,7 +387,7 @@ class CiMavenRateLimitTest(unittest.TestCase):
             literal + ' \\' + f'\n          --maven={WRAPPER}\n', harness)), [[WRAPPER]])
 
     def test_cds_harnesses_start_every_maven_command_from_their_maven_option(self):
-        for harness in HARNESSES:
+        for harness in HARNESS_WORKFLOWS:
             tree = ast.parse((ROOT / harness).read_text(), harness)
             defaults, hardcoded = harness_maven_literals(tree)
             with self.subTest(harness=harness):
