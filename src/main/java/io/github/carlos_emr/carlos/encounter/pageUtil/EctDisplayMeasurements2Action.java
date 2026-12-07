@@ -86,7 +86,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(bean.demographicNo);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)) {
+        if (patient == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)) {
             return true; //Messurement link won't show up on new CME screen.
         } else {
 
@@ -338,7 +338,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
     }
 
     private boolean canReadFlowsheet(LoggedInInfo loggedInInfo, String flowsheetName, String patient) {
-        return patient != null && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+        return OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 securityInfoManager, loggedInInfo, "_measurement",
                 "_flowsheet." + flowsheetName, SecurityInfoManager.READ, patient);
     }
