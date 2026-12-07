@@ -270,6 +270,7 @@
     "test:el-jstl-pages-playwright": "node scripts/el-jstl-pages-playwright-checks.js",
     "test:anonymous-access-refused-playwright": "node scripts/anonymous-access-refused-playwright-checks.js",
     "test:oauth-rest-epoch-dates-playwright": "node scripts/oauth-rest-epoch-dates-playwright-checks.js",
+    "test:oauth-consent-facility-playwright": "node scripts/oauth-consent-facility-playwright-checks.js",
     "test:oauth-token-lifecycle-playwright": "node scripts/oauth-token-lifecycle-playwright-checks.js",
     "test:oauth-rest-surfaces-playwright": "node scripts/oauth-rest-surfaces-playwright-checks.js",
     "test:oauth-ws-rate-limit-playwright": "node scripts/oauth-ws-rate-limit-playwright-checks.js",

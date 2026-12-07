@@ -303,6 +303,23 @@
       ]
     },
     {
+      "name": "oauth-consent-facility",
+      "script": "scripts/oauth-consent-facility-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "notes": "#6861: a consent-page sign-in by a provider with two facilities offers the facility choices on the consent page, refuses approval with 409 (nonce kept) until one is chosen, then binds the request token to the provider, audits the facility once and completes consent. Credentials are never logged.",
+      "fixtures": "Throwaway login (copied credential, own provider row), one owned cloned facility linked to it with an existing one, one owned OAuth client with its request/access tokens and nonces; all removed on cleanup. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "mutates": [
+        "ServiceClient"
+      ]
+    },
+    {
       "name": "oauth-rest-surfaces",
       "script": "scripts/oauth-rest-surfaces-playwright-checks.js",
       "tiers": [
