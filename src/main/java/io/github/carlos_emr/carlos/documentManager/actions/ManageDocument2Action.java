@@ -1329,9 +1329,10 @@ public class ManageDocument2Action extends ActionSupport {
         if (isActiveMarkup) {
             response.setHeader("Content-Security-Policy", "sandbox");
         }
-        // Active markup is only ever offered as a download; everything else displays inline under its
-        // filename. A filed incoming PDF is stored under a unique name; offer the name it arrived with.
-        response.setHeader("Content-Disposition", ContentDispositionHeader.build(isActiveMarkup ? "attachment" : "inline",
+        // Active markup is offered as a download; everything else keeps its inline display.
+        // A filed incoming PDF is stored under a unique name; offer the name it arrived with.
+        response.setHeader("Content-Disposition", ContentDispositionHeader.build(
+                isActiveMarkup ? "attachment" : "inline",
                 IncomingDocumentStorageName.displayName(filename), "document"));
         if (contentBytes == null) {
             response.setContentLength(0);
