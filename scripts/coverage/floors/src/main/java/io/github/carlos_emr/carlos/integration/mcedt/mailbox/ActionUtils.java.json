@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/ActionUtils.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 53.33,
+    "instructions": 64.04,
+    "branches": 100.0,
+    "sourceBlob": "21a2ccc0f1bf1141ade0438b81165cc7253fdcc7"
+  },
+  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+}

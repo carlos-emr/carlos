@@ -105,4 +105,17 @@ class FormPropertyEncoderUnitTest {
         assertThat(FormPropertyEncoder.propChecked(props, "xss")).isEmpty();
         assertThat(FormPropertyEncoder.propChecked(null, "a")).isEmpty();
     }
+
+    @Test
+    @DisplayName("should read the on/off values FrmRecordHelp loads for boolean columns")
+    void shouldReturnChecked_forStoredBooleanColumnOn() {
+        Properties props = new Properties();
+        props.setProperty("ticked", "on");
+        props.setProperty("tickedUpper", "ON");
+        props.setProperty("unticked", "off");
+
+        assertThat(FormPropertyEncoder.propChecked(props, "ticked")).isEqualTo("checked");
+        assertThat(FormPropertyEncoder.propChecked(props, "tickedUpper")).isEqualTo("checked");
+        assertThat(FormPropertyEncoder.propChecked(props, "unticked")).isEmpty();
+    }
 }

@@ -47,6 +47,9 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -66,6 +69,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
+    private ProviderPrivilegeService providerPrivilegeService;
+    private UserAdminTargetValidator targetValidator;
+    private SecuserroleDao secuserroleDao;
     private LoggedInInfo loggedInInfo;
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
@@ -75,6 +81,11 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        providerPrivilegeService = createAndRegisterMock(ProviderPrivilegeService.class);
+        targetValidator = createAndRegisterMock(UserAdminTargetValidator.class);
+        secuserroleDao = createAndRegisterMock(SecuserroleDao.class);
+        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
+        when(targetValidator.mayAssignRole(any(), any())).thenReturn(true);
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();

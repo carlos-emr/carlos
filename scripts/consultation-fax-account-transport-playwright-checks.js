@@ -37,7 +37,8 @@
  *   2. a send from B that the relay refuses leaves B's job in ERROR with "Problem communicating with fax service", and
  *      the relay is never called for it as A (no fallback to another sender).
  * OPERATOR PREREQUISITE (so this check is manual, run only by name): the middleware client refuses loopback relays
- * unless the JVM allowlists them. Add -Dcarlos.fax.middleware.allowedHosts=127.0.0.1 to CARLOS_JAVA_OPTS in
+ * unless the JVM explicitly allows local HTTP. Add -Dcarlos.fax.middleware.allowedHosts=127.0.0.1 and
+ * -Dcarlos.fax.middleware.allowLoopbackHttp=true to CARLOS_JAVA_OPTS in
  * /etc/carlos-emr/carlos-emr.env, run carlos-ctl restart, export FAX_TRANSPORT_STUB=on, run the check, then remove the
  * option and restart again. Without FAX_TRANSPORT_STUB=on the check SKIPs. It also SKIPs where another fax sender
  * account is active, or consultation fax is unavailable to the login.

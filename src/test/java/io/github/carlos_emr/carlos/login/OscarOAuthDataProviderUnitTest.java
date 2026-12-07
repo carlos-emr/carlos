@@ -614,6 +614,55 @@ class OscarOAuthDataProviderUnitTest {
         return token;
     }
 
+    @Test
+    @DisplayName("should finalize pending request token once and reject duplicate authorization with 409")
+    void shouldFinalizeAuthorizationOnce_andRejectDuplicateWith409() {
+        OscarOAuthDataProvider provider = providerWithCallbackDaos();
+        ServiceRequestTokenDao dao = (ServiceRequestTokenDao) ReflectionTestUtils.getField(provider, "serviceRequestTokenDao");
+        ServiceRequestToken pending = new ServiceRequestToken();
+        pending.setTokenId("tok-once");
+        when(dao.findByTokenId("tok-once")).thenReturn(pending);
+        when(dao.setVerifierIfUnset(org.mockito.ArgumentMatchers.eq("tok-once"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq("999")))
+                .thenReturn(1)
+                .thenReturn(0);
+
+        RequestToken rt = new RequestToken(new Client("consumer", "secret", "App", "https://trusted.example"),
+                "tok-once", "tok-secret");
+        String verifier = provider.finalizeAuthorization(rt, "999");
+        assertThat(verifier).isNotBlank();
+        assertThat(rt.getVerifier()).isEqualTo(verifier);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.finalizeAuthorization(rt, "999"))
+                .isInstanceOf(OAuth1Exception.class)
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(409));
+
+        pending.setVerifier(verifier);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.finalizeAuthorization(rt, "999"))
+                .isInstanceOf(OAuth1Exception.class)
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(409));
+
+        ServiceRequestToken pendingNoProvider = new ServiceRequestToken();
+        pendingNoProvider.setTokenId("tok-blank-prov");
+        pendingNoProvider.setVerifier("   ");
+        when(dao.findByTokenId("tok-blank-prov")).thenReturn(pendingNoProvider);
+        when(dao.setVerifierIfUnset(org.mockito.ArgumentMatchers.eq("tok-blank-prov"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(1);
+        RequestToken rtBlankProv = new RequestToken(
+                new Client("consumer", "secret", "App", "https://trusted.example"),
+                "tok-blank-prov", "tok-secret");
+        assertThat(provider.finalizeAuthorization(rtBlankProv, "   ")).isNotBlank();
+
+        when(dao.findByTokenId("tok-missing")).thenReturn(null);
+        RequestToken rtMissing = new RequestToken(
+                new Client("consumer", "secret", "App", "https://trusted.example"),
+                "tok-missing", "tok-secret");
+        assertThat(provider.finalizeAuthorization(rtMissing)).isNotBlank();
+    }
+
     private static RequestTokenRegistration registration(String registeredCallback, String requestedCallback) {
         Client client = new Client("consumer", "secret", "App", "https://trusted.example");
         client.setCallbackUri(registeredCallback);

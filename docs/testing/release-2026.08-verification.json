@@ -751,7 +751,9 @@
         "package-main-upgrade",
         "package-beta5-upgrade",
         "package-beta8-upgrade",
-        "packaged-o19-migrated"
+        "package-beta10-upgrade",
+        "packaged-o19-migrated",
+        "package-beta10-o19-resume"
       ]
     },
     {
@@ -769,7 +771,7 @@
         "scripts/ci/test_installed_o19_manifests.py",
         "scripts/ci/test_upgrade_manifest_contract.py"
       ],
-      "implementation": "Run real clean-install, predecessor-upgrade, reconfigure and data-preserving reinstall on the supported packaged OS; reconcile main-only host/MariaDB recovery fixes. Test both app and DrugRef locks and the separately pinned candidate CLI and unchanged published predecessor CLIs.",
+      "implementation": "Run real clean-install, predecessor-upgrade, reconfigure and data-preserving reinstall on the supported packaged OS; reconcile main-only host/MariaDB recovery fixes. Test both app and DrugRef locks and the separately pinned candidate CLI and unchanged published predecessor CLIs. Qualify an OSCAR 19 import stopped before copy across the same upgrade on a pristine target.",
       "cases": "Installed version/build identity; MariaDB system tables and existing clinical datadir; IPv4/IPv6 nginx default sites; ports in use; cert renewal, service user/modes/paths; paused import guard; dependency-lock enforcement; app/DrugRef startup; failed configure and recovery; published predecessor version layouts; no source-copied fixtures substituted for package files.",
       "acceptance": "Fresh install and supported upgrade/reinstall preserve data, configuration and keys, restore service correctly, and exercise the actual built .deb/WAR and pinned CLI.",
       "requiredChecks": [
@@ -788,7 +790,9 @@
         "package-clean-reinstall",
         "package-main-upgrade",
         "package-beta5-upgrade",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade",
+        "package-beta10-o19-resume"
       ]
     },
     {
@@ -3053,6 +3057,10 @@
             {
               "name": "shouldRefuseBrokenExplicitLinks_withoutFallingBackToAnUnrelatedLegacyForm",
               "container": ""
+            },
+            {
+              "name": "shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice",
+              "container": ""
             }
           ]
         },
@@ -5300,6 +5308,15 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.commn.dao.BillingOnInvoiceBalanceMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.commn.dao.ArchiveAuditTimestampIntegrationTest": {
           "check": "java-native-flyway",
           "cases": [
@@ -5358,6 +5375,24 @@
             },
             {
               "name": "shouldRecogniseARealLockWaitTimeoutAsALockFailure_whenAnotherConnectionHoldsTheRow",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedTextMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldReadCompleteLabFields_whenHydratingImportedRows",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.commn.dao.Oscar19ImportedBillingMariaDbIntegrationTest": {
+          "check": "java-native-flyway",
+          "cases": [
+            {
+              "name": "shouldReadCompleteBillingIdentifiers_whenHydratingImportedClaims",
               "container": ""
             }
           ]
@@ -5507,7 +5542,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5516,7 +5551,7 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 309,
+      "minimumCases": 311,
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
@@ -5558,6 +5593,7 @@
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
+        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 1,
         "BillingOnFileAccessServiceIntegrationTest": 3,
         "BillingOnOutputFilenamesIntegrationTest": 3,
         "LabMeasurementFilingQueueDaoIntegrationTest": 6,
@@ -5566,7 +5602,9 @@
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
         "ScheduleTemplateLoaderIntegrationTest": 1,
-        "StoredLabUploadIntegrationTest": 1
+        "StoredLabUploadIntegrationTest": 1,
+        "Oscar19ImportedTextMariaDbIntegrationTest": 1,
+        "Oscar19ImportedBillingMariaDbIntegrationTest": 1
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -5596,7 +5634,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest",
+        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5605,7 +5643,7 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 324,
+      "minimumCases": 325,
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
@@ -5626,7 +5664,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "LegacyBcTeleplanExportMariaDbIntegrationTest": 29,
+        "LegacyBcTeleplanExportMariaDbIntegrationTest": 30,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
@@ -5650,7 +5688,8 @@
         "RptFormQueryIntegrationTest": 2,
         "TimelineNoteDaoIntegrationTest": 8,
         "ScheduleTemplateLoaderIntegrationTest": 1,
-        "StoredLabUploadIntegrationTest": 1
+        "StoredLabUploadIntegrationTest": 1,
+        "Oscar19ImportedTextMariaDbIntegrationTest": 1
       },
       "requiresEnvironment": [
         "CARLOS_TEST_MARIADB_URL"
@@ -7835,6 +7874,100 @@
       "timeoutSeconds": 18000,
       "lifecycleRoles": [
         "previous"
+      ],
+      "runtimeConstraints": {
+        "node": "22"
+      }
+    },
+    {
+      "id": "package-beta10-upgrade",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "deploymentScope": "orchestrated-package-lifecycle",
+      "requiresEnvironment": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "CARLOS_PACKAGE_LIFECYCLE_CONFIG"
+      ],
+      "requiresExecutables": [
+        "docker",
+        "dpkg-deb",
+        "dpkg",
+        "node"
+      ],
+      "command": [
+        "python3",
+        "scripts/ci/run-package-lifecycle.py",
+        "--profile",
+        "{profile}",
+        "--artifact",
+        "{artifact}",
+        "--output",
+        "{run}/lifecycle-result.json",
+        "--role",
+        "beta10"
+      ],
+      "resultContract": {
+        "file": "lifecycle-result.json",
+        "assertions": [
+          "complete-lifecycle-core"
+        ]
+      },
+      "timeoutSeconds": 18000,
+      "lifecycleRoles": [
+        "beta10"
+      ],
+      "runtimeConstraints": {
+        "node": "22"
+      }
+    },
+    {
+      "id": "package-beta10-o19-resume",
+      "kind": "command",
+      "profiles": [
+        "ON",
+        "BC"
+      ],
+      "repetitions": 1,
+      "packaged": true,
+      "deploymentScope": "orchestrated-package-lifecycle",
+      "requiresEnvironment": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "CARLOS_PACKAGE_LIFECYCLE_CONFIG"
+      ],
+      "requiresExecutables": [
+        "docker",
+        "dpkg-deb",
+        "dpkg",
+        "node"
+      ],
+      "command": [
+        "python3",
+        "scripts/ci/run-package-lifecycle.py",
+        "--profile",
+        "{profile}",
+        "--artifact",
+        "{artifact}",
+        "--output",
+        "{run}/lifecycle-result.json",
+        "--role",
+        "o19-resume"
+      ],
+      "resultContract": {
+        "file": "lifecycle-result.json",
+        "assertions": [
+          "complete-lifecycle-core"
+        ]
+      },
+      "timeoutSeconds": 18000,
+      "lifecycleRoles": [
+        "o19-resume"
       ],
       "runtimeConstraints": {
         "node": "22"
@@ -11685,7 +11818,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11699,7 +11833,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -11934,7 +12069,8 @@
       "checks": [
         "java-native-flyway",
         "java-native-bc-flyway",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T04",
@@ -12068,7 +12204,8 @@
       ],
       "checks": [
         "package-clean-reinstall",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T25",
@@ -12582,7 +12719,8 @@
       ],
       "checks": [
         "evidence-self-tests",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12625,7 +12763,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12639,7 +12778,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12653,7 +12793,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12667,7 +12808,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12681,7 +12823,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12695,7 +12838,8 @@
       ],
       "checks": [
         "debian-python",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26"
@@ -12896,7 +13040,8 @@
       ],
       "checks": [
         "java-native-flyway",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T04",
@@ -13231,7 +13376,8 @@
         "node-all",
         "debian-python",
         "package-clean-reinstall",
-        "package-beta8-upgrade"
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
       ],
       "workstreams": [
         "T26",
@@ -13251,6 +13397,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -13326,6 +13473,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -13374,6 +13522,7 @@
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
+        "package-beta10-upgrade",
         "evidence-self-tests"
       ],
       "workstreams": [
@@ -18074,6 +18223,111 @@
       ],
       "checks": [
         "java-all"
+      ],
+      "workstreams": [
+        "T20"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.63__widen_oscar_lab_fields.sql": {
+      "reason": "The OSCAR preflight, copy and merge exercise both shared lab fields. Fresh Flyway databases verify the final capacities and helper cleanup. The installed Inbox and mapping screens render longer values.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js",
+        "scripts/measurement-map-admin-playwright-checks.js"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/common/V1.0.59.65__finish_oscar_text_widening.sql": {
+      "reason": "The OSCAR preflight, copy and merge exercise both shared lab fields. Fresh Flyway databases verify the final capacities and helper cleanup. The installed Inbox and mapping screens render longer values.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js",
+        "scripts/measurement-map-admin-playwright-checks.js"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/on/V1.0.59.64__widen_oscar_billing_fields.sql": {
+      "reason": "The Ontario import copies four extended billing fields. JPA reads back each identifier with leading zeroes and its trailing space.",
+      "tests": [
+        "scripts/migration/o19/tests/test_text_capacity.py",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedBillingMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "o19-generator-python",
+        "java-native-flyway"
+      ],
+      "workstreams": [
+        "T04",
+        "T25"
+      ]
+    },
+    "debian/control": {
+      "reason": "The installed package requires the CLI version that can resume before copy across the Beta 11 schema migration. The candidate and upgrade checks verify the exact companion package and dependency floor.",
+      "tests": [
+        "scripts/ci/test_candidate_cli_package.py",
+        "scripts/ci/test_lifecycle_baselines.py",
+        "scripts/ci/test_package_lifecycle.py"
+      ],
+      "checks": [
+        "evidence-self-tests",
+        "package-beta8-upgrade",
+        "package-beta10-upgrade"
+      ],
+      "workstreams": [
+        "T25",
+        "T26"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextInfo.java": {
+      "reason": "The lab report entity reads an 80,000-byte imported discipline. In both date modes the Inbox shows the full ORU_R01 observation description and abbreviates long unprefixed labels.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/Oscar19ImportedTextMariaDbIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/LabResultDataUnitTest.java",
+        "scripts/native-cast-inbox-lab-dates-playwright-checks.js"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-all",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T04",
+        "T14",
+        "T25"
+      ]
+    },
+    "src/main/resources/cds-export/source-schema/hl7TextInfo.json": {
+      "reason": "The generated export descriptor records the physical discipline capacity in the lab report row.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceCatalogueUnitTest.java",
+        "scripts/ci/test_verify_cds_export_source_catalogue.py"
+      ],
+      "checks": [
+        "java-all",
+        "java-cds-transfer-export"
       ],
       "workstreams": [
         "T20"

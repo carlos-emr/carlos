@@ -454,11 +454,8 @@ public class GDMLHandler implements MessageHandler {
   */
     public int getOBXCommentCount(int i, int j) {
         try {
-            if (!getOBXComment(i, j, 0).equals("")) {
-                return (1);
-            } else {
-                return (0);
-            }
+            int segments = msg.getRESPONSE(0).getORDER_OBSERVATION(i).getOBSERVATION(j).getNTEReps();
+            return segments == 1 && getOBXComment(i, j, 0).isEmpty() ? 0 : segments;
         } catch (Exception e) {
             return (0);
         }
@@ -466,7 +463,7 @@ public class GDMLHandler implements MessageHandler {
 
     public String getOBXComment(int i, int j, int k) {
         try {
-            return (getString(msg.getRESPONSE(0).getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment(0).getValue()));
+            return (MessageHandler.commentText(msg.getRESPONSE(0).getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment()));
         } catch (Exception e) {
             return ("");
         }
