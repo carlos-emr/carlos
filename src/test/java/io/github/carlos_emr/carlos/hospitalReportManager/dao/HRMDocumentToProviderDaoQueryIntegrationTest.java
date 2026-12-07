@@ -43,8 +43,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  * Runs three {@link HRMDocumentToProviderDao} queries that no other test calls
  * ({@code deleteAutomaticRouting}, {@code findSignedByHrmDocumentId} and {@code getCountByProviderNo})
  * against an isolated in-memory H2 database with the real Hibernate mapping of
- * {@link HRMDocumentToProvider}. {@code HRMDocumentToProviderDaoIntegrationTest} needs the whole Spring
- * context and covers the other methods. No Spring context is started; the DAO's entity manager is set by
+ * {@link HRMDocumentToProvider}. {@code HRMDocumentToProviderDaoIntegrationTest} (through the Spring
+ * context) only persists, finds a row and calls {@code findByProviderNoLimit}.
+ * No Spring context is started; the DAO's entity manager is set by
  * reflection, as the field is injected in production. All provider numbers and report ids are synthetic.
  *
  * <p>Limits of this harness. The bulk delete {@code deleteAutomaticRouting} is a single statement,
