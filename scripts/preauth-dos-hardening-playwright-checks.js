@@ -30,11 +30,18 @@
  *   5. Normal clinical login workflow: logs in through the login page, verifies the
  *      authenticated heartbeat returns {"valid":true}, and optionally captures verification
  *      screenshots to PREAUTH_DOS_SCREENSHOT_DIR.
+ *   6. JavaMelody JSP timing (#6588 review): when PREAUTH_DOS_MONITORING_URL names the
+ *      loopback-only Tomcat /monitoring endpoint, the signed-in page's JSP renders appear in
+ *      JavaMelody's JSP counter, proving CarlosMonitoringFilter kept JSP timing while it still
+ *      never reads request bodies. /monitoring is refused at the nginx edge, so this step needs
+ *      the direct loopback Tomcat URL; without it the result reports jspTiming "not-configured".
  *
  *   npm run test:preauth-dos-hardening-playwright
  *
  * Optional environment (the common contract is in lib/playwright-harness.js):
  *   PREAUTH_DOS_SCREENSHOT_DIR  directory under /tmp or workspace for PNG captures
+ *   PREAUTH_DOS_MONITORING_URL  loopback Tomcat JavaMelody URL, for example
+ *                               http://127.0.0.1:18080/carlos/monitoring
  */
 const zlib = require('node:zlib');
 const {
@@ -55,6 +62,26 @@ function setCookieNames(response) {
     .filter(({ name }) => name.toLowerCase() === 'set-cookie')
     .map(({ value }) => value.match(/^\s*([!#$%&'*+.^_`|~\da-z-]+)\s*=/i)?.[1])
     .filter(Boolean);
+}
+
+/**
+ * Reads JavaMelody's JSP counter through its Gson export and returns the timed JSP paths.
+ * The export is an array of every counter for the period; the JSP counter is the one named
+ * "jsp", and its requests are an object keyed by path. format=gson, not format=json: JavaMelody's
+ * json format needs XStream, which the WAR does not ship, while Gson is already on its classpath.
+ */
+async function timedJspPaths(request, monitoringUrl) {
+  const url = new URL(monitoringUrl);
+  url.searchParams.set('format', 'gson');
+  url.searchParams.set('period', 'tout');
+  const resp = await request.get(url.toString(), { failOnStatusCode: false, maxRedirects: 0 });
+  assert(resp.status() === 200, `expected 200 from loopback ${url.pathname}?format=gson, got ${resp.status()}`);
+  const body = await resp.json();
+  const counters = Array.isArray(body) ? body : [];
+  const jsp = counters.find((counter) => counter && counter.name === 'jsp');
+  assert(jsp, `JavaMelody exported no "jsp" counter (names: ${JSON.stringify(counters.map((c) => c && c.name))})`);
+  const requests = Array.isArray(jsp.requests) ? jsp.requests : Object.values(jsp.requests || {});
+  return requests.map((r) => r && r.name).filter(Boolean);
 }
 
 function assertNoSessionCookie(names, description) {
@@ -174,6 +201,20 @@ async function main(state = {}) {
 
   await screenshot(signedInPage, screenshotDir, 'authenticated-clinical-home');
 
+  // #6588 review: JavaMelody must still time the JSPs Struts forwards to for ordinary pages.
+  let jspTiming = 'not-configured';
+  const monitoringUrl = process.env.PREAUTH_DOS_MONITORING_URL || '';
+  if (monitoringUrl) {
+    const parsed = new URL(monitoringUrl);
+    assert(['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname),
+      'PREAUTH_DOS_MONITORING_URL must be a loopback URL: /monitoring only answers loopback callers');
+    // An anonymous context: the loopback address restriction, not a session, admits the caller.
+    const jspPaths = await timedJspPaths(anon, monitoringUrl);
+    assert(jspPaths.some((name) => name.includes('.jsp')),
+      `JavaMelody recorded no JSP render after the signed-in page loaded (jsp counter: ${JSON.stringify(jspPaths.slice(0, 10))})`);
+    jspTiming = `recorded (${jspPaths.length} JSP paths)`;
+  }
+
   assertStrictPage(recorder);
   await anonContext.close();
   await context.close();
@@ -185,6 +226,7 @@ async function main(state = {}) {
     soapGzipStatus: soapGzip.status(),
     multipartGetStatus: multipartGet.status(),
     authenticatedHeartbeat: true,
+    jspTiming,
   };
 }
 

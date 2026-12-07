@@ -371,9 +371,10 @@
       ],
       "timeoutSec": 180,
       "env": [
-        "PREAUTH_DOS_SCREENSHOT_DIR"
+        "PREAUTH_DOS_SCREENSHOT_DIR",
+        "PREAUTH_DOS_MONITORING_URL"
       ],
-      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, unprotected multipart GET /index passes, and normal clinician login and heartbeat remain healthy."
+      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, unprotected multipart GET /index passes, and normal clinician login and heartbeat remain healthy. With PREAUTH_DOS_MONITORING_URL (the loopback Tomcat /monitoring URL), it also verifies JavaMelody still records the signed-in page's JSP renders."
     },
     {
       "name": "application-health",
