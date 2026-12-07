@@ -464,7 +464,7 @@ public class LabMeasurementFilingService {
         return Result.FILED;
     }
 
-    /** Whether any active reading of this patient's chart came from the report. */
+    /** The numeric id of a lab number from an Ontario version chain; a non-numeric one is a data fault. */
     private static int reportNumber(String labNo) {
         try {
             return Integer.parseInt(labNo);
@@ -473,6 +473,7 @@ public class LabMeasurementFilingService {
         }
     }
 
+    /** Whether any active reading of this patient's chart came from the report. */
     private boolean hasReadings(String report, Integer patient) {
         return measurementDao.findByValue("lab_no", report).stream()
                 .anyMatch(measurement -> patient.equals(measurement.getDemographicId()));
