@@ -97,6 +97,10 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         assertThat(reset.getPassword()).isEqualTo("legitimate-reset-hash");
         assertThat(reset.isForcePasswordReset()).isFalse();
         assertThat(reset.getPasswordUpdateDate()).isAfter(passwordDate);
+        assertThat(securityDao.resetPasswordIfCurrent(reset.getId(),
+                io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(reset), "duplicate-reset-hash")).isNull();
+        assertThat(securityDao.resetPasswordIfCurrent(reset.getId(), latestVersion, null)).isNull();
+        assertThat(securityDao.resetPasswordIfCurrent(Integer.MAX_VALUE, latestVersion, "missing-login-hash")).isNull();
     }
 
     @Nested

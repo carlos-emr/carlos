@@ -1051,6 +1051,27 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldWriteJsonForOAuthConsentAfterSuccessfulMfa() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        request.setParameter("ajaxResponse", "true");
+
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            assertThat(action.execute()).isNull();
+            assertThat(response.getRedirectedUrl()).isNull();
+            assertThat(response.getContentType()).startsWith("application/json");
+            assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("success").asBoolean()).isTrue();
+            assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
+        }
+    }
+
+    @Test
     @DisplayName("should refuse an MFA code posted to the CSRF-exempt login route")
     void shouldRejectMfaCode_whenPostedToLoginRoute() throws Exception {
         Security security = forcedResetSecurity();

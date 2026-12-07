@@ -281,6 +281,19 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldEvictLivenessAfterCommittedEditEvenIfSessionInvalidationFails() {
+        when(sessions.invalidateUserSessions(42, null)).thenThrow(new IllegalStateException("Session store failed"));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.revokeAfterAdminEdit(actor, 42, "100", "100");
+            TransactionSynchronizationManager.getSynchronizations().getFirst().afterCommit();
+            verify(liveness).evict(42, "100");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
     void shouldLeaveInMemoryAccessAlone_whenGrantDeletionAbortsAdminEdit() {
         when(requestTokens.deleteByProviderNo("100")).thenThrow(new IllegalStateException("Grant deletion failed"));
         long before = service.currentRevocationEpoch();
