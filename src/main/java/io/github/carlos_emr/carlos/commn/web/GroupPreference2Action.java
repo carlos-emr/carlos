@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 public class GroupPreference2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -84,6 +83,7 @@ public class GroupPreference2Action extends ActionSupport {
             String selectedGroups[] = request.getParameterValues("data");
 
             if (selectedGroups != null) {
+                UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
                 boolean siteScoped = targetValidator.isSiteScoped(loggedInInfo);
                 List<MyGroup> rowsToUpdate = new ArrayList<>();
                 List<Boolean> clearFormFlags = new ArrayList<>();
