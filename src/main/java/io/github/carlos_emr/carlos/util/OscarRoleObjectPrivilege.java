@@ -41,6 +41,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.Vector;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.jsp.PageContext;
@@ -107,6 +109,8 @@ public class OscarRoleObjectPrivilege {
      * does not imply any of r/u/w and is matched by exact equality instead.
      */
     private static final String PRIVILEGE_HIERARCHY = "ruw";
+    /** A stored token of two or more concatenated right letters, as providerPrivilege.jsp saves ticked boxes. */
+    private static final Pattern COMPOSITE_RIGHTS = Pattern.compile("[rwud]{2,4}");
 
     /**
      * Immutable representation of a single {@code secObjPrivilege} database row.
@@ -282,6 +286,58 @@ public class OscarRoleObjectPrivilege {
     }
 
     /**
+     * Returns the normalized identities a privilege row can name for this login: its provider
+     * number and each live active role name, as {@link #normalizeRole(String)} produces them.
+     *
+     * @param securityInfoManager SecurityInfoManager service resolving live active roles
+     * @param loggedInInfo        LoggedInInfo authenticated session context
+     * @return Set of normalized caller tokens (empty when none or unavailable)
+     */
+    public static Set<String> resolveCallerTokens(SecurityInfoManager securityInfoManager,
+                                                  LoggedInInfo loggedInInfo) {
+        Set<String> tokens = new LinkedHashSet<>();
+        if (loggedInInfo == null) {
+            return tokens;
+        }
+        String providerNo = normalizeRole(loggedInInfo.getLoggedInProviderNo());
+        if (!providerNo.isEmpty()) {
+            tokens.add(providerNo);
+        }
+        for (String role : resolveActiveRoleNames(securityInfoManager, loggedInInfo)) {
+            String normalized = normalizeRole(role);
+            if (!normalized.isEmpty()) {
+                tokens.add(normalized);
+            }
+        }
+        return tokens;
+    }
+
+    /**
+     * Returns whether any row applies to the caller: it names {@code _all}, or one of the
+     * caller's normalized tokens (provider number or active role).
+     *
+     * <p>Used where an object has only patient-scoped rows. Rows that name other roles or
+     * providers configure the object for them, not for this caller, so they must not turn an
+     * otherwise unconfigured object into a denial for everyone else.</p>
+     *
+     * @param rows         List of privilege rows for one object
+     * @param callerTokens Collection of normalized caller tokens
+     * @return boolean {@code true} if at least one row applies to the caller
+     */
+    public static boolean anyRowAppliesToCaller(List<PrivilegeRow> rows, Collection<String> callerTokens) {
+        if (rows == null || rows.isEmpty()) {
+            return false;
+        }
+        for (PrivilegeRow row : rows) {
+            String role = row.normalizedRole();
+            if (EVERYONE.equals(role) || (callerTokens != null && callerTokens.contains(role))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Evaluates a required base security object (fail-closed) plus an optional sub-object override.
      *
      * <p>The caller must always hold {@code privilege} on {@code baseObjectName}. If
@@ -318,6 +374,7 @@ public class OscarRoleObjectPrivilege {
             return false;
         }
         return checkOptionalOverride(overrideObjectName, privilege, patient,
+                () -> resolveCallerTokens(securityInfoManager, loggedInInfo),
                 object -> securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, patient));
     }
 
@@ -361,10 +418,12 @@ public class OscarRoleObjectPrivilege {
             return false;
         }
         return checkOptionalOverride(overrideObjectName, privilege, patient,
+                () -> parseRoleSet(fallbackRoleCsv),
                 object -> checkStandaloneWithOptionalPatient(object, fallbackRoleCsv, privilege, patient));
     }
 
     private static boolean checkOptionalOverride(String overrideObjectName, String privilege, String patient,
+                                                 Supplier<Set<String>> callerTokens,
                                                  Predicate<String> checkPrivilege) {
         if (StringUtils.isBlank(overrideObjectName)) {
             return true;
@@ -381,6 +440,12 @@ public class OscarRoleObjectPrivilege {
         if (patientRows.stream().allMatch(row -> EVERYONE.equals(row.normalizedRole()))
                 && isReadOnlyForEveryone(patientRows)) {
             return SecurityInfoManager.READ.equals(asciiLowerCase(privilege.trim()));
+        }
+        // Patient rows that name only other roles or providers (e.g. nurse:o on
+        // _flowsheet.diab2$42) leave the override unconfigured for this caller, so the base
+        // decision stands, as it does when no override rows exist at all.
+        if (!anyRowAppliesToCaller(patientRows, callerTokens.get())) {
+            return true;
         }
         return checkPrivilege.test(trimmedOverride);
     }
@@ -1288,8 +1353,16 @@ public class OscarRoleObjectPrivilege {
             } else {
                 ret[0] = privilegeLower.equals(rightsLower);
             }
+        } else if (rightsLower.length() == 1 && COMPOSITE_RIGHTS.matcher(privilegeLower).matches()) {
+            // providerPrivilege.jsp stores the boxes an administrator ticks concatenated, without
+            // separators: Read + Update is saved as "ru". Such a token holds each of its letters,
+            // so it grants a single requested right when any one letter does. The request side
+            // stays single-character; a multi-character request never matches here.
+            for (int i = 0; i < privilegeLower.length() && !ret[0]; i++) {
+                ret[0] = checkRights(String.valueOf(privilegeLower.charAt(i)), rightsLower)[0];
+            }
         } else {
-            // Multi-character non-only tokens: exact equality only (never substring of "ruw").
+            // Any other multi-character token: exact equality only (never substring of "ruw").
             ret[0] = privilegeLower.equals(rightsLower);
         }
 

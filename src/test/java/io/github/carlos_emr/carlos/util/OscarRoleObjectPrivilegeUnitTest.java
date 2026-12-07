@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.util;
 import java.util.Collection;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.Vector;
 import java.util.function.Predicate;
 
@@ -124,12 +125,32 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should reject multi-character hierarchy substrings such as ruw")
+        @DisplayName("should reject multi-character requested rights such as ruw")
         void shouldRejectMultiCharHierarchySubstring_whenQueryingRuw() {
             assertThat(OscarRoleObjectPrivilege.checkRights("r", "ruw")).containsExactly(false, false);
             assertThat(OscarRoleObjectPrivilege.checkRights("w", "ruw")).containsExactly(false, false);
-            assertThat(OscarRoleObjectPrivilege.checkRights("ruw", "r")).containsExactly(false, false);
             assertThat(OscarRoleObjectPrivilege.checkRights("ruw", "ru")).containsExactly(false, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("x", "ruw")).containsExactly(true, false);
+        }
+
+        @Test
+        @DisplayName("should grant each right a stored concatenated token holds, as the privilege editor saves ticked boxes")
+        void shouldGrantEachHeldRight_forConcatenatedStoredToken() {
+            // providerPrivilege.jsp saves Read + Update as "ru" (no separators). Before #6859 the
+            // substring lookup granted read for "ru"; exact equality would grant nothing at all.
+            assertThat(OscarRoleObjectPrivilege.checkRights("ru", "r")).containsExactly(true, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("ru", "u")).containsExactly(true, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("ru", "w")).containsExactly(false, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("ruw", "r")).containsExactly(true, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("ruw", "w")).containsExactly(true, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("rd", "d")).containsExactly(true, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("rd", "w")).containsExactly(false, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("RU", "r")).containsExactly(true, false);
+            // Only bare right letters compose; anything else still needs exact equality.
+            assertThat(OscarRoleObjectPrivilege.checkRights("rx", "r")).containsExactly(false, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("ro", "o")).containsExactly(false, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("ru", "o")).containsExactly(false, false);
+            assertThat(OscarRoleObjectPrivilege.checkRights("ru", "x")).containsExactly(false, false);
         }
 
         @Test
@@ -453,6 +474,79 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
             when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet))).thenReturn(List.of(cap));
             when(mockPrivilegeDao.findByObjectNames(List.of(base))).thenReturn(List.of());
             assertThat(canAccess.test("r")).isFalse();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        @DisplayName("should keep the base decision when patient override rows name only other roles")
+        void shouldKeepBaseDecision_whenPatientOverrideRowsNameOnlyOtherRoles(boolean useSecurityInfoManager) {
+            String base = "_flowsheet";
+            String flowsheet = "_flowsheet.diab2";
+            String patientFlowsheet = flowsheet + "$42";
+            String provider = "999998";
+            LoggedInInfo login = mock(LoggedInInfo.class);
+            when(login.getLoggedInProviderNo()).thenReturn(provider);
+            Secuserrole doctor = new Secuserrole();
+            doctor.setRoleName("doctor");
+            SecurityInfoManager security = new SecurityInfoManagerImpl() {
+                @Override
+                public List<Secuserrole> getRoles(LoggedInInfo info) {
+                    return List.of(doctor);
+                }
+            };
+            Predicate<String> doctorCanRead = right -> useSecurityInfoManager
+                    ? OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(security, login, base, flowsheet, right, "42")
+                    : OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(login, "doctor," + provider, base, flowsheet, right, "42");
+            when(mockPrivilegeDao.findByObjectNames(List.of(base))).thenReturn(List.of(row("doctor", base, "x", 0)));
+            when(mockPrivilegeDao.findByObjectNames(List.of(flowsheet))).thenReturn(List.of());
+
+            // A nurse-only lock on this patient's flowsheet leaves it unconfigured for the doctor.
+            when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet)))
+                    .thenReturn(List.of(row("nurse", patientFlowsheet, "o", 0)));
+            assertThat(doctorCanRead.test("r")).isTrue();
+            assertThat(doctorCanRead.test("w")).isTrue();
+
+            // A padded, mixed-case row naming the doctor's own role applies to the doctor.
+            when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet)))
+                    .thenReturn(List.of(row("nurse", patientFlowsheet, "o", 0), row(" Doctor ", patientFlowsheet, "o", 0)));
+            assertThat(doctorCanRead.test("r")).isFalse();
+
+            // So does a row naming the doctor's provider number.
+            when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet)))
+                    .thenReturn(List.of(row(provider, patientFlowsheet, "o", 0)));
+            assertThat(doctorCanRead.test("r")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should resolve caller tokens and match rows that apply to the caller")
+        void shouldMatchRowsAppliedToCaller_forProviderRoleAndEveryone() {
+            SecurityInfoManager sim = mock(SecurityInfoManager.class);
+            LoggedInInfo info = mock(LoggedInInfo.class);
+            when(info.getLoggedInProviderNo()).thenReturn(" 999998 ");
+            Secuserrole doctor = new Secuserrole();
+            doctor.setRoleName(" Doctor ");
+            Secuserrole blank = new Secuserrole();
+            blank.setRoleName("  ");
+            when(sim.getRoles(info)).thenReturn(List.of(doctor, blank));
+
+            assertThat(OscarRoleObjectPrivilege.resolveCallerTokens(sim, null)).isEmpty();
+            assertThat(OscarRoleObjectPrivilege.resolveCallerTokens(sim, info)).containsExactly("999998", "doctor");
+            when(info.getLoggedInProviderNo()).thenReturn(null);
+            assertThat(OscarRoleObjectPrivilege.resolveCallerTokens(sim, info)).containsExactly("doctor");
+
+            Set<String> caller = Set.of("999998", "doctor");
+            assertThat(OscarRoleObjectPrivilege.anyRowAppliesToCaller(null, caller)).isFalse();
+            assertThat(OscarRoleObjectPrivilege.anyRowAppliesToCaller(List.of(), caller)).isFalse();
+            assertThat(OscarRoleObjectPrivilege.anyRowAppliesToCaller(
+                    List.of(new PrivilegeRow("_x$1", "nurse", "o", 0)), caller)).isFalse();
+            assertThat(OscarRoleObjectPrivilege.anyRowAppliesToCaller(
+                    List.of(new PrivilegeRow("_x$1", "nurse", "o", 0)), null)).isFalse();
+            assertThat(OscarRoleObjectPrivilege.anyRowAppliesToCaller(
+                    List.of(new PrivilegeRow("_x$1", "nurse", "o", 0), new PrivilegeRow("_x$1", "DOCTOR", "o", 0)), caller)).isTrue();
+            assertThat(OscarRoleObjectPrivilege.anyRowAppliesToCaller(
+                    List.of(new PrivilegeRow("_x$1", "999998", "r", 0)), caller)).isTrue();
+            assertThat(OscarRoleObjectPrivilege.anyRowAppliesToCaller(
+                    List.of(new PrivilegeRow("_x$1", "_all", "|or|", 0)), Set.of())).isTrue();
         }
 
         @Test

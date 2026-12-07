@@ -403,6 +403,43 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should show an unconfigured module unless a patient row for it applies to this login")
+    @SuppressWarnings("deprecation")
+    void shouldConsultPatientModuleRows_onlyWhenTheyApplyToTheLogin() throws Exception {
+        EctSessionBean bean = encounterSession();
+        RecordingDisplayAction action = new RecordingDisplayAction();
+        request.getSession().setAttribute("EctSessionBean", bean);
+        request.setParameter("cmd", "episode");
+        request.setParameter("demographicNo", "123");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(true);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.anyRowAppliesToCaller(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.resolveCallerTokens(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.resolveActiveRoleNames(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.normalizeRole(org.mockito.ArgumentMatchers.any()))
+                .thenCallRealMethod();
+
+        // A nurse-only lock on this patient's episode module does not hide it from the doctor.
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
+                .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "nurse", "o", 0)));
+        assertThat(action.execute()).isEqualTo("success");
+        assertThat(action.wasInvoked()).isTrue();
+        verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
+
+        // A row naming the doctor's role is enforced through SecurityInfoManager.
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
+                .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "Doctor", "o", 0)));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
+        RecordingDisplayAction denied = new RecordingDisplayAction();
+        assertThat(denied.execute()).isNull();
+        assertThat(denied.wasInvoked()).isFalse();
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
+    }
+
+    @Test
     @DisplayName("should resolve live active roles via SecurityInfoManager when getRoleNames called directly")
     void shouldResolveLiveRoles_whenGetRoleNamesCalledDirectly() {
         RecordingDisplayAction action = new RecordingDisplayAction();

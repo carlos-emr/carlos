@@ -53,6 +53,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -635,9 +636,15 @@ public class EctDisplayAction extends ActionSupport {
             return true;
         }
         String moduleObject = "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd);
-        if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()
-                && OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject + "$" + demographicNo).isEmpty()) {
-            return true;
+        if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
+            // An unconfigured module is shown unless a row for this patient applies to this
+            // login. Patient rows that name only other roles or providers do not hide it.
+            List<OscarRoleObjectPrivilege.PrivilegeRow> patientRows =
+                    OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject + "$" + demographicNo);
+            if (!OscarRoleObjectPrivilege.anyRowAppliesToCaller(patientRows,
+                    OscarRoleObjectPrivilege.resolveCallerTokens(securityInfoManager, login))) {
+                return true;
+            }
         }
         return securityInfoManager.hasPrivilege(login, moduleObject, SecurityInfoManager.READ, demographicNo);
     }
