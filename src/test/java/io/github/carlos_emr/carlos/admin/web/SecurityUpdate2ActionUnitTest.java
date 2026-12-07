@@ -339,6 +339,25 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should propagate the service's locked scope refusal instead of reporting a failed save")
+    void shouldPropagateServiceScopeRefusal_whenNonSuperAdminRepointsLogin() {
+        // Both providers pass the action's pre-check; only super admins may re-point a login,
+        // which the service decides under the staff-administration lock.
+        when(targetValidator.isSuperAdmin(any())).thenReturn(false);
+        request.setParameter("provider_no", "700999");
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isNull();
+        assertThat(login.getProviderNo()).isEqualTo("700123");
+        verify(securityDao, never()).saveEntity(any());
+        verifyNoInteractions(revocationService);
+    }
+
+    @Test
     void shouldAcceptExpireFlagAndRejectNullProviderNo_whenUpdatingLogin() throws Exception {
         request.setParameter("b_ExpireSet", "1");
         request.setParameter("date_ExpireDate", "2027-01-01");

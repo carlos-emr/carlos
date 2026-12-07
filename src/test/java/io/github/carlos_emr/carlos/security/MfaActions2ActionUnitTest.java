@@ -157,6 +157,25 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should answer 404 and reset nothing when the login no longer exists")
+    void shouldAnswerNotFound_whenLoginIsMissing() {
+        request.setMethod("POST");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(securityManager.find(any(), any())).thenReturn(null);
+        try (MockedStatic<ServletActionContext> sac = mockStatic(ServletActionContext.class)) {
+            sac.when(ServletActionContext::getRequest).thenReturn(request);
+            sac.when(ServletActionContext::getResponse).thenReturn(response);
+
+            String result = new MfaActions2Action().execute();
+
+            assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            verify(accountAccessRevocationService, never()).resetMfaAndRevoke(any(), any(), any());
+            verify(targetValidator, never()).mayAdministerProvider(any(), any());
+        }
+    }
+
+    @Test
     @DisplayName("should propagate a rolled-back reset instead of reporting success")
     void shouldPropagateFailure_whenResetTransactionFails() {
         request.setMethod("POST");

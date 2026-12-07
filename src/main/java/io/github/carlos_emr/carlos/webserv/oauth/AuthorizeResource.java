@@ -365,8 +365,9 @@ public class AuthorizeResource {
             return null;
         }
         String scheme = asciiToLowerCase(callbackUri.getScheme());
+        // callbackRedirectUri refuses a callback without a host, so host is never null here.
         String host = callbackUri.getHost();
-        if (host == null || !SAFE_CSP_HOST.matcher(host).matches()) {
+        if (!SAFE_CSP_HOST.matcher(host).matches()) {
             return null;
         }
         host = asciiToLowerCase(host);
