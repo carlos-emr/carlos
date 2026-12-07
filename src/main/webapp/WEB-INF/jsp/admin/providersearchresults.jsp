@@ -33,6 +33,7 @@
 
 <%@ page import="java.util.*" buffer="none" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderSearchNavigation" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
@@ -305,18 +306,16 @@
 
     <br>
     <%
-        int nLastPage = 0, nNextPage = 0;
-
-        nNextPage = scanOffset;
-        nLastPage = Integer.parseInt(strOffset) - Integer.parseInt(strLimit);
+        ProviderSearchNavigation navigation = ProviderSearchNavigation.at(offset, limit, request.getParameter("pageStarts"));
+        int nLastPage = navigation.previousOffset();
         String searchStatusQ = (searchStatus != null) ? "&search_status=" + SafeEncode.forUriComponent(searchStatus) : "";
         if (nLastPage >= 0) {
     %> <a
-            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=strLimit%>"><fmt:message key="admin.providersearchresults.btnLastPage"/></a> | <%
+            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=limit%>&pageStarts=<%=SafeEncode.forUriComponent(navigation.previousHistory())%>"><fmt:message key="admin.providersearchresults.btnLastPage"/></a> | <%
         }
-        if (hasMorePages) {
+        if (hasMorePages && scanOffset > offset) {
     %> <a
-            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=nNextPage%>&limit2=<%=strLimit%>"><fmt:message key="admin.providersearchresults.btnNextPage"/></a> <%
+            href="${pageContext.request.contextPath}/admin/ViewProviderSearchResults?keyword=<carlos:encode value='<%= keyword %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= searchMode %>' context="uriComponent"/><%= searchStatusQ %>&orderby=<carlos:encode value='<%= orderBy %>' context="uriComponent"/>&limit1=<%=scanOffset%>&limit2=<%=limit%>&pageStarts=<%=SafeEncode.forUriComponent(navigation.nextHistory())%>"><fmt:message key="admin.providersearchresults.btnNextPage"/></a> <%
         }
     %>
     <p><fmt:message key="admin.providersearchresults.msgClickForEditing"/></p>

@@ -81,8 +81,8 @@
     <table width="60%" border="0" cellpadding="0" cellspacing="1"
            bgcolor="#C0C0C0">
         <tr>
-            <td class="fieldTitle">Expiry Day:&nbsp;</td>
-            <td class="fieldValue"><input type="text" name="facility_message.expiry_day"
+            <td class="fieldTitle"><label for="expiryDay">Expiry Day:</label>&nbsp;</td>
+            <td class="fieldValue"><input type="text" id="expiryDay" name="facility_message.expiry_day"
                                           value="${carlos:forHtmlAttribute(messageForm.expiry_day)}"/> <%
                 Calendar rightNow = Calendar.getInstance();
                 int year = rightNow.get(Calendar.YEAR);

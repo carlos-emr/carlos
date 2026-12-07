@@ -59,6 +59,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -75,6 +76,7 @@
     WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(application);
     ProgramProviderService programProviderService = (ProgramProviderService) ctx.getBean("programProviderService");
     UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    ProviderRoleUpdateService roleUpdates = SpringUtils.getBean(ProviderRoleUpdateService.class);
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -168,18 +170,7 @@
         String encodedRoleNew = SafeEncode.forHtml(roleNew);
 
         if (!"-".equals(roleNew)) {
-            if (!targetValidator.mayAdministerProvider(loggedInInfo, number)
-                    || !targetValidator.mayAssignRole(loggedInInfo, roleNew)) {
-                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-            }
-            Secuserrole secUserRole = secUserRoleDao.findById(Integer.parseInt(roleId.trim()));
-            if (secUserRole != null) {
-                if (!number.equals(secUserRole.getProviderNo())
-                        || (secUserRole.getRoleName() != null && !targetValidator.mayAssignRole(loggedInInfo, secUserRole.getRoleName()))) {
-                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-                }
-                secUserRole.setRoleName(roleNew);
-                secUserRoleDao.updateRoleName(Integer.parseInt(roleId.trim()), roleNew);
+            if (roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)) {
                 msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
 
                 RecycleBin recycleBin = new RecycleBin();
@@ -214,15 +205,7 @@
         String roleNew = request.getParameter("roleNew");
         String encodedRoleNew = SafeEncode.forHtml(roleNew);
         if (!"-".equals(roleNew)) {
-            if (!targetValidator.mayAdministerProvider(loggedInInfo, number)
-                    || !targetValidator.mayAssignRole(loggedInInfo, roleNew)) {
-                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-            }
-            Secuserrole secUserRole = new Secuserrole();
-            secUserRole.setProviderNo(number);
-            secUserRole.setRoleName(roleNew);
-            secUserRole.setActiveyn(1);
-            secUserRoleDao.save(secUserRole);
+            roleUpdates.add(loggedInInfo, number, roleNew);
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgAdded"), encodedRoleNew, SafeEncode.forHtml(number));
             LogAction.addLog(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip);
             if (newCaseManagement && caisiProgram != null) {

@@ -1,0 +1,66 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.admin.service;
+
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+class ProviderRoleUpdateServiceUnitTest {
+    private final UserAdminTargetValidator scope = mock(UserAdminTargetValidator.class);
+    private final SecuserroleDao roles = mock(SecuserroleDao.class);
+    private final EntityManager entityManager = mock(EntityManager.class);
+    private final LoggedInInfo actor = new LoggedInInfo();
+    private final ProviderRoleUpdateService service = new ProviderRoleUpdateService(scope, roles);
+
+    private Secuserrole lockedRole(String roleName) {
+        ReflectionTestUtils.setField(service, "entityManager", entityManager);
+        when(entityManager.find(ProviderData.class, "74", LockModeType.PESSIMISTIC_WRITE)).thenReturn(new ProviderData());
+        when(scope.mayAdministerProvider(actor, "74")).thenReturn(true);
+        var row = new Secuserrole();
+        row.setProviderNo("74");
+        row.setRoleName(roleName);
+        when(entityManager.find(Secuserrole.class, 12, LockModeType.PESSIMISTIC_WRITE)).thenReturn(row);
+        return row;
+    }
+
+    @Test
+    void shouldPreserveAPromotionCommittedBeforeTheDelegatedUpdateObtainedTheLock() {
+        var promoted = lockedRole("root");
+
+        assertThatThrownBy(() -> service.replace(actor, "74", 12, "nurse", "doctor"))
+                .isInstanceOf(SecurityException.class);
+        assertThat(promoted.getRoleName()).isEqualTo("root");
+        verifyNoInteractions(roles);
+    }
+
+    @Test
+    void shouldOnlyWriteIfTheLockedRoleMatchesTheSubmittedVersionAndScope() {
+        lockedRole("nurse");
+        when(scope.mayAssignRole(actor, "nurse")).thenReturn(true);
+        when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
+
+        assertThat(service.replace(actor, "74", 12, "nurse", "doctor")).isTrue();
+
+        var order = inOrder(entityManager, scope, roles);
+        order.verify(entityManager).find(ProviderData.class, "74", LockModeType.PESSIMISTIC_WRITE);
+        order.verify(scope).mayAdministerProvider(actor, "74");
+        order.verify(entityManager).find(Secuserrole.class, 12, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(scope).mayAssignRole(actor, "nurse");
+        order.verify(scope).mayAssignRole(actor, "doctor");
+        order.verify(roles).updateRoleName(12, "doctor");
+    }
+}

@@ -50,7 +50,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 public class GroupPreference2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    private final UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
