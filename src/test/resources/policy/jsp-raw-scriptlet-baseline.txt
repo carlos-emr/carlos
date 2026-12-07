@@ -50,7 +50,7 @@
 2	4	src/main/webapp/WEB-INF/jsp/admin/oscarLogging.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/providerAddRole.jsp
 20	3	src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp
-10	0	src/main/webapp/WEB-INF/jsp/admin/providerRole.jsp
+9	0	src/main/webapp/WEB-INF/jsp/admin/providerRole.jsp
 6	0	src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp
 12	0	src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/providersearchrecordshtm.jsp
@@ -59,7 +59,7 @@
 5	0	src/main/webapp/WEB-INF/jsp/admin/providerupdate.jsp
 15	0	src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp
 4	1	src/main/webapp/WEB-INF/jsp/admin/resourcebaseurl.jsp
-10	0	src/main/webapp/WEB-INF/jsp/admin/securityaddarecord.jsp
+8	0	src/main/webapp/WEB-INF/jsp/admin/securityaddarecord.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/securityaddsecurity.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/securitydelete.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/securitysearchrecordshtm.jsp
@@ -503,7 +503,7 @@
 95	0	src/main/webapp/WEB-INF/jsp/form/graphLengthWeight.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
 4	0	src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp
-143	0	src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
+142	0	src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 101	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
 57	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
 2	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
