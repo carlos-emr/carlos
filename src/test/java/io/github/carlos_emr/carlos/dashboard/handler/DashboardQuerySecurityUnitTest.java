@@ -27,6 +27,8 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
@@ -52,6 +54,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -59,7 +62,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Document;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.dashboard.admin.ExportResults2Action;
 import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboard2Action;
 import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldown2Action;
@@ -68,6 +73,7 @@ import io.github.carlos_emr.carlos.dashboard.query.Parameter;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.DashboardManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
@@ -265,6 +271,71 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             when(security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(false);
             assertThat(firstColumn(drilldownHandler(url, security, loggedInInfo, query).execute()))
                     .containsExactly(1);
+        }
+    }
+
+    /**
+     * When no row names a patient there is no patient to look up, so the rows are kept or left out on the
+     * caller's restriction alone, and each kind of restriction leaves them out: no clinic-wide
+     * {@code _demographic} read, a team privacy scope, or a lockout from any one patient.
+     */
+    @ParameterizedTest
+    @CsvSource({"clinicWide, 2;3", "noClinicWideRead, ''", "teamScoped, ''", "lockedOutOfAPatient, ''"})
+    @DisplayName("should keep drilldown rows that name no patient only for a caller with no patient restriction")
+    void shouldDecideRowsNamingNoPatient_byTheCallersRestrictionAlone(String caller, String expected) throws Exception {
+        String url = "jdbc:h2:mem:drilldown_nobody_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(ProviderDataDao.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null))
+                .thenReturn(!"noClinicWideRead".equals(caller));
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_team_access_privacy", SecurityInfoManager.READ, null))
+                .thenReturn("teamScoped".equals(caller));
+        // A per-patient row the caller is refused (the mock answers no for every patient record).
+        Secobjprivilege lockout = new Secobjprivilege();
+        lockout.setObjectname_code("_demographic$102");
+        when(security.getSecurityObjects(loggedInInfo))
+                .thenReturn("lockedOutOfAPatient".equals(caller) ? List.of(lockout) : List.of());
+
+        try (Connection setup = DriverManager.getConnection(url, "sa", "");
+             var stmt = setup.createStatement()) {
+            stmt.execute("CREATE TABLE appointment (appointment_no INT PRIMARY KEY, demographic_no INT, provider_no VARCHAR(6))");
+            stmt.execute("INSERT INTO appointment VALUES (2, 0, '999998'), (3, NULL, '999998')");
+            String query = "SELECT appointment_no, demographic_no FROM appointment"
+                    + " WHERE provider_no LIKE '${provider}' ORDER BY appointment_no";
+
+            assertThat(firstColumn(drilldownHandler(url, security, loggedInInfo, query).execute()))
+                    .containsExactlyElementsOf(expected.isEmpty() ? List.of()
+                            : Stream.of(expected.split(";")).map(Integer::valueOf).toList());
+        }
+        verify(security, never()).readOnlySnapshot(any(), any());
+    }
+
+    @Test
+    @DisplayName("should carry a drilldown with more rows than allowed as the configured_report.max_rows limit refusal")
+    void shouldCarryRowLimitRefusal_whenTheDrilldownReturnsMoreRowsThanAllowed() throws Exception {
+        String url = "jdbc:h2:mem:drilldown_rows_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        CarlosProperties.getInstance().setProperty("configured_report.max_rows", "1");
+        try (Connection setup = DriverManager.getConnection(url, "sa", "");
+             var stmt = setup.createStatement()) {
+            stmt.execute("CREATE TABLE appointment (appointment_no INT PRIMARY KEY, demographic_no INT, provider_no VARCHAR(6))");
+            stmt.execute("INSERT INTO appointment VALUES (2, 0, '999998'), (3, NULL, '999998')");
+            DrilldownQueryHandler handler = drilldownHandler(url, security, loggedInInfo,
+                    "SELECT appointment_no FROM appointment WHERE provider_no LIKE '${provider}'");
+
+            Throwable failure = catchThrowable(handler::execute);
+
+            assertThat(failure).isInstanceOf(RuntimeException.class)
+                    .hasMessage("Dashboard query exceeded its configured_report.max_rows limit");
+            ConfiguredReportQuery.LimitExceededException refusal = ReportLimitNotice.find(failure);
+            assertThat((Throwable) refusal).isNotNull();
+            assertThat(refusal.limit()).isEqualTo(ConfiguredReportQuery.Limit.ROWS);
+            assertThat(refusal.value()).isEqualTo(1);
+        } finally {
+            CarlosProperties.getInstance().remove("configured_report.max_rows");
         }
     }
 

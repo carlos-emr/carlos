@@ -370,10 +370,12 @@ public final class DocumentLink {
      * {@code http://} the former action added in front of a web address removed, the slashes after
      * a web scheme made two, a backslash in the path read as a slash, and every character a
      * {@link URI} refuses after the host percent-encoded as UTF-8. The host is left as it is.
-     * Answers {@code null} for {@code null} or text that cannot be encoded as UTF-8.
+     * Answers {@code null} for text that cannot be encoded as UTF-8, such as a lone surrogate a
+     * stored Unicode escape can spell. It is applied through {@link Optional#map}, so it never sees
+     * {@code null}.
      */
     private static String repairLegacyAddress(String address) {
-        if (address == null || !StandardCharsets.UTF_8.newEncoder().canEncode(address)) {
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(address)) {
             return null;
         }
         int start = 0;

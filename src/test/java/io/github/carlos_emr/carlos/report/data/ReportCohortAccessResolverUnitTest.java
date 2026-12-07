@@ -455,9 +455,17 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
                     SELECT d.demographic_no, m.dataField FROM demographic d
                     JOIN measurements m ON m.demographic_no = 102 WHERE d.demographic_no = 101
                     """, props, "999998")).isInstanceOf(QueryByExampleScopeRefusedException.class);
-            assertThatThrownBy(() -> data.execute("SELECT last_name FROM demographic", props, "999998"))
-                    .isInstanceOf(QueryByExampleScopeRefusedException.class)
-                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
+            try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
+                         io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(RptByExampleData.class)) {
+                assertThatThrownBy(() -> data.execute("SELECT last_name FROM demographic", props, "999998"))
+                        .isInstanceOf(QueryByExampleScopeRefusedException.class)
+                        .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
+                // The refusal is logged once, by reason; the query text never reaches the log.
+                assertThat(log.messages()).filteredOn(message -> message.contains("refused by the user's access"))
+                        .singleElement().asString()
+                        .contains("reason=PATIENT_RESTRICTED_SHAPE", "provider=999998")
+                        .doesNotContain("last_name", "SELECT");
+            }
         }
     }
 
