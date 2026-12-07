@@ -447,3 +447,12 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-row:has(> a.cs-row-name) { position: relative; cursor: pointer; }
 .cs-row > a.cs-row-name::after { content: ""; position: absolute; inset: 0; }
 .cs-row:has(> a.cs-row-name):hover > a.cs-row-name { text-decoration: underline; }
+
+/* Photos widget (chartspace-photo.js): one bar, a camera and a "+" button, and what happened. */
+.cs-photo-bar { display: flex; align-items: center; gap: .375rem; padding: .125rem .5rem; min-height: var(--cs-row-h); }
+.cs-photo-bar .btn { --bs-btn-padding-y: 0; --bs-btn-padding-x: .5rem; --bs-btn-font-size: .8rem; line-height: 1.4; }
+.cs-photo-status { min-width: 0; color: var(--cs-muted); overflow-wrap: anywhere; }
+.cs-camera { width: min(40rem, calc(100vw - 2rem)); }
+.cs-camera-view { display: block; width: 100%; height: auto; background: #000; }
+.cs-camera-msg { margin: .375rem 0 0; }
+.cs-camera-view[hidden] { display: none; }

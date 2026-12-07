@@ -196,6 +196,7 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(layout.get("boxes").get("preventions").get("mode").asText()).isEqualTo("tuck");
         assertThat(request.getAttribute("csLayoutLabelKey")).isEqualTo("chartspace.layout.eyeCare");
         assertThat(request.getAttribute("csLayoutPresetId")).isEqualTo("eyeCare");
+        assertThat(request.getAttribute("csCanAddPhoto")).as("no _edoc w for the patient in this test").isEqualTo(false);
         assertThat((ChartSpacePreset[]) request.getAttribute("csLayoutPresets")).containsExactly(ChartSpacePreset.values());
         assertThat(request.getAttribute("csLayoutSource")).isEqualTo("PROVIDER");
         assertThat(request.getAttribute("csLayoutCustomised")).isEqualTo(true);

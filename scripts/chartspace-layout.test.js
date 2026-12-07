@@ -139,7 +139,7 @@ test('chartSpace.jsp keeps the presentation contract', () => {
   // like the stylesheet links, and nothing else is loaded (the inline init block has no src).
   const scriptSrcs = Array.from(jsp.matchAll(/<script\s+src="([^"]*)"/g), (m) => m[1]);
   const SCRIPTS = ['chartspace-layout.js', 'chartspace-edit.js', 'chartspace-editor.js', 'chartspace-block-fetch.js', 'chartspace-tip.js', 'chartspace-allergies.js',
-    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-notes.js',
+    'chartspace-medications.js', 'chartspace-preventions.js', 'chartspace-rows.js', 'chartspace-ocean.js', 'chartspace-photo.js', 'chartspace-notes.js',
     'chartspace-search.js', 'chartspace-note-hits.js', 'chartspace.js'];
   // The encounter notes: the legacy notes-only page in a titled frame, its URL attribute-encoded.
   assert.ok(jsp.includes('<iframe id="cs-notes-frame" class="cs-notes-frame" title="<carlos:encode value="${csNotesTitle}" context="htmlAttribute"/>"'));

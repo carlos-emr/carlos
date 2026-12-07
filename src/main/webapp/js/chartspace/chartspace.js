@@ -242,6 +242,19 @@
         blocks[id] = cs.oceanBlock(id, !!(options.ocean && options.ocean.shown));
         titles[id] = typeof widget.title === 'string' ? widget.title : '';
         widgetTypes[id] = widget.type;
+      } else if (widget && widget.type === 'photos' && typeof cs.photoBlock === 'function'
+          && !Object.prototype.hasOwnProperty.call(blocks, id)) {
+        // The camera / upload bar (chartspace-photo.js); a filed photo shows in Documents.
+        blocks[id] = cs.photoBlock(id, {
+          contextPath: options.contextPath,
+          demographicNo: options.demographicNo,
+          canWrite: !!(options.photo && options.photo.canWrite),
+          onSaved: function () {
+            refresh('documents');
+          }
+        });
+        titles[id] = typeof widget.title === 'string' ? widget.title : '';
+        widgetTypes[id] = widget.type;
       }
     });
     var layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
@@ -863,7 +876,7 @@
      * outlined for a moment. Ocean is never reloaded (it holds the Ocean toolbar, not chart data).
      */
     function refresh(id) {
-      if (!own(cards, id) || widgetTypes[id] === 'ocean' || !root.setTimeout) {
+      if (!own(cards, id) || widgetTypes[id] === 'ocean' || widgetTypes[id] === 'photos' || !root.setTimeout) {
         return;
       }
       root.clearTimeout(refreshTimers[id]);

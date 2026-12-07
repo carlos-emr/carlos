@@ -142,6 +142,9 @@ public class ViewChartSpace2Action extends ActionSupport {
         LoggedInInfo loggedIn = validated.get().loggedInInfo();
         request.setAttribute("csCanEditLayout", securityInfoManager.hasPrivilege(loggedIn, "_pref", "w", null));
         request.setAttribute("csCanSaveClinicLayout", securityInfoManager.hasPrivilege(loggedIn, "_admin", "w", null));
+        // The Photos widget files photos as documents; the upload endpoint checks the same again.
+        request.setAttribute("csCanAddPhoto", securityInfoManager.hasPrivilege(loggedIn, "_edoc", "w",
+                String.valueOf(validated.get().demographicNo())));
         EchartDisplayPreferences preferences = displayPreferences.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
         request.setAttribute("csExpandOnHover", preferences.chartSpaceExpandOnHover());
         // Ocean (#4349), with the legacy eChart's switches: cme_js=ocean loads the toolbar's loader

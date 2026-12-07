@@ -644,8 +644,17 @@
       latestResult: { list: 'measurements', many: false },
       findings: { list: 'measurements', many: true },
       links: { list: 'eforms', many: true },
-      ocean: { list: null, many: false }
+      ocean: { list: null, many: false },
+      photos: { list: null, many: false }
     };
+
+    /** The Photos bar is offered while the layout has none (one per layout). */
+    function offersPhotos() {
+      var widgets = page.layout().widgets || {};
+      return !Object.keys(widgets).some(function (id) {
+        return widgets[id] && widgets[id].type === 'photos';
+      });
+    }
 
     /** Ocean is offered once the clinic has it configured, and only while the layout has none. */
     function offersOcean() {
@@ -697,6 +706,9 @@
       var typeChoices = [['latestResult', t.widgetLatest], ['findings', t.widgetFindings], ['links', t.widgetLinks]];
       if (offersOcean()) {
         typeChoices.push(['ocean', t.widgetOcean]);
+      }
+      if (offersPhotos()) {
+        typeChoices.push(['photos', t.widgetPhotos]);
       }
       var type = select('cs-w-type', typeChoices, 'latestResult');
       form.appendChild(field(t.widgetType, type));
@@ -758,7 +770,7 @@
           title.value = picked[0].getAttribute('data-label');
         } else {
           title.value = type.value === 'findings' ? (t.widgetFindings || '') : type.value === 'links' ? (t.widgetLinks || '')
-            : type.value === 'ocean' ? (t.widgetOcean || '') : '';
+            : type.value === 'ocean' ? (t.widgetOcean || '') : type.value === 'photos' ? (t.widgetPhotos || '') : '';
         }
       }
 
@@ -818,7 +830,8 @@
       form.addEventListener('submit', function (event) {
         event.preventDefault();
         var picked = chosen();
-        var ocean = type.value === 'ocean';
+        // Ocean and Photos have nothing to choose: the box draws itself.
+        var ocean = type.value === 'ocean' || type.value === 'photos';
         if (!ocean && !picked.length) {
           message.textContent = t.widgetPickOne || '';
           return;
@@ -829,7 +842,8 @@
               : { eforms: picked.map(function (input) { return parseInt(input.value, 10); }) };
         var added = edit.addWidget(page.layout(), {
           type: type.value,
-          title: title.value.trim() || (ocean ? (t.widgetOcean || '') : picked[0].getAttribute('data-label')),
+          title: title.value.trim() || (ocean ? (type.value === 'photos' ? (t.widgetPhotos || '') : (t.widgetOcean || ''))
+            : picked[0].getAttribute('data-label')),
           settings: settings
         }, column.value);
         if (!added) {
