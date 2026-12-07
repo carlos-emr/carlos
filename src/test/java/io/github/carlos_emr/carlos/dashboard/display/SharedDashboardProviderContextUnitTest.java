@@ -7,20 +7,27 @@ import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.dashboard.admin.ExportResults2Action;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
+import io.github.carlos_emr.carlos.dashboard.handler.AbstractQueryHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.ExportQueryHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXML;
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.*;
+import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.StringReader;
+import java.sql.DriverManager;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ServletActionContext;
-import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
@@ -34,6 +41,10 @@ import static org.mockito.Mockito.*;
 /** Actual shared action, request-local provider validation, form model and subsequent export action. */
 @Tag("unit")
 class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
+    private static final String LOGIN_PROVIDER = "999998";
+    private static final String SELECTED_PROVIDER = "999991";
+    private static final String OTHER_PROVIDER = "999992";
+
     private DashboardManagerImpl manager;
     private SecurityInfoManager security;
     private ProviderDao providerDao;
@@ -43,26 +54,45 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private IndicatorTemplate indicator;
     private ActionContext original;
     @BeforeEach void prepare() {
-        original=ActionContext.getContext();actor=mock(LoggedInInfo.class);when(actor.getLoggedInProviderNo()).thenReturn("FAKE-login");
-        security=mock(SecurityInfoManager.class);when(security.hasPrivilege(eq(actor),anyString(),anyString(),isNull())).thenReturn(true);
-        manager=spy(new DashboardManagerImpl());ReflectionTestUtils.setField(manager,"securityInfoManager",security);
-        providerDao=mock(ProviderDao.class);when(providerDao.providerExists("FAKE-selected")).thenReturn(true);when(providerDao.providerExists("FAKE-login")).thenReturn(true);
-        providers=mock(ProviderManager2.class);heading=mock(Provider.class);when(providers.getProvider(eq(actor),anyString())).thenReturn(heading);
-        indicator=new IndicatorTemplate();indicator.setId(17);
-        doReturn(List.of(indicator)).when(manager).getIndicatorLibrary(eq(actor),anyBoolean());
-        doReturn(new DrilldownBean()).when(manager).getDrilldownData(eq(actor),eq(17),anyString(),anyString());
-        registerMock(DashboardManager.class,manager);registerMock(SecurityInfoManager.class,security);registerMock(ProviderDao.class,providerDao);registerMock(ProviderManager2.class,providers);registerMock(DemographicExtDao.class,mock(DemographicExtDao.class));
+        original = ActionContext.getContext();
+        actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn(LOGIN_PROVIDER);
+        security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(eq(actor), anyString(), anyString(), isNull())).thenReturn(true);
+        manager = spy(new DashboardManagerImpl());
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        providerDao = mock(ProviderDao.class);
+        when(providerDao.providerExists(SELECTED_PROVIDER)).thenReturn(true);
+        when(providerDao.providerExists(LOGIN_PROVIDER)).thenReturn(true);
+        providers = mock(ProviderManager2.class);
+        heading = mock(Provider.class);
+        when(providers.getProvider(eq(actor), anyString())).thenReturn(heading);
+        indicator = new IndicatorTemplate();
+        indicator.setId(17);
+        doReturn(List.of(indicator)).when(manager).getIndicatorLibrary(eq(actor), anyBoolean());
+        doReturn(new DrilldownBean()).when(manager).getDrilldownData(eq(actor), eq(17), anyString(), anyString());
+        registerMock(DashboardManager.class, manager);
+        registerMock(SecurityInfoManager.class, security);
+        registerMock(ProviderDao.class, providerDao);
+        registerMock(ProviderManager2.class, providers);
+        registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
     }
-    @AfterEach void restore() {if(original==null)ActionContext.clear();else ActionContext.bind(original);}
+    @AfterEach void restore() { if (original == null) ActionContext.clear(); else ActionContext.bind(original); }
     private MockHttpServletRequest request(String selected) {
-        var request=new MockHttpServletRequest();LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),actor);if(selected!=null)request.setParameter("providerNo",selected);request.setParameter("method","getDrilldownBySharedMetricSetName");request.setParameter("sharedMetricSetName","FAKE-metric");ActionContext.bind(ActionContext.of(new HashMap<>()).withServletRequest(request));return request;
+        var request = new MockHttpServletRequest();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        if (selected != null) request.setParameter("providerNo", selected);
+        request.setParameter("method", "getDrilldownBySharedMetricSetName");
+        request.setParameter("sharedMetricSetName", "FAKE-metric");
+        ActionContext.bind(ActionContext.of(new HashMap<>()).withServletRequest(request));
+        return request;
     }
     private DisplayDrilldown2Action shared(MockHttpServletRequest request) {
-        try(var servlet=mockStatic(ServletActionContext.class)) {
+        try (var servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             return new DisplayDrilldown2Action() {
-                @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo actor,List<IndicatorTemplate> templates,String name) {return indicator;}
-                @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetNameAndMatricLabel(LoggedInInfo actor,List<IndicatorTemplate> templates,String name,String label) {return indicator;}
+                @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo actor, List<IndicatorTemplate> templates, String name) { return indicator; }
+                @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetNameAndMatricLabel(LoggedInInfo actor, List<IndicatorTemplate> templates, String name, String label) { return indicator; }
             };
         }
     }
@@ -90,30 +120,33 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         return response;
     }
 
-    static Stream<Arguments> scopes() {return Stream.of("all","%","loggedInProvider").flatMap(alias->Stream.of(Arguments.of(alias,false),Arguments.of(alias,true)));}
+    static Stream<Arguments> scopes() {
+        return Stream.of("all", "%", "loggedInProvider").flatMap(alias -> Stream.of(Arguments.of(alias, false), Arguments.of(alias, true)));
+    }
     @ParameterizedTest @MethodSource("scopes")
-    void shouldExportDisplayedProvider_fromSharedWholeMetricAndSlice(String alias,boolean slice) throws Exception {
-        var request=request("FAKE-selected");if(slice)request.setParameter("sharedMetricSetLable","FAKE-slice");
-        assertEquals("success",shared(request).execute());
-        var selected=(String)request.getAttribute("dashboardProviderNo");
-        String xml="<indicatorTemplateXML><heading/><indicatorQuery><params><parameter id='provider' name='Provider' value='"+alias+"'/></params></indicatorQuery><drillDownQuery><params><parameter id='provider' name='Provider' value='"+alias+"'/></params></drillDownQuery></indicatorTemplateXML>";
+    void shouldExportDisplayedProvider_fromSharedWholeMetricAndSlice(String alias, boolean slice) throws Exception {
+        var request = request(SELECTED_PROVIDER); if (slice) request.setParameter("sharedMetricSetLable", "FAKE-slice");
+        assertEquals("success", shared(request).execute());
+        var selected = (String) request.getAttribute("dashboardProviderNo");
+        String xml = "<indicatorTemplateXML><heading/><indicatorQuery><params><parameter id='provider' name='Provider' value='" + alias + "'/></params></indicatorQuery><drillDownQuery><params><parameter id='provider' name='Provider' value='" + alias + "'/></params></drillDownQuery></indicatorTemplateXML>";
         var template = template(xml);
         template.setProviderNo(selected);
         if (slice) {
             doReturn("FAKE-selected-only\n").when(manager)
-                    .exportDrilldownQueryResultsToCSV(actor, "FAKE-selected", 17, "FAKE-slice");
+                    .exportDrilldownQueryResultsToCSV(actor, SELECTED_PROVIDER, 17, "FAKE-slice");
         } else {
             doReturn("FAKE-selected-only\n").when(manager)
-                    .exportDrilldownQueryResultsToCSV(actor, "FAKE-selected", 17);
+                    .exportDrilldownQueryResultsToCSV(actor, SELECTED_PROVIDER, 17);
         }
         var response = export(exportRequest(request));
-        assertAll(()->assertEquals("FAKE-selected",selected),()->assertSame(heading,request.getAttribute("preferredProvider")),()->assertArrayEquals(new String[]{"FAKE-selected"},template.getDrilldownParameters(null).get(0).getValue()),()->assertEquals("FAKE-selected-only\n",response.getContentAsString()));
-        verify(manager).getDrilldownData(actor,17,"FAKE-selected",slice?"FAKE-slice":"null");verify(manager,never()).exportDrilldownQueryResultsToCSV(actor,17);
+        assertAll(() -> assertEquals(SELECTED_PROVIDER, selected), () -> assertSame(heading, request.getAttribute("preferredProvider")), () -> assertArrayEquals(new String[]{SELECTED_PROVIDER}, template.getDrilldownParameters(null).get(0).getValue()), () -> assertEquals("FAKE-selected-only\n", response.getContentAsString()));
+        verify(manager).getDrilldownData(actor, 17, SELECTED_PROVIDER, slice ? "FAKE-slice" : "null");
+        verify(manager, never()).exportDrilldownQueryResultsToCSV(actor, 17);
     }
 
     @Test
     void shouldExportOnlyRowsForTheSelectedProviderAndMetricSlice() throws Exception {
-        var drilldown = request("FAKE-selected");
+        var drilldown = request(SELECTED_PROVIDER);
         drilldown.setParameter("sharedMetricSetLable", "FAKE-group-a");
         assertEquals("success", shared(drilldown).execute());
 
@@ -130,9 +163,9 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
                     <query>
                       SELECT fixture_row
                       FROM (
-                        SELECT 'included' AS fixture_row, 'FAKE-selected' AS provider, 'FAKE-group-a' AS metric_label
-                        UNION ALL SELECT 'wrong-slice', 'FAKE-selected', 'FAKE-group-b'
-                        UNION ALL SELECT 'wrong-provider', 'FAKE-other', 'FAKE-group-a'
+                        SELECT 'included' AS fixture_row, '999991' AS provider, 'FAKE-group-a' AS metric_label
+                        UNION ALL SELECT 'wrong-slice', '999991', 'FAKE-group-b'
+                        UNION ALL SELECT 'wrong-provider', '999992', 'FAKE-group-a'
                       ) AS fixtures
                       WHERE provider LIKE '${provider}' AND metric_label = '${sharedMetricLabel}'
                     </query>
@@ -141,24 +174,42 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
                 """);
         doReturn(template).when(manager).getIndicatorTemplateXML(actor, 17);
 
-        try (var database = new Configuration()
-                .setProperty("hibernate.connection.url", "jdbc:h2:mem:shared_dashboard_" + UUID.randomUUID()
-                        + ";MODE=MySQL")
-                .setProperty("hibernate.connection.username", "sa")
-                // H2 requires identifier quoting for the CSV heading alias.
-                .setStatementInspector(sql -> sql.replace(" AS 'Row'", " AS \"Row\""))
-                .buildSessionFactory();
-             var session = database.openSession()) {
-            var handler = new ExportQueryHandler();
-            ReflectionTestUtils.setField(handler, "entityManager", session);
+        String url = "jdbc:h2:mem:shared_dashboard_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        var handler = new ExportQueryHandler();
+        // Wire H2 JDBC connection and standard SQL validator via package-private seam helper in handler
+        Properties props = new Properties();
+        props.setProperty("db_name", "testdb");
+        try (var keepAlive = DriverManager.getConnection(url, "sa", "")) {
+            Class<?> connProviderType = Class.forName(AbstractQueryHandler.class.getName() + "$ConnectionProvider");
+            Class<?> validatorType = Class.forName(AbstractQueryHandler.class.getName() + "$StatementValidator");
+            Object connProvider = java.lang.reflect.Proxy.newProxyInstance(
+                    connProviderType.getClassLoader(), new Class<?>[]{connProviderType},
+                    (proxy, method, args) -> DriverManager.getConnection(url, "sa", ""));
+            Object stmtValidator = java.lang.reflect.Proxy.newProxyInstance(
+                    validatorType.getClassLoader(), new Class<?>[]{validatorType},
+                    (proxy, method, args) -> {
+                        String rawSql = (String) args[0];
+                        LegacyJdbcQuery.TrustedSql validated = QueryByExampleSqlValidator.validateTemplateStatement(rawSql, (Properties) args[1]);
+                        return QueryByExampleSqlValidator.validateTemplateStatement(
+                                validated.sql().replace(" AS 'Row'", " AS \"Row\""), (Properties) args[1]);
+                    });
+            var m = AbstractQueryHandler.class.getDeclaredMethod("configureExecutionSeams",
+                    connProviderType, validatorType, java.util.function.Supplier.class, java.util.function.Supplier.class);
+            m.setAccessible(true);
+            m.invoke(handler, connProvider, stmtValidator,
+                    (java.util.function.Supplier<Properties>) () -> props,
+                    (java.util.function.Supplier<ReportCohortAccessResolver>) () -> ReportCohortAccessResolver.withSecurityManager(security));
             registerMock(ExportQueryHandler.class, handler);
 
             var request = exportRequest(drilldown);
             assertEquals("Row\nincluded\n", export(request).getContentAsString());
+            logActionMock.verify(() -> LogAction.addLogSynchronous(
+                    eq(actor), eq(LogConst.EXPORT), eq("DashboardDrilldownCSV"), eq("17"), isNull(),
+                    eq("indicatorId=17; providerScope=" + SELECTED_PROVIDER + "; rows=1")));
 
             request.setParameter("sharedMetricLabel", "FAKE-group-b");
             assertEquals(403, export(request).getStatus());
-            assertEquals("Row\n", manager.exportDrilldownQueryResultsToCSV(actor, "FAKE-selected", 17));
+            assertEquals("Row\n", manager.exportDrilldownQueryResultsToCSV(actor, SELECTED_PROVIDER, 17));
             assertEquals("Row\n", manager.exportDrilldownQueryResultsToCSV(actor, 17));
         }
     }
@@ -166,38 +217,44 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseTheSliceExportWithoutATemplateOrMetricLabel() {
         doReturn(null).when(manager).getIndicatorTemplateXML(actor, 17);
-        assertNull(manager.exportDrilldownQueryResultsToCSV(actor, "FAKE-selected", 17, "FAKE-group-a"));
+        assertNull(manager.exportDrilldownQueryResultsToCSV(actor, SELECTED_PROVIDER, 17, "FAKE-group-a"));
         doReturn(mock(IndicatorTemplateXML.class)).when(manager).getIndicatorTemplateXML(actor, 17);
-        assertNull(manager.exportDrilldownQueryResultsToCSV(actor, "FAKE-selected", 17, null));
+        assertNull(manager.exportDrilldownQueryResultsToCSV(actor, SELECTED_PROVIDER, 17, null));
     }
 
     @Test void shouldRefuseSharedSelection_beforeQueryWhenSwitchPermissionIsMissing() {
-        when(security.hasPrivilege(actor,"_dashboardChgUser",SecurityInfoManager.READ,null)).thenReturn(false);var request=request("FAKE-selected");assertThrows(SecurityException.class,()->shared(request).execute());verify(manager,never()).getIndicatorLibrary(any(),anyBoolean());
+        when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
+        var request = request(SELECTED_PROVIDER);
+        assertThrows(SecurityException.class, () -> shared(request).execute());
+        verify(manager, never()).getIndicatorLibrary(any(), anyBoolean());
     }
     @Test
     void shouldKeepOwnSharedSelectionOnReturnToDashboard_withoutSwitchPermission() {
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
         when(actor.getLoggedInProvider()).thenReturn(heading);
-        var drilldown = request("FAKE-login");
+        var drilldown = request(LOGIN_PROVIDER);
         assertEquals("success", shared(drilldown).execute());
-        assertEquals("FAKE-login", drilldown.getAttribute("dashboardProviderNo"));
+        assertEquals(LOGIN_PROVIDER, drilldown.getAttribute("dashboardProviderNo"));
 
         var dashboard = new MockHttpServletRequest();
         dashboard.setSession(drilldown.getSession());
         dashboard.setParameter("providerNo", (String) drilldown.getAttribute("dashboardProviderNo"));
         ActionContext.of().withServletRequest(dashboard).bind();
         doAnswer(invocation -> {
-            assertEquals("FAKE-login", manager.getRequestedProviderNo(actor));
+            assertEquals(LOGIN_PROVIDER, manager.getRequestedProviderNo(actor));
             return null;
         }).when(manager).getDashboard(actor, 0);
 
         assertEquals("success", new DisplayDashboard2Action().execute());
-        assertEquals("FAKE-login", dashboard.getAttribute("dashboardProviderNo"));
+        assertEquals(LOGIN_PROVIDER, dashboard.getAttribute("dashboardProviderNo"));
         assertSame(heading, dashboard.getAttribute("preferredProvider"));
         verify(providers, never()).getProviders(any(), anyBoolean());
     }
-    @ParameterizedTest @NullAndEmptySource @ValueSource(strings={" ","FAKE-missing"})
+    @ParameterizedTest @NullAndEmptySource @ValueSource(strings = {" ", "777777", "999991' OR 1=1"})
     void shouldRefuseMissingSharedProvider_withoutAnExportModel(String selected) {
-        var request=request(selected);assertEquals("error",shared(request).execute());assertNull(request.getAttribute("dashboardProviderNo"));verify(manager,never()).getDrilldownData(any(),anyInt(),anyString(),anyString());
+        var request = request(selected);
+        assertEquals("error", shared(request).execute());
+        assertNull(request.getAttribute("dashboardProviderNo"));
+        verify(manager, never()).getDrilldownData(any(), anyInt(), anyString(), anyString());
     }
 }

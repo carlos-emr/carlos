@@ -6433,10 +6433,12 @@
       "timeoutSec": 240,
       "env": [
         "SHARED_OUTCOMES_TEST_FIXTURE",
-        "SHARED_OUTCOMES_SEND_PORT"
+        "SHARED_OUTCOMES_SEND_PORT",
+        "SHARED_OUTCOMES_TLS_CERT",
+        "SHARED_OUTCOMES_TLS_KEY"
       ],
       "notes": "Schedule Common Dashboard launches an encrypted payload with the external provider role (#5053); Playwright stubs all dashboard requests. The refresh the dashboard window requests (#5335) posts to /web/dashboard/OutcomesDashboard and publishes the owned indicator's metric set to a loopback listener standing in for shared_outcomes_dashboard_send_url: payload, a rejected delivery answered 502 and not reported as done, foreign-origin messages ignored, GET and token-less POST refused, the old /OutcomesDashboard URL gone. Optional SHARED_OUTCOMES_SEND_PORT (default 18335) must match the configured send URL.",
-      "fixtures": "Disposable install with the synthetic Shared Outcomes properties documented in the script, including a shared_outcomes_dashboard_send_url on the loopback listener the script starts. Owned throwaway login, dashboard grants, one synthetic shared indicator template with its dashboard, and three owned patients are removed."
+      "fixtures": "Disposable install with the synthetic Shared Outcomes properties documented in the script. The send URL targets the loopback HTTPS listener, with its certificate trusted by the application's JVM. Cleanup removes the throwaway login, dashboard grants, sharing preference, indicator template, dashboard and three patients."
     },
     {
       "name": "measurement-group-entry",
@@ -20286,6 +20288,22 @@
         "WS_HARDENING_SCREENSHOT_DIR"
       ],
       "notes": "#6862 (#6567, #6589, #6591, #6801, #6776, #6655): read-only verification of Phase.READ /ws/rs early 401 auth, session REST CSRF protection, XML/JAXB error redaction, canonical context-path destinations, and ;jsessionid= POST enforcement on appointmentaddrecordprint."
+    },
+    {
+      "name": "report-dashboard-scratch-security",
+      "script": "scripts/report-dashboard-scratch-security-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "REPORT_SECURITY_SCREENSHOT_DIR"
+      ],
+      "notes": "#6882 (#6570, #6628, #6659, #6660, #6680, #6805, #6820): verifies shipped scratchpad UTF-8 byte counter and paginated listVersions history, report form XSS encoding / literal Set field exclusion / POST-only gate, and INR/ThirdApptTime reporter HTML encoding in headless Chromium."
     }
   ]
 }

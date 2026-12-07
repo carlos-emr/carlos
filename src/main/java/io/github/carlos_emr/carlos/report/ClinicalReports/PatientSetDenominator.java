@@ -59,11 +59,22 @@ public class PatientSetDenominator implements Denominator {
         this.id = id;
     }
 
+    public PatientSetDenominator copy() {
+        PatientSetDenominator clone = new PatientSetDenominator();
+        clone.id = this.id;
+        clone.name = this.name;
+        clone.replaceKeys = this.replaceKeys == null ? null : this.replaceKeys.clone();
+        return clone;
+    }
+
     public List getDenominatorList() {
         List<String> list = new ArrayList<String>();
         DemographicSets demoSets = new DemographicSets();
         List<String> strNames = null;
         if (this.hasReplaceableValues()) {
+            if (replaceableValues == null) {
+                return List.of();
+            }
             strNames = new ArrayList<String>(replaceableValues.values());
             list = demoSets.getDemographicSet(strNames);
         } else {

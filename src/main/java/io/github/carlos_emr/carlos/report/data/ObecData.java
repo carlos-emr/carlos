@@ -37,7 +37,6 @@ import java.util.Properties;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.ActionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -62,32 +61,33 @@ public class ObecData {
 
     public String generateOBEC(String sDate, String eDate, Properties pp) {
         int count = 0;
-        String retval = "";
+        StringBuilder retval = new StringBuilder();
         String filename = "";
-        if (sDate == null || sDate.compareTo("") == 0) {
+        if (sDate == null || sDate.isEmpty()) {
             sDate = null;
         }
-        if (eDate == null || eDate.compareTo("") == 0) {
+        if (eDate == null || eDate.isEmpty()) {
             eDate = null;
         }
 
         OscarAppointmentDao dao = SpringUtils.getBean(OscarAppointmentDao.class);
         for (Object[] o : dao.findAppointments(ConversionUtils.fromDateString(sDate), ConversionUtils.fromDateString(eDate))) {
-            Appointment a = (Appointment) o[0];
             Demographic d = (Demographic) o[1];
 
             count = count + 1;
-            if (count == 1) {
-                retval = retval + "OBEC01" + space(d.getHin(), 10) + space(d.getVer(), 2) + "\r";
-            } else {
-                retval = retval + "\n" + "OBEC01" + space(d.getHin(), 10) + space(d.getVer(), 2) + "\r";
+            if (count > 1) {
+                retval.append('\n');
             }
+            retval.append("OBEC01")
+                    .append(space(d.getHin(), 10))
+                    .append(space(d.getVer(), 2))
+                    .append('\r');
         }
 
-        if (retval.compareTo("") == 0) {
+        if (retval.isEmpty()) {
             filename = "0";
         } else {
-            filename = writeFile(retval, pp);
+            filename = writeFile(retval.toString(), pp);
         }
 
         return filename;
@@ -99,14 +99,8 @@ public class ObecData {
         if (oldString == null) {
             oldString = "";
         }
-
-        String outputString = "";
-        int i;
-        for (i = oldString.length(); i < leng; i++) {
-            outputString = outputString + " ";
-        }
-        outputString = oldString + outputString;
-        return outputString;
+        int pad = leng - oldString.length();
+        return pad > 0 ? oldString + " ".repeat(pad) : oldString;
     }
 
     public String writeFile(String value1, Properties pp) {

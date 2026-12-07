@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/AbstractQueryHandler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 86.52094717668488,
+    "instructions": 87.32727990525069,
+    "branches": 71.68367346938776,
+    "sourceBlob": "ef8f654c26fd77f85b9840876d0373b72b7fdf51"
+  },
+  "evidenceSha256": "dda481cbd506d3960dad1cd59ccf965d6bb0e916f904d5edc207afb74bc0793a"
+}
