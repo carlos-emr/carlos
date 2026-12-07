@@ -216,7 +216,7 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/chartspace.css?v=${carlos:forUriComponent(csAssetVersion)}">
 </head>
-<body class="cs-page">
+<body class="cs-page" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>">
 <header class="cs-header">
     <h1 class="cs-title"><carlos:encode value="${csPatientName}"/>
         <span class="cs-patient-age">${empty csPatientAge ? '' : '<span aria-hidden="true">&middot;</span> '}<carlos:encode value="${csPatientAge}"/></span></h1>

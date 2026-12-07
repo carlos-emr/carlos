@@ -32,13 +32,18 @@
   --cs-font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
   --cs-font-size: .75rem;
   --cs-row-h: 1.125rem;
-  --cs-head-h: 1rem;
+  /* A title bar is one 12px line with 1px above and below it, and slightly rounded corners. */
+  --cs-head-h: calc(1rem - 2px);
+  --cs-head-pad-x: calc(.5rem - 1px);
+  --cs-head-radius: 2px;
   --cs-visible-rows: 6;
   --cs-expand-rows: 20;
   --cs-left-w: 20%;
   --cs-right-w: 20%;
   --cs-expanded-w: 30rem;
   --cs-gap: .375rem;
+  /* The space at the screen's left and right edges, for the patient bar and the columns. */
+  --cs-page-pad-x: .25rem;
   --cs-box-gap: .25rem;
   --cs-hover-delay: 250ms;
   --cs-anim: 140ms;
@@ -97,7 +102,7 @@
 .cs-header {
   display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem;
   background: var(--cs-patient-bar); color: var(--cs-patient-fg);
-  padding: .125rem 1rem; margin-bottom: var(--cs-gap);
+  padding: .125rem var(--cs-page-pad-x); margin-bottom: var(--cs-gap);
   position: sticky; top: 0; z-index: 40;
 }
 .cs-title { font-size: 1em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -128,9 +133,12 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   display: grid;
   grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr) minmax(0, var(--cs-right-w));
   grid-template-areas: "left main right"; gap: var(--cs-gap); align-items: start;
-  padding: 0 1rem var(--cs-gap);
+  padding: 0 var(--cs-page-pad-x) var(--cs-gap);
 }
 .cs-layout > * { min-width: 0; }
+/* Cardiology's right column holds the cardiac test results, whose lines are long: wider side
+   columns, so a narrower centre (the page's data-preset, chartSpace.jsp). */
+.cs-page[data-preset="cardiology"] { --cs-left-w: 22%; --cs-right-w: 26%; }
 .cs-side-left { grid-area: left; }
 .cs-main { grid-area: main; }
 .cs-side-right { grid-area: right; }
@@ -187,7 +195,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-side-right .cs-block.is-sized > .cs-box { left: auto; right: 0; }
 .cs-block-head {
   display: flex; align-items: center; gap: .375rem; height: var(--cs-head-h);
-  padding: 0 .5rem; background: var(--cs-box-color); color: var(--cs-box-fg, #fff); line-height: 1;
+  padding: 0 var(--cs-head-pad-x); background: var(--cs-box-color); color: var(--cs-box-fg, #fff); line-height: 1;
+  border-radius: var(--cs-head-radius);
 }
 .cs-block-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1em; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-block-count { flex: none; font-variant-numeric: tabular-nums; font-size: .92em; white-space: nowrap; }
@@ -295,8 +304,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-drawer { position: relative; margin-bottom: var(--cs-box-gap); background: var(--cs-bg); border: 1px solid var(--cs-border); }
 .cs-drawer[hidden] { display: none; }
 .cs-drawer-head {
-  display: flex; align-items: center; gap: .375rem; width: 100%; height: var(--cs-head-h); padding: 0 .5rem;
-  border: 0; background: #5a5a5a; color: #fff; font: inherit; line-height: 1; text-align: left;
+  display: flex; align-items: center; gap: .375rem; width: 100%; height: var(--cs-head-h); padding: 0 var(--cs-head-pad-x);
+  border: 0; border-radius: var(--cs-head-radius); background: #5a5a5a; color: #fff; font: inherit; line-height: 1; text-align: left;
 }
 .cs-drawer-head:disabled { opacity: .7; }
 .cs-hidden-flag { margin-left: auto; white-space: nowrap; }

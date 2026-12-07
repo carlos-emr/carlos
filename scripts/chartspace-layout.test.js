@@ -272,3 +272,30 @@ test('partition keeps an empty block hidden during a search and reads no inherit
   assert.deepEqual(out.right, ['b']);
   assert.deepEqual(out.hidden, ['toString']);
 });
+
+test('title bars are tight and slightly rounded, from variables', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
+  ['--cs-head-h: calc(1rem - 2px);', '--cs-head-pad-x: calc(.5rem - 1px);', '--cs-head-radius: 2px;']
+    .forEach((d) => assert.ok(css.includes(d), d));
+  const head = /^\.cs-block-head \{([^}]*)\}/m.exec(css);
+  assert.ok(head[1].includes('padding: 0 var(--cs-head-pad-x)') && head[1].includes('border-radius: var(--cs-head-radius)'));
+});
+
+test('the Cardiology preset narrows the centre column through the page data-preset', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
+  assert.match(css, /\.cs-page\[data-preset="cardiology"\] \{ --cs-left-w: 22%; --cs-right-w: 26%; \}/);
+  assert.ok(readJsp().includes('<body class="cs-page" data-preset="<carlos:encode value="${csLayoutPresetId}" context="htmlAttribute"/>">'));
+});
+
+test('the page keeps only a thin margin at the screen edges, from one variable', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
+  assert.ok(css.includes('--cs-page-pad-x: .25rem;'));
+  assert.ok(css.includes('padding: .125rem var(--cs-page-pad-x);'), 'patient bar');
+  assert.ok(css.includes('padding: 0 var(--cs-page-pad-x) var(--cs-gap);'), 'columns');
+});
