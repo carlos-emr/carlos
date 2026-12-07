@@ -661,6 +661,16 @@ published release before upgrading. The package now depends on `carlos-ctl` 1.3.
 which reads the format 3 OSCAR 19 schema manifest this release installs. The bundled
 stock eForm asset list records the current `editControl2.js`.
 
+Beta 11 adds `common/V1.0.59.63`, `on/V1.0.59.64` and `common/V1.0.59.65`, which widen
+OSCAR lab and Ontario billing fields, and `common/V1.0.59.67`, which indexes scratch-pad
+provider history. `V1.0.59.67` reached `release/2026.08` before the three widenings did.
+Upgrades from a published release are unaffected, because `2026.08.0-beta10` stops at
+`V1.0.59.62`. A database migrated by a `release/2026.08` snapshot build that already
+applied `V1.0.59.67` refuses the three lower versions: `carlos-ctl db-migrate` and
+`db-validate` fail and CARLOS does not start. Rebuild such a database from a published
+release before upgrading, as for the renumbered migrations above. Do not enable
+out-of-order migration for it.
+
 Each library family now ships at one version (#5711). `httpclient5-cache` moves from 5.3.1
 to 5.6.5, beside `httpclient5` 5.6.5, and `jackson-datatype-jsr310` from 2.17.1 to 2.22.4,
 the version of the rest of Jackson. The text CDS import and export write is unchanged, and

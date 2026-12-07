@@ -124,8 +124,8 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.65`.
-PR #6291 currently proposes `V1.0.59.63` for MCEDT credentials (originally `V1.0.59.51`) and #6264 proposes `V1.0.59.54` for patient alerts. Because Beta 11 (PR #6952) ships first with `V1.0.59.63`–`V1.0.59.65`, #6291 and each other still-open PR must rebase and renumber its unpublished migration above the latest merged version, starting at `V1.0.59.66`, before converging. The second PR to merge must take the next free version. Allocate new migration versions in merge order. Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.67`.
+PR #6291 currently proposes `V1.0.59.63` for MCEDT credentials (originally `V1.0.59.51`) and #6264 proposes `V1.0.59.54` for patient alerts. Because Beta 11 ships first with `V1.0.59.63`–`V1.0.59.65` and `V1.0.59.67`, #6291 and each other still-open PR must rebase and renumber its unpublished migration above the latest merged version, starting at `V1.0.59.68`, before converging. The second PR to merge must take the next free version. Allocate new migration versions in merge order. Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,
 #5067's appointment-name migration follows them at `common/V1.0.59.5`,
@@ -137,7 +137,12 @@ The CDS export migrations occupy `common/V1.0.59.40`–`V1.0.59.50`.
 Historical roster queries use the provider and roster-date index in `common/V1.0.59.50.1` (#5877).
 The medication archive, BPMH history, medication components, favourites, BPMH note and prescription method changes in PR #6424 use `V1.0.59.56` through `V1.0.59.61`.
 Recovery of lab measurement filing uses `V1.0.59.62`. Beta 11 widens OSCAR lab and Ontario billing fields in
-`V1.0.59.63` through `V1.0.59.65`. The next available version is `V1.0.59.66`.
+`V1.0.59.63` through `V1.0.59.65`, and indexes scratch-pad provider history in `V1.0.59.67` (#6959).
+`V1.0.59.67` merged into this branch before `V1.0.59.63`–`V1.0.59.65` arrived from `main`, so a database
+built from a `release/2026.08` snapshot of that interval has run `V1.0.59.67` and refuses the three
+widenings. Rebuild such a database from a published release; do not enable `outOfOrder` for it. Published
+releases are unaffected: `2026.08.0-beta10` stops at `V1.0.59.62`. `V1.0.59.66` is an intentional gap.
+The next available version is `V1.0.59.68`.
 
 Schedule a maintenance window and stop the application nodes before applying
 [`V1.0.59.57`](common/V1.0.59.57__widen_bpmh_medication_history.sql). This migration rebuilds the `formBPMH` table.
