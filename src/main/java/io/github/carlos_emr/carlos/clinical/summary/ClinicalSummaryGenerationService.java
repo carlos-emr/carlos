@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.clinical.summary;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -8,6 +11,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.text.Normalizer;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +30,7 @@ import static io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgentP
 public final class ClinicalSummaryGenerationService {
     public static final String ENABLED_PROPERTY = "clinical.ai_summary_generation.enabled";
     public static final String CACHE_ENABLED_PROPERTY = "clinical.ai_summary_generation.cache.enabled";
+    public static final String DEADLINE_PROPERTY = "clinical.ai_summary_generation.deadline_seconds";
     private static final ClinicalSummaryGenerationCache CACHE = new ClinicalSummaryGenerationCache();
     private static final Semaphore CAPACITY = new Semaphore(1);
     private static final Map<String, String> SECTION_TITLES = Map.of(
@@ -59,6 +64,20 @@ public final class ClinicalSummaryGenerationService {
     public ClinicalSummaryGenerationService(ClinicalSummaryAgent agent) { this(agent, CACHE); }
 
     private final java.util.function.Supplier<Map<String, String>> drugClasses;
+    private final java.util.function.Supplier<Duration> deadline;
+
+    /**
+     * The budget for one whole generation: {@code clinical.ai_summary_generation.deadline_seconds}, default 600,
+     * between 30 and 3600. An out-of-range or unreadable value is a configuration error, not a silent default.
+     */
+    static Duration configuredDeadline() {
+        String configured = io.github.carlos_emr.CarlosProperties.getInstance().getProperty(DEADLINE_PROPERTY, "600");
+        int seconds = Integer.parseInt(configured.strip());
+        if (seconds < 30 || seconds > 3600) {
+            throw new IllegalArgumentException("Generation deadline must be between 30 and 3600 seconds");
+        }
+        return Duration.ofSeconds(seconds);
+    }
 
     ClinicalSummaryGenerationService(ClinicalSummaryAgent agent, ClinicalSummaryGenerationCache cache) {
         this(agent, cache, ClinicalSummaryDrugClasses::configured);
@@ -67,6 +86,14 @@ public final class ClinicalSummaryGenerationService {
     /** The class table is injectable so tests need no site file; production reads the configured one. */
     ClinicalSummaryGenerationService(ClinicalSummaryAgent agent, ClinicalSummaryGenerationCache cache,
                                      java.util.function.Supplier<Map<String, String>> drugClasses) {
+        this(agent, cache, drugClasses, ClinicalSummaryGenerationService::configuredDeadline);
+    }
+
+    /** The overall generation deadline is injectable so a test needs neither a clock nor a property. */
+    ClinicalSummaryGenerationService(ClinicalSummaryAgent agent, ClinicalSummaryGenerationCache cache,
+                                     java.util.function.Supplier<Map<String, String>> drugClasses,
+                                     java.util.function.Supplier<Duration> deadline) {
+        this.deadline = Objects.requireNonNull(deadline);
         this.drugClasses = Objects.requireNonNull(drugClasses);
         this.agent = Objects.requireNonNull(agent);
         this.cache = cache;
@@ -79,7 +106,9 @@ public final class ClinicalSummaryGenerationService {
         if (!CAPACITY.tryAcquire()) {
             throw new ClinicalSummaryGenerationException("An agent is already generating a draft. Try again when it finishes.");
         }
-        try {
+        // One wall-clock budget for the whole generation (#3630 review F3): the permit is free within about one
+        // connect timeout of it, whatever the agent does, and a closed browser tab holds it no longer than that.
+        try (GenerationDeadline.Scope deadlineScope = GenerationDeadline.begin(deadline.get())) {
             ObjectNode snapshot = JSON.valueToTree(chart.getView());
             ObjectNode request = JSON.createObjectNode().put("contract_version", VERSION)
                     .put("request_id", UUID.randomUUID().toString()).put("workflow", "patient-overview")

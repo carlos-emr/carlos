@@ -29,6 +29,8 @@ class AiClinicalSummaryPrototypeChartUnitTest extends CarlosUnitTestBase {
     private final AllergyDao allergies = mock(AllergyDao.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final HttpSession session = mock(HttpSession.class);
+    /** The chart window's program as the action resolves it; null is no authorized chart program context. */
+    private String program;
     private final CarlosProperties properties = mock(CarlosProperties.class);
     private MockedStatic<CarlosProperties> settings;
     private ChartClinicalSummaryProvider provider;
@@ -61,7 +63,29 @@ class AiClinicalSummaryPrototypeChartUnitTest extends CarlosUnitTestBase {
     }
 
     private ClinicalSummaryArtifact load() {
-        return provider.load(user, ClinicalSummaryRequest.chart(42));
+        return provider.load(user, ClinicalSummaryRequest.chart(42, program));
+    }
+
+    @Test
+    void shouldIgnoreTheSessionWideLegacyProgram_whenTheRequestCarriesNone() {
+        // Nothing on the eChart path sets this attribute any more, and being session-wide it could name another
+        // patient's program: the provider takes the program only from the request.
+        when(session.getAttribute("case_program_id")).thenReturn("12");
+        program = null;
+        ClinicalSummaryArtifact artifact = load();
+        assertThat(artifact.getView().get("validation").toString()).contains("notes_unavailable");
+        verify(notes, never()).getNotes(anyString());
+        verify(notes, never()).filterNotes(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldReadTheNotesWithTheProgramOfTheRequest_whenNoSessionAttributeIsSet() {
+        program = "12";
+        CaseManagementNote allowed = note(1L);
+        when(notes.getNotes("42")).thenReturn(List.of(allowed));
+        when(notes.filterNotes(user, "test-provider", List.of(allowed), "12")).thenReturn(List.of(allowed));
+        assertThat(load().getClaimsById()).containsOnlyKeys("claim-note-1");
+        verify(session, never()).getAttribute("case_program_id");
     }
 
     @Test
@@ -150,7 +174,7 @@ class AiClinicalSummaryPrototypeChartUnitTest extends CarlosUnitTestBase {
 
     @Test
     void notesMustPassExistingProgramAndFacilityFilterAndKeepFullSource() {
-        when(session.getAttribute("case_program_id")).thenReturn("12");
+        program = "12";
         CaseManagementNote allowed = note(1L);
         CaseManagementNote denied = note(2L);
         CaseManagementNote unsigned = note(3L);
@@ -179,7 +203,7 @@ class AiClinicalSummaryPrototypeChartUnitTest extends CarlosUnitTestBase {
 
     @Test
     void includesEligibleNotesBeyondTheFormerFiftyNoteLimit() {
-        when(session.getAttribute("case_program_id")).thenReturn("12");
+        program = "12";
         var history = java.util.stream.LongStream.rangeClosed(1, 65).mapToObj(this::note).toList();
         when(notes.getNotes("42")).thenReturn(history);
         when(notes.filterNotes(user, "test-provider", history, "12")).thenReturn(history);
