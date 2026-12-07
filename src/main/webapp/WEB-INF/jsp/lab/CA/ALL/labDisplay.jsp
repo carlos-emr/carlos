@@ -1779,7 +1779,14 @@ input[id^='acklabel_']{
 
                                 <% } %>
 </div>
-                            </td>
+                            <% if (remoteFacilityIdString == null && hl7Lab != null && "ExcellerisON".equals(handler.getMsgType())
+                                        && StringUtils.isNotBlank(hl7Lab.getDiscipline())) { %>
+                                <div class="text-break" data-testid="lab-discipline">
+                                    <strong><fmt:message key="oscarMDS.index.msgDiscipline"/></strong>
+                                    <span><carlos:encode value='<%= hl7Lab.getDiscipline() %>' context="html"/></span>
+                                </div>
+                                <% } %>
+                                </td>
                         </tr>
                         <tr>
                             <td>

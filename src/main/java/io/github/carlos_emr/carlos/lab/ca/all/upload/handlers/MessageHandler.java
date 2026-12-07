@@ -55,6 +55,11 @@ public interface MessageHandler {
      */
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr);
 
+    /** Fixed operator-facing rejection detail, without message content or patient identifiers. */
+    default String getRejectionReason() {
+        return null;
+    }
+
     default Integer getLastLabNo() {
         return null; // or override in implementing classes as needed
     }

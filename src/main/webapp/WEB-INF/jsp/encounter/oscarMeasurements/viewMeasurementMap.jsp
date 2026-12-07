@@ -193,7 +193,10 @@
                         <th valign="bottom" class="Header">--</th>
                         <%
                             MeasurementMapConfig map = new MeasurementMapConfig();
-                            List<String> types = map.getLabTypes();
+                            List<MeasurementMapConfig.UnmappedLabCode> unmapped = map.getUnmappedMeasurements();
+                            Set<String> types = new TreeSet<String>();
+                            for (String source : map.getLabTypes()) if (source != null && !source.isBlank()) types.add(source);
+                            for (MeasurementMapConfig.UnmappedLabCode code : unmapped) types.add(code.type());
                             types.remove("FLOWSHEET");
                             for (String type : types) {%>
                         <th valign="bottom" class="Header"><carlos:encode value='<%= type %>' context="html"/>
@@ -222,7 +225,7 @@
 
                     <tr style="background-color:<%=rowColour(odd)%>">
                         <td class="Cell">
-                            <% if (measurement != null) {%>
+                            <% if (measurement != null && !measurement.isEmpty()) {%>
                             <carlos:encode value='<%= measurement %>' context="html"/>
                             <%} else {%>
                             <c:set var="__encMeasurementMapLoinc"><carlos:encode value='<%= s %>' context="uriComponent"/></c:set>
@@ -236,10 +239,8 @@
                         </td>
                         <td class="Cell">&nbsp;</td>
 
-                        <%for (String type : types) {
-                            String mappedDisplay = getDisplay(h, type);
-                        %>
-                        <td class="Cell"><% if (mappedDisplay != null) { %><carlos:encode value='<%= mappedDisplay %>' context="html"/><% } else { %>&nbsp;<% } %>
+                        <%for (String type : types) {%>
+                        <td class="Cell"><carlos:encode value='<%= getDisplay(h, type) %>' context="html"/>
                         </td>
                         <%}%>
 
@@ -265,13 +266,11 @@
                             <h4 class="Header" style="text-align:center"><carlos:encode value='<%= type %>' context="html"/>
                             </h4>
                             <ul>
-                                <li>test</li>
                                 <%
-                                    ArrayList<HashMap<String, String>> unList = map.getUnmappedMeasurements(type);
-                                    for (HashMap<String, String> h : unList) {
+                                    for (MeasurementMapConfig.UnmappedLabCode code : unmapped) {
+                                        if (!type.equals(code.type())) continue;
                                 %>
-                                <li><carlos:encode value='<%= h.get("name") %>' context="html"/>
-                                </li>
+                                <li><carlos:encode value='<%= code.identifier() %>' context="html"/> — <carlos:encode value='<%= code.name() %>' context="html"/></li>
                                 <%}%>
                             </ul>
                         </td>
@@ -306,7 +305,7 @@
     String getDisplay(HashMap<String, HashMap<String, String>> h, String type) {
         HashMap<String, String> data = h.get(type);
         if (data == null) {
-            return null;
+            return "";
         }
         return data.get("name") + ": " + data.get("ident_code");
     }
