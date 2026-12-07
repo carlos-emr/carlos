@@ -65,6 +65,22 @@ def source_inputs(directory, province, run):
     return command
 
 
+def shipped_migrations(province):
+    root = SCHEMA.parent / 'migration'
+    versions = set()
+    for area in ('common', province):
+        paths = list((root / area).glob('V*__*.sql'))
+        require(paths, 'Installed package has no ' + area + ' Flyway migrations')
+        versions.update(path.name[1:].split('__', 1)[0] for path in paths)
+    return versions
+
+
+def resumed_migrations_match(previous, applied, old_files, new_files):
+    added = new_files - old_files
+    ordered = sorted(added, key=lambda version: tuple(map(int, version.split('.'))))
+    return old_files < new_files and '1.0.59.65' in added and applied == previous + ordered
+
+
 def ledger():
     return json.loads((STATE / 'state.json').read_text())
 
@@ -131,6 +147,7 @@ def qualify(context, directory, run, assertions, log_directory):
     province = context['profile'].lower()
     require(context['baseline']['tag'] == '2026.08.0-beta10', 'OSCAR 19 recovery requires published beta10')
     old = contract_digest(SCHEMA / (province + '.json'))
+    old_migrations = shipped_migrations(province)
     command = source_inputs(directory, province, run)
     run(['carlos-ctl', 'stop'], 'o19-stop-beta10')
     require(run(command, 'o19-beta10-import', check=False) != 0, 'Beta10 unexpectedly copied the oversized lab type')
@@ -174,7 +191,8 @@ def qualify(context, directory, run, assertions, log_directory):
     require(len(recoveries) == 1 and recoveries[0]['previous']['target_contract_sha256'] == old
             and recoveries[0]['current']['target_contract_sha256'] == after['inputs']['target_contract_sha256'] == new
             and after['phases']['stage'] == before['phases']['stage'] and after['phases']['verify']['status'] == 'done'
-            and query(history)[-1:] == ['1.0.59.65'] and query(live) == [CANARY] and query(staging) == [CANARY]
+            and resumed_migrations_match(previous_versions, query(history), old_migrations, shipped_migrations(province))
+            and query(live) == [CANARY] and query(staging) == [CANARY]
             and 'additional recovery backup taken' in (STATE / 'report.txt').read_text(),
             'Resume failed to prove backup, migration, ledger continuity and exactly one verified imported row')
     assertions['resumed-import-verified'] = True

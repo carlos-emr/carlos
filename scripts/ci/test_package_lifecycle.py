@@ -16,11 +16,36 @@ import release_verification as gate
 from junit_evidence import EvidenceError
 from lifecycle_baselines import BASELINE_TAGS
 from o19_package_lifecycle import (OSCAR_COMMIT, contract_digest, fixture_resume_flags, pre_copy_state,
-                                   require_candidate_packages, require_drugref_deferral)
+                                   require_candidate_packages, require_drugref_deferral, resumed_migrations_match, shipped_migrations)
 from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS, validate_config, validate_inventory, require_checkout_playwright
 
 
 class PackageLifecycleTest(unittest.TestCase):
+    def test_resume_requires_all_new_packaged_migrations_and_the_original_history(self):
+        previous = ['1', '1.0.1', '1.0.59.62']
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for area in ('common', 'on', 'bc'):
+                directory = root / 'migration' / area
+                directory.mkdir(parents=True)
+                (directory / ('V1__baseline.sql' if area == 'common' else 'V1.0.1__province.sql')).touch()
+            (root / 'migration' / 'common' / 'V1.0.59.62__existing.sql').touch()
+            with patch('o19_package_lifecycle.SCHEMA', root / 'contracts'):
+                old = shipped_migrations('on')
+                for area, version in [('common', '1.0.59.65'), ('common', '1.0.59.100'), ('on', '1.0.59.64')]:
+                    (root / 'migration' / area / ('V' + version + '__fixture.sql')).touch()
+                for province, added in [('on', ['1.0.59.64', '1.0.59.65', '1.0.59.100']),
+                                        ('bc', ['1.0.59.65', '1.0.59.100'])]:
+                    new = shipped_migrations(province)
+                    self.assertTrue(resumed_migrations_match(previous, previous + added, old, new))
+                    for incorrect in (previous + added[:-1], previous + added[::-1], previous[1:] + added,
+                                      previous + added + added[-1:]):
+                        self.assertFalse(resumed_migrations_match(previous, incorrect, old, new))
+                    self.assertFalse(resumed_migrations_match(previous, previous + added, old, new - old))
+                (root / 'migration' / 'bc' / 'V1.0.1__province.sql').unlink()
+                with self.assertRaisesRegex(EvidenceError, 'bc Flyway migrations'):
+                    shipped_migrations('bc')
+
     def test_fresh_package_database_accepts_a_never_installed_app_and_rejects_residue_or_query_errors(self):
         spec = importlib.util.spec_from_file_location('fresh_cell', Path(__file__).with_name('run-package-lifecycle-cell.py'))
         cell = importlib.util.module_from_spec(spec)
