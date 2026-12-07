@@ -351,7 +351,8 @@ class AdmissionManagerImplUnitTest extends CarlosUnitTestBase {
         when(referralDao.getClientReferral(9L)).thenReturn(referral);
         Vacancy vacancy = new Vacancy();
         vacancy.setStatus("active");
-        when(vacancyDao.find(11)).thenReturn(vacancy);
+        // The manager passes the referral's Integer to find(Object); a stub on find(int) would never match it.
+        when(vacancyDao.find(Integer.valueOf(11))).thenReturn(vacancy);
 
         admit(CLIENT_ID, "n", false, null, false, null);
 
@@ -366,11 +367,11 @@ class AdmissionManagerImplUnitTest extends CarlosUnitTestBase {
         ClientReferral referral = new ClientReferral();
         referral.setVacancyId(11);
         when(referralDao.getClientReferral(9L)).thenReturn(referral);
-        when(vacancyDao.find(11)).thenReturn(null);
+        when(vacancyDao.find(Integer.valueOf(11))).thenReturn(null);
 
         admit(CLIENT_ID, "n", false, null, false, null);
 
-        verify(vacancyDao).find(11);
+        verify(vacancyDao).find(Integer.valueOf(11));
         verify(vacancyDao, never()).saveEntity(any());
     }
 
