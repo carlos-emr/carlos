@@ -154,7 +154,9 @@ public final class FormPropertyEncoder {
     /**
      * Returns the constant HTML boolean attribute {@code "checked"} only when the stored legacy
      * checkbox property represents a checked state ({@code "checked"}, {@code "checked=\"checked\""},
-     * {@code "true"}, or {@code "1"}), and {@code ""} otherwise.
+     * {@code "on"}, {@code "true"}, or {@code "1"}), and {@code ""} otherwise. {@code "on"} is what
+     * {@code FrmRecordHelp} loads for a ticked boolean column and what a browser posts for a
+     * checkbox without a value attribute; {@code "off"} is its unticked counterpart.
      *
      * @param props Properties the form record properties (may be {@code null})
      * @param key String the property key (may be {@code null})
@@ -167,6 +169,7 @@ public final class FormPropertyEncoder {
         if ("checked".equalsIgnoreCase(raw)
                 || "checked=\"checked\"".equalsIgnoreCase(raw)
                 || "checked='checked'".equalsIgnoreCase(raw)
+                || "on".equalsIgnoreCase(raw)
                 || "true".equalsIgnoreCase(raw)
                 || "1".equals(raw)) {
             return "checked";
