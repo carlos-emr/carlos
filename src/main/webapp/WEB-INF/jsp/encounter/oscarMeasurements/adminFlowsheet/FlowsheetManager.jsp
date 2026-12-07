@@ -73,6 +73,15 @@
                 listFlowsheets1();
             });
 
+            function triggerCell(labels) {
+                const cell = jQuery('<td>');
+                for (const [index, label] of (labels || []).entries()) {
+                    if (index > 0) cell.append(document.createElement('br'));
+                    cell.append(document.createTextNode(label));
+                }
+                return cell;
+            }
+
             function listSystemFlowsheets() {
                 jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=listSystem", {},
                     function (xml) {
@@ -94,7 +103,7 @@
                             $tr.append(jQuery('<td>'));
                             $tr.append(jQuery('<td>').text(fs.displayName != null ? fs.displayName : ''));
                             $tr.append(jQuery('<td>').text(fs.name != null ? fs.name : ''));
-                            $tr.append(jQuery('<td>').text(fs.triggers != null ? fs.triggers : ''));
+                            $tr.append(triggerCell(fs.triggers));
                             tbody.append($tr);
                         }
                     });
@@ -139,7 +148,7 @@
                                     .on('click', function () { editFlowsheet(fs.id); });
                                 $tr.append(jQuery('<td>').append(jQuery('<u>').append($editLink)));
                                 $tr.append(jQuery('<td>').text(fs.template != null ? fs.template : ''));
-                                $tr.append(jQuery('<td>').text(fs.triggers != null ? fs.triggers : ''));
+                                $tr.append(triggerCell(fs.triggers));
                                 $tr.append(jQuery('<td>').text(fs.dateCreated != null ? fs.dateCreated : ''));
                                 $tr.append(jQuery('<td>').text(fs.createdBy != null ? fs.createdBy : ''));
                                 $tr.append(jQuery('<td>').text(fs.details != null ? fs.details : ''));

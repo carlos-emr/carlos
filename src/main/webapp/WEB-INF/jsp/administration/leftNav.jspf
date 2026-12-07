@@ -593,6 +593,16 @@ Properties oscarVariables = CarlosProperties.getInstance();
 	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.flowsheet" rights="r">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
+	<c:set var="canCreateFlowsheet" value="${false}" />
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
+		<c:set var="canCreateFlowsheet" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.flowsheet" rights="w">
+		<c:set var="canCreateFlowsheet" value="${true}" />
+	</security:oscarSec>
+	<c:if test="${canCreateFlowsheet}">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</c:if>
 	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.misc" rights="r">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
@@ -696,8 +706,10 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewKeygenKeyManager"><fmt:message key="admin.admin.keyPairGen"/></a></li>
 <%--					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/FacilityManager"><fmt:message key="admin.admin.manageFacilities"/></a></li>--%>
-					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet"><fmt:message key="admin.admin.newFlowsheet"/></a></li>
 					</security:oscarSec>
+					<c:if test="${canCreateFlowsheet}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet"><fmt:message key="admin.admin.newFlowsheet"/></a></li>
+					</c:if>
 					<%-- Same objects and right as ManageFlowsheets2Action's view gate: read on any one
 					     opens the list, and the page offers enable/disable and upload only to a writer
 					     (issue #4623). One tag per object, as combined tags collapse each role's grants. --%>

@@ -739,14 +739,16 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 }
 
                                 String indColour = "";
-                                if (mdb.getIndicationColour() != null) {
-                                    String safeIndColour = cssColour(mFlowsheet.getIndicatorColour(mdb.getIndicationColour()));
+                                String clinicalFlag = mdb.getIndicationColour();
+                                boolean flagged = clinicalFlag != null && !clinicalFlag.isBlank();
+                                if (flagged) {
+                                    String safeIndColour = cssColour(mFlowsheet.getIndicatorColour(clinicalFlag));
                                     if (!safeIndColour.isEmpty()) {
                                         indColour = "style=\"background-color:" + SafeEncode.forHtmlAttribute(safeIndColour) + "\"";
                                     }
                                 }
 
-                                if (request.getParameter("show") != null && request.getParameter("show").equals("outOfRange") && indColour.equals("")) {
+                                if ("outOfRange".equals(request.getParameter("show")) && !flagged) {
                                     hider = "style=\"display:none;\"";
                                 }
 

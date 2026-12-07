@@ -452,14 +452,16 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         addRequestParameter("recommendationColour", "green");
 
         TestableCreateNewFlowSheetAction missingAction = new TestableCreateNewFlowSheetAction();
-        assertThat(executeAction(missingAction)).isEqualTo(ActionSupport.ERROR);
+        assertThat(executeAction(missingAction)).isEqualTo("newflowsheet");
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo(
                 "Diagnosis code triggers are required to create a flowsheet.");
         assertThat(missingAction.registeredName).isNull();
 
         addRequestParameter("dxcodeTriggers", "   ");
         TestableCreateNewFlowSheetAction blankAction = new TestableCreateNewFlowSheetAction();
-        assertThat(executeAction(blankAction)).isEqualTo(ActionSupport.ERROR);
+        assertThat(executeAction(blankAction)).isEqualTo("newflowsheet");
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(blankAction.registeredName).isNull();
 
         verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));

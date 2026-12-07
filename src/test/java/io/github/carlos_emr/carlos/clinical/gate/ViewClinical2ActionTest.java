@@ -75,6 +75,23 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
         verifySecurityCheck("_eChart", "r");
     }
 
+    @Test
+    void shouldOpenCreationFormForAFlowsheetAdministratorWithoutChartAccess() throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+
+        assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(ActionSupport.SUCCESS);
+        assertThatThrownBy(() -> executeAction(new ViewClinical2Action()))
+                .isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
+    }
+
+    @Test
+    void shouldRefuseCreationFormForAChartReaderWithoutFlowsheetAdministrativeAccess() {
+        allowPrivilege("_eChart", "r");
+
+        assertThatThrownBy(() -> new ViewClinical2Action().newFlowsheet())
+                .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
+    }
+
     /**
      * A future refactor that drops the explicit {@code loggedInInfo == null}
      * guard could NPE inside {@code SecurityInfoManager#hasPrivilege} and

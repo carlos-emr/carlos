@@ -684,8 +684,9 @@ public class FlowSheetCustom2Action extends ActionSupport {
         if (StringUtils.isBlank(dxcodeTriggers)) {
             logger.warn("Rejected createNewFlowSheet without dxcodeTriggers from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             request.setAttribute("errorMessage", "Diagnosis code triggers are required to create a flowsheet.");
-            return ERROR;
+            return "newflowsheet";
         }
         dxcodeTriggers = dxcodeTriggers.trim();
         String displayName = StringUtils.trimToNull(request.getParameter("displayName"));
