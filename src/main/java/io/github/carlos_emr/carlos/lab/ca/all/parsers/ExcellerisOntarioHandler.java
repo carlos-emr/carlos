@@ -645,7 +645,11 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         var order = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i);
         int count = order.getOBXNTEReps();
         // An NTE-only group has an empty OBX. OBX-3.2 is optional on a real observation.
-        if (count == 1 && order.getOBXNTE(0).getOBX().isEmpty()) return 0;
+        try {
+            if (count == 1 && order.getOBXNTE(0).getOBX().isEmpty()) return 0;
+        } catch (HL7Exception malformed) {
+            throw new IllegalStateException("Could not read Ontario observation", malformed);
+        }
         return count;
     }
 
