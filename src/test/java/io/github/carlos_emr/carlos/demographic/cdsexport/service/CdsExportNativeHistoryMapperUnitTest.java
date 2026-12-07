@@ -557,6 +557,34 @@ class CdsExportNativeHistoryMapperUnitTest {
     }
 
     @Test
+    void shouldExportAFormattedNoteWithoutItsMarks_andKeepItsExactText() throws Exception {
+        // #4349: other EMRs read the text as it reads; the stored body travels in the details.
+        String typed = "FAKE called re **pain**\n## Plan\n- rest\n- fluids";
+        var note = map(CdsCategory.CLINICAL_NOTES, List.of(note(91, typed, null, List.of())));
+        String content = note.value().text().get("MyClinicalNotesContent");
+        assertThat(content).startsWith("FAKE called re pain\n\nPlan\n\n- rest\n- fluids");
+        assertThat(content.substring(0, content.indexOf("[CARLOS source note details]")))
+                .as("the text other EMRs show").doesNotContain("**", "## ");
+        var details =
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(content.substring(content.indexOf("\n{") + 1));
+        assertThat(details.get("revisions").get(0).get("exactNarrative").asText()).isEqualTo(typed);
+        assertThat(details.get("revisions").get(0).get("bodyLength").asInt())
+                .isEqualTo("FAKE called re pain\n\nPlan\n\n- rest\n- fluids".length());
+        assertThat(note.fields().values())
+                .extracting(CdsExportFieldAssessmentDto::rule)
+                .contains("NOTE_TEXT_WITHOUT_FORMATTING_EXACT_IN_REVISION_CONTEXT");
+        render(note.value());
+        // A note without formatting is written exactly, as before, with nothing carried.
+        String plainContent = map(CdsCategory.CLINICAL_NOTES, List.of(note(92, "Plan unchanged.", null, List.of())))
+                .value().text().get("MyClinicalNotesContent");
+        assertThat(plainContent).startsWith("Plan unchanged.").doesNotContain("exactNarrative");
+        // A CPP item keeps its text as typed: only encounter notes are formatted.
+        var item = map(CdsCategory.PAST_HEALTH, List.of(note(93, "FAKE **x**", "MedHistory", List.of())));
+        assertThat(item.value().text().get("PastHealthProblemDescriptionOrProcedures")).isEqualTo("FAKE **x**");
+    }
+
+    @Test
     void shouldLeaveAStatementOutOfNotesWhole_whenItsFieldsPassTheElement() throws Exception {
         // Before: Treatment typed past Notes' 32,000 characters held the chart
         // (CDS_EXPORT_NATIVE_HISTORY_NARRATIVE_CAPACITY); the CPP editor sets no length.

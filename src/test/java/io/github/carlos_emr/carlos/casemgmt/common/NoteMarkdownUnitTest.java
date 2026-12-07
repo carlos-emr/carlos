@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.casemgmt.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -107,5 +108,17 @@ class NoteMarkdownUnitTest {
         assertThat(html).contains("<li>fluids</li>\n</ul>").contains("<p>[Signed on 07-Dec-2026 12:32 by FAKE]</p>");
         assertThat(NoteMarkdown.toHtml("- one\n  more of one\n- two")).as("an indented line stays in its item")
                 .contains("<li>one<br>\nmore of one</li>");
+    }
+
+    @Test
+    @DisplayName("should say whether a note uses any formatting")
+    void shouldDetectFormatting_forEachMark() {
+        for (String formatted : List.of("**b**", "*i*", "## H", "- a", "1. a", "`c`", "[a](https://x.org)", "![p](x)")) {
+            assertThat(NoteMarkdown.hasFormatting("FAKE\n" + formatted)).as(formatted).isTrue();
+        }
+        for (String plain : List.of("FAKE plain note", "[10-Jun-2024 .: Tel-Progress Note]\nBP 120/80 - stable", "a_b_c", "")) {
+            assertThat(NoteMarkdown.hasFormatting(plain)).as(plain).isFalse();
+        }
+        assertThat(NoteMarkdown.hasFormatting(null)).isFalse();
     }
 }

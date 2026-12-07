@@ -189,7 +189,7 @@ it is said here.
 | Carrier | What it holds beside the element | On import |
 | --- | --- | --- |
 | `CARLOS.History.Narrative.v1` | A CPP narrative too long for its description element (which is then left out), or a PersonalHistory narrative | Restored (the note body), as before. |
-| `CARLOS.NativeHistory.v1` `exactNarrative` / `narrative`, `patientIssue.issue.description` | The exact body of a CPP item or note that holds a character XML cannot carry, or the exact description of a diagnosis sent on its own; the element and the narrative carrier show U+FFFD | Restored, see "Exact text a CARLOS sender carries" below. |
+| `CARLOS.NativeHistory.v1` `exactNarrative` / `narrative`, `patientIssue.issue.description` | The exact body of a CPP item or note that holds a character XML cannot carry (the element and the narrative carrier show U+FFFD), or of an encounter note written without its formatting marks; or the exact description of a diagnosis sent on its own | Restored, see "Exact text a CARLOS sender carries" below. |
 | `CARLOS.NativeHistory.v1` `sections` | Every CPP section tag of an item the sender's chart files under two or more CPP sections; the item itself is written once, under the first | Restored (the item's links), see "CPP items filed under several sections" below. |
 | `CARLOS.NativeHistory.v1` `importedNotes`, `revisions`, extension facts | Imported Notes left out of Notes on an edited imported item; every revision | Source only. No native value is changed: Notes was never a native column. |
 | `CARLOS.NativeDemographic.v1` (`CARLOS.Demographic.v1`) `note` | A patient note longer than NoteAboutPatient (64,000), with a character XML cannot carry, or in a legacy frame | Restored, see "Exact text a CARLOS sender carries" below. A legacy frame needs nothing: the element already holds the note as the sender's chart shows it. |
@@ -230,11 +230,13 @@ code below. Text from a sender that is not CARLOS is unaffected, whatever it con
   (path `ResidualInfo`).
 - **Encounter notes** (`CdsHistoryPersister.exactNoteText`). ClinicalNotes has no ResidualInfo:
   the text ends with `[CARLOS source note details]` and the revision details. A revision whose
-  body was written with U+FFFD carries `exactNarrative`, and every revision then states
+  body was written with U+FFFD, or without its Markdown formatting marks (#4349), carries
+  `exactNarrative`, and every revision then states
   `bodyLength`, its body's UTF-16 length as written. Counted back from the details, each body has
   one place, under the heading the sender writes (`[Original note]`, `[Revision n]`; none for one
   revision). Every heading must stand where the lengths put it and every carried body must prove
-  itself there; then all are restored, otherwise none and `CDS_HISTORY_EXACT_NARRATIVE_NOT_APPLIED`
+  itself there (the text there is exactly what the sender writes from it:
+  `CdsNativeExtensionContract.isNoteElementTextOf`); then all are restored, otherwise none and `CDS_HISTORY_EXACT_NARRATIVE_NOT_APPLIED`
   (path `MyClinicalNotesContent`). Text that merely ends like revision details is another
   sender's quotation and is left alone.
 - **Patient note** (`CdsDemographicDetailsService.carriedPatientNote`). NoteAboutPatient shows
