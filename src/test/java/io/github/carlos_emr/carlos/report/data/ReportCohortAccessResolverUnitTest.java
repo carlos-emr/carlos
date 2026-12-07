@@ -398,6 +398,9 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
             assertThat(result.rowCount()).isEqualTo(1);
             assertThat(result.html()).contains("visible").doesNotContain("missing", "blank", "malformed", "invalid");
+
+            assertThat(data.execute("SELECT patient_id, dataField FROM measurements WHERE patient_id IS NULL",
+                    properties, "999998").rowCount()).isZero();
         }
     }
 
