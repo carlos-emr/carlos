@@ -763,8 +763,8 @@ public class LoginFilter implements Filter {
      * session is still live.
      *
      * @param session HttpSession non-null authenticated session
-     * @return {@code Boolean.TRUE} when live, {@code Boolean.FALSE} when dead, invalidated, or
-     *         missing its security code, or {@code null} when the lookup failed with an exception
+     * @return LivenessStatus {@code LIVE} when live; {@code DEAD} when dead, invalidated, or missing
+     *         its security code; {@code UNAVAILABLE} when the lookup failed with an exception
      */
     private LivenessStatus checkLoginLiveness(HttpSession session) {
         Object code;
