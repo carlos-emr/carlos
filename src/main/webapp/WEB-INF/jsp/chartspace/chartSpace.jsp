@@ -103,6 +103,28 @@
 <fmt:message key="chartspace.chartSpace.flagOverdue" var="csFlagOverdue"/>
 <fmt:message key="chartspace.chartSpace.flagHighPriority" var="csFlagHighPriority"/>
 <fmt:message key="chartspace.chartSpace.flagNoReport" var="csFlagNoReport"/>
+<fmt:message key="chartspace.detail.service" var="csDetail_service"/>
+<fmt:message key="chartspace.detail.consultant" var="csDetail_consultant"/>
+<fmt:message key="chartspace.detail.consultStatus" var="csDetail_consultStatus"/>
+<fmt:message key="chartspace.detail.urgency" var="csDetail_urgency"/>
+<fmt:message key="chartspace.detail.appointment" var="csDetail_appointment"/>
+<fmt:message key="chartspace.detail.form" var="csDetail_form"/>
+<fmt:message key="chartspace.detail.subject" var="csDetail_subject"/>
+<fmt:message key="chartspace.detail.discipline" var="csDetail_discipline"/>
+<fmt:message key="chartspace.detail.orderedBy" var="csDetail_orderedBy"/>
+<fmt:message key="chartspace.detail.type" var="csDetail_type"/>
+<fmt:message key="chartspace.detail.source" var="csDetail_source"/>
+<fmt:message key="chartspace.detail.priority" var="csDetail_priority"/>
+<fmt:message key="chartspace.detail.assignedTo" var="csDetail_assignedTo"/>
+<fmt:message key="chartspace.detail.createdBy" var="csDetail_createdBy"/>
+<fmt:message key="chartspace.detail.consultStatus.1" var="csCode_consultStatus_1"/>
+<fmt:message key="chartspace.detail.consultStatus.2" var="csCode_consultStatus_2"/>
+<fmt:message key="chartspace.detail.consultStatus.3" var="csCode_consultStatus_3"/>
+<fmt:message key="chartspace.detail.consultStatus.4" var="csCode_consultStatus_4"/>
+<fmt:message key="chartspace.detail.consultStatus.5" var="csCode_consultStatus_5"/>
+<fmt:message key="encounter.oscarConsultationRequest.ViewConsultationRequests.msgUrgencyUrgent" var="csCode_urgency_1"/>
+<fmt:message key="encounter.oscarConsultationRequest.ViewConsultationRequests.msgUrgencyNonUrgent" var="csCode_urgency_2"/>
+<fmt:message key="encounter.oscarConsultationRequest.ViewConsultationRequests.msgUrgencyReturn" var="csCode_urgency_3"/>
 <fmt:message key="chartspace.chartSpace.msgLoading" var="csMsgLoading"/>
 <fmt:message key="chartspace.chartSpace.msgEmpty" var="csMsgEmpty"/>
 <fmt:message key="chartspace.chartSpace.msgNoAccess" var="csMsgNoAccess"/>
@@ -496,6 +518,27 @@
                     OVERDUE: '${carlos:forJavaScript(csFlagOverdue)}',
                     HIGH_PRIORITY: '${carlos:forJavaScript(csFlagHighPriority)}',
                     NO_REPORT: '${carlos:forJavaScript(csFlagNoReport)}'
+                },
+                // Row details (RowBlockDto.Detail): a label per key, and names for coded values.
+                details: {
+                    service: '${carlos:forJavaScript(csDetail_service)}',
+                    consultant: '${carlos:forJavaScript(csDetail_consultant)}',
+                    consultStatus: '${carlos:forJavaScript(csDetail_consultStatus)}',
+                    urgency: '${carlos:forJavaScript(csDetail_urgency)}',
+                    appointment: '${carlos:forJavaScript(csDetail_appointment)}',
+                    form: '${carlos:forJavaScript(csDetail_form)}',
+                    subject: '${carlos:forJavaScript(csDetail_subject)}',
+                    discipline: '${carlos:forJavaScript(csDetail_discipline)}',
+                    orderedBy: '${carlos:forJavaScript(csDetail_orderedBy)}',
+                    type: '${carlos:forJavaScript(csDetail_type)}',
+                    source: '${carlos:forJavaScript(csDetail_source)}',
+                    priority: '${carlos:forJavaScript(csDetail_priority)}',
+                    assignedTo: '${carlos:forJavaScript(csDetail_assignedTo)}',
+                    createdBy: '${carlos:forJavaScript(csDetail_createdBy)}'
+                },
+                detailCodes: {
+                    consultStatus: { '1': '${carlos:forJavaScript(csCode_consultStatus_1)}', '2': '${carlos:forJavaScript(csCode_consultStatus_2)}', '3': '${carlos:forJavaScript(csCode_consultStatus_3)}', '4': '${carlos:forJavaScript(csCode_consultStatus_4)}', '5': '${carlos:forJavaScript(csCode_consultStatus_5)}' },
+                    urgency: { '1': '${carlos:forJavaScript(csCode_urgency_1)}', '2': '${carlos:forJavaScript(csCode_urgency_2)}', '3': '${carlos:forJavaScript(csCode_urgency_3)}' }
                 },
                 prevention: {
                     DUE: '${carlos:forJavaScript(csPrevDue)}',

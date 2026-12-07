@@ -96,8 +96,9 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
             }
             String subject = form.getSubject() == null ? "" : form.getSubject();
             rows.add(new RowBlockDto.Row(form.getFormName() + ": " + subject, "",
-                    RowBlockDto.isoDay(form.getFormDate()), subject,
-                    form.getId() == null ? "" : "/eform/efmshowform_data?fdid=" + form.getId(), List.of()));
+                    RowBlockDto.isoDay(form.getFormDate()), "",
+                    form.getId() == null ? "" : "/eform/efmshowform_data?fdid=" + form.getId(), List.of(),
+                    List.of(new RowBlockDto.Detail("form", form.getFormName()), new RowBlockDto.Detail("subject", subject))));
         }
         return RowBlockDto.of(rows);
     }

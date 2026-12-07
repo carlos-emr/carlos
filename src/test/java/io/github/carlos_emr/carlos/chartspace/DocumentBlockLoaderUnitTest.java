@@ -104,7 +104,8 @@ class DocumentBlockLoaderUnitTest {
         assertThat(dto.items()).extracting(RowBlockDto.Row::title)
                 .containsExactly("FAKE recent consult", "FAKE old x-ray", "FAKE undated");
         assertThat(dto.items().get(0).date()).isEqualTo("2025-06-01");
-        assertThat(dto.items().get(0).hint()).as("the document type is the tooltip").isEqualTo("consult");
+        assertThat(dto.items().get(0).details()).as("the document type is a labelled detail")
+                .contains(new RowBlockDto.Detail("type", "consult"));
         assertThat(dto.items().get(0).path()).isEqualTo("/documentManager/ViewShowDocument?inWindow=true&segmentID=12");
         assertThat(dto.items().get(2).date()).isEmpty();
     }

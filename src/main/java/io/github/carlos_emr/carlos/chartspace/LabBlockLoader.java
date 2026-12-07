@@ -96,7 +96,9 @@ public class LabBlockLoader implements ChartSpaceBlockLoader {
             }
             rows.add(new RowBlockDto.Row(displayName(lab), "",
                     date == null ? "" : new SimpleDateFormat("yyyy-MM-dd").format(date), "",
-                    viewerPath(lab, demographicNo, providerNo), flags));
+                    viewerPath(lab, demographicNo, providerNo), flags, List.of(
+                            new RowBlockDto.Detail("discipline", lab.getDiscipline()),
+                            new RowBlockDto.Detail("orderedBy", lab.getRequestingClient()))));
         }
         return RowBlockDto.of(rows);
     }

@@ -26,12 +26,17 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayTickler2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -58,11 +63,14 @@ public class TicklerBlockLoader implements ChartSpaceBlockLoader {
 
     private final SecurityInfoManager securityInfoManager;
     private final TicklerManager ticklerManager;
+    private final ProviderDao providers;
 
     @Autowired
-    public TicklerBlockLoader(SecurityInfoManager securityInfoManager, TicklerManager ticklerManager) {
+    public TicklerBlockLoader(SecurityInfoManager securityInfoManager, TicklerManager ticklerManager,
+                              ProviderDao providers) {
         this.securityInfoManager = securityInfoManager;
         this.ticklerManager = ticklerManager;
+        this.providers = providers;
     }
 
     @Override
@@ -79,14 +87,25 @@ public class TicklerBlockLoader implements ChartSpaceBlockLoader {
         // The legacy order (NavBarDisplayDAO.DATESORT): undated first, then oldest service date first.
         ticklers.sort(Comparator.comparing(Tickler::getServiceDate, Comparator.nullsFirst(Comparator.naturalOrder())));
         long now = System.currentTimeMillis();
+        // Provider numbers by name, looked up once each: the tickler's own provider links are lazy and
+        // this runs outside a persistence session.
+        Map<String, String> names = new HashMap<>();
+        Function<String, String> nameOf = providerNo -> providerNo == null || providerNo.isBlank() ? ""
+                : names.computeIfAbsent(providerNo, no -> {
+                    Provider provider = providers.getProvider(no);
+                    return provider == null ? "" : provider.getFormattedName();
+                });
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (Tickler tickler : ticklers) {
-            rows.add(toRow(tickler, now));
+            rows.add(toRow(tickler, now, nameOf));
         }
         return RowBlockDto.of(rows);
     }
 
-    static RowBlockDto.Row toRow(Tickler tickler, long now) {
+    /**
+     * @param nameOf a provider's display name by provider number, empty when unknown
+     */
+    static RowBlockDto.Row toRow(Tickler tickler, long now, Function<String, String> nameOf) {
         Date service = tickler.getServiceDate();
         String priority = tickler.getPriorityWeb() == null ? "" : tickler.getPriorityWeb();
         List<RowFlag> flags = new ArrayList<>();
@@ -100,6 +119,9 @@ public class TicklerBlockLoader implements ChartSpaceBlockLoader {
         String path = tickler.getId() == null ? ""
                 : "/tickler/ViewTicklerEdit?tickler_no="
                         + URLEncoder.encode(String.valueOf(tickler.getId()), StandardCharsets.UTF_8);
-        return new RowBlockDto.Row(tickler.getMessage(), "", RowBlockDto.isoDay(service), priority, path, flags);
+        return new RowBlockDto.Row(tickler.getMessage(), "", RowBlockDto.isoDay(service), "", path, flags, List.of(
+                new RowBlockDto.Detail("priority", priority),
+                new RowBlockDto.Detail("assignedTo", nameOf.apply(tickler.getTaskAssignedTo())),
+                new RowBlockDto.Detail("createdBy", nameOf.apply(tickler.getCreator()))));
     }
 }

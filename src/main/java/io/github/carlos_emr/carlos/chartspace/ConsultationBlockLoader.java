@@ -107,7 +107,12 @@ public class ConsultationBlockLoader implements ChartSpaceBlockLoader {
                     + URLEncoder.encode(at(found.ids, idx), StandardCharsets.UTF_8);
             rows.add(new RowBlockDto.Row(
                     EctDisplayConsult2Action.buildReferralLabel(at(found.service, idx), at(found.vSpecialist, idx)),
-                    "", RowBlockDto.isoDay(date), "", path, flags));
+                    "", RowBlockDto.isoDay(date), "", path, flags, List.of(
+                            new RowBlockDto.Detail("service", at(found.service, idx)),
+                            new RowBlockDto.Detail("consultant", at(found.vSpecialist, idx)),
+                            new RowBlockDto.Detail("consultStatus", status),
+                            new RowBlockDto.Detail("urgency", at(found.urgency, idx)),
+                            new RowBlockDto.Detail("appointment", at(found.apptDate, idx)))));
         }
         return RowBlockDto.of(rows);
     }
