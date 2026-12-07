@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3d7c23cce59c80907a3dfbf7b8ca786674473f31",
+  "comparisonSha256": "9a8d1ce6e62f0ddaccacbc9d3b6761a085b879a3146c2ed3202270d38ea28544",
+  "baselineCommit": "61e2ec0400f0d5e1915338e545c98f86e88edea8",
+  "baselineSourceTree": "3d7c23cce59c80907a3dfbf7b8ca786674473f31",
+  "baselineReportSha256": "5f245a3e0a23ecf0ef592bf3859708f881dd3e178da01086388b03f1eaef5ddf",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 37,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomTemplateUnitTest"
+  ],
+  "baselineTestReportsSha256": "c18ea59dd631fd48b278220e5867b3ff98b1d91a453e6622c600ebfd22e9797a",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9360d6ee598f28bc92d5a65bf4ef90a01cdacb7c"
+    }
+  }
+}

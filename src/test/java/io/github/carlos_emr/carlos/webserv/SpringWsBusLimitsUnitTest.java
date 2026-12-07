@@ -94,7 +94,8 @@ class SpringWsBusLimitsUnitTest {
             Node next = child.getNextSibling();
             if (child instanceof Element element && isCxfBus(element)) {
                 busElement = element;
-            } else if (!(child instanceof Element element && isCxfBusImport(element))) {
+            } else if (!(child instanceof Element element && (isCxfBusImport(element)
+                    || "ebsOutboundBus".equals(element.getAttribute("id"))))) {
                 root.removeChild(child);
             }
             child = next;
@@ -113,6 +114,17 @@ class SpringWsBusLimitsUnitTest {
         if (context != null) {
             context.close();
         }
+    }
+
+    @Test
+    void shouldApplyTheShortSpillCleanerDelayOnlyToTheInboundBus() {
+        Bus outbound = context.getBean("ebsOutboundBus", Bus.class);
+        String delay = "bus.io.CachedOutputStreamCleaner.Delay";
+
+        assertThat(bus.getProperty(delay)).isEqualTo(60_000L);
+        assertThat(outbound.getProperty(delay)).isNull();
+        assertThat(outbound.getExtension(CachedOutputStreamCleaner.class))
+                .isNotSameAs(bus.getExtension(CachedOutputStreamCleaner.class));
     }
 
     private static boolean isCxfBus(Element element) {

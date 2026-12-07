@@ -330,6 +330,14 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
+        // Null actor cannot rebind providerNo
+        SecurityRecordUpdateCommand rebind = new SecurityRecordUpdateCommand(
+                SECURITY_NO, "pwlogin", "700999", 0, "2100-01-01",
+                true, "1", "1", UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
+        assertThatThrownBy(() -> service.update(null, rebind))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
         verify(securityDao, never()).saveEntity(any());
     }
 }

@@ -31,6 +31,8 @@ import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OscarRequestTokenService;
+import io.github.carlos_emr.carlos.sec.LoginFilter;
+import io.github.carlos_emr.carlos.sec.RejectingTokenManager;
 import io.github.carlos_emr.carlos.webserv.oauth.AccessToken;
 import io.github.carlos_emr.carlos.webserv.oauth.AccessTokenResource;
 import io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource;
@@ -61,6 +63,7 @@ import org.apache.cxf.transport.servlet.CXFNonSpringServlet;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,6 +91,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -98,7 +102,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Live Tomcat 11 + CXF JAX-RS + {@link ChartProgramContextFilter} integration tests for the
+ * Live Tomcat 11 + CXF JAX-RS tests with {@link LoginFilter}, a configured token manager, and
+ * {@link ChartProgramContextFilter} for the
  * hardened {@code /ws/oauth/*} and {@code /ws/services/*} endpoints (issues #6677 / #6854).
  *
  * <p>Exercises the real CXF JAX-RS pipeline with {@link OAuthRequestGuardInInterceptor},
@@ -138,6 +143,8 @@ class OAuthAuthorizeHardeningIntegrationTest {
     private static ProviderDao providerDao;
     private static SecurityDao securityDao;
     private static AccountLivenessResolver accountLivenessResolver;
+    @AutoClose
+    private static AutoCloseable tokenManagerConfiguration;
 
     /**
      * Minimal form-accepting JAX-RS resource exposed under {@code /ws/services/oauth/info} to
@@ -163,6 +170,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        tokenManagerConfiguration = RejectingTokenManager.configure();
         provider = mock(OscarOAuthDataProvider.class);
         providerDao = mock(ProviderDao.class);
         securityDao = mock(SecurityDao.class);
@@ -174,6 +182,8 @@ class OAuthAuthorizeHardeningIntegrationTest {
         tomcat.setBaseDir(Files.createDirectories(baseDir.resolve("tomcat")).toString());
         tomcat.setPort(0);
         tomcat.getConnector().setProperty("address", "127.0.0.1");
+        // With Expect: 100-continue, the client only sends the form if Tomcat reads it.
+        tomcat.getConnector().setProperty("continueResponseTiming", "onRead");
         tomcat.getHost().setAutoDeploy(false);
 
         org.apache.catalina.Context context = tomcat.addContext("/carlos", docBase.toString());
@@ -181,9 +191,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
         Tomcat.initWebappDefaults(context);
 
         // Synthetic test-only session seeding filter (active only when request carries test headers).
-        FilterDef sessionSeeding = new FilterDef();
-        sessionSeeding.setFilterName("test-session-seed");
-        sessionSeeding.setFilter(new Filter() {
+        addFilter(context, "test-session-seed", new Filter() {
             @Override
             public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
                     throws IOException, ServletException {
@@ -202,22 +210,11 @@ class OAuthAuthorizeHardeningIntegrationTest {
                 chain.doFilter(request, response);
             }
         });
-        context.addFilterDef(sessionSeeding);
-        FilterMap seedMap = new FilterMap();
-        seedMap.setFilterName("test-session-seed");
-        seedMap.addURLPatternDecoded("/*");
-        context.addFilterMap(seedMap);
-
-        // Wire the real ChartProgramContextFilter ahead of CXF to prove /ws/* form-body writes
-        // survive without pre-CXF servlet parameter parsing.
-        FilterDef chartContextDef = new FilterDef();
-        chartContextDef.setFilterName("ChartProgramContextFilter");
-        chartContextDef.setFilter(new ChartProgramContextFilter());
-        context.addFilterDef(chartContextDef);
-        FilterMap chartContextMap = new FilterMap();
-        chartContextMap.setFilterName("ChartProgramContextFilter");
-        chartContextMap.addURLPatternDecoded("/*");
-        context.addFilterMap(chartContextMap);
+        LoginFilter loginFilter = new LoginFilter();
+        // The seeded session is a signed-in login; LoginFilter re-checks it is still live on every request.
+        ReflectionTestUtils.invokeMethod(loginFilter, "setAccountLivenessResolver", accountLivenessResolver);
+        addFilter(context, "LoginFilter", loginFilter);
+        addFilter(context, "ChartProgramContextFilter", new ChartProgramContextFilter());
 
         CXFNonSpringServlet cxfServlet = new CXFNonSpringServlet() {
             @Override
@@ -248,6 +245,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
                 oauthFactory.setServiceBeans(List.of(initiateResource, authorizeResource, tokenResource));
                 oauthFactory.setInInterceptors(List.of(new OAuthRequestGuardInInterceptor()));
                 oauthFactory.setProviders(List.of(formProvider, new OAuth1ExceptionMapper()));
+                oauthFactory.setExtensionMappings(new java.util.LinkedHashMap<>(OAuthRequestGuardInInterceptor.MEDIA_TYPE_EXTENSIONS));
                 oauthFactory.setProperties(Map.of(
                         "maxFormParameterSize", "8192",
                         "maxFormParameterCount", "16"));
@@ -275,6 +273,17 @@ class OAuthAuthorizeHardeningIntegrationTest {
         port = tomcat.getConnector().getLocalPort();
     }
 
+    private static void addFilter(org.apache.catalina.Context context, String name, Filter filter) {
+        FilterDef definition = new FilterDef();
+        definition.setFilterName(name);
+        definition.setFilter(filter);
+        context.addFilterDef(definition);
+        FilterMap mapping = new FilterMap();
+        mapping.setFilterName(name);
+        mapping.addURLPatternDecoded("/*");
+        context.addFilterMap(mapping);
+    }
+
     @AfterAll
     static void stopServer() throws Exception {
         if (restServer != null) {
@@ -298,6 +307,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
     @BeforeEach
     void resetMocks() {
         reset(provider, providerDao, securityDao, accountLivenessResolver);
+        when(accountLivenessResolver.isLoginLive(SECURITY_NO)).thenReturn(true);
     }
 
     /** Makes provider 999998 an active account whose login is the seeded session's. */
@@ -325,6 +335,25 @@ class OAuthAuthorizeHardeningIntegrationTest {
 
         assertThat(response.statusCode()).isEqualTo(401);
         assertThat(response.body()).contains("login_required");
+        verifyNoInteractions(provider);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ".xml", ".json"})
+    @DisplayName("should refuse anonymous consent before Tomcat asks for the form body")
+    void shouldRejectAnonymousConsent_withoutReadingForm(String extension) throws Exception {
+        AtomicBoolean bodyRequested = new AtomicBoolean();
+        HttpRequest.BodyPublisher form = HttpRequest.BodyPublishers.ofInputStream(() -> {
+            bodyRequested.set(true);
+            return new ByteArrayInputStream("oauthDecision=allow".getBytes(StandardCharsets.UTF_8));
+        });
+
+        HttpResponse<String> response = sendPost("/carlos/ws/oauth/authorize" + extension, form, true, null, null);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.body()).contains("login_required");
+        assertThat(bodyRequested).isFalse();
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
         verifyNoInteractions(provider);
     }
 
@@ -532,17 +561,24 @@ class OAuthAuthorizeHardeningIntegrationTest {
     private static HttpResponse<String> sendPost(
             String path, byte[] body, boolean chunked, String authUser, String stagedNonce)
             throws Exception {
+        HttpRequest.BodyPublisher publisher = chunked
+                ? HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))
+                : HttpRequest.BodyPublishers.ofByteArray(body);
+        return sendPost(path, publisher, false, authUser, stagedNonce);
+    }
+
+    private static HttpResponse<String> sendPost(
+            String path, HttpRequest.BodyPublisher publisher, boolean expectContinue, String authUser, String stagedNonce)
+            throws Exception {
         try (HttpClient client = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(10))
                 .build()) {
-            HttpRequest.BodyPublisher publisher = chunked
-                    ? HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))
-                    : HttpRequest.BodyPublishers.ofByteArray(body);
             HttpRequest.Builder req = HttpRequest.newBuilder(
                             URI.create("http://127.0.0.1:" + port + path))
                     .timeout(Duration.ofSeconds(20))
                     .header("Content-Type", "application/x-www-form-urlencoded")
+                    .expectContinue(expectContinue)
                     .POST(publisher);
             if (authUser != null) {
                 req.header(TEST_AUTH_HEADER, authUser);

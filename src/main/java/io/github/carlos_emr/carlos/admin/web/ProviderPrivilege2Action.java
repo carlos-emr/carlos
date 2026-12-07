@@ -52,6 +52,8 @@ import org.apache.struts2.ServletActionContext;
  */
 public class ProviderPrivilege2Action extends ActionSupport {
 
+    private static final String ROLE_USER_GROUP = "roleUserGroup";
+
     /** Request attribute holding the HTML-safe status message rendered by {@code providerPrivilege.jsp}. */
     public static final String MESSAGE_ATTRIBUTE = "providerPrivilegeMsg";
 
@@ -121,7 +123,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
 
         String buttonUpdate = request.getParameter("buttonUpdate");
         if (buttonUpdate != null && !buttonUpdate.isEmpty()) {
-            String roleUserGroup = request.getParameter("roleUserGroup");
+            String roleUserGroup = request.getParameter(ROLE_USER_GROUP);
             String objectName = request.getParameter("objectName");
             String privilege = collectPrivilegeFlags(request, "privilege");
             String priority = request.getParameter("priority");
@@ -139,7 +141,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
         String deleteLabel = bundle.getString("admin.providerPrivilege.delete");
 
         if ("Add".equals(submit) || addLabel.equals(submit)) {
-            String roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup"));
+            String roleUserGroup = StringUtils.trimToEmpty(request.getParameter(ROLE_USER_GROUP));
             if (roleUserGroup.isEmpty()) {
                 roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup1"));
             }
@@ -148,7 +150,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
         }
 
         if ("Delete".equals(submit) || deleteLabel.equals(submit)) {
-            String roleUserGroup = request.getParameter("roleUserGroup");
+            String roleUserGroup = request.getParameter(ROLE_USER_GROUP);
             String objectName = request.getParameter("objectName");
             return providerPrivilegeService.deletePrivilege(loggedInInfo, roleUserGroup, objectName, remoteIp, locale);
         }

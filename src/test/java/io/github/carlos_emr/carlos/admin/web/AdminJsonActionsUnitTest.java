@@ -186,7 +186,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("name", "O19 client");
         request.addParameter("uri", "https://integration.example/callback");
         request.addParameter("lifetime", input);
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
         org.mockito.ArgumentCaptor<ServiceClient> capture = org.mockito.ArgumentCaptor.forClass(ServiceClient.class);
         org.mockito.Mockito.doAnswer(call -> {
             ServiceClient saved = call.getArgument(0);
@@ -200,11 +200,28 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should reject client add when caller only has delegated userAdmin write without full _admin w")
+    void shouldRejectClientAdd_whenCallerLacksFullAdminWrite() {
+        request.setMethod("POST");
+        request.addParameter("method", "add");
+        request.addParameter("name", "Delegated client");
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(false);
+
+        ClientManage2Action action = new ClientManage2Action();
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(serviceClientDao, serviceAccessTokenDao);
+    }
+
+    @Test
     @DisplayName("should reject GET for client add mutation")
     void shouldRejectGet_forClientAddMutation() throws Exception {
         request.setMethod("GET");
         request.addParameter("method", "add");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
         String result = new ClientManage2Action().execute();
 
@@ -218,7 +235,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     void shouldReturnDeleteFailure_forEmptyClientId() throws Exception {
         request.setMethod("POST");
         request.addParameter("method", "delete");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
         new ClientManage2Action().execute();
 
@@ -233,7 +250,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("method", "delete");
         request.addParameter("id", "7");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
         when(oauthClientRevocationService.deleteClient(7))
                 .thenReturn(new io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService.DeletionResult(true, 2, 1));
 
@@ -256,7 +273,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("method", "delete");
         request.addParameter("id", "999");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
         when(oauthClientRevocationService.deleteClient(999))
                 .thenReturn(io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService.DeletionResult.notFound());
 
@@ -274,7 +291,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("method", "revokeToken");
         request.addParameter("id", "42");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
         ServiceAccessToken token = accessToken();
         when(serviceAccessTokenDao.find(42)).thenReturn(token);
 
@@ -298,7 +315,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("method", "revokeToken");
         request.addParameter("id", "999");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
         when(serviceAccessTokenDao.find(999)).thenReturn(null);
 
         new ClientManage2Action().execute();
@@ -315,7 +332,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("method", "revokeToken");
         request.addParameter("id", "42");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
         String result = new ClientManage2Action().execute();
 
@@ -325,17 +342,18 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should require admin write privilege for standalone revokeToken dispatch")
+    @DisplayName("should require full _admin write, not delegated userAdmin write, for standalone revokeToken dispatch")
     void shouldRequireAdminWrite_forRevokeTokenDispatch() {
         request.setMethod("POST");
         request.addParameter("method", "revokeToken");
         request.addParameter("id", "42");
-        when(methodSecurity.hasAdminWrite()).thenReturn(false);
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(false);
 
         ClientManage2Action action = new ClientManage2Action();
         org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("(_admin or _admin.userAdmin)");
+                .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(serviceAccessTokenDao);
     }
 

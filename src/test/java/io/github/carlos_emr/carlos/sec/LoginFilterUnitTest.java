@@ -402,16 +402,19 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             assertThat(response.getRedirectedUrl()).isNotNull();
         }
 
-        @Test
+        @ParameterizedTest
+        @CsvSource({
+                "GET, /ws/service",
+                "GET, /ws/oauth/authorize",
+                "HEAD, /ws/oauth/authorize",
+                "POST, /ws/services-legacy"
+        })
         @DisplayName("should audit rejected token authentication")
-        void shouldAuditRejectedTokenAuthentication_whenTokenManagerRejects()
-                throws ServletException, IOException {
-            String originalTokenManager = CarlosProperties.getInstance().getProperty("sec.token.manager");
-            try (LogCapture capture = LogCapture.forLogger(LoginFilter.class)) {
-                CarlosProperties.getInstance().setProperty("sec.token.manager",
-                        RejectingTokenManager.class.getName());
-                SecurityTokenManager.resetForTesting();
-                MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/ws/service");
+        void shouldAuditRejectedTokenAuthentication_whenTokenManagerRejects(String method, String path)
+                throws Exception {
+            try (var configuration = RejectingTokenManager.configure();
+                    LogCapture capture = LogCapture.forLogger(LoginFilter.class)) {
+                MockHttpServletRequest request = request(method, CONTEXT_PATH + path);
                 request.setRemoteAddr("198.51.100.42");
                 request.addParameter("token", "bad-token");
                 MockHttpServletResponse response = new MockHttpServletResponse();
@@ -424,16 +427,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                     assertThat(event.getLevel()).isEqualTo(Level.WARN);
                     assertThat(event.getMessage().getFormattedMessage())
                             .contains("Rejected token authentication request")
-                            .contains("uri=/carlos/ws/service")
+                            .contains("uri=" + CONTEXT_PATH + path)
                             .contains("remote=198.51.100.42");
                 });
-            } finally {
-                if (originalTokenManager == null) {
-                    CarlosProperties.getInstance().remove("sec.token.manager");
-                } else {
-                    CarlosProperties.getInstance().setProperty("sec.token.manager", originalTokenManager);
-                }
-                SecurityTokenManager.resetForTesting();
             }
         }
 
@@ -1559,19 +1555,5 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
     private static Stream<String> statusCodePaths() {
         return UnauthenticatedRejectionResolver.statusCodePathsForTesting();
-    }
-
-    public static final class RejectingTokenManager extends SecurityTokenManager {
-        @Override
-        public void requestToken(jakarta.servlet.http.HttpServletRequest request,
-                jakarta.servlet.http.HttpServletResponse response, jakarta.servlet.FilterChain chain) {
-            throw new UnsupportedOperationException("not used");
-        }
-
-        @Override
-        public boolean handleToken(jakarta.servlet.http.HttpServletRequest request,
-                jakarta.servlet.http.HttpServletResponse response, jakarta.servlet.FilterChain chain) {
-            return false;
-        }
     }
 }

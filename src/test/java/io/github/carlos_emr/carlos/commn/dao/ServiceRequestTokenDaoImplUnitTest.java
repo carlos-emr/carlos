@@ -23,7 +23,10 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
+import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,7 +55,7 @@ class ServiceRequestTokenDaoImplUnitTest extends CarlosUnitTestBase {
     void shouldUpdateVerifierAndProvider_whenProviderNoProvided() {
         EntityManager em = mock(EntityManager.class);
         Query query = mock(Query.class);
-        when(em.createQuery(contains("SET x.verifier = ?1, x.providerNo = ?2"))).thenReturn(query);
+        when(em.createQuery(contains("SET x.verifier = ?1, x.providerNo = ?2, x.dateCreated = x.dateCreated WHERE"))).thenReturn(query);
         when(query.executeUpdate()).thenReturn(1);
 
         ServiceRequestTokenDaoImpl dao = new ServiceRequestTokenDaoImpl();
@@ -72,7 +75,7 @@ class ServiceRequestTokenDaoImplUnitTest extends CarlosUnitTestBase {
     void shouldUpdateVerifierOnly_whenProviderNoAbsentOrBlank() {
         EntityManager em = mock(EntityManager.class);
         Query query = mock(Query.class);
-        when(em.createQuery(contains("SET x.verifier = ?1 WHERE"))).thenReturn(query);
+        when(em.createQuery(contains("SET x.verifier = ?1, x.dateCreated = x.dateCreated WHERE"))).thenReturn(query);
         when(query.executeUpdate()).thenReturn(1).thenReturn(0);
 
         ServiceRequestTokenDaoImpl dao = new ServiceRequestTokenDaoImpl();
@@ -83,5 +86,24 @@ class ServiceRequestTokenDaoImplUnitTest extends CarlosUnitTestBase {
         verify(query).setParameter(1, "ver-2");
         verify(query).setParameter(1, "ver-3");
         verify(query, org.mockito.Mockito.times(2)).setParameter(2, "tok-2");
+    }
+
+    @Test
+    @DisplayName("should load the token with a pessimistic write lock for the consent and exchange decisions")
+    void shouldLockTokenRow_whenLoadingForUpdate() {
+        EntityManager em = mock(EntityManager.class);
+        @SuppressWarnings("unchecked")
+        TypedQuery<ServiceRequestToken> query = mock(TypedQuery.class);
+        when(em.createQuery(contains("WHERE x.tokenId = ?1"), org.mockito.ArgumentMatchers.eq(ServiceRequestToken.class)))
+                .thenReturn(query);
+        ServiceRequestToken row = new ServiceRequestToken();
+        when(query.getResultList()).thenReturn(java.util.List.of(row));
+
+        ServiceRequestTokenDaoImpl dao = new ServiceRequestTokenDaoImpl();
+        ReflectionTestUtils.setField(dao, "entityManager", em);
+
+        assertThat(dao.findByTokenIdForUpdate("tok-lock")).isSameAs(row);
+        verify(query).setParameter(1, "tok-lock");
+        verify(query).setLockMode(LockModeType.PESSIMISTIC_WRITE);
     }
 }

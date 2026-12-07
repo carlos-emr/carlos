@@ -61,8 +61,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Replaces the legacy {@code /admin/api/clientManage.json.jsp} which performed
  * DAO writes with no application-level authorization check (any authenticated
  * session could mutate the OAuth trust store). Read operations require
- * {@code _admin r}; write operations require {@code _admin w} (or
- * {@code _admin.userAdmin w}) privilege.</p>
+ * {@code _admin r}; write operations require full {@code _admin w} privilege.</p>
  *
  * <p>Mutating dispatches ({@code add}, {@code delete}, {@code revokeToken}) require POST; read
  * dispatches ({@code list}, {@code listTokens}) permit GET.</p>
@@ -137,8 +136,8 @@ public class ClientManage2Action extends ActionSupport {
             return handleRead(method, response);
         }
 
-        if (!methodSecurity.hasAdminWrite()) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
+        if (!methodSecurity.hasPrivilege("_admin", "w")) {
+            throw new SecurityException("missing required sec object (_admin)");
         }
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {

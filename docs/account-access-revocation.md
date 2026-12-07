@@ -12,7 +12,7 @@ This document describes how CARLOS EMR immediately revokes active browser sessio
 4. **Liveness cache** — `AccountLivenessResolver#evict(Integer, String)` immediately clears cached liveness entries for the affected `security_no` and `provider_no`.
 5. **Audit trail** — Each revocation writes one synchronous `AccountAccess.revoke` row to `OscarLog` carrying the lifecycle `Reason` and counts of revoked sessions, SOAP tokens, and OAuth tokens (never credentials or raw session IDs).
 
-Administrators can also revoke an individual OAuth `ServiceAccessToken` directly via `POST /admin/api/clientManage?method=revokeToken&id=<tokenDbId>` (requiring `_admin w` or `_admin.userAdmin w`). Deleting an OAuth `ServiceClient` cascades deletion of its `ServiceAccessToken` and `ServiceRequestToken` records; any historically orphaned request token whose client row is missing is removed and refused on lookup in `OscarOAuthDataProvider`.
+Administrators can also revoke an individual OAuth `ServiceAccessToken` directly via `POST /admin/api/clientManage?method=revokeToken&id=<tokenDbId>` (requiring full `_admin w`; delegated `_admin.userAdmin w` is refused, as for every OAuth client mutation). Deleting an OAuth `ServiceClient` cascades deletion of its `ServiceAccessToken` and `ServiceRequestToken` records; any historically orphaned request token whose client row is missing is removed and refused on lookup in `OscarOAuthDataProvider`.
 
 ## Trigger Call Sites
 

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/clinical/gate/ViewClinical2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "42e3f0c248929ed6a332cbfbf6768b6f26be0e99"
+  },
+  "evidenceSha256": "53ae64c2136e42b51a0fef3e89653236d56946d3d272050df1de167198418b44"
+}

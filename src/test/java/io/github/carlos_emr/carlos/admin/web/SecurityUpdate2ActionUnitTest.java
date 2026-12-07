@@ -358,26 +358,68 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse before touching any login when the session has no login or the provider is blank")
-    void shouldRefuseBeforeTouchingTheLogin_whenSessionLoginIsMissingOrProviderIsBlank() {
+    void shouldRefuseBeforeReadingTheLogin_whenNoAdministratorIsSignedIn() {
+        // Admin write is held through the method check, but there is no signed-in actor whose
+        // scope the target could be checked against, so nothing is read or written.
+        org.springframework.mock.web.MockHttpSession anonymous = new org.springframework.mock.web.MockHttpSession();
+        anonymous.setAttribute("user", "999998");
+        request.setSession(anonymous);
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verifyNoInteractions(securityDao);
+    }
+
+    @Test
+    void shouldRefuseTheEdit_whenTheSubmittedProviderNoIsBlank() {
         request.setParameter("provider_no", "   ");
+
         assertThatThrownBy(this::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
-        renderAndPost(SecurityEditVersion.of(login));
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), null);
-        assertThatThrownBy(this::execute)
-                .isInstanceOf(SecurityException.class)
-                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
-
+        verify(targetValidator, never()).mayAdministerProvider(any(), anyString());
         verify(securityDao, never()).findForUpdate(any());
         verify(securityDao, never()).saveEntity(any());
-        verifyNoInteractions(revocationService);
+    }
+
+    @Test
+    void shouldClearTheExpiryFlag_whenTheCheckboxIsNotPosted() throws Exception {
+        login.setBExpireset(1);
+        renderAndPost(SecurityEditVersion.of(login));
+        request.removeParameter("b_ExpireSet");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_SAVED);
+        assertThat(login.getBExpireset()).isZero();
+        verify(securityDao).saveEntity(login);
+    }
+
+    @Test
+    void shouldReportFailureWithoutReadingAnyLogin_whenSecurityNoIsMissing() throws Exception {
+        request.removeParameter("security_no");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
+        verify(targetValidator, never()).mayAdministerLogin(any(), any());
+        verifyNoInteractions(securityDao);
     }
 
     @Test
     void shouldAcceptExpireFlagAndRejectNullProviderNo_whenUpdatingLogin() throws Exception {
+        io.github.carlos_emr.carlos.utility.LoggedInInfo authenticatedNonSuper =
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        request.getSession().setAttribute(
+                io.github.carlos_emr.carlos.utility.LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY",
+                authenticatedNonSuper);
+        when(targetValidator.isSuperAdmin(authenticatedNonSuper)).thenReturn(false);
+        when(targetValidator.mayAdministerLogin(authenticatedNonSuper, 41)).thenReturn(true);
+        when(targetValidator.mayAdministerProvider(authenticatedNonSuper, "700123")).thenReturn(true);
+
         request.setParameter("b_ExpireSet", "1");
         request.setParameter("date_ExpireDate", "2027-01-01");
         when(securityDao.findForUpdate(41)).thenReturn(login);
@@ -385,9 +427,25 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(execute()).isEqualTo("success");
         assertThat(login.getBExpireset()).isEqualTo(1);
 
+        // Authenticated non-super-admin omitting provider_no must be refused because Security.providerNo is immutable
         request.removeParameter("provider_no");
         assertThatThrownBy(this::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        // Valid 10-digit security_no is parsed and checked; overflowing / non-digit values report failure
+        request.setParameter("provider_no", "700123");
+        request.setParameter("security_no", "1234567890");
+        when(targetValidator.mayAdministerLogin(authenticatedNonSuper, 1234567890)).thenReturn(false);
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        for (String badSecurityNo : java.util.List.of(" ", "abc", "0", "99999999999")) {
+            request.setParameter("security_no", badSecurityNo);
+            execute();
+            assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE))
+                    .isEqualTo(SecurityUpdate2Action.OUTCOME_FAILED);
+        }
     }
 }

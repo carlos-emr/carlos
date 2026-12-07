@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9e5038f6365be2a56dfdfe3bb4e385afb7b57f92",
+  "comparisonSha256": "77cf156cb3bf2cea7df4a88a882f84ec72863857294a3cbfaddb71cdc649df53",
+  "baselineCommit": "e5447479af2c4d49cb179345d2d5b499eb757c86",
+  "baselineSourceTree": "9e5038f6365be2a56dfdfe3bb4e385afb7b57f92",
+  "baselineReportSha256": "f03608a1752da00a182c09ac8d9cb442a1da0ec4ebb8611ebf4c85514dd2b75f",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 361,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.LogoutBroadcastFilterUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentLinkUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.MessageResourcesMcedtBundleUnitTest",
+    "io.github.carlos_emr.carlos.utility.HtmlResponseUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 79.79797979797979,
+      "instructions": 74.7276688453159,
+      "branches": 100.0,
+      "sourceBlob": "34fd121ccde4ea70a2fcc6fb003e4798406da214"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/McedtMessageCreator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "71fcc0a890bcd3da74b83a8bbdc1d7a2f92b4110"
+    }
+  },
+  "exclusions": {}
+}
