@@ -596,8 +596,10 @@ class AuthorizeResourceUnitTest {
         stored.setDateCreated(new Date());
 
         when(clientDao.find(Integer.valueOf(7))).thenReturn(client);
-        // First read in approve() -> getRequestToken() succeeds; final lookup in finalizeAuthorization() is empty.
-        when(requestTokenDao.findByTokenId("vanishing-token")).thenReturn(stored, (ServiceRequestToken) null);
+        // approve() -> getRequestToken() finds the token; the locked read in finalizeAuthorization()
+        // finds it consumed or expired by a concurrent request.
+        when(requestTokenDao.findByTokenId("vanishing-token")).thenReturn(stored);
+        when(requestTokenDao.findByTokenIdForUpdate("vanishing-token")).thenReturn(null);
 
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
         request.getSession().setAttribute("user", "999");

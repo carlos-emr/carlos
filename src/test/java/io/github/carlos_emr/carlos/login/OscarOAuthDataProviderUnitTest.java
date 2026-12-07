@@ -420,7 +420,7 @@ class OscarOAuthDataProviderUnitTest {
         ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requests);
         ReflectionTestUtils.setField(provider, "serviceClientDao", clients);
         ReflectionTestUtils.setField(provider, "serviceAccessTokenDao", tokens);
-        when(requests.findByTokenId(LIFETIME_TOKEN_KEY)).thenReturn(new ServiceRequestToken());
+        when(requests.findByTokenIdForUpdate(LIFETIME_TOKEN_KEY)).thenReturn(new ServiceRequestToken());
         when(requests.deleteByTokenId(LIFETIME_TOKEN_KEY)).thenReturn(0);
         RequestToken request = new RequestToken(
                 new Client(LIFETIME_CONSUMER_KEY, "fixture-secret", "App", ""),
@@ -563,7 +563,7 @@ class OscarOAuthDataProviderUnitTest {
 
         ServiceRequestToken stored = new ServiceRequestToken();
         stored.setProviderNo("999998");
-        when(requestTokenDao.findByTokenId(LIFETIME_TOKEN_KEY)).thenReturn(stored);
+        when(requestTokenDao.findByTokenIdForUpdate(LIFETIME_TOKEN_KEY)).thenReturn(stored);
         when(requestTokenDao.deleteByTokenId(LIFETIME_TOKEN_KEY)).thenReturn(1);
 
         ServiceClient serviceClient = new ServiceClient();
@@ -621,6 +621,8 @@ class OscarOAuthDataProviderUnitTest {
         ServiceRequestTokenDao dao = (ServiceRequestTokenDao) ReflectionTestUtils.getField(provider, "serviceRequestTokenDao");
         ServiceRequestToken pending = new ServiceRequestToken();
         pending.setTokenId("tok-once");
+        when(dao.findByTokenIdForUpdate("tok-once")).thenReturn(pending);
+        // Fail-closed fallback after a zero-row update: the row still exists, so it is a 409.
         when(dao.findByTokenId("tok-once")).thenReturn(pending);
         when(dao.setVerifierIfUnset(org.mockito.ArgumentMatchers.eq("tok-once"),
                 org.mockito.ArgumentMatchers.anyString(),
@@ -646,7 +648,7 @@ class OscarOAuthDataProviderUnitTest {
         ServiceRequestToken pendingNoProvider = new ServiceRequestToken();
         pendingNoProvider.setTokenId("tok-blank-prov");
         pendingNoProvider.setVerifier("   ");
-        when(dao.findByTokenId("tok-blank-prov")).thenReturn(pendingNoProvider);
+        when(dao.findByTokenIdForUpdate("tok-blank-prov")).thenReturn(pendingNoProvider);
         when(dao.setVerifierIfUnset(org.mockito.ArgumentMatchers.eq("tok-blank-prov"),
                 org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.isNull()))
@@ -656,7 +658,7 @@ class OscarOAuthDataProviderUnitTest {
                 "tok-blank-prov", "tok-secret");
         assertThat(provider.finalizeAuthorization(rtBlankProv, "   ")).isNotBlank();
 
-        when(dao.findByTokenId("tok-missing")).thenReturn(null);
+        when(dao.findByTokenIdForUpdate("tok-missing")).thenReturn(null);
         RequestToken rtMissing = new RequestToken(
                 new Client("consumer", "secret", "App", "https://trusted.example"),
                 "tok-missing", "tok-secret");
@@ -672,7 +674,9 @@ class OscarOAuthDataProviderUnitTest {
 
         ServiceRequestToken vanished = new ServiceRequestToken();
         vanished.setTokenId("tok-vanished");
-        when(dao.findByTokenId("tok-vanished")).thenReturn(vanished, (ServiceRequestToken) null);
+        // The locked read finds the row; the fail-closed fallback classification finds it gone.
+        when(dao.findByTokenIdForUpdate("tok-vanished")).thenReturn(vanished);
+        when(dao.findByTokenId("tok-vanished")).thenReturn(null);
         when(dao.setVerifierIfUnset(
                 org.mockito.ArgumentMatchers.eq("tok-vanished"),
                 org.mockito.ArgumentMatchers.anyString(),

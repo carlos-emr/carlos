@@ -169,7 +169,10 @@ public class OscarOAuthDataProvider {
 
 
     public AccessToken createAccessToken(RequestToken requestToken) {
-        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey());
+        // Locking read first: a plain (snapshot) read here would let a concurrent exchange that
+        // consumed the token make the DELETE below fail with MariaDB error 1020 (HTTP 500) instead
+        // of the loser's 401. Locked, the loser waits for the winner and then finds no row.
+        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenIdForUpdate(requestToken.getTokenKey());
         if (srt == null) throw new OAuth1Exception(401, "Invalid request token");
 
         // Consume the request token atomically BEFORE minting: the bulk DELETE takes a DB row lock, so
@@ -228,7 +231,12 @@ public class OscarOAuthDataProvider {
 
     public String finalizeAuthorization(RequestToken requestToken, String providerNo) throws OAuth1Exception {
         logger.debug("finalizeAuthorization() called");
-        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey());
+        // Locking read as the first statement of this transaction. With a plain snapshot read, a
+        // concurrent consent, exchange or expiry cleanup that changed the row before the
+        // conditional UPDATE below would raise MariaDB error 1020 (innodb_snapshot_isolation) and
+        // surface as HTTP 500. Locked, a concurrent writer is waited for and its outcome observed:
+        // a consumed or expired token is 400, an already approved one is 409.
+        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenIdForUpdate(requestToken.getTokenKey());
         if (srt == null) {
             throw new OAuth1Exception(400, "invalid_request_token");
         }
@@ -240,6 +248,7 @@ public class OscarOAuthDataProvider {
         int updated = serviceRequestTokenDao.setVerifierIfUnset(
                 requestToken.getTokenKey(), verifier, normalizedProviderNo);
         if (updated == 0) {
+            // Unreachable while the row lock is held; kept so a missed lock still fails closed.
             if (serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey()) == null) {
                 throw new OAuth1Exception(400, "invalid_request_token");
             }
