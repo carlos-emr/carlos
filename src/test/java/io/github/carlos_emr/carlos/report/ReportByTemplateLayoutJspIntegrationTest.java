@@ -101,7 +101,15 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
-    private static final LoggedInInfo DELEGATED_AUTHOR = new LoggedInInfo();
+    private static final LoggedInInfo DELEGATED_AUTHOR = loggedInAs("999997");
+
+    private static LoggedInInfo loggedInAs(String providerNo) {
+        LoggedInInfo info = new LoggedInInfo();
+        io.github.carlos_emr.carlos.commn.model.Provider provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo(providerNo);
+        info.setLoggedInProvider(provider);
+        return info;
+    }
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -127,6 +135,9 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         when(groups.getGroup(any(), any())).thenReturn(List.of(member));
 
         SecurityInfoManager security = mock(SecurityInfoManager.class);
+        io.github.carlos_emr.carlos.model.security.Secuserrole adminRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        adminRole.setRoleName("admin");
+        when(security.getRoles(any())).thenReturn(List.of(adminRole));
         when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
                 org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
                 .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
@@ -277,7 +288,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     private static void signIn(HttpServletRequest request) {
         request.getSession().setAttribute("userrole", "admin");
         request.getSession().setAttribute("user", "999998");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInAs("999998"));
     }
 
     /**

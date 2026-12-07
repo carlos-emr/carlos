@@ -20377,6 +20377,20 @@
       "notes": "#6970 review: the sandboxed eDoc viewer passes the document as srcdoc text, so the server decodes stored bytes as a browser would; a legacy windows-1252 upload shows its accented letters, degree, micro and euro signs instead of U+FFFD."
     },
     {
+      "name": "authz-rbac-precedence",
+      "script": "scripts/authz-rbac-precedence-playwright-checks.js",
+      "tiers": [
+        "extended"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "fixtures": "Owned FAKE-PW synthetic patient plus throwaway doctor, admin and receptionist logins from authzReadFixture; temporary secObjPrivilege and secUserRole rows are scoped exclusively to the throwaway provider numbers and owned patient ID and deleted in cleanup with zero residue.",
+      "notes": "#6859 (#6601, #6609, #6610, #6611, #6636, #6816): verifies default clinician+admin Administration preservation, per-provider default priority-0 NORIGHTS override on _tickler, mixed-case padded role-row normalization on a patient object, priority-0 per-provider patient lockout over priority-1 role grant plus non-canonical numeric alias rejection (00<id>, +<id>), immediate mid-session role revocation on oscarSec-guarded pages, and an inactive role assignment that grants nothing until activated."
+    },
+    {
       "name": "report-dashboard-scratch-security",
       "script": "scripts/report-dashboard-scratch-security-playwright-checks.js",
       "tiers": [

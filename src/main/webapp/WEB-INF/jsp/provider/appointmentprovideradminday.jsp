@@ -1953,7 +1953,11 @@
                                                               tickler_no = "";
                                                               tickler_note="";
 
-                                                             if(securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r", demographic_no)) {
+                                                             // An unassigned slot carries demographic 0, which SecurityInfoManager
+                                                             // refuses as a patient number; check the general _tickler object for it,
+                                                             // as before that check became strict.
+                                                             if(securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r",
+                                                                     demographic_no > 0 ? String.valueOf(demographic_no) : null)) {
                                                                   for(Tickler t: ticklerManager.search_tickler(loggedInInfo1, demographic_no, MyDateFormat.getSysDate(strDate))) {
                                                                       tickler_no = t.getId().toString();
                                                                       tickler_note = t.getMessage()==null?tickler_note:tickler_note + "\n" + t.getMessage();
