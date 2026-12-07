@@ -65,8 +65,9 @@ import static org.mockito.Mockito.when;
  * in use, and the private-code variant that prefixes the code with {@code A}).
  *
  * <p>This class pins the action as it is, FAKE data only. Behaviours a maintainer may want to change are
- * pinned too: the privilege is asked before the method (the reverse of most mutators), so a GET from a
- * caller with no right gets the {@code SecurityException}, not a 405; a lower-case {@code post} is a
+ * pinned too: the privilege is asked before the method (other actions in this area ask the method
+ * first, so the order differs from action to action), so a GET from a caller with no right gets the
+ * {@code SecurityException}, not a 405; a lower-case {@code post} is a
  * POST; any non-empty {@code whereTo} selects the private result pages but only the exact text
  * {@code private} prefixes the code; and a private add with no code looks up and stores {@code Anull}.
  * The route's GET/HEAD refusal is also driven by {@code MutatorActionGetRejectionContractUnitTest}.</p>
