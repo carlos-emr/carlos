@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
 
 import java.io.File;
 import java.io.IOException;
@@ -47,11 +49,15 @@ import java.util.Set;
  * under {@code java.io.tmpdir} isolates any CXF spill artifacts from shared temporary files,
  * refuses symbolic links or non-directory targets without following symlinks, verifies ownership
  * against the running service account on POSIX filesystems, and enforces {@code 0700} permissions
- * even when the directory already exists.</p>
+ * even when the directory already exists. If the fixed name is held by something unusable (another
+ * account's directory, a file or a link), that entry is left untouched and a fresh, owner-only
+ * directory with an unpredictable name is used instead, so a squatted name cannot stop startup.</p>
  *
  * @since 2026-12-06
  */
 public final class SoapAttachmentSpillDirectory {
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
     static final String SUBDIRECTORY_NAME = "carlos-cxf-attachments";
     static final Set<PosixFilePermission> OWNER_ONLY_DIR_PERMS =
@@ -84,8 +90,8 @@ public final class SoapAttachmentSpillDirectory {
      *
      * @param baseDir Path the parent temporary directory
      * @return File the verified spill directory
-     * @throws UncheckedIOException if the directory cannot be created, is owned by another user,
-     *                              or resolves to a symlink/non-directory
+     @throws UncheckedIOException if no directory owned by the current account can be created
+     *                              and verified (the fixed name, or a private fallback beside it)
      */
     static File resolveOrCreate(Path baseDir) {
         return resolveOrCreate(baseDir, System.getProperty("user.name"));
@@ -118,11 +124,45 @@ public final class SoapAttachmentSpillDirectory {
                     // Existing entry will be validated below.
                 }
             }
-            verifyAndSecureDirectory(target, expectedOwnerName);
-            return target.toFile();
+            try {
+                verifyAndSecureDirectory(target, expectedOwnerName);
+                return target.toFile();
+            } catch (IOException unusable) {
+                return privateFallback(normalizedBase, expectedOwnerName, unusable);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to initialize CXF attachment spill directory", e);
         }
+    }
+
+    /**
+     * Another account, or a stale entry of the wrong type, holds the fixed name (possible only
+     * where {@code java.io.tmpdir} is shared and writable by others; Tomcat's own {@code temp}
+     * directory and the packaged service's PrivateTmp are not). The entry is neither used nor
+     * changed. Startup continues with a fresh owner-only directory that the JVM creates atomically
+     * under an unpredictable name, so a squatter can neither pre-create nor redirect it. If even
+     * that directory cannot be confirmed as this account's, startup still fails closed.
+     */
+    private static File privateFallback(Path base, String expectedOwnerName, IOException unusable)
+            throws IOException {
+        Path fresh;
+        try {
+            fresh = Files.createTempDirectory(base, SUBDIRECTORY_NAME + "-",
+                    PosixFilePermissions.asFileAttribute(OWNER_ONLY_DIR_PERMS));
+        } catch (UnsupportedOperationException nonPosix) {
+            fresh = Files.createTempDirectory(base, SUBDIRECTORY_NAME + "-");
+        }
+        try {
+            verifyAndSecureDirectory(fresh, expectedOwnerName);
+        } catch (IOException freshUnusable) {
+            freshUnusable.addSuppressed(unusable);
+            throw freshUnusable;
+        }
+        // Spill files inside are deleted by CXF; only the empty directory would otherwise remain.
+        fresh.toFile().deleteOnExit();
+        LOGGER.warn("CXF attachment spill path {} is unusable ({}); using private directory {}",
+                base.resolve(SUBDIRECTORY_NAME), unusable.getMessage(), fresh);
+        return fresh.toFile();
     }
 
     private static void verifyAndSecureDirectory(Path target, String expectedOwnerName) throws IOException {

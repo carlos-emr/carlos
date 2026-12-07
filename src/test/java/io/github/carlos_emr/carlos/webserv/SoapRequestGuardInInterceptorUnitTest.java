@@ -322,26 +322,49 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         assertThat(Files.getPosixFilePermissions(dir.toPath()))
                 .isEqualTo(SoapAttachmentSpillDirectory.OWNER_ONLY_DIR_PERMS);
 
-        // Directory owned by another principal or blank owner must be rejected.
+        // An owner that cannot be confirmed fails closed: a private fallback could not be confirmed either.
         assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, "nonexistent-other-owner"))
                 .isInstanceOf(java.io.UncheckedIOException.class);
         assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, "  "))
                 .isInstanceOf(java.io.UncheckedIOException.class);
         assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, null))
                 .isInstanceOf(java.io.UncheckedIOException.class);
+    }
 
-        // Regular file at target path must be rejected.
+    @Test
+    @DisplayName("should never use a squatted spill name and fall back to a fresh private directory instead")
+    void shouldUseFreshPrivateDirectory_whenSpillNameIsSquatted(@TempDir Path tempDir) throws Exception {
+        // A regular file at the fixed name is left alone; startup gets a new owner-only directory.
         Path fileBase = Files.createDirectories(tempDir.resolve("regular-file-test"));
-        Files.writeString(fileBase.resolve(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME), "not-a-dir");
-        assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(fileBase))
-                .isInstanceOf(java.io.UncheckedIOException.class);
+        Path squattedFile = fileBase.resolve(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME);
+        Files.writeString(squattedFile, "not-a-dir");
+        File fromFile = SoapAttachmentSpillDirectory.resolveOrCreate(fileBase);
+        assertPrivateFallback(fromFile, fileBase);
+        assertThat(Files.readString(squattedFile)).isEqualTo("not-a-dir");
 
-        // Symbolic link target must be rejected.
+        // A symbolic link at the fixed name is never followed, and its target keeps its permissions.
         Path symlinkBase = Files.createDirectories(tempDir.resolve("symlink-test"));
         Path realTarget = Files.createDirectories(tempDir.resolve("outside"));
-        Files.createSymbolicLink(symlinkBase.resolve(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME), realTarget);
-        assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(symlinkBase))
-                .isInstanceOf(java.io.UncheckedIOException.class);
+        Files.setPosixFilePermissions(realTarget, PosixFilePermissions.fromString("rwxr-xr-x"));
+        Path squattedLink = symlinkBase.resolve(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME);
+        Files.createSymbolicLink(squattedLink, realTarget);
+        File fromLink = SoapAttachmentSpillDirectory.resolveOrCreate(symlinkBase);
+        assertPrivateFallback(fromLink, symlinkBase);
+        assertThat(Files.isSymbolicLink(squattedLink)).isTrue();
+        assertThat(Files.readSymbolicLink(squattedLink)).isEqualTo(realTarget);
+        assertThat(Files.getPosixFilePermissions(realTarget)).isEqualTo(PosixFilePermissions.fromString("rwxr-xr-x"));
+
+        // Each start gets its own unpredictable name, so a squatter cannot pre-create the fallback.
+        assertThat(SoapAttachmentSpillDirectory.resolveOrCreate(fileBase)).isNotEqualTo(fromFile);
+    }
+
+    private static void assertPrivateFallback(File dir, Path base) throws IOException {
+        assertThat(dir).isDirectory();
+        assertThat(Files.isSymbolicLink(dir.toPath())).isFalse();
+        assertThat(dir.toPath().getParent()).isEqualTo(base.toAbsolutePath().normalize());
+        assertThat(dir.getName()).startsWith(SoapAttachmentSpillDirectory.SUBDIRECTORY_NAME + "-");
+        assertThat(Files.getPosixFilePermissions(dir.toPath()))
+                .isEqualTo(SoapAttachmentSpillDirectory.OWNER_ONLY_DIR_PERMS);
     }
 
     @Test
