@@ -349,7 +349,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/SelectMeasurementGroup.jsp
 68	2	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf
 26	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp
-5	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp
+3	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp
 6	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap2.jsp
 29	1	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp
 8	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetAdd.jsp
@@ -364,7 +364,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp
 6	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp
-9	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp
+2	0	src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp
 12	0	src/main/webapp/WEB-INF/jsp/episode/episodeForm.jsp
 6	0	src/main/webapp/WEB-INF/jsp/episode/episodeList.jsp
 0	5	src/main/webapp/WEB-INF/jsp/error/log_error.jspf

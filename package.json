@@ -1052,6 +1052,7 @@
     "test:demographic-merge-clinical-history-playwright": "node scripts/demographic-merge-clinical-history-playwright-checks.js",
     "test:eform-visual-widgets-playwright": "node scripts/eform-visual-widgets-playwright-checks.js",
     "test:lab-qualified-results-playwright": "node scripts/lab-qualified-results-playwright-checks.js",
+    "test:lab-excelleris-ontario-playwright": "node scripts/lab-excelleris-ontario-playwright-checks.js",
     "test:lab-measurement-filing-playwright": "node scripts/lab-measurement-filing-playwright-checks.js",
     "test:rx-favorite-groups-playwright": "node scripts/rx-favorite-groups-playwright-checks.js",
     "test:rx-original-version-playwright": "node scripts/rx-original-version-playwright-checks.js",

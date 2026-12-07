@@ -132,13 +132,12 @@
                                 <%
                                     String identifier = request.getParameter("identifier");
                                     if (identifier == null) identifier = "";
-                                    ArrayList measurements = mmc.getUnmappedMeasurements("");
-                                    for (int i = 0; i < measurements.size(); i++) {
-                                        HashMap ht = (HashMap) measurements.get(i);
-                                        String value = (String) ht.get("identifier") + "," + (String) ht.get("type") + "," + (String) ht.get("name");
+                                    for (MeasurementMapConfig.UnmappedLabCode code : mmc.getUnmappedMeasurements()) {
+                                        String value = code.identifier() + "," + code.type() + "," + code.name();
+                                        String display = "(" + code.type() + ") " + code.identifier() + " - " + code.name();
                                 %>
-                                <option value="<%= value %>"
-                                        <%= value.equals(identifier) ? "selected" : "" %>><%= "(" + (String) ht.get("type") + ") " + (String) ht.get("identifier") + " - " + ((String) ht.get("name")).trim() %>
+                                <option value="<carlos:encode value='<%= value %>' context="htmlAttribute"/>"
+                                        <%= value.equals(identifier) ? "selected" : "" %>><carlos:encode value='<%= display %>' context="html"/>
                                 </option>
                                 <% }%>
                             </select></td>
