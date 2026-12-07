@@ -3,12 +3,12 @@
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
   "sourceTree": "554a24b16e8a44b4cb07441a190c4efdb7653740",
   "comparisonSha256": "eceebb0c4e8588ef8ef981354ab4dc351ee8f2c4963060b86a2c4de465cdec28",
-  "baselineCommit": "d2c222adafe638631ffc8339075809058b3bfc0c",
+  "baselineCommit": "8ebd9a7dba22bcb241ed07f181b242b3f058ecf5",
   "baselineSourceTree": "554a24b16e8a44b4cb07441a190c4efdb7653740",
-  "baselineReportSha256": "c4e38de809af456e974490da12d9ac9ef98442a36281dd6f6dacd1dd2f15fee3",
+  "baselineReportSha256": "b46ccce8d306574958b109f51f84a413296268dd7ce8e2f5a40a3da52e1cb58f",
   "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven Surefire suites with fresh JaCoCo execution on the PR revision",
   "baselineTestCounts": {
-    "tests": 840,
+    "tests": 841,
     "failures": 0,
     "errors": 0,
     "skipped": 0
@@ -31,12 +31,12 @@
     "io.github.carlos_emr.carlos.web.JsonResponseHeaderRegressionTest",
     "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
   ],
-  "baselineTestReportsSha256": "f30d46149ffd5701e74b69a100dba72d1b523184a783a08141e0991a31141699",
+  "baselineTestReportsSha256": "b8324bcf72971856077e8e13f296ef5d28cc70c39b25fc6baf36b3e42f051bf3",
   "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
-      "lines": 81.63265306122449,
-      "instructions": 79.69052224371373,
+      "lines": 82.65306122448979,
+      "instructions": 80.85106382978724,
       "branches": 100.0,
       "sourceBlob": "9d7e2ccb6f611e25b2292081ed5a0c4acdd9c756"
     },
