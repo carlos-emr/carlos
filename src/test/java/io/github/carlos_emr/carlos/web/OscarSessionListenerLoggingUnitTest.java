@@ -77,10 +77,11 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should keep lock details private when destroying a session with an open chart")
+    @DisplayName("should keep lock details private when destroying an authenticated session with an open chart")
     void shouldKeepLockDetailsPrivate_whenSessionHasOpenChart() {
         HttpSession session = mock(HttpSession.class);
         when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
         CasemgmtNoteLock lock = new CasemgmtNoteLock();
         lock.setId(7L);
         lock.setSessionId(RAW_SESSION_ID);
@@ -102,6 +103,21 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should skip note-lock database cleanup when unauthenticated session expires")
+    void shouldSkipNoteLockCleanup_whenUnauthenticatedSessionExpires() {
+        for (Object user : new Object[]{null, "", "   "}) {
+            HttpSession session = mock(HttpSession.class);
+            when(session.getId()).thenReturn(RAW_SESSION_ID);
+            when(session.getAttribute("user")).thenReturn(user);
+
+            new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
+        }
+
+        verify(casemgmtNoteLockDao, never()).removeAllForSession(RAW_SESSION_ID);
+        verify(casemgmtNoteLockDao, never()).findBySession(RAW_SESSION_ID);
+    }
+
+    @Test
     @DisplayName("should redact session identifier when session is destroyed")
     void shouldRedactSessionIdentifier_whenSessionIsDestroyed() {
         HttpSession session = mock(HttpSession.class);
@@ -112,6 +128,7 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
         assertThat(logs.messages()).contains("session is being destroyed - " + EXPECTED_SESSION_LOG_REFERENCE);
         assertThat(logs.messages().toString()).doesNotContain(RAW_SESSION_ID);
         assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
+        verify(casemgmtNoteLockDao, never()).removeAllForSession(RAW_SESSION_ID);
 
         // Exercise real fax diagnostics after the exact session-destruction sequence
         // that formerly poisoned its static logger in a shared Surefire fork.
@@ -130,6 +147,7 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
     void shouldUnregisterSession_whenDatabaseCleanupFails() throws Exception {
         HttpSession session = mock(HttpSession.class);
         when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
         when(session.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
                 .thenReturn(42);
         when(casemgmtNoteLockDao.removeAllForSession(RAW_SESSION_ID))
@@ -147,6 +165,7 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
     void shouldRunRemainingCleanup_whenFaxPreviewInvalidationFails() throws Exception {
         HttpSession session = mock(HttpSession.class);
         when(session.getId()).thenReturn(RAW_SESSION_ID);
+        when(session.getAttribute("user")).thenReturn("1001");
         when(session.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
                 .thenReturn(42);
         doThrow(new RuntimeException("FAKE-preview-failure"))

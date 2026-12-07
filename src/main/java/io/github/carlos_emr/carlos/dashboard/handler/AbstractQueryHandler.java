@@ -731,8 +731,12 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
         }
         List<Integer> ids = new ArrayList<>();
         if (!stripped.isBlank()) {
-            for (String token : stripped.split(",")) {
-                ids.add(Integer.valueOf(token.trim()));
+            for (String token : stripped.split(",", -1)) {
+                try {
+                    ids.add(Integer.valueOf(token.trim()));
+                } catch (NumberFormatException _) {
+                    throw new IllegalArgumentException("Excluded patient IDs must be 32-bit integers");
+                }
             }
         }
         if (ids.isEmpty()) {
@@ -850,9 +854,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
      * Retained for legacy substitution parity tests; production execution uses {@link #buildBoundQuery(String)}.
      */
     protected String buildQuery(String query) {
-        String queryString = new String(query);
-
-        queryString = filterQueryString(queryString);
+        String queryString = filterQueryString(query);
 
         if (this.getColumns() != null) {
             queryString = this.addColumns(queryString);
@@ -887,7 +889,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     }
 
     public String addParameters(List<Parameter> parameters, String query) {
-        String newQuery = new String(query);
+        String newQuery = query;
         for (Parameter parameter : parameters) {
             String key = parameter.getId().trim();
             String value = parseParameterValue(parameter.getValue());
@@ -898,7 +900,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     }
 
     public String addRanges(List<RangeInterface> ranges, String query) {
-        String newQuery = new String(query);
+        String newQuery = query;
         for (RangeInterface range : ranges) {
             String className = range.getClass().getSimpleName();
             String key = range.getId().trim();

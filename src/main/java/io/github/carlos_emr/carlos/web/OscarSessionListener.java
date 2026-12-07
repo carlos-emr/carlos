@@ -100,16 +100,32 @@ public class OscarSessionListener implements HttpSessionListener {
         }
 
         try {
-            CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
-            // A takeover may occur while a session expires. Check ownership in the
-            // DELETE itself, rather than deleting IDs from an earlier snapshot.
-            int removedLocks = casemgmtNoteLockDao.removeAllForSession(id);
-            // Lock.toString() includes the raw session token and patient details.
-            MiscUtils.getLogger().info("Removed {} note locks for destroyed session", removedLocks);
+            // Only a session that held a provider can own chart note locks; an anonymous or
+            // pre-login session must not cost a database round trip when it expires.
+            if (hasAuthenticatedProvider(session)) {
+                CasemgmtNoteLockDao casemgmtNoteLockDao = SpringUtils.getBean(CasemgmtNoteLockDao.class);
+                // A takeover may occur while a session expires. Check ownership in the
+                // DELETE itself, rather than deleting IDs from an earlier snapshot.
+                int removedLocks = casemgmtNoteLockDao.removeAllForSession(id);
+                // Lock.toString() includes the raw session token and patient details.
+                MiscUtils.getLogger().info("Removed {} note locks for destroyed session", removedLocks);
+            }
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Failed to remove note locks for destroyed session {}",
                     sessionRef, e);
         }
+    }
+
+    /**
+     * Reports whether the session ever held an authenticated provider identity and could
+     * therefore own database-backed chart note locks.
+     *
+     * @param session HttpSession the session being destroyed
+     * @return boolean {@code true} when a non-blank {@code user} attribute is present
+     */
+    private static boolean hasAuthenticatedProvider(HttpSession session) {
+        Object user = session.getAttribute("user");
+        return user instanceof String providerNo ? !providerNo.isBlank() : user != null;
     }
 
     private static Integer readUserSecurityCode(HttpSession session, String sessionRef) {

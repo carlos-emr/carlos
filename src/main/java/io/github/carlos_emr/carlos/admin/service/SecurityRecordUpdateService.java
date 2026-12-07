@@ -18,8 +18,8 @@ import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePinHandler;
 
-import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -34,23 +34,10 @@ import org.springframework.transaction.annotation.Transactional;
  * the row ({@link SecurityDao#findForUpdate}), compares, and writes in one transaction, so no other
  * save can land between the comparison and the write.</p>
  *
- * <ul>
- *   <li>Current version: the form is written exactly as the scriptlet wrote it (the password is
- *       hashed only when it is not the unchanged marker, the PIN goes through
- *       {@link SecurityUpdatePinHandler}, {@code lastUpdateDate} is stamped). No archive row is
- *       written, as before.</li>
- *   <li>Stale version: nothing is written, the new password and PIN included. When the login
- *       already holds every value the form posts, and the form changes neither credential, there
- *       is nothing to undo or lose (most often the same administrator's second click after the
- *       first one saved), and the outcome is {@link Outcome#ALREADY_STORED}. Otherwise it is
- *       {@link Outcome#STALE}. A posted new password or PIN always makes a stale form
- *       {@code STALE}: deciding whether the stored hash already is that password would mean
- *       testing a candidate password against it, which this save must never offer.</li>
- *   <li>No version (an older page, a hand-built request): written as before, without the check.</li>
- * </ul>
- *
- * <p>Authorization, the POST check and the user name and password validation stay with
- * {@code SecurityUpdate2Action}, which also writes the audit row after a save.</p>
+ * <p>Target scope and {@code Security.providerNo} immutability are enforced inside this service:
+ * the acting administrator must be permitted to administer the stored login's owning provider,
+ * and changing {@code Security.providerNo} is rejected unless the caller holds unrestricted full
+ * {@code _admin w} (super-admin) authority.</p>
  *
  * @since 2026-11-13
  */
@@ -89,41 +76,77 @@ public class SecurityRecordUpdateService {
 
     private final SecurityDao securityDao;
     private final SecurityManager securityManager;
+    private final UserAdminTargetValidator targetValidator;
     private final AccountAccessRevocationService revocations;
 
-    public SecurityRecordUpdateService(SecurityDao securityDao, SecurityManager securityManager) {
-        this(securityDao, securityManager, null);
+    /**
+     * Creates the service without a revocation collaborator, for callers that only use
+     * {@link #update}; {@link #updateAndRevoke} needs the four-argument constructor.
+     *
+     * @param securityDao     SecurityDao login record DAO
+     * @param securityManager SecurityManager password encoding manager
+     * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
+     */
+    public SecurityRecordUpdateService(SecurityDao securityDao,
+                                       SecurityManager securityManager,
+                                       UserAdminTargetValidator targetValidator) {
+        this(securityDao, securityManager, targetValidator, null);
     }
 
+    /**
+     * Creates the service with Spring-injected collaborators.
+     *
+     * @param securityDao     SecurityDao login record DAO
+     * @param securityManager SecurityManager password encoding manager
+     * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
+     * @param revocations     AccountAccessRevocationService revokes the login's access after a saved edit
+     */
     @Autowired
-    public SecurityRecordUpdateService(SecurityDao securityDao, SecurityManager securityManager,
+    public SecurityRecordUpdateService(SecurityDao securityDao,
+                                       SecurityManager securityManager,
+                                       UserAdminTargetValidator targetValidator,
                                        AccountAccessRevocationService revocations) {
         this.securityDao = securityDao;
         this.securityManager = securityManager;
+        this.targetValidator = targetValidator;
         this.revocations = revocations;
     }
 
     /**
-     * Writes the submitted form to the login under its row lock, or refuses a stale form.
+     * Writes the submitted form to the login under its row lock, enforcing target-provider scope
+     * and {@code Security.providerNo} immutability for non-super-admins, or refuses a stale form.
      *
-     * @param edit the validated submission
-     * @return UpdateResult the outcome, whether active access must be revoked, and the prior provider number
+     * @param actor LoggedInInfo the authenticated acting administrator
+     * @param edit  SecurityRecordUpdateCommand the validated submission
+     * @return UpdateResult the outcome, whether active access must be revoked, and the provider
+     *         numbers before and after the edit; only {@link Outcome#SAVED} wrote anything
+     * @throws SecurityException     when the stored login or a requested {@code providerNo} change is outside scope
      * @throws NumberFormatException when a submitted lock flag is not a number (nothing is written)
      */
-    public UpdateResult update(SecurityRecordUpdateCommand edit) {
-        return updateRecord(edit);
+    public UpdateResult update(LoggedInInfo actor, SecurityRecordUpdateCommand edit) {
+        return updateRecord(actor, edit);
     }
 
-    /** Saves the admin edit and revokes persisted grants in the same transaction. */
+    /**
+     * Saves the admin edit and, when it changed what the login may do, revokes the login's
+     * persisted grants in the same transaction; its browser sessions end after commit.
+     *
+     * @param edit  SecurityRecordUpdateCommand the validated submission
+     * @param actor LoggedInInfo the authenticated acting administrator
+     * @return UpdateResult as for {@link #update}
+     * @throws SecurityException when the stored login or a requested {@code providerNo} change is outside scope
+     */
     public UpdateResult updateAndRevoke(SecurityRecordUpdateCommand edit, LoggedInInfo actor) {
-        UpdateResult result = updateRecord(edit);
+        UpdateResult result = updateRecord(actor, edit);
         if (result.revokesAccess()) {
             revocations.revokeAfterAdminEdit(actor, edit.securityNo(), result.providerNoBefore(), result.providerNoAfter());
         }
         return result;
     }
 
-    private UpdateResult updateRecord(SecurityRecordUpdateCommand edit) {
+    private UpdateResult updateRecord(LoggedInInfo actor, SecurityRecordUpdateCommand edit) {
+        if (actor == null) throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        targetValidator.lockForStaffAdministration(actor);
         // Locked even without a version, so an unversioned save cannot land between another
         // request's comparison and its write.
         Security security = securityDao.findForUpdate(edit.securityNo());
@@ -131,6 +154,13 @@ public class SecurityRecordUpdateService {
             return new UpdateResult(Outcome.NOT_FOUND, false, null);
         }
         String providerNoBefore = security.getProviderNo();
+        if (!targetValidator.mayAdministerProvider(actor, providerNoBefore)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+        boolean providerNoChanged = !Objects.equals(providerNoBefore, edit.providerNo());
+        if (providerNoChanged && !targetValidator.isSuperAdmin(actor)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
         if (SecurityEditVersion.isPresent(edit.renderedVersion())
                 && !SecurityEditVersion.matches(edit.renderedVersion(), security)) {
             // Nothing has been changed on the managed row, so the transaction writes nothing.
@@ -143,7 +173,7 @@ public class SecurityRecordUpdateService {
         Boolean forceResetBefore = security.isForcePasswordReset();
         boolean expiredBefore = !io.github.carlos_emr.carlos.security.AccountLivenessResolver.isSecurityUnexpired(security);
 
-        applyFormFields(security, edit);
+        applyFormFields(security, edit, providerNoChanged);
         boolean secretRotated = !keepsStoredPassword(edit);
         if (secretRotated) {
             security.setPassword(securityManager.encodePassword(edit.password()));
@@ -156,7 +186,6 @@ public class SecurityRecordUpdateService {
         securityDao.saveEntity(security);
 
         boolean loginNameChanged = !Objects.equals(loginNameBefore, security.getUserName());
-        boolean providerNoChanged = !Objects.equals(providerNoBefore, security.getProviderNo());
         boolean mfaChanged = usingMfaBefore != security.isUsingMfa();
         boolean forceResetChanged = Boolean.TRUE.equals(forceResetBefore)
                 != Boolean.TRUE.equals(security.isForcePasswordReset());
@@ -169,10 +198,12 @@ public class SecurityRecordUpdateService {
         return new UpdateResult(Outcome.SAVED, revokesAccess, providerNoBefore, security.getProviderNo());
     }
 
-    /** Copies the non-credential controls onto {@code security}, as the save always has. */
-    private static void applyFormFields(Security security, SecurityRecordUpdateCommand edit) {
+    /** Copies the non-credential controls onto {@code security}; only updates {@code providerNo} when permitted. */
+    private static void applyFormFields(Security security, SecurityRecordUpdateCommand edit, boolean updateProviderNo) {
         security.setUserName(edit.userName());
-        security.setProviderNo(edit.providerNo());
+        if (updateProviderNo) {
+            security.setProviderNo(edit.providerNo());
+        }
         security.setBExpireset(edit.expireSet());
         security.setDateExpiredate(MyDateFormat.getSysDate(edit.expireDate()));
         SecurityUpdatePinHandler.applyLockFlags(security, edit.lockFlagsEditable(),
@@ -194,9 +225,10 @@ public class SecurityRecordUpdateService {
             return false;
         }
         Security probe = new Security();
+        probe.setProviderNo(stored.getProviderNo());
         probe.setBLocallockset(stored.getBLocallockset());
         probe.setBRemotelockset(stored.getBRemotelockset());
-        applyFormFields(probe, edit);
+        applyFormFields(probe, edit, true);
         return Objects.equals(probe.getUserName(), stored.getUserName())
                 && Objects.equals(probe.getProviderNo(), stored.getProviderNo())
                 && Objects.equals(probe.getBExpireset(), stored.getBExpireset())

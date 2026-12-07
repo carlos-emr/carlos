@@ -230,23 +230,6 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
-    @DisplayName("should refuse approval without a session as an invalid nonce, not a pending facility")
-    void shouldRejectApprove_whenRequestHasNoSession() {
-        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
-        RequestToken token = requestToken("request-token");
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
-        when(provider.getRequestToken("request-token")).thenReturn(token);
-        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider);
-
-        Response result = resource.approve("request-token", "nonce-123", "allow");
-
-        assertThat(result.getStatus()).isEqualTo(403);
-        assertThat(result.getEntity()).isEqualTo("invalid_authorization_nonce");
-        assertThat(request.getSession(false)).isNull();
-        verify(provider, never()).finalizeAuthorization(token, null);
-    }
-
-    @Test
     @DisplayName("should bind provider and verifier when nonce is valid")
     void shouldBindProviderAndVerifier_whenNonceValid() {
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
@@ -603,6 +586,110 @@ class AuthorizeResourceUnitTest {
                 props.setProperty("mandatory_password_reset", previous);
             }
         }
+    }
+
+    @Test
+    @DisplayName("should reject approve with 401 before reading tokens when session is unauthenticated")
+    void shouldRejectApprove_whenSessionIsUnauthenticated() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AuthorizeResource resource = resource(request, response, provider);
+
+        Response noSessionResult = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(noSessionResult.getStatus()).isEqualTo(401);
+        assertThat(noSessionResult.getEntity()).isEqualTo("login_required");
+        assertThat(request.getSession(false)).isNull();
+        verify(provider, never()).getRequestToken("request-token");
+
+        request.getSession().setAttribute("user", "   ");
+        Response blankUserResult = resource.approve("request-token", "nonce-123", "allow");
+        assertThat(blankUserResult.getStatus()).isEqualTo(401);
+        assertThat(blankUserResult.getEntity()).isEqualTo("login_required");
+        verify(provider, never()).getRequestToken("request-token");
+    }
+
+    @Test
+    @DisplayName("should allow only one concurrent caller to consume a staged authorization nonce")
+    void shouldConsumeNonceAtomically_whenSubmittedConcurrently() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        String nonce = OAuthAuthorizationSessionState.stageNonce(session, "race-token");
+
+        int threads = 8;
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(threads);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger successes = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.List<Thread> workers = new java.util.ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            Thread t = new Thread(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    if (OAuthAuthorizationSessionState.consumeNonce(session, "race-token", nonce)) {
+                        successes.incrementAndGet();
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            workers.add(t);
+            t.start();
+        }
+        ready.await();
+        start.countDown();
+        for (Thread t : workers) {
+            t.join(5_000L);
+        }
+
+        assertThat(successes.get()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("should reject approve with 409 when request token already has a verifier or finalization conflicts")
+    void shouldRejectApproveWith409_whenRequestTokenAlreadyAuthorized() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken alreadyFinalized = requestToken("req-done");
+        alreadyFinalized.setVerifier("existing-verifier");
+        MockHttpServletRequest req1 = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        req1.getSession().setAttribute("user", "999");
+        req1.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
+        String nonce1 = OAuthAuthorizationSessionState.stageNonce(req1.getSession(), "req-done");
+        when(provider.getRequestToken("req-done")).thenReturn(alreadyFinalized);
+
+        Response res1 = resource(req1, new MockHttpServletResponse(), provider)
+                .approve("req-done", nonce1, "allow");
+        assertThat(res1.getStatus()).isEqualTo(409);
+        assertThat(res1.getEntity()).isEqualTo("request_token_already_authorized");
+        verify(provider, never()).finalizeAuthorization(alreadyFinalized, "999");
+
+        RequestToken racing = requestToken("req-race");
+        MockHttpServletRequest req2 = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        req2.getSession().setAttribute("user", "999");
+        req2.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
+        String nonce2 = OAuthAuthorizationSessionState.stageNonce(req2.getSession(), "req-race");
+        when(provider.getRequestToken("req-race")).thenReturn(racing);
+        when(provider.finalizeAuthorization(racing, "999"))
+                .thenThrow(new OAuth1Exception(409, "request_token_already_authorized"));
+
+        Response res2 = resource(req2, new MockHttpServletResponse(), provider)
+                .approve("req-race", nonce2, "allow");
+        assertThat(res2.getStatus()).isEqualTo(409);
+        assertThat(res2.getEntity()).isEqualTo("request_token_already_authorized");
+
+        RequestToken blankVerifier = requestToken("req-blank");
+        blankVerifier.setVerifier("   ");
+        MockHttpServletRequest req3 = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        req3.getSession().setAttribute("user", "999");
+        req3.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
+        String nonce3 = OAuthAuthorizationSessionState.stageNonce(req3.getSession(), "req-blank");
+        when(provider.getRequestToken("req-blank")).thenReturn(blankVerifier);
+        when(provider.finalizeAuthorization(blankVerifier, "999")).thenReturn("fresh-verifier");
+
+        Response res3 = resource(req3, new MockHttpServletResponse(), provider)
+                .approve("req-blank", nonce3, "allow");
+        assertThat(res3.getStatus()).isEqualTo(200);
+        assertThat(res3.getEntity()).isEqualTo("oauth_verifier=fresh-verifier");
     }
 
     @Test

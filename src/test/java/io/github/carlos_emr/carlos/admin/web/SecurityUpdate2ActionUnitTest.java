@@ -4,7 +4,9 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -31,6 +33,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -62,6 +65,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     private final SecurityManager securityManager = mock(SecurityManager.class);
     private final CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
     private final AccountAccessRevocationService revocationService = mock(AccountAccessRevocationService.class);
+    private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
     private MockedStatic<ServletActionContext> servletActionContext;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -70,6 +74,9 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(true);
+        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
+        when(targetValidator.isSuperAdmin(any())).thenReturn(true);
         login = new Security();
         login.setSecurityNo(41);
         login.setUserName("pwlogin");
@@ -100,6 +107,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/admin/SecurityUpdate");
         request.setRemoteAddr("192.0.2.10");
         request.getSession().setAttribute("user", "999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), mock(LoggedInInfo.class));
         request.addParameter("security_no", "41");
         request.addParameter("user_name", "pwlogin");
         request.addParameter("password", UNCHANGED);
@@ -122,7 +130,8 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     private String execute() throws Exception {
         return new SecurityUpdate2Action(
                 methodSecurity,
-                new SecurityRecordUpdateService(securityDao, securityManager, revocationService)).execute();
+                new SecurityRecordUpdateService(securityDao, securityManager, targetValidator, revocationService),
+                targetValidator).execute();
     }
 
     @Test
@@ -273,7 +282,9 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldHandleNullExpireSetNullProviderNoAndInvalidSecurityNo_whenSaving() throws Exception {
+    void shouldHandleNullExpireSetAndInvalidSecurityNo_whenSaving() throws Exception {
+        // A missing provider_no is refused as out of scope before the save (see the
+        // target-scope tests below), so only the expiry flag is left absent here.
         request.setParameter("security_no", "not-a-number");
         execute();
         assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE))
@@ -281,7 +292,6 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         request.setParameter("security_no", "41");
         request.removeParameter("b_ExpireSet");
-        request.removeParameter("provider_no");
         request.setParameter("enableMfa", "1");
 
         String result = execute();
@@ -290,7 +300,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         verify(revocationService).revokeAfterAdminEdit(
                 any(),
                 org.mockito.ArgumentMatchers.eq(41),
-                org.mockito.ArgumentMatchers.eq("700123"), org.mockito.ArgumentMatchers.isNull());
+                org.mockito.ArgumentMatchers.eq("700123"), org.mockito.ArgumentMatchers.eq("700123"));
     }
 
     @Test
@@ -300,5 +310,46 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         verifyNoInteractions(revocationService);
+    }
+
+    @Test
+    void shouldRejectUpdateWithSecurityException_whenTargetLoginIsOutsideScope() {
+        when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(false);
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).findForUpdate(any());
+        verify(securityDao, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldRejectUpdateWithSecurityException_whenSubmittedProviderNoIsOutsideScope() {
+        when(targetValidator.mayAdministerLogin(any(), any())).thenReturn(true);
+        when(targetValidator.mayAdministerProvider(any(), anyString())).thenReturn(false);
+        request.setParameter("provider_no", "999998");
+
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).findForUpdate(any());
+        verify(securityDao, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldAcceptExpireFlagAndRejectNullProviderNo_whenUpdatingLogin() throws Exception {
+        request.setParameter("b_ExpireSet", "1");
+        request.setParameter("date_ExpireDate", "2027-01-01");
+        when(securityDao.findForUpdate(41)).thenReturn(login);
+
+        assertThat(execute()).isEqualTo("success");
+        assertThat(login.getBExpireset()).isEqualTo(1);
+
+        request.removeParameter("provider_no");
+        assertThatThrownBy(this::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
     }
 }

@@ -34,12 +34,12 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import org.hibernate.Session;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -168,24 +168,18 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
                 + "WHERE ranked.rn = 1 "
                 + "ORDER BY ranked.date_time DESC, ranked.id DESC";
 
-        Query query = entityManager.createNativeQuery(nativeSql);
-        query.setParameter("providerNo", providerNo);
-        query.setParameter("todayStart", todayStart);
-        query.setParameter("tomorrowStart", tomorrowStart);
-        query.setFirstResult(safeOffset);
-        query.setMaxResults(maxRows);
-
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = query.getResultList();
+        List<Object[]> rows = entityManager.unwrap(Session.class).createNativeQuery(nativeSql, Object[].class)
+                .addScalar("id", Integer.class)
+                .addScalar("date_time", Timestamp.class)
+                .setParameter("providerNo", providerNo)
+                .setParameter("todayStart", todayStart)
+                .setParameter("tomorrowStart", tomorrowStart)
+                .setFirstResult(safeOffset)
+                .setMaxResults(maxRows)
+                .getResultList();
         List<ScratchPadVersionSummary> summaries = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
-            Integer id = row[0] instanceof Number num ? num.intValue() : Integer.valueOf(row[0].toString());
-            Date dt = switch (row[1]) {
-                case LocalDateTime timestamp -> Timestamp.valueOf(timestamp);
-                case Date date -> date;
-                case null, default -> null;
-            };
-            summaries.add(new ScratchPadVersionSummary(id, dt));
+            summaries.add(new ScratchPadVersionSummary((Integer) row[0], (Timestamp) row[1]));
         }
         return summaries;
     }

@@ -52,6 +52,7 @@ import org.apache.cxf.message.Message;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -88,7 +89,11 @@ public class AuthorizeResource {
 
     private String getLoggedInProviderNo(HttpSession session) {
         Object u = session == null ? null : session.getAttribute("user");
-        return u != null ? u.toString() : null;
+        if (u == null) {
+            return null;
+        }
+        String providerNo = u.toString();
+        return providerNo.isBlank() ? null : providerNo;
     }
 
     /**
@@ -200,6 +205,12 @@ public class AuthorizeResource {
     public Response approve(@FormParam("oauth_token") String tokenId,
                             @FormParam("session_authenticity_token") String submittedNonce,
                             @FormParam("oauthDecision") String oauthDecision) {
+        HttpSession session = request.getSession(false);
+        String providerNo = getLoggedInProviderNo(session);
+        if (session == null || providerNo == null) {
+            return textResponse(401, "login_required");
+        }
+
         if (tokenId == null || tokenId.isEmpty()) {
             return textResponse(400, "missing oauth_token");
         }
@@ -211,21 +222,17 @@ public class AuthorizeResource {
         if (!"allow".equals(oauthDecision)) {
             return textResponse(403, "authorization_denied");
         }
-        HttpSession session = request.getSession(false);
         // LoginFilter's pending-facility gate already redirects this POST to /select_facility; refuse
         // here as well so approval never depends on that filter's mapping or exemption lists. The
         // nonce is not consumed: the consent page resumes after the provider chooses a facility.
-        if (session != null
-                && Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))) {
+        if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))) {
             return textResponse(409, "facility_selection_required");
         }
         if (!OAuthAuthorizationSessionState.consumeNonce(session, tokenId, submittedNonce)) {
             return textResponse(403, "invalid_authorization_nonce");
         }
-
-        String providerNo = getLoggedInProviderNo(session);
-        if (providerNo == null || providerNo.isEmpty()) {
-            return textResponse(401, "login_required");
+        if (rt.getVerifier() != null && !rt.getVerifier().isBlank()) {
+            return textResponse(409, "request_token_already_authorized");
         }
         if (!isAuthorizingAccountActive(session, providerNo)) {
             return textResponse(403, "account_inactive");
@@ -238,7 +245,12 @@ public class AuthorizeResource {
             return textResponse(e.getHttpCode(), e.getMessage());
         }
 
-        String verifier = provider.finalizeAuthorization(rt, providerNo);
+        String verifier;
+        try {
+            verifier = provider.finalizeAuthorization(rt, providerNo);
+        } catch (OAuth1Exception e) {
+            return textResponse(e.getHttpCode(), e.getMessage());
+        }
 
         if (callbackUri != null) {
             return redirectToCallback(callbackUri, tokenId, verifier);
@@ -269,6 +281,8 @@ public class AuthorizeResource {
         return callbackUri;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
     private static Response redirectToCallback(URI callbackUri, String tokenId, String verifier) {
         URI loc = UriBuilder.fromUri(callbackUri)
                 .queryParam("oauth_token", tokenId)

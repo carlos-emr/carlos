@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateCommand;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
@@ -48,15 +49,9 @@ import org.springframework.beans.factory.annotation.Autowired;
  * Update Record) and forwards to {@code securityupdate.jsp}, which only reports the outcome.
  *
  * <p>Requires either {@code _admin} or {@code _admin.userAdmin} write privilege.
- * POST method is enforced; non-POST requests receive HTTP 405.</p>
- *
- * <p>The user name and password are validated first; a refused value writes nothing and shows its
- * message. The write itself is {@link SecurityRecordUpdateService#update}, which locks the login,
- * so the comparison with the version the form was rendered from
- * ({@link SecurityEditVersion#PARAMETER}) and the write cannot be separated by another save. A
- * form opened before another save changed the login is refused with HTTP 409 and the
- * {@value #OUTCOME_EDIT_CONFLICT} outcome, and nothing of it is written; a post without a version
- * is saved as before. The page never echoes a submitted credential.</p>
+ * POST method is enforced; non-POST requests receive HTTP 405. Target login and provider
+ * scope are enforced through {@link UserAdminTargetValidator} and
+ * {@link SecurityRecordUpdateService}.</p>
  *
  * @since 2026-04-05
  */
@@ -81,24 +76,29 @@ public class SecurityUpdate2Action extends ActionSupport {
 
     private final transient CarlosMethodSecurity methodSecurity;
     private final transient SecurityRecordUpdateService securityRecordUpdateService;
+    private final transient UserAdminTargetValidator targetValidator;
 
     /** Struts creates this action through its no-argument constructor when Spring does not. */
     public SecurityUpdate2Action() {
         this(SpringUtils.getBean(CarlosMethodSecurity.class),
-                SpringUtils.getBean(SecurityRecordUpdateService.class));
+                SpringUtils.getBean(SecurityRecordUpdateService.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class));
     }
 
     /**
-     * Creates the action with explicit collaborators for Spring injection and tests.
+     * Creates the action with explicit collaborators for Spring injection and testing.
      *
-     * @param methodSecurity the shared admin write policy
-     * @param securityRecordUpdateService the locked write of the form
+     * @param methodSecurity              CarlosMethodSecurity the shared admin write policy
+     * @param securityRecordUpdateService SecurityRecordUpdateService the locked write of the form
+     * @param targetValidator             UserAdminTargetValidator target login/provider scope validator
      */
     @Autowired
     public SecurityUpdate2Action(CarlosMethodSecurity methodSecurity,
-                                 SecurityRecordUpdateService securityRecordUpdateService) {
+                                 SecurityRecordUpdateService securityRecordUpdateService,
+                                 UserAdminTargetValidator targetValidator) {
         this.methodSecurity = methodSecurity;
         this.securityRecordUpdateService = securityRecordUpdateService;
+        this.targetValidator = targetValidator;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -116,6 +116,9 @@ public class SecurityUpdate2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
         }
+
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
 
         // Must stay aligned with the Login2Action username pattern and security.user_name
         // varchar(30): the form maxlength is browser-side only, so a direct POST outside
@@ -140,12 +143,19 @@ public class SecurityUpdate2Action extends ActionSupport {
             return outcome(request, OUTCOME_FAILED);
         }
 
+        String submittedProviderNo = request.getParameter("provider_no");
+        if (!targetValidator.mayAdministerLogin(loggedInInfo, securityNo)
+                || submittedProviderNo == null || submittedProviderNo.isBlank()
+                    || !targetValidator.mayAdministerProvider(loggedInInfo, submittedProviderNo)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
         String expireSet = request.getParameter("b_ExpireSet");
         String renderedVersion = request.getParameter(SecurityEditVersion.PARAMETER);
         SecurityRecordUpdateCommand edit = new SecurityRecordUpdateCommand(
                 securityNo,
                 userName,
-                request.getParameter("provider_no"),
+                submittedProviderNo,
                 expireSet == null ? 0 : Integer.parseInt(expireSet),
                 request.getParameter("date_ExpireDate"),
                 // Lock flags change only when the form says the checkboxes were editable; they are
@@ -160,11 +170,14 @@ public class SecurityUpdate2Action extends ActionSupport {
                 "1".equals(request.getParameter("enableMfa")),
                 SecurityEditVersion.isPresent(renderedVersion) ? renderedVersion.trim() : null);
 
-        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        // Read before the save: revoking the edited login's access can end this session too.
         String auditProvider = (String) request.getSession().getAttribute("user");
         SecurityRecordUpdateService.UpdateResult result;
         try {
-            result = securityRecordUpdateService.updateAndRevoke(edit, actor);
+            result = securityRecordUpdateService.updateAndRevoke(edit, loggedInInfo);
+        } catch (SecurityException outOfScope) {
+            // The service re-checks scope under the administration lock; a refusal is not a failed save.
+            throw outOfScope;
         } catch (RuntimeException failure) {
             logger.error("Security record update failed for securityNo={}", LogSafe.sanitizeObject(securityNo), failure);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

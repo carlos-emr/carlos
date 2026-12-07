@@ -181,10 +181,7 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
 
                 if (result.getResponse().get(0).getResult().getCode().equals("IEDTS0001")) {
                     ActionUtils.setUploadResourceId(request, result.getResponse().get(0).getResourceID());
-                    CarlosProperties props = CarlosProperties.getInstance();
-                    File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-                    File file = validatedOutboxFile(this.getFileName(), outboxDir);
-                    ActionUtils.setSuccessfulUploads(request, file);
+
                 } else {
                     ActionUtils.setUploadResourceId(request, new BigInteger("-2"));
                     result.getResponse().get(0).setDescription(this.getFileName()); //this is done because error response has null description
@@ -226,8 +223,13 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
                     return "failure";
                 }
 
-                if (!result.getResponse().get(0).getResult().getCode().equals("IEDTS0001")) {
-                    result.getResponse().get(0).setDescription(this.getFileName());
+                ResponseResult receipt = requireSingleReceipt(result, getResourceId());
+                if ("IEDTS0001".equals(receipt.getResult().getCode())) {
+                    File outbox = PathValidationUtils.resolveConfiguredDirectory(
+                            CarlosProperties.getInstance().getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
+                    ActionUtils.setSuccessfulUploads(request, validatedOutboxFile(getFileName(), outbox));
+                } else {
+                    receipt.setDescription(this.getFileName());
                 }
                 ActionUtils.setSubmitResponseResults(request, result.getResponse().get(0));
                 ActionUtils.setUploadResourceId(request, new BigInteger("-1"));
@@ -244,6 +246,18 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
             ActionUtils.setUploadResourceId(request, new BigInteger("-1"));
             return SUCCESS;
         }
+    }
+
+    /** A sent file needs a single Ministry disposition for the exact resource submitted. */
+    private static ResponseResult requireSingleReceipt(ResourceResult result, BigInteger resourceId) {
+        if (result == null || result.getResponse().size() != 1 || resourceId == null) {
+            throw new IllegalStateException("MCEDT returned an incomplete submission receipt");
+        }
+        ResponseResult receipt = result.getResponse().get(0);
+        if (receipt == null || !resourceId.equals(receipt.getResourceID()) || receipt.getResult() == null) {
+            throw new IllegalStateException("MCEDT did not confirm the submitted resource ID");
+        }
+        return receipt;
     }
 
     public String uploadSubmitToMcedt() {
@@ -277,16 +291,16 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
                 for (ResponseResult edtResponse : result.getResponse()) {
                     if (edtResponse.getResult().getCode().equals("IEDTS0001")) {
                         ids.add(edtResponse.getResourceID());
-                        File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-                        File file = validatedOutboxFile(edtResponse.getDescription(), outboxDir);
-                        ActionUtils.moveFileToDirectory(file, sent, false, true);
                         successUploads.add(McedtMessageCreator.resourceResultToString(result));
                     } else {
                         edtResponse.setDescription(upload.getDescription());
                         failUploads.add(edtResponse.getDescription() + ": " + edtResponse.getResult().getMsg());
                     }
                 }
-                if (ids.size() > 0) {
+                if (!ids.isEmpty()) {
+                    if (ids.size() != 1 || ids.get(0) == null) {
+                        throw new IllegalStateException("MCEDT returned an incomplete upload receipt");
+                    }
 
                     try {
                         result = delegate.submit(ids);
@@ -298,13 +312,14 @@ public class Upload2Action extends ActionSupport implements UploadedFilesAware {
                         return "failure";
                     }
 
-                    for (ResponseResult edtResponse : result.getResponse()) {
-                        if (edtResponse.getResult().getCode().equals("IEDTS0001")) {
-                            successSubmits.add(McedtMessageCreator.resourceResultToString(result));
-                        } else {
-                            edtResponse.setDescription(upload.getDescription());
-                            failSubmits.add(edtResponse.getDescription() + ": " + edtResponse.getResult().getMsg());
-                        }
+                    ResponseResult receipt = requireSingleReceipt(result, ids.get(0));
+                    if ("IEDTS0001".equals(receipt.getResult().getCode())) {
+                        File outbox = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
+                        File file = validatedOutboxFile(upload.getDescription(), outbox);
+                        ActionUtils.moveFileToDirectory(file, sent, false, false);
+                        successSubmits.add(McedtMessageCreator.resourceResultToString(result));
+                    } else {
+                        failSubmits.add(upload.getDescription() + ": " + receipt.getResult().getMsg());
                     }
                 }
             }

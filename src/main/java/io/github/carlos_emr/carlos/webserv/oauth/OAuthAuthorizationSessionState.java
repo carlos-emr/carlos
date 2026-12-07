@@ -39,15 +39,28 @@ public final class OAuthAuthorizationSessionState {
 
     private static final String AUTHORIZATION_NONCE_PREFIX = "oauth.authorize.nonce.";
     private static final String NONCE_ORDER_ATTRIBUTE = "oauth.authorize.nonceOrder";
-    private static final Object NONCE_MONITOR = new Object();
     /**
      * The request token a consent-page login carried while the provider still has to choose a
      * facility. Deliberately outside {@link #AUTHORIZATION_NONCE_PREFIX}: it is written after the
      * login's session rotation and must not be copied by {@link #snapshotNonces}.
      */
     private static final String FACILITY_SELECTION_TOKEN_ATTRIBUTE = "oauth.login.facilitySelectionToken";
+    private static final Object[] SESSION_LOCKS = createSessionLocks();
 
     private OAuthAuthorizationSessionState() {
+    }
+
+    private static Object[] createSessionLocks() {
+        Object[] locks = new Object[64];
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new Object();
+        }
+        return locks;
+    }
+
+    private static Object lockFor(HttpSession session) {
+        String id = session.getId();
+        return id != null ? SESSION_LOCKS[Math.floorMod(id.hashCode(), SESSION_LOCKS.length)] : session;
     }
 
     /**
@@ -65,7 +78,7 @@ public final class OAuthAuthorizationSessionState {
         }
         String attribute = nonceAttribute(tokenId);
         String nonce = UUID.randomUUID().toString();
-        synchronized (NONCE_MONITOR) {
+        synchronized (lockFor(session)) {
             List<String> order = loadOrderedNonceAttributes(session);
             order.remove(attribute);
             order.add(attribute);
@@ -92,7 +105,7 @@ public final class OAuthAuthorizationSessionState {
         }
         String attribute = nonceAttribute(tokenId);
         Object expected;
-        synchronized (NONCE_MONITOR) {
+        synchronized (lockFor(session)) {
             expected = session.getAttribute(attribute);
             session.removeAttribute(attribute);
             List<String> order = loadOrderedNonceAttributes(session);
@@ -123,7 +136,7 @@ public final class OAuthAuthorizationSessionState {
             return Collections.emptyMap();
         }
         Map<String, String> nonces = new LinkedHashMap<>();
-        synchronized (NONCE_MONITOR) {
+        synchronized (lockFor(session)) {
             List<String> order = loadOrderedNonceAttributes(session);
             int start = Math.max(0, order.size() - MAX_STAGED_NONCES);
             for (int i = start; i < order.size(); i++) {
@@ -133,8 +146,8 @@ public final class OAuthAuthorizationSessionState {
                     nonces.put(name, nonce);
                 }
             }
+            return nonces;
         }
-        return nonces;
     }
 
     /**
@@ -148,7 +161,7 @@ public final class OAuthAuthorizationSessionState {
         if (session == null || nonces == null || nonces.isEmpty()) {
             return;
         }
-        synchronized (NONCE_MONITOR) {
+        synchronized (lockFor(session)) {
             List<String> order = loadOrderedNonceAttributes(session);
             for (Map.Entry<String, String> entry : nonces.entrySet()) {
                 String name = entry.getKey();

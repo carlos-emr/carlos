@@ -377,6 +377,22 @@
       "notes": "Issue #4429: anonymous /ws/services rejections write a bounded number of OAUTH_LOGIN_FAILURE audit rows; with EXPECT_FRONT_DOOR=true the packaged nginx answers 429 for a /ws/services and /ws/oauth/authorize burst without throttling /login. Creates no fixture; trips the rate limit for the caller briefly."
     },
     {
+      "name": "preauth-dos-hardening",
+      "script": "scripts/preauth-dos-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "PREAUTH_DOS_SCREENSHOT_DIR"
+      ],
+      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, unprotected multipart GET /index passes, and normal clinician login and heartbeat remain healthy."
+    },
+    {
       "name": "application-health",
       "script": "scripts/application-health-playwright-checks.js",
       "tiers": [
@@ -387,6 +403,15 @@
         "all"
       ],
       "timeoutSec": 300
+    },
+    {
+      "name": "application-health-routes",
+      "script": "scripts/application-health-routes-playwright-checks.js",
+      "tiers": ["core"],
+      "assertsDatabase": false,
+      "provinces": ["all"],
+      "timeoutSec": 300,
+      "notes": "The package lifecycle explicitly runs these shared route checks before and after each transition. The full candidate smoke runs application-health, including heartbeat navigation and its network-failure control."
     },
     {
       "name": "appointment-lifecycle",
@@ -5099,8 +5124,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Seeds and removes one marker-named provider, its security row (hash/PIN copied from the test login) and a doctor role; edits, deletes and re-logs-in through Administration > User Management.",
-      "notes": "Fails on 2026.08: the edit page loads a missing admin/bcArStyle.css (console MIME error) and Delete Record throws DetachedObjectException, leaving the login in place."
+      "fixtures": "A synthetic ordinary provider and login, one delegated staff login with a run-specific role and one synthetic clinic administrator. Cleanup removes their owned logins, roles and audit rows.",
+      "notes": "The full clinic administrator sees the protected login in search. Delegated staff can find, edit and remove the ordinary account and cannot see the protected account. The renamed ordinary login signs in with the same credentials until deletion."
     },
     {
       "name": "provider-record-admin",
@@ -15751,8 +15776,8 @@
       ],
       "timeoutSec": 180,
       "env": [],
-      "fixtures": "Owned marker-named lists in the login schedule group and two synthetic patients; no clinic preferences changed.",
-      "notes": "Manager row Update: multiline/quoted note and date, reprioritization, untouched control patient, history, clearing the note and unedited Update. Note limit (#6141): 255 characters as submitted (a line break as CR LF) are saved whole; one more is stopped in the browser with the limit message and nothing is sent; a crafted longer note past the browser is answered 400 with the refusal shown above the list, and no row changes."
+      "fixtures": "Owned marker-named lists in the login schedule group and two synthetic patients; a temporary per-patient lock (|o| on _demographic$N and _eChart$N for the login provider), removed and verified gone; no clinic preferences changed.",
+      "notes": "Manager row Update: multiline/quoted note and date, reprioritization, untouched control patient, history, clearing the note and unedited Update. Note limit (#6141): 255 characters as submitted (a line break as CR LF) are saved whole; one more is stopped in the browser with the limit message and nothing is sent; a crafted longer note past the browser is answered 400 with the refusal shown above the list, and no row changes. Patient lock (#6959): an Update on a patient locked while the manager is open is refused 403 and saves nothing, the reopened list hides that patient, and once unlocked the same Update saves."
     },
     {
       "name": "waiting-list-manager-remove",
@@ -20074,6 +20099,18 @@
       ],
       "fixtures": "Owned patient, PDF documents, invalid document and routing rows. Deliberately renames HRMDocument briefly and restores it before cleanup; requires a disposable installation and must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Every owned row/file is removed.",
       "notes": "Visible incomplete-list notice with later valid rows, no fake clinical row, and a real HRM count SQL failure returning HTTP 500 without totals. Verifies recovery after restoring the table. Requires explicit CARLOS_DISPOSABLE_VM=true and EXCLUSIVE=1; never runs from a tier."
+    },
+    {
+      "name": "lab-excelleris-ontario",
+      "script": "scripts/lab-excelleris-ontario-playwright-checks.js",
+      "tiers": ["core"],
+      "assertsDatabase": true,
+      "provinces": ["all"],
+      "timeoutSec": 420,
+      "env": ["EXCLUSIVE", "LAB_UPLOAD_DOCUMENT_STORE"],
+      "mutates": ["providerLabRoutingLock"],
+      "fixtures": "Owned synthetic patient, Ontario lab messages and clinic measurement mapping. Deletes the receipt, archive, reports, measurements and mapping after the run. Requires the stock 4548-4 PATHL7 dictionary row and its single A1C flowsheet destination. The Ontario mapping rows are clinic-wide and filing takes report chain locks, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "Exercises rejected batches, exact retries, corrected results, full wire discipline on both report views, and Ontario measurement mapping administration."
     },
     {
       "name": "lab-measurement-filing",

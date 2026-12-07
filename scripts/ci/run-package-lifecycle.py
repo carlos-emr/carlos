@@ -102,7 +102,7 @@ def run_lifecycle():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--profile', choices=('ON', 'BC'), required=True)
-    parser.add_argument('--role', choices=('all', 'clean', *BASELINE_TAGS), default='all')
+    parser.add_argument('--role', choices=('all', 'clean', *BASELINE_TAGS, 'o19-resume'), default='all')
     parser.add_argument('--artifact', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -130,6 +130,7 @@ def run_lifecycle():
         if len(image) != 1 or image[0].get('Id') != config['runtimeImage']:
             raise EvidenceError('Lifecycle runtime image differs from its immutable identity')
         cells = {'clean': None, **dict(zip(BASELINE_TAGS, baselines, strict=True))}
+        cells['o19-resume'] = cells['beta10']
         selected = [(role, baseline) for role, baseline in cells.items() if args.role in ('all', role)]
         roles = [role for role, _baseline in selected]
         document.update(source=source, requestedRoles=roles, warSha256=artifact_hash,

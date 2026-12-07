@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.config.MethodSecurityConfig;
@@ -100,6 +101,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private SecurityDao mockSecurityDao;
     @Mock private AccountAccessRevocationService mockRevocationService;
+    @Mock private UserAdminTargetValidator mockTargetValidator;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
@@ -115,6 +117,10 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(SecurityDao.class, mockSecurityDao);
         registerMock(AccountAccessRevocationService.class, mockRevocationService);
+        registerMock(UserAdminTargetValidator.class, mockTargetValidator);
+        when(mockTargetValidator.changeStaffLogin(any(), any()))
+                .thenAnswer(call -> call.<java.util.function.Supplier<?>>getArgument(1).get());
+        when(mockTargetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
@@ -148,7 +154,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
     private SecurityDelete2Action createAction() {
         return new SecurityDelete2Action(
-                new CarlosMethodSecurity(mockSecurityInfoManager),
+                mockSecurityDao, new CarlosMethodSecurity(mockSecurityInfoManager), mockTargetValidator,
                 mockRevocationService);
     }
 
@@ -361,6 +367,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         context.getBeanFactory().registerSingleton("securityInfoManager", mockSecurityInfoManager);
         context.getBeanFactory().registerSingleton("securityDao", mockSecurityDao);
         context.getBeanFactory().registerSingleton("accountAccessRevocationService", mockRevocationService);
+        context.getBeanFactory().registerSingleton("userAdminTargetValidator", mockTargetValidator);
         context.register(MethodSecurityConfig.class, CarlosMethodSecurity.class, SecurityDelete2Action.class);
         context.refresh();
         return context;
@@ -402,6 +409,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("testuser");
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
             when(mockRevocationService.deleteLoginAndRevoke(mockLoggedInInfo, 42, currentSession))
                     .thenReturn(entity);
 
@@ -411,7 +419,10 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
             assertThat(currentSession.isInvalid()).isFalse();
             verify(mockRevocationService).deleteLoginAndRevoke(mockLoggedInInfo, 42, currentSession);
             verify(mockRevocationService, never()).revokeLogin(any(), any(), any(), any(), any());
-            verifyNoInteractions(mockSecurityDao);
+            // The action only locks the row for the scope check; the delete itself goes through the
+            // revocation service, so the row and its grants leave in one transaction.
+            verify(mockSecurityDao).findForUpdate(42);
+            verify(mockSecurityDao, never()).remove(any());
             logActionMock.verify(() -> LogAction.addLog(eq("doc1"), eq(LogConst.DELETE),
                     eq(LogConst.CON_SECURITY), eq("42"), anyString()));
             assertThat((String) mockRequest.getAttribute("msg"))
@@ -423,13 +434,14 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         void shouldSetNotFoundMessage_whenEntityDoesNotExist() throws Exception {
             SecurityDelete2Action action = createActionWithPrivilege();
             mockRequest.setParameter("keyword", "999");
-            when(mockRevocationService.deleteLoginAndRevoke(any(), eq(999), any())).thenReturn(null);
+            when(mockSecurityDao.findForUpdate(999)).thenReturn(null);
 
             action.execute();
 
             assertThat((String) mockRequest.getAttribute("msg"))
                 .isEqualTo("Security entry not found.");
             logActionMock.verifyNoInteractions();
+            verifyNoInteractions(mockRevocationService);
         }
 
         @Test
@@ -463,6 +475,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
             mockRequest.setParameter("keyword", "42");
             Security deleted = mock(Security.class);
             when(deleted.getUserName()).thenReturn("testuser");
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(deleted);
             when(mockRevocationService.deleteLoginAndRevoke(any(), eq(42), any()))
                     .thenThrow(new RuntimeException("grant cleanup failed"))
                     .thenReturn(deleted);
@@ -488,6 +501,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("testuser");
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
             when(mockRevocationService.deleteLoginAndRevoke(any(), eq(42), any())).thenReturn(entity);
 
             logActionMock.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString()))
@@ -507,6 +521,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("O'Brien & <Co>");
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
             when(mockRevocationService.deleteLoginAndRevoke(any(), eq(42), any())).thenReturn(entity);
 
             action.execute();
@@ -517,6 +532,24 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
                 .contains("O'Brien & <Co>")
                 .doesNotContain("&amp;")
                 .doesNotContain("&lt;");
+        }
+
+        @Test
+        @DisplayName("should throw SecurityException without removing when target provider is outside scope")
+        void shouldThrowSecurityException_whenTargetProviderIsOutsideScope() {
+            SecurityDelete2Action action = createActionWithPrivilege();
+            mockRequest.setParameter("keyword", "42");
+
+            Security entity = mock(Security.class);
+            when(entity.getProviderNo()).thenReturn("999998");
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
+            when(mockTargetValidator.mayAdministerProvider(mockLoggedInInfo, "999998")).thenReturn(false);
+
+            assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verify(mockSecurityDao, never()).remove(any());
+            verifyNoInteractions(mockRevocationService);
         }
     }
 }

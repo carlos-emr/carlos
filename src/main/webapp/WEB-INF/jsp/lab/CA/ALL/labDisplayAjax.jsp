@@ -481,6 +481,12 @@
                                         labelval = "(not set)";
 
                                     } %>
+                                <% if (hl7Lab != null && "ExcellerisON".equals(handler.getMsgType()) && hl7Lab.getDiscipline() != null) { %>
+                                <div class="text-break" data-testid="lab-discipline">
+                                    <strong><fmt:message key="oscarMDS.index.msgDiscipline"/></strong>
+                                    <span><carlos:encode value='<%= hl7Lab.getDiscipline() %>' context="html"/></span>
+                                </div>
+                                <% } %>
                                 <span id="labelspan_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" class="Field2"><i>Label: <carlos:encode value='<%= labelval %>' context="html"/> </i></span>
                                 <span class="Field2" id="labNextAppointment<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"><i>Next Appointment: <oscar:nextAppt
                                         demographicNo="<%=demographicID%>"/></i></span>

@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.security;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -41,7 +42,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * This class handles actions related to Multi-Factor Authentication (MFA).
- * It provides functionality to reset the MFA secret for a user.
+ * It provides functionality to reset the MFA secret for a user within the
+ * acting administrator's privilege and site scope.
  */
 public final class MfaActions2Action extends ActionSupport {
 
@@ -53,6 +55,7 @@ public final class MfaActions2Action extends ActionSupport {
     private final transient SecurityManager securityManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient AccountAccessRevocationService accountAccessRevocationService;
+    private final transient UserAdminTargetValidator targetValidator;
 
     /**
      * Creates the action with Spring-managed collaborators for Struts instantiation.
@@ -60,7 +63,8 @@ public final class MfaActions2Action extends ActionSupport {
     public MfaActions2Action() {
         this(SpringUtils.getBean(SecurityManager.class),
                 SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(AccountAccessRevocationService.class));
+                SpringUtils.getBean(AccountAccessRevocationService.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class));
     }
 
     /**
@@ -69,13 +73,16 @@ public final class MfaActions2Action extends ActionSupport {
      * @param securityManager SecurityManager security account manager
      * @param securityInfoManager SecurityInfoManager authorization manager
      * @param accountAccessRevocationService AccountAccessRevocationService active access revocation service
+     * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
      */
     public MfaActions2Action(SecurityManager securityManager,
             SecurityInfoManager securityInfoManager,
-            AccountAccessRevocationService accountAccessRevocationService) {
+            AccountAccessRevocationService accountAccessRevocationService,
+            UserAdminTargetValidator targetValidator) {
         this.securityManager = securityManager;
         this.securityInfoManager = securityInfoManager;
         this.accountAccessRevocationService = accountAccessRevocationService;
+        this.targetValidator = targetValidator;
     }
 
     public String execute() {
@@ -90,11 +97,8 @@ public final class MfaActions2Action extends ActionSupport {
      * Resets the MFA secret for the security record identified by the {@code securityId} request
      * parameter.
      *
-     * <p>This is a privileged mutation of another account's authentication state. It must be reached
-     * by POST only — a GET would let the operation be triggered without a CSRF token (CSRFGuard
-     * validates non-GET requests) — and requires security-administration write privilege. Without
-     * these checks any authenticated user could reset an arbitrary account's MFA by supplying its
-     * {@code securityId}.
+     * <p>Requires POST, {@code _admin w} or {@code _admin.userAdmin w}, and target-provider
+     * authorization through {@link UserAdminTargetValidator}.</p>
      *
      * <p>The secret reset and the deletion of the login's SOAP and OAuth grants commit together
      * ({@link AccountAccessRevocationService#resetMfaAndRevoke}); the login's browser sessions end
@@ -132,11 +136,6 @@ public final class MfaActions2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Security security = this.securityManager.find(loggedInInfo, securityIdValue);
-        if (security == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
         jakarta.servlet.http.HttpSession currentSession = request.getSession(false);
         Object actingSecurityCode = currentSession != null
                 ? currentSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE)
@@ -145,13 +144,23 @@ public final class MfaActions2Action extends ActionSupport {
         jakarta.servlet.http.HttpSession keepSession = Integer.valueOf(securityIdValue).equals(actingSecurityCode)
                 ? null
                 : currentSession;
-        // The secret is cleared and the login's grants are deleted in one transaction; browser
-        // sessions end after it commits. A failure rolls the reset back and propagates.
-        if (!this.accountAccessRevocationService.resetMfaAndRevoke(loggedInInfo, security, keepSession)) {
-            // The login changed after it was loaded; nothing was reset.
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
+        // The target check, the secret reset and the deletion of the login's grants share the
+        // staff-administration lock and one transaction; browser sessions end after it commits.
+        // A failure rolls the reset back and propagates.
+        return targetValidator.changeStaffLogin(loggedInInfo, () -> {
+            Security security = this.securityManager.find(loggedInInfo, securityIdValue);
+            if (security == null) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            if (!targetValidator.mayAdministerProvider(loggedInInfo, security.getProviderNo())) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+            if (!this.accountAccessRevocationService.resetMfaAndRevoke(loggedInInfo, security, keepSession)) {
+                // The login changed after it was loaded; nothing was reset.
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+            }
             return NONE;
-        }
-        return NONE;
+        });
     }
 }

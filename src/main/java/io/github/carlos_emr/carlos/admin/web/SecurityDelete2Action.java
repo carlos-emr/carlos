@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -36,6 +38,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -44,8 +47,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Admin action for permanently deleting a security (user account) record.
  *
- * <p>Requires either {@code _admin w} or {@code _admin.userAdmin w} privilege and POST method.
- * Performs a hard delete through {@link AccountAccessRevocationService#deleteLoginAndRevoke}, which
+ * <p>Requires either {@code _admin w} or {@code _admin.userAdmin w} privilege, POST method,
+ * and target-provider authorization via {@link UserAdminTargetValidator}. Performs a hard delete through {@link AccountAccessRevocationService#deleteLoginAndRevoke}, which
  * removes the login and its persisted grants in one transaction, and logs the action for the audit
  * trail.</p>
  *
@@ -60,7 +63,9 @@ public class SecurityDelete2Action extends ActionSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    private final transient SecurityDao securityDao;
     private final transient CarlosMethodSecurity methodSecurity;
+    private final transient UserAdminTargetValidator targetValidator;
     private final transient AccountAccessRevocationService accountAccessRevocationService;
 
     /**
@@ -70,12 +75,20 @@ public class SecurityDelete2Action extends ActionSupport {
      * {@code SpringUtils} service-locator style. That keeps security and DAO
      * wiring explicit and easier to verify in tests.</p>
      *
-     * @param methodSecurity the helper that evaluates the shared admin write policy
-     * @param accountAccessRevocationService service that revokes active sessions and API tokens for deleted logins
+     * @param securityDao SecurityDao DAO used to lock the login before its target scope is checked
+     * @param methodSecurity CarlosMethodSecurity helper evaluating the shared admin write policy
+     * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
+     * @param accountAccessRevocationService AccountAccessRevocationService deletes the login with its
+     *        persisted grants and ends its sessions after commit
      */
-    public SecurityDelete2Action(CarlosMethodSecurity methodSecurity,
+    @Autowired
+    public SecurityDelete2Action(SecurityDao securityDao,
+                                 CarlosMethodSecurity methodSecurity,
+                                 UserAdminTargetValidator targetValidator,
                                  AccountAccessRevocationService accountAccessRevocationService) {
+        this.securityDao = securityDao;
         this.methodSecurity = methodSecurity;
+        this.targetValidator = targetValidator;
         this.accountAccessRevocationService = accountAccessRevocationService;
     }
 
@@ -111,8 +124,8 @@ public class SecurityDelete2Action extends ActionSupport {
     }
 
     /**
-     * Parses the security ID, deletes the login together with its persisted grants, and sets a
-     * feedback message.
+     * Parses the security ID, verifies target scope, deletes the login together with its persisted
+     * grants, and sets a feedback message.
      *
      * <p>The row and its SOAP/OAuth grants are removed in one transaction
      * ({@link AccountAccessRevocationService#deleteLoginAndRevoke}), so a failed grant deletion
@@ -123,7 +136,7 @@ public class SecurityDelete2Action extends ActionSupport {
      * @param securityNoStr the raw security-number parameter value
      */
     private void executeDelete(HttpServletRequest request, LoggedInInfo loggedInInfo, String securityNoStr) {
-        int securityNo;
+        final int securityNo;
         try {
             securityNo = Integer.parseInt(securityNoStr);
         } catch (NumberFormatException e) {
@@ -132,8 +145,21 @@ public class SecurityDelete2Action extends ActionSupport {
         }
         Security deleted;
         try {
-            deleted = accountAccessRevocationService.deleteLoginAndRevoke(
-                    loggedInInfo, securityNo, request.getSession(false));
+            // The staff-administration lock, the target check and the delete share one transaction,
+            // so the login cannot be re-pointed to another provider between the check and the delete.
+            deleted = targetValidator.changeStaffLogin(loggedInInfo, () -> {
+                Security entity = securityDao.findForUpdate(securityNo);
+                if (entity == null) {
+                    return null;
+                }
+                if (!targetValidator.mayAdministerProvider(loggedInInfo, entity.getProviderNo())) {
+                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                }
+                return accountAccessRevocationService.deleteLoginAndRevoke(
+                        loggedInInfo, securityNo, request.getSession(false));
+            });
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (RuntimeException e) {
             logger.error("Failed to delete security entry and revoke its access", e);
             request.setAttribute("msg", "Failed to delete security entry. Nothing was changed; try again.");

@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -53,6 +54,7 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
     private SecurityManager securityManager;
     private SecurityInfoManager securityInfoManager;
     private AccountAccessRevocationService accountAccessRevocationService;
+    private UserAdminTargetValidator targetValidator;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -62,11 +64,16 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
         securityManager = mock(SecurityManager.class);
         securityInfoManager = mock(SecurityInfoManager.class);
         accountAccessRevocationService = mock(AccountAccessRevocationService.class);
+        targetValidator = mock(UserAdminTargetValidator.class);
         loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityManager.class, securityManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(AccountAccessRevocationService.class, accountAccessRevocationService);
         when(accountAccessRevocationService.resetMfaAndRevoke(any(), any(), any())).thenReturn(true);
+        registerMock(UserAdminTargetValidator.class, targetValidator);
+        when(targetValidator.changeStaffLogin(any(), any()))
+                .thenAnswer(call -> call.<java.util.function.Supplier<?>>getArgument(1).get());
+        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
 
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();

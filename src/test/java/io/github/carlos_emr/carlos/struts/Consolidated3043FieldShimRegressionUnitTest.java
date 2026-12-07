@@ -250,8 +250,7 @@ class Consolidated3043FieldShimRegressionUnitTest {
                     .filter(c -> expectProtected ? Modifier.isProtected(c.getModifiers()) : Modifier.isPublic(c.getModifiers()))
                     .count();
             long parameterizedCount = Arrays.stream(ctors)
-                    .filter(c -> c.getParameterCount() > 0)
-                    .filter(c -> expectProtected ? Modifier.isProtected(c.getModifiers()) : Modifier.isPublic(c.getModifiers()))
+                    .filter(Consolidated3043FieldShimRegressionUnitTest::isInjectionConstructor)
                     .count();
             if (noArgCount != 1) {
                 violations.add(className + " expected 1 no-arg constructor, found " + noArgCount);
@@ -286,9 +285,17 @@ class Consolidated3043FieldShimRegressionUnitTest {
         assertThat(annotated).isEmpty();
     }
 
+    private static boolean isInjectionConstructor(Constructor<?> constructor) {
+        // Compatibility constructors can still be called by previously compiled clients.
+        // Only the current explicit injection constructor must bind every supplied collaborator.
+        boolean visible = Modifier.isAbstract(constructor.getDeclaringClass().getModifiers())
+                ? Modifier.isProtected(constructor.getModifiers()) : Modifier.isPublic(constructor.getModifiers());
+        return visible && constructor.getParameterCount() > 0 && !constructor.isAnnotationPresent(Deprecated.class);
+    }
+
     static Constructor<?> findParameterizedConstructor(Class<?> clazz) {
         return Arrays.stream(clazz.getDeclaredConstructors())
-                .filter(c -> c.getParameterCount() > 0)
+                .filter(Consolidated3043FieldShimRegressionUnitTest::isInjectionConstructor)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Missing parameterized constructor on " + clazz.getName()));
     }

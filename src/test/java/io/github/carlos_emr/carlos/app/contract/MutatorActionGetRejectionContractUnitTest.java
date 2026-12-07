@@ -26,9 +26,11 @@ import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action;
 import io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action;
 import io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecord2Action;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
@@ -2086,12 +2088,16 @@ class MutatorActionGetRejectionContractUnitTest {
         if (actionClass.equals(SecurityDelete2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
+            SecurityDao securityDao =
+                    (SecurityDao) autoMocks.computeIfAbsent(SecurityDao.class, Mockito::mock);
+            UserAdminTargetValidator targetValidator =
+                    (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
             io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
                     (io.github.carlos_emr.carlos.security.AccountAccessRevocationService)
                             autoMocks.computeIfAbsent(
                                     io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
                                     Mockito::mock);
-            return new SecurityDelete2Action(methodSecurity, revocations);
+            return new SecurityDelete2Action(securityDao, methodSecurity, targetValidator, revocations);
         }
         if (actionClass.equals(SecurityAddSecurity2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
@@ -2117,7 +2123,9 @@ class MutatorActionGetRejectionContractUnitTest {
             when(methodSecurity.hasAdminWrite()).thenReturn(true);
             SecurityRecordUpdateService securityRecords = (SecurityRecordUpdateService)
                     autoMocks.computeIfAbsent(SecurityRecordUpdateService.class, Mockito::mock);
-            return new SecurityUpdate2Action(methodSecurity, securityRecords);
+            UserAdminTargetValidator targetValidator =
+                    (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
+            return new SecurityUpdate2Action(methodSecurity, securityRecords, targetValidator);
         }
         if (actionClass.equals(DemographicMergeRecord2Action.class)) {
             return new DemographicMergeRecord2Action(

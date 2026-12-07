@@ -93,7 +93,7 @@ class CaseNoteTextareaWrapRegressionTest {
         String contents = Files.readString(source, StandardCharsets.UTF_8);
         if (source.equals(NEW_CASE_MANAGEMENT_VIEW_JS)) {
             int builderStart = contents.indexOf("function createNoteTextarea(id, value, editing)");
-            int builderEnd = contents.indexOf("function editNote(e)", builderStart);
+            int builderEnd = contents.indexOf("function editNote(", builderStart);
             assertThat(builderStart).as("shared DOM editor builder").isGreaterThanOrEqualTo(0);
             assertThat(builderEnd).as("end of the DOM editor builder").isGreaterThan(builderStart);
             assertThat(contents.substring(builderStart, builderEnd))
