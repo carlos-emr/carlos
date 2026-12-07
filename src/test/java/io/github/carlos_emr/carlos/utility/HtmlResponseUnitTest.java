@@ -115,12 +115,28 @@ class HtmlResponseUnitTest {
             assertThat(HtmlResponse.decodeStoredHtml("text/html; charset=UTF-8", html)).endsWith("<p>Ren\u00e9e</p>");
         }
 
-        @Test
-        @DisplayName("should read an ISO-8859-1 content type charset as windows-1252")
-        void shouldReadIso88591ContentType_asWindows1252() {
+        @ParameterizedTest
+        @ValueSource(strings = {"ISO-8859-1", "us-ascii"})
+        @DisplayName("should read an ISO-8859-1 or US-ASCII content type charset as windows-1252")
+        void shouldReadLatin1OrAsciiContentType_asWindows1252(String label) {
             byte[] html = "<p>\u20ac</p>".getBytes(WINDOWS_1252);
 
-            assertThat(HtmlResponse.decodeStoredHtml("text/html; charset=ISO-8859-1", html)).isEqualTo("<p>\u20ac</p>");
+            assertThat(HtmlResponse.decodeStoredHtml("text/html; charset=" + label, html)).isEqualTo("<p>\u20ac</p>");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "   "})
+        @DisplayName("should sniff when the stored content type is blank")
+        void shouldSniff_whenStoredContentTypeIsBlank(String contentType) {
+            byte[] html = "<p>Ren\u00e9e</p>".getBytes(WINDOWS_1252);
+
+            assertThat(HtmlResponse.decodeStoredHtml(contentType, html)).isEqualTo("<p>Ren\u00e9e</p>");
+        }
+
+        @Test
+        @DisplayName("should decode a document shorter than any byte order mark")
+        void shouldDecodeDocument_whenShorterThanAnyByteOrderMark() {
+            assertThat(HtmlResponse.decodeStoredHtml("text/html", new byte[] {'a'})).isEqualTo("a");
         }
 
         @Test
@@ -150,10 +166,11 @@ class HtmlResponseUnitTest {
             assertThat(HtmlResponse.decodeStoredHtml("text/html", html)).isEqualTo("<p>Ren\u00e9e</p>");
         }
 
-        @Test
+        @ParameterizedTest
+        @ValueSource(strings = {"utf-16", "UTF-16BE", "utf-16le"})
         @DisplayName("should read a UTF-16 meta charset as UTF-8")
-        void shouldReadUtf16MetaCharset_asUtf8() {
-            byte[] html = "<meta charset=\"utf-16\"><p>Ren\u00e9e</p>".getBytes(StandardCharsets.UTF_8);
+        void shouldReadUtf16MetaCharset_asUtf8(String label) {
+            byte[] html = ("<meta charset=\"" + label + "\"><p>Ren\u00e9e</p>").getBytes(StandardCharsets.UTF_8);
 
             assertThat(HtmlResponse.decodeStoredHtml("text/html", html)).endsWith("<p>Ren\u00e9e</p>");
         }
