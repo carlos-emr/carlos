@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Properties;
 import java.util.Vector;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.PrivilegeRow;
@@ -401,6 +403,56 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
             // With SecurityInfoManager registered in SpringUtils
             registerMock(SecurityInfoManager.class, sim);
             assertThat(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(login, "doctor", "_flowsheet", "_flowsheet.diab", "r", null)).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        @DisplayName("should preserve base flowsheet read access under a patient read-only cap")
+        void shouldPreserveBaseFlowsheetReadAccess_whenPatientHasReadOnlyCap(boolean useSecurityInfoManager) {
+            String base = "_flowsheet";
+            String flowsheet = "_flowsheet.diab2";
+            String patient = "42";
+            String provider = "999998";
+            String patientFlowsheet = flowsheet + "$" + patient;
+            LoggedInInfo login = mock(LoggedInInfo.class);
+            Secuserrole doctor = new Secuserrole();
+            doctor.setRoleName("doctor");
+            SecurityInfoManager security = new SecurityInfoManagerImpl() {
+                @Override
+                public List<Secuserrole> getRoles(LoggedInInfo info) {
+                    return List.of(doctor);
+                }
+            };
+            Predicate<String> canAccess = useSecurityInfoManager
+                    ? right -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                            security, login, base, flowsheet, right, patient)
+                    : right -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                            login, "doctor," + provider, base, flowsheet, right, patient);
+            when(login.getLoggedInProviderNo()).thenReturn(provider);
+            when(mockPrivilegeDao.findByObjectNames(List.of(base)))
+                    .thenReturn(List.of(row("doctor", base, "x", 0)));
+            assertThat(canAccess.test("r")).isTrue();
+            assertThat(canAccess.test("w")).isTrue();
+
+            SecObjPrivilege cap = row("_all", patientFlowsheet, "|or|", 0);
+            when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet))).thenReturn(List.of(cap));
+            assertThat(canAccess.test("r")).isTrue();
+            assertThat(canAccess.test("w")).isFalse();
+            assertThat(canAccess.test("u")).isFalse();
+            assertThat(canAccess.test("d")).isFalse();
+
+            when(mockPrivilegeDao.findByObjectNames(List.of(flowsheet)))
+                    .thenReturn(List.of(row(provider, flowsheet, "o", 0)));
+            assertThat(canAccess.test("r")).isFalse();
+
+            when(mockPrivilegeDao.findByObjectNames(List.of(flowsheet))).thenReturn(List.of());
+            when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet)))
+                    .thenReturn(List.of(cap, row(provider, patientFlowsheet, "o", 0)));
+            assertThat(canAccess.test("r")).isFalse();
+
+            when(mockPrivilegeDao.findByObjectNames(List.of(patientFlowsheet))).thenReturn(List.of(cap));
+            when(mockPrivilegeDao.findByObjectNames(List.of(base))).thenReturn(List.of());
+            assertThat(canAccess.test("r")).isFalse();
         }
 
         @Test

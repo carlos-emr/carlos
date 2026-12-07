@@ -40,6 +40,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.Vector;
+import java.util.function.Predicate;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.jsp.PageContext;
@@ -286,8 +287,9 @@ public class OscarRoleObjectPrivilege {
      * <p>The caller must always hold {@code privilege} on {@code baseObjectName}. If
      * {@code overrideObjectName} has any configured rows in {@code secObjPrivilege}, the caller
      * must also hold {@code privilege} on {@code overrideObjectName} (fail-closed, honoring
-     * {@code o} denies and priority). If no rows exist in {@code secObjPrivilege} for
-     * {@code overrideObjectName}, the base object decision stands.</p>
+     * {@code o} denies and priority). If no rows exist for the override, the base object decision
+     * stands. An otherwise unconfigured override with only a patient-specific {@code _all}
+     * read-only cap inherits the base read grant.</p>
      *
      * @param securityInfoManager SecurityInfoManager the authorization manager
      * @param loggedInInfo        LoggedInInfo the authenticated user
@@ -307,26 +309,16 @@ public class OscarRoleObjectPrivilege {
                 || StringUtils.isBlank(baseObjectName) || StringUtils.isBlank(privilege)) {
             return false;
         }
-        String canonicalDemoNo = null;
-        if (demographicNo != null && !demographicNo.isEmpty()) {
-            canonicalDemoNo = canonicalizePositiveDemographicNo(demographicNo);
-            if (canonicalDemoNo == null) {
-                return false;
-            }
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, baseObjectName, privilege, canonicalDemoNo)) {
+        boolean hasPatient = demographicNo != null && !demographicNo.isEmpty();
+        String patient = hasPatient ? canonicalizePositiveDemographicNo(demographicNo) : null;
+        if (hasPatient && patient == null) {
             return false;
         }
-        if (StringUtils.isBlank(overrideObjectName)) {
-            return true;
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, baseObjectName, privilege, patient)) {
+            return false;
         }
-        String trimmedOverride = overrideObjectName.trim();
-        boolean hasOverrideRows = !getPrivilegeRows(trimmedOverride).isEmpty()
-                || (canonicalDemoNo != null && !getPrivilegeRows(trimmedOverride + "$" + canonicalDemoNo).isEmpty());
-        if (!hasOverrideRows) {
-            return true;
-        }
-        return securityInfoManager.hasPrivilege(loggedInInfo, trimmedOverride, privilege, canonicalDemoNo);
+        return checkOptionalOverride(overrideObjectName, privilege, patient,
+                object -> securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, patient));
     }
 
     /**
@@ -360,27 +352,37 @@ public class OscarRoleObjectPrivilege {
         if (StringUtils.isBlank(fallbackRoleCsv) || StringUtils.isBlank(baseObjectName) || StringUtils.isBlank(privilege)) {
             return false;
         }
-        String canonicalDemoNo = null;
-        if (demographicNo != null && !demographicNo.isEmpty()) {
-            canonicalDemoNo = canonicalizePositiveDemographicNo(demographicNo);
-            if (canonicalDemoNo == null) {
-                return false;
-            }
-        }
-        if (!checkStandaloneWithOptionalPatient(baseObjectName.trim(), fallbackRoleCsv, privilege, canonicalDemoNo)) {
+        boolean hasPatient = demographicNo != null && !demographicNo.isEmpty();
+        String patient = hasPatient ? canonicalizePositiveDemographicNo(demographicNo) : null;
+        if (hasPatient && patient == null) {
             return false;
         }
+        if (!checkStandaloneWithOptionalPatient(baseObjectName.trim(), fallbackRoleCsv, privilege, patient)) {
+            return false;
+        }
+        return checkOptionalOverride(overrideObjectName, privilege, patient,
+                object -> checkStandaloneWithOptionalPatient(object, fallbackRoleCsv, privilege, patient));
+    }
+
+    private static boolean checkOptionalOverride(String overrideObjectName, String privilege, String patient,
+                                                 Predicate<String> checkPrivilege) {
         if (StringUtils.isBlank(overrideObjectName)) {
             return true;
         }
         String trimmedOverride = overrideObjectName.trim();
-        List<PrivilegeRow> overrideRows = getPrivilegeRows(trimmedOverride);
-        List<PrivilegeRow> patientOverrideRows = canonicalDemoNo != null
-                ? getPrivilegeRows(trimmedOverride + "$" + canonicalDemoNo) : Collections.emptyList();
-        if (overrideRows.isEmpty() && patientOverrideRows.isEmpty()) {
+        if (!getPrivilegeRows(trimmedOverride).isEmpty()) {
+            return checkPrivilege.test(trimmedOverride);
+        }
+        List<PrivilegeRow> patientRows = patient == null
+                ? Collections.emptyList() : getPrivilegeRows(trimmedOverride + "$" + patient);
+        if (patientRows.isEmpty()) {
             return true;
         }
-        return checkStandaloneWithOptionalPatient(trimmedOverride, fallbackRoleCsv, privilege, canonicalDemoNo);
+        if (patientRows.stream().allMatch(row -> EVERYONE.equals(row.normalizedRole()))
+                && isReadOnlyForEveryone(patientRows)) {
+            return SecurityInfoManager.READ.equals(asciiLowerCase(privilege.trim()));
+        }
+        return checkPrivilege.test(trimmedOverride);
     }
 
     private static boolean checkStandaloneWithOptionalPatient(String objectName, String roleCsv,
@@ -757,7 +759,7 @@ public class OscarRoleObjectPrivilege {
      * (e.g. {@code _all / _eChart$N / |or|} written when merging patient records).
      *
      * @param rows List of {@link PrivilegeRow} entries for one security object
-     * @return boolean {@code true} if {@code _all} grants read and denies write, update, and delete
+     * @return boolean {@code true} if the {@code _all} policy caps existing access at read
      */
     public static boolean isReadOnlyForEveryone(List<PrivilegeRow> rows) {
         if (rows == null || rows.isEmpty()) {
