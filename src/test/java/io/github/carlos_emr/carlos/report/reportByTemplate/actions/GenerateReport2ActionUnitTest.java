@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
+import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportFactory;
@@ -35,12 +37,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Running a Report by Template report keeps its CSV on the server and gives the result page only a token.
+ * Running a Report by Template report derives its reporter type from the stored active
+ * {@link ReportTemplates} record and keeps its CSV on the server (issues #6628, #6882).
  */
-@DisplayName("GenerateReport2Action CSV downloads")
+@DisplayName("GenerateReport2Action stored template dispatch and CSV downloads")
 @Tag("unit")
 @Tag("report")
 class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
@@ -50,18 +55,29 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<ReportFactory> reportFactoryMock;
     private MockHttpServletRequest request;
+    private ReportTemplatesDao reportTemplatesDao;
+    private ReportTemplates activeTemplate;
     private Reporter reporter;
 
     @BeforeEach
     void setUp() {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        reportTemplatesDao = mock(ReportTemplatesDao.class);
+        registerMock(ReportTemplatesDao.class, reportTemplatesDao);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
 
+        activeTemplate = new ReportTemplates();
+        activeTemplate.setId(42);
+        activeTemplate.setActive(1);
+        activeTemplate.setType("sql");
+        when(reportTemplatesDao.find(42)).thenReturn(activeTemplate);
+
         request = new MockHttpServletRequest("POST", "/oscarReport/reportByTemplate/GenerateReportAction");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+        request.setParameter("templateId", "42");
         request.setParameter("type", "sql");
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
@@ -96,6 +112,47 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
         ByteArrayOutputStream kept = new ByteArrayOutputStream();
         ReportCsvDownloads.find(request.getSession(false), PROVIDER, token, "0").orElseThrow().writeTo(kept);
         assertThat(kept.toString(StandardCharsets.UTF_8)).isEqualTo("name\r\nFAKE-synthetic\r\n");
+    }
+
+    @Test
+    @DisplayName("should ignore untrusted request type parameter and dispatch from stored template")
+    void shouldIgnoreRequestTypeParameter_andDispatchStoredTemplateType() throws Exception {
+        request.setParameter("type", "thirdAppt");
+        Reporter untrustedReporter = mock(Reporter.class);
+        reportFactoryMock.when(() -> ReportFactory.getReporter("thirdAppt")).thenReturn(untrustedReporter);
+        when(reporter.generateReport(any())).thenReturn(true);
+
+        assertThat(new GenerateReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(reporter).generateReport(request);
+        verify(untrustedReporter, never()).generateReport(any());
+    }
+
+    @Test
+    @DisplayName("should fail when template is inactive, missing, malformed, or unsupported")
+    void shouldFail_whenTemplateIsInactiveOrMissing() throws Exception {
+        activeTemplate.setActive(0);
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("unavailable");
+        assertThat(request.getAttribute("errormsg")).isEqualTo("Report template not found or inactive.");
+
+        request.setParameter("templateId", "   ");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("unavailable");
+
+        request.setParameter("templateId", "abc");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("unavailable");
+
+        request.setParameter("templateId", "-1");
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("unavailable");
+
+        activeTemplate.setActive(1);
+        activeTemplate.setType("unknown");
+        request.setParameter("templateId", "42");
+        reportFactoryMock.when(() -> ReportFactory.getReporter("unknown")).thenReturn(null);
+        assertThat(new GenerateReport2Action().execute()).isEqualTo("fail");
+        assertThat(request.getAttribute("errormsg")).isEqualTo("Unsupported report template type.");
+        assertThat(request.getAttribute("templateid")).isEqualTo("42");
+
+        verify(reporter, never()).generateReport(any());
     }
 
     @Test

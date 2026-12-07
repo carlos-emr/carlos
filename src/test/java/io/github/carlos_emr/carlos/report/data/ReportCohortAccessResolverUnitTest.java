@@ -1,0 +1,449 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.report.data;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.DriverManager;
+import java.sql.Time;
+import java.util.List;
+import java.util.Properties;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.FixedDaySheetReportService;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * Unit tests for {@link ReportCohortAccessResolver}, day-sheet cohort filtering in
+ * {@link FixedDaySheetReportService}, and row-level QBE cohort filtering in
+ * {@link RptByExampleData} (source #6628, consolidated in #6882).
+ *
+ * @since 2026-12-06
+ */
+@Tag("unit")
+@Tag("report")
+@Tag("security")
+@DisplayName("ReportCohortAccessResolver patient lockout and site/team privacy filtering")
+class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
+
+    private SecurityInfoManager securityInfoManager;
+    private ProviderDataDao providerDataDao;
+    private DemographicDao demographicDao;
+    private SiteDao siteDao;
+    private LoggedInInfo loggedInInfo;
+    private SecurityInfoManager.PrivilegeSnapshot snapshot;
+
+    @BeforeEach
+    void setUp() {
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        providerDataDao = createAndRegisterMock(ProviderDataDao.class);
+        demographicDao = createAndRegisterMock(DemographicDao.class);
+        siteDao = createAndRegisterMock(SiteDao.class);
+        loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), any())).thenReturn(snapshot);
+    }
+
+    @Test
+    @DisplayName("should filter out locked patients and patients lacking security object privilege")
+    void shouldExcludeLockedAndDeniedPatients_whenFilteringCohort() {
+        when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+        when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(false);
+        when(snapshot.isAllowedAccessToPatientRecord(103)).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "102")).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "103")).thenReturn(false);
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+
+        Set<Integer> allowed = resolver.filterAllowedDemographics(loggedInInfo, List.of(101, 102, 103, -5));
+        assertThat(allowed).containsExactly(101);
+    }
+
+    @Test
+    @DisplayName("should fail closed when login context or privilege snapshot is null")
+    void shouldReturnEmpty_whenLoginOrSnapshotIsNull() {
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+
+        assertThat(resolver.filterAllowedDemographics(null, List.of(101))).isEmpty();
+        when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), any())).thenReturn(null);
+        assertThat(resolver.filterAllowedDemographics(loggedInInfo, List.of(101))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should enforce multisite _site_access_privacy using active sites only and exclude inactive sites")
+    void shouldRestrictToSiteProviders_whenSiteAccessPrivacyIsActive() {
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+
+        Demographic inSite = new Demographic();
+        inSite.setDemographicNo(101);
+        inSite.setProviderNo("999991");
+        Demographic inactiveSiteOnly = new Demographic();
+        inactiveSiteOnly.setDemographicNo(102);
+        inactiveSiteOnly.setProviderNo("888888");
+        when(demographicDao.getDemographics(List.of(101, 102))).thenReturn(List.of(inSite, inactiveSiteOnly));
+
+        when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+        when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "102")).thenReturn(true);
+
+        Site northSite = new Site();
+        northSite.setName("North Clinic");
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite));
+        when(siteDao.getProviderNoBySiteLocation("North Clinic")).thenReturn(List.of("999998", "999991"));
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+
+        assertThat(resolver.filterAllowedDemographics(loggedInInfo, List.of(101, 102))).containsExactly(101);
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999991")).isTrue();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "888888")).isFalse();
+        assertThat(resolver.resolveAllowedSiteNames(loggedInInfo)).contains(Set.of("North Clinic"));
+        org.mockito.Mockito.verifyNoInteractions(providerDataDao);
+    }
+
+    @Test
+    @DisplayName("should intersect team and active site scopes when caller holds both _team_access_privacy and _site_access_privacy")
+    void shouldIntersectTeamAndSiteProviders_whenBothPrivacyFlagsApply() {
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_team_access_privacy", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+
+        ProviderData sameTeamSameSite = new ProviderData();
+        sameTeamSameSite.set("999991");
+        ProviderData sameTeamOtherSite = new ProviderData();
+        sameTeamOtherSite.set("999992");
+        when(providerDataDao.findByProviderTeam("999998")).thenReturn(List.of(sameTeamSameSite, sameTeamOtherSite));
+
+        Site northSite = new Site();
+        northSite.setName("North Clinic");
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite));
+        when(siteDao.getProviderNoBySiteLocation("North Clinic")).thenReturn(List.of("999998", "999991", "999993"));
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999998")).isTrue();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999991")).isTrue();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999992")).isFalse();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999993")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should enforce _team_access_privacy provider scope")
+    void shouldRestrictToTeamProviders_whenTeamAccessPrivacyIsActive() {
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_team_access_privacy", "r", null)).thenReturn(true);
+        ProviderData teammate = new ProviderData();
+        teammate.set("999995");
+        when(providerDataDao.findByProviderTeam("999998")).thenReturn(List.of(teammate));
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999998")).isTrue();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "999995")).isTrue();
+        assertThat(resolver.isProviderInScope(loggedInInfo, "777777")).isFalse();
+    }
+
+    @Test
+    @ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    @DisplayName("should filter locked patients and out-of-site appointments in FixedDaySheetReportService")
+    void shouldExcludeLockedAndOutOfSiteRows_inFixedDaySheetReportService(@TempDir Path tempHome) throws Exception {
+        FixedJasperReportDao reports = mock(FixedJasperReportDao.class);
+        FixedJasperReportDao.DaySheetRow allowedRow = new FixedJasperReportDao.DaySheetRow(
+                1, "999998", Date.valueOf("2026-08-01"), Time.valueOf("09:00:00"), Time.valueOf("09:15:00"),
+                "Allowed Patient", 101, "", "", "North Clinic", "", "", "", "", "t", null, null, "", "");
+        FixedJasperReportDao.DaySheetRow lockedRow = new FixedJasperReportDao.DaySheetRow(
+                2, "999998", Date.valueOf("2026-08-01"), Time.valueOf("09:15:00"), Time.valueOf("09:30:00"),
+                "Locked Patient", 102, "", "", "North Clinic", "", "", "", "", "t", null, null, "", "");
+        FixedJasperReportDao.DaySheetRow otherSiteRow = new FixedJasperReportDao.DaySheetRow(
+                3, "999998", Date.valueOf("2026-08-01"), Time.valueOf("09:30:00"), Time.valueOf("09:45:00"),
+                "Other Site Patient", 103, "", "", "South Clinic", "", "", "", "", "t", null, null, "", "");
+
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+        when(providerDataDao.findByProviderSite("999998")).thenReturn(List.of());
+        Demographic d101 = new Demographic(); d101.setDemographicNo(101); d101.setProviderNo("999998");
+        Demographic d102 = new Demographic(); d102.setDemographicNo(102); d102.setProviderNo("999998");
+        Demographic d103 = new Demographic(); d103.setDemographicNo(103); d103.setProviderNo("999998");
+        when(demographicDao.getDemographics(any())).thenReturn(List.of(d101, d102, d103));
+        Site north = new Site();
+        north.setName("North Clinic");
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(north));
+
+        when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+        when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(false);
+        when(snapshot.isAllowedAccessToPatientRecord(103)).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "102")).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "103")).thenReturn(true);
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+        FixedDaySheetReportService service = createDaySheetService(reports, resolver);
+
+        var filterMethod = FixedDaySheetReportService.class.getDeclaredMethod(
+                "filterDaySheetRows", LoggedInInfo.class, List.class);
+        filterMethod.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<FixedJasperReportDao.DaySheetRow> filtered = (List<FixedJasperReportDao.DaySheetRow>)
+                filterMethod.invoke(service, loggedInInfo, List.of(allowedRow, lockedRow, otherSiteRow));
+        assertThat(filtered).containsExactly(allowedRow);
+        assertThat(FixedDaySheetReportService.Style.find("labDaySheet.xml"))
+                .isEqualTo(FixedDaySheetReportService.Style.LAB);
+        assertThat(FixedDaySheetReportService.Style.find("billDaySheet.xml"))
+                .isEqualTo(FixedDaySheetReportService.Style.BILLING);
+        assertThat(FixedDaySheetReportService.Style.find("evil.xml")).isNull();
+        String previous = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tempHome.toString());
+            assertThatThrownBy(() -> service.writePdf(new MockHttpServletResponse(), "bad-date",
+                    FixedDaySheetReportService.Style.LAB))
+                    .isInstanceOf(FixedDaySheetReportService.InvalidDateException.class);
+        } finally {
+            if (previous == null) {
+                System.clearProperty("user.home");
+            } else {
+                System.setProperty("user.home", previous);
+            }
+        }
+    }
+
+    @Test
+    @ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    @DisplayName("should reject custom Addresslabel.xml day-sheet override for site-restricted callers")
+    void shouldRejectCustomDaySheetOverride_whenCallerIsSiteRestricted(@TempDir Path tempHome) throws Exception {
+        String previous = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tempHome.toString());
+            Files.writeString(tempHome.resolve("Addresslabel.xml"), "<jasperReport/>");
+            when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(providerDataDao.findByProviderSite("999998")).thenReturn(List.of());
+
+            ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                    securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+            FixedDaySheetReportService service = createDaySheetService(mock(FixedJasperReportDao.class), resolver);
+
+            assertThatThrownBy(() -> service.writePdf(loggedInInfo, new MockHttpServletResponse(), "2026-08-01",
+                    FixedDaySheetReportService.Style.LAB))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("override is not permitted");
+        } finally {
+            System.setProperty("user.home", previous);
+        }
+    }
+
+    @Test
+    @DisplayName("should instantiate FixedDaySheetReportService cleanly through Spring @Autowired constructor")
+    void shouldAutowireFixedDaySheetReportService_inSpringContext() {
+        try (var ctx = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            FixedJasperReportDao dao = mock(FixedJasperReportDao.class);
+            ctx.getBeanFactory().registerSingleton("fixedJasperReportDao", dao);
+            ctx.register(FixedDaySheetReportService.class);
+            ctx.refresh();
+            assertThat(ctx.getBean(FixedDaySheetReportService.class)).isNotNull();
+        }
+    }
+
+    @Test
+    @ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    @DisplayName("should reject custom Addresslabel.xml day-sheet override when caller lacks general _demographic read")
+    void shouldRejectCustomDaySheetOverride_whenCallerLacksDemographicRead(@TempDir Path tempHome) throws Exception {
+        String previous = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tempHome.toString());
+            Files.writeString(tempHome.resolve("Addresslabel.xml"), "<jasperReport/>");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(false);
+
+            ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                    securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+            FixedDaySheetReportService service = createDaySheetService(mock(FixedJasperReportDao.class), resolver);
+
+            assertThatThrownBy(() -> service.writePdf(loggedInInfo, new MockHttpServletResponse(), "2026-08-01",
+                    FixedDaySheetReportService.Style.LAB))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("override is not permitted");
+        } finally {
+            System.setProperty("user.home", previous);
+        }
+    }
+
+    @Test
+    @DisplayName("should batch-filter locked patient rows once and reject column-aliasing or self-join bypasses in RptByExampleData")
+    void shouldFilterLockedPatients_inRptByExampleDataResults() throws Exception {
+        String url = "jdbc:h2:mem:qbe_cohort_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        try (Connection setup = DriverManager.getConnection(url, "sa", "");
+             var stmt = setup.createStatement()) {
+            stmt.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, last_name VARCHAR(64))");
+            stmt.execute("INSERT INTO demographic VALUES (101, 'AllowedPatient'), (102, 'LockedPatient')");
+            stmt.execute("CREATE TABLE measurements (id INT PRIMARY KEY, demographic_no INT, dataField VARCHAR(64))");
+            stmt.execute("INSERT INTO measurements VALUES (1, 102, 'LockedPatientReading')");
+
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
+            io.github.carlos_emr.carlos.model.security.Secobjprivilege deny102 =
+                    new io.github.carlos_emr.carlos.model.security.Secobjprivilege();
+            deny102.setObjectname_code("_demographic$102");
+            when(securityInfoManager.getSecurityObjects(loggedInInfo)).thenReturn(List.of(deny102));
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 102)).thenReturn(false);
+
+            when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+            when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(false);
+            when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
+            when(snapshot.hasPrivilege("_demographic", "r", "102")).thenReturn(true);
+
+            ReportCohortAccessResolver resolver = org.mockito.Mockito.spy(new ReportCohortAccessResolver(
+                    securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false));
+
+            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
+            data.setLoggedInInfo(loggedInInfo);
+            data.setCohortAccessResolver(resolver);
+
+            Properties props = new Properties();
+            props.setProperty("db_name", "testdb");
+            RptByExampleData.QueryResult result = data.execute(
+                    "SELECT demographic_no, last_name FROM demographic ORDER BY demographic_no", props, "999998");
+
+            assertThat(result.rowCount()).isEqualTo(1);
+            assertThat(result.html()).contains("AllowedPatient").doesNotContain("LockedPatient");
+            // Verified single batch authorization call (no N+1 per-row storm)
+            org.mockito.Mockito.verify(resolver, org.mockito.Mockito.times(1))
+                    .filterAllowedDemographics(eq(loggedInInfo), any());
+
+            // Synthetic literal alias bypass attempt must be rejected
+            assertThatThrownBy(() -> data.execute(
+                    "SELECT 101 AS demographic_no, last_name FROM demographic", props, "999998"))
+                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+
+            // Multi-demographic self-join bypass attempt must be rejected
+            assertThatThrownBy(() -> data.execute(
+                    "SELECT d1.demographic_no, d2.last_name FROM demographic d1 JOIN demographic d2 ON d1.demographic_no = 101",
+                    props, "999998"))
+                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+            assertThatThrownBy(() -> data.execute("""
+                    SELECT d.demographic_no, m.dataField FROM demographic d
+                    JOIN measurements m ON m.demographic_no = 102 WHERE d.demographic_no = 101
+                    """, props, "999998")).isInstanceOf(QueryByExampleAccessDeniedException.class);
+            assertThatThrownBy(() -> data.execute("SELECT last_name FROM demographic", props, "999998"))
+                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+        }
+    }
+
+    @Test
+    void shouldRecognizeOnlyTheAsciiDemographicIdentifierForRestrictedQbe() {
+        assertThat(DemographicReportScope.hasIndependentlyScopedDemographicRows(
+                "SELECT demographic_no FROM `DEMOGRAPHIC`")).isTrue();
+        assertThat(DemographicReportScope.hasIndependentlyScopedDemographicRows(
+                "SELECT demographic_no FROM `demographıc`")).isFalse();
+        assertThat(DemographicReportScope.hasIndependentlyScopedDemographicRows(
+                "SELECT demographic_no FROM `demo``graphic`")).isFalse();
+    }
+
+    @Test
+    void shouldIgnoreRowsWithMissingOrInvalidPatientNumbersWhenApplyingReportScope() throws Exception {
+        String url = "jdbc:h2:mem:qbe_invalid_id_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        try (Connection setup = DriverManager.getConnection(url, "sa", ""); var statement = setup.createStatement()) {
+            statement.execute("CREATE TABLE measurements (patient_id VARCHAR(24), dataField VARCHAR(24))");
+            statement.execute("INSERT INTO measurements VALUES ('101', 'visible'), (NULL, 'missing'), "
+                    + "('   ', 'blank'), ('unknown', 'malformed'), ('0', 'invalid')");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
+            when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+            when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
+
+            var resolver = new ReportCohortAccessResolver(securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+            var data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
+            data.setLoggedInInfo(loggedInInfo);
+            data.setCohortAccessResolver(resolver);
+            var properties = new Properties();
+            properties.setProperty("db_name", "testdb");
+
+            var result = data.execute("SELECT patient_id, dataField FROM measurements", properties, "999998");
+
+            assertThat(result.rowCount()).isEqualTo(1);
+            assertThat(result.html()).contains("visible").doesNotContain("missing", "blank", "malformed", "invalid");
+
+            assertThat(data.execute("SELECT patient_id, dataField FROM measurements WHERE patient_id IS NULL",
+                    properties, "999998").rowCount()).isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("should deny site-restricted QBE query")
+    void shouldDenyRestrictedQbeQuery_whenDemographicColumnOmitted() throws Exception {
+        String url = "jdbc:h2:mem:qbe_nodemo_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        try (Connection setup = DriverManager.getConnection(url, "sa", "");
+             var stmt = setup.createStatement()) {
+            stmt.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, last_name VARCHAR(64))");
+            stmt.execute("INSERT INTO demographic VALUES (101, 'HiddenName')");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of());
+
+            ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                    securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
+            data.setLoggedInInfo(loggedInInfo);
+            data.setCohortAccessResolver(resolver);
+
+            Properties props = new Properties();
+            props.setProperty("db_name", "testdb");
+            assertThatThrownBy(() -> data.execute("SELECT demographic_no, last_name FROM demographic", props, "999998"))
+                    .isInstanceOf(QueryByExampleAccessDeniedException.class);
+        }
+    }
+
+    private static FixedDaySheetReportService createDaySheetService(
+            FixedJasperReportDao dao, ReportCohortAccessResolver resolver) throws Exception {
+        var ctor = FixedDaySheetReportService.class.getDeclaredConstructor(
+                FixedJasperReportDao.class, ReportCohortAccessResolver.class);
+        ctor.setAccessible(true);
+        return ctor.newInstance(dao, resolver);
+    }
+}

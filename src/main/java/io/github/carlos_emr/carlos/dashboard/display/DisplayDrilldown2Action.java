@@ -90,10 +90,21 @@ public class DisplayDrilldown2Action extends ActionSupport {
 
         int id = 0;
         if (indicatorTemplateId != null && !indicatorTemplateId.isEmpty()) {
-            id = Integer.parseInt(indicatorTemplateId);
+            try {
+                id = Integer.parseInt(indicatorTemplateId);
+            } catch (NumberFormatException _) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
         }
 
-        String providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+        String providerNo;
+        try {
+            providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+        } catch (IllegalArgumentException _) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         DrilldownBean drilldown;
         if (providerNo == null) {
             drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, "null");
@@ -130,8 +141,13 @@ public class DisplayDrilldown2Action extends ActionSupport {
 
         // Shared outcomes links carry the selection as providerNo. Apply the same
         // request-scoped provider authorization used by regular drilldowns and exports.
-        dashboardManager.setRequestedProviderNo(loggedInInfo, request.getParameter("providerNo"));
-        String providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+        String providerNo;
+        try {
+            dashboardManager.setRequestedProviderNo(loggedInInfo, request.getParameter("providerNo"));
+            providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+        } catch (IllegalArgumentException _) {
+            return "error";
+        }
 
         String metricLabel = request.getParameter("sharedMetricSetLable");
         if (StringUtils.isBlank(metricLabel)) {
