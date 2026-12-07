@@ -22,7 +22,7 @@ original exact bytes even when source metadata changes.
 
 Staff require patient access, demographic read, eDoc read, the existing
 _newCasemgmt.documents renderer read permission and
-_mycarlos_delivery write privileges. Deploy approved database migrations81/82
+_mycarlos_delivery write privileges. Deploy approved database migrations V1.0.84 and V1.0.85
 with the normal database procedure before enabling. No startup schema repair
 or key creation is performed.
 
