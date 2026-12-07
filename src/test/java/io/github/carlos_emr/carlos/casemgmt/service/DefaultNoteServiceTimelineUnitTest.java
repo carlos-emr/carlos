@@ -190,6 +190,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(bc.get(2).isEncounterForm()).isTrue();
         verify(billing, never()).getInvoicesMeta(PATIENT);
         province = "ON";
+        forms.set(0, new PatientForm("BPMH", 7, PATIENT, new Timestamp(TIE.getTime()), null));
         var on = select().getNotes();
         assertThat(on).extracting(NoteDisplay::getNoteId).containsExactly(7, 7, 7, 7);
         assertThat(on.get(3).isInvoice()).isTrue();
@@ -235,6 +236,19 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(2);
         when(issues.getNoteIdsWhichHaveIssues(new String[]{"7"})).thenReturn(List.of(4));
         assertThat(select().getNotes()).isEmpty();
+    }
+
+    @Test
+    void shouldApplyEitherDateBoundAndExcludeUndatedNotesWhenFiltering() {
+        addLocal(1, "earlier", new Date(1000), PROVIDER, 1);
+        addLocal(2, "later", new Date(3000), PROVIDER, 1);
+        addLocal(3, "undated", null, PROVIDER, 1);
+
+        criteria.setEndDate(new Date(2000));
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(1);
+        criteria.setStartDate(new Date(2000));
+        criteria.setEndDate(null);
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(2);
     }
 
     @Test
