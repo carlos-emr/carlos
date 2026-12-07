@@ -1349,8 +1349,21 @@ public class DemographicManagerImpl implements DemographicManager {
         }
     }
 
+    /**
+     * Checks {@code _demographic} for one patient.
+     *
+     * <p>A number of zero or below names no patient: it is the legacy "no patient" sentinel of
+     * template previews, unlinked documents and new records, and no patient row can carry it.
+     * Such a call is checked against the general {@code _demographic} object, as it was before
+     * {@link SecurityInfoManager} began refusing non-positive patient numbers outright; a positive
+     * number keeps its patient-specific check.</p>
+     */
     @Override
     public void checkPrivilege(LoggedInInfo loggedInInfo, String privilege, int demographicNo) {
+        if (demographicNo <= 0) {
+            checkPrivilege(loggedInInfo, privilege);
+            return;
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", privilege, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
