@@ -54,13 +54,38 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
         when(security.hasPrivilege(any(),eq("_admin.billing"),eq("w"),isNull())).thenReturn(true);
         var service=createAndRegisterMock(io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportService.class);
-        when(service.generate(any(),any())).thenThrow(new IllegalStateException("wrapper",new IllegalArgumentException(message)));
+        when(service.generate(any(),any(),any())).thenThrow(new IllegalStateException("wrapper",new IllegalArgumentException(message)));
         try(var servlet=mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request); servlet.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new ViewGenTeleplanGroupReport2Action().execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(status);
             assertThat(response.getErrorMessage()).doesNotContain("FAKE-PATIENT");
             if(status!=500) assertThat(response.getErrorMessage()).isEqualTo(message);
+        }
+    }
+
+    @Test
+    void shouldPassTheCallersWriteScope_andRefuseAnOutOfScopeContributor() throws Exception {
+        var request=new MockHttpServletRequest("POST","/billing/CA/BC/genTeleplanGroupReport");
+        request.setParameter("providers","91234,BC60");
+        var response=new MockHttpServletResponse();
+        var login=mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("BC60");
+        io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
+        var security=createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+        when(security.hasPrivilege(any(),eq("_admin.billing"),eq("w"),isNull())).thenReturn(true);
+        var service=createAndRegisterMock(io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportService.class);
+        when(service.generate(any(),any(),any())).thenThrow(new SecurityException("missing required sec object (_admin.billing)"));
+        try(var servlet=mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request); servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThatThrownBy(() -> new ViewGenTeleplanGroupReport2Action().execute())
+                    .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_admin.billing)");
+            var scope=org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope.class);
+            verify(service).generate(any(),eq("BC60"),scope.capture());
+            // An unrestricted billing administrator may commit any practitioner's claims.
+            assertThat(scope.getValue().unrestricted()).isTrue();
+            assertThat(response.getStatus()).isEqualTo(200);
         }
     }
 

@@ -182,8 +182,84 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
 
             assertThat(new ViewGenTeleplanGroupReport2Action().execute()).isEqualTo("success");
-            verify(exportService).generate(any(), eq("100001"));
+            var scope = org.mockito.ArgumentCaptor.forClass(BcTeleplanAccessValidator.Scope.class);
+            verify(exportService).generate(any(), eq("100001"), scope.capture());
+            // The generator checks every claim line against the caller's own practitioner identity.
+            assertThat(scope.getValue().unrestricted()).isFalse();
+            assertThat(scope.getValue().permitsOhipNo("11111")).isTrue();
+            assertThat(scope.getValue().permitsOhipNo("22222")).isFalse();
         }
+    }
+
+    @Test
+    @DisplayName("should resolve the generation write scope from billing write privileges only")
+    void shouldResolveGenerateScope_fromBillingWritePrivileges() {
+        assertThat(BcTeleplanAccessValidator.resolveGenerateScope(null, login, providerDataDao, siteDao, providerDao)
+                .permitsOhipNo("11111")).isFalse();
+        assertThat(BcTeleplanAccessValidator.resolveGenerateScope(security, null, providerDataDao, siteDao, providerDao)
+                .permitsOhipNo("11111")).isFalse();
+
+        // Read access alone never yields a scope that can commit claims.
+        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_admin.billing", "r", null)).thenReturn(true);
+        var readOnly = BcTeleplanAccessValidator.resolveGenerateScope(security, login, providerDataDao, siteDao, providerDao);
+        assertThat(readOnly.unrestricted()).isFalse();
+        assertThat(readOnly.permitsOhipNo("11111")).isFalse();
+
+        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+        var own = BcTeleplanAccessValidator.resolveGenerateScope(security, login, providerDataDao, siteDao, providerDao);
+        assertThat(own.unrestricted()).isFalse();
+        assertThat(own.permitsOhipNo("11111")).isTrue();
+        assertThat(own.permitsOhipNo("22222")).isFalse();
+        assertThat(own.permitsOhipNo(null)).isFalse();
+        assertThat(own.permitsOhipNo(" ")).isFalse();
+
+        when(security.hasPrivilege(login, "_admin.billing", "w", null)).thenReturn(true);
+        var admin = BcTeleplanAccessValidator.resolveGenerateScope(security, login, providerDataDao, siteDao, providerDao);
+        assertThat(admin.unrestricted()).isTrue();
+        assertThat(admin.permitsOhipNo("22222")).isTrue();
+
+        // A team restriction narrows even a billing administrator to the restricted provider history.
+        when(security.hasPrivilege(login, "_team_access_privacy", "r", null)).thenReturn(true);
+        var restrictedAdmin = BcTeleplanAccessValidator.resolveGenerateScope(security, login, providerDataDao, siteDao, providerDao);
+        assertThat(restrictedAdmin.unrestricted()).isFalse();
+        assertThat(restrictedAdmin.permitsOhipNo("22222")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should list a provider's own HTML report when the shared MSP file is outside scope")
+    void shouldDecideEachListedFileIndependently_whenTheMspFileIsShared() {
+        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(security, login, providerDataDao);
+        BillActivity ownBatch = batch("HA0001.001", "HA11111_001.htm", "11111", "100001");
+        BillActivity otherBatch = batch("HA0001.001", "HA22222_001.htm", "22222", "200002");
+        // The generator records the whole group on every row that references the shared claim file.
+        ownBatch.recordTeleplanMspPractitioners(List.of("11111", "22222"));
+        otherBatch.recordTeleplanMspPractitioners(List.of("11111", "22222"));
+        var current = new java.util.HashMap<String, List<BillActivity>>();
+        current.put("HA0001.001", List.of(ownBatch, otherBatch));
+        current.put("HA11111_001.htm", List.of(ownBatch));
+        current.put("HA22222_001.htm", List.of(otherBatch));
+        java.util.function.Function<String, List<BillActivity>> lookup = name -> current.getOrDefault(name, List.of());
+
+        assertThat(BcTeleplanAccessValidator.permitsListedDownload("HA0001.001",
+                BcTeleplanAccessValidator.ReportType.MSP, lookup, scope)).isFalse();
+        assertThat(BcTeleplanAccessValidator.permitsListedDownload("HA11111_001.htm",
+                BcTeleplanAccessValidator.ReportType.HTML, lookup, scope)).isTrue();
+        assertThat(BcTeleplanAccessValidator.permitsListedDownload("HA22222_001.htm",
+                BcTeleplanAccessValidator.ReportType.HTML, lookup, scope)).isFalse();
+        // The row-level check that used to hide the whole row refuses the batch the page must now show.
+        assertThat(BcTeleplanAccessValidator.permitsBatch(ownBatch, scope)).isFalse();
+
+        // Type binding still applies, and missing or unknown files never produce a link.
+        assertThat(BcTeleplanAccessValidator.permitsListedDownload("HA11111_001.htm",
+                BcTeleplanAccessValidator.ReportType.MSP, lookup, scope)).isFalse();
+        assertThat(BcTeleplanAccessValidator.permitsListedDownload("HA9.001",
+                BcTeleplanAccessValidator.ReportType.MSP, lookup, scope)).isFalse();
+        assertThat(BcTeleplanAccessValidator.permitsListedDownload(null,
+                BcTeleplanAccessValidator.ReportType.HTML, lookup, scope)).isFalse();
+        assertThat(BcTeleplanAccessValidator.permitsListedDownload("HA11111_001.htm",
+                BcTeleplanAccessValidator.ReportType.HTML, null, scope)).isFalse();
     }
 
     @Test

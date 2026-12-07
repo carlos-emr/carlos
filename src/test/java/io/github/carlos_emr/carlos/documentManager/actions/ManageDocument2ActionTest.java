@@ -1397,7 +1397,8 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
             assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
             edocs.verify(() -> EDocUtil.addDocumentSQL(filedDocument.capture()));
         }
-        assertThat(filedDocument.getValue().getFileName()).isEqualTo(filename);
+        // Stored under a unique name that still carries the display name for the chart download.
+        assertThat(filedDocument.getValue().getFileName()).matches("\\d{17}~" + java.util.regex.Pattern.quote(filename));
 
         var document = new Document();
         document.setDocfilename(filedDocument.getValue().getFileName());
@@ -1437,6 +1438,54 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         List<Path> storedFiles = listStoredDocuments();
         assertThat(storedFiles).hasSize(1);
         assertThat(Files.readString(storedFiles.get(0))).isEqualTo("original-content");
+    }
+
+    @Test
+    void shouldFileACommonIncomingName_whenTheLegacyCollisionRangeIsAlreadyOccupied() throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        Path documents = tempDir.resolve("documents");
+        // The previous display-name storage gave every scan.pdf the same 1,000 names.
+        Files.writeString(documents.resolve("scan.pdf"), "earlier filing");
+        for (int counter = 1; counter < 1000; counter++) {
+            Files.writeString(documents.resolve("scan_" + counter + ".pdf"), "earlier filing");
+        }
+        Path sourceFile = createIncomingSource(incomingDir, "scan.pdf", "new-content");
+        setupSuccessfulAddIncomingRequest("scan.pdf");
+        var filed = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+
+        try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            edocs.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+        }
+
+        String stored = filed.getValue().getFileName();
+        assertThat(stored).matches("\\d{17}~scan\\.pdf");
+        assertThat(sourceFile).doesNotExist();
+        assertThat(Files.readString(documents.resolve(stored))).isEqualTo("new-content");
+        assertThat(Files.readString(documents.resolve("scan.pdf"))).isEqualTo("earlier filing");
+        assertThat(io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName.displayName(stored))
+                .isEqualTo("scan.pdf");
+    }
+
+    @Test
+    void shouldGiveRepeatedFilingsOfOneNameDistinctStoredNames_whenFiledInSequence() throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        var storedNames = new java.util.LinkedHashSet<String>();
+        for (int filing = 0; filing < 3; filing++) {
+            createIncomingSource(incomingDir, "scan.pdf", "content-" + filing);
+            setupSuccessfulAddIncomingRequest("scan.pdf");
+            var filed = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+            try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+                // The shared CtlDocumentDao stub links document 42; each filing is a separate request.
+                edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+                assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+                edocs.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+            }
+            storedNames.add(filed.getValue().getFileName());
+        }
+        assertThat(storedNames).hasSize(3);
+        assertThat(listStoredDocuments()).hasSize(3);
     }
 
     /**

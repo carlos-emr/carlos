@@ -254,6 +254,39 @@ public final class BcTeleplanAccessValidator {
     }
 
     /**
+     * Resolves the practitioner scope a caller may commit when generating a BC Teleplan batch.
+     *
+     * <p>{@link #requireGeneratePrivilege} authorizes the requested selection (the invoice
+     * header's practitioner). A corrected invoice can still carry claim lines owned by another
+     * practitioner, so the generator must check every contributing practitioner against this
+     * write scope inside its transaction, before any file is published or claim marked billed.
+     * Unrestricted {@code _admin.billing w} callers receive an unrestricted scope; any other
+     * caller receives the same monotonic provider/site/team scope used for reads, resolved
+     * against write privileges. A caller without billing write privilege receives an empty scope
+     * that permits nothing.</p>
+     *
+     * @param security SecurityInfoManager the privilege lookup service
+     * @param login LoggedInInfo the authenticated user
+     * @param providerDataDao ProviderDataDao used to resolve provider/site/team records
+     * @param siteDao SiteDao optional active-site DAO (resolved lazily from Spring when {@code null})
+     * @param providerDao ProviderDao optional provider DAO for duplicate OHIP checks (resolved lazily when {@code null})
+     * @return Scope the practitioner numbers whose claims the caller may commit
+     * @since 2026-12-07
+     */
+    public static Scope resolveGenerateScope(SecurityInfoManager security, LoggedInInfo login,
+                                             ProviderDataDao providerDataDao, SiteDao siteDao, ProviderDao providerDao) {
+        if (security == null || login == null) {
+            return new Scope(false, Set.of(), Set.of());
+        }
+        boolean hasAdminBillingWrite = security.hasPrivilege(login, "_admin.billing", SecurityInfoManager.WRITE, null);
+        boolean hasBillingWrite = security.hasPrivilege(login, "_billing", SecurityInfoManager.WRITE, null);
+        if (!hasAdminBillingWrite && !hasBillingWrite) {
+            return new Scope(false, Set.of(), Set.of());
+        }
+        return resolveScope(security, login, providerDataDao, siteDao, providerDao, hasAdminBillingWrite);
+    }
+
+    /**
      * Resolves the caller's read scope for listing and downloading BC Teleplan batches, resolving
      * optional {@link SiteDao} and {@link ProviderDao} beans from Spring when required.
      *
@@ -393,6 +426,30 @@ public final class BcTeleplanAccessValidator {
             }
         }
         return typeMatched;
+    }
+
+    /**
+     * Returns whether the batch list should offer a download link for one file, using the same
+     * decision {@code DownloadBilling2Action} makes when the link is followed.
+     *
+     * <p>Each file of a row is decided on its own. In a multi-provider batch the shared MSP claim
+     * file can be out of scope while a provider's own HTML report is not, so the page must show
+     * the row whenever at least one of its links passes this check.</p>
+     *
+     * @param filename String the MSP or HTML filename recorded on the listed row
+     * @param reportType ReportType the link's {@code type} parameter
+     * @param currentByFilename Function returning the current {@link BillActivity} rows that reference a filename
+     * @param scope Scope the caller's resolved read scope
+     * @return boolean true when following the link would serve the file
+     * @since 2026-12-07
+     */
+    public static boolean permitsListedDownload(String filename, ReportType reportType,
+                                                java.util.function.Function<String, List<BillActivity>> currentByFilename,
+                                                Scope scope) {
+        if (filename == null || filename.isBlank() || currentByFilename == null) {
+            return false;
+        }
+        return permitsDownload(filename, currentByFilename.apply(filename), reportType, scope);
     }
 
     private static Set<String> filterByActiveSites(SiteDao siteDao, String callerProviderNo,

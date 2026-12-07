@@ -107,12 +107,19 @@ public final class ViewGenTeleplanGroupReport2Action extends ActionSupport {
         BcTeleplanAccessValidator.requireGeneratePrivilege(
                 securityInfoManager, loggedInInfo, providersParam, providerDataDao, siteDao, providerDao);
 
+        // The selection check above covers the invoice header; the generator checks every claim line's
+        // practitioner against this write scope inside its transaction (corrected invoices can mix them).
+        BcTeleplanAccessValidator.Scope writeScope = BcTeleplanAccessValidator.resolveGenerateScope(
+                securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
         try {
             var selection = new LegacyBcTeleplanExportService.Selection(
                     providersParam, request.getParameter("monthCode"),
                     request.getParameter("verCode"), request.getParameter("billcenter"));
             SpringUtils.getBean(LegacyBcTeleplanExportService.class)
-                    .generate(selection, loggedInInfo.getLoggedInProviderNo());
+                    .generate(selection, loggedInInfo.getLoggedInProviderNo(), writeScope);
+        } catch (SecurityException refused) {
+            // An out-of-scope contributing practitioner is an authorization failure, not an export error.
+            throw refused;
         } catch (Exception failure) {
             var error = TeleplanExportErrors.describe(failure);
             MiscUtils.getLogger().error("Legacy BC Teleplan export failed: "

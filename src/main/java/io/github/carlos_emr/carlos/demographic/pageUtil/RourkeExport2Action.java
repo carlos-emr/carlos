@@ -219,7 +219,9 @@ public class RourkeExport2Action extends ActionSupport {
                     return null;
                 }
             }
-            if (expectedCount < 0 || manifest.readLine() != null
+            // Any line after the declared patients means the manifest does not describe this archive.
+            String trailingLine = manifest.readLine();
+            if (expectedCount < 0 || trailingLine != null
                     || !DigestUtils.sha256Hex(archive).equals(archiveHash)) {
                 return null;
             }

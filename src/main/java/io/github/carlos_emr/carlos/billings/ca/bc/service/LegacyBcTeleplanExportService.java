@@ -51,8 +51,25 @@ public class LegacyBcTeleplanExportService {
         this.coordinator = coordinator;
     }
 
-    public int generate(Selection selection, String creator) throws Exception {
+    /**
+     * Generates the legacy group export for the selected providers.
+     *
+     * <p>The caller authorizes the selection before calling. A corrected invoice can still contain
+     * claim lines owned by a practitioner other than its header, so every practitioner whose claims
+     * would enter a file is checked against {@code writeScope} inside the export transaction. One
+     * out-of-scope practitioner refuses the whole export: the transaction rolls back before any file
+     * is published or any claim is marked billed.</p>
+     *
+     * @param selection Selection the requested providers, month, version and billing centre
+     * @param creator String the authenticated provider recorded as the batch creator
+     * @param writeScope BcTeleplanAccessValidator.Scope the practitioners whose claims the caller may commit
+     * @return int the number of activity rows committed
+     * @throws SecurityException when the creator is missing or a contributing practitioner is outside {@code writeScope}
+     * @throws Exception when the export cannot be generated
+     */
+    public int generate(Selection selection, String creator, BcTeleplanAccessValidator.Scope writeScope) throws Exception {
         if (creator == null || creator.isBlank()) throw new SecurityException("Authenticated billing creator is required");
+        if (writeScope == null) throw new SecurityException("missing required sec object (_admin.billing)");
         if (selection.monthCode() == null || !selection.monthCode().matches("[A-L]")) {
             throw new IllegalArgumentException("A valid billing month is required");
         }
@@ -62,7 +79,9 @@ public class LegacyBcTeleplanExportService {
             files.recover(this::hasCommittedActivity);
             try {
                 Integer generated = transactions.execute(status -> {
-                    try { return generateInTransaction(selection, creator, files); }
+                    try { return generateInTransaction(selection, creator, writeScope, files); }
+                    // A scope refusal keeps its type so the action can answer it as an authorization failure.
+                    catch (SecurityException refused) { throw refused; }
                     catch (Exception failure) { throw new IllegalStateException("Teleplan export could not be completed", failure); }
                 });
                 // The callback has returned through Spring's commit, so recovery can retire the journal.
@@ -77,7 +96,8 @@ public class LegacyBcTeleplanExportService {
         });
     }
 
-    private int generateInTransaction(Selection selection, String creator, LegacyTeleplanFiles files) throws Exception {
+    private int generateInTransaction(Selection selection, String creator, BcTeleplanAccessValidator.Scope writeScope,
+            LegacyTeleplanFiles files) throws Exception {
         List<Provider> selected;
         if ("all".equals(selection.providers())) selected = providers.getActiveProviders();
         else {
@@ -176,6 +196,14 @@ public class LegacyBcTeleplanExportService {
                 batch.setProviderOhipNo(provider.getOhipNo()); batch.setGroupNo(group.getKey());
                 var htmlPractitioners = new LinkedHashSet<>(claimPractitioners);
                 htmlPractitioners.add(provider.getOhipNo());
+                // The selection check covered the invoice header only. Refuse before publication and
+                // before any status change when a serialized line belongs to an out-of-scope practitioner.
+                // A blank practitioner is unverifiable, so only an unrestricted scope may commit it.
+                for (String practitioner : htmlPractitioners) {
+                    if (!writeScope.permitsOhipNo(practitioner)) {
+                        throw new SecurityException("missing required sec object (_admin.billing)");
+                    }
+                }
                 batch.recordTeleplanHtmlPractitioners(htmlPractitioners);
                 groupPractitioners.addAll(claimPractitioners);
                 batch.setCreator(creator); batch.setHtmlContext(extract.getHtmlCode()); batch.setOhipContext(extract.getValue());

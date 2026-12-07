@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -1121,7 +1122,8 @@ public class ManageDocument2Action extends ActionSupport {
         // Deliberately left after the write, where it has no effect. These bytes are consumed
         // by <img> tags in showDocument and the annotation viewer; newly activating an
         // "attachment" disposition would turn an inline page image into a download prompt.
-        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(d.getDocfilename(), "document"));
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(
+                IncomingDocumentStorageName.displayName(d.getDocfilename()), "document"));
     }
 
     /**
@@ -1311,7 +1313,9 @@ public class ManageDocument2Action extends ActionSupport {
         // two spellings of the content type, the second not findable from the patient.
 
         // Preserve the inline filename for both uploaded HTML and binary document display paths.
-        response.setHeader("Content-Disposition", ContentDispositionHeader.inline(filename, "document"));
+        // A filed incoming PDF is stored under a unique name; offer the name it arrived with.
+        response.setHeader("Content-Disposition", ContentDispositionHeader.inline(
+                IncomingDocumentStorageName.displayName(filename), "document"));
         if (contentBytes == null) {
             response.setContentLength(0);
             return;
@@ -1576,8 +1580,11 @@ public class ManageDocument2Action extends ActionSupport {
             IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, queueId1);
 
             io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.requireMatch(sourceFile.toPath(), observedRevision);
+            // The display name is shared by many filings (scan.pdf); the stored name is unique by
+            // construction and keeps the display name recoverable for chart downloads.
+            String filingStamp = IncomingDocumentStorageName.stamp(java.time.LocalDateTime.now());
             for (int counter = 0; counter < MAX_INCOMING_DOCUMENT_MOVE_ATTEMPTS; counter++) {
-                String candidateFileName = incomingDestinationCandidate(originalSanitized, counter);
+                String candidateFileName = IncomingDocumentStorageName.candidate(originalSanitized, filingStamp, counter);
                 destFile = PathValidationUtils.validatePath(candidateFileName, saveDir);
                 try {
                     success = moveIncomingDocument(sourceFile, destFile);
@@ -1731,22 +1738,6 @@ public class ManageDocument2Action extends ActionSupport {
         }
 
         return directory;
-    }
-
-    /** Produces a deterministic unused-name candidate; publication itself refuses clobbering. */
-    private String incomingDestinationCandidate(String originalFileName, int counter) {
-        if (counter == 0) {
-            return originalFileName;
-        }
-
-        String nameWithoutExt = originalFileName;
-        String extension = "";
-        int lastDot = originalFileName.lastIndexOf(".");
-        if (lastDot > 0) {
-            nameWithoutExt = originalFileName.substring(0, lastDot);
-            extension = originalFileName.substring(lastDot);
-        }
-        return nameWithoutExt + "_" + counter + extension;
     }
 
     /**

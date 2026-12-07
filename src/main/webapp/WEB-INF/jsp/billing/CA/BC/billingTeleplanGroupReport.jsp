@@ -291,17 +291,27 @@
 
 
         List<BillActivity> bas = billActivityDao.findCurrentByDateRange(ConversionUtils.fromDateString(thisyear + "-01-01 00:00:00"), ConversionUtils.fromDateString(thisyear + "-12-31 23:59:59"));
+        // Each link uses the download action's own decision; a shared MSP file is looked up once.
+        Map<String, List<BillActivity>> currentByFilename = new HashMap<String, List<BillActivity>>();
+        java.util.function.Function<String, List<BillActivity>> currentBatches =
+                name -> currentByFilename.computeIfAbsent(name, billActivityDao::findCurrentByFilename);
 
         for (BillActivity ba : bas) {
-            if (!BcTeleplanAccessValidator.permitsBatch(ba, teleplanScope)) {
+            oFile = ba.getOhipFilename();
+            hFile = ba.getHtmlFilename();
+            // Decide each file independently: in a multi-provider batch the shared MSP file can be out
+            // of scope while this provider's own HTML report is still downloadable.
+            boolean mspPermitted = BcTeleplanAccessValidator.permitsListedDownload(
+                    oFile, BcTeleplanAccessValidator.ReportType.MSP, currentBatches, teleplanScope);
+            boolean htmlPermitted = BcTeleplanAccessValidator.permitsListedDownload(
+                    hFile, BcTeleplanAccessValidator.ReportType.HTML, currentBatches, teleplanScope);
+            if (!mspPermitted && !htmlPermitted) {
                 continue;
             }
             pro_ohip = ba.getProviderOhipNo();
             pro_group = ba.getGroupNo();
             updatedate = ConversionUtils.toTimestampString(ba.getUpdateDateTime());
             cr = ba.getClaimRecord();
-            oFile = ba.getOhipFilename();
-            hFile = ba.getHtmlFilename();
     %>
 
     <tr
@@ -321,15 +331,15 @@
         </font><font
                 face="Arial, Helvetica, sans-serif" size="2" color="#003366"></font></td>
         <td><font face="Arial, Helvetica, sans-serif" size="2"
-                  color="#003366"><a
+                  color="#003366"><% if (mspPermitted) { %><a
                 href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=<carlos:encode value='<%= oFile %>' context="uriComponent"/>&amp;type=msp"
                 target="_blank"><carlos:encode value='<%= oFile %>' context="html"/>
-        </a></font></td>
+        </a><% } else { %><span title="Shared claim file outside your billing scope">&mdash;</span><% } %></font></td>
         <td><font face="Arial, Helvetica, sans-serif" size="2"
-                  color="#003366"><a
+                  color="#003366"><% if (htmlPermitted) { %><a
                 href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=<carlos:encode value='<%= hFile %>' context="uriComponent"/>&amp;type=html"
                 target="_blank"><carlos:encode value='<%= hFile %>' context="html"/>
-        </a></font></td>
+        </a><% } else { %><span title="Report outside your billing scope">&mdash;</span><% } %></font></td>
     </tr>
     <%
         }
