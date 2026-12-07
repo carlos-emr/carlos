@@ -85,8 +85,10 @@ async function workflow(s) {
       INSERT INTO secObjPrivilege (roleUserGroup,objectName,privilege,priority,provider_no)
         VALUES (${role},${q(object)},${q(right)},0,${q(adminProvider)})`);
   }
+  // The boundary treats only the _admin and _all objects themselves as full authority (the seed
+  // doctor role legitimately holds sub-objects such as _admin.document), so check exactly those.
   h.assert(sql.value(`SELECT COUNT(*) FROM secObjPrivilege WHERE roleUserGroup='doctor'
-      AND (LEFT(objectName,6)='_admin' OR objectName='_all')`) === '0',
+      AND objectName IN ('_admin','_all') AND privilege<>'o'`) === '0',
   'The doctor role grants _admin or _all: the fixtures would not isolate the delegation');
   delegated.create({ roleNames: ['doctor', delegationRole] });
   target.create({ roleNames: ['doctor', unlockRole] });
