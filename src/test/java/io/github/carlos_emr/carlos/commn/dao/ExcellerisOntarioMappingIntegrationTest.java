@@ -82,7 +82,7 @@ class ExcellerisOntarioMappingIntegrationTest extends CarlosTestBase {
         type.setTypeDisplayName(identifier);
         type.setMeasuringInstruction("Synthetic instruction");
         type.setTypeDescription("Synthetic");
-        type.setValidation("");
+        type.setValidation("1");
         em.persist(type);
         map("FLOWSHEET", identifier, loinc, "QA target");
     }
