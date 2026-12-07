@@ -1,6 +1,5 @@
--- PROPOSAL ONLY. Outside protected database/: requires independent concrete review and Ben's direct
--- authorization before migration placement/rollout. Numbered V1.0.85; develop's on/V1.0.83 is OneID.
--- recheck both release/develop at publication. No table is created by runtime application code.
+-- myCARLOS sender: signed originals, the delivery outbox, the sync checkpoint and delivery events.
+-- No table is created by runtime application code.
 -- Signed originals and complete immutable sender snapshots are encrypted with a dedicated AES-256-GCM
 -- key domain. A missing keyring fails closed; it is never replaced automatically.
 DELIMITER //
@@ -106,8 +105,8 @@ CREATE TABLE mycarlos_delivery_event (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- Partial DDL is deliberately refused on retry rather than adopting unknown tables.
--- See sender82-partial-ddl-recovery.txt: inspect the exact installed prefix and row provenance,
--- complete only approved missing DDL, and reconcile history using supported Flyway tooling.
+-- Recovery: check which of these tables exist and where their rows came from, create only the
+-- missing ones, and reconcile the Flyway history with Flyway's own tooling.
 
 INSERT INTO secObjectName (objectName,description,orgapplicable)
 SELECT '_mycarlos_delivery','Send documents to approved myCarlos devices',0

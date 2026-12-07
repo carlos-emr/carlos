@@ -197,7 +197,7 @@ class PortalMyCarlosModeGateUnitTest {
     void shouldAuditTheSenderOnce_whenAnApprovalRowFailsAndTheGateAndStateAlternate() {
         // Clinic mode with every switch on but no go-live reference: the approval check fails, so the approval gate is off.
         // The sender gate and the staff line, called in turn as a send-page view and a job tick do, must record one
-        // sender outcome, not flip between "off" and "failed" (agent 2's #6500 review).
+        // sender outcome, not flip between "off" and "failed".
         PortalMyCarlosReadiness.useFacts(new AllReadyFacts());
         allGatesOn("clinic", "https://portal.clinic.example.ca");
         for (int i = 0; i < 3; i++) {
