@@ -287,7 +287,14 @@ public final class Factory {
                     MessageHandler mh = (MessageHandler) classRef.newInstance();
                     logger.debug("Message handler '" + msgHandler + "' created successfully");
                     mh.init(hl7Body);
-                    if (ontario && !"ExcellerisON".equals(mh.getMsgType())) return null;
+                    if (ontario && !"ExcellerisON".equals(mh.getMsgType())) {
+                        // Only the Ontario parser may read these reports; say why every one of
+                        // them is now unreadable instead of failing silently.
+                        logger.error("The message configuration maps ExcellerisON to " + msgHandler
+                                + ", which does not read Ontario reports; ExcellerisON reports cannot be"
+                                + " shown until it names ExcellerisOntarioHandler or the LAB_TYPES override is removed");
+                        return null;
+                    }
                     return (mh);
                 } catch (ClassNotFoundException e) {
                     if (ontario) {
