@@ -2681,6 +2681,7 @@
     {"file":"scripts/demo-dataset-contract.test.js","parents":["shouldMatchSecObjPrivilege_acrossSeedsAndDemoData"],"name":"_admin.reporting is identical in every build","line":652,"column":13,"count":1},
     {"file":"scripts/demo-dataset-contract.test.js","parents":["shouldMatchSecObjPrivilege_acrossSeedsAndDemoData"],"name":"_admin.schedule is identical in every build","line":652,"column":13,"count":1},
     {"file":"scripts/demo-dataset-contract.test.js","parents":["shouldMatchSecObjPrivilege_acrossSeedsAndDemoData"],"name":"_admin.security is identical in every build","line":652,"column":13,"count":1},
+    {"file":"scripts/demo-dataset-contract.test.js","parents":["shouldMatchSecObjPrivilege_acrossSeedsAndDemoData"],"name":"_admin.unlockAccount is identical in every build","line":652,"column":13,"count":1},
     {"file":"scripts/demo-dataset-contract.test.js","parents":["shouldMatchSecObjPrivilege_acrossSeedsAndDemoData"],"name":"_allergy is identical in every build","line":652,"column":13,"count":1},
     {"file":"scripts/demo-dataset-contract.test.js","parents":["shouldMatchSecObjPrivilege_acrossSeedsAndDemoData"],"name":"_appDefinition is identical in every build","line":652,"column":13,"count":1},
     {"file":"scripts/demo-dataset-contract.test.js","parents":["shouldMatchSecObjPrivilege_acrossSeedsAndDemoData"],"name":"_appointment is identical in every build","line":652,"column":13,"count":1},

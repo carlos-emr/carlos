@@ -5075,7 +5075,7 @@
         "MYSQL_PASSWORD"
       ],
       "profile": "caisi-admin",
-      "fixtures": "Three marker-owned issue codes; native Save creates one row, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
+      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit (opened by URL) updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
       "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save and Cancel, and still refuses a token-less POST. Kept separate from the broader chart/duplicate-message workflow."
     },
     {
@@ -5609,7 +5609,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Seeds four marker facility_message rows (active, expired, other facility, other program) and deletes them by id. The active one shows briefly on same-facility day sheets.",
+      "fixtures": "Seeds five marker facility_message rows (active, expired, other facility, other program, and an already-expired all-facilities row that the editor saves in place and a malformed-expiry POST must leave unchanged) and deletes them by id. The active one shows briefly on same-facility day sheets.",
       "profile": "caisi-admin"
     },
     {
@@ -20309,6 +20309,41 @@
         "WS_HARDENING_SCREENSHOT_DIR"
       ],
       "notes": "#6862 (#6567, #6589, #6591, #6801, #6776, #6655): read-only verification of Phase.READ /ws/rs early 401 auth, session REST CSRF protection, XML/JAXB error redaction, canonical context-path destinations, and ;jsessionid= POST enforcement on appointmentaddrecordprint."
+    },
+    {
+      "name": "delegated-admin-boundaries",
+      "script": "scripts/delegated-admin-boundaries-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "DELEGATED_ADMIN_SCREENSHOT_DIR"
+      ],
+      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (encoded setGenProperty options, ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
+    },
+    {
+      "name": "delegated-admin-installed",
+      "script": "scripts/delegated-admin-installed-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD"
+      ],
+      "fixtures": "Owns two roles (an _admin.userAdmin delegation and an _admin.unlockAccount read grant) and two throwaway logins; removes every owned role, grant, assignment and login row. The shared test login must hold admin. Requires a disposable installation.",
+      "notes": "Installed #6860 (#6546, #6602, #6603, #6570, #6649): a delegated user administrator is refused the admin role, the admin-holding login, login rebinding and secObjPrivilege writes, while still assigning an ordinary role; read-only unlock is refused; Manage Clinic refuses a GET update; the super-administrator keeps full reach."
     },
     {
       "name": "authz-rbac-precedence",

@@ -1088,6 +1088,8 @@
     "test:specialist-contact-conflict-playwright": "node scripts/specialist-contact-conflict-playwright-checks.js",
     "test:echart-fault-recovery-playwright": "node scripts/echart-fault-recovery-playwright-checks.js",
     "test:consolidated-2action-di-playwright": "node scripts/consolidated-2action-di-playwright-checks.js",
+    "test:delegated-admin-boundaries-playwright": "node scripts/delegated-admin-boundaries-playwright-checks.js",
+    "test:delegated-admin-installed-playwright": "node scripts/delegated-admin-installed-playwright-checks.js",
     "test:authz-rbac-precedence-playwright": "node scripts/authz-rbac-precedence-playwright-checks.js",
     "test:report-dashboard-scratch-security-playwright": "node scripts/report-dashboard-scratch-security-playwright-checks.js"
   },
