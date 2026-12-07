@@ -205,8 +205,16 @@ public class DocumentManagerImpl implements DocumentManager {
         }
         // Authorize patient filing before creating any file or database record.
         if (demographicNo != null && demographicNo > 0) {
-            IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(
-                    securityInfoManager, loggedInInfo, demographicNo.toString());
+            if (DeviceCodeEmailScope.coversDocument(loggedInInfo, document, demographicNo)) {
+                // AUTHORIZATION EXCEPTION (D141), second check: only the eDoc right is not asked of
+                // the device-code job. The patient-record access check still applies.
+                if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+                    throw new SecurityException("Patient document write access denied");
+                }
+            } else {
+                IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(
+                        securityInfoManager, loggedInInfo, demographicNo.toString());
+            }
         }
 
         // Generates filename and path data and saves the document data to the file system
