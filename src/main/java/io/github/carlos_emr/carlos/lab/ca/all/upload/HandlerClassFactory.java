@@ -74,6 +74,11 @@ public final class HandlerClassFactory {
             logger.debug("Type not specified using Default Handler");
             return (new DefaultHandler());
         }
+        // ExcellerisON is built in: an unreadable or edited message_config.xml must not route its XML
+        // envelopes to DefaultHandler, which would read the envelope as one HL7 message.
+        if ("ExcellerisON".equals(type)) {
+            return new ExcellerisOntarioHandler();
+        }
         try (InputStream is = HandlerClassFactory.class.getClassLoader().getResourceAsStream("io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml")) {
             logger.info("HandlerClassFactory.getHandler: Loading config from io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml, stream is: {}", is != null ? "valid" : "null");
 
@@ -103,7 +108,6 @@ public final class HandlerClassFactory {
         }
         // create and return the message handler
         if (msgHandler.equals("")) {
-            if ("ExcellerisON".equals(type)) return new ExcellerisOntarioHandler();
             logger.warn("HandlerClassFactory.getHandler: No handler found for type '{}', using DefaultHandler", LogSafe.sanitize(type));
             return (new DefaultHandler());
         } else {
@@ -115,7 +119,6 @@ public final class HandlerClassFactory {
                 logger.info("HandlerClassFactory.getHandler: Message handler '{}' created successfully", LogSafe.sanitize(msgHandler));
                 return (mh);
             } catch (Exception e) {
-                if ("ExcellerisON".equals(type)) return new ExcellerisOntarioHandler();
                 logger.error("HandlerClassFactory.getHandler: Could not create message handler: {}, Using default message handler instead", LogSafe.sanitize(msgHandler), e);
                 return (new DefaultHandler());
             }

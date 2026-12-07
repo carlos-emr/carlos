@@ -123,6 +123,14 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
         assertThat(Hl7textResultsData.getMatchingLabs(String.valueOf(otherFacility))).isEqualTo(String.valueOf(otherFacility));
         assertThat(infos.findLabelHistory("FIXTURELABACCN", "ExcellerisON", "QAFACILITY", "9999999998"))
                 .extracting("labNumber").containsExactlyInAnyOrder(original, correction, retransmission);
+        // An Ontario history needs the accession, facility and health number; other feeds never see Ontario rows.
+        assertThat(infos.findLabelHistory(" ", "ExcellerisON", "QAFACILITY", "9999999998")).isEmpty();
+        assertThat(infos.findLabelHistory("FIXTURELABACCN", "ExcellerisON", " ", "9999999998")).isEmpty();
+        assertThat(infos.findLabelHistory("FIXTURELABACCN", "ExcellerisON", "QAFACILITY", null)).isEmpty();
+        assertThat(infos.findLabelHistory("FIXTURELABACCN", "PATHL7", null, null)).extracting("labNumber").containsExactly(otherFacility);
+        // The GDML and BioTest version lookups share the accession column, so they skip Ontario reports too.
+        assertThat(infos.getMatchingLabsByAccessionNo("FIXTURELABACCN")).extracting("lab_no_A").containsExactly(otherFacility);
+        assertThat(infos.getMatchingLabs(body)).extracting("lab_no_A").containsOnly(otherFacility);
     }
 
     @org.junit.jupiter.api.Test

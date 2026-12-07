@@ -121,6 +121,42 @@ class ExcellerisOntarioUploadUnitTest {
     }
 
     @Test
+    void shouldUseTheBuiltInOntarioHandler_forTheExcellerisOnFeed() {
+        // Resolved before message_config.xml is read, so an unreadable or edited configuration
+        // cannot send an ExcellerisON envelope to DefaultHandler.
+        assertThat(io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory.getHandler(FEED))
+                .isInstanceOf(ExcellerisOntarioHandler.class);
+        // Handlers that name no rejection keep the upload audit empty.
+        assertThat(new io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.DefaultHandler().getRejectionReason()).isNull();
+        // Mapping rows store the feed name as their lab type.
+        assertThat(io.github.carlos_emr.carlos.commn.model.MeasurementMap.LAB_TYPE.valueOf(FEED).name()).isEqualTo(FEED);
+    }
+
+    @Test
+    void shouldRefuseTheUpload_whenTheFileCannotBeReadAsAnEnvelope(@TempDir Path dir) throws Exception {
+        var props = CarlosProperties.getInstance();
+        String old = props.getProperty("DOCUMENT_DIR");
+        var handler = new ExcellerisOntarioHandler();
+        try (var route = mockStatic(MessageUploader.class)) {
+            Path documents = Files.createDirectory(dir.resolve("documents"));
+            Path outside = Files.writeString(dir.resolve("outside.xml"), "<HL7Messages/>");
+            Path malformed = Files.writeString(documents.resolve("malformed.xml"), "<HL7Messages><Message>");
+            Path folder = Files.createDirectory(documents.resolve("folder.xml"));
+            props.setProperty("DOCUMENT_DIR", dir.resolve("missing").toString());
+            assertThat(handler.parse(null, "qa", malformed.toString(), 1, "")).isNull();
+            props.setProperty("DOCUMENT_DIR", documents.toString());
+            for (Path refused : List.of(outside, documents.resolve("absent.xml"), folder, malformed)) {
+                assertThat(handler.parse(null, "qa", refused.toString(), 1, "")).as(refused.getFileName().toString()).isNull();
+                assertThat(handler.getLastLabNo()).isNull();
+                assertThat(handler.getRejectionReason()).isEqualTo("Invalid ExcellerisON message envelope.");
+            }
+            route.verifyNoInteractions();
+        } finally {
+            if (old == null) props.remove("DOCUMENT_DIR"); else props.setProperty("DOCUMENT_DIR", old);
+        }
+    }
+
+    @Test
     void shouldRejectTheWholeBatch_whenAnEnvelopeIsEmptyMalformedOrPartiallyRouted(@TempDir Path dir) throws Exception {
         var props = CarlosProperties.getInstance();
         String old = props.getProperty("DOCUMENT_DIR");
