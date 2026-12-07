@@ -377,6 +377,17 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         jdbc.update("UPDATE billing SET appointment_no=0,clinic_no=0 WHERE billing_no=?",BILL);
         jdbc.update("UPDATE billingmaster SET demographic_no=985560,appointment_no=0,paymentMethod=0,dx_code1='250' WHERE billingmaster_no=?",MASTER);
         jdbc.update("UPDATE wcb SET w_duration=0 WHERE id=?",wcbId);
+        jdbc.update("UPDATE billingmaster SET bill_amount='12.3' WHERE billingmaster_no=?",MASTER);
+        jdbc.update("UPDATE wcb SET bill_amount='12.3' WHERE id=?",wcbId);
+        var submission=simulateModernBatch();
+        assertThat(submission.getNumClaims()).isEqualTo(1);
+        assertThat(submission.getMspFile()).contains(String.valueOf(MASTER),"0001230");
+        assertThat(submission.getBigTotal()).isEqualByComparingTo("12.30");
+        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
+    }
+
+    private io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission simulateModernBatch() throws Exception {
         var writer=new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter();
         writer.setBillingmasterDAO(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class));
@@ -387,12 +398,23 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         writer.setDemographicManager(patients);
         var provider=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
         org.mockito.Mockito.when(provider.getOhip_no()).thenReturn("91234");
-        var submission=writer.getSubmission(null,true,new io.github.carlos_emr.carlos.providers.data.ProviderData[]{provider},"00001");
-        assertThat(submission.getNumClaims()).isEqualTo(1);
-        assertThat(submission.getMspFile()).contains(String.valueOf(MASTER),"0001234");
-        assertThat(submission.getBigTotal()).isEqualByComparingTo("12.34");
-        assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
+        return writer.getSubmission(null,true,new io.github.carlos_emr.carlos.providers.data.ProviderData[]{provider},"00001");
+    }
+
+    @Test
+    void shouldKeepAmbiguousWcbInvoicesPending_whenTwoFeeLinesShareAnInvoice() {
+        makeWcbSource();
+        jdbc.update("UPDATE billing SET appointment_no=0,clinic_no=0 WHERE billing_no=?", BILL);
+        jdbc.update("UPDATE billingmaster SET demographic_no=985560,appointment_no=0,paymentMethod=0 WHERE billingmaster_no=?", MASTER);
+        jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,demographic_no,appointment_no,paymentMethod,service_date,bill_amount,billing_unit,wcb_id) "
+                + "VALUES (?,?,'W',985560,0,0,'20261101','50','1',?)", MASTER+10, BILL, wcbId);
+        var statuses = "SELECT billingstatus FROM billingmaster WHERE billing_no=? ORDER BY billingmaster_no";
+        var original = jdbc.queryForList(statuses, String.class, BILL);
+        assertThat(original).containsExactly("W", "W");
+        assertThatThrownBy(this::simulateModernBatch).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A WCB invoice must have one open form and one eligible claim");
+        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("W");
+        assertThat(jdbc.queryForList(statuses, String.class, BILL)).isEqualTo(original);
     }
 
     @Test

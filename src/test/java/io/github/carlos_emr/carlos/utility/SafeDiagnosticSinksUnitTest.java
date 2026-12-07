@@ -82,8 +82,8 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         var queries = mock(IndicatorQueryHandler.class);
         registerMock(IndicatorQueryHandler.class, queries);
         var rows = List.of(Map.of(PRIVATE, 42));
-        // The factory binds the template query through setQuery/getQuery and runs the bound
-        // statement with the no-argument execute() (#6882).
+        // The factory hands the template query to the handler, which binds its parameters and
+        // runs the bound statement through the no-argument execute().
         when(queries.getQuery()).thenReturn("SELECT synthetic");
         doReturn(rows).when(queries).execute();
         var template = mock(IndicatorTemplateXML.class);
@@ -96,6 +96,8 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         try (var logs = LogCapture.forLogger(IndicatorBeanFactory.class)) {
             var bean = new IndicatorBeanFactory(template).getIndicatorBean();
             assertThat(bean.getQueryResult()).isEqualTo(rows);
+            assertThat(bean.getQueryString()).isEqualTo("SELECT synthetic");
+            verify(queries).setQuery("SELECT synthetic");
             assertThat(bean.getNotes()).isEqualTo(PRIVATE);
             assertThat(bean.getStringArrayPlots()).contains(PRIVATE, "42");
             assertThat(logs.messages()).contains("Indicator query results prepared")

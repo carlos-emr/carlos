@@ -237,6 +237,7 @@ public final class Factory {
                 return null;
             }
         }
+        boolean ontario = type != null && "ExcellerisON".equals(type.trim());
         Path override = null;
         String setting = CarlosProperties.getInstance().getProperty("LAB_TYPES");
         if (setting != null && !setting.isEmpty()) {
@@ -252,6 +253,7 @@ public final class Factory {
             if (configuration == null) {
                 configuration = bundledPath(Factory.class.getClassLoader());
                 if (configuration == null) {
+                    if (ontario) return ontarioHandler(hl7Body);
                     logger.error("Could not resolve Message configuration file. Using default message handler instead.");
                     MessageHandler handler = new DefaultGenericHandler();
                     handler.init(hl7Body);
@@ -274,6 +276,7 @@ public final class Factory {
             }
 
             if (msgHandler == null) {
+                if (ontario) return ontarioHandler(hl7Body);
                 logger.warn("No message handler specified for type: " + type + ". Using default message handler instead.");
                 MessageHandler mh = new DefaultGenericHandler();
                 mh.init(hl7Body);
@@ -284,13 +287,22 @@ public final class Factory {
                     MessageHandler mh = (MessageHandler) classRef.newInstance();
                     logger.debug("Message handler '" + msgHandler + "' created successfully");
                     mh.init(hl7Body);
+                    if (ontario && !"ExcellerisON".equals(mh.getMsgType())) return null;
                     return (mh);
                 } catch (ClassNotFoundException e) {
+                    if (ontario) {
+                        logger.error("The configured ExcellerisON parser could not read this report");
+                        return null;
+                    }
                     logger.warn("Could not find message handler: " + msgHandler + ". Using default message handler instead.");
                     MessageHandler mh = new DefaultGenericHandler();
                     mh.init(hl7Body);
                     return (mh);
                 } catch (Exception e1) {
+                    if (ontario) {
+                        logger.error("The configured ExcellerisON parser could not read this report");
+                        return null;
+                    }
                     logger.error("Could not create message handler: " + msgHandler + ". Using default message handler instead.", e1);
                     MessageHandler mh = new DefaultGenericHandler();
                     mh.init(hl7Body);
@@ -300,9 +312,15 @@ public final class Factory {
         } catch (NoSuchFileException e) {
             logger.error("Could not default Message configuration file ", e);
         } catch (Exception e) {
-            logger.error("Could not create message handler", e);
+            if (ontario) logger.error("Could not parse ExcellerisON report");
+            else logger.error("Could not create message handler", e);
         }
 
         return null;
+    }
+    private static MessageHandler ontarioHandler(String body) throws ca.uhn.hl7v2.HL7Exception {
+        MessageHandler handler = new ExcellerisOntarioHandler();
+        handler.init(body);
+        return handler;
     }
 }

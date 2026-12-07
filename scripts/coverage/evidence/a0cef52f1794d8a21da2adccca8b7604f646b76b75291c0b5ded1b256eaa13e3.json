@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eb40849e981ce6c853ff579482556c0b8657039a",
+  "comparisonSha256": "02eb92f6c7d8a23173312af64afd82296f575dd1eb94a1fa316aa8ee62d5ba0d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "059a91fd01d7a04fa3b76d9d345c1b537c34a99b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceRequestTokenDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3375baef5da76ca90793525f6d95c18efb2244d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceRequestTokenDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2fff8d6c1143949e126c312fdff3242deadf3932"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OscarOAuthDataProvider.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "58100f1a3407fb5c00624bd48ba1263a643932c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/AuthenticationInWSS4JInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c95b46ccfa82978a0ba7afaebd19bbe23281d1ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAttachmentSpillDirectory.java": {
+      "lines": 75.47169811320755,
+      "instructions": 75.96153846153847,
+      "branches": 60.0,
+      "sourceBlob": "1deb62c6264a79c14d02e893499f9aad4345dbd5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestGuardInInterceptor.java": {
+      "lines": 90.7103825136612,
+      "instructions": 94.01947148817803,
+      "branches": 77.27272727272727,
+      "sourceBlob": "0faeed64191ea6c6ca2f24c52ab815bef772ca38"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "78b308b6dddb63d954d9206f8389f59e38c67e64"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthAuthorizationSessionState.java": {
+      "lines": 100.0,
+      "instructions": 99.33774834437087,
+      "branches": 77.77777777777777,
+      "sourceBlob": "b68d56fed77e668d03cd47225c324405f522de9a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "900817e5271f1104083bff08479593abe551f0ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestGuardInInterceptor.java": {
+      "lines": 80.7843137254902,
+      "instructions": 82.92902066486973,
+      "branches": 65.15151515151516,
+      "sourceBlob": "dca4bc7c3cee41bdf31279065704f19068f50518"
+    }
+  },
+  "baselineCommit": "3a54561c07b8d59fae46095501504befacf1ec8c",
+  "baselineSourceTree": "eb40849e981ce6c853ff579482556c0b8657039a",
+  "baselineReportSha256": "2a4437c5e281cf7baa0480c88df767a4e6f58ec460be61b7ef4b0623029ae268",
+  "baselineLane": "Focused Java 25 Ubuntu 26.04 pre-authentication DoS hardening review-fix unit and embedded Tomcat/CXF/Struts integration suite (#6854)",
+  "baselineTestCounts": {
+    "tests": 273,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "1cd7ea4d3893f9370afc72bf24ee5251106a84e94c815343057adf6e5c168e00",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}

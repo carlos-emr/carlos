@@ -91,6 +91,19 @@ public class OscarRoleObjectPrivilege {
         return results;
     }
 
+    /** Each listed object is an alternative. A denial applies to the object on which it was assigned. */
+    @SuppressWarnings("unchecked")
+    public static boolean hasPrivilegeForAnyObject(String roleNames, String objectNames, String requestedRights) {
+        if (objectNames == null) return false;
+        List<String> objects = Arrays.stream(objectNames.split(",")).map(String::trim)
+                .filter(name -> !name.isEmpty()).toList();
+        for (Vector<Object> grants : getPrivilegeProps(objects).values()) {
+            if (checkPrivilege(roleNames, (Properties) grants.get(0), (List<String>) grants.get(1),
+                    (List<String>) grants.get(2), requestedRights)) return true;
+        }
+        return false;
+    }
+
     public static Vector<Object> getPrivilegeProp(String objName) {
         Properties prop = new Properties();
         Vector<String> roleInObj = new Vector<String>();
@@ -139,15 +152,6 @@ public class OscarRoleObjectPrivilege {
     /**
      * returns the providers roles as properties object
      */
-    private static Properties getVecRole(String roleName) {
-        Properties prop = new Properties();
-        String[] temp = roleName.split("\\,");
-        for (int i = 0; i < temp.length; i++) {
-            prop.setProperty(temp[i], "1");
-        }
-        return prop;
-    }
-
     private static String[] getVecObjectName(String objectName) {
         String[] temp = objectName.split("\\,");
         return temp;
@@ -176,33 +180,41 @@ public class OscarRoleObjectPrivilege {
         return checkPrivilege(roleName, propPrivilege, roleInObj, null, rightCustom);
     }
 
+    // FindSecBugs IMPROPER_UNICODE: role names are case-folded with Locale.ROOT and right checks match ASCII sentinel 'o'; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "role names are case-folded with Locale.ROOT and right checks match ASCII sentinel 'o'; locale-safe hardening tracked in #2496")
     public static boolean checkPrivilege(String roleName, Properties propPrivilege, List<String> roleInObj, List<String> priority, String rightCustom) {
-        boolean ret = false;
-        Properties propRoleName = getVecRole(roleName);
+        if (roleName == null || rightCustom == null) return false;
+        java.util.Set<String> held = new java.util.HashSet<>();
+        for (String name : roleName.split(",")) held.add(name.trim().toLowerCase(Locale.ROOT));
+        int best = Integer.MIN_VALUE;
+        boolean bestIsProvider = false;
+        boolean denied = false;
+        boolean granted = false;
         for (int i = 0; i < roleInObj.size(); i++) {
-            if (!propRoleName.containsKey(roleInObj.get(i))) continue;
-
-            String singleRoleName = roleInObj.get(i);
-            String strPrivilege = propPrivilege.getProperty(singleRoleName);
-            List<String> vecPrivilName = getPrivilege(strPrivilege);
-
-            boolean[] check = {false, false};
-            for (int j = 0; j < vecPrivilName.size(); j++) {
-                check = checkRights(vecPrivilName.get(j), rightCustom);
-
-                if (check[0]) { // get the rights, stop comparing
-                    return true;
-                }
-                if (check[1]) { // get the only rights, stop and return the result
-                    return check[0];
-                }
+            String key = roleInObj.get(i);
+            if (key == null) continue;
+            String role = key.trim().toLowerCase(Locale.ROOT);
+            boolean provider = role.matches("[0-9]+");
+            var rights = getPrivilege(propPrivilege.getProperty(key));
+            boolean rowDenies = rights.stream().anyMatch("o"::equalsIgnoreCase);
+            if ("_all".equals(role) && rowDenies) return "o".equalsIgnoreCase(rightCustom);
+            if (!held.contains(role)) continue;
+            if (provider && rowDenies) return "o".equalsIgnoreCase(rightCustom);
+            int rank = priority == null || i >= priority.size() ? 0
+                    : org.apache.commons.lang3.math.NumberUtils.toInt(priority.get(i), 0);
+            if (rank < best || (rank == best && bestIsProvider && !provider)) continue;
+            if (rank > best || (provider && !bestIsProvider)) {
+                best = rank;
+                bestIsProvider = provider;
+                denied = false;
+                granted = false;
             }
-            if (priority != null && priority.get(i) != null) {
-                // Since higher priority goes first in the list, if priority>0 we can skip the rest
-                if (!priority.get(i).trim().equals("") && !priority.get(i).trim().equals("0")) break;
+            denied |= rowDenies;
+            for (String right : rights) {
+                if (checkRights(right, rightCustom)[0]) granted = true;
             }
         }
-        return ret;
+        return denied ? "o".equalsIgnoreCase(rightCustom) : granted;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

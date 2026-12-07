@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.admin.support.AssignableRoles;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -46,6 +45,7 @@ import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,8 +67,9 @@ import org.springframework.transaction.annotation.Transactional;
  * row still granting the role.</p>
  *
  * <p>Because a role now comes with the login, the server also re-checks which provider it is for
- * ({@link #isEligibleProvider}): a crafted POST must not create a login, and a role, for a
- * provider the form's dropdown withholds from this administrator.</p>
+ * ({@link #isEligibleProvider}) and validates both target provider and role against
+ * {@link UserAdminTargetValidator}: a crafted POST must not create a login, and a role, for a
+ * provider or privileged role the form withholds from this administrator.</p>
  *
  * <p>The login and role audit entries are written strictly, in the same transaction: a granted
  * role must never commit without its audit record, nor an audit record survive a rolled-back
@@ -91,7 +92,9 @@ public class ProviderLoginCreationService {
     private final ProviderDao providerDao;
     private final ProviderSiteDao providerSiteDao;
     private final SecurityInfoManager securityInfoManager;
+    private final UserAdminTargetValidator targetValidator;
 
+    @Autowired
     public ProviderLoginCreationService(SecurityDao securityDao,
                                         SecuserroleDao secuserroleDao,
                                         SecRoleDao secRoleDao,
@@ -99,7 +102,8 @@ public class ProviderLoginCreationService {
                                         ProgramProviderDAO programProviderDao,
                                         ProviderDao providerDao,
                                         ProviderSiteDao providerSiteDao,
-                                        SecurityInfoManager securityInfoManager) {
+                                        SecurityInfoManager securityInfoManager,
+                                        UserAdminTargetValidator targetValidator) {
         this.securityDao = securityDao;
         this.secuserroleDao = secuserroleDao;
         this.secRoleDao = secRoleDao;
@@ -108,43 +112,41 @@ public class ProviderLoginCreationService {
         this.providerDao = providerDao;
         this.providerSiteDao = providerSiteDao;
         this.securityInfoManager = securityInfoManager;
+        this.targetValidator = targetValidator;
     }
 
     /**
      * Role names the acting administrator may give a new login.
      *
-     * <p>Same list as the Assign Role to Provider dropdown: every configured role, less the
-     * multisite super-root role for a site-scoped administrator ({@link AssignableRoles}). The
-     * Add a Login Record form renders this list and the server checks the submitted role against
-     * it, so a crafted POST cannot hand out a role the dropdown withholds.</p>
+     * <p>Delegates to {@link UserAdminTargetValidator#assignableRoleNames(LoggedInInfo)} so
+     * delegated {@code _admin.userAdmin w} callers without full {@code _admin w} cannot assign
+     * {@code admin} or any role granting {@code _admin} / {@code _all}, and multisite site-scoped
+     * administrators cannot assign {@code multioffice.admin.role.name}.</p>
      *
-     * @param loggedInInfo the administrator creating the login
-     * @return assignable role names in role-name order; never {@code null}
+     * @param loggedInInfo LoggedInInfo the administrator creating the login
+     * @return List&lt;String&gt; assignable role names in role-name order; never {@code null}
      */
     @Transactional(readOnly = true)
     public List<String> assignableRoleNames(LoggedInInfo loggedInInfo) {
-        return AssignableRoles.filter(
-                secRoleDao.findAllOrderByRole().stream().map(SecRole::getName).toList(),
-                hasSiteAccessPrivacy(loggedInInfo),
-                IsPropertiesOn.isMultisitesEnable(),
-                CarlosProperties.getInstance().getProperty("multioffice.admin.role.name", ""));
+        return targetValidator.assignableRoleNames(loggedInInfo);
     }
 
     /**
      * Whether the administrator may create a login for this provider.
      *
-     * <p>The same rule the Add a Login Record Provider dropdown applies: an active provider whose
-     * number is not a system or imported one ({@code -} prefix), and, for a site-scoped
-     * administrator on a multisite install, one sharing a site with them. The caller still
-     * refuses a provider that already has a login.</p>
+     * <p>Requires an active non-system provider within the acting administrator's site and
+     * privilege-dominance boundary ({@link UserAdminTargetValidator#mayAdministerProvider}).</p>
      *
-     * @param loggedInInfo the administrator creating the login
-     * @param providerNo   the submitted provider number
-     * @return {@code true} when the dropdown would have offered this provider
+     * @param loggedInInfo LoggedInInfo the administrator creating the login
+     * @param providerNo   String the submitted provider number
+     * @return boolean {@code true} when the dropdown would have offered this provider
      */
     @Transactional(readOnly = true)
     public boolean isEligibleProvider(LoggedInInfo loggedInInfo, String providerNo) {
         if (providerNo == null || providerNo.isEmpty() || providerNo.startsWith("-")) {
+            return false;
+        }
+        if (!targetValidator.mayAdministerProvider(loggedInInfo, providerNo)) {
             return false;
         }
         if (IsPropertiesOn.isMultisitesEnable() && hasSiteAccessPrivacy(loggedInInfo)) {
@@ -163,23 +165,26 @@ public class ProviderLoginCreationService {
     /**
      * Persists a new login and gives its provider the chosen role.
      *
-     * <p>The caller has already validated the credentials and checked {@code roleName} against
-     * {@link #assignableRoleNames(LoggedInInfo)}; the role is looked up again here so a role
-     * deleted in the meantime fails the whole creation instead of writing a dangling name.</p>
+     * <p>Enforces target-provider and assignable-role boundaries directly inside the write service
+     * via {@link UserAdminTargetValidator} before persisting either row.</p>
      *
-     * @param loggedInInfo the administrator creating the login, recorded on the audit entries
-     * @param login        the unsaved login row, with its provider number set
-     * @param roleName     the role the administrator selected
-     * @throws UnknownRoleException when {@code roleName} names no configured role; nothing is
-     *                              written
-     * @throws RuntimeException     when an audit entry cannot be persisted; the transaction,
-     *                              including the login and the role, rolls back
+     * @param loggedInInfo LoggedInInfo the administrator creating the login, recorded on the audit entries
+     * @param login        Security the unsaved login row, with its provider number set
+     * @param roleName     String the role the administrator selected
+     * @throws UnknownRoleException when {@code roleName} names no configured role; nothing is written
+     * @throws SecurityException    when the target provider or role is outside the actor's allowed scope
+     * @throws RuntimeException     when an audit entry cannot be persisted; the transaction rolls back
      */
     public void createLoginWithRole(LoggedInInfo loggedInInfo, Security login, String roleName) {
         Objects.requireNonNull(loggedInInfo, "loggedInInfo");
+        targetValidator.lockForStaffAdministration(loggedInInfo);
         SecRole role = roleName == null ? null : secRoleDao.findByName(roleName);
         if (role == null) {
             throw new UnknownRoleException();
+        }
+        if (!targetValidator.mayAdministerProvider(loggedInInfo, login.getProviderNo())
+                || !targetValidator.mayAssignRole(loggedInInfo, role.getName())) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
 
         securityDao.persist(login);

@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -78,6 +79,8 @@ public class HRMDownloadFile2Action extends ActionSupport {
         return inline ? "inline" : "attachment";
     }
 
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws Exception {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -123,22 +126,27 @@ public class HRMDownloadFile2Action extends ActionSupport {
         }
 
         byte[] data = report.getBinaryContent();
+        if (data == null || data.length == 0) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        String originalExtension = report.getFileExtension();
+        String extension = originalExtension == null ? "" : originalExtension.strip();
 
 
-        String fileExtension = Objects.toString(report.getFileExtension(), "");
         String rawFileName = Objects.toString(report.getLegalLastName(), "")
                 + "-" + Objects.toString(report.getLegalFirstName(), "")
                 + "-" + Objects.toString(report.getFirstReportClass(), "")
-                + fileExtension;
+                + extension;
 
-        String contentType = switch (fileExtension) {
+        String contentType = switch (extension.toLowerCase(java.util.Locale.ROOT)) {
             case ".pdf" -> "application/pdf";
-            case ".tiff" -> "image/tiff";
+            case ".tif", ".tiff" -> "image/tiff";
             case ".rtf" -> "text/enriched";
-            case ".jpg" -> "image/jpeg";
+            case ".jpg", ".jpeg" -> "image/jpeg";
             case ".gif" -> "image/gif";
             case ".png" -> "image/png";
-            case ".html" -> "text/html";
+            case ".htm", ".html" -> "text/html";
             default -> "application/octet-stream";
         };
 
@@ -160,7 +168,7 @@ public class HRMDownloadFile2Action extends ActionSupport {
         // strict filename sanitization (stripping quotes, backslashes, semicolons, slashes, and
         // control chars while preserving legitimate Unicode names).
         response.setHeader("Content-Disposition",
-                ContentDispositionHeader.buildStrict(disposition, rawFileName, "hrm_report" + fileExtension));
+                ContentDispositionHeader.buildStrict(disposition, rawFileName, "hrm_report" + extension));
 
         try (ServletOutputStream out = response.getOutputStream()) {
             out.write(data);

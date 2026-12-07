@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -69,7 +68,7 @@ class BcAntenatalRecordPageOneJspIntegrationTest {
         when(properties.findByName("resource")).thenReturn(List.of());
         server = JspRenderServer.builder(directory)
                 .jsp(BCAR_2020_PAGE_1, BCAR_PAGE_1)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x")
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicExtDao.class, demographicExt)
                 .bean(PropertyDao.class, properties)
