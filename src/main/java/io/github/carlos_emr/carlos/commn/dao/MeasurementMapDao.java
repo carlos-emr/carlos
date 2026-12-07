@@ -60,6 +60,26 @@ public interface MeasurementMapDao extends AbstractDao<MeasurementMap> {
 
     public List<Object[]> findMeasurements(String labType, String idCode, String name);
 
+    /**
+     * Resolves an ExcellerisON observation code to its single flowsheet destination.
+     *
+     * <p>A clinic's {@code ExcellerisON} mapping for the identifier always decides, even when it
+     * has no flowsheet target. Only when the clinic has none may the stock PATHL7 LOINC dictionary
+     * be used, and only for a canonical self-mapped code ({@code loinc_code = ident_code}) whose
+     * identifier is a LOINC code with a valid check digit.</p>
+     *
+     * @param identifier the observation identifier (OBX-3.1), trimmed, never null
+     * @param observationName the observation name (OBX-3.2) to match the mapping name against, or
+     *                        {@code null} to match on the identifier alone
+     *                        ({@code MAP_BY_IDENTIFIER_AND_NAME} off)
+     * @param sharedLoinc whether the observation's coding system permits the canonical PATHL7
+     *                    fallback (standard LOINC or unspecified)
+     * @return a one-element list holding {@code [measurementType (String), measuringInstruction
+     *         (String)]}, or an empty list when the code is unknown or maps to more than one LOINC
+     *         code or flowsheet destination; the code then needs mapping
+     */
+    List<Object[]> findOntarioFlowsheet(String identifier, String observationName, boolean sharedLoinc);
+
     public List<MeasurementMap> findMeasurementsByName(String searchString);
 
     public List<MeasurementMap> searchMeasurementsByName(String searchString);

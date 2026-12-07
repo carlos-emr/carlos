@@ -647,3 +647,23 @@ zero, and no waiver was added. The 69 unreviewed zero floors on other sources ar
 unchanged. This is a focused measurement, not the release-lane union, and it does
 not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae.json)
+
+## PR #6971 ExcellerisON coverage
+
+The focused measurement at `d8989657930b` covers the 22 Java sources changed by
+PR #6971 (ExcellerisON uploads, mapping and corrections, continuing #6965).
+Six of them had no floor, and 16 had floors bound to earlier source blobs. One JDK 25
+Maven run with JaCoCo 0.8.16 ran the 220 lab, HL7, measurement and lab-upload test
+classes: 2,784 cases, no failures or errors, and 64 skips. Against the fixed comparison
+base, the 22 sources have 749 changed executable lines. The run covered 678 of them
+(90.52%), with 90.31% of their instructions and 82.66% of their branches.
+
+This measurement has no zero floor. The upload `ExcellerisOntarioHandler` record
+was a seed zero floor; it is now 91.67% of lines. The importer raised floors on
+`ExcellerisOntarioHandler` (parser), `LabUploadWs` and `LabService`. It kept 10
+sources' earlier floors, which exceed this focused run. Most of the shortfall is
+in lines that other merged PRs changed in the same comparison, for example the
+CDS export reads in `MeasurementsExtDaoImpl` and `Hl7TextInfoDaoImpl`. Those floors
+still have to be met by the release-lane union. No waiver was added. This
+measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/f197956e3371f7b8fd02cf3cd3225743137f8885773e13a4531d7e36840cc711.json)

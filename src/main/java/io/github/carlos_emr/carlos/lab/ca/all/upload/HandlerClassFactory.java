@@ -45,6 +45,7 @@ import org.jdom2.input.SAXBuilder;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.DefaultHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 
 import java.io.InputStream;
@@ -72,6 +73,11 @@ public final class HandlerClassFactory {
         if (type == null || type.equals("")) {
             logger.debug("Type not specified using Default Handler");
             return (new DefaultHandler());
+        }
+        // ExcellerisON is built in: an unreadable or edited message_config.xml must not route its XML
+        // envelopes to DefaultHandler, which would read the envelope as one HL7 message.
+        if ("ExcellerisON".equals(type)) {
+            return new ExcellerisOntarioHandler();
         }
         try (InputStream is = HandlerClassFactory.class.getClassLoader().getResourceAsStream("io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml")) {
             logger.info("HandlerClassFactory.getHandler: Loading config from io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml, stream is: {}", is != null ? "valid" : "null");
