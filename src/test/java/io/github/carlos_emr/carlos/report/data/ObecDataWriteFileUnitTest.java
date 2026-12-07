@@ -21,8 +21,10 @@
  */
 package io.github.carlos_emr.carlos.report.data;
 
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Properties;
 
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +33,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * Unit tests for {@link ObecData#writeFile(String, Properties)} primary-write vs best-effort-outbox
@@ -96,4 +102,31 @@ class ObecDataWriteFileUnitTest {
         assertThat(Files.readString(obecDir.resolve(first))).isEqualTo("OBEC-FIRST");
         assertThat(Files.readString(obecDir.resolve(second))).isEqualTo("OBEC-SECOND");
     }
+    @Test
+    void shouldReturnNoFilename_whenEveryCandidateAlreadyExists() {
+        Properties properties = new Properties();
+        properties.setProperty("DOCUMENT_DIR", documentDir.toString());
+
+        try (var files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            files.when(() -> Files.write(any(Path.class), any(byte[].class),
+                    eq(StandardOpenOption.CREATE_NEW), eq(StandardOpenOption.WRITE)))
+                    .thenThrow(new FileAlreadyExistsException("synthetic collision"));
+
+            assertThat(new ObecData().writeFile("OBEC", properties)).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepThePrimaryFile_whenTheOutboxCopyFails() throws Exception {
+        Properties properties = new Properties();
+        properties.setProperty("DOCUMENT_DIR", documentDir.toString());
+        Path outbox = Files.createFile(documentDir.resolve("not-a-directory"));
+        properties.setProperty("ONEDT_OUTBOX", outbox.toString());
+
+        String name = new ObecData().writeFile(null, properties);
+
+        assertThat(name).isNotEmpty();
+        assertThat(Files.readString(documentDir.resolve(ObecData.OBEC_SUBDIRECTORY).resolve(name))).isEmpty();
+    }
+
 }
