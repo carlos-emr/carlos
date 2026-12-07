@@ -1142,6 +1142,8 @@ public class CaseManagementView2Action extends ActionSupport {
      * @throws SecurityException if patient, record or chart-program access is refused
      * @throws IOException if an invalid or missing note response cannot be written
      */
+    // FindSecBugs XSS_SERVLET: JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink")
     public String viewNote() throws IOException {
         String patient = requestPatientOrBadRequest();
         if (patient == null) return NONE;
@@ -1187,8 +1189,19 @@ public class CaseManagementView2Action extends ActionSupport {
                 List.of(note), programId).isEmpty()) {
             throw new SecurityException("Note access denied");
         }
-        request.setAttribute("noteStr", note.getNote());
         boolean raw = Boolean.parseBoolean(request.getParameter("raw"));
+        if (raw && "json".equals(request.getParameter("format"))) {
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            response.setHeader("Cache-Control", "no-store");
+            ObjectNode editorNote = objectMapper.createObjectNode();
+            editorNote.put("noteId", note.getId().toString());
+            editorNote.put("patient", patient);
+            editorNote.put("text", Objects.toString(note.getNote(), ""));
+            response.getWriter().write(editorNote.toString());
+            return NONE;
+        }
+        request.setAttribute("noteStr", note.getNote());
         request.setAttribute("raw", raw);
         return "displayNote";
     }

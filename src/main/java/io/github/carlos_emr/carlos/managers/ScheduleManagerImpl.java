@@ -344,6 +344,13 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Override
     @Transactional
     public Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion) {
+        return removeAppointment(loggedInInfo, appointmentId, expectedVersion, null);
+    }
+
+    @Override
+    @Transactional
+    public Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion,
+                                         java.util.function.Consumer<Appointment> beforeRemoval) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "d", null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
@@ -355,6 +362,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
         AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, current.getDemographicNo(), "d");
         if (hasVersion && !current.getEditVersion().equals(expectedVersion)) {
             throw new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION);
+        }
+        if (beforeRemoval != null) {
+            beforeRemoval.accept(current);
         }
         // The archive row names who removed an appointment nobody had edited since it was booked.
         if (current.getLastUpdateUser() == null || current.getLastUpdateUser().isEmpty()) {

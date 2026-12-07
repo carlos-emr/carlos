@@ -12,7 +12,7 @@ on:
       - 'scripts/**'
       - 'local_repo/**'
       - 'pom.xml'
-      - 'dependency-lock.json'
+      - 'dependencies-lock.json'
       - 'package*.json'
   push:
     branches: [main, 'release/**']
@@ -24,7 +24,7 @@ on:
       - 'scripts/**'
       - 'local_repo/**'
       - 'pom.xml'
-      - 'dependency-lock.json'
+      - 'dependencies-lock.json'
       - 'package*.json'
   workflow_dispatch:
 
@@ -108,7 +108,7 @@ jobs:
           repository: carlos-emr/carlos-ctl
           # Manual/default-branch jobs must not execute a runtime-selected external ref.
           # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: 1cceef2b960f93cebc278f46ccf54b3be9885696
+          ref: 0b7f5568bef046327a99f6f87620176d9e036201
           path: target/companion-cli/source
           persist-credentials: false
       - name: Build and verify the companion package from source
@@ -136,6 +136,7 @@ jobs:
         province: [on, bc]
     env:
       CARLOS_DISPOSABLE_HOST: 'true'
+      FAX_TRANSPORT_STUB: 'on'
       APT_FORCE_HTTPS: 'true'
       CARLOS_PROVINCE: ${{ matrix.province }}
       CONTAINER: carlos-pr-smoke
@@ -182,26 +183,39 @@ jobs:
       - name: Exercise installed HTTPS and database contracts
         id: installed_browser
         run: |
-          bash scripts/deb-docker-validation.sh suite \
-            --only application-health --only drug-search --only schedule-links \
-            --only rx-preview-drug-info --only rx-medication-preservation --only bpmh-form \
-            --only eform-visual-widgets --only audit-log-chart-read \
+          docker exec "$CONTAINER" bash -eu -c '
+            install -d -m 0700 /root/package-smoke-faults
+            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" >> /root/suite-env.sh
+          '
+          cpp_checks=(--only cpp-note-extension-archive)
+          if [[ "$CARLOS_PROVINCE" == on ]]; then
+            cpp_checks+=(--only provider-preferences-cpp-dx)
+          fi
+          bash scripts/deb-docker-validation.sh suite --expect-all \
+            "${cpp_checks[@]}" \
+            --only gap-clinical-chart-notes-pagination \
+            --only echart-two-patient-isolation --only echart-note-lifecycle \
+            --only consultation-fax-account --only consultation-fax-account-transport \
+            --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
+            --only schedule-links --only schedule-month-week-links --only schedule-views \
+            --only rx-preview-drug-info --only rx-original-version \
+            --only rx-medication-preservation --only bpmh-form \
+            --only eform-visual-widgets --only audit-log-chart-read --only echart-notes-pagination-retry \
             --only lab-version-ingestion --only lab-qualified-results \
-            --only report-cdm --only cdm-measurement-report
-      - name: Capture server errors after an installed browser failure
-        if: failure() && steps.installed_browser.outcome == 'failure'
+            --only native-cast-inbox-lab-dates --only measurement-map-admin \
+            --only double-submit-chart-note --only report-cdm --only cdm-measurement-report \
+            --only report-by-template --only report-by-template-tabs --only report-by-template-least-privilege
+      - name: Verify server errors across the installed browser run
+        if: always() && (steps.installed_browser.outcome == 'success' || steps.installed_browser.outcome == 'failure')
         run: |
           mkdir -p "$LOG_DIR"
           set +e
-          bash scripts/deb-docker-validation.sh audit > "$LOG_DIR/server-error-audit.log" 2>&1
+          bash scripts/deb-docker-validation.sh audit --fault-receipts /root/package-smoke-faults > "$LOG_DIR/server-error-audit.log" 2>&1
           audit_exit=$?
           set -e
           printf '{"exit":%s}\n' "$audit_exit" > "$LOG_DIR/server-error-audit-exit.json"
-          # Unknown application errors are diagnostic evidence for the failed
-          # browser job. An operational failure of the collector also fails.
-          if [ "$audit_exit" -gt 1 ]; then
-            exit "$audit_exit"
-          fi
+          cat "$LOG_DIR/server-error-audit.log"
+          exit "$audit_exit"
       - name: Retain install and browser diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

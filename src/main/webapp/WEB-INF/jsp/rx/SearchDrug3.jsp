@@ -1001,9 +1001,9 @@ function renderRxStage() {
                                                     <a href="javascript:goOMD();" title="<fmt:message key="SearchDrug.help.OMD"/>"><fmt:message key="SearchDrug.msgOMDLookup"/></a>
                                                     <%}%>
                                                     <security:oscarSec roleName="<%=roleName2$%>" objectName="_rx" rights="x">
-                                                    <input id="saveButton" type="button"  class="btn btn-primary btn-sm" onclick="updateSaveAllDrugsPrintCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveAndPrint"/>" title="<fmt:message key="SearchDrug.help.SaveAndPrint"/>" />
+                                                    <input id="saveButton" type="button"  class="btn btn-primary btn-sm" onpointerdown="keepQuantityFocusedUntilSaveClick(event)" onclick="this.focus(); updateSaveAllDrugsPrintCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveAndPrint"/>" title="<fmt:message key="SearchDrug.help.SaveAndPrint"/>" />
                                                     </security:oscarSec>
-                                                    <input id="saveOnlyButton" type="button"  class="btn btn-secondary btn-sm" onclick="updateSaveAllDrugsCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveOnly"/>" title="<fmt:message key="SearchDrug.help.Save"/>"/>
+                                                    <input id="saveOnlyButton" type="button"  class="btn btn-secondary btn-sm" onpointerdown="keepQuantityFocusedUntilSaveClick(event)" onclick="this.focus(); updateSaveAllDrugsCheckContinue();" value="<fmt:message key="SearchDrug.msgSaveOnly"/>" title="<fmt:message key="SearchDrug.help.Save"/>"/>
                                                 </div>
                                             </td>
 
@@ -2147,24 +2147,10 @@ function renderRxStage() {
         var data="demoNo="+demoNo+"&showall=<%=showall%>&rand=" +  Math.floor(Math.random()*10001);
         var url= ctx + "/rx/rePrescribe2";
         data += "&method=repcbAllLongTerm";
-        var pricePanels = '#rxText [id^="cost_"]';
-        var previouslyStaged;
         CarlosAjax.updater({success: 'rxText'}, url, {
             onFailure: reportRefusedRequest, method: 'post', parameters: data, insertion: 'bottom',
-            onSuccess: function () {
-                previouslyStaged = new Set(document.querySelectorAll(pricePanels));
-                renderRxStage();
-            },
-            onComplete: function (transport) {
-                // This path inserts the cards without running their inline calculation scripts.
-                if (!transport.updateSucceeded) return;
-                for (const panel of document.querySelectorAll(pricePanels)) {
-                    if (!previouslyStaged.has(panel)) {
-                        refreshDrugPrice(panel.id.slice('cost_'.length), panel.dataset.priceQuantity);
-                    }
-                }
-            }
-				});
+            evalScripts: true, onSuccess: renderRxStage
+        });
         return false;
     }
 
@@ -2489,77 +2475,67 @@ function popForm2(scriptId, saveAndPrint){
 					alertNode.textContent = text;
 				}
 
-				var cache = {};
-				jQuery("#searchString").autocomplete({
-					source: function (request, response) {
+				let drugSearchSequence = 0;
+				let pendingDrugSearch = null;
 
-						var term = request.term.toUpperCase(),
-							element = this.element,
-							cache = this.element.data('autocompleteCache') || {},
-							foundInCache = false;
+				function cancelDrugSearch() {
+					drugSearchSequence++;
+					if (pendingDrugSearch) {
+						pendingDrugSearch.abort();
+						pendingDrugSearch = null;
+					}
+				}
 
-						jQuery.each(cache, function (key, data) {
-							if (term.indexOf(key) === 0 && data.length > 0) {
-								response(jQuery.map(cache.results, function (item) {
-									return toDrugSearchItem(item, request.term);
-								}))
-
-								foundInCache = true;
-							}
-						});
-
-						if (foundInCache) {
-							// A cache hit is a successful search too, so clear any
-							// alert left by an earlier failure -- otherwise it stays
-							// on screen while results are being returned normally.
-							setDrugSearchAlert(null);
-							return;
-						}
-
-						let param = jQuery('#drugCategorySet').serialize()
-							+ "&"
-							+ jQuery('#searchParamSet').serialize()
-							+ "&query="
-							+ request.term.toUpperCase();
-						jQuery.ajax({
+				const drugSearchBox = jQuery("#searchString");
+				function closePreviousDrugSuggestions() {
+					cancelDrugSearch();
+					drugSearchBox.autocomplete("close");
+				}
+				drugSearchBox.on("input", closePreviousDrugSuggestions);
+				jQuery("#searchParamSet, #drugCategorySet").on("change", function () {
+					closePreviousDrugSuggestions();
+					drugSearchBox.autocomplete("search");
+				});
+				drugSearchBox.autocomplete({
+					source: function (request, respond) {
+						cancelDrugSearch();
+						const sequence = drugSearchSequence;
+						const parameters = jQuery("#drugCategorySet").serialize()
+							+ "&" + jQuery("#searchParamSet").serialize()
+							+ "&query=" + encodeURIComponent(request.term.toUpperCase());
+						const search = jQuery.ajax({
 							url: "${ctx}/rx/searchDrug",
-							type: 'POST',
-							data: param,
+							type: "POST",
+							timeout: 30000,
+							data: parameters,
 							dataType: "json",
 							success: function (data) {
-								cache[term] = data;
-								element.data('autocompleteCache', cache);
-								setDrugSearchAlert(null);
-
-								response(jQuery.map(data.results, function (item) {
-									return toDrugSearchItem(item, request.term);
-								}))
-							},
-							// Without this the search failed silently: dataType "json" means any
-							// non-JSON reply -- a 502 from nginx, the 500.jsp this action forwards
-							// to on a DrugRef error, a WAF block, a session-expiry redirect -- is a
-							// parse failure that never reaches success(), so the autocomplete list
-							// simply never opened. A tester reported it as "it posts but nothing
-							// returns", with no way to tell a failure from a drug that genuinely
-							// has no matches.
-							error: function (xhr, textStatus) {
-								// Close the pending autocomplete request so the widget is not left
-								// spinning, then say so where the user is already looking for
-								// DrugRef status. msgDrugrefUnavailableContact and #statusDisplay
-								// both come from TopLinks2.jspf, included by this page, so the
-								// wording is the already-translated oscarRx.drugrefUnavailableContact
-								// rather than a new hardcoded English string.
-								response([]);
-								console.error('drug search failed', xhr.status, textStatus);
-								// An aborted request is the page being navigated away from or the
-								// widget superseding an in-flight search; nothing failed, so do not
-								// accuse DrugRef of being down.
-								if (xhr.statusText === 'abort' || (xhr.status === 0 && textStatus === 'abort')) {
+								if (sequence !== drugSearchSequence) {
+									respond([]);
 									return;
 								}
-								setDrugSearchAlert(msgDrugrefUnavailableContact);
+								if (!data || !Array.isArray(data.results) || !data.results.length
+										|| data.results.some(item => !item || item.id == null)) {
+									setDrugSearchAlert(msgDrugrefUnavailableContact);
+									respond([]);
+									return;
+								}
+								setDrugSearchAlert(null);
+								respond(jQuery.map(data.results, function (item) {
+									return toDrugSearchItem(item, request.term);
+								}));
+							},
+							error: function (xhr, status) {
+								respond([]);
+								if (sequence === drugSearchSequence && status !== "abort" && xhr.statusText !== "abort") {
+									setDrugSearchAlert(msgDrugrefUnavailableContact);
+								}
 							}
-						})
+						});
+						pendingDrugSearch = search;
+						search.always(function () {
+							if (pendingDrugSearch === search) pendingDrugSearch = null;
+						});
 					},
 					delay: 400,
 					minLength: 3,
@@ -3074,8 +3050,19 @@ function getReRxCheckboxByUiRefId(uiRefId) {
     return document.getElementById('reRxCheckBox_' + uiRefId);
 }
 
-function updateQty(element) {
-    return requestRxCalculation(element, 'updateQty', false);
+// Quantity blur displays a calculation status above the buttons. Keep the pressed
+// button under the pointer until a real click (including touch) has completed.
+function keepQuantityFocusedUntilSaveClick(event) {
+    if (event.isPrimary && event.button === 0 && document.activeElement?.matches('#drugForm input[id^="quantity_"]')) {
+        event.preventDefault();
+    }
+}
+
+function updateQty(element, nextFocus) {
+    // The button's click focuses it and commits the edit before the existing save
+    // validation runs. A refused calculation still blocks both saving and printing.
+    const movingToSave = nextFocus?.id === 'saveButton' || nextFocus?.id === 'saveOnlyButton';
+    return requestRxCalculation(element, 'updateQty', false, movingToSave);
 }
 
 function parseIntr(element, deferPrice) {
@@ -3120,7 +3107,7 @@ function markRxTextInput(field) {
     showRxCalculationState(card, rand);
 }
 
-function requestRxCalculation(element, action, deferPrice) {
+function requestRxCalculation(element, action, deferPrice, finishBeforeSave = false) {
     if (!element) return false;
     const rand = element.id.split('_')[1];
     const card = document.getElementById('set_' + rand);
@@ -3168,7 +3155,7 @@ function requestRxCalculation(element, action, deferPrice) {
         + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId;
 
     CarlosAjax.request(ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
-        method: 'POST', parameters: data, synchronous: instructions,
+        method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
         requestHeaders: {Accept: 'application/json'},
         onFailure: fail,
         onSuccess(transport) {

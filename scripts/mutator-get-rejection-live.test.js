@@ -241,4 +241,3 @@ test('demographic merge mutation action resolves to admin/MergeRecords instead o
   );
   assert.deepEqual(routes, ['admin/MergeRecords']);
 });
-

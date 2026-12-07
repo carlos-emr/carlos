@@ -360,6 +360,22 @@
       "notes": "Issue #4429: anonymous /ws/services rejections write a bounded number of OAUTH_LOGIN_FAILURE audit rows; with EXPECT_FRONT_DOOR=true the packaged nginx answers 429 for a /ws/services and /ws/oauth/authorize burst without throttling /login. Creates no fixture; trips the rate limit for the caller briefly."
     },
     {
+      "name": "preauth-dos-hardening",
+      "script": "scripts/preauth-dos-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "PREAUTH_DOS_SCREENSHOT_DIR"
+      ],
+      "notes": "Umbrella #6854 (#6563, #6587, #6588, #6592, #6676, #6677): verifies anonymous ?request_locale= creates no session cookie, anonymous POST /ws/oauth/authorize fails closed, multipart/gzip SOAP POSTs are refused, unprotected multipart GET /index passes, and normal clinician login and heartbeat remain healthy."
+    },
+    {
       "name": "application-health",
       "script": "scripts/application-health-playwright-checks.js",
       "tiers": [
@@ -5082,8 +5098,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Seeds and removes one marker-named provider, its security row (hash/PIN copied from the test login) and a doctor role; edits, deletes and re-logs-in through Administration > User Management.",
-      "notes": "Fails on 2026.08: the edit page loads a missing admin/bcArStyle.css (console MIME error) and Delete Record throws DetachedObjectException, leaving the login in place."
+      "fixtures": "A synthetic ordinary provider and login, one delegated staff login with a run-specific role and one synthetic clinic administrator. Cleanup removes their owned logins, roles and audit rows.",
+      "notes": "The full clinic administrator sees the protected login in search. Delegated staff can find, edit and remove the ordinary account and cannot see the protected account. The renamed ordinary login signs in with the same credentials until deletion."
     },
     {
       "name": "provider-record-admin",
@@ -5566,8 +5582,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone.",
-      "notes": "Fails on 2026.08: Delete Template submits a runtime-built form without a CSRF token (403), and the WAF blocks saving a template with <param> (CRS 941160)."
+      "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone."
     },
     {
       "name": "admin-facility-messages",
@@ -20223,6 +20238,54 @@
       ],
       "fixtures": "Owned FAKE- patient, temporary encounterForm G36 registration, one throwawayLoginFixture login, synthetic formGrowth0_36 and desaprisk rows, and snapshotted/restored clinic property rows (resource_baseurl, resource_helpHtml); cleanup removes all owned rows and restores the property snapshot with zero residue. Clinic-wide property rows are shared, so this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "#3056 (#2766, #2775, #2773, #2778, #2776, #2426, #5837, #5962): exercises provider signature/address encoding, HelpHtmlSanitizer on clinic help HTML, ProviderView2Action POST/allowlist checks, preference_action 400 guard, swipe card encoding, Growth 0-36 form attribute encoding, and JSON-backed antenatal planner checkbox restoration."
+    },
+    {
+      "name": "front-door-context-isolation",
+      "script": "scripts/front-door-context-isolation-playwright-checks.js",
+      "tiers": [
+        "front-door"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "FRONT_DOOR_ISOLATION_SCREENSHOT_DIR"
+      ],
+      "notes": "Read-only #6679: verifies packaged nginx front door redirects / and /favicon.ico, serves /carlos and authenticated CARLOS login under hardened CATALINA_BASE and ReadWritePaths, returns 404 for unknown top-level paths outside /, /favicon.ico, and /carlos, and returns 400 on dot/matrix escape probes."
+    },
+    {
+      "name": "http-policy-csp",
+      "script": "scripts/http-policy-csp-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "env": [
+        "CSP_SCREENSHOT_DIR"
+      ],
+      "notes": "#6642 / #6891: extracts shipped enforcing CSP policies from ResponseDefaultsFilter, EFormContentSecurityPolicy, and nginx carlos-emr-limits.conf and verifies real Chromium enforcement of form-action, base-uri, object-src, frame-ancestors, OAuth exact-origin callback redirects, and nonce script-src."
+    },
+    {
+      "name": "ws-rest-auth-csrf-path-hardening",
+      "script": "scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [
+        "WS_HARDENING_SCREENSHOT_DIR"
+      ],
+      "notes": "#6862 (#6567, #6589, #6591, #6801, #6776, #6655): read-only verification of Phase.READ /ws/rs early 401 auth, session REST CSRF protection, XML/JAXB error redaction, canonical context-path destinations, and ;jsessionid= POST enforcement on appointmentaddrecordprint."
     }
   ]
 }

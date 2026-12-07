@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "ba49a0e2626cf0269fc5580d459b9e8c006fa07982ca445b24d3b587beb7333a",
+ "migration_sha256": "ed50ca285b15db95f3920b72fb4c31c78e19a82609d4aff45d77f88109815999",
  "province": "on",
  "schema": {
   "checks": [
@@ -9831,7 +9831,7 @@
    [
     "billing_on_cheader1",
     "hin",
-    "char(10)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -10875,7 +10875,7 @@
    [
     "billing_on_filename",
     "providerohipno",
-    "varchar(6)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -11067,7 +11067,7 @@
    [
     "billing_on_header",
     "provider_reg_num",
-    "varchar(6)",
+    "varchar(255)",
     "YES",
     "''",
     "",
@@ -11115,7 +11115,7 @@
    [
     "billing_on_header",
     "specialty",
-    "char(2)",
+    "varchar(255)",
     "YES",
     "'00'",
     "",
@@ -115023,7 +115023,7 @@
    [
     "hl7TextInfo",
     "discipline",
-    "varchar(100)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -118947,7 +118947,7 @@
    [
     "measurementMap",
     "lab_type",
-    "varchar(10)",
+    "varchar(255)",
     "NO",
     null,
     "",

@@ -88,6 +88,9 @@ public final class ScheduleEditTemplate2Action extends ActionSupport {
             return NONE;
         }
 
+        ScheduleSiteAccessValidator.requireProviderAccess(
+                securityInfoManager, loggedInInfo, request.getParameter("providerid"), true);
+
         return SUCCESS;
     }
 }

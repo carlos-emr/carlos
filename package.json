@@ -4,7 +4,10 @@
   "private": true,
   "scripts": {
     "test:xss-encoding-playwright": "node scripts/xss-encoding-playwright-checks.js",
+    "test:front-door-context-isolation-playwright": "node scripts/front-door-context-isolation-playwright-checks.js",
     "test:xss-issue-3056-playwright": "node scripts/xss-issue-3056-playwright-checks.js",
+    "test:http-policy-csp-playwright": "node scripts/http-policy-csp-playwright-checks.js",
+    "test:ws-rest-auth-csrf-path-hardening": "node scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
     "test:dependency-tables-playwright": "node scripts/dependency-tables-playwright-checks.js",
     "test:chart-draw-playwright": "node scripts/chart-draw-playwright-checks.js",
     "test:rx-reprint-authorization-playwright": "node scripts/rx-reprint-authorization-playwright-checks.js",
@@ -270,6 +273,7 @@
     "test:oauth-token-lifecycle-playwright": "node scripts/oauth-token-lifecycle-playwright-checks.js",
     "test:oauth-rest-surfaces-playwright": "node scripts/oauth-rest-surfaces-playwright-checks.js",
     "test:oauth-ws-rate-limit-playwright": "node scripts/oauth-ws-rate-limit-playwright-checks.js",
+    "test:preauth-dos-hardening-playwright": "node scripts/preauth-dos-hardening-playwright-checks.js",
     "test:o19-migrated-smoke": "node scripts/o19-migrated-smoke-playwright-checks.js",
     "test:first-nations-encoding-playwright": "node scripts/first-nations-encoding-playwright-checks.js",
     "test:next-appointment-lookup-playwright": "node scripts/next-appointment-lookup-playwright-checks.js",
