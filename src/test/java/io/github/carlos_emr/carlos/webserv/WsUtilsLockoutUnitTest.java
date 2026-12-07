@@ -197,4 +197,23 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER)).isFalse();
         assertThat(soap(WAN_IP, PASSWORD)).isTrue();
     }
+
+    @Test
+    void shouldLogABusyRefusal_asBusyRatherThanLockedOut() {
+        // Other attempts from the address still in flight when the wait ran out: refused without a
+        // password check, and logged as busy so an operator does not look for a lockout.
+        try (var lockouts = org.mockito.Mockito.mockConstruction(LoginCheckLogin.class, (lockout, context) -> {
+                 when(lockout.isBlockAndReserve(any(), any())).thenReturn(true);
+                 when(lockout.wasRefusedAsBusy()).thenReturn(true);
+             });
+             var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(WsUtils.class)) {
+            assertThat(soap(WAN_IP, PASSWORD)).isFalse();
+
+            assertThat(lockouts.constructed()).hasSize(1);
+            assertThat(log.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("reason=busy", "securityId=51").doesNotContain("locked out", USER, PASSWORD));
+        }
+        verify(passwords, never()).validatePassword(PASSWORD, account);
+        verify(passwords, never()).matchesPassword(any(), any());
+    }
 }

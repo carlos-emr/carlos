@@ -363,6 +363,44 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("the page's localised Add label skips the row's roleId; any other submit still has it checked")
+        void shouldSkipTheRowCheck_onlyForTheAddLabelOfTheUsersLanguage() throws Exception {
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "receptionist")).thenReturn(true);
+            when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(false);
+            Secuserrole aboveCeiling = new Secuserrole();
+            aboveCeiling.setId(90);
+            aboveCeiling.setProviderNo("200");
+            aboveCeiling.setRoleName("doctor");
+            when(secuserroleDao.findById(90)).thenReturn(aboveCeiling);
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "receptionist");
+            request.setParameter("roleId", "90");
+            request.setParameter("roleOld", "doctor");
+
+            // A French page labels the button "Ajouter" (global.btnAdd): still Add, row not read.
+            request.addPreferredLocale(java.util.Locale.FRENCH);
+            request.setParameter("submit", "Ajouter");
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+            verify(secuserroleDao, never()).findById(90);
+
+            // The same text on an English page is no button the page offers: the row is checked.
+            MockHttpServletRequest english = new MockHttpServletRequest("POST", "/admin/test");
+            english.addPreferredLocale(java.util.Locale.ENGLISH);
+            english.setParameters(request.getParameterMap());
+            servletCtx.when(ServletActionContext::getRequest).thenReturn(english);
+            assertThatThrownBy(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao)::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+            // Without a roleId there is no row to check.
+            english.setParameter("roleId", "");
+            assertThat(new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        @Test
         void shouldRejectMixedOrBlankMutationIntentsAndMissingRoleId_inProviderRole2Action() throws Exception {
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
             when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);

@@ -281,6 +281,35 @@ class LoginLockoutConcurrencyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should stop waiting and refuse as busy, keeping the interrupt, when the waiting thread is interrupted")
+    void shouldRefuseAsBusyAndKeepTheInterrupt_whenTheWaitIsInterrupted() {
+        List<LoginCheckLogin> held = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            LoginCheckLogin check = new LoginCheckLogin();
+            assertThat(check.isBlockAndReserve(WAN_IP, USER)).isFalse();
+            held.add(check);
+        }
+
+        // A request thread interrupted while it waits (the container shutting down) must not sit
+        // out the whole wait or report a lockout: nothing has failed.
+        LoginCheckLogin interrupted = new LoginCheckLogin(60_000L);
+        Thread.currentThread().interrupt();
+        long started = System.nanoTime();
+        try {
+            assertThat(interrupted.isBlockAndReserve(WAN_IP, USER)).isTrue();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).isLessThan(30_000L);
+        assertThat(interrupted.wasRefusedAsBusy()).isTrue();
+        assertThat(new LoginCheckLogin().findLockList()).doesNotContain(USER);
+
+        held.forEach(LoginCheckLogin::releaseReservedAttempt);
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER)).isFalse();
+    }
+
+    @Test
     @DisplayName("should refuse a waiting sign-in as locked, not busy, once the attempts in flight fail")
     void shouldRefuseWaitingSignInAsLocked_whenInFlightAttemptsFail() throws Exception {
         List<LoginCheckLogin> held = new ArrayList<>();

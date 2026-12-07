@@ -366,6 +366,12 @@ class UserAdminTargetValidatorUnitTest {
         }
 
         @Test
+        void shouldNotSiteScope_whenNoAdministratorIsSignedIn() {
+            // No actor holds no site privacy; callers refuse such a request on their own checks.
+            assertThat(validator.isSiteScoped(null)).isFalse();
+        }
+
+        @Test
         void shouldFailClosed_whenSitePrivacyPolicyCannotBeRead() {
             var failure = new IllegalStateException("Site policy unavailable");
             when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenThrow(failure);

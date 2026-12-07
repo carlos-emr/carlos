@@ -229,14 +229,46 @@ class DocumentLinkUnitTest {
             assertThat(DocumentLink.isGeneratedRedirectHtml(upgraded)).isTrue();
         }
 
+        /** Every escape the former script's string literal could hold, read as the browser read it. */
+        static Stream<Arguments> escapedFormerAddresses() {
+            return Stream.of(
+                    // Control characters the browser kept in the path it percent-encoded...
+                    Arguments.of("http://example.org/a\\bb\\fc\\vd", "http://example.org/a%08b%0Cc%0Bd"),
+                    Arguments.of("http://example.org/a\\0b\\0/c", "http://example.org/a%00b%00/c"),
+                    // ...tabs and line breaks it dropped, and a trailing control it trimmed.
+                    Arguments.of("http://example.org/a\\nb\\rc\\td", "http://example.org/abcd"),
+                    Arguments.of("http://example.org/a\\0", "http://example.org/a"),
+                    // A backslash before a line break continued the literal on the next line.
+                    Arguments.of("http://example.org/a\\\nb", "http://example.org/ab"),
+                    Arguments.of("http://example.org/a\\\r\nb", "http://example.org/ab"),
+                    Arguments.of("http://example.org/a\\\rb", "http://example.org/ab"),
+                    Arguments.of("http://example.org/a\\\r", "http://example.org/a"),
+                    Arguments.of("http://example.org/a\\" + " " + "b\\" + " " + "c", "http://example.org/abc"),
+                    // After the path, a question mark is query text and a backslash is not a slash.
+                    Arguments.of("http://example.org/p?a=1?b=\\\\c", "http://example.org/p?a=1?b=%5Cc"),
+                    // A scheme-relative address keeps its host.
+                    Arguments.of("//example.org/a b", "https://example.org/a%20b"));
+        }
+
+        @ParameterizedTest
+        @MethodSource("escapedFormerAddresses")
+        void shouldDecodeEveryStringEscape_asTheFormerScriptDid(String literal, String expected) {
+            assertThat(DocumentLink.upgradeLegacyRedirectHtml(formerPage(literal)))
+                    .contains(DocumentLink.toRedirectHtml(expected));
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {
                 "http://exa mple.org/x", "http://javascript:alert(1)", "javascript:alert(1)", "mailto:a@example.org",
-                // An unescaped quote or a dangling backslash: the former script never ran.
-                "http://example.org/it's", "http://example.org/\\",
+                // No address at all.
+                "", "   ",
+                // An unescaped quote, line break or a dangling backslash: the former script never ran.
+                "http://example.org/it's", "http://example.org/\\", "http://example.org/a\nb", "http://example.org/a\rb",
                 // Escapes that are not decoded here or name no character.
-                "http://example.org/\\101", "http://example.org/\\x4", "http://example.org/\\uD800",
-                "http://example.org/\\u{110000}", "http://example.org/\\u{}"
+                "http://example.org/\\101", "http://example.org/\\01", "http://example.org/\\x4",
+                "http://example.org/\\x٤١", "http://example.org/\\uD800", "http://example.org/\\u",
+                "http://example.org/\\u12G4", "http://example.org/\\u{41", "http://example.org/\\u{110000}",
+                "http://example.org/\\u{}"
         })
         void shouldGiveNoRedirect_whenTheFormerAddressIsNotAnAcceptableWebLink(String literal) {
             assertThat(DocumentLink.upgradeLegacyRedirectHtml(formerPage(literal))).isEmpty();
