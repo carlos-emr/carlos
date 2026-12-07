@@ -515,6 +515,81 @@ class OhipClaimFileServiceUnitTest {
 
 
     @Test
+    void shouldWriteIndependentClaimWithoutPatientFields_whenFileAlsoHoldsAPatientClaim() throws Exception {
+        // #6994: a status I claim bills a bonus that belongs to no one patient. Its patient fields
+        // are blank on purpose, and that must not be reported as a missing date of birth.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 independent = hcpHeader();
+        setEntityId(independent, 12345679);
+        independent.setStatus("I");
+        BillingONItem independentItem = hcpItem();
+        independentItem.setCh1Id(12345679);
+        independentItem.setServiceCode("Q040A");
+        BillingONCHeader1 patientClaim = hcpHeader();
+        BillingONItem patientItem = hcpItem();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O", "I")), any(DateRange.class)))
+                .thenReturn(List.of(independent, patientClaim));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679, 12345678)))
+                .thenReturn(List.of(independentItem, patientItem));
+
+        service.setProviderNo("999998");
+        service.setDateRange(new DateRange(
+                BillingDates.parseIsoDate("2026-04-01"),
+                BillingDates.parseIsoDate("2026-04-30")));
+        service.setEFlag("0");
+        service.setContextPath("");
+
+        service.createBillingFileStr(loggedInInfo, "0", new String[] {"O", "I"}, true, "P", false);
+
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getErrorMsg()).doesNotContain("HIN is invalid");
+        assertThat(service.getValue())
+                // health number (10), version code (2) and date of birth (8) are blank
+                .contains("\nHEH" + " ".repeat(20) + "12345679HCPP")
+                .contains("\nHETQ040A")
+                .contains("\nHEH1234567890AB1980010112345678HCPP");
+        assertThat(service.getRecordCount()).isEqualTo(2);
+        assertThat(service.getOhipClaim()).isEqualTo("2");
+    }
+
+    @Test
+    void shouldReportMissingBirthDateAsFatal_whenClaimIsBilledForAPatient() throws Exception {
+        // The other side of #6994: the check still applies to every claim that names a patient.
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 header = hcpHeader();
+        BillingONItem item = hcpItem();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "", "123456789", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678)))
+                .thenReturn(List.of(item));
+
+        service.setProviderNo("999998");
+        service.setDateRange(new DateRange(
+                BillingDates.parseIsoDate("2026-04-01"),
+                BillingDates.parseIsoDate("2026-04-30")));
+        service.setEFlag("0");
+        service.setContextPath("");
+
+        service.createBillingFileStr(loggedInInfo, "0", new String[] {"O"}, true, "P", false);
+
+        assertThat(service.getErrorFatalMsg())
+                .contains("Header1: Date of birth missing or invalid! - 12345678");
+        assertThat(service.getErrorMsg()).contains("12345678 - Header1: HIN is invalid!");
+    }
+
+    /** Patient 123 as the billing lookup returns it: last name, first name, DOB, HIN, version, province, sex. */
+    private void stubPatient123(LoggedInInfo loggedInInfo, List<String> billingDemo) {
+        Demographic demographic = mock(Demographic.class);
+        when(demographic.getRosterStatus()).thenReturn("RO");
+        when(demographic.getBirthDayAsString()).thenReturn("1980-01-01");
+        when(demographic.getSex()).thenReturn("F");
+        when(demographicManager.getDemographic(loggedInInfo, "123")).thenReturn(demographic);
+        when(lookupService.getPatientCurBillingDemo(loggedInInfo, "123")).thenReturn(billingDemo);
+    }
+
+    @Test
     void shouldSanitizeSummaryProviderToken_whenProviderNoContainsSelectorChars() throws Exception {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         BillingONCHeader1 header = hcpHeader();

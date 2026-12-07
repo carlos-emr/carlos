@@ -610,6 +610,20 @@ public class OhipClaimFileService {
         if (currentClaimHeader.getVer() != null && (currentClaimHeader.getVer().length() > 2 || "##".equals(currentClaimHeader.getVer())))
             errorPartMsg += "Header1: Ver. code wrong!<br>";
 
+        // A status I claim bills a bonus or incentive that belongs to no one patient, so
+        // updateDemoData writes its name, health number, version code, date of birth and sex
+        // blank on purpose. Checking those blanks reported every such claim as having no date
+        // of birth, which is fatal and failed the provider's whole file (#6994).
+        if (!BillingONCHeader1.INDEPENDENT.equals(currentClaimHeader.getStatus())) {
+            checkHeader1PatientFields();
+        }
+
+        if (errorPartMsg.length() > 0)
+            errorMsg += currentClaimHeader.getId() + " - " + errorPartMsg;
+    }
+
+    /** The health number and date of birth of a claim that is billed for a patient. */
+    private void checkHeader1PatientFields() {
         //If HIN is not out of province and is not 10 digits, mark as invalid
         if (currentClaimHeader.getHin() == null || !(isRMB() || currentClaimHeader.getHin().matches("[0-9]{10}"))) {
             errorPartMsg += "Header1: HIN is invalid!<br>";
@@ -619,9 +633,6 @@ public class OhipClaimFileService {
         if (!compactDob(currentClaimHeader.getDob()).matches("[0-9]{8}")) {
             errorFatalMsg += "Header1: Date of birth missing or invalid! - " + currentClaimHeader.getId() + "<br>";
         }
-
-        if (errorPartMsg.length() > 0)
-            errorMsg += currentClaimHeader.getId() + " - " + errorPartMsg;
     }
 
 
