@@ -112,6 +112,8 @@ that ONE file to the OSCAR 19 server and run it against the live database:
 ```bash
 sudo carlos-ctl o19-preflight --write-standalone o19_preflight.py
 scp o19_preflight.py o19-server:
+# the export in §2 also needs the medication FLOAT helper from the same package
+scp /usr/share/carlos-emr/o19-manifest/export-medication-floats.py o19-server:
 ssh o19-server python3 o19_preflight.py --db oscar --province on \
     --mysql-cmd mysql --mysql-arg=-uroot --mysql-password-file /root/.o19pw \
     --properties /path/to/oscar.properties --json preflight.json \
@@ -209,18 +211,52 @@ following failure settings. Work in a private directory: the dump,
 documents and properties contain patient data or credentials. If any
 command fails, stop and fix it before building or sending a bundle.
 
+The examples name the database `oscar`. Use your own database name
+everywhere it appears: the `mysqldump` argument, every `--db`, and each
+`--ignore-table=<db>.<view>`. For example, a clinic whose database is
+`oscar_15` dumps `oscar_15` and passes `--db oscar_15`.
+
+Put the credentials in a root-only client defaults file that all three
+commands read. `export-medication-floats.py` refuses `-p` and `--password`
+in any form, and `o19_preflight.py` refuses an interactive `-p`:
+
+```ini
+# /root/.o19.cnf (chmod 600). Leave out password= if root signs in by socket authentication.
+[client]
+user=root
+password=...
+```
+
+`mysqldump`, `mysql` and `mariadb` read `--defaults-extra-file` only as the
+**first** option on the command line. The command lines below keep it first.
+
 ```bash
 set -euo pipefail
 umask 077
 mkdir -p /srv/o19-export
 chmod 700 /srv/o19-export
 cd /srv/o19-export
-mysqldump --single-transaction --quick --skip-triggers oscar \
-    | gzip > o19.sql.gz
+# export-medication-floats.py (copied in §1) must be in this directory.
+mysqldump --defaults-extra-file=/root/.o19.cnf \
+    --single-transaction --quick --skip-triggers oscar \
+  | python3 export-medication-floats.py --complete-dump --db oscar \
+      --mysql-arg=--defaults-extra-file=/root/.o19.cnf \
+  | gzip > o19.sql.gz.tmp
+mv o19.sql.gz.tmp o19.sql.gz
 # Tomcat MUST already be stopped: OSCAR 19 tables are usually MyISAM, and
 # --single-transaction gives a consistent snapshot only for transactional
 # tables — against a live database it would produce a dump whose tables
-# disagree with each other, which no check downstream can detect.
+# disagree with each other, which no check downstream can detect. The
+# helper also reads the medication values in its own queries after the
+# dump has streamed, so a writer still running can make the two disagree.
+# export-medication-floats.py: mysqldump prints a FLOAT with six
+# significant digits, so a stored takemin of 0.3333333 is dumped as
+# 0.333333 and restores as a different value. The helper appends exact
+# UPDATEs for drugs, favorites and drugdispensingmapping just before the
+# '-- Dump completed' line. Without them the content-digest check reports
+# that the medication values disagree, and no --accept clears that.
+# It needs its own credentials (it runs the mysql client): without them
+# it stops with "source database query failed".
 # --skip-triggers: mysqldump emits triggers by default and a trigger
 # carries a DEFINER clause the schema-scoped restore account cannot set.
 # VIEWS carry the same DEFINER clause and no flag strips it, so a schema
@@ -228,17 +264,20 @@ mysqldump --single-transaction --quick --skip-triggers oscar \
 # preflight lists them and prints the exact flags; the import migrates
 # base tables only, so nothing is lost by leaving them out.
 # one database, named as an argument: never --databases/--all-databases
-# (the importer refuses a dump that names its own schema); on MySQL 5.6+
-# add --set-gtid-purged=OFF
+# (the importer refuses a dump that names its own schema).
+# Oracle MySQL 5.6+ only: add --set-gtid-purged=OFF. MariaDB's mysqldump
+# has no such option and stops with "unknown variable"; `mysqldump
+# --version` says which one the server has.
 tar -C /var/lib/OscarDocument -czf o19-documents.tar.gz <context-dir>
 # context-dir is the directory holding document/, eform/images/, ... —
-# often oscar, oscar_mcmaster, or the database name
+# often oscar, oscar_mcmaster, or the database name; DOCUMENT_DIR in
+# oscar.properties points inside it
 cp /path/to/oscar.properties .
 # Always refresh the digests while the source is still frozen.
 # The assessment uses exit 1 for acknowledgements, not a tool crash.
 assessment_rc=0
 python3 /path/to/o19_preflight.py --db oscar --mysql-cmd mysql \
-    --province on --mysql-arg=-uroot --mysql-password-file /root/.o19pw \
+    --province on --mysql-arg=--defaults-extra-file=/root/.o19.cnf \
     --properties oscar.properties --digests o19-digests.json \
     || assessment_rc=$?
 if [ "$assessment_rc" -ne 0 ]; then
@@ -253,6 +292,19 @@ For an assessment exit 1, obtain the clinic's approval and repeat the
 assessment with exactly its approved `--accept` flags. Exit 2 is a no-go;
 exit 3 is a tool failure. Never bundle after either. `pipefail` is required:
 without it, `gzip` or `openssl` can succeed after the producer failed.
+
+Add only the flags shown above, the view exclusions and (MySQL only)
+`--set-gtid-purged=OFF`. Each of these makes the import refuse the dump:
+
+| flag | what goes wrong |
+|---|---|
+| `--databases`, `--all-databases`, `-B` | the dump carries `CREATE DATABASE` and `USE`, and the import refuses it |
+| `--compact`, `--skip-comments` | the `-- Dump completed` line is dropped; the helper and the import both treat the dump as truncated |
+| `--routines` or `--events`, or leaving out `--skip-triggers`, on a schema that has any | the dump carries `DELIMITER` and `CREATE PROCEDURE`/`EVENT`/`TRIGGER` statements, which the import refuses |
+| leaving a view in the dump | its `CREATE VIEW` statement is refused, and its `DEFINER` clause cannot be set by the restore account |
+
+`--quick` is already a `mysqldump` default; it is listed so the command
+reads the same on every server.
 
 Bundle them (recommended single-file handoff, encrypted):
 
@@ -1201,10 +1253,37 @@ the additive billing audit migration does not permit a partial-copy bypass.
 - *the dump uses collation(s) unavailable on this server* — the OSCAR 19
   server had collations this MariaDB lacks. Re-take the dump on a server
   whose collations match, or install them.
-- *the dump has no '-- Dump completed' trailer* — it is truncated or the
-  mysqldump was interrupted. Take a fresh one.
+- *the dump has no '-- Dump completed' trailer* — it is truncated, the
+  mysqldump was interrupted, or it was taken with `--compact` or
+  `--skip-comments`, which drop that line. Take a fresh one with the §2 flags.
+- *unsupported CREATE statement in dump set* or *unsupported DELIMITER
+  statement in dump set; export base tables without --databases, views,
+  routines or triggers* — the dump carries a view, a trigger, a stored
+  routine or (from `--databases`) a `CREATE DATABASE`. Re-take it with the
+  §2 command and the `--ignore-table` flags the assessment printed.
+- *OSCAR19 medication source and staging values disagree* — the dump was
+  taken without `export-medication-floats.py`, so `mysqldump` rounded the
+  medication FLOAT values, or a writer changed a medication row between the
+  dump and the digests. No `--accept` clears this: stop all writers, then
+  re-take the dump with the helper (§2) and refresh the digests.
+- *format 3 cannot verify stored FLOAT precision for <table>* — the digests
+  came from an older `o19_preflight.py`. Write the standalone assessment
+  again from the installed package and re-run `--digests` on the frozen
+  source.
+- *medication FLOAT export failed: source database query failed* (on the
+  OSCAR 19 server) — the helper could not run its own `mysql` queries. Give
+  it the same credentials as `mysqldump`:
+  `--mysql-arg=--defaults-extra-file=/root/.o19.cnf`, or `MYSQL_PWD` in its
+  environment. It refuses `-p` and `--password`.
+- *medication FLOAT export failed: the source dump lacks its final
+  completion record* — `mysqldump` failed part-way, or ran with `--compact`
+  or `--skip-comments`. Take the dump again.
+- *mysqldump: unknown variable 'set-gtid-purged=OFF'* — the OSCAR 19 server
+  runs MariaDB, whose `mysqldump` has no such option and writes no GTID
+  directive. Leave the flag out.
 - *the dump carries SET @@GLOBAL.GTID_PURGED* — a MySQL 5.6+ GTID directive
-  MariaDB rejects. Re-take it with `mysqldump --set-gtid-purged=OFF`.
+  MariaDB rejects. Re-take it with `mysqldump --set-gtid-purged=OFF`
+  (Oracle MySQL only).
 - *this database server has replicas attached* — the binlog-off bulk copy is
   not replica-safe. Detach them for the duration of the import.
 - *cannot grant BINLOG ADMIN to the staging account* — the server is older
