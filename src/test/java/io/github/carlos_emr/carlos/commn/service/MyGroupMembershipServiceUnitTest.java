@@ -217,5 +217,17 @@ class MyGroupMembershipServiceUnitTest {
 
             verifyNoInteractions(myGroupDao);
         }
+
+        @Test
+        void shouldRemoveAllowedMemberships_afterCheckingActorScope() {
+            var actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+            when(targetValidator.sharesActiveSiteWith(actor, "101")).thenReturn(true);
+            when(myGroupDao.remove(any(Object.class))).thenReturn(true);
+
+            assertThat(service.deleteSelectedMembers(actor, form("GRP101", "GRP"))).isEqualTo(1);
+            verify(targetValidator).sharesActiveSiteWith(actor, "101");
+            verify(myGroupDao).remove(any(Object.class));
+        }
     }
 }
