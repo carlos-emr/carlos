@@ -195,4 +195,18 @@ class ChartSpaceNoteSearch2ActionUnitTest {
 
         verify(loader).search(info, 2, "doctor", "carlosdoc", "10016", "chest pain");
     }
+
+    @Test
+    @DisplayName("should reload the notes for a new search (fresh=1), and keep them otherwise")
+    void shouldForgetKeptNotes_whenFresh() throws Exception {
+        when(loader.search(any(), anyInt(), anyString(), anyString(), any(), anyString()))
+                .thenReturn(new ChartSpaceNoteSearchLoader.Result(0, List.of()));
+
+        action.execute();
+        org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).forget(anyInt());
+
+        request.setParameter("fresh", "1");
+        action.execute();
+        org.mockito.Mockito.verify(loader).forget(2);
+    }
 }

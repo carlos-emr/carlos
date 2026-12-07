@@ -120,3 +120,27 @@ test('no matches says so', async () => {
   await settle();
   assert.equal(page.host.textContent, 'No encounter notes match.');
 });
+
+test('words splits at anything not a letter or digit, and marked marks each word wherever it is', () => {
+  const doc = new FakeDocument();
+  const { words, marked } = require(MODULE);
+  assert.deepEqual(words('Tel-Progress  note, tel'), ['tel', 'progress', 'note']);
+  const span = marked(doc, doc.createElement('span'), 'Tel-Progress Note', 'progress tel');
+  assert.deepEqual(byClass(span, 'cs-hit').map((m) => m.textContent), ['Tel', 'Progress']);
+  assert.equal(span.textContent, 'Tel-Progress Note');
+});
+
+test('a new search asks for fresh notes; refining it does not, until the box is emptied', async () => {
+  const page = setUp();
+  page.search.search('pain');
+  page.flush();
+  await settle();
+  page.search.search('pain chest');
+  page.flush();
+  await settle();
+  page.search.search('');
+  page.search.search('cough');
+  page.flush();
+  await settle();
+  assert.deepEqual(page.requests.map((r) => r.init.body.get('fresh')), ['1', null, '1']);
+});

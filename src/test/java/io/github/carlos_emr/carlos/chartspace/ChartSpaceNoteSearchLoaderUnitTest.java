@@ -79,7 +79,61 @@ class ChartSpaceNoteSearchLoaderUnitTest {
         when(note.getNote()).thenReturn(text);
         when(note.getObservationDate()).thenReturn(date);
         when(note.getProviderName()).thenReturn("FAKE-doctor, FAKE");
+        when(note.isLocked()).thenReturn(false);
         return note;
+    }
+
+    @Test
+    @DisplayName("should match every word in any order, ignoring case and punctuation")
+    void shouldMatchEveryWord_inAnyOrder() {
+        result.getNotes().addAll(List.of(
+                note(41, "[10-Jun-2024 .: Tel-Progress Note] FAKE bill test", day(2024, 6, 10)),
+                note(42, "FAKE progress only", day(2024, 6, 11))));
+
+        assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, "test bill").hits())
+                .extracting(ChartSpaceNoteSearchLoader.Hit::anchor).containsExactly("41");
+        assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, "tel progress").hits())
+                .extracting(ChartSpaceNoteSearchLoader.Hit::anchor).containsExactly("41");
+        assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, "progress").total()).isEqualTo(2);
+        assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, "progress cough").total()).isZero();
+    }
+
+    @Test
+    @DisplayName("should also search the author, editors, encounter type and issues")
+    void shouldSearchAuthorTypeAndIssues() {
+        NoteDisplay note = note(51, "FAKE plain text", day(2025, 2, 2));
+        when(note.getEncounterType()).thenReturn("telephone encounter weekdays 8am-6pm");
+        when(note.getIssueDescriptions()).thenReturn(new java.util.ArrayList<>(List.of("FAKE Hypertension")));
+        when(note.getEditorNames()).thenReturn(new java.util.ArrayList<>(List.of("FAKE-editor, ED")));
+        result.getNotes().add(note);
+
+        for (String query : List.of("telephone", "hypertension", "fake-doctor", "editor ed")) {
+            assertThat(loader.search(info, 2, "doctor", "carlosdoc", null, query).total()).as(query).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the notes between searches, per chart view, until forgotten")
+    void shouldKeepNotes_betweenSearchesUntilForgotten() {
+        result.getNotes().add(note(61, "FAKE pain", day(2025, 1, 1)));
+
+        loader.search(info, 2, "doctor", "carlosdoc", null, "pain");
+        loader.search(info, 2, "doctor", "carlosdoc", null, "pa");
+        org.mockito.Mockito.verify(noteService, org.mockito.Mockito.times(1)).findNotes(eq(info), any());
+
+        loader.search(info, 2, "nurse", "carlosdoc", null, "pain");
+        org.mockito.Mockito.verify(noteService, org.mockito.Mockito.times(2)).findNotes(eq(info), any());
+
+        loader.forget(2);
+        loader.search(info, 2, "doctor", "carlosdoc", null, "pain");
+        org.mockito.Mockito.verify(noteService, org.mockito.Mockito.times(3)).findNotes(eq(info), any());
+    }
+
+    @Test
+    @DisplayName("should refuse a query with no letter or digit")
+    void shouldRefuseQuery_withoutWords() {
+        assertThat(ChartSpaceNoteSearchLoader.normalize("--")).isEmpty();
+        assertThat(ChartSpaceNoteSearchLoader.words("Tel-Progress, tel")).containsExactly("tel", "progress");
     }
 
     @Test
@@ -186,9 +240,11 @@ class ChartSpaceNoteSearchLoaderUnitTest {
     void shouldCutSnippet_aroundMatch() {
         String text = "A".repeat(80) + "\n\nFAKE  chest pain\n" + "B".repeat(200);
 
-        String snippet = ChartSpaceNoteSearchLoader.snippet(text, "chest pain");
+        String snippet = ChartSpaceNoteSearchLoader.snippet(text, List.of("chest", "pain"));
 
         assertThat(snippet).startsWith("…").endsWith("…").contains("FAKE chest pain B");
+        assertThat(ChartSpaceNoteSearchLoader.snippet("FAKE only text", List.of("doctor")))
+                .as("a match outside the text starts the snippet at the beginning").isEqualTo("FAKE only text");
         assertThat(snippet.length()).isLessThan(text.length());
     }
 }

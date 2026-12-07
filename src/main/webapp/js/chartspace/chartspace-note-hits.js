@@ -23,8 +23,8 @@
 /*
  * The chart search over the encounter notes (#4349). The notes are the legacy eChart in a frame,
  * which loads them in pages and shortens long ones, so they are searched on the server
- * (encounter/chartspace/noteSearch: the same notes the legacy list may show, all of them). The
- * words go in a POST body, never in a URL. The matches are listed above the notes frame, newest
+ * (encounter/chartspace/noteSearch: the same notes the legacy list may show, all of them); a note
+ * matches when it has every word, in any order. The words go in a POST body, never in a URL. The matches are listed above the notes frame, newest
  * first; choosing one scrolls the frame to that note, loading the older notes first when it is not
  * on the page yet. Everything is built with text nodes; the matching words are marked.
  */
@@ -51,18 +51,45 @@
     return node;
   }
 
-  /** Appends text to parent with every occurrence of q (lower case) in a mark. */
+  /**
+   * The query's words, as the server splits them (ChartSpaceNoteSearchLoader.words): lower case,
+   * split at anything that is not a letter or a digit.
+   */
+  function words(q) {
+    var out = [];
+    String(q || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).forEach(function (w) {
+      if (w && out.indexOf(w) === -1) {
+        out.push(w);
+      }
+    });
+    return out;
+  }
+
+  /** The next place one of the words starts at or after from: {at, length}, or at -1. */
+  function nextWord(lower, list, from) {
+    var best = { at: -1, length: 0 };
+    list.forEach(function (w) {
+      var at = lower.indexOf(w, from);
+      if (at !== -1 && (best.at === -1 || at < best.at || (at === best.at && w.length > best.length))) {
+        best = { at: at, length: w.length };
+      }
+    });
+    return best;
+  }
+
+  /** Appends text to parent with every occurrence of the query's words in a mark. */
   function marked(doc, parent, text, q) {
     var lower = text.toLowerCase();
+    var list = words(q);
     var from = 0;
-    var at = q ? lower.indexOf(q) : -1;
-    while (at !== -1) {
-      if (at > from) {
-        parent.appendChild(doc.createTextNode(text.slice(from, at)));
+    var next = nextWord(lower, list, 0);
+    while (next.at !== -1) {
+      if (next.at > from) {
+        parent.appendChild(doc.createTextNode(text.slice(from, next.at)));
       }
-      parent.appendChild(el(doc, 'mark', 'cs-hit', text.slice(at, at + q.length)));
-      from = at + q.length;
-      at = lower.indexOf(q, from);
+      parent.appendChild(el(doc, 'mark', 'cs-hit', text.slice(next.at, next.at + next.length)));
+      from = next.at + next.length;
+      next = nextWord(lower, list, from);
     }
     if (from < text.length) {
       parent.appendChild(doc.createTextNode(text.slice(from)));
@@ -93,6 +120,8 @@
     var onResult = typeof options.onResult === 'function' ? options.onResult : function () {};
     var timer = null;
     var seq = 0;
+    // A new search (the box was empty) reloads the notes; refining it uses those kept on the server.
+    var fresh = true;
 
     function token() {
       var input = doc.querySelector('input[name="CSRF-TOKEN"]');
@@ -113,7 +142,7 @@
       host.hidden = nodes.length === 0;
     }
 
-    function request(q) {
+    function request(q, reload) {
       var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
       return ready.then(function () {
         return root.fetch(options.contextPath + '/encounter/chartspace/noteSearch', {
@@ -121,7 +150,8 @@
           credentials: 'same-origin',
           // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
           headers: { 'CSRF-TOKEN': token(), 'X-Requested-With': 'XMLHttpRequest' },
-          body: new root.URLSearchParams({ demographicNo: String(options.demographicNo), q: q })
+          body: new root.URLSearchParams(reload ? { demographicNo: String(options.demographicNo), q: q, fresh: '1' }
+            : { demographicNo: String(options.demographicNo), q: q })
         });
       }).then(function (response) {
         var type = response.headers.get('Content-Type') || '';
@@ -235,13 +265,16 @@
       root.clearTimeout(timer);
       var mine = ++seq;
       if (!q) {
+        fresh = true;
         onResult(null);
         show([]);
         return;
       }
       onResult(null);
       timer = root.setTimeout(function () {
-        request(q).then(function (result) {
+        var reload = fresh;
+        fresh = false;
+        request(q, reload).then(function (result) {
           if (mine === seq) {
             render(result, q);
           }
@@ -257,7 +290,7 @@
     return { search: search };
   }
 
-  var api = { attach: attach, marked: marked };
+  var api = { attach: attach, marked: marked, words: words };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
