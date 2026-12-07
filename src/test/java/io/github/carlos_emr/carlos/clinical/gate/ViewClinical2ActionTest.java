@@ -85,6 +85,19 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldOpenCreationFormForAGeneralAdministrator() throws Exception {
+        allowPrivilege("_admin", "w");
+        assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldRefuseCreationFormWhenThereIsNoAuthenticatedAdministrator() {
+        setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", null);
+        assertThatThrownBy(() -> new ViewClinical2Action().newFlowsheet())
+                .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
+    }
+
+    @Test
     void shouldRefuseCreationFormForAChartReaderWithoutFlowsheetAdministrativeAccess() {
         allowPrivilege("_eChart", "r");
 

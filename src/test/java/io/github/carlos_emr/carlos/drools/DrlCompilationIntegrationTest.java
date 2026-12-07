@@ -336,6 +336,28 @@ class DrlCompilationIntegrationTest {
      * fact. Verifies no runtime exceptions occur during execution.
      */
     @Test
+    void shouldKeepFlaggedBloodPressureInOutOfRangePrintWhenTheTemplateHasNoColour() throws Exception {
+        var measurement = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean();
+        measurement.setDataField("150/95");
+        var helper = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper();
+        org.springframework.test.util.ReflectionTestUtils.setField(helper, "mdb", measurement);
+        var session = loadDrl(DS_BASE + "diab-BP.drl").newKieSession();
+        try {
+            session.insert(helper);
+            session.fireAllRules();
+        } finally {
+            session.dispose();
+        }
+
+        assertThat(measurement.getIndicationColour()).isEqualTo("HIGH 1");
+        var jsp = java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp");
+        assertThat(java.nio.file.Files.readString(jsp)).contains(
+                "String clinicalFlag = mdb.getIndicationColour();",
+                "boolean flagged = clinicalFlag != null && !clinicalFlag.isBlank();",
+                "if (\"outOfRange\".equals(request.getParameter(\"show\")) && !flagged)");
+    }
+
+    @Test
     @DisplayName("should execute decision support DRL without runtime error")
     void shouldExecuteDecisionSupportDrl_withoutRuntimeError() throws DroolsCompilationException {
         KieBase kieBase = loadDrl(DS_BASE + "diab-A1C.drl");

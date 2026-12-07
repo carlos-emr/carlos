@@ -19,9 +19,14 @@ import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.model.Icd9;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.StringReader;
 import java.util.Collections;
+import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -39,6 +44,7 @@ import org.mockito.Mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -81,6 +87,32 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
 
     static Stream<String> writes() {
         return Flowsheet2Action.MUTATING_METHODS.stream().sorted();
+    }
+
+    @Test
+    void shouldSendDiagnosisTriggersAsSeparateTextLabelsInTheClinicList() throws Exception {
+        var icd = mock(Icd9Dao.class);
+        replaceSpringUtilsBean(Icd9Dao.class, icd);
+        var first = new Icd9();
+        first.setDescription("Diagnosis A");
+        var second = new Icd9();
+        second.setDescription("Diagnosis B");
+        when(icd.findByCode("111")).thenReturn(first);
+        when(icd.findByCode("222")).thenReturn(second);
+        var clinic = new FlowSheetUserCreated();
+        clinic.setCreatedDate(new Date());
+        clinic.setDxcodeTriggers("icd9:111,icd9:222,icd9:333,icd10:F44,unclassified");
+        var withoutTriggers = new FlowSheetUserCreated();
+        withoutTriggers.setCreatedDate(new Date());
+        when(mockFlowSheetUserCreatedDao.findActiveByScope("clinic")).thenReturn(List.of(clinic, withoutTriggers));
+        addRequestParameters(Map.of("method", "list", "scope", "clinic"));
+
+        assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+
+        var results = new ObjectMapper().readTree(mockResponse.getContentAsString()).get("results");
+        assertThat(results.get(0).get("triggers").toString()).isEqualTo(
+                "[\"Diagnosis A(icd9:111)\",\"Diagnosis B(icd9:222)\",\"icd9:333\",\"icd10:F44\",\"unclassified\"]");
+        assertThat(results.get(1).get("triggers").isEmpty()).isTrue();
     }
 
     @ParameterizedTest
