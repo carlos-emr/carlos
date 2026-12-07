@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderRoleUpdateService.java",
   "kind": "floor",
   "floor": {
-    "lines": 65.78947368421052,
-    "instructions": 70.5521472392638,
+    "lines": 66.66666666666667,
+    "instructions": 71.25748502994011,
     "branches": 53.57142857142857,
-    "sourceBlob": "7e5c0151e87d68835b32f08d9c81c9070248ce20"
+    "sourceBlob": "3201d8e72de271ba405c33b220c67e219f6c2145"
   },
-  "evidenceSha256": "af89ff5cf8c3cb83b5715960ff657d1c99e87ff6d59c2704484bed6ac82de13b"
+  "evidenceSha256": "ca5811e93c45940b42a3d3e613a9b6fb5b725eadfdbd1763f825911fe9254a0b"
 }
