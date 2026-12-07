@@ -4002,26 +4002,33 @@ public class RourkeExport2Action extends ActionSupport {
                     Files.deleteIfExists(stagedZip.toPath());
                     continue;
                 }
-                boolean audienceCreated = false;
+                List<String> audience = new ArrayList<>();
                 try (var archive = Files.newInputStream(stagedZip.toPath())) {
-                    List<String> audience = new ArrayList<>();
                     audience.add(DigestUtils.sha256Hex(archive));
-                    audience.add(Integer.toString(includedPatients.size()));
-                    includedPatients.forEach(patient -> audience.add(patient.toString()));
-                    try (var manifest = Files.newBufferedWriter(audienceFile, java.nio.charset.StandardCharsets.UTF_8,
-                            java.nio.file.StandardOpenOption.CREATE_NEW)) {
-                        // From here the manifest is this export's own, so a failure must remove it too.
-                        audienceCreated = true;
-                        for (String line : audience) {
-                            manifest.write(line);
-                            manifest.newLine();
-                        }
+                } catch (IOException failure) {
+                    deleteAfterFailure(destFile.toPath(), failure);
+                    throw failure;
+                }
+                audience.add(Integer.toString(includedPatients.size()));
+                includedPatients.forEach(patient -> audience.add(patient.toString()));
+                java.io.BufferedWriter manifest;
+                try {
+                    // CREATE_NEW: a manifest this call did not create (it already existed) is never removed below.
+                    manifest = Files.newBufferedWriter(audienceFile, java.nio.charset.StandardCharsets.UTF_8,
+                            java.nio.file.StandardOpenOption.CREATE_NEW);
+                } catch (IOException failure) {
+                    deleteAfterFailure(destFile.toPath(), failure);
+                    throw failure;
+                }
+                // From here the manifest is this export's own, so a failure must remove it too.
+                try (manifest) {
+                    for (String line : audience) {
+                        manifest.write(line);
+                        manifest.newLine();
                     }
                 } catch (IOException failure) {
                     deleteAfterFailure(destFile.toPath(), failure);
-                    if (audienceCreated) {
-                        deleteAfterFailure(audienceFile, failure);
-                    }
+                    deleteAfterFailure(audienceFile, failure);
                     throw failure;
                 }
                 return zipName;

@@ -318,6 +318,52 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRemoveOnlyTheArchive_whenAnotherExportCreatedTheManifestFirst(@TempDir Path tmpDir) throws Exception {
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setDemographicNo(101);
+        patient.setLastName("ManifestSynthetic");
+        patient.setFirstName("PatientOne");
+        patient.setYearOfBirth("2024");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("15");
+        patient.setSex("F");
+        var form = new io.github.carlos_emr.carlos.form.model.FormRourke2009();
+        form.setP1_birthRemarksr1((byte) 1);
+        when(demographicDao.getDemographic("101")).thenReturn(patient);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
+        when(rourke2009Dao.findAllDistinctForms(101)).thenReturn(List.of(form));
+        var foreignManifest = new java.util.concurrent.atomic.AtomicReference<Path>();
+
+        try (MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            // Another export creates the same manifest name between the existence check and CREATE_NEW.
+            files.when(() -> Files.newBufferedWriter(any(Path.class), any(java.nio.charset.Charset.class),
+                    any(java.nio.file.OpenOption[].class))).thenAnswer(invocation -> {
+                        Path target = invocation.getArgument(0);
+                        if (!target.getFileName().toString().endsWith(".patients")) {
+                            return invocation.callRealMethod();
+                        }
+                        Files.writeString(target, "OTHER-EXPORT-MANIFEST");
+                        foreignManifest.set(target);
+                        return invocation.callRealMethod();
+                    });
+
+            assertThatThrownBy(() -> new RourkeExport2Action().make(loggedInInfo, List.of("101"), tmpDir.toString()))
+                    .isInstanceOf(java.nio.file.FileAlreadyExistsException.class);
+        }
+
+        assertThat(foreignManifest.get()).as("the manifest was reached").isNotNull();
+        assertThat(Files.readString(foreignManifest.get()))
+                .as("a manifest this export did not create is left as it was")
+                .isEqualTo("OTHER-EXPORT-MANIFEST");
+        try (var left = Files.list(directory)) {
+            assertThat(left.filter(path -> path.getFileName().toString().endsWith(".zip")))
+                    .as("the archive of the failed export is removed")
+                    .isEmpty();
+        }
+    }
+
+    @Test
     void shouldKeepTheArchive_whenRegistrationSucceeds() throws Exception {
         String zipName = "rourke2009_export-2026-12-07.10.00.00-000002.zip";
         Files.writeString(directory.resolve(zipName), "SYNTHETIC-ARCHIVE");
