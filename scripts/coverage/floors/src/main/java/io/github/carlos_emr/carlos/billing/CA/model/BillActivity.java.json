@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/model/BillActivity.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.71794871794872,
+    "branches": 78.57142857142857,
+    "sourceBlob": "172689530957cf08a09e9c37be59de25fce47c81"
+  },
+  "evidenceSha256": "38b2b26e0558417dca144ffe5baa512830d7fcb1f4d1c2e4882ec9c0980a69b0"
+}

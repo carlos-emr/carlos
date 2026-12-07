@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/DownloadBilling2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.85,
-    "sourceBlob": "5aa6c28db8b85b1e6659438900822ed2c5f0dac4",
-    "instructions": 92.98,
-    "branches": 87.5
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 87.5,
+    "sourceBlob": "989e17b6547795fee88ccae75036c8b15571ca7b"
   },
-  "evidenceSha256": "dab691a635850e0c66b751638dc5b143781ca3818600b28e1aec5ef300e5c548"
+  "evidenceSha256": "38b2b26e0558417dca144ffe5baa512830d7fcb1f4d1c2e4882ec9c0980a69b0"
 }
