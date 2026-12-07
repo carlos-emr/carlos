@@ -49,7 +49,8 @@ import java.util.function.BiFunction;
  * access logs; CSRFGuard checks its token. It makes the legacy note list's checks: ChartSpace's
  * patient checks ({@link ChartSpaceRequestValidator}: {@code _eChart}, {@code _demographic}, record
  * access, program domain) and {@code _casemgmt.notes r}, as {@code CaseManagementView2Action
- * .viewNotesOpt} does. The words are never logged or echoed.</p>
+ * .viewNotesOpt} does. The words are never logged or echoed. {@code fresh=1} (sent by the page when a
+ * new search starts) reloads the notes rather than using the ones kept from the last search.</p>
  *
  * @since 2026-12-04
  */
@@ -117,6 +118,9 @@ public class ChartSpaceNoteSearch2Action extends ActionSupport {
 
         // The chart's program, read as the block endpoint reads it; never issued or widened here.
         String programId = programs.apply(request, validated.get().loggedInInfo());
+        if ("1".equals(request.getParameter("fresh"))) {
+            loader.forget(validated.get().demographicNo());
+        }
         ChartSpaceNoteSearchLoader.Result result = loader.search(validated.get().loggedInInfo(),
                 validated.get().demographicNo(), role, user, programId, query.get());
         return write(response, result);
