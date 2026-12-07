@@ -598,6 +598,27 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"GET, 42, 7, 405", "POST, 0, 7, 400", "POST, 42, x, 400"})
+    @DisplayName("should end a refused refile even when the refusal cannot be sent")
+    void shouldEndRequest_whenRefileRefusalCannotBeSent(String method, String documentId, String queueId, int status)
+            throws Exception {
+        authorizeEdocWrite();
+        request.setMethod(method);
+        request.setParameter("method", "refileDocumentAjax");
+        request.setParameter("documentId", documentId);
+        request.setParameter("queueId", queueId);
+        doThrow(new IOException("client went away")).when(response).sendError(anyInt(), anyString());
+
+        try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            verify(response).sendError(eq(status), anyString());
+            verifyNoInteractions(documentDao, queueDao);
+            edocUtil.verifyNoInteractions();
+        }
+    }
+
     @Test
     void shouldRejectDocumentWithoutStoredFile_whenRefilingDocument() {
         authorizeEdocWrite();
