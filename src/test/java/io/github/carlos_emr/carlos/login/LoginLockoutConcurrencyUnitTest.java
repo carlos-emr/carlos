@@ -197,6 +197,121 @@ class LoginLockoutConcurrencyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should admit every concurrent correct sign-in from one address, a few at a time, without reporting a lockout")
+    void shouldAdmitEveryConcurrentSignIn_whenNoAttemptFails() throws Exception {
+        // Address mode: staff behind one NAT address sign in together at opening time.
+        CarlosProperties.getInstance().setProperty("login_lock", "false");
+        int maxFailed = 3;
+        int threads = 12;
+        CountDownLatch startGate = new CountDownLatch(1);
+        CountDownLatch firstSlotsHeld = new CountDownLatch(maxFailed);
+        CountDownLatch releaseFirstSlots = new CountDownLatch(1);
+        AtomicInteger inFlight = new AtomicInteger();
+        AtomicInteger maxInFlight = new AtomicInteger();
+        AtomicInteger admitted = new AtomicInteger();
+        AtomicInteger refused = new AtomicInteger();
+
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    await(startGate);
+                    LoginCheckLogin check = new LoginCheckLogin();
+                    if (check.isBlockAndReserve(WAN_IP, USER)) {
+                        refused.incrementAndGet();
+                        return;
+                    }
+                    try {
+                        maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+                        admitted.incrementAndGet();
+                        firstSlotsHeld.countDown();
+                        await(releaseFirstSlots);
+                        inFlight.decrementAndGet();
+                    } finally {
+                        // The right password: the slot is released and nothing is counted.
+                        check.releaseReservedAttempt();
+                    }
+                }));
+            }
+            startGate.countDown();
+            assertThat(firstSlotsHeld.await(5, TimeUnit.SECONDS)).isTrue();
+            // The other sign-ins arrive while every slot is in flight: they wait, none is refused.
+            Thread.sleep(100);
+            assertThat(admitted.get()).isEqualTo(maxFailed);
+            assertThat(refused.get()).isZero();
+            releaseFirstSlots.countDown();
+            for (Future<?> f : futures) {
+                f.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(admitted.get()).isEqualTo(threads);
+        assertThat(refused.get()).isZero();
+        assertThat(maxInFlight.get()).isLessThanOrEqualTo(maxFailed);
+        assertThat(LoginList.getLoginListInstance().get(WAN_IP)).isNull();
+    }
+
+    @Test
+    @DisplayName("should refuse as busy, counting nothing, when the attempts in flight outlast the wait")
+    void shouldRefuseAsBusy_whenInFlightAttemptsOutlastTheWait() {
+        List<LoginCheckLogin> held = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            LoginCheckLogin check = new LoginCheckLogin();
+            assertThat(check.isBlockAndReserve(WAN_IP, USER)).isFalse();
+            held.add(check);
+        }
+
+        LoginCheckLogin late = new LoginCheckLogin(50L);
+        long started = System.nanoTime();
+        assertThat(late.isBlockAndReserve(WAN_IP, USER)).isTrue();
+        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).isGreaterThanOrEqualTo(50L);
+        assertThat(late.wasRefusedAsBusy()).isTrue();
+        // Nothing counted: the account is not listed as locked.
+        assertThat(new LoginCheckLogin().findLockList()).doesNotContain(USER);
+
+        held.forEach(LoginCheckLogin::releaseReservedAttempt);
+        LoginCheckLogin next = new LoginCheckLogin(0L);
+        assertThat(next.isBlockAndReserve(WAN_IP, USER)).isFalse();
+        assertThat(next.wasRefusedAsBusy()).isFalse();
+        next.releaseReservedAttempt();
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should refuse a waiting sign-in as locked, not busy, once the attempts in flight fail")
+    void shouldRefuseWaitingSignInAsLocked_whenInFlightAttemptsFail() throws Exception {
+        List<LoginCheckLogin> held = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            LoginCheckLogin check = new LoginCheckLogin();
+            assertThat(check.isBlockAndReserve(WAN_IP, USER)).isFalse();
+            held.add(check);
+        }
+
+        LoginCheckLogin waiting = new LoginCheckLogin();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> refusal = pool.submit(() -> waiting.isBlockAndReserve(WAN_IP, USER));
+            Thread.sleep(100);
+            // Still waiting for a slot, not refused at once.
+            assertThat(refusal.isDone()).isFalse();
+
+            for (LoginCheckLogin check : held) {
+                check.updateLoginList(WAN_IP, USER);
+                check.releaseReservedAttempt();
+            }
+
+            assertThat(refusal.get(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(waiting.wasRefusedAsBusy()).isFalse();
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, USER)).isTrue();
+    }
+
+    @Test
     @DisplayName("should release reserved slot and leave lock list clean when login succeeds")
     void shouldReleaseSlotAndLeaveLockListClean_whenLoginSucceeds() {
         LoginCheckLogin check = new LoginCheckLogin();
@@ -294,9 +409,17 @@ class LoginLockoutConcurrencyUnitTest extends CarlosUnitTestBase {
         assertThat(lanCheck.isBlockAndReserve("10.255.1.5", USER)).isFalse();
         lanCheck.releaseReservedAttempt();
 
-        // maxFailedTimes <= 0 blocks immediately
+        // login_max_failed_times <= 0 means the first failure locks, as it did before attempts were
+        // reserved; it must not refuse every WAN sign-in.
         CarlosProperties.getInstance().setProperty("login_max_failed_times", "0");
-        assertThat(new LoginCheckLogin().isBlockAndReserve(WAN_IP, USER)).isTrue();
+        LoginCheckLogin zeroBudget = new LoginCheckLogin();
+        assertThat(zeroBudget.isBlockAndReserve(WAN_IP, USER)).isFalse();
+        zeroBudget.updateLoginList(WAN_IP, USER);
+        zeroBudget.releaseReservedAttempt();
+        LoginCheckLogin afterFirstFailure = new LoginCheckLogin(0L);
+        assertThat(afterFirstFailure.isBlockAndReserve(WAN_IP, USER)).isTrue();
+        assertThat(afterFirstFailure.wasRefusedAsBusy()).isFalse();
+        new LoginCheckLogin().unlock(USER);
 
         // Blank/missing properties fall back to defaults cleanly
         CarlosProperties.getInstance().setProperty("login_max_failed_times", "   ");
