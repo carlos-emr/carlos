@@ -494,6 +494,17 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseWithoutSearching_whenTheSearchLoginIsMissing() {
+        request.setParameter("demographicNo", "101");
+        LoggedInInfo.setLoggedInInfoIntoSession(session, null);
+
+        // An explicit refusal, not a NullPointerException from the provider lookup.
+        assertThatThrownBy(() -> action.search()).isInstanceOf(SecurityException.class).hasMessage("missing session");
+
+        verifyNoInteractions(manager);
+    }
+
+    @Test
     void shouldRefuseWithoutSearching_whenANoteSearchNamesNoPatient() throws Exception {
         assertThat(action.search()).isEqualTo("none");
 

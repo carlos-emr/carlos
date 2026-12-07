@@ -553,8 +553,10 @@ public class CaseManagementView2Action extends ActionSupport {
         // UCF
         /* ISSUES */
         if (tab.equals("Current Issues")) {
-            if (useNewCaseMgmt) viewCurrentIssuesTab_newCme(demoNo, programId);
-            else viewCurrentIssuesTab_oldCme(demoNo, programId);
+            // view() has already refused a missing login (PatientRecordAccess.require), so hand on that login
+            // rather than reading the session again.
+            if (useNewCaseMgmt) viewCurrentIssuesTab_newCme(loggedInInfo, demoNo, programId);
+            else viewCurrentIssuesTab_oldCme(loggedInInfo, demoNo, programId);
         } // end Current Issues Tab
 
         logger.debug("Get CPP");
@@ -664,10 +666,9 @@ public class CaseManagementView2Action extends ActionSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void viewCurrentIssuesTab_oldCme(String demoNo, String programId) throws Exception {
+    private void viewCurrentIssuesTab_oldCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         long startTime = System.currentTimeMillis();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicNo = Integer.parseInt(demoNo);
@@ -926,8 +927,7 @@ public class CaseManagementView2Action extends ActionSupport {
     /**
      * New CME
      */
-    private void viewCurrentIssuesTab_newCme(String demoNo, String programId) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    private void viewCurrentIssuesTab_newCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicId = Integer.parseInt(demoNo);
@@ -1380,6 +1380,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
     public String search() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) throw new SecurityException("missing session");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String programId = ChartProgramContext.resolve(request);

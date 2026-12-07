@@ -42,6 +42,16 @@ import static org.mockito.Mockito.when;
 @Tag("lab")
 class LabDataControllerUnitTest extends CarlosUnitTestBase {
     @Test
+    void shouldRefuseInboxQuery_whenNoLoginIsGiven() {
+        InboxhubQuery query = new InboxhubQuery();
+
+        // An explicit refusal, not a NullPointerException from the session lookup.
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new LabDataController().sanitizeInboxFormQuery(null, query, null, null))
+                .isInstanceOf(SecurityException.class).hasMessage("missing session");
+    }
+
+    @Test
     void shouldEncodeHrmDuplicateIdsOnce_whenBuildingInboxLink() {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
