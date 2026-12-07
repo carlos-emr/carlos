@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFSigningConfig;
 import io.github.carlos_emr.carlos.utility.PDFSigningUtil;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.PersistenceException;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,7 +34,9 @@ import java.util.List;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 
 /** Staff application path for one eDoc and one locally accepted device per synthetic milestone send. */
 @Service
@@ -287,12 +290,18 @@ public final class PortalMyCarlosDeliveryApplicationService {
      * Reads the portal's delivery feed once before a send, so a patient's "stop sending" made since the last
      * collection is applied (and that patient's copies fenced) before anything is staged or uploaded. Best effort:
      * the portal enforces the stop itself (409 {@code sending_stopped}), so a feed that is busy, quarantined or
-     * unreachable leaves the send to that refusal rather than failing it here.
+     * unreachable, or a collection the database refuses, leaves the send to that refusal rather than failing it
+     * here. Other failures (a security refusal, a programming error) still end the send.
      */
     static void latestStop(PortalMyCarlosDeliverySyncService sync) {
         try { sync.poll(); }
         catch (PatientPortalException | IllegalStateException unavailableFeed) {
             logger.info("myCarlos delivery feed not read before a send; the portal still enforces a stop");
+        }
+        // The collection rolled back. Only the class is logged: a database message can carry row values.
+        catch (PersistenceException | DataAccessException | TransactionException failedCollection) {
+            logger.warn("myCarlos delivery feed not stored before a send ({}); the portal still enforces a stop",
+                    failedCollection.getClass().getSimpleName());
         }
     }
 
