@@ -245,7 +245,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
     /** A clinic-wide billing administrator is not checked, and the page it returns to offers All Providers. */
     @Test
-    void shouldReturnToTheSubmissionPage_withTheCallersScopes_whenTeleplanCannotBeReached() throws Exception {
+    void shouldReturnToTheSubmissionPageWithTheCallersScopes_whenTeleplanCannotBeReached() throws Exception {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), nullable(String.class)))
