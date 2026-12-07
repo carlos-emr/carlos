@@ -59,7 +59,7 @@ final class PortalMyCarlosDeliverySyncService {
             PortalMyCarlosDeliveryCipher cipher, Supplier<Current> configuration, Clock clock, PropertyDao properties) {
         this(transactions, events, outbox, sender, devices, bindings, client, cipher, configuration, clock, properties,
                 (clinic, sequence, kind) -> LogAction.addLog("-1", LogConst.UPDATE, "mycarlosDeliveryEventSkipped",
-                        Long.toString(sequence), null, null, "kind=" + kind + " reason=unknown_recipient"));
+                        Long.toString(sequence), null, null, "kind=" + kind + " reason=nothing_accepted"));
     }
 
     PortalMyCarlosDeliverySyncService(PortalMyCarlosDeviceApprovalTransactions transactions,
@@ -214,16 +214,18 @@ final class PortalMyCarlosDeliverySyncService {
     }
 
     /**
-     * Whether CARLOS holds nothing the event could be about: no binding for its recipient, and no
-     * accepted device (device events) or outbox copy of that delivery under any key (delivery
-     * events) it names, as after a link's records were removed. Anything CARLOS does know keeps
-     * every check below, so a delivery held under another key, or an accepted device bound
-     * elsewhere, is still refused there.
+     * Whether CARLOS holds nothing the event could be about. A device event is about its device
+     * alone: one with no accepted row is unknown even when the recipient has a binding, because a
+     * patient's second phone shares the recipient and Portal reports its approval request's anchor,
+     * and its removal, whether or not the clinic ever accepts it. A delivery event is unknown when
+     * its recipient has no binding and no outbox copy of that delivery exists under any key, as
+     * after a link's records were removed. Anything CARLOS does know keeps every check below, so a
+     * delivery held under another key, or an accepted device bound elsewhere, is still refused.
      */
     private boolean unknownToCarlos(String clinic, PortalMyCarlosDeliveryClient.Event event) {
+        if (event.deliveryId() == null) return devices.findByKidForUpdate(event.deviceKid()).isEmpty();
         if (bindings.findByClinicRecipientForUpdate(clinic, event.recipientId()).isPresent()) return false;
-        return event.deliveryId() == null ? devices.findByKidForUpdate(event.deviceKid()).isEmpty()
-                : outbox.findForDelivery(clinic, event.deliveryId()).isEmpty();
+        return outbox.findForDelivery(clinic, event.deliveryId()).isEmpty();
     }
 
     private long keepPage(Writer writer, byte[] exact, String failure) {
