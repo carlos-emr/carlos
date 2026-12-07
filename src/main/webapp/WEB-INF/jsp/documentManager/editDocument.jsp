@@ -129,7 +129,8 @@
         formdata.setContentDateTime(currentDoc.getContentDateTimeDisplay(EDocUtil.CONTENT_DATETIME_FORMAT));
         formdata.setRestrictToProgram(currentDoc.isRestrictToProgram());
         lastUpdate = currentDoc.getDateTimeStamp();
-        fileName = currentDoc.getFileName();
+        // A filed incoming PDF is stored under a unique name; show the name it arrived with.
+        fileName = io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName.displayName(currentDoc.getFileName());
         formdata.setAbnormal((currentDoc.getAbnormal().equals("true")) ? "checked" : "");
         formdata.setReceivedDate(currentDoc.getReceivedDate());
 

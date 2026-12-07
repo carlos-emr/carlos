@@ -65,6 +65,9 @@ public class DemographicProviderReassignmentService {
             throw new IllegalArgumentException("Select existing providers.");
         }
         if (targetValidator.isSiteScoped(user)) {
+            if (!"UpdateMrp".equals(operation) && oldProvider.isEmpty()) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
             if (!oldProvider.isEmpty() && !targetValidator.sharesActiveSiteWith(user, oldProvider)) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }

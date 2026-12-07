@@ -23,14 +23,15 @@ package io.github.carlos_emr.carlos.admin.service;
 
 import java.text.MessageFormat;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -62,6 +64,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 @Service
 @Transactional
 public class ProviderPrivilegeService {
+
+    private static final String OSCAR_RESOURCES = "oscarResources";
 
     /**
      * One privilege grant entry submitted by the Provider Privilege add form.
@@ -123,20 +127,12 @@ public class ProviderPrivilegeService {
         }
 
         // Validate every entry before persisting any row so a mixed batch fails atomically.
-        for (PrivilegeGrant grant : grants) {
-            if (grant == null) {
-                continue;
-            }
-            String objectName = StringUtils.trimToEmpty(grant.objectName());
-            if (objectName.isEmpty()) {
-                continue;
-            }
-            validateMutationScope(actor, targetGroup, objectName, grant.privilege(), true);
-        }
+        validateGrants(actor, targetGroup, grants);
 
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale != null ? locale : Locale.getDefault());
+        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
         String actorProviderNo = actor.getLoggedInProviderNo();
         StringBuilder msg = new StringBuilder();
+        Set<SecObjPrivilegePrimaryKey> seenInBatch = new HashSet<>();
 
         for (PrivilegeGrant grant : grants) {
             if (grant == null) {
@@ -152,36 +148,42 @@ public class ProviderPrivilegeService {
             String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
             String encodedObject = SafeEncode.forHtmlContent(objectName);
 
-            SecObjPrivilege sop = new SecObjPrivilege();
-            sop.setId(new SecObjPrivilegePrimaryKey(targetGroup, objectName));
-            sop.setPrivilege(privilege);
-            sop.setPriority(priority);
-            sop.setProviderNo(actorProviderNo);
-
-            boolean failed = false;
-            try {
-                secObjPrivilegeDao.persist(sop);
-            } catch (DataIntegrityViolationException divEx) {
-                failed = true;
-                logger.warn("Duplicate or invalid secObjPrivilege grant rejected for object {}", objectName);
-            }
-            if (failed) {
+            SecObjPrivilegePrimaryKey pk = new SecObjPrivilegePrimaryKey(targetGroup, objectName);
+            if (!seenInBatch.add(pk) || secObjPrivilegeDao.find(pk) != null) {
+                logger.warn("Duplicate secObjPrivilege grant rejected for object {}", LogSafe.sanitize(objectName));
                 msg.append(MessageFormat.format(
                         bundle.getString("admin.providerPrivilege.msgUpdateFailed"),
                         encodedGroup,
                         encodedObject,
                         SafeEncode.forHtml(privilege)));
-            } else {
-                msg.append(MessageFormat.format(
-                        bundle.getString("admin.providerPrivilege.msgAdded"),
-                        encodedGroup,
-                        encodedObject,
-                        SafeEncode.forHtml(privilege)));
-                LogAction.addLog(actorProviderNo, LogConst.ADD, LogConst.CON_PRIVILEGE,
-                        targetGroup + "|" + objectName + "|" + privilege, remoteIp);
+                continue;
             }
+
+            SecObjPrivilege sop = new SecObjPrivilege();
+            sop.setId(pk);
+            sop.setPrivilege(privilege);
+            sop.setPriority(priority);
+            sop.setProviderNo(actorProviderNo);
+
+            secObjPrivilegeDao.persist(sop);
+            msg.append(MessageFormat.format(
+                    bundle.getString("admin.providerPrivilege.msgAdded"),
+                    encodedGroup,
+                    encodedObject,
+                    SafeEncode.forHtml(privilege)));
+            LogAction.addLogSynchronous(actorProviderNo, LogConst.ADD, LogConst.CON_PRIVILEGE,
+                    targetGroup + "|" + objectName + "|" + privilege, remoteIp);
         }
         return msg.toString();
+    }
+
+    private void validateGrants(LoggedInInfo actor, String targetGroup, List<PrivilegeGrant> grants) {
+        for (PrivilegeGrant grant : grants) {
+            String objectName = grant == null ? "" : StringUtils.trimToEmpty(grant.objectName());
+            if (!objectName.isEmpty()) {
+                validateMutationScope(actor, targetGroup, objectName, grant.privilege(), true);
+            }
+        }
     }
 
     /**
@@ -206,17 +208,19 @@ public class ProviderPrivilegeService {
                                   Locale locale) {
         secRoleDao.lockRoleAdministration();
         requireAdminWrite(actor);
-        String targetGroup = StringUtils.trimToEmpty(roleUserGroup);
-        String targetObject = StringUtils.trimToEmpty(objectName);
+        String rawGroup = StringUtils.defaultString(roleUserGroup);
+        String rawObject = StringUtils.defaultString(objectName);
+        String targetGroup = rawGroup.trim();
+        String targetObject = rawObject.trim();
         String privilege = StringUtils.trimToEmpty(newPrivilege);
         validateMutationScope(actor, targetGroup, targetObject, privilege, true);
 
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale != null ? locale : Locale.getDefault());
+        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
         String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
         String encodedObject = SafeEncode.forHtmlContent(targetObject);
         String actorProviderNo = actor.getLoggedInProviderNo();
 
-        SecObjPrivilege sop = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(targetGroup, targetObject));
+        SecObjPrivilege sop = findExistingPrivilege(rawGroup, rawObject, targetGroup, targetObject);
         if (sop == null) {
             return MessageFormat.format(
                     bundle.getString("admin.providerPrivilege.msgUpdateFailed"),
@@ -225,6 +229,7 @@ public class ProviderPrivilegeService {
                     SafeEncode.forHtml(privilege));
         }
 
+        requireExistingRowCeiling(actor, targetObject, sop.getPrivilege());
         archiveToRecycleBin(actorProviderNo, sop);
 
         sop.setProviderNo(actorProviderNo);
@@ -232,7 +237,7 @@ public class ProviderPrivilegeService {
         sop.setPriority(parsePriority(newPriority));
         secObjPrivilegeDao.merge(sop);
 
-        LogAction.addLog(actorProviderNo, LogConst.UPDATE, LogConst.CON_PRIVILEGE,
+        LogAction.addLogSynchronous(actorProviderNo, LogConst.UPDATE, LogConst.CON_PRIVILEGE,
                 targetGroup + "|" + targetObject + "|" + privilege, remoteIp);
         return MessageFormat.format(
                 bundle.getString("admin.providerPrivilege.msgUpdated"),
@@ -259,16 +264,18 @@ public class ProviderPrivilegeService {
                                   Locale locale) {
         secRoleDao.lockRoleAdministration();
         requireAdminWrite(actor);
-        String targetGroup = StringUtils.trimToEmpty(roleUserGroup);
-        String targetObject = StringUtils.trimToEmpty(objectName);
+        String rawGroup = StringUtils.defaultString(roleUserGroup);
+        String rawObject = StringUtils.defaultString(objectName);
+        String targetGroup = rawGroup.trim();
+        String targetObject = rawObject.trim();
         validateMutationScope(actor, targetGroup, targetObject, null, false);
 
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale != null ? locale : Locale.getDefault());
+        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
         String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
         String encodedObject = SafeEncode.forHtmlContent(targetObject);
         String actorProviderNo = actor.getLoggedInProviderNo();
 
-        SecObjPrivilege sop = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(targetGroup, targetObject));
+        SecObjPrivilege sop = findExistingPrivilege(rawGroup, rawObject, targetGroup, targetObject);
         if (sop == null) {
             return MessageFormat.format(
                     bundle.getString("admin.providerPrivilege.msgDeleteFailed"),
@@ -278,23 +285,26 @@ public class ProviderPrivilegeService {
         }
 
         String oldPrivilege = StringUtils.trimToEmpty(sop.getPrivilege());
-        // Removing an explicit deny ('o' / NORIGHTS) can unmask an underlying lower-priority grant.
-        // Require super-admin or full object ceiling ('x') before allowing a deny row to be deleted.
-        if (!targetValidator.isSuperAdmin(actor)
-                && oldPrivilege.toLowerCase(Locale.ROOT).contains("o")
-                && !targetValidator.hasPrivilegeCeilingFor(actor, targetObject, "x")) {
-            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-        }
+        requireExistingRowCeiling(actor, targetObject, oldPrivilege);
         secObjPrivilegeDao.remove(sop.getId());
         archiveToRecycleBin(actorProviderNo, sop);
 
-        LogAction.addLog(actorProviderNo, LogConst.DELETE, LogConst.CON_PRIVILEGE,
+        LogAction.addLogSynchronous(actorProviderNo, LogConst.DELETE, LogConst.CON_PRIVILEGE,
                 targetGroup + "|" + targetObject, remoteIp);
         return MessageFormat.format(
                 bundle.getString("admin.providerPrivilege.msgDeleted"),
                 encodedGroup,
                 encodedObject,
                 SafeEncode.forHtml(oldPrivilege));
+    }
+
+    private SecObjPrivilege findExistingPrivilege(String rawGroup, String rawObject,
+                                                  String trimmedGroup, String trimmedObject) {
+        SecObjPrivilege exact = secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(rawGroup, rawObject));
+        if (exact != null || (rawGroup.equals(trimmedGroup) && rawObject.equals(trimmedObject))) {
+            return exact;
+        }
+        return secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey(trimmedGroup, trimmedObject));
     }
 
     /**
@@ -323,13 +333,36 @@ public class ProviderPrivilegeService {
         }
         boolean isConfiguredRole = secRoleDao.findByName(roleUserGroup) != null;
         if (isConfiguredRole) {
-            if (!targetValidator.mayAssignRole(actor, roleUserGroup)) {
+            // SecRole rows apply clinic-wide across all sites; multisite site-scoped admins
+            // may manage per-provider privilege rows in their active sites only, not global roles.
+            if (targetValidator.isSiteScoped(actor) || !targetValidator.mayAssignRole(actor, roleUserGroup)) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
         } else if (!targetValidator.mayAdministerProvider(actor, roleUserGroup)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
         if (checkPrivilegeCeiling && !targetValidator.hasPrivilegeCeilingFor(actor, objectName, privilege)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+    }
+
+    /**
+     * Prevents a non-super-admin from deleting or overwriting an existing privilege row that
+     * exceeds their own ceiling, or from unmasking underlying grants by altering/deleting an
+     * explicit {@code o} (NORIGHTS) deny row without full {@code x} ceiling on the object.
+     */
+    private void requireExistingRowCeiling(LoggedInInfo actor, String targetObject, String existingPrivilege) {
+        if (targetValidator.isSuperAdmin(actor)) {
+            return;
+        }
+        String existing = StringUtils.trimToEmpty(existingPrivilege);
+        if (UserAdminTargetValidator.asciiLower(existing).contains("o")) {
+            if (!targetValidator.hasPrivilegeCeilingFor(actor, targetObject, "x")) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+            return;
+        }
+        if (!existing.isEmpty() && !targetValidator.hasPrivilegeCeilingFor(actor, targetObject, existing)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
     }

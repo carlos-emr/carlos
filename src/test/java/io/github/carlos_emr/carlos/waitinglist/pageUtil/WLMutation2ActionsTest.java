@@ -518,6 +518,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
             mockRequest.setParameter("waitingListBean[0].note", "");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
+            // The row's patient must pass the patient-level write check before the update (#6882).
             grantPatientWriteAccess();
 
             executeThroughMutation();

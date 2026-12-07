@@ -53,10 +53,16 @@ class ProviderRoleAssetRegressionTest {
         String jsp = readProviderRoleJsp();
 
         assertThat(jsp)
-                .contains("targetValidator.assignableRoleNames(loggedInInfo)")
-                .contains("targetValidator.changeStaffRole(loggedInInfo, change.providerNo(), change.role(), change.assignmentId()")
-                .contains("Integer roleId = change.assignmentId();")
-                .doesNotContain("Integer.parseInt(roleId)")
+                .contains("vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));")
+                // Every role write is authorized under the role-administration lock, inside the
+                // transaction that applies it; the page never writes secUserRole rows itself.
+                .contains("targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null,")
+                .contains("roleUpdates.replace(loggedInInfo, number,")
+                .contains("roleUpdates.add(loggedInInfo, number, roleNew);")
+                .contains("roleUpdates.delete(loggedInInfo, number,")
+                .doesNotContain("secUserRoleDao.updateRoleName(")
+                .doesNotContain("secUserRoleDao.deleteById(")
+                .doesNotContain("secUserRoleDao.save(")
                 // The unguarded narrowing hid the seeded `admin` role from the only
                 // account able to grant it on a standalone install (2026.08 alpha).
                 .doesNotContainPattern("if \\(isSiteAccessPrivacy\\) \\{\\s+"
