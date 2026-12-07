@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
@@ -42,7 +41,7 @@ class AuditLogPurgeJspIntegrationTest {
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("admin", "x"))
+                .grantRole("admin", "x")
                 .start();
     }
 

@@ -105,6 +105,7 @@ class UnLock2ActionUnitTest extends CarlosUnitTestBase {
 
     private void scopedAdmin() {
         when(privileges.hasPrivilege(login, "_admin.unlockAccount", "r", null)).thenReturn(true);
+        when(privileges.hasPrivilege(login, "_admin.unlockAccount", "w", null)).thenReturn(true);
         when(privileges.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(true);
     }
 
@@ -182,11 +183,39 @@ class UnLock2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPreserveAddressUnlock_whenSitePrivacyIsAbsent() {
         when(privileges.hasPrivilege(login, "_admin", "r", null)).thenReturn(true);
+        when(privileges.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         request.setParameter("userName", "192.0.2.2");
         assertThat(action.execute()).isEqualTo("success");
         assertThat(locks).containsExactly("denied-one", "denied-two", "permitted");
         verifyNoInteractions(accounts);
         logActionMock.verify(() -> LogAction.addLog("900001", "unlock", "adminUnlock", "192.0.2.2", "192.0.2.1"));
+    }
+
+    @Test
+    void shouldRefusePostUnlock_whenCallerHasReadOnlyPrivilege() {
+        when(privileges.hasPrivilege(login, "_admin.unlockAccount", "r", null)).thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("submit", "Unlock");
+        request.setParameter("userName", "permitted");
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin, _admin.userAdmin, or _admin.unlockAccount)");
+        assertThat(loginChecks.constructed()).isEmpty();
+        assertThat(locks).contains("permitted");
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldAllowPostUnlock_whenCallerHasUserAdminWritePrivilege() {
+        when(privileges.hasPrivilege(login, "_admin.userAdmin", "r", null)).thenReturn(true);
+        when(privileges.hasPrivilege(login, "_admin.userAdmin", "w", null)).thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("submit", "Unlock");
+        request.setParameter("userName", "permitted");
+
+        assertThat(action.execute()).isEqualTo("success");
+        assertThat(locks).doesNotContain("permitted");
     }
 
     @Test

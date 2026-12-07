@@ -215,6 +215,21 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
     private boolean evaluatePrivilege(LoggedInInfo loggedInInfo, String objectName, String privilege,
                                       String demographicNo, boolean markAccountLocked, String roleNames,
                                       Function<String, ? extends List<Object>> privilegeLookup) {
+        if (demographicNo == null && objectName.indexOf(',') >= 0) {
+            for (String alternative : objectName.split(",")) {
+                String name = alternative.trim();
+                if (!name.isEmpty() && evaluatePrivilege(loggedInInfo, name, privilege, null,
+                        markAccountLocked, roleNames, privilegeLookup)) return true;
+            }
+            return false;
+        }
+        if (demographicNo != null && demographicNo.matches("[0-9]+")) {
+            try {
+                demographicNo = String.valueOf(Integer.parseInt(demographicNo));
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
         boolean noMatchingRoleToSpecificPatient = true;
         List<Object> v = null;
         if (demographicNo != null) {
@@ -229,7 +244,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
                 boolean matchedRole = Arrays.stream(roleNames.split(","))
                     .map(StringUtils::trim)
                     .anyMatch(roleName -> Strings.CI.equals(roleName, trimmedObjRole));
-                if (matchedRole) {
+                if (matchedRole || (EVERYONE.equalsIgnoreCase(trimmedObjRole) && OscarRoleObjectPrivilege.checkPrivilege(
+                        EVERYONE, (Properties) v.get(0), roleInObj, (List<String>) v.get(2), NORIGHTS))) {
                     noMatchingRoleToSpecificPatient = false;
                     break;
                 }
@@ -240,9 +256,9 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
             v = privilegeLookup.apply(objectName);
         }
 
-        if (!noMatchingRoleToSpecificPatient && OscarRoleObjectPrivilege.checkPrivilege(roleNames,
+        if (OscarRoleObjectPrivilege.checkPrivilege(roleNames,
                 (Properties) v.get(0), (List<String>) v.get(1), (List<String>) v.get(2), NORIGHTS)) {
-            HttpSession session = markAccountLocked ? loggedInInfo.getSession() : null;
+            HttpSession session = markAccountLocked && !noMatchingRoleToSpecificPatient ? loggedInInfo.getSession() : null;
             if (session != null) {
                 // nosemgrep: tainted-session-from-http-request -- value is hardcoded boolean true, not user input
                 session.setAttribute("accountLocked", true);

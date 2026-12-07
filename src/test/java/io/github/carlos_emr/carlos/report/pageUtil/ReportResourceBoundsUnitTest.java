@@ -33,7 +33,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.nio.file.Path;
 import java.sql.Date;
 import java.util.List;
 import java.util.Properties;
@@ -46,7 +45,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
@@ -184,7 +182,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("ObecData.generateOBEC builds exact OBEC01 fixed-width records via StringBuilder")
-    void shouldBuildFixedWidthObecRecords_withStringBuilder(@TempDir Path tempDir) {
+    void shouldBuildFixedWidthObecRecords_withStringBuilder() {
         OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
         Demographic d1 = new Demographic();
         d1.setHin("1234567890");

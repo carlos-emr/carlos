@@ -190,6 +190,29 @@ public class ConsultRequestDaoIntegrationTest extends CarlosTestBase {
     class SearchOperations {
 
         @Test
+        void chartAndCountIncludeReferralWhoseServiceWasRemoved() throws Exception {
+            Demographic patient = new Demographic();
+            EntityDataGenerator.generateTestDataForModelClass(patient);
+            patient.setDemographicNo(null);
+            hibernateTemplate.save(patient);
+            hibernateTemplate.flush();
+            assertThat(patient.getDemographicNo()).isPositive();
+            Date today = new Date();
+            ConsultationRequest referral = createConsultRequest(-1, patient.getDemographicNo(), today,
+                    today, "1", "clinical", "1");
+            hibernateTemplate.save(referral);
+            hibernateTemplate.flush();
+            ConsultationRequestSearchFilter filter = new ConsultationRequestSearchFilter();
+            filter.setDemographicNo(patient.getDemographicNo());
+            filter.setNumToReturn(10);
+            assertThat(consultDao.getConsultationCount2(filter)).isEqualTo(1);
+            assertThat(consultDao.search(filter)).singleElement().satisfies(row -> {
+                assertThat(((ConsultationRequest) row[0]).getId()).isEqualTo(referral.getId());
+                assertThat(row[2]).isNull();
+            });
+        }
+
+        @Test
         @Tag("search")
         @DisplayName("should return search results filtered by demographic, status, team, urgency")
         void shouldReturnSearchResults_filteredByDemographicStatusTeamUrgency() throws Exception {

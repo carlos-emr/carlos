@@ -124,6 +124,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Trust the tagged checkout for later git commands
+        # Steps here run as root, but the runner created the workspace as its
+        # own user, so once actions/checkout (which trusts it only inside its
+        # own step) is done, git refuses it as "dubious ownership": the final
+        # asset check's git worktree failed that way for 2026.08.0-beta10.
+        # Trust exactly this checkout, by its path inside the container: the
+        # github.workspace expression gives the host's path in a container job.
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Refuse tags that predate the packaging
         run: |
           set -euo pipefail
@@ -231,9 +241,13 @@ jobs:
           # partial downloads. The ATTESTATION is the tamper control: it
           # binds these exact bytes to the publish-release workflow run that
           # built them, and nobody with mere contents:write can forge it.
+          # Read the commit on its own line, so a git failure stops this step:
+          # inside the gh call it left --source-digest empty, and gh then
+          # verified the attestation without checking its source commit.
+          source_commit=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)
           gh attestation verify "carlos-$RELEASE_TAG.war" --repo "$REPO" \
             --signer-workflow "$REPO/.github/workflows/publish-release.yml" \
-            --source-digest "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
+            --source-digest "$source_commit"
           echo "CARLOS_WAR=/tmp/release-war/carlos-$RELEASE_TAG.war" >> "$GITHUB_ENV"
 
       - name: Stamp the package version from the release tag

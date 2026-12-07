@@ -393,7 +393,7 @@ public class WcbSb {
                 + "0" //Misc.space(1)
                 + "00"//Misc.backwardSpace("", 2).toUpperCase()
                 + Misc.zero(2) + Misc.forwardZero("1", 3) + Misc.zero(2 + 2 + 1 + 2) //clarification
-                + Misc.forwardZero(feeitem, 5) + Misc.moneyFormatPaddedZeroNoDecimal(billedAmount, 7) + Misc.zero(1) + dateFormat(this.w_servicedate) + Misc.zero(2) + "W"//Misc.zero(1) //Submission Code
+                + Misc.forwardZero(feeitem, 5) + ExtractBean.wireClaimAmount(billedAmount) + Misc.zero(1) + dateFormat(this.w_servicedate) + Misc.zero(2) + "W"//Misc.zero(1) //Submission Code
                 + Misc.space(1) + Misc.forwardZero(this.w_icd9, 5) + Misc.space(5 + 5 + 15) + Misc.backwardSpace(this.visit_type, 1) + Misc.zero(1 + 5 + 1 + 5 + 4 + 4 + 4 + 8) + Misc.forwardZero(this.billing_no, 7) + Misc.forwardZero(correspondenceCode, 1) //correspondence code//+ Misc.zero(1)
                 + Misc.space(20) + "N" + Misc.zero(8 + 20 + 5 + 5) + Misc.space(58) //Part II of Claim 1
                 + "WC" + Misc.backwardZero(this.w_phn, 12) + dateFormat(this.w_dob) + Misc.backwardSpace(this.w_fname, 12) + Misc.backwardSpace(this.w_mname, 1) + Misc.backwardSpace(this.w_lname, 18) + Misc.backwardSpace(this.w_gender, 1) + Misc.backwardSpace(dateFormat(this.w_doi), 25) + Misc.backwardSpace(Misc.backwardSpace(w_bp, 5) + Misc.backwardSpace(w_side, 2), 25) + Misc.backwardSpace(this.w_noi, 25) + Misc.backwardSpace(this.w_wcbno, 25) + Misc.space(6);

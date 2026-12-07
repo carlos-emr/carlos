@@ -19,6 +19,8 @@ import tarfile
 import tempfile
 
 import installed_package_state as state
+import o19_package_lifecycle
+from package_lifecycle import RESUME_ASSERTIONS
 import release_verification as gate
 from junit_evidence import EvidenceError
 from lifecycle_baselines import CANDIDATE_CLI_FLOOR
@@ -33,7 +35,7 @@ ASSERTIONS = ('ubuntu-systemd-prerequisite', 'pinned-installation', 'forced-firs
               'candidate-application-bound', 'service-health', 'private-recovery-retained')
 ASSERTIONS += ('dependency-contract',)
 ASSERTIONS += ('read-only-state-preserved',)
-BASELINE_READ_ONLY = ('application-health', 'drug-search', 'schedule-links')
+BASELINE_READ_ONLY = ('application-health-routes', 'drug-search', 'schedule-links')
 
 
 def run(command, name, *, environment=None, timeout=1200, check=True, browser=False):
@@ -111,11 +113,14 @@ def set_expected_build(environment, contents):
 
 def smoke(environment, phase, selection=None):
     path = OUTPUT / (phase + '.xml')
-    command = ['node', 'scripts/run-playwright-suite.js', '--tier', 'smoke', '--strict-release',
+    command = ['node', 'scripts/run-playwright-suite.js', '--strict-release',
          '--province', environment['CARLOS_SUITE_PROVINCE'], '--junit', str(path)]
-    for name in selection or ():
-        command += ['--only', name]
-    uses_fault_adapter = selection is None or 'error-sanitization' in selection
+    if selection:
+        for name in selection:
+            command += ['--only', name]
+    else:
+        command += ['--tier', 'smoke']
+    uses_fault_adapter = not selection or 'error-sanitization' in selection
     # Only the error check provisions its temporary routes. Other clients must
     # observe the unmodified installed descriptor. Retain its restart budget.
     run(command,
@@ -282,8 +287,54 @@ def require_fresh_package_database():
             raise EvidenceError('Fresh lifecycle runtime already contains CARLOS package state')
 
 
+def qualify_clients(context, initial, assertions, details):
+    # Documented username-lock prerequisite, set before the first browser login.
+    properties = Path('/etc/carlos-emr/carlos.properties'); text = properties.read_text()
+    text = re.sub(r'^login_lock[^\n]*$', 'login_lock=true', text, flags=re.M) if re.search(r'^login_lock', text, re.M) else text + '\nlogin_lock=true\n'
+    properties.write_text(text)
+    owner = pwd.getpwnam('carlos')
+    for relative in ('carlos/eform/images', 'eform/images'):
+        directory = Path('/var/lib/carlos-emr/CarlosDocument') / relative
+        missing = []; parent = directory
+        while not parent.exists() and not parent.is_symlink():
+            missing.append(parent); parent = parent.parent
+        if parent.is_symlink() or not parent.is_dir():
+            raise EvidenceError('Signature fixture parent is not a regular directory')
+        for new_directory in reversed(missing):
+            new_directory.mkdir(mode=0o750)
+            new_directory.chmod(0o750); os.chown(new_directory, owner.pw_uid, owner.pw_gid)
+        signature = directory / 'consult_sig_999998.png'
+        content = (gate.ROOT / 'release/4422-84v9-1.png').read_bytes()
+        if signature.exists() or signature.is_symlink():
+            if signature.is_symlink() or signature.read_bytes() != content:
+                raise EvidenceError('Pre-existing signature differs; refusing overwrite')
+        else:
+            with signature.open('xb') as stream: stream.write(content)
+            os.chown(signature, owner.pw_uid, owner.pw_gid); signature.chmod(0o640)
+    run(['carlos-ctl', 'restart'], 'restart-before-first-login', timeout=420)
+    gate.write_json(OUTPUT / 'front-door-readiness.json', wait_for_login())
+    environment = first_login(context['profile'], '/browser/chrome')
+    assertions['forced-first-login'] = True
+    set_expected_build(environment, package_contents(Path(initial['emr']['path']), initial['emr']['sha256']))
+    run(['node', 'scripts/vascular-dictionary-initialize.js'], 'dictionary-initialize', environment=environment, timeout=180, browser=True)
+    read_only(environment, 'client-before'); assertions['unchanged-client-before'] = True
+    details['dependencyContract'] = dependency_contract(context)
+    assertions['dependency-contract'] = True
+    clinical, documents = transition(context, environment)
+    assertions['real-transition'] = True
+    assertions['clinical-cleanup-preserved'] = clinical
+    assertions['documents-cleanup-preserved'] = documents
+    set_expected_build(environment, package_contents(Path(context['target']['emr']['path']), context['target']['emr']['sha256']))
+    read_only(environment, 'read-only-after'); assertions['read-only-state-preserved'] = True
+    # Keep runtime-dependency checks free of fixture-only compiler prerequisites.
+    run(['apt-get', 'install', '-y', '--no-install-recommends', 'openjdk-25-jdk-headless'],
+        'fault-fixture-compiler', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
+    smoke(environment, 'client-after'); assertions['unchanged-client-after'] = True
+
+
 def run_cell(context, input_directory):
-    assertions = dict.fromkeys(ASSERTIONS, False)
+    resume = context['role'] == 'o19-resume'
+    assertions = dict.fromkeys(RESUME_ASSERTIONS if resume else ASSERTIONS, False)
     details = {'schemaVersion': 1, 'role': context['role'], 'profile': context['profile'],
                'source': context['source'], 'warSha256': context['war']['sha256'], 'failureType': None}
     try:
@@ -309,7 +360,7 @@ def run_cell(context, input_directory):
         selections.write_text(''.join('carlos-emr carlos-emr/' + key + ' ' + value + '\n' for key, value in {
             'server-name': 'string localhost', 'bind-ip': 'string 0.0.0.0', 'province': 'select ' + context['profile'].lower(),
             'tls-mode': 'select selfsigned', 'acme-email': 'string', 'java-heap': 'string 2g',
-            'reset-seed-admin': 'boolean true', 'install-demo-data': 'boolean true'}.items()))
+            'reset-seed-admin': 'boolean true', 'install-demo-data': 'boolean false' if resume else 'boolean true'}.items()))
         with selections.open('rb') as stream:
             subprocess.run(['debconf-set-selections'], stdin=stream, check=True, timeout=20)
         run(['apt-get', '-o', 'APT::Update::Error-Mode=any', 'update'], 'apt-update', timeout=300)
@@ -322,49 +373,13 @@ def run_cell(context, input_directory):
         details['initialDeployment'] = attest_package(Path(initial['emr']['path']), initial['emr']['sha256'],
                                                       base_url='https://127.0.0.1/carlos')
         assertions['pinned-installation'] = True
-        # Documented username-lock prerequisite, set before the first browser login.
-        properties = Path('/etc/carlos-emr/carlos.properties'); text = properties.read_text()
-        text = re.sub(r'^login_lock[^\n]*$', 'login_lock=true', text, flags=re.M) if re.search(r'^login_lock', text, re.M) else text + '\nlogin_lock=true\n'
-        properties.write_text(text)
-        owner = pwd.getpwnam('carlos')
-        for relative in ('carlos/eform/images', 'eform/images'):
-            directory = Path('/var/lib/carlos-emr/CarlosDocument') / relative
-            missing = []; parent = directory
-            while not parent.exists() and not parent.is_symlink():
-                missing.append(parent); parent = parent.parent
-            if parent.is_symlink() or not parent.is_dir():
-                raise EvidenceError('Signature fixture parent is not a regular directory')
-            for new_directory in reversed(missing):
-                new_directory.mkdir(mode=0o750)
-                new_directory.chmod(0o750); os.chown(new_directory, owner.pw_uid, owner.pw_gid)
-            signature = directory / 'consult_sig_999998.png'
-            content = (gate.ROOT / 'release/4422-84v9-1.png').read_bytes()
-            if signature.exists() or signature.is_symlink():
-                if signature.is_symlink() or signature.read_bytes() != content:
-                    raise EvidenceError('Pre-existing signature differs; refusing overwrite')
-            else:
-                with signature.open('xb') as stream: stream.write(content)
-                os.chown(signature, owner.pw_uid, owner.pw_gid); signature.chmod(0o640)
-        run(['carlos-ctl', 'restart'], 'restart-before-first-login', timeout=420)
-        gate.write_json(OUTPUT / 'front-door-readiness.json', wait_for_login())
-        environment = first_login(context['profile'], '/browser/chrome')
-        assertions['forced-first-login'] = True
-        set_expected_build(environment, package_contents(Path(initial['emr']['path']), initial['emr']['sha256']))
-        run(['node', 'scripts/vascular-dictionary-initialize.js'], 'dictionary-initialize', environment=environment, timeout=180, browser=True)
-        read_only(environment, 'client-before'); assertions['unchanged-client-before'] = True
-        details['dependencyContract'] = dependency_contract(context)
-        assertions['dependency-contract'] = True
-        clinical, documents = transition(context, environment)
-        assertions['real-transition'] = True
-        assertions['clinical-cleanup-preserved'] = clinical
-        assertions['documents-cleanup-preserved'] = documents
-        set_expected_build(environment, package_contents(Path(context['target']['emr']['path']), context['target']['emr']['sha256']))
-        read_only(environment, 'read-only-after'); assertions['read-only-state-preserved'] = True
-        # Keep runtime-dependency checks free of fixture-only compiler prerequisites.
-        run(['apt-get', 'install', '-y', '--no-install-recommends', 'openjdk-25-jdk-headless'],
-            'fault-fixture-compiler', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
-        smoke(environment, 'client-after'); assertions['unchanged-client-after'] = True
-        details['candidateDeployment'] = attest(Path(context['war']['path']), base_url=environment['BASE_URL'])
+        if resume:
+            details['dependencyContract'] = dependency_contract(context)
+            assertions['dependency-contract'] = True
+            details['o19Recovery'] = o19_package_lifecycle.qualify(context, input_directory, run, assertions, OUTPUT)
+        else:
+            qualify_clients(context, initial, assertions, details)
+        details['candidateDeployment'] = attest(Path(context['war']['path']), base_url='https://127.0.0.1/carlos')
         assertions['candidate-application-bound'] = True
         run(['carlos-ctl', 'check'], 'final-health', timeout=180)
         assertions['service-health'] = True
