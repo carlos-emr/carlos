@@ -112,6 +112,10 @@
 		 
     </cxf:bus>
 
+    <!-- EBS responses can still be writing a spill file after the inbound bus's cleanup delay. -->
+    <bean id="ebsOutboundBus" class="org.apache.cxf.bus.extension.ExtensionManagerBus"
+          depends-on="cxf" init-method="initialize" destroy-method="shutdown"/>
+
 	<!-- Managed WS Beans -->
 	<!-- The WS classes are turned into spring beans to allow autowiring etc, then the endpoints reference them -->
  	<context:component-scan base-package="io.github.carlos_emr.carlos.webserv"/>

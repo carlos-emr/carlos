@@ -229,6 +229,7 @@ class OAuthAuthorizeHardeningIntegrationTest {
                 oauthFactory.setServiceBeans(List.of(initiateResource, authorizeResource, tokenResource));
                 oauthFactory.setInInterceptors(List.of(new OAuthRequestGuardInInterceptor()));
                 oauthFactory.setProviders(List.of(formProvider, new OAuth1ExceptionMapper()));
+                oauthFactory.setExtensionMappings(new java.util.LinkedHashMap<>(OAuthRequestGuardInInterceptor.MEDIA_TYPE_EXTENSIONS));
                 oauthFactory.setProperties(Map.of(
                         "maxFormParameterSize", "8192",
                         "maxFormParameterCount", "16"));
@@ -303,16 +304,17 @@ class OAuthAuthorizeHardeningIntegrationTest {
         verifyNoInteractions(provider);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"", ".xml", ".json"})
     @DisplayName("should refuse anonymous consent before Tomcat asks for the form body")
-    void shouldRejectAnonymousConsent_withoutReadingForm() throws Exception {
+    void shouldRejectAnonymousConsent_withoutReadingForm(String extension) throws Exception {
         AtomicBoolean bodyRequested = new AtomicBoolean();
         HttpRequest.BodyPublisher form = HttpRequest.BodyPublishers.ofInputStream(() -> {
             bodyRequested.set(true);
             return new ByteArrayInputStream("oauthDecision=allow".getBytes(StandardCharsets.UTF_8));
         });
 
-        HttpResponse<String> response = sendPost("/carlos/ws/oauth/authorize", form, true, null, null);
+        HttpResponse<String> response = sendPost("/carlos/ws/oauth/authorize" + extension, form, true, null, null);
 
         assertThat(response.statusCode()).isEqualTo(401);
         assertThat(response.body()).contains("login_required");

@@ -25,6 +25,7 @@ import ca.ontario.health.edt.EDTDelegate;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.jws.WebMethod;
 import jakarta.jws.WebService;
 import jakarta.servlet.ServletConfig;
@@ -34,6 +35,7 @@ import org.apache.catalina.startup.Tomcat;
 import org.apache.cxf.Bus;
 import org.apache.cxf.BusFactory;
 import org.apache.cxf.attachment.AttachmentDeserializer;
+import org.apache.cxf.bus.extension.ExtensionManagerBus;
 import org.apache.cxf.endpoint.Client;
 import org.apache.cxf.endpoint.Server;
 import org.apache.cxf.frontend.ClientProxy;
@@ -297,8 +299,13 @@ class SoapInboundHardeningIntegrationTest {
     @DisplayName("should preserve outbound MCEDT client MTOM attachment limits even when bus caps inbound count at zero")
     void shouldPreserveMcedtClientAttachments_whenServerBusCapsInboundAtZero() {
         Bus previous = BusFactory.getThreadDefaultBus(false);
+        var outbound = new ExtensionManagerBus();
+        outbound.initialize();
+        var beans = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
+        beans.registerSingleton("ebsOutboundBus", outbound);
         BusFactory.setThreadDefaultBus(serverBus);
-        try {
+        try (var spring = org.mockito.Mockito.mockStatic(SpringUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            spring.when(SpringUtils::getBeanFactory).thenReturn(beans);
             EdtClientBuilderConfig config = new EdtClientBuilderConfig();
             config.setLoggingRequired(false);
             config.setMtomEnabled(true);
@@ -313,15 +320,20 @@ class SoapInboundHardeningIntegrationTest {
 
             EDTDelegate proxy = new EdtClientBuilder(config).build(EDTDelegate.class);
             Client client = ClientProxy.getClient(proxy);
-
-            assertThat(client.getEndpoint().get(AttachmentDeserializer.ATTACHMENT_MAX_COUNT))
-                    .isEqualTo(AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_COUNT);
-            assertThat(client.getEndpoint().get(AttachmentDeserializer.ATTACHMENT_MAX_SIZE))
-                    .isEqualTo(AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_SIZE);
-            assertThat(client.getEndpoint().get(AttachmentDeserializer.ATTACHMENT_MEMORY_THRESHOLD))
-                    .isEqualTo(AttachmentDeserializer.THRESHOLD);
+            try {
+                assertThat(client.getBus()).isSameAs(outbound);
+                assertThat(client.getEndpoint().get(AttachmentDeserializer.ATTACHMENT_MAX_COUNT))
+                        .isEqualTo(AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_COUNT);
+                assertThat(client.getEndpoint().get(AttachmentDeserializer.ATTACHMENT_MAX_SIZE))
+                        .isEqualTo(AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_SIZE);
+                assertThat(client.getEndpoint().get(AttachmentDeserializer.ATTACHMENT_MEMORY_THRESHOLD))
+                        .isEqualTo(AttachmentDeserializer.THRESHOLD);
+            } finally {
+                client.destroy();
+            }
         } finally {
             BusFactory.setThreadDefaultBus(previous);
+            outbound.shutdown(true);
         }
     }
 
