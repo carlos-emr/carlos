@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.webserv;
 
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -83,7 +82,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class LabUploadWs extends AbstractWs {
 
     private static final Logger logger = MiscUtils.getLogger();

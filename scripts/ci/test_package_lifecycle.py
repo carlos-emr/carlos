@@ -14,10 +14,54 @@ from unittest.mock import patch
 
 import release_verification as gate
 from junit_evidence import EvidenceError
-from package_lifecycle import CELL_ASSERTIONS, validate_config, validate_inventory, require_checkout_playwright
+from lifecycle_baselines import BASELINE_TAGS
+from o19_package_lifecycle import (OSCAR_COMMIT, contract_digest, fixture_resume_flags, pre_copy_state,
+                                   require_candidate_packages, require_drugref_deferral, resumed_migrations_match, shipped_migrations)
+from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS, validate_config, validate_inventory, require_checkout_playwright
 
 
 class PackageLifecycleTest(unittest.TestCase):
+    def test_packaged_recovery_pairs_cover_published_beta10_and_current_physical_contracts(self):
+        root = gate.ROOT / 'database/mysql/schema-contract'
+        # Canonical contract hashes from the published beta 10 EMR package.
+        beta10 = {
+            'on': 'c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2',
+            'bc': 'a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087',
+        }
+        transitions = json.loads((root / 'o19-pre-copy-transitions.json').read_text())
+        for province, previous in beta10.items():
+            with self.subTest(province=province):
+                target = contract_digest(root / (province + '.json'))
+                matches = [step for step in transitions if step['province'] == province
+                           and step['from_contract_sha256'] == previous and step['to_contract_sha256'] == target]
+                self.assertEqual(len(matches), 1)
+                self.assertRegex(matches[0]['from_migrations_sha256'], r'^[0-9a-f]{64}$')
+
+    def test_resume_requires_all_new_packaged_migrations_and_the_original_history(self):
+        previous = ['1', '1.0.1', '1.0.59.62']
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for area in ('common', 'on', 'bc'):
+                directory = root / 'migration' / area
+                directory.mkdir(parents=True)
+                (directory / ('V1__baseline.sql' if area == 'common' else 'V1.0.1__province.sql')).touch()
+            (root / 'migration' / 'common' / 'V1.0.59.62__existing.sql').touch()
+            with patch('o19_package_lifecycle.SCHEMA', root / 'contracts'):
+                old = shipped_migrations('on')
+                for area, version in [('common', '1.0.59.65'), ('common', '1.0.59.100'), ('on', '1.0.59.64')]:
+                    (root / 'migration' / area / ('V' + version + '__fixture.sql')).touch()
+                for province, added in [('on', ['1.0.59.64', '1.0.59.65', '1.0.59.100']),
+                                        ('bc', ['1.0.59.65', '1.0.59.100'])]:
+                    new = shipped_migrations(province)
+                    self.assertTrue(resumed_migrations_match(previous, previous + added, old, new))
+                    for incorrect in (previous + added[:-1], previous + added[::-1], previous[1:] + added,
+                                      previous + added + added[-1:]):
+                        self.assertFalse(resumed_migrations_match(previous, incorrect, old, new))
+                    self.assertFalse(resumed_migrations_match(previous, previous + added, old, new - old))
+                (root / 'migration' / 'bc' / 'V1.0.1__province.sql').unlink()
+                with self.assertRaisesRegex(EvidenceError, 'bc Flyway migrations'):
+                    shipped_migrations('bc')
+
     def test_fresh_package_database_accepts_a_never_installed_app_and_rejects_residue_or_query_errors(self):
         spec = importlib.util.spec_from_file_location('fresh_cell', Path(__file__).with_name('run-package-lifecycle-cell.py'))
         cell = importlib.util.module_from_spec(spec)
@@ -259,6 +303,12 @@ class PackageLifecycleTest(unittest.TestCase):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_selection', Path(__file__).with_name('run-package-lifecycle-cell.py'))
         cell = importlib.util.module_from_spec(spec); spec.loader.exec_module(cell)
+        self.assertEqual(set(cell.BASELINE_READ_ONLY), {'application-health-routes', 'drug-search', 'schedule-links'})
+        manifest = {row['name']: row for row in gate.read_json(gate.ROOT / 'scripts/playwright-suite.json')['checks']}
+        self.assertEqual(manifest['application-health-routes']['tiers'], ['core'])
+        self.assertFalse(manifest['application-health'].get('manual'))
+        self.assertIn('smoke', manifest['application-health']['tiers'])
+
         def list_actual_selection(command, *_args, **_kwargs):
             listed = subprocess.run([*command, '--list'], cwd=gate.ROOT,
                 capture_output=True, text=True, timeout=15)
@@ -324,7 +374,7 @@ class PackageLifecycleTest(unittest.TestCase):
             with self.assertRaises(EvidenceError):
                 validate_inventory(document, source, 'ON', 'c' * 64, root, gate.read_json, gate.digest, ['historical'], target_package_hash='d' * 64)
             path = root / 'plan.json'
-            for required in ('package-beta5-upgrade', 'package-beta8-upgrade'):
+            for required in ('package-beta5-upgrade', 'package-beta8-upgrade', 'package-beta10-upgrade', 'package-beta10-o19-resume'):
                 plan = gate.read_json(gate.DEFAULT_PLAN)
                 plan['checks'] = [row for row in plan['checks'] if row['id'] != required]
                 path.write_text(json.dumps(plan))
@@ -398,10 +448,10 @@ class PackageLifecycleTest(unittest.TestCase):
     def fixture(self, root):
         source = {'commit': 'a' * 40, 'tree': 'b' * 40, 'clean': True}
         document = {'schemaVersion': 1, 'source': source, 'profile': 'ON', 'warSha256': 'c' * 64, 'targetPackageSha256': 'd' * 64, 'cells': []}
-        for role in ('clean', 'main', 'historical', 'previous'):
+        for role in ('clean', *BASELINE_TAGS, 'o19-resume'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
-                'dependencyContract': {'floor': '1.3.7', 'installedCli': '1.3.7', 'olderCliRefused': True,
+                'dependencyContract': {'floor': '1.3.9', 'installedCli': '1.3.9', 'olderCliRefused': True,
                     'compatibleCliResolved': True, 'statePreserved': True},
                 'initialDeployment': {'scope': 'installed-package-application', 'packageSha256': 'd' * 64,
                     'contentSha256': 'e' * 64},
@@ -409,10 +459,15 @@ class PackageLifecycleTest(unittest.TestCase):
                     'contentSha256': 'f' * 64}}
             if role != 'clean':
                 pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
-                baseline = {'main': pins, 'historical': pins['additionalSupportedBaselines'][0],
-                            'previous': pins['additionalSupportedBaselines'][1]}[role]
+                baseline = next(row for row in (pins, *pins['additionalSupportedBaselines'])
+                                if row['tag'] == BASELINE_TAGS['beta10' if role == 'o19-resume' else role])
                 cell['dependencyContract']['installedCli'] = baseline['cliVersion']
                 cell['initialDeployment']['packageSha256'] = next(a['sha256'] for a in baseline['assets'] if a['name'].startswith('carlos-emr_'))
+            if role == 'o19-resume':
+                cell['assertions'] = dict.fromkeys(RESUME_ASSERTIONS, True)
+                cell['o19Recovery'] = {'previousContract': baseline['o19ContractSha256']['ON'],
+                    'currentContract': contract_digest(gate.ROOT / 'database/mysql/schema-contract/on.json'),
+                    'sourceRevision': OSCAR_COMMIT}
             path = root / (role + '.json'); gate.write_json(path, cell)
             document['cells'].append({'role': role, 'path': path.name, 'sha256': gate.digest(path)})
         (root / 'lifecycle.json').write_text(json.dumps(document))
@@ -429,6 +484,81 @@ class PackageLifecycleTest(unittest.TestCase):
             for roles in (document['cells'][:2], [document['cells'][0], document['cells'][1], document['cells'][1]]):
                 broken = copy.deepcopy(document); broken['cells'] = roles
                 with self.assertRaises(EvidenceError): self.validate(root, source, broken)
+
+    def test_resume_refuses_a_partial_copy_or_unrelated_preflight_failure(self):
+        stage = {'phases': {'stage': {'status': 'done'}, 'backup': {'status': 'done'}}}
+        width = {'id': 'target-column-width', 'severity': 'blocker', 'detail': 'measurementMap.lab_type'}
+        with tempfile.TemporaryDirectory() as temporary, patch('o19_package_lifecycle.STATE', Path(temporary)):
+            pre_copy_state(stage, [width])
+            with self.assertRaises(EvidenceError):
+                pre_copy_state(stage, [width, {'id': 'unrelated', 'severity': 'blocker'}])
+            (Path(temporary) / 'etl-progress.json').write_text(json.dumps({'tables': {'appointment': 1}}))
+            with self.assertRaises(EvidenceError):
+                pre_copy_state(stage, [width])
+
+    def test_upgrade_requires_the_specific_drugref_guard_and_no_other_package_error(self):
+        guard = 'carlos-emr-drugref: ERROR: an OSCAR 19 import is in progress and owns the'
+        error = 'dpkg: error processing package carlos-emr-drugref (--configure):'
+        apt = 'E: Sub-process /usr/bin/dpkg returned an error code (1)'
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'apt.log'
+            path.write_bytes(('\r\n'.join([guard, error, apt]) + '\r\n').encode())
+            require_drugref_deferral(100, path)
+            with self.assertRaises(EvidenceError):
+                require_drugref_deferral(0, path)
+            for lines in ([error, apt], [guard, apt], [guard, error, error, apt],
+                          [guard, error, apt, 'E: another failure']):
+                path.write_text('\n'.join(lines))
+                with self.subTest(lines=lines), self.assertRaises(EvidenceError):
+                    require_drugref_deferral(100, path)
+
+    def test_resume_requires_the_candidate_versions_and_all_three_configured_at_completion(self):
+        version = '2026.08.0~beta11'
+        rows = (f'carlos-emr\t{version}\tinstall ok installed\n'
+                f'carlos-emr-drugref\t{version}\tinstall ok half-configured\n'
+                'carlos-ctl\t1.3.9\tinstall ok installed\n')
+        with patch('o19_package_lifecycle.subprocess.check_output', return_value=rows) as query:
+            require_candidate_packages(version, 'half-configured')
+            with self.assertRaises(EvidenceError):
+                require_candidate_packages(version, 'installed')
+            query.return_value = rows.replace('half-configured', 'installed')
+            require_candidate_packages(version, 'installed')
+            query.return_value = query.return_value.replace('1.3.9', '1.3.7')
+            with self.assertRaises(EvidenceError):
+                require_candidate_packages(version, 'installed')
+
+    def test_fixture_resume_acknowledges_only_the_reviewed_vendor_columns_and_missing_scan(self):
+        vendor = {'severity': 'blocker', 'id': 'B2-unknown-columns', 'accept': 'unknown-as-archive',
+                  'data': {'pharmacyInfo': ['ID'], 'lst_discharge_reason': ['id']}}
+        missing = {'severity': 'blocker', 'id': 'missing-source-documents', 'accept': 'missing-source-documents'}
+        detail = "document 3: 'demo_missing_scan.pdf' absent from the OSCAR 19 backup; notice o19-source-unavailable-3.pdf"
+        self.assertEqual(fixture_resume_flags([], [vendor, missing], detail),
+                         ['--accept', 'missing-source-documents', '--accept', 'unknown-as-archive'])
+        self.assertEqual(fixture_resume_flags(['--accept', 'unknown-as-archive'], [vendor, missing], detail),
+                         ['--accept', 'missing-source-documents'])
+        for findings, contents in (([dict(vendor, data={}), missing], detail), ([vendor, missing], detail + '\n' + detail),
+                                   ([vendor, missing], detail.replace('-3.pdf', '-4.pdf')),
+                                   ([vendor, missing, dict(missing, accept='another-flag')], detail)):
+            with self.subTest(findings=findings, contents=contents), self.assertRaises(EvidenceError):
+                fixture_resume_flags([], findings, contents)
+
+    def test_direct_upgrade_and_resumed_import_prove_independent_results(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, document = self.fixture(root)
+            row = next(r for r in document['cells'] if r['role'] == 'o19-resume')
+            path = root / row['path']
+            original = gate.read_json(path)
+            for section, field, invalid in [('assertions', 'deferred-package-upgrade', False),
+                    ('assertions', 'resumed-import-verified', False),
+                    ('assertions', 'drugref-configured-after-resume', False),
+                    ('o19Recovery', 'previousContract', '0' * 64), ('o19Recovery', 'currentContract', '0' * 64)]:
+                cell = copy.deepcopy(original)
+                cell[section][field] = invalid
+                path.write_text(json.dumps(cell))
+                row['sha256'] = gate.digest(path)
+                with self.subTest(field=field), self.assertRaises(EvidenceError):
+                    self.validate(root, source, document)
 
     def test_receipts_require_the_installed_cli_for_each_baseline_and_actual_refusal_below_the_floor(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -460,7 +590,7 @@ class PackageLifecycleTest(unittest.TestCase):
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        for role, version, below_floor in [('clean', '1.3.7', False), ('previous', '1.3.5', True),
+        for role, version, below_floor in [('clean', '1.3.9', False), ('previous', '1.3.5', True),
                                           ('main', '1.3.1', True), ('historical', '1.3.0', True)]:
             with self.subTest(role=role), tempfile.TemporaryDirectory() as directory, \
                     patch.object(cell, 'OUTPUT', Path(directory)), \
@@ -509,7 +639,7 @@ class PackageLifecycleTest(unittest.TestCase):
                     for name in ('emr', 'drugref', 'ctl')}
         config = {'runtimeImage': 'sha256:' + 'a' * 64, 'caFile': '/FAKE/ca.pem',
                   'browserDirectory': '/FAKE/browser', 'packages': {key: packages for key in
-                    ('target', '2026.08.0-beta6', '2026.08.0-beta5', '2026.08.0-beta8')}}
+                    ('target', *BASELINE_TAGS.values())}}
         validate_config(config)
         for name, value in [('runtimeImage', 'ubuntu:26.04'), ('caFile', 'relative'), ('packages', {'target': packages})]:
             broken = copy.deepcopy(config); broken[name] = value
@@ -526,20 +656,26 @@ class PackageLifecycleTest(unittest.TestCase):
         producer.write_text('''import sys,json,pathlib
 sys.path.insert(0,sys.argv[1])
 import release_verification as gate
-from package_lifecycle import CELL_ASSERTIONS
+from lifecycle_baselines import BASELINE_TAGS
+from o19_package_lifecycle import OSCAR_COMMIT, contract_digest
+from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS
 directory=pathlib.Path(sys.argv[2]); artifact=pathlib.Path(sys.argv[3]); source=gate.source_identity(pathlib.Path.cwd())
 document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.digest(artifact),'targetPackageSha256':'d'*64,'cells':[]}
-for role in ['clean','main','historical','previous']:
+for role in ['clean', *BASELINE_TAGS, 'o19-resume']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
-  'dependencyContract':{'floor':'1.3.7','installedCli':'1.3.7','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
+  'dependencyContract':{'floor':'1.3.9','installedCli':'1.3.9','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
   'initialDeployment':{'scope':'installed-package-application','packageSha256':'d'*64,'contentSha256':'e'*64},
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':
   pins=gate.read_json(gate.ROOT/'docs/testing/release-2026.08-lifecycle-baselines.json')
-  baseline={'main':pins,'historical':pins['additionalSupportedBaselines'][0],'previous':pins['additionalSupportedBaselines'][1]}[role]
+  baseline=next(row for row in (pins, *pins['additionalSupportedBaselines']) if row['tag']==BASELINE_TAGS['beta10' if role == 'o19-resume' else role])
   cell['dependencyContract']['installedCli']=baseline['cliVersion']
   cell['initialDeployment']['packageSha256']=next(a['sha256'] for a in baseline['assets'] if a['name'].startswith('carlos-emr_'))
+ if role=='o19-resume':
+  cell['assertions']=dict.fromkeys(RESUME_ASSERTIONS,True)
+  cell['o19Recovery']={'previousContract':baseline['o19ContractSha256']['ON'],
+   'currentContract':contract_digest(gate.ROOT/'database/mysql/schema-contract/on.json'),'sourceRevision':OSCAR_COMMIT}
  path=directory/(role+'.json');gate.write_json(path,cell)
  document['cells'].append({'role':role,'path':path.name,'sha256':gate.digest(path)})
 gate.write_json(directory/'lifecycle.json',document)
@@ -557,7 +693,7 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
                     for name in ('emr', 'drugref', 'ctl')}
         config = {'runtimeImage': 'sha256:' + 'a' * 64, 'caFile': '/FAKE/ca.pem',
             'browserDirectory': '/FAKE/browser', 'packages': {key: packages for key in
-                ('target', '2026.08.0-beta6', '2026.08.0-beta5', '2026.08.0-beta8')}}
+                ('target', *BASELINE_TAGS.values())}}
         config_path = helper.base / 'config.json'; gate.write_json(config_path, config)
         def collect():
             with patch.dict(os.environ, {'CARLOS_PACKAGE_LIFECYCLE_CONFIG': str(config_path)}):

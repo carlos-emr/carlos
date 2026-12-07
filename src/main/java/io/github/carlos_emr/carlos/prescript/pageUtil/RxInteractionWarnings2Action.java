@@ -181,9 +181,11 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
         json.put("status", switch (result.status()) {
             case CHECKED -> "checked";
             case OFF -> "off";
+            case TOO_MANY_CODES -> "too_many_codes";
             case UNAVAILABLE -> "unavailable";
         });
         json.put("level", result.level());
+        if (result.maxCodes() != null) json.put("maxCodes", result.maxCodes());
         ArrayNode warnings = json.putArray("warnings");
         for (Warning warning : result.warnings()) {
             ObjectNode item = warnings.addObject();

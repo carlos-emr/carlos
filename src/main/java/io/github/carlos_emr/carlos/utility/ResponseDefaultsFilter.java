@@ -170,9 +170,10 @@ public final class ResponseDefaultsFilter implements Filter {
             this.setCaching(request, rawResponse);
         }
 
+        String requestMethod = request.getMethod();
         String requestPath = ContainerRequestPath.of(request);
         String baselineCsp = baselineContentSecurityPolicyFor(requestPath);
-        String invariantCsp = invariantContentSecurityPolicyFor(requestPath, request.getMethod(), baselineCsp);
+        String invariantCsp = invariantContentSecurityPolicyFor(requestPath, requestMethod, baselineCsp);
         setFixedSecurityHeaders(rawResponse);
         rawResponse.setHeader(CONTENT_SECURITY_POLICY_HEADER, baselineCsp);
 

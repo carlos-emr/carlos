@@ -120,11 +120,13 @@ public class PID extends Node {
             }
         } else if (line.startsWith("NTE")) {
             NTE nte = new NTE();
-            this.note.add(nte.Parse(line));
-        } else {
+            Node parsed = nte.Parse(line);
+            this.note.add(parsed);
+            return parsed;
+        } else if (!this.containers.isEmpty()) {
             return (this.containers.get(this.containers.size() - 1)).Parse(line);
         }
-        logger.error("Error During Parsing, Unknown Line - oscar.PathNet.HL7.V2_3.PID - Message: " + line);
+        logger.error("Unrecognized HL7 segment ({} characters)", line.length());
         return null;
     }
 

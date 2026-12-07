@@ -834,6 +834,11 @@ public class DemographicManagerImpl implements DemographicManager {
                     || !demographicMergedDao.findCurrentByDemographicNo(child).isEmpty()) {
                 throw new IllegalArgumentException("Merge source must be a head record other than the target");
             }
+            // Clinical lists and source-chart links display immediate children. Do not
+            // put a patient's existing source charts another level below the target.
+            if (!demographicMergedDao.findCurrentByMergedTo(child).isEmpty()) {
+                throw new IllegalArgumentException("A source with existing merged charts must remain a head record");
+            }
         }
         for (Integer child : children) {
             DemographicMerged dm = new DemographicMerged();

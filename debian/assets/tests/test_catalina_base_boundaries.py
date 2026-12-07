@@ -430,7 +430,7 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
         )
         find_idx = next(
             i for i, line in enumerate(events)
-            if line.startswith(f"FIND -P {lib} -mindepth 1 -user carlos")
+            if line.startswith(f"FIND -P {lib} -xdev -mindepth 1 -user carlos")
         )
         self.assertLess(install_idx, find_idx)
 
@@ -489,6 +489,34 @@ class TestPostinstCatalinaBoundaries(unittest.TestCase):
 
                 # Clean up real dir for the next subTest iteration.
                 shutil.rmtree(mounted_dir)
+
+    def test_upgrade_preserves_all_cleanup_trees_when_bin_webapps_or_lib_contains_a_mount(self):
+        for name in ("bin", "webapps", "lib"):
+            for relative in ("", "child/volume"):
+                with self.subTest(tree=name, mount=relative or "direct"):
+                    self.state = self.root / f"state-{name}-{'nested' if relative else 'direct'}"
+                    base = self.state / "catalina"
+                    for tree in ("bin", "webapps", "lib"):
+                        directory = base / tree
+                        directory.mkdir(parents=True, mode=0o700)
+                        (directory / "local").write_text(tree)
+                    mounted = base / name / relative
+                    mounted.mkdir(parents=True, exist_ok=True)
+                    (mounted / "on-volume").write_text("site data")
+                    mountinfo = self.state / "mountinfo"
+                    mountinfo.write_text(
+                        "1 0 8:1 / / rw - ext4 /dev/sda rw\n"
+                        f"2 1 8:1 /bind {mounted} rw - ext4 /dev/sda rw\n")
+                    removals = self.state / "removals"
+                    self._install_rm_recorder(removals)
+                    result = self.run_catalina_block(mountinfo_path=mountinfo)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"mounted filesystem at {mounted}", result.stderr)
+                    self.assertFalse(removals.exists())
+                    self.assertEqual((mounted / "on-volume").read_text(), "site data")
+                    for tree in ("bin", "webapps", "lib"):
+                        self.assertEqual((base / tree / "local").read_text(), tree)
+                        self.assertEqual((base / tree).stat().st_mode & 0o777, 0o700)
 
     def test_upgrade_refuses_mountpoint_at_or_beneath_logs_detected_via_mountinfo(self):
         # Force mountpoint(1) to return 1 so detection is exercised solely via
