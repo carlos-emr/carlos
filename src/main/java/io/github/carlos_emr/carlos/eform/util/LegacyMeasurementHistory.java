@@ -78,6 +78,33 @@ public final class LegacyMeasurementHistory {
             Map.of("HT", 1, "WT", 2, "HEAD", 3);
 
     /**
+     * Maps an eForm's demographic to the patient argument of the {@code _measurement} read check
+     * that decides {@link #embed}'s {@code measurementsPermitted}.
+     *
+     * <p>The admin template preview renders with the legacy no-patient sentinel {@code "-1"} (and
+     * older callers use {@code "0"}). {@code SecurityInfoManager} now refuses any demographic
+     * number that is not a canonical positive integer, so passing the sentinel through would deny
+     * the check, embed nothing, and turn the preview's empty chart into a failed network fetch.
+     * A non-positive integer therefore means "no patient": the check falls back to the general
+     * {@code _measurement} object, which is also all the empty series it guards could reveal.
+     * Anything else, including malformed text, is passed through unchanged so it stays subject to
+     * the strict patient-scoped check.</p>
+     *
+     * @param demographicNo the form's demographic number as the renderers hold it; may be null
+     * @return {@code null} for the no-patient sentinels, otherwise {@code demographicNo} unchanged
+     */
+    public static String measurementPrivilegeDemographic(String demographicNo) {
+        if (demographicNo == null) {
+            return null;
+        }
+        String trimmed = demographicNo.trim();
+        if (trimmed.matches("-?\\d{1,9}") && Integer.parseInt(trimmed) <= 0) {
+            return null;
+        }
+        return demographicNo;
+    }
+
+    /**
      * Inlines the patient's measurement history for forms that fetch it from the pre-migration
      * {@code oscarEncounter/oscarMeasurements/SetupDisplayHistory.do} route.
      *
