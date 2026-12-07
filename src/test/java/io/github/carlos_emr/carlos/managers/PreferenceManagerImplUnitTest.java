@@ -75,7 +75,9 @@ class PreferenceManagerImplUnitTest {
         List<Property> rows = new ArrayList<>();
         for (String value : values) {
             Property row = new Property(name);
-            row.setValue(value);
+            // The field, not setValue (which trims blanks to null): a row loaded from the database keeps the stored
+            // text, and the preferences page writes this table through UserProperty, which does not trim.
+            ReflectionTestUtils.setField(row, "value", value);
             rows.add(row);
         }
         stored.put(name, rows);
