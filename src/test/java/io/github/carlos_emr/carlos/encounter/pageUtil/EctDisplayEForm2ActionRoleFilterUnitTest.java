@@ -198,7 +198,7 @@ class EctDisplayEForm2ActionRoleFilterUnitTest extends CarlosUnitTestBase {
 
         assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), "doctor,dr001", "dr001"))
                 .containsExactly(open);
-        assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), "doctor,dr002", " dr002 "))
+        assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), "doctor, ,dr002", " dr002 "))
                 .containsExactly(open, secret);
         assertThat(EctDisplayEForm2Action.filterRolesWithoutLogin(List.of(open, secret), "null,dr001", "dr001"))
                 .containsExactly(open);

@@ -360,6 +360,49 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(404);
+            assertThat(getMockResponse().getErrorMessage()).isEqualTo("Patient record not found");
+        }
+
+        @Test
+        @DisplayName("should leave a committed response untouched when refusing")
+        void shouldRefuseWithoutSendError_whenResponseAlreadyCommitted() throws Exception {
+            addRequestParameter("demographic_no", "99999");
+            when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
+            mockResponse.setCommitted(true);
+
+            String result = executeAction(action);
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
+        }
+
+        @Test
+        @DisplayName("should still refuse when the error response cannot be written")
+        void shouldRefuse_whenSendErrorFails() throws Exception {
+            addRequestParameter("demographic_no", "99999");
+            when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
+            mockResponse = org.mockito.Mockito.spy(new org.springframework.mock.web.MockHttpServletResponse());
+            org.mockito.Mockito.doThrow(new java.io.IOException("synthetic client abort"))
+                    .when(mockResponse).sendError(404, "Patient record not found");
+
+            String result = executeAction(action);
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
+        }
+
+        @Test
+        @DisplayName("should refuse without a servlet response")
+        void shouldRefuse_whenNoServletResponseIsBound() throws Exception {
+            addRequestParameter("demographic_no", "99999");
+            when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
+            mockResponse = null;
+
+            String result = executeAction(action);
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
         }
     }
 

@@ -122,6 +122,7 @@ class InboxManagerImplUnitTest {
                 assertThat(response.getTotalHl7()).isEqualTo(1);
                 assertThat(response.getTypeDocLab().get("DOC")).containsExactly("42");
                 assertThat(response.getTypeDocLab().get("HL7")).containsExactly("42");
+                assertThat(response.getTypeDocLab()).containsOnlyKeys("DOC", "HL7");
             }
         }
     }

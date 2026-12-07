@@ -317,6 +317,40 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
             // Another provider with the same role still gets the role's write.
             assertThat(OscarRoleObjectPrivilege.evaluateRows(rows, "_tickler", "123456", List.of("doctor"), false, "w"))
                     .isTrue();
+
+            // The "only"-prefixed form ("ord") caps the provider the same way.
+            List<PrivilegeRow> onlyRows = List.of(
+                    new PrivilegeRow("_tickler", "doctor", "w", 0),
+                    new PrivilegeRow("_tickler", "999998", "ord", 0));
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(onlyRows, "_tickler", "999998", List.of("doctor"), false, "r"))
+                    .isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(onlyRows, "_tickler", "999998", List.of("doctor"), false, "d"))
+                    .isTrue();
+            assertThat(OscarRoleObjectPrivilege.evaluateRows(onlyRows, "_tickler", "999998", List.of("doctor"), false, "w"))
+                    .isFalse();
+        }
+
+        @Test
+        @DisplayName("should classify the rows that apply to a caller and recognise an _all read-only cap")
+        void shouldClassifyCallerRows_withEveryoneReadOnlyCap() {
+            PrivilegeRow cap = new PrivilegeRow("_flowsheet$42", "_all", "|or|", 0);
+            PrivilegeRow lockout = new PrivilegeRow("_flowsheet$42", "_all", "o", 0);
+            PrivilegeRow nurse = new PrivilegeRow("_flowsheet$42", "nurse", "o", 0);
+            PrivilegeRow doctorReadOnly = new PrivilegeRow("_flowsheet$42", "Doctor", "or", 0);
+
+            assertThat(OscarRoleObjectPrivilege.rowsAppliedToCaller(null, List.of("doctor"))).isEmpty();
+            assertThat(OscarRoleObjectPrivilege.rowsAppliedToCaller(List.of(), List.of("doctor"))).isEmpty();
+            assertThat(OscarRoleObjectPrivilege.rowsAppliedToCaller(List.of(cap, nurse), null)).containsExactly(cap);
+            assertThat(OscarRoleObjectPrivilege.rowsAppliedToCaller(List.of(nurse, doctorReadOnly, cap), List.of("doctor")))
+                    .containsExactly(doctorReadOnly, cap);
+            assertThat(OscarRoleObjectPrivilege.anyRowAppliesToCaller(List.of(nurse), List.of("doctor"))).isFalse();
+
+            assertThat(OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(null)).isFalse();
+            assertThat(OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(List.of())).isFalse();
+            assertThat(OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(List.of(cap))).isTrue();
+            // A role's own read-only row is not an everyone cap, and an _all lockout caps nothing.
+            assertThat(OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(List.of(cap, doctorReadOnly))).isFalse();
+            assertThat(OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(List.of(lockout))).isFalse();
         }
 
         @Test

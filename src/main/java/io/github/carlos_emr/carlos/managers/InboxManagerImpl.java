@@ -346,10 +346,8 @@ public class InboxManagerImpl implements InboxManager {
         // segment ID (isSegmentIDUnique keeps both), and the ID-keyed map holds one of them.
         for (LabResultData data : labdocs) {
             String keyDocLabId = data.getSegmentID();
+            // Never null here: the docType.put above (a Hashtable) already refused a row without a type.
             String valType = data.labType;
-            if (valType == null) {
-                continue;
-            }
 
             if (valType.equalsIgnoreCase("DOC")) {
                 if (typeDocLab.containsKey("DOC")) {
