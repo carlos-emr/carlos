@@ -463,6 +463,8 @@ class PortalMyCarlosCodeLimitH2IntegrationTest {
     }
 
     /** Runs one migration's statements, with only what H2 cannot read rewritten (see the class comment). */
+    // java:S8786: the only input is this repository's own migration files, so backtracking cost is not a risk.
+    @SuppressWarnings("java:S8786")
     private static void load(java.sql.Statement q, String migration) throws SQLException {
         String text = migration.replaceAll("(?s)DELIMITER //.*?DELIMITER ;", "").replaceAll("(?m)^--.*$", "");
         for (String statement : text.split(";\\s*\\n")) {

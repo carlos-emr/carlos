@@ -309,4 +309,40 @@ class DeviceCodeEmailScopeUnitTest extends CarlosUnitTestBase {
             }
         }
     }
+
+    @Test
+    void shouldAskThePatientLevelEDocRight_fromEveryoneButTheArchivingCodeJob() throws Exception {
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            var carlos = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(carlos);
+            when(carlos.getProperty("DOCUMENT_DIR")).thenReturn(tempDir.toString());
+            var manager = documents();
+            byte[] bytes = "sealed".getBytes(StandardCharsets.UTF_8);
+            // Both logins hold the general eDoc write right and may open both records, so only the
+            // patient-level eDoc right, which neither holds, can refuse below.
+            when(security.hasPrivilege(any(), eq("_edoc"), eq("w"), eq(""))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(any(), eq(PATIENT + 1))).thenReturn(true);
+            assertRefusedForThePatient(() -> manager.createDocument(staff, archiveDocument(), PATIENT, "999998", bytes));
+            assertRefusedForThePatient(() ->
+                    manager.createDocument(system, archiveDocument(), PATIENT, Provider.SYSTEM_PROVIDER_NO, bytes));
+            try (var scope = DeviceCodeEmailScope.open(PATIENT)) {
+                assertRefusedForThePatient(() ->
+                        manager.createDocument(system, archiveDocument(), PATIENT, Provider.SYSTEM_PROVIDER_NO, bytes));
+                assertRefusedForThePatient(() -> DeviceCodeEmailScope.archiving(() ->
+                        manager.createDocument(staff, archiveDocument(), PATIENT, "999998", bytes)));
+                assertRefusedForThePatient(() -> DeviceCodeEmailScope.archiving(() ->
+                        manager.createDocument(system, archiveDocument(), PATIENT + 1, Provider.SYSTEM_PROVIDER_NO, bytes)));
+                // The exception does not reach past the record check: a closed record stays closed.
+                when(security.isAllowedAccessToPatientRecord(any(), eq(PATIENT))).thenReturn(false);
+                assertRefusedForThePatient(() -> DeviceCodeEmailScope.archiving(() ->
+                        manager.createDocument(system, archiveDocument(), PATIENT, Provider.SYSTEM_PROVIDER_NO, bytes)));
+            }
+            assertThat(tempDir.toFile().list()).isEmpty();
+        }
+    }
+
+    private static void assertRefusedForThePatient(org.assertj.core.api.ThrowableAssert.ThrowingCallable store) {
+        assertThatThrownBy(store).isInstanceOf(SecurityException.class)
+                .hasMessage("Patient document write access denied");
+    }
 }

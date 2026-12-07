@@ -169,7 +169,7 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
             if (failRequests != null && path.contains("device-approval-requests?")) throw failRequests;
             try {
                 if (path.contains("device-approval-requests?")) {
-                    long after = Long.parseLong(path.replaceAll(".*after=([0-9]+).*", "$1"));
+                    long after = Long.parseLong(path.split("after=")[1].split("&")[0]);
                     var page = JSON.createObjectNode();
                     var rows = page.putArray("requests");
                     long last = after;
@@ -195,7 +195,7 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
                             : page.putNull("next_cursor").toString();
                 }
                 if (path.contains("device-approval-codes?")) {
-                    long after = Long.parseLong(path.replaceAll(".*after=([0-9]+).*", "$1"));
+                    long after = Long.parseLong(path.split("after=")[1].split("&")[0]);
                     var page = JSON.createObjectNode();
                     var rows = page.putArray("codes");
                     long last = after;
