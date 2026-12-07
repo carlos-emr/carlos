@@ -53,7 +53,17 @@ async function openViewer(s, description) {
   ]);
   await popup.waitForURL(url => url.pathname.endsWith('/documentManager/ManageDocument'), { timeout: 20000 });
   await popup.waitForLoadState('domcontentloaded');
-  await h.assertNotErrorPage(popup, `${description} viewer`);
+  // The viewer page itself is only the sandboxed iframe and a sizing script, so it has no body text of its own and
+  // the harness's blank-page rule cannot be applied to it. An error page has no #storedDocument: report it as one.
+  const viewer = popup.locator('iframe#storedDocument');
+  if (await viewer.count() !== 1) {
+    await h.assertNotErrorPage(popup, `${description} viewer`);
+    throw new Error(`${description} viewer has no stored-document frame`);
+  }
+  const frame = await (await viewer.elementHandle()).contentFrame();
+  h.assert(frame, `${description} viewer frame has no document`);
+  await frame.waitForLoadState('domcontentloaded');
+  await h.assertNotErrorPage(frame, `${description} document`);
   await list.close();
   return popup;
 }
