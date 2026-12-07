@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderRoleUpdateService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 60.0,
+    "instructions": 65.6,
+    "branches": 50.0,
+    "sourceBlob": "17b3f28d5474201e3856dfac919e8fdc73839c31"
+  },
+  "evidenceSha256": "f5e22b10ba250970ab1b343b834a553f7a90b1aed26ef10b95b53086a8f2f9ee"
+}
