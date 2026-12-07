@@ -17,14 +17,17 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
+import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.DownloadData;
 import ca.ontario.health.edt.DownloadResult;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.ResourceStatus;
+import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -70,8 +73,14 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * (after its service call) and a successful {@code submit} end in {@code reset()}, which calls
  * {@code execute()} again with the same {@code method} parameter, so each of them dispatches to itself
  * again. The tests stop that second dispatch with an {@link Error} thrown from the second read-privilege
- * question; that is the only way they end the recursion. They count the service calls made before it
- * and show that the second pass began; they do not claim what happens without the stop.</p>
+ * question and count the service calls made before it, to show that the second pass began; they claim nothing
+ * about what happens without the stop.</p>
+ *
+ * <p>The code after {@code reset()} in {@code delete} and {@code submit} (the success messages and the
+ * result) is reached by a separate kind of case: the stand-in service switches the request's {@code method}
+ * to a value the dispatch does not recognise before it answers, so the second pass shows the list page and
+ * returns. That is a hypothetical second pass, there to pin those lines as written; it says nothing about
+ * what a real request with the same {@code method} does.</p>
  */
 @Tag("unit")
 @Tag("mcedt")
@@ -397,6 +406,93 @@ class Resource2ActionUnitTest {
         }
     }
 
+    // ---- the lines after reset(): reached only through a hypothetical second pass ----
+
+    /** The stand-in service answers {@code result}, after switching the method so the second pass ends. */
+    private static Function<Object[], Object> answerAfterSwitchingTheMethod(Scenario scenario, Object result) {
+        return args -> {
+            scenario.request.setParameter("method", "other");
+            return result;
+        };
+    }
+
+    private static ResourceResult twoResponses() {
+        ResourceResult result = new ResourceResult();
+        for (long id : new long[] {5, 6}) {
+            ResponseResult r = new ResponseResult();
+            r.setResourceID(BigInteger.valueOf(id));
+            CommonResult c = new CommonResult();
+            c.setCode("CODE" + id);
+            c.setMsg("fake message " + id);
+            r.setResult(c);
+            result.getResponse().add(r);
+        }
+        return result;
+    }
+
+    @Test
+    @DisplayName("should add a success message per response and answer success when the delete succeeds")
+    void shouldAddAMessagePerResponse_whenTheDeleteSucceeds() throws Exception {
+        try (Scenario scenario = new Scenario("POST", "delete")) {
+            scenario.request.setParameter("resourceId", "5", "6");
+            ResourceResult deleted = twoResponses();
+            scenario.edt.answers.put("delete", answerAfterSwitchingTheMethod(scenario, deleted));
+            Resource2Action action = scenario.action();
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            ArgumentCaptor<String[]> text = ArgumentCaptor.forClass(String[].class);
+            verify(action, org.mockito.Mockito.times(2)).getText(eq("resourceAction.delete.success"), text.capture());
+            assertThat(text.getAllValues().get(0))
+                    .containsExactly(McedtMessageCreator.responseResultToString(deleted.getResponse().get(0)));
+            assertThat(text.getAllValues().get(1))
+                    .containsExactly(McedtMessageCreator.responseResultToString(deleted.getResponse().get(1)));
+            assertThat(action.getActionMessages()).hasSize(2);
+            assertThat(action.getActionErrors()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should add only the failure and answer success when the delete service fails")
+    void shouldAddOnlyTheFailure_whenTheDeleteServiceFails() throws Exception {
+        try (Scenario scenario = new Scenario("POST", "delete"); LogCapture logs = LogCapture.forLogger(Resource2Action.class)) {
+            scenario.request.setParameter("resourceId", "5");
+            scenario.edt.answers.put("delete", args -> {
+                scenario.request.setParameter("method", "other");
+                throw new IllegalStateException("fake failure");
+            });
+            Resource2Action action = scenario.action();
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(action.getActionMessages()).isEmpty();
+            assertThat(action.getActionErrors()).containsExactly("TEXT");
+            assertThat(logs.messages()).containsExactly("Unable to delete");
+        }
+    }
+
+    @Test
+    @DisplayName("should add one success message carrying the whole result and answer success when the submit succeeds")
+    void shouldAddTheSuccessMessage_whenTheSubmitSucceeds() throws Exception {
+        try (Scenario scenario = new Scenario("POST", "submit")) {
+            scenario.request.setParameter("resourceId", "5", "6");
+            ResourceResult submitted = twoResponses();
+            scenario.edt.answers.put("submit", answerAfterSwitchingTheMethod(scenario, submitted));
+            Resource2Action action = scenario.action();
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            ArgumentCaptor<String[]> text = ArgumentCaptor.forClass(String[].class);
+            verify(action).getText(eq("resourceAction.submit.success"), text.capture());
+            assertThat(text.getValue()).containsExactly(McedtMessageCreator.resourceResultToString(submitted));
+            assertThat(action.getActionMessages()).containsExactly("TEXT");
+            assertThat(action.getActionErrors()).isEmpty();
+        }
+    }
+
     // ---- submit ----
 
     @Test
@@ -419,7 +515,7 @@ class Resource2ActionUnitTest {
     @Test
     @DisplayName("should answer success with the failure as an action error when the submit service fails")
     void shouldAnswerSuccessWithAnError_whenTheSubmitServiceFails() throws Exception {
-        try (Scenario scenario = new Scenario("POST", "submit")) {
+        try (Scenario scenario = new Scenario("POST", "submit"); LogCapture logs = LogCapture.forLogger(Resource2Action.class)) {
             scenario.request.setParameter("resourceId", "11");
             scenario.edt.answers.put("submit", args -> {
                 throw new IllegalStateException("fake failure");
@@ -434,6 +530,7 @@ class Resource2ActionUnitTest {
             assertThat(text.getValue()).containsExactly("fake failure");
             assertThat(action.getActionErrors()).containsExactly("TEXT");
             assertThat(action.getActionMessages()).isEmpty();
+            assertThat(logs.messages()).containsExactly("Unable to submit");
         }
     }
 
@@ -673,7 +770,7 @@ class Resource2ActionUnitTest {
     @Test
     @DisplayName("should answer success with an action error, and cache nothing, when the resource list fails")
     void shouldAnswerSuccessWithAnError_whenTheListFails() throws Exception {
-        try (Scenario scenario = new Scenario("GET", null)) {
+        try (Scenario scenario = new Scenario("GET", null); LogCapture logs = LogCapture.forLogger(Resource2Action.class)) {
             scenario.edt.answers.put("list", args -> {
                 throw new IllegalStateException("fake failure");
             });
@@ -687,13 +784,14 @@ class Resource2ActionUnitTest {
             assertThat(text.getValue()).containsExactly("fake failure");
             assertThat(action.getDetail()).isNull();
             assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST)).isNull();
+            assertThat(logs.messages()).containsExactly("Unable to load resource list ");
         }
     }
 
     @Test
     @DisplayName("should answer success with an action error, and cache nothing, when the type list fails")
     void shouldAnswerSuccessWithAnError_whenTheTypeListFails() throws Exception {
-        try (Scenario scenario = new Scenario("GET", null)) {
+        try (Scenario scenario = new Scenario("GET", null); LogCapture logs = LogCapture.forLogger(Resource2Action.class)) {
             scenario.edt.answers.put("getTypeList", args -> {
                 throw new IllegalStateException("fake failure");
             });
@@ -707,6 +805,7 @@ class Resource2ActionUnitTest {
             assertThat(text.getValue()).containsExactly("fake failure");
             assertThat(action.getTypeListResult()).isNull();
             assertThat(scenario.request.getSession().getAttribute(McedtConstants.SESSION_KEY_TYPE_LIST)).isNull();
+            assertThat(logs.messages()).containsExactly("Unable to load type list");
         }
     }
 
