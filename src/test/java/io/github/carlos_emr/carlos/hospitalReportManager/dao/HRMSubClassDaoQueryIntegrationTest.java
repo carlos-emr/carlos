@@ -40,10 +40,10 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Runs the two sub-class mapping lookups of {@link HRMSubClassDao}, {@code findSubClassMapping} and
- * {@code findApplicableSubClassMapping}, against an isolated in-memory H2 database with the real Hibernate
- * mappings of {@link HRMSubClass} and {@link HRMCategory}. No other test calls them.
- * {@code HRMSubClassDaoIntegrationTest} needs the whole Spring context and covers {@code listAll}. No Spring
+ * Runs {@code listAll} and the two sub-class mapping lookups of {@link HRMSubClassDao}, {@code findSubClassMapping}
+ * and {@code findApplicableSubClassMapping}, against an isolated in-memory H2 database with the real Hibernate
+ * mappings of {@link HRMSubClass} and {@link HRMCategory}. No other test calls them
+ * ({@code HRMSubClassDaoIntegrationTest} persists and finds one row through the Spring context). No Spring
  * context is started; the DAO's entity manager is set by reflection, as the field is injected in production.
  * Every class name, sub-class name, mnemonic and facility id is synthetic.
  *
@@ -135,6 +135,18 @@ class HRMSubClassDaoQueryIntegrationTest {
 
     private static String described(HRMSubClass row) {
         return row == null ? null : row.getSubClassDescription();
+    }
+
+    @Test
+    @DisplayName("should list every mapping of every class and facility, and nothing when there is none")
+    void shouldListEveryMapping_withoutAnyFilter() {
+        assertThat(dao.listAll()).isEmpty();
+
+        fixture();
+
+        // The query has no ORDER BY, so no order is promised and none is asserted.
+        assertThat(dao.listAll()).extracting(HRMSubClass::getSubClassDescription)
+                .containsExactlyInAnyOrder("A", "B", "C", "D", "E", "F", "G");
     }
 
     @Test
