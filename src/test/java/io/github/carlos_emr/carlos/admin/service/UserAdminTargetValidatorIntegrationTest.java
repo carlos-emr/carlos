@@ -280,6 +280,12 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
                 () -> { throw new AssertionError("A non-administrator reached the login writer"); }))
                 .isInstanceOf(SecurityException.class);
 
+        assertThat(validator.changeStaffRole(delegated, "686004", "doctor", null, former -> "ordinary role"))
+                .isEqualTo("ordinary role");
+        assertThatThrownBy(() -> validator.changeStaffRole(delegated, "686001", "doctor", null,
+                former -> { throw new AssertionError("A protected target reached the writer"); }))
+                .isInstanceOf(SecurityException.class);
+
         assertThat(validator.mayAdministerProvider(superAdmin, "686001")).isTrue();
         assertThat(validator.mayAssignRole(superAdmin, "admin")).isTrue();
         assertThat(validator.mayAssignRole(superAdmin, "reporting6860")).isTrue();

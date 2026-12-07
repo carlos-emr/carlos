@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.apache.commons.lang3.StringUtils;
@@ -473,6 +474,29 @@ public class UserAdminTargetValidator {
     }
 
     /**
+     * Rechecks the actor, target, and stored assignment under the same lock and transaction as
+     * the role and program-membership writes. Passes the stored former role to the audit writer.
+     */
+    @Transactional
+    public String changeStaffRole(LoggedInInfo actor, String providerNo, String newRole, Integer assignmentId,
+                                  Function<String, String> save) {
+        lockForStaffAdministration(actor);
+        if (!mayAdministerProvider(actor, providerNo)
+                || (newRole != null && !"-".equals(newRole) && !mayAssignRole(actor, newRole))) {
+            throw new SecurityException(OUT_OF_SCOPE);
+        }
+        String formerRole = null;
+        if (assignmentId != null) {
+            SecUserRole current = secUserRoleDao.find(assignmentId.longValue());
+            if (current == null || !providerNo.equals(current.getProviderNo()) || !mayManageExistingRole(actor, current.getRoleName())) {
+                throw new SecurityException(OUT_OF_SCOPE);
+            }
+            formerRole = current.getRoleName();
+        }
+        return save.apply(formerRole);
+    }
+
+    /**
      * Returns the configured role names the actor is permitted to assign.
      *
      * <p>Only unrestricted super-administrators ({@code _admin w} without multisite
@@ -642,7 +666,8 @@ public class UserAdminTargetValidator {
         int dollarIdx = trimmedObj.indexOf('$');
         String baseObj = dollarIdx >= 0 ? trimmedObj.substring(0, dollarIdx).trim() : trimmedObj;
         String resourceSuffix = dollarIdx >= 0 ? trimmedObj.substring(dollarIdx + 1).trim() : null;
-        if (baseObj.isEmpty() || (dollarIdx >= 0 && (resourceSuffix == null || resourceSuffix.isEmpty()))) {
+        if (baseObj.isEmpty() || (dollarIdx >= 0
+                && (resourceSuffix == null || resourceSuffix.isEmpty() || resourceSuffix.indexOf('$') >= 0))) {
             return false;
         }
 

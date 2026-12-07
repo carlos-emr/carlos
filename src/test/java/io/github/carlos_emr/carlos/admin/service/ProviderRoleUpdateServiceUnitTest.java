@@ -48,8 +48,10 @@ class ProviderRoleUpdateServiceUnitTest {
 
     @Test
     void shouldRefuseEveryRoleChange_whenADelegatedAdministratorTargetsTheirOwnAccount() {
-        // A real validator: the actor lacks _admin w, so even an ordinary role on their own account is refused.
-        var targets = new UserAdminTargetValidator(mock(SecurityInfoManager.class), mock(SiteDao.class),
+        // A real validator: the actor is a delegated user administrator (_admin.userAdmin w, no
+        // _admin w), so the role-administration lock admits them and only the self-target rule refuses.
+        var privileges = mock(SecurityInfoManager.class);
+        var targets = new UserAdminTargetValidator(privileges, mock(SiteDao.class),
                 mock(SecUserRoleDao.class), mock(SecurityDao.class), mock(SecObjPrivilegeDao.class), mock(SecRoleDao.class));
         var ownService = new ProviderRoleUpdateService(targets, roles);
         ReflectionTestUtils.setField(ownService, "entityManager", entityManager);
@@ -58,6 +60,9 @@ class ProviderRoleUpdateServiceUnitTest {
         var provider = new Provider();
         provider.setProviderNo("74");
         self.setLoggedInProvider(provider);
+        when(privileges.hasPrivilege(self, "_admin.userAdmin", "w", null)).thenReturn(true);
+        targets.lockForStaffAdministration(self);
+        assertThat(targets.mayAdministerProvider(self, "75")).as("another ordinary account").isTrue();
 
         assertThatThrownBy(() -> ownService.add(self, "74", "doctor")).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> ownService.replace(self, "74", 12, "nurse", "doctor"))
@@ -95,6 +100,7 @@ class ProviderRoleUpdateServiceUnitTest {
         assertThat(service.delete(actor, "74", 12, "nurse")).isTrue();
 
         var order = inOrder(entityManager, scope, roles);
+        order.verify(scope).lockForStaffAdministration(actor);
         order.verify(entityManager).find(ProviderData.class, "74", LockModeType.PESSIMISTIC_WRITE);
         order.verify(scope).mayAdministerProvider(actor, "74");
         order.verify(entityManager).find(Secuserrole.class, 12, LockModeType.PESSIMISTIC_WRITE);

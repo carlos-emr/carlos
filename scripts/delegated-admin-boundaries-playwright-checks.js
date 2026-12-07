@@ -126,7 +126,8 @@ function verifySourceContracts() {
   const assignable = targetValidator.slice(targetValidator.indexOf('public List<String> assignableRoleNames('),
     targetValidator.indexOf('public boolean mayAssignRole('));
   assert(
-    assignable.includes('if (isFullAdmin(actor) && !siteScoped)') && assignable.includes('ADMIN_ROLE_NAME.equals(roleLower)')
+    assignable.includes('boolean fullAdmin = isFullAdmin(actor);') && assignable.includes('if (fullAdmin && !siteScoped)')
+      && assignable.includes('ADMIN_ROLE_NAME.equals(roleLower)')
       && targetValidator.includes('hasPrivilegeReadOnly'),
     'UserAdminTargetValidator.assignableRoleNames must withhold admin-granting roles from all but unrestricted full admins and evaluate $-scoped ceilings via hasPrivilegeReadOnly',
   );

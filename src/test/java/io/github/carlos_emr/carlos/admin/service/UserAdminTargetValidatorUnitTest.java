@@ -387,6 +387,9 @@ class UserAdminTargetValidatorUnitTest {
             when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "81")).thenReturn(true);
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$81", "r")).isTrue();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$82", "r")).isFalse();
+            // A suffix carrying another '$' is malformed: refused before any lookup, even one that would grant.
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "81$82")).thenReturn(true);
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$81$82", "r")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).isTrue();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).isFalse();

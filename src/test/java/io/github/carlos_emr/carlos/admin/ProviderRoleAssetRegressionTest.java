@@ -54,11 +54,12 @@ class ProviderRoleAssetRegressionTest {
 
         assertThat(jsp)
                 .contains("vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));")
-                // Role writes go through ProviderRoleUpdateService, which takes the administration
-                // lock and rechecks the target and stored assignment before it writes.
-                .contains("roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)")
-                .contains("roleUpdates.add(loggedInInfo, number, roleNew)")
-                .contains("roleUpdates.delete(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld)")
+                // Every role write is authorized under the role-administration lock, inside the
+                // transaction that applies it; the page never writes secUserRole rows itself.
+                .contains("targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null,")
+                .contains("roleUpdates.replace(loggedInInfo, number,")
+                .contains("roleUpdates.add(loggedInInfo, number, roleNew);")
+                .contains("roleUpdates.delete(loggedInInfo, number,")
                 .doesNotContain("secUserRoleDao.updateRoleName(")
                 .doesNotContain("secUserRoleDao.deleteById(")
                 .doesNotContain("secUserRoleDao.save(")

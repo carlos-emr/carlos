@@ -206,6 +206,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("roleId", " 2147483647 ");
             assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
             verify(secuserroleDao).findById(Integer.MAX_VALUE);
+            verify(targetValidator).mayManageExistingRole(actor, "doctor");
 
             request.setParameter("roleId", "2147483648");
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
