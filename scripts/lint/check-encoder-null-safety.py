@@ -113,10 +113,16 @@ OWASP_TAGLIB_URI_RE = re.compile(
     r"""owasp\.encoder\.jakarta|OWASP_Java_Encoder_Project""", re.IGNORECASE
 )
 # Class E — forJavaScript used inside a quoted HTML event attribute
-# (on*="..." or on*='...'). forJavaScript escapes quotes with backslashes rather
-# than HTML entities, allowing a payload containing the enclosing quote to close
-# the HTML attribute before JavaScript parsing.
-# Use forJavaScriptAttribute (EL/SafeEncode) or context="javaScriptAttribute".
+# (on*="..." or on*='...'). OWASP's forJavaScript hex-escapes quotes and '&', so
+# its output is not an injection in this position; the rule exists so every
+# event-handler value uses the one encoder named for that context,
+# forJavaScriptAttribute (EL/SafeEncode) or context="javaScriptAttribute", and a
+# reviewer never has to re-derive why another JavaScript encoder is also safe there.
+#
+# The attribute-body alternatives below are mutually exclusive (a scriptlet ends at
+# its FIRST %>, a <carlos:encode/> tag at its first >, and the plain-character
+# branch never starts with '<' when one of those could), so an unterminated
+# attribute is rejected in linear time instead of backtracking exponentially.
 HTML_EVENT_ATTR_NAMES = (
     r"on(?:abort|afterprint|animationend|animationiteration|animationstart|auxclick|"
     r"beforeprint|beforeunload|blur|canplay|canplaythrough|change|click|close|"
@@ -132,11 +138,11 @@ HTML_EVENT_ATTR_NAMES = (
     r"touchstart|transitionend|unload|volumechange|waiting|wheel)"
 )
 EVENT_ATTR_DOUBLE_QUOTED_RE = re.compile(
-    rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*"((?:<%.*?%>|<carlos:encode\b[^>]*/>|[^"])*)" """,
+    rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*"((?:<%(?:[^%]|%(?!>))*%>|<carlos:encode\b[^>]*/>|[^"<]|<(?!%|carlos:encode\b))*)" """,
     re.IGNORECASE | re.DOTALL | re.VERBOSE,
 )
 EVENT_ATTR_SINGLE_QUOTED_RE = re.compile(
-    rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*'((?:<%.*?%>|<carlos:encode\b[^>]*/>|[^'])*)' """,
+    rf"""\b{HTML_EVENT_ATTR_NAMES}\s*=\s*'((?:<%(?:[^%]|%(?!>))*%>|<carlos:encode\b[^>]*/>|[^'<]|<(?!%|carlos:encode\b))*)' """,
     re.IGNORECASE | re.DOTALL | re.VERBOSE,
 )
 JS_IN_EVENT_ATTR_RE = re.compile(

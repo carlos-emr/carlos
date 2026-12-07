@@ -81,7 +81,8 @@ stage_and_run() {
 
   local out
   local rc
-  out=$(python3 "$stage_root/scripts/lint/check-encoder-null-safety.py" 2>&1)
+  # A bounded run: a catastrophic-backtracking regression shows up as exit 124, not a stuck job.
+  out=$(timeout 60 python3 "$stage_root/scripts/lint/check-encoder-null-safety.py" 2>&1)
   rc=$?
 
   local pass_label="PASS"
@@ -311,6 +312,13 @@ stage_and_run \
   "0" \
   "Result: PASS" \
   "Class E negative fixture (forJavaScriptAttribute in event attr) passes" \
+  "WEB-INF/jsp/PMmodule/fixture.jsp"
+
+stage_and_run \
+  "encoder-class-e-unterminated.jsp" \
+  "0" \
+  "Result: PASS" \
+  "Class E rejects unterminated event attributes in linear time" \
   "WEB-INF/jsp/PMmodule/fixture.jsp"
 
 stage_and_run \
