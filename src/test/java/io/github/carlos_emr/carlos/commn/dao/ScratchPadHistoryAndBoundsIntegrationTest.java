@@ -95,11 +95,15 @@ class ScratchPadHistoryAndBoundsIntegrationTest extends CarlosTestBase {
         assertThat(page1.hasMore()).isTrue();
         assertThat(page1.versions()).extracting(ScratchPadDao.ScratchPadVersionSummary::id)
                 .containsExactly(today2.getId(), today1.getId());
+        assertThat(page1.versions()).extracting(ScratchPadDao.ScratchPadVersionSummary::dateTime)
+                .containsExactly(today2.getDateTime(), today1.getDateTime());
 
         ScratchPadDao.ScratchPadHistoryPage page2 = scratchPadDao.findDateSummaryPageByProviderNo("900001", 2, 2);
         assertThat(page2.hasMore()).isFalse();
         assertThat(page2.versions()).extracting(ScratchPadDao.ScratchPadVersionSummary::id)
                 .containsExactly(yestLatest.getId(), older.getId());
+        assertThat(page2.versions()).extracting(ScratchPadDao.ScratchPadVersionSummary::dateTime)
+                .containsExactly(yestLatest.getDateTime(), older.getDateTime());
 
         // Legacy findAllDatesByProviderNo returns lightweight stubs without loading scratch_text
         List<ScratchPad> stubs = scratchPadDao.findAllDatesByProviderNo("900001");

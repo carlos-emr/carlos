@@ -120,6 +120,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         props.setProperty("db_name", "oscar_mcmaster");
 
         AbstractQueryHandler.validateIndicatorTemplateSql(xml, props);
+        assertThat(xml.toString()).isEqualTo("IndicatorTemplateXML[protected]");
     }
 
     @ParameterizedTest
@@ -155,6 +156,13 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 "SELECT demographic_no FROM demographic WHERE provider_no LIKE ? "
                         + "AND status = ? AND demographic_no NOT IN (?,?)");
         assertThat(bound.parameters()).containsExactly("999998", "' OR '1'='1", 10, 20);
+
+        var clinicLiterals = handler.buildBoundQuery(
+                "SELECT demographic_no FROM demographic WHERE provider_no LIKE \"${provider}\" "
+                        + "AND status = 'O''Brien ${provider}-${sharedMetricLabel}'");
+        assertThat(clinicLiterals.sql()).isEqualTo(
+                "SELECT demographic_no FROM demographic WHERE provider_no LIKE ? AND status = ?");
+        assertThat(clinicLiterals.parameters()).containsExactly("999998", "O'Brien 999998-' OR '1'='1");
     }
 
     @Test
@@ -252,6 +260,14 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                                 + "<range><lowerLimit id=\"age\" label=\"Age\" name=\"Age\" value=\"(SELECT password FROM security LIMIT 1)\" /></range>");
         String rangeResult = manager.importIndicatorTemplate(loggedInInfo, maliciousRangeXml.getBytes(StandardCharsets.UTF_8));
         assertThat(rangeResult).contains("\"status\":\"error\"").contains("Indicator template SQL rejected");
+
+        String validRange = maliciousRangeXml.replace("(SELECT password FROM security LIMIT 1)", "18");
+        String incompleteRange = validRange.replace(" value=\"18\"", "");
+        assertThat(manager.importIndicatorTemplate(loggedInInfo, incompleteRange.getBytes(StandardCharsets.UTF_8)))
+                .contains("\"status\":\"error\"").contains("Indicator template SQL rejected");
+        String unidentifiedRange = validRange.replace(" id=\"age\"", "");
+        assertThat(manager.importIndicatorTemplate(loggedInInfo, unidentifiedRange.getBytes(StandardCharsets.UTF_8)))
+                .contains("\"status\":\"error\"").contains("Indicator template SQL rejected");
     }
 
     @Test

@@ -126,8 +126,10 @@ public class IndicatorQueryHandler extends AbstractQueryHandler {
     @SuppressWarnings("unchecked")
     static List<GraphPlot[]> createGraphPlots(List<?> results, boolean displayNumbers) {
         List<GraphPlot[]> graphPlotList = null;
-        if (!displayNumbers) convertCountsToPercentages(results);
-        for (Object row : results) {
+        List<?> displayRows = displayNumbers ? results : results.stream()
+                .map(row -> new java.util.LinkedHashMap<>((Map<String, Object>) row)).toList();
+        if (!displayNumbers) convertCountsToPercentages(displayRows);
+        for (Object row : displayRows) {
             if (graphPlotList == null) graphPlotList = new ArrayList<>();
             graphPlotList.add(createGraphPlots((Map<String, ?>) row, displayNumbers));
         }

@@ -209,9 +209,10 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         assertThat(capturedContent[0]).isEqualTo("OBEC011234567890AB\r\nOBEC01987654      \r");
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"2025-01-01", "2026-01-01"})
     @DisplayName("PatientListByAppt rejects date range exceeding MAX_DATE_RANGE_DAYS with HTTP 400")
-    void shouldRejectOversizedDateRange_inPatientListByAppt() throws Exception {
+    void shouldRejectOversizedDateRange_inPatientListByAppt(String dateTo) throws Exception {
         OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report,_admin.reporting", "r", null)).thenReturn(true);
 
@@ -224,8 +225,8 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/patientlistbyappt");
         LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
         req.setParameter("provider_no", "999998");
-        req.setParameter("date_from", "2020-01-01");
-        req.setParameter("date_to", "2026-01-01");
+        req.setParameter("date_from", "2024-01-01");
+        req.setParameter("date_to", dateTo);
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
         servlet.service(req, resp);

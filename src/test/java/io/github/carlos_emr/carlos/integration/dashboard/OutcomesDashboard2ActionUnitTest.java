@@ -195,13 +195,14 @@ class OutcomesDashboard2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReportBadGateway_whenDestinationRejectsTheMetricSet() throws Exception {
         publisher
                 .when(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, library))
-                .thenReturn(false);
-        postQueries("Metric A");
+                .thenReturn(true, false, true);
+        postQueries("Metric A", "Metric B", "Metric C");
 
-        assertThat(action("Metric A").execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action("Metric A", "Metric B", "Metric C").execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(502);
         assertThat(body().get("error").asText()).isEqualTo("publish_failed");
+        publisher.verify(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, library), times(3));
     }
 
     @Test

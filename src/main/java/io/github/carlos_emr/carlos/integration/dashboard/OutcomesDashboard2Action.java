@@ -152,6 +152,7 @@ public class OutcomesDashboard2Action extends ActionSupport {
 
         Provider provider = providerManager.getProvider(loggedInInfo, targetProviderNo);
         int published = 0;
+        boolean publishFailed = false;
 
         for (String metricSetName : payload.queryList()) {
             IndicatorTemplate indicatorTemplate =
@@ -163,17 +164,19 @@ public class OutcomesDashboard2Action extends ActionSupport {
                 if (OutcomesDashboardUtils.sendProviderIndicatorData(loggedInInfo, provider, indicatorTemplate)) {
                     published++;
                 } else {
-                    writeError(HttpServletResponse.SC_BAD_GATEWAY, "publish_failed");
-                    return NONE;
+                    publishFailed = true;
                 }
             } catch (IOException | RuntimeException e) {
                 logger.error("Shared outcomes dashboard publication failed ({})", e.getClass().getSimpleName());
-                writeError(HttpServletResponse.SC_BAD_GATEWAY, "publish_failed");
-                return NONE;
+                publishFailed = true;
             }
         }
 
-        writeJson(HttpServletResponse.SC_OK, JSON.createObjectNode().put("published", published));
+        if (publishFailed) {
+            writeError(HttpServletResponse.SC_BAD_GATEWAY, "publish_failed");
+        } else {
+            writeJson(HttpServletResponse.SC_OK, JSON.createObjectNode().put("published", published));
+        }
         return NONE;
     }
 

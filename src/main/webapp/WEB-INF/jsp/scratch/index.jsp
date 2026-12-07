@@ -377,7 +377,7 @@
 				}
 				%>
 			</select>
-            <button type="button" id="loadMoreVersions" class="btn btn-outline-secondary btn-sm" style="margin-top: 6px;" onclick="loadOlderVersions()" <%= hasMoreVersions ? "" : "hidden" %>>Load older versions</button>
+            <button type="button" id="loadMoreVersions" class="btn btn-outline-secondary btn-sm" style="margin-top: 6px;" onclick="loadOlderVersions()"<% if (!hasMoreVersions) { %> hidden<% } %>>Load older versions</button>
 
             <div id="lastSavedTimestamp" style="color: #666; margin-top: 8px; min-height: 20px;"></div>
             <div id="byteCounter" style="color: #666; margin-top: 4px;"></div>
@@ -390,9 +390,9 @@
             <button type="button" id="openCurrentScratch" onclick="openCurrentScratch()" hidden>Open current scratchpad</button>
         </div>
         <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post"
-              data-max-bytes="<%= ScratchPad.MAX_TEXT_UTF8_BYTES %>"
-              data-versions-offset="<%= dateIdList.size() %>"
-              data-versions-page-size="<%= pageSize %>">
+              data-max-bytes="<carlos:encode value='<%= ScratchPad.MAX_TEXT_UTF8_BYTES %>' context="htmlAttribute"/>"
+              data-versions-offset="<carlos:encode value='<%= dateIdList.size() %>' context="htmlAttribute"/>"
+              data-versions-page-size="<carlos:encode value='<%= pageSize %>' context="htmlAttribute"/>">
             <input type="hidden" name="id" id="curr_id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>" />
             <input type="hidden" name="windowId" id="windowId" value="<%=String.valueOf(System.nanoTime())%>" />
             <input type="hidden" name="dirty" value=false id="dirty" />

@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -172,7 +173,11 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
         List<ScratchPadVersionSummary> summaries = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             Integer id = row[0] instanceof Number num ? num.intValue() : Integer.valueOf(row[0].toString());
-            Date dt = row[1] instanceof Date d ? d : null;
+            Date dt = switch (row[1]) {
+                case LocalDateTime timestamp -> Timestamp.valueOf(timestamp);
+                case Date date -> date;
+                case null, default -> null;
+            };
             summaries.add(new ScratchPadVersionSummary(id, dt));
         }
         return summaries;

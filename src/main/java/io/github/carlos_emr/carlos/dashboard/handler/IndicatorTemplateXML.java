@@ -400,54 +400,32 @@ public class IndicatorTemplateXML {
     }
 
     private List<RangeInterface> getRanges(NodeList rangeNodeList) {
-
-        List<RangeInterface> rangeList = null;
-        Element rangesNode = null;
-        NodeList upperLimits = null;
-        NodeList lowerLimits = null;
-
-        if (rangeNodeList != null && rangeNodeList.getLength() > 0) {
-            rangesNode = (Element) rangeNodeList.item(0);
+        if (rangeNodeList.getLength() == 0) {
+            return null;
         }
-
-        if (rangesNode != null) {
-            upperLimits = rangesNode.getElementsByTagName(RangeType.upperLimit.name());
-            lowerLimits = rangesNode.getElementsByTagName(RangeType.lowerLimit.name());
-        }
-
-        if (upperLimits != null) {
-            rangeList = createRangeList(upperLimits, RangeUpperLimit.class);
-        }
-
-        if (lowerLimits != null) {
-
-            if (rangeList != null) {
-                rangeList.addAll(createRangeList(lowerLimits, RangeLowerLimit.class));
-            } else {
-                rangeList = createRangeList(lowerLimits, RangeLowerLimit.class);
-            }
-        }
-
-        return rangeList;
+        Element rangesNode = (Element) rangeNodeList.item(0);
+        List<RangeInterface> rangeList = createRangeList(
+                rangesNode.getElementsByTagName(RangeType.upperLimit.name()), RangeUpperLimit.class);
+        rangeList.addAll(createRangeList(
+                rangesNode.getElementsByTagName(RangeType.lowerLimit.name()), RangeLowerLimit.class));
+        return rangeList.isEmpty() ? null : rangeList;
     }
 
     // helpers
     private static List<RangeInterface> createRangeList(NodeList ranges, Class<?> clazz) {
 
-        List<RangeInterface> rangeList = null;
+        List<RangeInterface> rangeList = new ArrayList<>();
 
         for (int i = 0; i < ranges.getLength(); i++) {
 
-            if (rangeList == null) {
-                rangeList = new ArrayList<RangeInterface>();
+            Element rangeNode = (Element) ranges.item(i);
+            String id = rangeNode.getAttribute(RangeAttribute.id.name());
+            String name = rangeNode.getAttribute(RangeAttribute.name.name());
+            String value = rangeNode.getAttribute(RangeAttribute.value.name());
+            String label = rangeNode.getAttribute(RangeAttribute.label.name());
+            if (id.isBlank() || value.isBlank()) {
+                throw new IllegalArgumentException("Dashboard range needs an id and a value");
             }
-
-            Node rangeNode = ranges.item(i);
-            NamedNodeMap rangeAttributes = rangeNode.getAttributes();
-            String id = rangeAttributes.getNamedItem(RangeAttribute.id.name()).getTextContent();
-            String name = rangeAttributes.getNamedItem(RangeAttribute.name.name()).getTextContent();
-            String value = rangeAttributes.getNamedItem(RangeAttribute.value.name()).getTextContent();
-            String label = rangeAttributes.getNamedItem(RangeAttribute.label.name()).getTextContent();
             RangeInterface range = null;
 
             try {

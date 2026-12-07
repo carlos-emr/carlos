@@ -164,7 +164,7 @@ public class PatientListByAppt extends HttpServlet {
             return;
         }
         long spanDays = java.time.temporal.ChronoUnit.DAYS.between(
-                LocalDate.parse(canonicalDate(from)), LocalDate.parse(canonicalDate(to)));
+                LocalDate.parse(canonicalDate(from)), LocalDate.parse(canonicalDate(to))) + 1;
         if (spanDays > MAX_DATE_RANGE_DAYS) {
             rejectExport(response, loggedInInfo, HttpServletResponse.SC_BAD_REQUEST,
                     "date range cannot exceed " + MAX_DATE_RANGE_DAYS + " days", "DateRangeTooLarge",

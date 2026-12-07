@@ -39,7 +39,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -101,7 +101,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     private static final Pattern FROM_KEYWORD = Pattern.compile("(?i)\\bfrom\\b");
     private static final Pattern BLOCK_COMMENT = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL);
     private static final Set<String> DEMOGRAPHIC_COLUMN_NAMES = Set.of(
-            "demographic_no", "demographicno", "demographic", "patient id", "patient_id", "patientid");
+            "demographic_no", "demographicno", "demographic", "patient_id", "patientid");
 
     /**
      * Validated SQL statement and ordered JDBC positional parameters.
@@ -208,7 +208,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             throw new RuntimeException("Error executing query", e);
         }
 
-        List<Map<String, Object>> rows;
+        QueryRows result;
         try (Connection connection = connectionProvider.open(properties, deadlineNanos)) {
             LegacyJdbcQuery.configureBoundedReportConnection(connection, deadlineNanos, ready -> {
                 ready.setReadOnly(true);
@@ -219,7 +219,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
                     }
                 }
             });
-            rows = readRows(connection, trusted, maxRows, deadlineNanos, bound.parameters());
+            result = readRows(connection, trusted, maxRows, deadlineNanos, bound.parameters());
         } catch (ReportingAccountUnavailableException e) {
             logger.warn("Dashboard reporting account unavailable: {}", e.getMessage());
             throw new RuntimeException("Dashboard reporting database account is unavailable", e);
@@ -239,50 +239,60 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             throw new RuntimeException("Error executing query", e);
         }
 
-        if (isPatientScopedResult()) {
-            return filterPatientRows(rows);
-        }
-        return rows;
+        return isPatientScopedResult() ? filterPatientRows(result) : result.rows();
     }
 
-    private List<Map<String, Object>> readRows(Connection connection,
-                                               LegacyJdbcQuery.TrustedSql trusted,
-                                               int maxRows,
-                                               long deadlineNanos,
-                                               List<Object> bindParams) throws SQLException {
+    private record QueryRows(List<Map<String, Object>> rows, List<List<Integer>> patientIds) {
+    }
+
+    private QueryRows readRows(Connection connection, LegacyJdbcQuery.TrustedSql trusted, int maxRows,
+                               long deadlineNanos, List<Object> bindParams) throws SQLException {
         List<Map<String, Object>> rows = new ArrayList<>();
+        List<List<Integer>> patientIds = new ArrayList<>();
         try (ResultSet rs = LegacyJdbcQuery.getBoundedReportResultSet(
                 connection, trusted, maxRows + 1, deadlineNanos, bindParams.toArray())) {
             ResultSetMetaData meta = rs.getMetaData();
             int columnCount = meta.getColumnCount();
             String[] labels = new String[columnCount];
+            boolean[] patientColumn = new boolean[columnCount];
+            boolean patientScoped = isPatientScopedResult();
             for (int i = 0; i < columnCount; i++) {
                 labels[i] = meta.getColumnLabel(i + 1);
+                // JDBC supplies the source table and column separately from the display alias.
+                // A computed expression or an appointment column cannot authorize a patient row.
+                patientColumn[i] = patientScoped && !meta.getTableName(i + 1).isBlank()
+                        && DEMOGRAPHIC_COLUMN_NAMES.contains(asciiLower(meta.getColumnName(i + 1)));
             }
             while (rs.next()) {
                 if (rows.size() >= maxRows) {
                     throw new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.ROWS, maxRows);
                 }
                 Map<String, Object> row = new LinkedHashMap<>();
+                List<Integer> rowPatientIds = new ArrayList<>();
                 for (int i = 0; i < columnCount; i++) {
-                    row.put(labels[i], rs.getObject(i + 1));
+                    Object value = rs.getObject(i + 1);
+                    row.put(labels[i], value);
+                    if (patientColumn[i]) {
+                        rowPatientIds.add(parseDemographicId(value));
+                    }
                 }
                 rows.add(row);
+                patientIds.add(rowPatientIds);
             }
         }
-        return rows;
+        return new QueryRows(rows, patientIds);
     }
 
-    private List<Map<String, Object>> filterPatientRows(List<Map<String, Object>> rows) {
+    private List<Map<String, Object>> filterPatientRows(QueryRows result) {
+        List<Map<String, Object>> rows = result.rows();
         if (rows.isEmpty()) {
             return rows;
         }
         if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        String demographicKey = resolveDemographicColumnKey(rows.get(0));
         ReportCohortAccessResolver resolver = cohortAccessSupplier.get();
-        if (demographicKey == null) {
+        if (result.patientIds().getFirst().isEmpty()) {
             SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
             boolean restricted = !security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
                     || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()
@@ -293,54 +303,28 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             return rows;
         }
 
-        List<Integer> candidateIds = new ArrayList<>(rows.size());
-        for (Map<String, Object> row : rows) {
-            Integer id = parseDemographicId(row.get(demographicKey));
-            if (id != null) {
-                candidateIds.add(id);
-            }
-        }
+        List<Integer> candidateIds = result.patientIds().stream().flatMap(List::stream)
+                .filter(Objects::nonNull).toList();
         Set<Integer> allowedIds = resolver.filterAllowedDemographics(loggedInInfo, candidateIds);
         List<Map<String, Object>> filtered = new ArrayList<>(rows.size());
-        for (Map<String, Object> row : rows) {
-            Integer id = parseDemographicId(row.get(demographicKey));
-            if (id != null && allowedIds.contains(id)) {
-                filtered.add(row);
+        for (int i = 0; i < rows.size(); i++) {
+            if (result.patientIds().get(i).stream().allMatch(id -> id != null && allowedIds.contains(id))) {
+                filtered.add(rows.get(i));
             }
         }
         return filtered;
     }
 
-    private String resolveDemographicColumnKey(Map<String, Object> sampleRow) {
-        if (columns != null) {
-            for (Column col : columns) {
-                if (col.isPrimary() && sampleRow.containsKey(col.getTitle())) {
-                    return col.getTitle();
-                }
-            }
-        }
-        for (String key : sampleRow.keySet()) {
-            if (key != null && DEMOGRAPHIC_COLUMN_NAMES.contains(key.trim().toLowerCase(Locale.ROOT))) {
-                return key;
-            }
-        }
-        return null;
-    }
-
     private static Integer parseDemographicId(Object value) {
-        if (value instanceof Number number) {
-            int id = number.intValue();
+        if (!(value instanceof Number || value instanceof String)) {
+            return null;
+        }
+        try {
+            int id = Integer.parseInt(value.toString().trim());
             return id > 0 ? id : null;
+        } catch (NumberFormatException _) {
+            return null;
         }
-        if (value instanceof String text) {
-            try {
-                int id = Integer.parseInt(text.trim());
-                return id > 0 ? id : null;
-            } catch (NumberFormatException _) {
-                return null;
-            }
-        }
-        return null;
     }
 
     /**
@@ -379,7 +363,12 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
                 drilldownHandler.setRanges(template.getDrilldownRanges());
                 BoundQuery bound = drilldownHandler.buildBoundQuery(drilldownSql);
                 validateBoundQuery(bound, properties, QueryByExampleSqlValidator::validateTemplateStatement);
+                drilldownHandler.setColumns(template.getDrilldownExportColumns());
+                BoundQuery export = drilldownHandler.buildBoundQuery(drilldownSql);
+                validateBoundQuery(export, properties, QueryByExampleSqlValidator::validateTemplateStatement);
             }
+        } catch (IllegalArgumentException e) {
+            throw new QueryByExampleValidationException("Dashboard template contains an invalid range or parameter", e);
         } finally {
             if (appliedProbeProvider) {
                 template.setProviderNo(null);
@@ -615,114 +604,96 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
         List<String> inlinedExpressions = new ArrayList<>();
         Matcher matcher = ANY_PLACEHOLDER.matcher(working);
         int cursor = 0;
-        while (matcher.find()) {
-            int start = matcher.start();
-            int end = matcher.end();
-            if (start < cursor) {
-                continue;
-            }
-            String key = matcher.group(1);
-            String keyLower = asciiLower(key);
-            Parameter parameter = paramLookup.get(keyLower);
-            RangeInterface range = parameter == null ? rangeLookup.get(keyLower) : null;
-            if (parameter == null && range == null) {
-                sql.append(working, cursor, end);
-                validationSql.append(working, cursor, end);
-                cursor = end;
-                continue;
-            }
-
-            boolean insideQuotes = isInsideSingleQuotes(working, start);
-            int openQuote = insideQuotes ? working.lastIndexOf('\'', start) : -1;
-            int closeQuote = insideQuotes ? findClosingQuote(working, end) : -1;
-
-            if (parameter != null) {
-                if ("provider".equals(keyLower)) {
-                    String rawProvider = singleValue(parameter.getValue());
-                    String validated = rawProvider.isEmpty()
-                            ? ""
-                            : IndicatorTemplateXML.validateProviderNo(rawProvider, true);
-                    cursor = appendBoundString(working, cursor, start, end, insideQuotes, openQuote, closeQuote,
-                            validated == null ? "" : validated, sql, validationSql, bindParams);
-                } else if ("sharedmetriclabel".equals(keyLower)) {
-                    String rawLabel = singleValue(parameter.getValue());
-                    cursor = appendBoundString(working, cursor, start, end, insideQuotes, openQuote, closeQuote,
-                            rawLabel == null ? "" : rawLabel, sql, validationSql, bindParams);
-                } else if ("excludedpatient".equals(keyLower)) {
-                    sql.append(working, cursor, start);
-                    validationSql.append(working, cursor, start);
-                    appendIntegerInList(singleValue(parameter.getValue()), sql, validationSql, bindParams);
-                    cursor = end;
-                } else if (parameter.getValue() != null && parameter.getValue().length > 1) {
-                    sql.append(working, cursor, start);
-                    validationSql.append(working, cursor, start);
-                    appendStringInList(parameter.getValue(), sql, validationSql, bindParams);
-                    cursor = end;
-                } else {
-                    cursor = appendSingleConfiguredValue(working, cursor, start, end, insideQuotes, openQuote, closeQuote,
-                            singleValue(parameter.getValue()), sql, validationSql, bindParams, inlinedExpressions);
+        for (int start = 0; start < working.length();) {
+            int next = skipQuotedOrComment(working, start);
+            if (next > start) {
+                char delimiter = working.charAt(start);
+                if ((delimiter == '\'' || delimiter == '"') && working.charAt(next - 1) == delimiter) {
+                    String bound = bindQuotedLiteral(working.substring(start + 1, next - 1),
+                            delimiter, paramLookup, rangeLookup);
+                    if (bound != null) {
+                        sql.append(working, cursor, start).append('?');
+                        validationSql.append(working, cursor, start).append('?');
+                        bindParams.add(bound);
+                        cursor = next;
+                    }
                 }
-            } else {
-                cursor = appendSingleConfiguredValue(working, cursor, start, end, insideQuotes, openQuote, closeQuote,
-                        range.getValue(), sql, validationSql, bindParams, inlinedExpressions);
+                start = next;
+                continue;
             }
+            if (working.charAt(start) != '$' || !matcher.region(start, working.length()).lookingAt()) {
+                start++;
+                continue;
+            }
+
+            int end = matcher.end();
+            String key = asciiLower(matcher.group(1));
+            Parameter parameter = paramLookup.get(key);
+            RangeInterface range = rangeLookup.get(key);
+            if (parameter != null || range != null) {
+                sql.append(working, cursor, start);
+                validationSql.append(working, cursor, start);
+                if (parameter != null && "excludedpatient".equals(key)) {
+                    appendIntegerInList(singleValue(parameter.getValue()), sql, validationSql, bindParams);
+                } else if (parameter != null && parameter.getValue() != null && parameter.getValue().length > 1) {
+                    appendStringInList(parameter.getValue(), sql, validationSql, bindParams);
+                } else if (parameter != null && ("provider".equals(key) || "sharedmetriclabel".equals(key))) {
+                    sql.append('?');
+                    validationSql.append('?');
+                    bindParams.add(scalarParameterValue(key, parameter));
+                } else {
+                    String value = parameter != null ? singleValue(parameter.getValue()) : range.getValue();
+                    appendSingleConfiguredValue(value, sql, validationSql, bindParams, inlinedExpressions);
+                }
+                cursor = end;
+            }
+            start = end;
         }
         sql.append(working, cursor, working.length());
         validationSql.append(working, cursor, working.length());
         return new BoundQuery(sql.toString(), bindParams, validationSql.toString(), inlinedExpressions);
     }
 
-    private static int appendBoundString(String working,
-                                         int cursor,
-                                         int start,
-                                         int end,
-                                         boolean insideQuotes,
-                                         int openQuote,
-                                         int closeQuote,
-                                         String value,
-                                         StringBuilder sql,
-                                         StringBuilder validationSql,
-                                         List<Object> bindParams) {
-        if (insideQuotes && openQuote >= cursor && closeQuote > end - 1) {
-            sql.append(working, cursor, openQuote);
-            validationSql.append(working, cursor, openQuote);
-            String prefix = unescapeSqlLiteral(working.substring(openQuote + 1, start));
-            String suffix = unescapeSqlLiteral(working.substring(end, closeQuote));
-            sql.append('?');
-            validationSql.append('?');
-            bindParams.add(prefix + value + suffix);
-            return closeQuote + 1;
+    private static String bindQuotedLiteral(String text, char delimiter, Map<String, Parameter> parameters,
+                                             Map<String, RangeInterface> ranges) {
+        Matcher matcher = ANY_PLACEHOLDER.matcher(text);
+        StringBuilder value = new StringBuilder(text.length());
+        int cursor = 0;
+        while (matcher.find()) {
+            String key = asciiLower(matcher.group(1));
+            Parameter parameter = parameters.get(key);
+            RangeInterface range = ranges.get(key);
+            if (parameter == null && range == null) {
+                continue;
+            }
+            if (parameter != null && ("excludedpatient".equals(key)
+                    || parameter.getValue() != null && parameter.getValue().length > 1)) {
+                throw new IllegalArgumentException("A SQL string cannot contain a list placeholder");
+            }
+            value.append(unescapeSqlLiteral(text.substring(cursor, matcher.start()), delimiter));
+            String raw = parameter == null ? range.getValue() : scalarParameterValue(key, parameter);
+            value.append(raw == null ? "" : raw);
+            cursor = matcher.end();
         }
-        sql.append(working, cursor, start);
-        validationSql.append(working, cursor, start);
-        sql.append('?');
-        validationSql.append('?');
-        bindParams.add(value);
-        return end;
+        return cursor == 0 ? null : value.append(unescapeSqlLiteral(text.substring(cursor), delimiter)).toString();
     }
 
-    private static int appendSingleConfiguredValue(String working,
-                                                   int cursor,
-                                                   int start,
-                                                   int end,
-                                                   boolean insideQuotes,
-                                                   int openQuote,
-                                                   int closeQuote,
-                                                   String rawValue,
-                                                   StringBuilder sql,
-                                                   StringBuilder validationSql,
-                                                   List<Object> bindParams,
-                                                   List<String> inlinedExpressions) {
-        String trimmed = rawValue == null ? "" : rawValue.trim();
-        if (insideQuotes && openQuote >= cursor && closeQuote > end - 1) {
-            return appendBoundString(working, cursor, start, end, true, openQuote, closeQuote, trimmed, sql, validationSql, bindParams);
+    private static String scalarParameterValue(String key, Parameter parameter) {
+        String raw = singleValue(parameter.getValue());
+        if ("provider".equals(key) && !raw.isEmpty()) {
+            String validated = IndicatorTemplateXML.validateProviderNo(raw, true);
+            return validated == null ? "" : validated;
         }
-        sql.append(working, cursor, start);
-        validationSql.append(working, cursor, start);
+        return "sharedmetriclabel".equals(key) ? raw : raw.trim();
+    }
+
+    private static void appendSingleConfiguredValue(String rawValue, StringBuilder sql, StringBuilder validationSql,
+                                                     List<Object> bindParams, List<String> inlinedExpressions) {
+        String trimmed = rawValue == null ? "" : rawValue.trim();
         if (isSingleQuotedSqlLiteral(trimmed)) {
             sql.append('?');
             validationSql.append('?');
-            bindParams.add(unescapeSqlLiteral(trimmed.substring(1, trimmed.length() - 1)));
+            bindParams.add(unescapeSqlLiteral(trimmed.substring(1, trimmed.length() - 1), '\''));
         } else if (PLAIN_NUMBER.matcher(trimmed).matches()) {
             // MariaDB/H2 INTERVAL clauses take an integer literal; bind all other numeric literals as JDBC parameters.
             if (INTERVAL_PREFIX.matcher(sql).matches() && PLAIN_POSITIVE_INT.matcher(trimmed).matches()) {
@@ -731,7 +702,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             } else {
                 sql.append('?');
                 validationSql.append('?');
-                bindParams.add(trimmed.contains(".") ? new BigDecimal(trimmed) : Long.valueOf(trimmed));
+                bindParams.add(numericBindValue(trimmed));
             }
         } else {
             sql.append(trimmed);
@@ -740,7 +711,17 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
                 inlinedExpressions.add(trimmed);
             }
         }
-        return end;
+    }
+
+    private static Number numericBindValue(String number) {
+        if (!number.contains(".")) {
+            try {
+                return Long.valueOf(number);
+            } catch (NumberFormatException _) {
+                // Preserve an exact integer outside the range of a JDBC long.
+            }
+        }
+        return new BigDecimal(number);
     }
 
     private static void appendIntegerInList(String raw, StringBuilder sql, StringBuilder validationSql, List<Object> bindParams) {
@@ -848,12 +829,12 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
         return true;
     }
 
-    private static String unescapeSqlLiteral(String inner) {
+    private static String unescapeSqlLiteral(String inner, char delimiter) {
         StringBuilder out = new StringBuilder(inner.length());
         for (int i = 0; i < inner.length(); i++) {
             char c = inner.charAt(i);
-            if (c == '\'' && i + 1 < inner.length() && inner.charAt(i + 1) == '\'') {
-                out.append('\'');
+            if (c == delimiter && i + 1 < inner.length() && inner.charAt(i + 1) == delimiter) {
+                out.append(delimiter);
                 i++;
             } else if (c == '\\' && i + 1 < inner.length()) {
                 out.append(inner.charAt(i + 1));
@@ -863,40 +844,6 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             }
         }
         return out.toString();
-    }
-
-    private static boolean isInsideSingleQuotes(String sql, int index) {
-        int i = 0;
-        while (i < index && i < sql.length()) {
-            char c = sql.charAt(i);
-            if (c == '\'') {
-                int next = skipQuotedOrComment(sql, i);
-                if (index < next) {
-                    return true;
-                }
-                i = next;
-                continue;
-            }
-            int skip = skipQuotedOrComment(sql, i);
-            i = skip > i ? skip : i + 1;
-        }
-        return false;
-    }
-
-    private static int findClosingQuote(String sql, int fromIndex) {
-        for (int i = fromIndex; i < sql.length(); i++) {
-            char c = sql.charAt(i);
-            if (c == '\\' && i + 1 < sql.length()) {
-                i++;
-            } else if (c == '\'') {
-                if (i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
-                    i++;
-                } else {
-                    return i;
-                }
-            }
-        }
-        return -1;
     }
 
     /**
@@ -973,9 +920,9 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
         if (this.getColumns() == null || this.getColumns().isEmpty()) {
             return query;
         }
-        Matcher fromMatcher = FROM_KEYWORD.matcher(query);
-        if (!fromMatcher.find()) {
-            logger.warn("Syntax error with the MySQL FROM statement. Syntax permitted is FROM, from or From ");
+        int from = outerFrom(query);
+        if (from < 0) {
+            logger.warn("Dashboard column projection has no outer FROM clause");
             return query;
         }
         StringBuilder stringBuilder = new StringBuilder("SELECT ");
@@ -985,7 +932,31 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             stringBuilder.append(column.getName()).append(" AS '").append(safeTitle).append("',");
         }
         stringBuilder.deleteCharAt(stringBuilder.length() - 1);
-        return stringBuilder + " " + query.substring(fromMatcher.start());
+        return stringBuilder + " " + query.substring(from);
+    }
+
+    private static int outerFrom(String query) {
+        Matcher matcher = FROM_KEYWORD.matcher(query).useTransparentBounds(true);
+        int depth = 0;
+        for (int start = 0; start < query.length();) {
+            int next = skipQuotedOrComment(query, start);
+            if (next > start) {
+                start = next;
+                continue;
+            }
+            switch (query.charAt(start)) {
+                case '(' -> depth++;
+                case ')' -> depth--;
+                case 'f', 'F' -> {
+                    if (depth == 0 && matcher.region(start, query.length()).lookingAt()) {
+                        return start;
+                    }
+                }
+                default -> { }
+            }
+            start++;
+        }
+        return -1;
     }
 
     protected static String parseParameterValue(String[] values) {

@@ -157,8 +157,15 @@ class IndicatorQueryHandlerUnitTest {
         AbstractQueryHandler.BoundQuery bound = indicatorQueryHandler.getBoundQuery();
         assertThat(bound).isNotNull();
         assertThat(indicatorQueryHandler.getQuery()).isEqualTo(bound.sql());
-        assertThat(bound.sql()).contains("providerNo LIKE ?").doesNotContain("${");
-        assertThat(bound.parameters()).containsExactly(2L, 0L, "12-12-2012", "", 250L, 30L, 75L);
+        assertThat(bound.sql()).isEqualTo(EXPECTED_QUERY
+                .replace("fin.a1c > 2", "fin.a1c > ?")
+                .replace("fin.a1c > 0", "fin.a1c > ?")
+                .replace("DATE('12-12-2012')", "DATE(?)")
+                .replace("providerNo LIKE ''", "providerNo LIKE ?")
+                .replace("LIKE \"250\"", "LIKE ?")
+                .replace("30 <=", "? <=")
+                .replace("75 >=", "? >="));
+        assertThat(bound.parameters()).containsExactly(2L, 0L, "12-12-2012", "", "250", 30L, 75L);
     }
 
     @Test
@@ -171,6 +178,18 @@ class IndicatorQueryHandlerUnitTest {
     @DisplayName("should return manually built query matching expected SQL string")
     void shouldReturnManuallyBuiltQuery_matchingExpectedSqlString() {
         assertThat(altQueryString).isEqualTo(EXPECTED_QUERY);
+    }
+
+    @Test
+    void shouldKeepOriginalCounts_whenDisplayUsesPercentages() {
+        var counts = new java.util.LinkedHashMap<String, Object>();
+        counts.put("first", 2);
+        counts.put("second", 6);
+
+        var plots = IndicatorQueryHandler.createGraphPlots(List.of(counts), false).getFirst();
+
+        assertThat(plots).extracting(GraphPlot::getNumerator).containsExactly(25.0, 75.0);
+        assertThat(counts).containsEntry("first", 2).containsEntry("second", 6);
     }
 
     @Test
