@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmission.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6b5466e4497b8437776830bc826ee731fc5e3b77"
+  },
+  "evidenceSha256": "3bf7d581f2ea67de9340d0b9504a197d629a68af7c76714e6e5d05c0402fbaab"
+}

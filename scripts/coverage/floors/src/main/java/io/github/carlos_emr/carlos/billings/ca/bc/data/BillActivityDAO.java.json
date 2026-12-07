@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillActivityDAO.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 23.80952380952381,
+    "branches": 50.0,
+    "sourceBlob": "e1ca7b68722fddf94a2afef161298e7c957085a1"
+  },
+  "evidenceSha256": "3bf7d581f2ea67de9340d0b9504a197d629a68af7c76714e6e5d05c0402fbaab"
+}
