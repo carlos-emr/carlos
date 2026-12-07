@@ -301,6 +301,21 @@ class PreferenceManagerImplUnitTest {
             assertThat(manager.displaySummaryItem(info, "summary.item.prevention.position")).isTrue();
             assertThat(manager.displaySummaryItem(info, "summary.item.famhx.position")).isTrue();
         }
+
+        @Test
+        @DisplayName("should not follow an old position for an item name written in another case")
+        void shouldNotFollowAnOldPosition_forAnItemNameInAnotherCase() {
+            set(ENABLE, "on");
+            set("cpp.social_hx.position", "off");
+            set("cpp.medical_hx.position", "off");
+            set("cpp.ongoing_concerns.position", "off");
+            set("cpp.reminders.position", "off");
+
+            for (String item : new String[] {"SUMMARY.ITEM.SOCIAL_HX.POSITION", "Summary.Item.Med_Hx.Position",
+                    "summary.item.Ongoing_Concerns.position", "summary.item.reminders.POSITION"}) {
+                assertThat(manager.displaySummaryItem(info, item)).as("item \"%s\"", item).isTrue();
+            }
+        }
     }
 
     @Nested
@@ -417,6 +432,14 @@ class PreferenceManagerImplUnitTest {
             return Stream.of(
                     Arguments.of("Problem Status", "Fake status"),
                     Arguments.of("Treatment", "Fake treatment"));
+        }
+
+        @Test
+        @DisplayName("should return a text value as stored, spaces included")
+        void shouldReturnTheText_asStored() {
+            List<CaseManagementNoteExt> rows = List.of(ext("Treatment", "  Fake treatment ", null));
+
+            assertThat(PreferenceManagerImpl.getNoteExt("Treatment", rows)).isEqualTo("  Fake treatment ");
         }
 
         @Test
@@ -570,7 +593,8 @@ class PreferenceManagerImplUnitTest {
         void shouldReturnEmpty_whenTheIssueCodeIsNotACppItem() {
             groups.keySet().forEach(this::switchOn);
 
-            for (String issueCode : new String[] {"", "Other", "sochistory", "MEDHISTORY", "Concerns "}) {
+            for (String issueCode : new String[] {"", "Other", "sochistory", "MEDHISTORY", "concerns", "REMINDERS",
+                    "Concerns "}) {
                 assertThat(manager.getCppExtsItem(info, noteExts(), issueCode)).as("code \"%s\"", issueCode).isEmpty();
             }
 
