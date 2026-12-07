@@ -118,9 +118,30 @@ class Resource2ActionUnitTest {
     /** A mock response whose output stream records that it was closed, which the mock itself does not show. */
     private static final class ClosingResponse extends MockHttpServletResponse {
         boolean outputClosed;
+        /** The calls the action made that decide what a real container sends, in order. */
+        final List<String> calls = new ArrayList<>();
+
+        @Override
+        public void setContentType(String type) {
+            calls.add("setContentType");
+            super.setContentType(type);
+        }
+
+        @Override
+        public void setHeader(String name, String value) {
+            calls.add("setHeader:" + name);
+            super.setHeader(name, value);
+        }
+
+        @Override
+        public void flushBuffer() {
+            calls.add("flushBuffer");
+            super.flushBuffer();
+        }
 
         @Override
         public ServletOutputStream getOutputStream() {
+            calls.add("getOutputStream");
             ServletOutputStream target = super.getOutputStream();
             return new ServletOutputStream() {
                 @Override
@@ -657,6 +678,10 @@ class Resource2ActionUnitTest {
             assertThat(scenario.response.isCommitted()).isTrue();
             // The archive is closed, which closes the response stream (finishing it would leave it open).
             assertThat(scenario.response.outputClosed).isTrue();
+            // The headers are set before the stream is opened (a real container drops them once the response is
+            // committed, which this mock does not), and the action never commits the response itself.
+            assertThat(scenario.response.calls).containsExactly("setContentType", "setHeader:Content-Transfer-Encoding",
+                    "setHeader:Content-Disposition", "getOutputStream");
             String disposition = scenario.response.getHeader("Content-Disposition");
             assertThat(disposition).matches("attachment; filename=\"mcedt_download_\\d+\\.zip\"");
             long stamp = Long.parseLong(disposition.replaceAll("\\D+", ""));
@@ -698,6 +723,11 @@ class Resource2ActionUnitTest {
             assertThat(action.getActionErrors()).containsExactly("TEXT");
             assertThat(scenario.response.getContentType()).isNull();
             assertThat(scenario.response.getContentAsByteArray()).isEmpty();
+            // A failed download leaves the response alone, so Struts can render the page.
+            assertThat(scenario.response.isCommitted()).isFalse();
+            assertThat(scenario.response.getStatus()).isEqualTo(200);
+            assertThat(scenario.response.getErrorMessage()).isNull();
+            assertThat(scenario.response.calls).isEmpty();
         }
     }
 
