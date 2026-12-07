@@ -78,6 +78,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
     private MeasurementsExtDao measurementsExtDao;
     private MeasurementsDeletedDao measurementsDeletedDao;
     private LabMeasurementFilingQueueDao filingQueue;
+    private io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao messageDao;
 
     @BeforeEach
     void setUp() {
@@ -86,7 +87,7 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        messageDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
         patientRoutings = createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.EFormDocsDao.class);
         transactions = mock(PlatformTransactionManager.class);
@@ -259,6 +260,94 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
         service("101").file(filing("101", 7, false));
 
         verify(measurementDao).batchRemoveAtomically(List.of(own));
+    }
+
+    /** Stores ExcellerisON reports 1, 2 and 3: 3 re-envelopes 1's report, and 2 corrects it. */
+    private void ontarioChain() {
+        var reports = new java.util.ArrayList<io.github.carlos_emr.carlos.commn.model.Hl7TextMessage>();
+        for (var entry : Map.of(1, "T1JJR0lOQUw=", 2, "Q09SUkVDVElPTg==", 3, "T1JJR0lOQUw=").entrySet()) {
+            var report = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+            org.springframework.test.util.ReflectionTestUtils.setField(report, "id", entry.getKey());
+            report.setType("ExcellerisON");
+            report.setBase64EncodedeMessage(entry.getValue());
+            reports.add(report);
+        }
+        when(messageDao.findByIds(anyList())).thenAnswer(call -> {
+            List<Integer> ids = call.getArgument(0);
+            return reports.stream().filter(report -> ids.contains(report.getId())).toList();
+        });
+    }
+
+    private LabMeasurementFilingService ontarioService(java.util.function.BiFunction<String, String, LabMeasurementFilingDto> reader) {
+        String chain = "1,2,3";
+        var rows = java.util.Arrays.stream(chain.split(",")).map(id -> {
+            var row = new Hl7TextInfo();
+            row.setLabNumber(Integer.parseInt(id));
+            return row;
+        }).toList();
+        when(locks.lockByFillerOrderNumber("FILL-1")).thenReturn(rows);
+        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao,
+                measurementsExtDao, measurementsDeletedDao, filingQueue,
+                (lab, include) -> Hl7textResultsData.filterMatchingLabs(chain, include), reader);
+    }
+
+    private static LabMeasurementFilingDto ontarioFiling(String lab, String value) {
+        Measurement m = new Measurement();
+        m.setDataField(value);
+        return new LabMeasurementFilingDto(lab, 7, false, true, "ACC-1", "FILL-1",
+                List.of(new FiledMeasurementDto(m, Map.of("lab_no", lab))));
+    }
+
+    @Test
+    void shouldFileTheCurrentOntarioVersion_whenAnOverlappingFilingSpentItsObligationOnAnIncompleteChain() {
+        // The correction (2) was filed while its chain looked like {2,3}: 3 seemed newest, so 2 was
+        // NOT_CURRENT. Report 3 (a copy of 1) now sees {1,2,3}, in which 2 is current and has no
+        // readings on the chart: it files 2's results, not its own, and retires 2's pending filing.
+        ontarioChain();
+        var reads = new java.util.ArrayList<String>();
+        var service = ontarioService((lab, patient) -> {
+            reads.add(lab + "/" + patient);
+            return ontarioFiling(lab, "8.1");
+        });
+
+        var result = service.file(ontarioFiling("3", "7.4"));
+
+        assertThat(result).isEqualTo(LabMeasurementFilingService.Result.FILED_CURRENT_VERSION);
+        assertThat(reads).containsExactly("2/7");
+        var stored = org.mockito.ArgumentCaptor.forClass(Measurement.class);
+        verify(measurementDao).persist(stored.capture());
+        assertThat(stored.getValue().getDataField()).isEqualTo("8.1");
+        verify(filingQueue).complete(2, 7);
+        verify(measurementDao).findByValue("lab_no", "1");
+        verify(measurementDao, org.mockito.Mockito.atLeastOnce()).findByValue("lab_no", "2");
+        verify(measurementDao).findByValue("lab_no", "3");
+    }
+
+    @Test
+    void shouldLeaveTheChartAlone_whenTheCurrentOntarioVersionIsAlreadyFiled() {
+        ontarioChain();
+        when(measurementDao.findByValue("lab_no", "2")).thenReturn(List.of(stored(7)));
+        var service = ontarioService((lab, patient) -> {
+            throw new AssertionError("The filed current version was read again");
+        });
+
+        var result = service.file(ontarioFiling("3", "7.4"));
+
+        assertThat(result).isEqualTo(LabMeasurementFilingService.Result.NOT_CURRENT);
+        verify(measurementDao, never()).persist(any(Measurement.class));
+        verify(measurementDao, never()).batchRemoveAtomically(anyList());
+        verifyNoInteractions(measurementsDeletedDao, measurementsExtDao);
+    }
+
+    @Test
+    void shouldNotFileAnotherVersion_whenTheChainIsNotOntario() {
+        // The highest-number rule cannot strand a filing: the newest report always sees itself current.
+        when(measurementDao.findByValue(eq("lab_no"), anyString())).thenReturn(List.of());
+
+        var result = service("100,101").file(filing("100", 7, false));
+
+        assertThat(result).isEqualTo(LabMeasurementFilingService.Result.NOT_CURRENT);
+        verify(measurementDao, never()).persist(any(Measurement.class));
     }
 
     @Test
