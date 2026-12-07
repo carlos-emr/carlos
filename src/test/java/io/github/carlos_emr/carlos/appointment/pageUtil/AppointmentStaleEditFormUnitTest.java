@@ -23,6 +23,7 @@ import java.util.function.Consumer;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -313,9 +314,9 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         String result = new AppointmentCutRecord2Action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(ApptUtil.getAppointmentFromSession(request)).isNotNull();
-        assertThat(ApptUtil.getAppointmentFromSession(request).getChart_no()).isEqualTo("A-903-X");
-        assertThat(ApptUtil.getAppointmentFromSession(request).getReason()).isEqualTo("edited by a stale form");
+        var restored = SerializationUtils.roundtrip(ApptUtil.getAppointmentFromSession(request));
+        assertThat(restored.getChart_no()).isEqualTo("A-903-X");
+        assertThat(restored.getReason()).isEqualTo("edited by a stale form");
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, "Appointment.cut", LogConst.CON_APPT, "61", null,
                 "id=61"));
     }

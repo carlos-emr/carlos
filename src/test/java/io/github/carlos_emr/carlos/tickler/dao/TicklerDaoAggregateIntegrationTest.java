@@ -54,6 +54,21 @@ public class TicklerDaoAggregateIntegrationTest extends TicklerDaoBaseIntegratio
     class CountByProvider {
 
         @Test
+        void shouldKeepProviderAssignmentsSeparate_whenFilteringTheDuePatientCounts() {
+            createTickler(951101, "First provider reminder", Tickler.STATUS.A);
+            var other = createTickler(951102, "Second provider reminder", Tickler.STATUS.A);
+            other.setTaskAssignedTo("999999");
+            entityManager.flush();
+
+            assertThat(ticklerDao.getDueTicklerCountsByPatient(null)).extracting(row -> (Integer) row[0])
+                    .doesNotContain(951101, 951102);
+            assertThat(ticklerDao.getDueTicklerCountsByPatient("999998")).extracting(row -> (Integer) row[0])
+                    .contains(951101).doesNotContain(951102);
+            assertThat(ticklerDao.getDueTicklerCountsByPatient("aLl")).extracting(row -> (Integer) row[0])
+                    .contains(951101, 951102);
+        }
+
+        @Test
         void allProvidersIncludesDueAssignmentsForAnyProvider() {
             long mine = ticklerDao.getDueTicklerCountsByPatient("999998").stream()
                     .mapToLong(row -> ((Number) row[1]).longValue()).sum();

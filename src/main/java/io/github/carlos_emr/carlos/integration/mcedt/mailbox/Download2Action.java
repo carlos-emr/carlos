@@ -411,16 +411,16 @@ public class Download2Action extends ActionSupport {
     }
 
     public String changeDisplay() throws Exception {
-        List<DetailDataCustom> resourceList = getResourceList();
+        var resourceList = getResourceList();
 
         request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
 
         return SUCCESS;
     }
 
-    private List<DetailDataCustom> getResourceList() {
+    private ArrayList<DetailDataCustom> getResourceList() {
         Detail result = ActionUtils.getDetails(request);
-        List<DetailDataCustom> resourceList = new ArrayList<DetailDataCustom>();
+        var resourceList = new ArrayList<DetailDataCustom>();
 
         if (result == null) {
             try {
@@ -440,32 +440,26 @@ public class Download2Action extends ActionSupport {
                 }
 
                 request.getSession().setAttribute("resultSize", result == null ? null : result.getResultSize());
-                if (result != null && result.getData() != null && result.getResultSize() != null) {
-
-                    DetailDataCustom detailDataK;
-                    for (DetailData detailData : result.getData()) {
-                        detailDataK = new DetailDataCustom();
-                        ResourceForm resourceForm2 = new ResourceForm();
-                        resourceForm2.setTypeListResult(this.getTypeListResult());
-                        resourceForm2.setServiceIdSent(this.getServiceId());
-                        detailDataK = ActionUtils.mapDetailData(resourceForm2, detailDataK, detailData);
-                        resourceList.add(detailDataK);
-
+                if (result == null) return resourceList;
+                if (result.getResultSize() == null) {
+                    // A denied list can contain a ministry message in the first row.
+                    if (!result.getData().isEmpty() && result.getData().getFirst().getResult() != null) {
+                        String message = result.getData().getFirst().getResult().getMsg();
+                        addActionError(getText("resourceAction.getResourceList.fault", new String[]{message}));
                     }
-
-                    if (resourceList.size() > 0) {
-                        //Collections.sort(resourceList, DetailDataCustom.ResourceIdComparator);
-                        request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-                    }
-                } else if (result == null || result.getResultSize() == null) {
-                    request.getSession().removeAttribute("resourceListDL");
-                    // if a result is returned with no size, meaning you are accessing a list that is not permitted, one response will be returned holding the error message
-                    addActionError(getText("resourceAction.getResourceList.fault", result.getData().get(0).getResult().getMsg()));
-
+                    return resourceList;
+                }
+                var form = new ResourceForm();
+                form.setTypeListResult(getTypeListResult());
+                form.setServiceIdSent(getServiceId());
+                for (DetailData row : result.getData()) {
+                    resourceList.add(ActionUtils.mapDetailData(form, new DetailDataCustom(), row));
                 }
             } catch (Exception e) {
                 logger.error("Unable to load resource list ", e);
-                addActionError(getText("resourceAction.getResourceList.fault", result.getData().get(0).getResult().getMsg()));
+                resourceList.clear();
+                request.getSession().removeAttribute("resultSize");
+                addActionError(getText("resourceAction.getResourceList.fault", new String[]{McedtMessageCreator.exceptionToString(e)}));
             }
         }
         return resourceList;

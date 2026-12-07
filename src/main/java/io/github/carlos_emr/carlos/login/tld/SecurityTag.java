@@ -76,8 +76,7 @@ public class SecurityTag implements Tag {
     /** A new HTTP request observes role revocation even while the same session remains open. */
     // FindSecBugs IMPROPER_UNICODE: role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "role names are case-folded with Locale.ROOT; locale-safe hardening tracked in #2496")
-    private static String currentRoles(HttpServletRequest request, String requested, LoggedInInfo actor) {
-        String provider = actor.getLoggedInProviderNo();
+    private static String currentRoles(HttpServletRequest request, String requested, LoggedInInfo actor, String provider) {
         String key = SecurityTag.class.getName() + ".roles";
         RequestRoles roles = (RequestRoles) request.getAttribute(key);
         if (roles == null || !roles.provider().equals(provider)) {
@@ -100,7 +99,8 @@ public class SecurityTag implements Tag {
         int ret = 0;
         HttpServletRequest request = (HttpServletRequest) pageContext.getRequest();
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (actor == null || actor.getLoggedInProviderNo() == null) return SKIP_BODY;
+        String provider = actor == null ? null : actor.getLoggedInProviderNo();
+        if (provider == null) return SKIP_BODY;
         /*TODO: temporily allow current sec work, the if statement should be removed */
         if (roleName == null)
         {
@@ -120,7 +120,7 @@ public class SecurityTag implements Tag {
                     // do nothing.
                 }
             }
-            String roles = currentRoles(request, roleName, actor);
+            String roles = currentRoles(request, roleName, actor, provider);
             if (OscarRoleObjectPrivilege.hasPrivilegeForAnyObject(roles, objectName, rights)) {
                 ret = EVAL_BODY_INCLUDE;
             } else {

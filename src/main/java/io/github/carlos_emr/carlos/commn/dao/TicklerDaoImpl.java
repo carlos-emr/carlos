@@ -343,13 +343,13 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public List<Object[]> getDueTicklerCountsByPatient(String assignedTo) {
-        boolean all = "all".equalsIgnoreCase(assignedTo);
-        String assigned = all ? "" : " and (t.taskAssignedTo = :assigned or t.taskAssignedTo = 'All Providers')";
         var query = entityManager.createQuery("select t.demographicNo, count(t) from Tickler t"
-                + " where t.status = 'A' and t.serviceDate <= :today" + assigned
+                + " where t.status = 'A' and t.serviceDate <= :today"
+                + " and (:allProviders = true or t.taskAssignedTo = :assigned or t.taskAssignedTo = 'All Providers')"
                 + " group by t.demographicNo", Object[].class);
         query.setParameter("today", new Date());
-        if (!all) query.setParameter("assigned", assignedTo);
+        query.setParameter("allProviders", "all".equalsIgnoreCase(assignedTo));
+        query.setParameter("assigned", assignedTo);
         return query.getResultList();
     }
 

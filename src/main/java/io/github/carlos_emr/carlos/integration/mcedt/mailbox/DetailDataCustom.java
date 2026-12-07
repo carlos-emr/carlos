@@ -28,19 +28,26 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.math.BigInteger;
 import java.util.Comparator;
 
+import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.XMLGregorianCalendar;
 
 import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.ResourceStatus;
 
-public class DetailDataCustom {
-    protected XMLGregorianCalendar createTimestamp;
+public class DetailDataCustom implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    // A session can be restored with a different JAXB calendar implementation.
+    private String createTimestamp;
     protected String description;
     protected String resourceType;
-    protected XMLGregorianCalendar modifyTimestamp;
+    private String modifyTimestamp;
     protected BigInteger resourceID;
     protected CommonResult result;
     protected ResourceStatus status;
@@ -48,11 +55,11 @@ public class DetailDataCustom {
     protected String serviceId;
 
     public XMLGregorianCalendar getCreateTimestamp() {
-        return createTimestamp;
+        return parseTimestamp(createTimestamp);
     }
 
     public void setCreateTimestamp(XMLGregorianCalendar createTimestamp) {
-        this.createTimestamp = createTimestamp;
+        this.createTimestamp = createTimestamp == null ? null : createTimestamp.toXMLFormat();
     }
 
     public String getDescription() {
@@ -72,11 +79,15 @@ public class DetailDataCustom {
     }
 
     public XMLGregorianCalendar getModifyTimestamp() {
-        return modifyTimestamp;
+        return parseTimestamp(modifyTimestamp);
     }
 
     public void setModifyTimestamp(XMLGregorianCalendar modifyTimestamp) {
-        this.modifyTimestamp = modifyTimestamp;
+        this.modifyTimestamp = modifyTimestamp == null ? null : modifyTimestamp.toXMLFormat();
+    }
+
+    private static XMLGregorianCalendar parseTimestamp(String timestamp) {
+        return timestamp == null ? null : DatatypeFactory.newDefaultInstance().newXMLGregorianCalendar(timestamp);
     }
 
     public BigInteger getResourceID() {
