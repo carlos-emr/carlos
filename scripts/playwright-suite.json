@@ -2407,11 +2407,12 @@
       "tiers": [
         "core"
       ],
-      "assertsDatabase": false,
+      "assertsDatabase": true,
       "provinces": [
         "all"
       ],
-      "timeoutSec": 300
+      "timeoutSec": 300,
+      "fixtures": "Owns one synthetic patient and HTML document to verify the Documents list popup closes on logout."
     },
     {
       "name": "logout-redirect",

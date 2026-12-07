@@ -59,7 +59,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import org.springframework.web.context.WebApplicationContext;
@@ -1293,23 +1292,17 @@ public class ManageDocument2Action extends ActionSupport {
         response.setHeader("X-Content-Type-Options", "nosniff");
 
         if (docxml != null && !docxml.trim().equals("")) {
-            // Legacy OSCAR 12 stored HTML document body (including Add Link redirect pages).
-            // Unmodified DocumentLink redirect pages use a strict default-src 'none'/script-src 'none'
-            // policy so top-level <meta http-equiv="refresh"> still navigates in Chromium; every other
-            // stored HTML docxml response uses bare `sandbox` CSP (disabling scripts, forms, and origin).
-            boolean linkDocument = "link".equals(filename);
-            if (linkDocument) {
+            // Generated Add Link pages contain only a validated top-level redirect.
+            if ("link".equals(filename)) {
                 docxml = DocumentLink.upgradeLegacyRedirectHtml(docxml).orElse(docxml);
+                if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
+                    response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);
+                    request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+                    HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, docxml);
+                    return;
+                }
             }
-            boolean isVerifiedLinkRedirect = linkDocument && DocumentLink.isGeneratedRedirectHtml(docxml);
-            response.setHeader("Content-Security-Policy",
-                    isVerifiedLinkRedirect ? DocumentLink.LINK_REDIRECT_CSP : "sandbox");
-            request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
-            String trimmedDocXmlContentType = contentType == null ? null : contentType.trim();
-            String renderContentType = RequestNegotiation.isHtmlContentType(trimmedDocXmlContentType)
-                    ? trimmedDocXmlContentType
-                    : HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET;
-            HtmlResponse.writeStoredHtml(response, renderContentType, docxml);
+            writeStoredDocumentViewer(response, docxml);
             return;
         }
 
@@ -1328,7 +1321,7 @@ public class ManageDocument2Action extends ActionSupport {
         String mediaType = extractMediaType(contentType);
         boolean isHtml = "text/html".equals(mediaType);
         boolean isActiveMarkup = isActiveMarkupMediaType(mediaType);
-        if (isHtml || isActiveMarkup) {
+        if (isActiveMarkup) {
             response.setHeader("Content-Security-Policy", "sandbox");
         }
         String dispositionType = isActiveMarkup ? "attachment" : "inline";
@@ -1338,9 +1331,7 @@ public class ManageDocument2Action extends ActionSupport {
             return;
         }
         if (isHtml) {
-            // Stored HTML document file served under sandbox CSP (scripts/origin stripped).
-            request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
-            HtmlResponse.writeStoredHtml(response, contentType, contentBytes);
+            writeStoredDocumentViewer(response, new String(contentBytes, HtmlResponse.resolveCharset(contentType)));
             return;
         }
         response.setContentType(contentType);
@@ -1350,6 +1341,19 @@ public class ManageDocument2Action extends ActionSupport {
             outs.write(contentBytes); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- binary document download with validated content-type
             outs.flush();
         }
+    }
+
+    /**
+     * Keeps the popup in the application origin so the logout listener can close it.
+     * The stored body is isolated from the viewer with no sandbox permissions.
+     */
+    private static void writeStoredDocumentViewer(HttpServletResponse response, String storedHtml) throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        String viewer = """
+                <!doctype html><html><head><meta charset="utf-8"><title>Document</title></head><body>
+                <iframe sandbox title="Document" style="position:fixed;inset:0;width:100%;height:100%;border:0" srcdoc="
+                """ + Encode.forHtmlAttribute(storedHtml) + "\"></iframe></body></html>";
+        HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, viewer);
     }
 
     /**

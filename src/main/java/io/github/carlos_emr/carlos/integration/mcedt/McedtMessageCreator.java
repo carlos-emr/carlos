@@ -127,7 +127,7 @@ public class McedtMessageCreator {
     }
 
     public static String stringListToString(List<String> list) {
-        Appender app = new Appender("<br/>");
+        Appender app = new Appender("\n");
         for (String r : list) {
             app.append(r);
         }

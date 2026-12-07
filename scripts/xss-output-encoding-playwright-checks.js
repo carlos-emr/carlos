@@ -136,6 +136,7 @@ h.runCheck({
     // 1. FlowsheetManager + eformReportTool safe jQuery DOM rendering (#6608)
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
+    const triggerCellFn = extractFunction(flowsheetMgrSrc, 'triggerCell');
     const listFlowsheetsFn = extractFunction(flowsheetMgrSrc, 'listFlowsheets')
       .replace(/<%=request\.getContextPath\(\)%>/g, '/carlos');
     const listSystemFn = extractFunction(flowsheetMgrSrc, 'listSystemFlowsheets')
@@ -171,7 +172,7 @@ h.runCheck({
 </body></html>`);
     await page.addScriptTag({ content: jqueryCode });
 
-    const domResult = await page.evaluate(({ listSystemSrc, listFlowsheetsSrc, listReportsSrc, fetchEFormsSrc }) => {
+    const domResult = await page.evaluate(({ triggerCellSrc, listSystemSrc, listFlowsheetsSrc, listReportsSrc, fetchEFormsSrc }) => {
       window.__xss = 0;
       window.__editedIds = [];
       window.__deletedIds = [];
@@ -186,19 +187,20 @@ h.runCheck({
 
       const payload = '<img src=x onerror="window.__xss++"> O\'Brien & Co < 5 "quoted"';
       const scriptPayload = '<script>window.__xss++</script> Diabetes';
+      const triggerLabels = [scriptPayload, 'Hypertension & follow-up'];
 
       jQuery.getJSON = function (url, _params, cb) {
         if (url.includes('allEForms')) {
           cb({ content: [{ id: 77, formName: payload }] });
         } else if (url.includes('listSystem')) {
-          cb({ results: [{ displayName: payload, name: 'sys_1', triggers: scriptPayload }] });
+          cb({ results: [{ displayName: payload, name: 'sys_1', triggers: triggerLabels }] });
         } else {
           cb({
             results: [{
               id: 42,
               displayName: payload,
               template: 'diab3',
-              triggers: scriptPayload,
+              triggers: triggerLabels,
               dateCreated: '2026-12-06',
               createdBy: 'Dr. O\'Brien <admin>',
               details: 'Clinic "notes" & <b>bold</b>',
@@ -226,8 +228,8 @@ h.runCheck({
 
       // Evaluate extracted functions from FlowsheetManager.jsp and eformReportTool.jsp (fixed repo sources)
       // nosemgrep: javascript.browser.security.eval-detected.eval-detected
-      const runSystem = new Function(`${listSystemSrc}; return listSystemFlowsheets;`)();
-      const runClinic = new Function(`${listFlowsheetsSrc}; return listFlowsheets;`)();
+      const runSystem = new Function(`${triggerCellSrc}; ${listSystemSrc}; return listSystemFlowsheets;`)();
+      const runClinic = new Function(`${triggerCellSrc}; ${listFlowsheetsSrc}; return listFlowsheets;`)();
       const runListReports = new Function(`${listReportsSrc}; return listReports;`)();
       const runFetchEForms = new Function(`${fetchEFormsSrc}; return fetchEFormsAndOpenDialog;`)();
       runSystem();
@@ -242,6 +244,8 @@ h.runCheck({
       const injectedImgs = document.querySelectorAll('img[onerror]').length;
       const injectedScripts = document.querySelectorAll('tbody script, select script').length;
       const renderedText = jQuery('#clinicTable tbody tr td u a').first().text();
+      const renderedTriggerLines = ['systemFsTable', 'clinicTable'].map(id =>
+        document.querySelector(`#${id} tbody tr td:nth-child(4)`).innerText.split('\n'));
       const renderedReportName = jQuery('#listTable tbody tr td').eq(1).text();
       const renderedOptionText = jQuery('#eformReportToolEformId option').first().text();
       document.getElementById('status').textContent =
@@ -251,6 +255,8 @@ h.runCheck({
         injectedImgs,
         injectedScripts,
         renderedText,
+        renderedTriggerLines,
+        triggerLabels,
         renderedReportName,
         renderedOptionText,
         dialogOpened: window.__dialogOpened,
@@ -258,11 +264,14 @@ h.runCheck({
         removedReportIds: window.__removedReportIds,
         expectedPayload: payload,
       };
-    }, { listSystemSrc: listSystemFn, listFlowsheetsSrc: listFlowsheetsFn, listReportsSrc: listReportsFn, fetchEFormsSrc: fetchEFormsFn });
+    }, { triggerCellSrc: triggerCellFn, listSystemSrc: listSystemFn, listFlowsheetsSrc: listFlowsheetsFn, listReportsSrc: listReportsFn, fetchEFormsSrc: fetchEFormsFn });
 
     h.assert(domResult.xss === 0, `XSS executed in FlowsheetManager/eformReportTool DOM builder: ${domResult.xss}`);
     h.assert(domResult.injectedImgs === 0, 'Adversarial <img> element was parsed into DOM');
     h.assert(domResult.injectedScripts === 0, 'Adversarial <script> element was parsed into DOM');
+    h.assert(domResult.renderedTriggerLines.every(lines => lines.length === domResult.triggerLabels.length
+      && lines.every((line, index) => line === domResult.triggerLabels[index])),
+    'System and clinic flowsheets must render each trigger label literally on its own line');
     h.assert(domResult.renderedText === domResult.expectedPayload, 'Literal punctuation/payload text was altered');
     h.assert(domResult.renderedReportName === domResult.expectedPayload, 'eformReportTool listReports altered literal text');
     h.assert(domResult.renderedOptionText === domResult.expectedPayload && domResult.dialogOpened, 'eformReportTool fetchEFormsAndOpenDialog failed');

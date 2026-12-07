@@ -50,7 +50,7 @@
 <s:if test="hasActionErrors()">
     <s:iterator value="actionErrors">
         <div class="alert alert-danger">
-            <p><s:property /></p>
+            <p style="white-space: pre-line"><s:property /></p>
         </div>
     </s:iterator>
 </s:if>
@@ -59,7 +59,7 @@
 <s:if test="hasActionMessages()">
     <s:iterator value="actionMessages">
         <div class="alert alert-info">
-            <p><s:property /></p>
+            <p style="white-space: pre-line"><s:property /></p>
         </div>
     </s:iterator>
 </s:if>
