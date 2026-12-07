@@ -22,11 +22,14 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * Unit tests for {@link TeleplanCodesManager#parse(File)}, which reads the fee schedule file the
@@ -50,6 +53,7 @@ class TeleplanCodesManagerUnitTest extends CarlosUnitTestBase {
     private final TeleplanCodesManager manager = new TeleplanCodesManager();
     private String previousDocumentDir;
     private Path documentDir;
+    private Path outsideTempBase;
 
     @BeforeEach
     void pointDocumentDirAtAFreshDirectory() throws IOException {
@@ -59,12 +63,35 @@ class TeleplanCodesManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @AfterEach
-    void restoreDocumentDir() {
+    void restoreDocumentDir() throws IOException {
         if (previousDocumentDir != null) {
             CarlosProperties.getInstance().setProperty(DOCUMENT_DIR, previousDocumentDir);
         } else {
             CarlosProperties.getInstance().remove(DOCUMENT_DIR);
         }
+        if (outsideTempBase != null && Files.exists(outsideTempBase)) {
+            try (Stream<Path> paths = Files.walk(outsideTempBase)) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.delete(path);
+                }
+            }
+        }
+    }
+
+    /**
+     * A fresh directory under the build directory, outside every directory the temporary-directory
+     * rule of PathValidationUtils admits (java.io.tmpdir and Tomcat's work directories). A file is
+     * read from DOCUMENT_DIR only through the document-directory rule there, never through the
+     * temporary-directory fallback that admits every {@code @TempDir}. Skipped, not passed, when
+     * the checkout itself lies under java.io.tmpdir, where no such directory can be made.
+     */
+    private Path freshDirectoryOutsideTheTempDirectories() throws IOException {
+        Path parent = Files.createDirectories(Path.of("target", "teleplan-codes-manager-test").toAbsolutePath());
+        outsideTempBase = Files.createTempDirectory(parent, "run-");
+        Path temp = Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
+        assumeFalse(outsideTempBase.toRealPath().startsWith(temp),
+                "the checkout is under java.io.tmpdir, so no directory outside the temp rule exists");
+        return outsideTempBase;
     }
 
     /** One data line of exactly 76 columns: code, seven fee characters, 14 filler, 50 of description. */
@@ -344,6 +371,54 @@ class TeleplanCodesManagerUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> manager.parse(new File("/etc/passwd")))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("File access not allowed outside designated directory");
+    }
+
+    @DisplayName("should read a file in DOCUMENT_DIR when DOCUMENT_DIR is outside the temporary directories")
+    @Test
+    void shouldReadTheFile_whenItIsInDocumentDirOutsideTheTempDirectories() throws Exception {
+        Path base = freshDirectoryOutsideTheTempDirectories();
+        Path documents = Files.createDirectory(base.resolve("documents"));
+        CarlosProperties.getInstance().setProperty(DOCUMENT_DIR, documents.toAbsolutePath().toString());
+
+        List<?> rows = manager.parse(write(documents, entry("A0001", "0000100", "IN DOCUMENTS") + "\n"));
+
+        assertThat(rows).hasSize(1);
+    }
+
+    @DisplayName("should refuse a sibling of DOCUMENT_DIR that is outside the temporary directories")
+    @Test
+    void shouldRefuseTheFile_whenItIsBesideDocumentDirOutsideTheTempDirectories() throws Exception {
+        Path base = freshDirectoryOutsideTheTempDirectories();
+        Path documents = Files.createDirectory(base.resolve("documents"));
+        Path beside = Files.createDirectory(base.resolve("beside"));
+        CarlosProperties.getInstance().setProperty(DOCUMENT_DIR, documents.toAbsolutePath().toString());
+        File file = write(beside, entry("A0001", "0000100", "BESIDE") + "\n");
+
+        assertThatThrownBy(() -> manager.parse(file))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("File access not allowed outside designated directory");
+    }
+
+    @DisplayName("should read an accented letter in the description of a UTF-8 file as one character")
+    @Test
+    void shouldKeepAnAccentedLetter_whenTheDescriptionHoldsOne() throws Exception {
+        File file = Files.writeString(documentDir.resolve("fees-utf8.txt"),
+                entry("A0001", "0000100", "Séance à domicile") + "\n", StandardCharsets.UTF_8).toFile();
+
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) manager.parse(file);
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).get("desc")).isEqualTo(String.format("%-50s", "Séance à domicile"));
+    }
+
+    @DisplayName("should read a line whose code starts with RE but is not a REM remark")
+    @Test
+    void shouldReadTheLine_whenTheCodeStartsWithREButNotREM() throws Exception {
+        List<Map<String, Object>> rows = parsed(
+                entry("REX01", "0000100", "STARTS WITH RE") + "\n"
+                        + entry("RE001", "0000200", "ALSO STARTS WITH RE") + "\n");
+
+        assertThat(rows).extracting(row -> row.get("code")).containsExactly("REX01", "RE001");
     }
 
     @DisplayName("should refuse a missing file name the same way")
