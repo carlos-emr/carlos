@@ -395,6 +395,20 @@ class CiMavenRateLimitTest(unittest.TestCase):
                 self.assertEqual(hardcoded, [],
                                  harness + ' runs a hardcoded Maven instead of its --maven option')
 
+    def test_performance_harness_finishes_maven_and_javac_before_creating_database_credentials(self):
+        tree = ast.parse((ROOT / 'scripts/ci/run-cds-performance-ci.py').read_text())
+        credential_lines = [node.lineno for node in ast.walk(tree)
+                            if isinstance(node, ast.Call) and ast.unparse(node.func) == 'secrets.token_hex']
+        self.assertEqual(len(credential_lines), 1)
+        for executable in ('args.maven', "'javac'"):
+            with self.subTest(executable=executable):
+                command_lines = [node.lineno for node in ast.walk(tree)
+                                 if isinstance(node, ast.Call) and ast.unparse(node.func) == 'build'
+                                 and node.args and isinstance(node.args[0], ast.List) and node.args[0].elts
+                                 and ast.unparse(node.args[0].elts[0]) == executable]
+                self.assertTrue(command_lines)
+                self.assertLess(max(command_lines), credential_lines[0])
+
     def test_harness_maven_check_rejects_hardcoded_executable_paths(self):
         tree = ast.parse("parser.add_argument('--maven', default='mvn')\n"
                          "build([args.maven, 'package'])\n"
