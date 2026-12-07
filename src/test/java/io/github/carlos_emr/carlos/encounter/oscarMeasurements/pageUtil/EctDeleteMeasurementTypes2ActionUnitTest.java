@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -42,6 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -437,5 +439,14 @@ class EctDeleteMeasurementTypes2ActionUnitTest {
 
             assertThat(action.getDeleteCheckbox()).containsExactly("11", "12");
         }
+    }
+
+    @Test
+    @DisplayName("should let Struts bind the ticked ids because the setter carries @StrutsParameter")
+    void shouldBindTheTickedIds_becauseTheSetterIsAnnotated() throws Exception {
+        Method setter = EctDeleteMeasurementTypes2Action.class.getMethod("setDeleteCheckbox",
+                String[].class);
+
+        assertThat(setter.isAnnotationPresent(StrutsParameter.class)).isTrue();
     }
 }
