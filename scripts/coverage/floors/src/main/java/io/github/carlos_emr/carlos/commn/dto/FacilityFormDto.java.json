@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/FacilityFormDto.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.15,
-    "sourceBlob": "204cb6c918401bc8442641ca64b31860807e1dff",
-    "instructions": 91.45,
-    "branches": 50.0
+    "lines": 92.15686274509804,
+    "instructions": 91.45907473309609,
+    "branches": 50.0,
+    "sourceBlob": "e9eb98e67033885e7b947eebb46f7144de752e7b"
   },
-  "evidenceSha256": "0a885ba4614d915bf9f92fe0911f85949a685c6162ac6960160e370930e417f4"
+  "evidenceSha256": "b8641bc6a552aae5a7b288999e53bc10e5f3399552bdf0859575f39e804815db"
 }
