@@ -195,7 +195,8 @@ class OscarJobManagerImplUnitTest {
         @DisplayName("should return the job and audit its id when the job exists")
         void shouldReturnAndAuditJob_whenItExists() {
             OscarJob job = job(4);
-            when(jobDao.find(4)).thenReturn(job);
+            // The manager calls find(Object) with its Integer id; an int literal would select find(int).
+            when(jobDao.find(Integer.valueOf(4))).thenReturn(job);
             try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
                 assertThat(manager.getJob(info, 4)).isSameAs(job);
 
@@ -212,14 +213,14 @@ class OscarJobManagerImplUnitTest {
 
                 log.verifyNoInteractions();
             }
-            verify(jobDao).find(5);
+            verify(jobDao).find(Integer.valueOf(5));
         }
 
         @Test
         @DisplayName("should return the job type and audit its id when it exists")
         void shouldReturnAndAuditType_whenItExists() {
             OscarJobType type = type(6, "Fake type", "io.github.carlos_emr.carlos.Fake");
-            when(typeDao.find(6)).thenReturn(type);
+            when(typeDao.find(Integer.valueOf(6))).thenReturn(type);
             try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
                 assertThat(manager.getJobType(info, 6)).isSameAs(type);
 
@@ -236,7 +237,7 @@ class OscarJobManagerImplUnitTest {
 
                 log.verifyNoInteractions();
             }
-            verify(typeDao).find(7);
+            verify(typeDao).find(Integer.valueOf(7));
         }
 
         @Test
