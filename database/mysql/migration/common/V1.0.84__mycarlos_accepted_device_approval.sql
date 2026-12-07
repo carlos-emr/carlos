@@ -1,11 +1,10 @@
--- PROPOSED common/V1.0.84__mycarlos_accepted_device_approval.sql
--- OUTSIDE protected database/: direct human approval and final numbering check required.
--- Root/A1 must review final live migration inventory and exact M3 wire before any source patch.
+-- myCARLOS accepted-device approval: the patient binding, staff approval challenges, accepted devices
+-- and the approval outbox.
 -- No existing linked device is promoted. Unexpected existing tables require inspection, not silent reuse.
 -- No ON DELETE CASCADE: patient/key/proof deletion may not silently remove the acceptance history.
 
 -- Flyway's nontransactional-DDL retry must refuse a partially applied schema rather than
--- silently reuse an unknown shape. See the companion exact recovery runbook before repair.
+-- silently reuse an unknown shape. Inspect the existing tables and their rows before any repair.
 DELIMITER //
 CREATE PROCEDURE migrate_mycarlos_approval_v81_preflight()
 BEGIN
