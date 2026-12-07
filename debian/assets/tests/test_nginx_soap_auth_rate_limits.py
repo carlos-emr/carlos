@@ -139,7 +139,7 @@ class TestSoapAuthRateLimit(unittest.TestCase):
         keys = zone_keys()
         for zone in ("carlos_wsauth", "carlos_wsauth_conn", "carlos_wssoap", "carlos_wssoap_conn"):
             with self.subTest(zone=zone):
-                self.assertEqual(keys.get(zone), "$binary_remote_addr")
+                self.assertEqual(keys.get(zone), "$carlos_rate_limit_key")
 
     def test_non_soap_ws_routes_stay_out_of_the_soap_zones(self):
         for path in ("/carlos/ws/rs/schedule/x", "/carlos/ws/services/demographics",

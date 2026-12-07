@@ -125,9 +125,14 @@ public final class UserActivityFilter implements Filter {
         Arrays.setAll(SESSION_LOCKS, i -> new Object());
     }
 
+    /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
+    private volatile String configuredContextPath;
+
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
-        // No configuration.
+        if (filterConfig != null) {
+            configuredContextPath = ContainerRequestPath.configuredContextPath(filterConfig.getServletContext());
+        }
     }
 
     @Override
@@ -162,7 +167,8 @@ public final class UserActivityFilter implements Filter {
         Object lastActivity = session.getAttribute(LAST_USER_ACTIVITY);
         if (lastActivity instanceof Long last && isInactive(now, last, session.getMaxInactiveInterval())) {
             auditInactivityOnce(session, providerNo, httpRequest.getRemoteAddr());
-            httpResponse.sendRedirect(httpRequest.getContextPath() + INACTIVITY_LOGOUT_PATH);
+            String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
+            httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, INACTIVITY_LOGOUT_PATH));
             return;
         }
 
@@ -231,10 +237,10 @@ public final class UserActivityFilter implements Filter {
         }
     }
 
-    private static boolean isUserRequest(HttpServletRequest httpRequest, String path) {
+    private boolean isUserRequest(HttpServletRequest httpRequest, String path) {
         // Ask LoginFilter about the path the container runs, as LoginFilter itself now does, so the
         // two inactivity timers agree on encoded aliases such as /library/%6aquery/... (#5305).
-        String contextPath = httpRequest.getContextPath() == null ? "" : httpRequest.getContextPath();
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
         if (NON_USER_ACTIVITY_PATHS.contains(path)
                 || LoginFilter.isExemptFromInactivityTimer(
                         contextPath + ContainerRequestPath.of(httpRequest), contextPath)) {

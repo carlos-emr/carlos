@@ -1050,8 +1050,6 @@
 
     function navBarLoader() {
 
-        this.maxRightNumLines = Math.floor($("rightNavBar").getHeight() / 14);
-        this.maxLeftNumLines = Math.floor($("leftNavBar").getHeight() / 14);
         this.arrLeftDivs = new Array();
         this.arrRightDivs = new Array();
         this.rightTotal = 0;
@@ -1164,21 +1162,12 @@
                 arrDivs = this.arrRightDivs;
             }
 
-            if (reported == numDivs) {
-
-                /*
-                 * do we have more lines than permitted?
-                 * if so we need to reduce display
-                 */
-                var overflow = this.leftTotal - this.maxLeftNumLines;
-                if (navBar == "leftNavBar" && overflow > 0)
-                    this.adjust(this.arrLeftDivs, this.leftTotal, overflow);
-
-                overflow = this.rightTotal - this.maxRightNumLines;
-                if (navBar == "rightNavBar" && overflow > 0)
-                    this.adjust(this.arrRightDivs, this.rightTotal, overflow);
-
-            } //end if
+            if (arrDivs && reported == numDivs) {
+                // The provider's saved window size can take effect while modules load.
+                var total = navBar == "leftNavBar" ? this.leftTotal : this.rightTotal;
+                var overflow = total - Math.floor($(navBar).getHeight() / 14);
+                if (overflow > 0) this.adjust(arrDivs, total, overflow);
+            }
         };
 
         this.adjust = function (divs, total, overflow) {

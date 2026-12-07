@@ -61,6 +61,7 @@ public class RxDrugRef {
     public static int CAT_AI_GENERIC = 18;
 
     private static final Logger logger = MiscUtils.getLogger();
+    private static final List<Map<String, Object>> NO_MATCH_SUGGESTION = List.of(Map.of("id", 0, "name", "None found"));
 
     private String server_url = null;
 
@@ -550,14 +551,28 @@ public class RxDrugRef {
      * @since 2026-02-26
      */
     public Vector list_drug_element3(String searchStr, boolean rightWildcardOnly) throws Exception {
-        Vector params = new Vector();
-        params.addElement(searchStr);
+        Vector vec = (Vector) searchElements(searchStr, rightWildcardOnly, null);
+        return vec == null ? new Vector<>() : vec;
+    }
+
+    /**
+     * Searches the live catalogue for autocomplete. An explicit no-result fault uses the same
+     * placeholder as DrugRef's successful no-match response. A missing result remains null.
+     *
+     * @param searchStr the search term
+     * @param rightWildcardOnly whether to match only the beginning of each name
+     * @return catalogue rows, including a single no-match row, or null for a missing response
+     * @throws Exception if the remote call fails
+     */
+    public List<?> searchDrugSuggestions(String searchStr, boolean rightWildcardOnly) throws Exception {
+        return (List<?>) searchElements(searchStr, rightWildcardOnly, NO_MATCH_SUGGESTION);
+    }
+
+    private Object searchElements(String searchStr, boolean rightWildcardOnly, Object noResult) throws Exception {
+        Vector<String> params = new Vector<>();
+        params.add(searchStr);
         String method = rightWildcardOnly ? "list_search_element3_right" : "list_search_element3";
-        Vector vec = (Vector) callWebserviceLite(method, params);
-        if (vec == null) {
-            return new Vector<>();
-        }
-        return vec;
+        return callWebserviceLite(method, params, noResult);
     }
 
     /**
@@ -786,28 +801,29 @@ public class RxDrugRef {
      * @throws Exception            if a network, parse, or timeout error occurs
      */
     private Object callWebserviceLite(String procedureName, Vector params) throws Exception {
-        Object object = null;
+        return callWebserviceLite(procedureName, params, null);
+    }
+
+    private Object callWebserviceLite(String procedureName, Vector params, Object noResult) throws Exception {
         try {
             SimpleXmlRpcClient server = new SimpleXmlRpcClient(server_url);
-            object = server.execute(procedureName, params);
+            return server.execute(procedureName, params);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new Exception("DrugRef: call interrupted for procedure '" + procedureName + "'");
         } catch (XmlRpcFaultException exception) {
             if (exception.code == 0) {
-                // Fault code 0 means "no result found" — log at warn level and return null
                 logger.warn("DrugRef: no result (fault code 0) for procedure '{}'", procedureName);
-            } else {
-                logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
-                throw new XmlRpcFaultException(exception.code,
-                        "DrugRef: XML-RPC fault code=" + exception.code + " calling '" + procedureName + "'");
+                return noResult;
             }
+            logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
+            throw new XmlRpcFaultException(exception.code,
+                    "DrugRef: XML-RPC fault code=" + exception.code + " calling '" + procedureName + "'");
         } catch (Exception exception) {
             String failureType = exception.getClass().getSimpleName();
             logger.error("DrugRef: call failed for procedure '{}'; failureType={}", procedureName, failureType);
             throw new Exception("DrugRef: call failed for '" + procedureName + "' (" + failureType + ")");
         }
-        return object;
     }
 
     /**

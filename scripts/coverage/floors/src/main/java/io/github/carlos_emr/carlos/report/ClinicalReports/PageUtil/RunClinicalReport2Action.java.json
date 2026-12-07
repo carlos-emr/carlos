@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.36842105263158,
-    "instructions": 94.91525423728814,
-    "branches": 100.0,
-    "sourceBlob": "2d28ab1583643abc732e102f658e143d74436df1"
+    "lines": 97.77,
+    "sourceBlob": "0e8c0fb84efaa9f84e025b50e13e50b4d950e2c4",
+    "instructions": 98.37,
+    "branches": 100.0
   },
-  "evidenceSha256": "3a5498b5232363cdcc9fd88ea45a8cd1894c6721bf3d1e94ef76b07229deee31"
+  "evidenceSha256": "ae329f6b7503098b8629e04f31649d0fc33fd699aed5f175b1057963271d6d3e"
 }

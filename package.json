@@ -4,7 +4,10 @@
   "private": true,
   "scripts": {
     "test:xss-encoding-playwright": "node scripts/xss-encoding-playwright-checks.js",
+    "test:front-door-context-isolation-playwright": "node scripts/front-door-context-isolation-playwright-checks.js",
     "test:xss-issue-3056-playwright": "node scripts/xss-issue-3056-playwright-checks.js",
+    "test:http-policy-csp-playwright": "node scripts/http-policy-csp-playwright-checks.js",
+    "test:ws-rest-auth-csrf-path-hardening": "node scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
     "test:dependency-tables-playwright": "node scripts/dependency-tables-playwright-checks.js",
     "test:chart-draw-playwright": "node scripts/chart-draw-playwright-checks.js",
     "test:rx-reprint-authorization-playwright": "node scripts/rx-reprint-authorization-playwright-checks.js",
@@ -1081,7 +1084,8 @@
     "test:pmm-program-edit-controls-playwright": "node scripts/pmm-program-edit-controls-playwright-checks.js",
     "test:specialist-contact-conflict-playwright": "node scripts/specialist-contact-conflict-playwright-checks.js",
     "test:echart-fault-recovery-playwright": "node scripts/echart-fault-recovery-playwright-checks.js",
-    "test:consolidated-2action-di-playwright": "node scripts/consolidated-2action-di-playwright-checks.js"
+    "test:consolidated-2action-di-playwright": "node scripts/consolidated-2action-di-playwright-checks.js",
+    "test:report-dashboard-scratch-security-playwright": "node scripts/report-dashboard-scratch-security-playwright-checks.js"
   },
   "dependencies": {
     "@docusaurus/core": "^3.9.2",

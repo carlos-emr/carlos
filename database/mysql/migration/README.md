@@ -100,7 +100,8 @@ migration/
            V1.0.59.60__widen_bpmh_note.sql
            V1.0.59.61__widen_prescription_method.sql
            V1.0.59.62__queue_lab_measurement_filing.sql
-           V1.0.59.66__mcedt_encrypted_credential_storage.sql
+           V1.0.59.67__index_scratch_pad_provider_history.sql
+           V1.0.59.68__mcedt_encrypted_credential_storage.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -122,8 +123,8 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.66`.
-PR #6291 stores encrypted MCEDT credentials in `V1.0.59.66`, leaving `V1.0.59.63`–`V1.0.59.65` free for Beta 11's OSCAR 19 lab and billing widening migrations (PR #6952). PR #6264 must renumber its unpublished patient-alert migration after the latest merged version. Allocate new migration versions in merge order. Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.68`.
+Allocate unpublished migration versions in merge order. Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,
 #5067's appointment-name migration follows them at `common/V1.0.59.5`,
@@ -134,7 +135,8 @@ OSCAR 19 text capacities are preserved by common `V1.0.59.27`, Ontario `V1.0.59.
 The CDS export migrations occupy `common/V1.0.59.40`–`V1.0.59.50`.
 Historical roster queries use the provider and roster-date index in `common/V1.0.59.50.1` (#5877).
 The medication archive, BPMH history, medication components, favourites, BPMH note and prescription method changes in PR #6424 use `V1.0.59.56` through `V1.0.59.61`.
-Recovery of lab measurement filing uses `V1.0.59.62`. Beta 11's OSCAR 19 lab and Ontario billing widening migrations (PR #6952) reserve `V1.0.59.63` through `V1.0.59.65`. Encrypted MCEDT storage uses `V1.0.59.66`. The next available version is `V1.0.59.67`.
+Recovery of lab measurement filing uses `V1.0.59.62`. Scratchpad history uses `V1.0.59.67`.
+Encrypted MCEDT credential storage uses `V1.0.59.68`. The next available version is `V1.0.59.69`.
 
 Schedule a maintenance window and stop the application nodes before applying
 [`V1.0.59.57`](common/V1.0.59.57__widen_bpmh_medication_history.sql). This migration rebuilds the `formBPMH` table.

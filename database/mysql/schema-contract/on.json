@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "9845aa97a66896fff7227709333609b8d538850a73735779974dd635f925eb2f",
+ "migration_sha256": "7e5644044e32fcd401ea1d42c95dd206fc8a516151f01fa5129c96e15413d672",
  "province": "on",
  "schema": {
   "checks": [
@@ -139654,6 +139654,50 @@
     "PRIMARY",
     0,
     1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    3,
+    "date_time",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    4,
     "id",
     "A",
     null,

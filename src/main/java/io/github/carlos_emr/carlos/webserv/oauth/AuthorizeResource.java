@@ -50,8 +50,12 @@ import org.apache.cxf.jaxrs.utils.JAXRSUtils;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.transport.http.AbstractHTTPDestination;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OAuthData; // model used by 3rdpartyLogin.jsp
+import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+import java.util.regex.Pattern;
 
 @Produces(MediaType.TEXT_HTML)
 public class AuthorizeResource {
@@ -89,7 +93,7 @@ public class AuthorizeResource {
         Client c = rt.getClient();
         OAuthData od = new OAuthData();
         od.setOauthToken(tokenId);
-        od.setReplyTo(request.getContextPath() + "/ws/oauth/authorize");
+        od.setReplyTo(ContainerRequestPath.localPath(request, "/ws/oauth/authorize"));
         od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(request.getSession(), tokenId));
         if (c != null) {
             od.setApplicationName(c.getName());
@@ -106,6 +110,17 @@ public class AuthorizeResource {
         od.setLegacyRestricted(mode == OAuthScopeEnforcement.Mode.LEGACY_RESTRICTED);
 
         request.setAttribute("oauthData", od);
+
+        // Chromium enforces CSP form-action across 303 redirects following a form POST.
+        // Scope form-action to the request token's exact registered callback origin (scheme,
+        // host, optional non-default port) when a web callback is configured; OOB flows keep 'self'.
+        String callbackOrigin = callbackOriginForCsp(rt.getCallback());
+        if (callbackOrigin != null) {
+            response.setHeader(
+                    ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                    ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
+                            + "; form-action 'self' " + callbackOrigin);
+        }
 
         // Correct servlet forward. JSP now lives behind /WEB-INF/jsp/ since
         // the tail-interactive migration; RequestDispatcher can still reach
@@ -203,6 +218,26 @@ public class AuthorizeResource {
                 .queryParam("oauth_token", tokenId)
                 .queryParam("oauth_verifier", verifier)
                 .build();
+        if (callbackUri.getHost().startsWith("[")) {
+            // CSP3 host-source grammar excludes bracketed IPv6 literals, so Chromium ignores
+            // http://[::1]:port in form-action and would block a 303 redirect from the consent
+            // form POST. Complete on a same-origin page (allowed by form-action 'self') and
+            // perform top-level navigation via meta refresh with a fallback link.
+            String attrUrl = SafeEncode.forHtmlAttribute(loc.toASCIIString());
+            String html = "<!DOCTYPE html>\n"
+                    + "<html><head>\n"
+                    + "<meta charset=\"UTF-8\">\n"
+                    + "<meta name=\"referrer\" content=\"no-referrer\">\n"
+                    + "<meta http-equiv=\"refresh\" content=\"0; url=" + attrUrl + "\">\n"
+                    + "<title>Authorization Complete</title>\n"
+                    + "</head><body>\n"
+                    + "<p>Authorization complete. <a href=\"" + attrUrl + "\" rel=\"noopener noreferrer\">Continue</a></p>\n"
+                    + "</body></html>";
+            return Response.ok(html)
+                    .type(MediaType.TEXT_HTML + "; charset=UTF-8")
+                    .header("Cache-Control", "no-store")
+                    .build();
+        }
         // nosemgrep: open-redirect -- callback comes from the server-persisted request token
         // (set during /initiate by OscarRequestTokenService), not from user input in this POST.
         return Response.seeOther(loc).build(); // 303 redirect
@@ -232,6 +267,46 @@ public class AuthorizeResource {
             }
         }
         return true;
+    }
+
+    private static String asciiToLowerCase(String value) {
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c);
+        }
+        return sb.toString();
+    }
+
+    private static final Pattern SAFE_CSP_HOST = Pattern.compile("^[A-Za-z0-9.-]+$");
+
+    /**
+     * Formats the exact CSP source origin ({@code scheme://host[:port]}) for a registered HTTP/HTTPS
+     * OAuth callback URI, or {@code null} for OOB/invalid callbacks (which retain {@code form-action 'self'}).
+     */
+    static String callbackOriginForCsp(String callback) {
+        URI callbackUri;
+        try {
+            callbackUri = callbackRedirectUri(callback);
+        } catch (OAuth1Exception e) {
+            return null;
+        }
+        if (callbackUri == null) {
+            return null;
+        }
+        String scheme = asciiToLowerCase(callbackUri.getScheme());
+        String host = callbackUri.getHost();
+        if (host == null || !SAFE_CSP_HOST.matcher(host).matches()) {
+            return null;
+        }
+        host = asciiToLowerCase(host);
+        int port = callbackUri.getPort();
+        if (port == 0 || port > 65535) {
+            return null;
+        }
+        boolean nonDefaultPort = port > 0
+                && !(("http".equals(scheme) && port == 80) || ("https".equals(scheme) && port == 443));
+        return nonDefaultPort ? scheme + "://" + host + ":" + port : scheme + "://" + host;
     }
 
     private static String enc(String v) { return URLEncoder.encode(v, StandardCharsets.UTF_8); }

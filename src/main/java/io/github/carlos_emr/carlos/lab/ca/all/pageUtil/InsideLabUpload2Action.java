@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -65,12 +66,16 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.action.UploadedFilesAware;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
 
 public class InsideLabUpload2Action extends ActionSupport implements UploadedFilesAware {
+    static final String UPLOAD_REFERENCE_HEADER = "X-Carlos-Lab-Upload-Reference";
+    static final String UPLOAD_LOG_CONTEXT = "labUploadReference";
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -119,16 +124,16 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             return INPUT;
         }
 
+        String reference = UUID.randomUUID().toString();
+        response.setHeader(UPLOAD_REFERENCE_HEADER, reference);
         Map<String, FileStatus> filesStatusMap = new HashMap<>();
-        
-        for (int i = 0; i < importFiles.size(); i++) {
-            File file = importFiles.get(i);
-            String fileName = importFilesFileName.get(i);
-            String contentType = importFilesContentType.get(i);
-            
-            // Process each file
-            FileStatus status = processUploadedFile(loggedInInfo, file, fileName, contentType);
-            filesStatusMap.put(fileName, status);
+        try (var _ = CloseableThreadContext.put(UPLOAD_LOG_CONTEXT, reference)) {
+            for (int i = 0; i < importFiles.size(); i++) {
+                String fileName = importFilesFileName.get(i);
+                FileStatus status = processUploadedFile(loggedInInfo, importFiles.get(i), fileName,
+                        importFilesContentType.get(i));
+                filesStatusMap.put(fileName, status);
+            }
         }
         
         ServletActionContext.getRequest().setAttribute("filesStatusMap", filesStatusMap);

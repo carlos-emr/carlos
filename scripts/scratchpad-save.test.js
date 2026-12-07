@@ -12,7 +12,7 @@ const script = jsp.slice(start, jsp.indexOf('</script>', start));
 
 function fixture(text = 'original') {
   const nodes = Object.fromEntries(['dirty', 'savebutton', 'scratch', 'curr_id', 'thetext',
-    'lastSavedTimestamp', 'saveError', 'saveErrorText', 'retryScratch', 'openCurrentScratch']
+    'lastSavedTimestamp', 'saveError', 'saveErrorText', 'retryScratch', 'openCurrentScratch', 'loadMoreVersions']
     .map(id => [id, { value: '', textContent: '', disabled: false, hidden: true }]));
   nodes.thetext.value = text;
   nodes.curr_id.value = '7';

@@ -119,4 +119,5 @@ common/V1.0.59.59__widen_medication_favorites.sql
 common/V1.0.59.60__widen_bpmh_note.sql
 common/V1.0.59.61__widen_prescription_method.sql
 common/V1.0.59.62__queue_lab_measurement_filing.sql
-common/V1.0.59.66__mcedt_encrypted_credential_storage.sql
+common/V1.0.59.67__index_scratch_pad_provider_history.sql
+common/V1.0.59.68__mcedt_encrypted_credential_storage.sql

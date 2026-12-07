@@ -2489,77 +2489,67 @@ function popForm2(scriptId, saveAndPrint){
 					alertNode.textContent = text;
 				}
 
-				var cache = {};
-				jQuery("#searchString").autocomplete({
-					source: function (request, response) {
+				let drugSearchSequence = 0;
+				let pendingDrugSearch = null;
 
-						var term = request.term.toUpperCase(),
-							element = this.element,
-							cache = this.element.data('autocompleteCache') || {},
-							foundInCache = false;
+				function cancelDrugSearch() {
+					drugSearchSequence++;
+					if (pendingDrugSearch) {
+						pendingDrugSearch.abort();
+						pendingDrugSearch = null;
+					}
+				}
 
-						jQuery.each(cache, function (key, data) {
-							if (term.indexOf(key) === 0 && data.length > 0) {
-								response(jQuery.map(cache.results, function (item) {
-									return toDrugSearchItem(item, request.term);
-								}))
-
-								foundInCache = true;
-							}
-						});
-
-						if (foundInCache) {
-							// A cache hit is a successful search too, so clear any
-							// alert left by an earlier failure -- otherwise it stays
-							// on screen while results are being returned normally.
-							setDrugSearchAlert(null);
-							return;
-						}
-
-						let param = jQuery('#drugCategorySet').serialize()
-							+ "&"
-							+ jQuery('#searchParamSet').serialize()
-							+ "&query="
-							+ request.term.toUpperCase();
-						jQuery.ajax({
+				const drugSearchBox = jQuery("#searchString");
+				function closePreviousDrugSuggestions() {
+					cancelDrugSearch();
+					drugSearchBox.autocomplete("close");
+				}
+				drugSearchBox.on("input", closePreviousDrugSuggestions);
+				jQuery("#searchParamSet, #drugCategorySet").on("change", function () {
+					closePreviousDrugSuggestions();
+					drugSearchBox.autocomplete("search");
+				});
+				drugSearchBox.autocomplete({
+					source: function (request, respond) {
+						cancelDrugSearch();
+						const sequence = drugSearchSequence;
+						const parameters = jQuery("#drugCategorySet").serialize()
+							+ "&" + jQuery("#searchParamSet").serialize()
+							+ "&query=" + encodeURIComponent(request.term.toUpperCase());
+						const search = jQuery.ajax({
 							url: "${ctx}/rx/searchDrug",
-							type: 'POST',
-							data: param,
+							type: "POST",
+							timeout: 30000,
+							data: parameters,
 							dataType: "json",
 							success: function (data) {
-								cache[term] = data;
-								element.data('autocompleteCache', cache);
-								setDrugSearchAlert(null);
-
-								response(jQuery.map(data.results, function (item) {
-									return toDrugSearchItem(item, request.term);
-								}))
-							},
-							// Without this the search failed silently: dataType "json" means any
-							// non-JSON reply -- a 502 from nginx, the 500.jsp this action forwards
-							// to on a DrugRef error, a WAF block, a session-expiry redirect -- is a
-							// parse failure that never reaches success(), so the autocomplete list
-							// simply never opened. A tester reported it as "it posts but nothing
-							// returns", with no way to tell a failure from a drug that genuinely
-							// has no matches.
-							error: function (xhr, textStatus) {
-								// Close the pending autocomplete request so the widget is not left
-								// spinning, then say so where the user is already looking for
-								// DrugRef status. msgDrugrefUnavailableContact and #statusDisplay
-								// both come from TopLinks2.jspf, included by this page, so the
-								// wording is the already-translated oscarRx.drugrefUnavailableContact
-								// rather than a new hardcoded English string.
-								response([]);
-								console.error('drug search failed', xhr.status, textStatus);
-								// An aborted request is the page being navigated away from or the
-								// widget superseding an in-flight search; nothing failed, so do not
-								// accuse DrugRef of being down.
-								if (xhr.statusText === 'abort' || (xhr.status === 0 && textStatus === 'abort')) {
+								if (sequence !== drugSearchSequence) {
+									respond([]);
 									return;
 								}
-								setDrugSearchAlert(msgDrugrefUnavailableContact);
+								if (!data || !Array.isArray(data.results) || !data.results.length
+										|| data.results.some(item => !item || item.id == null)) {
+									setDrugSearchAlert(msgDrugrefUnavailableContact);
+									respond([]);
+									return;
+								}
+								setDrugSearchAlert(null);
+								respond(jQuery.map(data.results, function (item) {
+									return toDrugSearchItem(item, request.term);
+								}));
+							},
+							error: function (xhr, status) {
+								respond([]);
+								if (sequence === drugSearchSequence && status !== "abort" && xhr.statusText !== "abort") {
+									setDrugSearchAlert(msgDrugrefUnavailableContact);
+								}
 							}
-						})
+						});
+						pendingDrugSearch = search;
+						search.always(function () {
+							if (pendingDrugSearch === search) pendingDrugSearch = null;
+						});
 					},
 					delay: 400,
 					minLength: 3,

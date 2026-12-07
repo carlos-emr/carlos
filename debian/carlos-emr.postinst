@@ -400,6 +400,29 @@ front_door_listening() {
     return 1
 }
 
+# Compare the nginx limit_req_zone / limit_conn_zone declarations recorded by
+# preinst before dpkg unpacked the new conffiles against the live limits file.
+# Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
+# its key expression changes (for example $binary_remote_addr ->
+# $carlos_rate_limit_key) and silently keeps serving the old configuration.
+# Returns 0 when zone declarations changed (restart required), 1 otherwise.
+# Always removes the preinst state file so stale markers never linger.
+nginx_limit_zones_changed() {
+    limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
+    state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
+    if [ ! -r "${state_file}" ]; then
+        return 1
+    fi
+    old_zones="$(cat "${state_file}" 2>/dev/null || true)"
+    rm -f "${state_file}" 2>/dev/null || true
+    if [ ! -r "${limits_conf}" ]; then
+        return 1
+    fi
+    new_zones="$(sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+        "${limits_conf}" 2>/dev/null || true)"
+    [ "${old_zones}" != "${new_zones}" ]
+}
+
 # Clear carlos-emr.service's start rate-limit counter before a package-driven
 # lifecycle action. The unit carries StartLimitBurst=6/StartLimitIntervalSec=30min
 # to catch a genuine crash loop, but carlos-emr and carlos-emr-drugref each
@@ -612,14 +635,13 @@ case "$1" in
         else
             # Root owns the two top-level directories and every service-owned
             # directory hangs underneath them; see debian/carlos-emr.tmpfiles
-            # for why that ordering is not optional.
+            # for why that ordering is not optional. CATALINA_BASE and its
+            # subdirectories are created and sanitized unconditionally in the
+            # CATALINA_BASE block below so upgrades never follow planted
+            # symlinks via `install -d`.
             install -d -m 0755 -o root -g root "${STATE}" /var/log/carlos-emr
-            install -d -m 0750 -o carlos -g carlos /run/carlos-emr
             install -d -m 0750 -o carlos -g carlos \
-                "${STATE}/catalina" "${STATE}/catalina/webapps" \
-                "${STATE}/catalina/work" "${STATE}/catalina/temp" \
-                "${STATE}/catalina/lib" "${STATE}/catalina/prefs" \
-                "${STATE}/heapdumps"
+                /run/carlos-emr "${STATE}/heapdumps"
             install -d -m 2750 -o carlos -g carlos \
                 "${STATE}/CarlosDocument" "${STATE}/CarlosDocument/carlos"
             install -d -m 0750 -o www-data -g www-data "${STATE}/modsecurity"
@@ -667,15 +689,199 @@ case "$1" in
         done
 
         # --- CATALINA_BASE --------------------------------------------------
+        # Enforce root ownership on CATALINA_BASE and sanitize/create all of
+        # its subdirectories unconditionally (on both systemd and non-systemd
+        # hosts, including upgrades from versions where carlos owned
+        # CATALINA_BASE) before repairing symlinks, so carlos loses write
+        # access to the parent directory first and `install -d` never follows a
+        # planted symlink into an unrelated directory.
+        if [ -L "${STATE}/catalina" ] || { [ -e "${STATE}/catalina" ] && [ ! -d "${STATE}/catalina" ]; }; then
+            echo "carlos-emr: ERROR: ${STATE}/catalina must be a real directory, not a symlink or file." >&2
+            exit 1
+        fi
+        install -d -m 0750 -o root -g carlos "${STATE}/catalina"
+        # CATALINA_BASE/bin is not part of the packaged layout; remove any
+        # directory or symlink planted while CATALINA_BASE was service-owned so
+        # it cannot persist a writable bin/setenv.sh hook across upgrades.
+        if [ -L "${STATE}/catalina/bin" ]; then
+            echo "carlos-emr: WARNING: removing unexpected symlink at ${STATE}/catalina/bin." >&2
+            rm -f -- "${STATE}/catalina/bin"
+        elif [ -e "${STATE}/catalina/bin" ]; then
+            echo "carlos-emr: WARNING: removing unexpected path at ${STATE}/catalina/bin." >&2
+            rm -rf -- "${STATE}/catalina/bin"
+        fi
+        for catalina_dir_spec in \
+            "webapps:0550:root" \
+            "lib:0750:root" \
+            "work:0750:carlos" \
+            "temp:0750:carlos" \
+            "prefs:0750:carlos"; do
+            catalina_name="${catalina_dir_spec%%:*}"
+            catalina_rest="${catalina_dir_spec#*:}"
+            catalina_mode="${catalina_rest%%:*}"
+            catalina_owner="${catalina_rest#*:}"
+            catalina_subdir="${STATE}/catalina/${catalina_name}"
+            if [ -L "${catalina_subdir}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected symlink at ${catalina_subdir} with a directory." >&2
+                rm -f -- "${catalina_subdir}"
+            elif [ -e "${catalina_subdir}" ] && [ ! -d "${catalina_subdir}" ]; then
+                echo "carlos-emr: WARNING: replacing unexpected non-directory at ${catalina_subdir} with a directory." >&2
+                rm -f -- "${catalina_subdir}"
+            fi
+            if [ "${catalina_name}" = "webapps" ]; then
+                # Revoke carlos ownership first (keeping 0750 during cleanup) so
+                # find/rm never traverse a carlos-writable directory, then lock
+                # the empty appBase to 0550.
+                install -d -m 0750 -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if [ -n "$(find -P "${catalina_subdir}" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing unexpected entries from ${catalina_subdir} (appBase must stay empty)." >&2
+                    find -P "${catalina_subdir}" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+                fi
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            elif [ "${catalina_name}" = "lib" ]; then
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+                if id -u carlos >/dev/null 2>&1 \
+                    && [ -n "$(find -P "${catalina_subdir}" -mindepth 1 -user carlos -print -quit 2>/dev/null)" ]; then
+                    echo "carlos-emr: WARNING: removing service-owned entries from ${catalina_subdir}; place site libraries there as root." >&2
+                    find -P "${catalina_subdir}" -mindepth 1 -user carlos -prune -exec rm -rf -- {} +
+                fi
+            else
+                install -d -m "${catalina_mode}" -o "${catalina_owner}" -g carlos "${catalina_subdir}"
+            fi
+        done
+
         # conf and logs are symlinks, following the same layout the
         # distribution's own tomcat11 package uses: configuration belongs in
         # /etc and logs in /var/log, while Tomcat insists on finding both
-        # under CATALINA_BASE.
-        ln -sfn "${CONF_DIR}/tomcat" "${STATE}/catalina/conf"
-        # Tomcat insists on finding logs under CATALINA_BASE; the application's
-        # own Log4j2 appenders resolve through the same symlink, so csrf.log and
-        # waf.log land beside the container's.
-        ln -sfn /var/log/carlos-emr/tomcat "${STATE}/catalina/logs"
+        # under CATALINA_BASE (and Log4j2 resolves csrf.log/waf.log through
+        # logs). Replace any non-symlink path (such as a real directory
+        # planted before an upgrade) and pass -T so ln can never silently
+        # create a nested symlink inside an existing directory.
+        #
+        # Never recursively remove a mountpoint or a directory containing a
+        # mountpoint (such as a legacy log volume mounted at or beneath
+        # catalina/logs): check mountpoint(1), st_dev boundaries, and
+        # /proc/self/mountinfo before deleting, fail closed if any mount is
+        # present or mount state cannot be verified, and pass
+        # --one-file-system to rm as defense in depth.
+        for catalina_link_spec in \
+            "conf:${CONF_DIR}/tomcat" \
+            "logs:/var/log/carlos-emr/tomcat"; do
+            catalina_link="${STATE}/catalina/${catalina_link_spec%%:*}"
+            catalina_target="${catalina_link_spec#*:}"
+            if [ ! -L "${catalina_link}" ]; then
+                catalina_mount_rc=0
+                catalina_mount_hit="$(python3 -c '
+import os, re, stat, sys
+
+target = os.path.normpath(sys.argv[1])
+parent = os.path.dirname(target)
+canonical = os.fsencode(os.path.join(os.path.realpath(parent), os.path.basename(target)))
+prefix = canonical + b"/"
+
+# Check /proc/self/mountinfo before stat(2) so a stale NFS (ESTALE) or
+# disconnected FUSE (ENOTCONN) mount at catalina_link is detected without
+# blocking on lstat and still produces the structured mountpoint refusal.
+mountinfo_err = None
+try:
+    with open("/proc/self/mountinfo", "rb") as fh:
+        raw_lines = list(fh)
+except OSError as exc:
+    mountinfo_err = f"cannot read /proc/self/mountinfo: {exc}"
+else:
+    parsed_entries = 0
+    for raw_line in raw_lines:
+        line = raw_line.rstrip(b"\r\n")
+        if not line:
+            continue
+        parts = line.split(b" ")
+        if len(parts) < 10 or b"-" not in parts[6:]:
+            mountinfo_err = "malformed /proc/self/mountinfo entry"
+            break
+        sep = parts.index(b"-", 6)
+        if len(parts) < sep + 4:
+            mountinfo_err = "malformed /proc/self/mountinfo entry"
+            break
+        parsed_entries += 1
+        mnt = re.sub(rb"\\([0-3][0-7]{2})", lambda m: bytes([int(m.group(1), 8)]), parts[4]).rstrip(b"/") or b"/"
+        if mnt == canonical or mnt.startswith(prefix):
+            print(mnt.decode("utf-8", "replace"))
+            sys.exit(0)
+    if mountinfo_err is None and parsed_entries == 0:
+        mountinfo_err = "empty /proc/self/mountinfo"
+
+try:
+    target_stat = os.lstat(target)
+except FileNotFoundError:
+    sys.exit(3)
+except OSError as exc:
+    print(f"stat error: {exc}", file=sys.stderr)
+    sys.exit(2)
+
+if mountinfo_err is not None:
+    print(mountinfo_err, file=sys.stderr)
+    sys.exit(2)
+
+if stat.S_ISLNK(target_stat.st_mode):
+    print(f"unexpected symlink at {target}", file=sys.stderr)
+    sys.exit(2)
+
+try:
+    parent_stat = os.lstat(parent)
+except OSError as exc:
+    print(f"stat error: {exc}", file=sys.stderr)
+    sys.exit(2)
+
+# Restrict st_dev comparison to directories: on Linux overlayfs, regular files
+# report a per-layer st_dev distinct from their parent directory superblock.
+# Direct file bind mounts are handled by /proc/self/mountinfo and mountpoint(1).
+if stat.S_ISDIR(target_stat.st_mode) and target_stat.st_dev != parent_stat.st_dev:
+    print(target.encode("utf-8", "replace").decode("utf-8"))
+    sys.exit(0)
+
+if stat.S_ISDIR(target_stat.st_mode):
+    stack = [target]
+    while stack:
+        current = stack.pop(-1)
+        try:
+            with os.scandir(current) as it:
+                for entry in it:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        entry_stat = entry.stat(follow_symlinks=False)
+                        if entry_stat.st_dev != target_stat.st_dev:
+                            print(entry.path.encode("utf-8", "replace").decode("utf-8"))
+                            sys.exit(0)
+                        stack.append(entry.path)
+        except OSError as exc:
+            print(f"walk error under {current}: {exc}", file=sys.stderr)
+            sys.exit(2)
+' "${catalina_link}")" || catalina_mount_rc=$?
+                if [ "${catalina_mount_rc}" -eq 0 ] && [ -z "${catalina_mount_hit}" ] \
+                    && command -v mountpoint >/dev/null 2>&1 \
+                    && mountpoint -q --nofollow -- "${catalina_link}" 2>/dev/null; then
+                    catalina_mount_hit="${catalina_link}"
+                fi
+                if [ "${catalina_mount_rc}" -ne 0 ] && [ "${catalina_mount_rc}" -ne 3 ]; then
+                    printf 'carlos-emr: ERROR: could not verify mountpoints under %s; refusing to recursively remove it.\n' "${catalina_link}" >&2
+                    printf 'carlos-emr: ERROR: Inspect %s, ensure nothing is mounted there, migrate or remove it by hand,\n' "${catalina_link}" >&2
+                    printf 'carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr\n' >&2
+                    exit 1
+                fi
+                if [ -n "${catalina_mount_hit}" ]; then
+                    printf 'carlos-emr: ERROR: %s has a mounted filesystem at %s; refusing to delete it.\n' "${catalina_link}" "${catalina_mount_hit}" >&2
+                    printf 'carlos-emr: ERROR: Migrate any needed files to %s, unmount %s and remove %s,\n' "${catalina_target}" "${catalina_mount_hit}" "${catalina_link}" >&2
+                    printf 'carlos-emr: ERROR: then re-run: sudo dpkg --configure carlos-emr\n' >&2
+                    exit 1
+                fi
+                if [ "${catalina_mount_rc}" -eq 0 ]; then
+                    printf 'carlos-emr: WARNING: replacing unexpected non-symlink path at %s with symlink to %s.\n' "${catalina_link}" "${catalina_target}" >&2
+                    rm -rf --one-file-system -- "${catalina_link}"
+                fi
+            fi
+            ln -sfnT "${catalina_target}" "${catalina_link}"
+        done
 
         # The context descriptor is a conffile, so on a host where the operator
         # edited it dpkg keeps THEIR copy and any attribute we add later never
@@ -2011,9 +2217,19 @@ OAUTH_ACCESS_DEFAULTS
                 # stopped (inactive, on an upgrade) stays stopped: starting it
                 # would expose the EMR during maintenance or after the
                 # operator took the front door down on purpose.
+                NGINX_LIMIT_ZONES_CHANGED=0
+                if nginx_limit_zones_changed; then
+                    NGINX_LIMIT_ZONES_CHANGED=1
+                fi
                 NGINX_STATE="$(systemctl is-active nginx.service 2>/dev/null || true)"
                 case "${NGINX_STATE}" in
-                    active | reloading) NGINX_ACTION=reload ;;
+                    active | reloading)
+                        if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then
+                            echo "carlos-emr: nginx limit zone declarations changed; restarting nginx so the updated rate-limit keys and CSP take effect." >&2
+                            NGINX_ACTION=restart
+                        else
+                            NGINX_ACTION=reload
+                        fi ;;
                     *)
                         if [ -z "${2:-}" ] || [ "${NGINX_STATE}" = failed ] || [ -n "${FRONT_DOOR_FREED:-}" ]; then
                             NGINX_ACTION=start
