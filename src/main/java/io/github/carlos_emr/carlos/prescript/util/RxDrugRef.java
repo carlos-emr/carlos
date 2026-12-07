@@ -61,6 +61,22 @@ public class RxDrugRef {
     public static int CAT_AI_GENERIC = 18;
 
     private static final Logger logger = MiscUtils.getLogger();
+    /** A complete interaction check cannot fit in one DrugRef request. */
+    public static final class InteractionLimitException extends IllegalArgumentException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+        private final Integer maxCodes;
+
+        public InteractionLimitException(Integer maxCodes) {
+            super("DrugRef interaction request exceeds the per-request limit"
+                    + (maxCodes == null ? "" : " (" + maxCodes + " ATC entries)"));
+            this.maxCodes = maxCodes;
+        }
+
+        public Integer getMaxCodes() {
+            return maxCodes;
+        }
+    }
     private static final List<Map<String, Object>> NO_MATCH_SUGGESTION = List.of(Map.of("id", 0, "name", "None found"));
 
     private String server_url = null;
@@ -886,8 +902,7 @@ public class RxDrugRef {
                 vec = (Vector) holbrook;
             } else if (holbrook instanceof Map<?, ?> error && "ATC_LIST_TOO_LARGE".equals(error.get("Code"))) {
                 Object limit = error.get("MaxCodes");
-                String detail = limit instanceof Integer max && max > 0 ? " (" + max + " ATC entries)" : "";
-                throw new IllegalArgumentException("DrugRef interaction request exceeds the per-request limit" + detail);
+                throw new InteractionLimitException(limit instanceof Integer max && max > 0 ? max : null);
             } else if (!sources.isEmpty()) {
                 throw new Exception("DrugRef: 'interactions_byATC' returned no interaction list");
             }
