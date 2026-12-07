@@ -6991,7 +6991,10 @@
       "packaged": true,
       "requiresEnvironment": [
         "BASE_URL",
-        "MYSQL_HOST"
+        "MYSQL_HOST",
+        "SHARED_OUTCOMES_TEST_FIXTURE",
+        "SHARED_OUTCOMES_TLS_CERT",
+        "SHARED_OUTCOMES_TLS_KEY"
       ],
       "runtimeConstraints": {
         "node": "22",
