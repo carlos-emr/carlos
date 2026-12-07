@@ -311,4 +311,47 @@ class Fax2ActionPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         verify(fax).resolveAndValidateFilePath(pdf.toString());
         verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
     }
+
+    @Test
+    void shouldPreviewQueuedFax_withoutDemographic() throws Exception {
+        // Jobs that never carried a patient (e.g. received faxes) have no demographic at all.
+        request.setParameter("jobId", "126");
+        FaxJob job = new FaxJob();
+        job.setFile_name(pdf.toString());
+        when(fax.getFaxJob(user, 126)).thenReturn(job);
+
+        new Fax2Action().getPreview();
+
+        assertThat(response.getStatus()).isNotEqualTo(403);
+        verify(fax).resolveAndValidateFilePath(pdf.toString());
+        verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
+    }
+
+    @Test
+    void shouldCountPages_forQueuedFaxWithoutDemographic() {
+        request.setParameter("jobId", "127");
+        when(fax.getFaxJob(user, 127)).thenReturn(new FaxJob());
+        when(fax.getPageCount(user, 127)).thenReturn(2);
+
+        new Fax2Action().getPageCount();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(fax).getPageCount(user, 127);
+        verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
+    }
+
+    @Test
+    void shouldCountPages_forQueuedFaxOfAccessiblePatient() {
+        request.setParameter("jobId", "128");
+        FaxJob job = new FaxJob();
+        job.setDemographicNo(10);
+        when(fax.getFaxJob(user, 128)).thenReturn(job);
+        when(fax.getPageCount(user, 128)).thenReturn(4);
+
+        new Fax2Action().getPageCount();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(security).isAllowedAccessToPatientRecord(user, 10);
+        verify(fax).getPageCount(user, 128);
+    }
 }
