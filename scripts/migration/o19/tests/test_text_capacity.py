@@ -255,6 +255,65 @@ class TestReportedImportWidths(TestCase):
                                     f"WHERE TABLE_SCHEMA='{db}' AND TABLE_NAME='measurementMap'"),
                          [["varchar(255)", "Which lab?"]])
 
+    def test_inline_lab_check_still_enforces_valid_and_invalid_inserts_after_widening(self):
+        db = self.new_database()
+        self.query(f"CREATE TABLE {db}.hl7TextInfo (discipline VARCHAR(100)); "
+                   f"CREATE TABLE {db}.measurementMap (lab_type VARCHAR(10) CHECK (CHAR_LENGTH(lab_type) > 0))")
+        migration, = (ROOT / "database/mysql/migration/common").glob("V1.0.59.63__*.sql")
+        invalid = f"INSERT INTO {db}.measurementMap VALUES ('')"
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.query(invalid)
+        self.query(f"USE {db};\n" + migration.read_text())
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.query(invalid)
+        self.query(f"INSERT INTO {db}.measurementMap VALUES (REPEAT('x', 255))")
+        self.assertEqual(self.query(f"SELECT CHAR_LENGTH(lab_type) FROM {db}.measurementMap"), [["255"]])
+
+    def test_unsafe_index_foreign_keys_and_ambiguous_checks_leave_common_definitions_intact(self):
+        migration, = (ROOT / "database/mysql/migration/common").glob("V1.0.59.63__*.sql")
+        cases = {
+            "index": ("CREATE TABLE measurementMap(lab_type VARCHAR(10), KEY(lab_type)) "
+                      "ENGINE=InnoDB ROW_FORMAT=COMPACT", "Index column size too large"),
+            "outgoing": ("CREATE TABLE parent(code VARCHAR(10) PRIMARY KEY); "
+                         "CREATE TABLE measurementMap(lab_type VARCHAR(10), FOREIGN KEY(lab_type) REFERENCES parent(code))",
+                         "Review foreign keys"),
+            "incoming": ("CREATE TABLE measurementMap(lab_type VARCHAR(10) PRIMARY KEY); "
+                         "CREATE TABLE child(code VARCHAR(10), FOREIGN KEY(code) REFERENCES measurementMap(lab_type))",
+                         "Review foreign keys"),
+            "ambiguous check": ("CREATE TABLE measurementMap(lab_type VARCHAR(10) CHECK (lab_type <> '?'))",
+                                "Cannot preserve the column CHECK"),
+        }
+        for case, (setup, expected) in cases.items():
+            with self.subTest(case=case):
+                db = self.new_database()
+                self.query(f"USE {db}; CREATE TABLE hl7TextInfo(discipline VARCHAR(100)); " + setup)
+                ddl = f"USE {db}; SHOW CREATE TABLE hl7TextInfo; SHOW CREATE TABLE measurementMap"
+                before = self.query(ddl)
+                run = subprocess.run(self.client + [db], input=migration.read_text(), text=True, capture_output=True)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn(expected, run.stderr)
+                self.assertEqual(self.query(ddl), before)
+
+    def test_ontario_combined_index_failure_leaves_all_original_tables_intact(self):
+        db = self.new_database()
+        common, = (ROOT / "database/mysql/migration/common").glob("V1.0.59.63__*.sql")
+        ontario, = (ROOT / "database/mysql/migration/on").glob("V1.0.59.64__*.sql")
+        self.query(f"USE {db}; CREATE TABLE hl7TextInfo(discipline MEDIUMTEXT); "
+                   "CREATE TABLE measurementMap(lab_type VARCHAR(255));\n" + common.read_text())
+        # A DYNAMIC InnoDB index allows 3072 bytes. Either widening fits by
+        # itself; the two widened utf8mb4 columns together exceed that limit.
+        self.query(f"USE {db}; CREATE TABLE billing_on_cheader1(hin VARCHAR(10)); "
+                   "CREATE TABLE billing_on_filename(providerohipno VARCHAR(6)); "
+                   "CREATE TABLE billing_on_header(provider_reg_num VARCHAR(6), specialty VARCHAR(2), "
+                   "pad VARCHAR(350), KEY(provider_reg_num, specialty, pad)) ENGINE=InnoDB ROW_FORMAT=DYNAMIC")
+        ddl = (f"USE {db}; SHOW CREATE TABLE billing_on_cheader1; SHOW CREATE TABLE billing_on_filename; "
+               "SHOW CREATE TABLE billing_on_header")
+        before = self.query(ddl)
+        run = subprocess.run(self.client + [db], input=ontario.read_text(), text=True, capture_output=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("key was too long", run.stderr.lower())
+        self.assertEqual(self.query(ddl), before)
+
     def test_incompatible_later_definition_is_refused_before_any_widening(self):
         db = self.new_database()
         self.query(f"CREATE TABLE {db}.hl7TextInfo (discipline VARCHAR(100)); "
