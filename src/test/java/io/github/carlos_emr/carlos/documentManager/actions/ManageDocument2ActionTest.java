@@ -576,6 +576,29 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should still end the request when the missing-queue 404 cannot be sent")
+    void shouldEndRequest_whenMissingQueueResponseCannotBeSent() throws Exception {
+        authorizeEdocWrite();
+        request.setMethod("POST");
+        request.setParameter("method", "refileDocumentAjax");
+        request.setParameter("documentId", "42");
+        request.setParameter("queueId", "7");
+        when(securityInfoManager.hasPrivilege(any(), eq("_queue.7"), eq("r"), isNull())).thenReturn(true);
+        Document document = new Document();
+        document.setDocfilename("stored.pdf");
+        when(documentDao.find(42)).thenReturn(document);
+        when(queueDao.find(7)).thenReturn(null);
+        doThrow(new IOException("client went away")).when(response).sendError(anyInt(), anyString());
+
+        try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, "document or queue not found");
+            edocUtil.verifyNoInteractions();
+        }
+    }
+
+    @Test
     void shouldRejectDocumentWithoutStoredFile_whenRefilingDocument() {
         authorizeEdocWrite();
         request.setMethod("POST");
