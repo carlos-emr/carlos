@@ -128,6 +128,99 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"IEDTS0001,true", "REFUSED,false"})
+    @DisplayName("should record a submitted claim as sent only when the Ministry accepts its resource")
+    void shouldRecordSubmittedClaimAsSent_onlyWhenTheMinistryAcceptsIt(String code, boolean sent) throws Exception {
+        String filename = "FAKE.CLAIM";
+        Files.write(outbox.resolve(filename), pattern(90, 4));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        EDTDelegate delegate = mock(EDTDelegate.class);
+        ResourceResult receipt = receipt(73, code, null);
+        when(delegate.submit(List.of(BigInteger.valueOf(73)))).thenReturn(receipt);
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
+            Upload2Action action = new Upload2Action();
+            action.setFileName(filename);
+            action.setResourceId(BigInteger.valueOf(73));
+
+            assertThat(action.submitToMcedt()).isEqualTo("success");
+
+            assertThat(ActionUtils.getUploadResourceId(request)).isEqualTo(BigInteger.valueOf(-1));
+            assertThat(ActionUtils.getSubmitResponseResults(request)).containsExactly(receipt.getResponse().get(0));
+            if (sent) {
+                assertThat(ActionUtils.getSuccessfulUploads(request))
+                        .containsExactly(outbox.resolve(filename).toFile().getCanonicalFile());
+            } else {
+                assertThat(ActionUtils.getSuccessfulUploads(request)).isNull();
+                assertThat(receipt.getResponse().get(0).getDescription()).isEqualTo(filename);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"none", "empty", "two", "nullEntry", "otherResource", "noResult"})
+    @DisplayName("should refuse a submission receipt that does not confirm exactly the submitted resource")
+    void shouldRefuseSubmissionReceipt_whenItDoesNotConfirmTheSubmittedResource(String shape) throws Exception {
+        String filename = "FAKE.CLAIM";
+        Files.write(outbox.resolve(filename), pattern(90, 4));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        ResourceResult reply = switch (shape) {
+            case "none" -> null;
+            case "empty" -> new ResourceResult();
+            case "two" -> {
+                ResourceResult both = receipt(73, "IEDTS0001", filename);
+                both.getResponse().add(receipt(73, "IEDTS0001", filename).getResponse().get(0));
+                yield both;
+            }
+            case "nullEntry" -> {
+                ResourceResult empty = new ResourceResult();
+                empty.getResponse().add(null);
+                yield empty;
+            }
+            case "otherResource" -> receipt(74, "IEDTS0001", filename);
+            default -> {
+                ResourceResult unresolved = receipt(73, "IEDTS0001", filename);
+                unresolved.getResponse().get(0).setResult(null);
+                yield unresolved;
+            }
+        };
+        EDTDelegate delegate = mock(EDTDelegate.class);
+        when(delegate.submit(List.of(BigInteger.valueOf(73)))).thenReturn(reply);
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
+            Upload2Action action = spy(new Upload2Action());
+            action.setFileName(filename);
+            action.setResourceId(BigInteger.valueOf(73));
+            doReturn("Synthetic refusal").when(action).getText(anyString(), any(String[].class));
+
+            assertThat(action.submitToMcedt()).isEqualTo("failure");
+
+            assertThat(action.getActionErrors()).containsExactly("Synthetic refusal");
+            assertThat(ActionUtils.getSuccessfulUploads(request)).isNull();
+            assertThat(ActionUtils.getUploadResourceId(request)).isNull();
+            assertThat(Files.exists(outbox.resolve(filename))).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should skip the submission when the upload already failed")
+    void shouldSkipSubmission_whenTheUploadAlreadyFailed() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            Upload2Action action = new Upload2Action();
+            action.setResourceId(BigInteger.valueOf(-2));
+
+            assertThat(action.submitToMcedt()).isEqualTo("success");
+
+            assertThat(ActionUtils.getUploadResourceId(request)).isEqualTo(BigInteger.valueOf(-1));
+            factory.verifyNoInteractions();
+        }
+    }
+
     private static ResourceResult receipt(long resource, String code, String filename) {
         ResponseResult response = new ResponseResult();
         response.setResourceID(BigInteger.valueOf(resource));
