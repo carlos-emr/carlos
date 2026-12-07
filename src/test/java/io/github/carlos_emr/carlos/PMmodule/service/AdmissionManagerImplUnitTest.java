@@ -21,6 +21,9 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
+import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -607,5 +610,316 @@ class AdmissionManagerImplUnitTest extends CarlosUnitTestBase {
         program = programWithRoom(PROGRAM_ID, 1, 10);
         assertThatThrownBy(() -> manager.processInitialAdmission(CLIENT_ID, PROVIDER, program, "n", null))
                 .isInstanceOf(ServiceRestrictionException.class);
+    }
+
+    // ---------------------------------------------------------------- discharge
+
+    private Admission currentAdmission(int programId, int client) {
+        Admission admission = new Admission();
+        admission.setProgramId(programId);
+        admission.setClientId(client);
+        admission.setAdmissionStatus(Admission.STATUS_CURRENT);
+        when(admissionDao.getCurrentAdmission(programId, client)).thenReturn(admission);
+        return admission;
+    }
+
+    @DisplayName("should refuse a discharge when the client has no current admission to the program, and save nothing")
+    @Test
+    void shouldRefuseTheDischarge_whenThereIsNoCurrentAdmission() {
+        assertThatThrownBy(() -> manager.processDischarge(PROGRAM_ID, CLIENT_ID, "n", "r"))
+                .isInstanceOf(AdmissionException.class)
+                .hasMessage("Admission Record not found");
+
+        verify(admissionDao).getCurrentAdmission(PROGRAM_ID, CLIENT_ID);
+        verify(admissionDao, never()).saveAdmission(any());
+    }
+
+    @DisplayName("should write the discharge fields on the current admission and save that admission")
+    @Test
+    void shouldDischargeTheCurrentAdmission_whenItExists() throws Exception {
+        Admission admission = currentAdmission(PROGRAM_ID, CLIENT_ID);
+        Date date = new Date(1_700_000_000_000L);
+
+        manager.processDischarge(PROGRAM_ID, CLIENT_ID, "left well", "RECOVERED", date, null, false, false);
+
+        assertThat(admission.getAdmissionStatus()).isEqualTo(Admission.STATUS_DISCHARGED);
+        assertThat(admission.getDischargeDate()).isEqualTo(date);
+        assertThat(admission.getDischargeNotes()).isEqualTo("left well");
+        assertThat(admission.getRadioDischargeReason()).isEqualTo("RECOVERED");
+        assertThat(admission.isDischargeFromTransfer()).isFalse();
+        assertThat(admission.getAutomaticDischarge()).isFalse();
+        verify(admissionDao).saveAdmission(admission);
+    }
+
+    @DisplayName("should record a discharge from a transfer and an automatic discharge as the two separate flags they are")
+    @ParameterizedTest(name = "from transfer {0}, automatic {1}")
+    @CsvSource({"true, false", "false, true", "true, true"})
+    void shouldRecordTheFlags_whenTheDischargeCarriesThem(boolean fromTransfer, boolean automatic) throws Exception {
+        Admission admission = currentAdmission(PROGRAM_ID, CLIENT_ID);
+
+        manager.processDischarge(PROGRAM_ID, CLIENT_ID, "n", "r", null, null, fromTransfer, automatic);
+
+        assertThat(admission.isDischargeFromTransfer()).isEqualTo(fromTransfer);
+        assertThat(admission.getAutomaticDischarge()).isEqualTo(automatic);
+    }
+
+    @DisplayName("should date the discharge now when no date is given")
+    @Test
+    void shouldDateTheDischargeNow_whenNoDateIsGiven() throws Exception {
+        Admission admission = currentAdmission(PROGRAM_ID, CLIENT_ID);
+        long before = System.currentTimeMillis();
+
+        manager.processDischarge(PROGRAM_ID, CLIENT_ID, "n", "r");
+
+        assertThat(admission.getDischargeDate().getTime()).isBetween(before, System.currentTimeMillis());
+    }
+
+    @DisplayName("should pass the date on from the five-argument form and fix no flags and no dependents in both short forms")
+    @Test
+    void shouldFixTheDefaults_whenTheShortDischargeFormsAreUsed() throws Exception {
+        Admission first = currentAdmission(PROGRAM_ID, CLIENT_ID);
+        Admission second = currentAdmission(PROGRAM_ID, 43);
+        Date date = new Date(1_700_000_000_000L);
+
+        manager.processDischarge(PROGRAM_ID, CLIENT_ID, "a", "x");
+        manager.processDischarge(PROGRAM_ID, 43, "b", "y", date);
+
+        assertThat(first.isDischargeFromTransfer()).isFalse();
+        assertThat(first.getAutomaticDischarge()).isFalse();
+        assertThat(second.getDischargeDate()).isEqualTo(date);
+        assertThat(second.getDischargeNotes()).isEqualTo("b");
+        assertThat(second.getRadioDischargeReason()).isEqualTo("y");
+        assertThat(second.isDischargeFromTransfer()).isFalse();
+        assertThat(second.getAutomaticDischarge()).isFalse();
+        verify(admissionDao, times(2)).saveAdmission(any(Admission.class));
+    }
+
+    @DisplayName("should discharge each dependent from the same program with the same notes, reason, date and flags")
+    @Test
+    void shouldDischargeTheDependents_whenTheyAreGiven() throws Exception {
+        Admission head = currentAdmission(PROGRAM_ID, CLIENT_ID);
+        Admission dependent = currentAdmission(PROGRAM_ID, 43);
+        Admission other = currentAdmission(PROGRAM_ID, 44);
+        Date date = new Date(1_700_000_000_000L);
+
+        manager.processDischarge(PROGRAM_ID, CLIENT_ID, "family", "MOVED", date, List.of(43, 44), true, true);
+
+        for (Admission admission : List.of(head, dependent, other)) {
+            assertThat(admission.getAdmissionStatus()).isEqualTo(Admission.STATUS_DISCHARGED);
+            assertThat(admission.getDischargeDate()).isEqualTo(date);
+            assertThat(admission.getDischargeNotes()).isEqualTo("family");
+            assertThat(admission.getRadioDischargeReason()).isEqualTo("MOVED");
+            assertThat(admission.isDischargeFromTransfer()).isTrue();
+            assertThat(admission.getAutomaticDischarge()).isTrue();
+        }
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionDao);
+        order.verify(admissionDao).saveAdmission(head);
+        order.verify(admissionDao).saveAdmission(dependent);
+        order.verify(admissionDao).saveAdmission(other);
+    }
+
+    @DisplayName("should date a dependent's discharge now when no date is given")
+    @Test
+    void shouldDateTheDependentsNow_whenNoDateIsGiven() throws Exception {
+        currentAdmission(PROGRAM_ID, CLIENT_ID);
+        Admission dependent = currentAdmission(PROGRAM_ID, 43);
+        long before = System.currentTimeMillis();
+
+        manager.processDischarge(PROGRAM_ID, CLIENT_ID, "n", "r", null, List.of(43), false, false);
+
+        assertThat(dependent.getDischargeDate().getTime()).isBetween(before, System.currentTimeMillis());
+    }
+
+    @DisplayName("should stop at a dependent with no current admission, after the head was discharged and saved")
+    @Test
+    void shouldStopAtTheDependent_whenItHasNoCurrentAdmission() {
+        Admission head = currentAdmission(PROGRAM_ID, CLIENT_ID);
+        currentAdmission(PROGRAM_ID, 44);
+
+        assertThatThrownBy(() -> manager.processDischarge(PROGRAM_ID, CLIENT_ID, "n", "r", null, List.of(43, 44), false, false))
+                .isInstanceOf(AdmissionException.class);
+
+        verify(admissionDao).saveAdmission(head);
+        verify(admissionDao, times(1)).saveAdmission(any(Admission.class));
+    }
+
+    @DisplayName("should discharge no dependents for a null or an empty list")
+    @Test
+    void shouldDischargeNoDependents_whenTheListIsNullOrEmpty() throws Exception {
+        currentAdmission(PROGRAM_ID, CLIENT_ID);
+
+        manager.processDischarge(PROGRAM_ID, CLIENT_ID, "n", "r", null, null, false, false);
+        manager.processDischarge(PROGRAM_ID, CLIENT_ID, "n", "r", null, List.of(), false, false);
+
+        verify(admissionDao, times(2)).saveAdmission(any(Admission.class));
+    }
+
+    // ---------------------------------------------------------------- discharge to the community
+
+    @DisplayName("should save a current community admission with the notes and the discharge reason when there is none to close")
+    @Test
+    void shouldAdmitToTheCommunity_whenThereIsNoCurrentCommunityAdmission() throws Exception {
+        long before = System.currentTimeMillis();
+
+        manager.processDischargeToCommunity(9, CLIENT_ID, PROVIDER, "to community", "RECOVERED", null, null);
+
+        Admission saved = savedAdmissions(1).get(0);
+        assertThat(saved.getClientId()).isEqualTo(CLIENT_ID);
+        assertThat(saved.getProgramId()).isEqualTo(9);
+        assertThat(saved.getProviderNo()).isEqualTo(PROVIDER);
+        assertThat(saved.getAdmissionNotes()).isEqualTo("to community");
+        assertThat(saved.getAdmissionStatus()).isEqualTo(Admission.STATUS_CURRENT);
+        assertThat(saved.getAdmissionDate().getTime()).isBetween(before, System.currentTimeMillis());
+        assertThat(saved.getTeamId()).isNull();
+        assertThat(saved.isTemporaryAdmission()).isFalse();
+        assertThat(saved.getClientStatusId()).isNull();
+        assertThat(saved.getRadioDischargeReason()).isEqualTo("RECOVERED");
+        verify(admissionDao).getCurrentCommunityProgramAdmission(programDao, CLIENT_ID);
+    }
+
+    @DisplayName("should close the current community admission first, now, ignoring the date it was given, then admit to the new program")
+    @Test
+    void shouldCloseTheCurrentCommunityAdmission_whenThereIsOne() throws Exception {
+        Admission old = currentAdmission(8, CLIENT_ID);
+        when(admissionDao.getCurrentCommunityProgramAdmission(programDao, CLIENT_ID)).thenReturn(old);
+        Date given = new Date(1_000_000_000_000L);
+        long before = System.currentTimeMillis();
+
+        manager.processDischargeToCommunity(9, CLIENT_ID, PROVIDER, "to community", "MOVED", given);
+
+        assertThat(old.getAdmissionStatus()).isEqualTo(Admission.STATUS_DISCHARGED);
+        assertThat(old.getDischargeNotes()).isEqualTo("to community");
+        assertThat(old.getRadioDischargeReason()).isEqualTo("MOVED");
+        assertThat(old.getDischargeDate()).isNotEqualTo(given);
+        assertThat(old.getDischargeDate().getTime()).isBetween(before, System.currentTimeMillis());
+        assertThat(old.isDischargeFromTransfer()).isFalse();
+        assertThat(old.getAutomaticDischarge()).isFalse();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionDao);
+        order.verify(admissionDao).saveAdmission(old);
+        order.verify(admissionDao).saveAdmission(org.mockito.ArgumentMatchers.argThat(a -> a.getProgramId() == 9));
+        assertThat(savedAdmissions(2).get(1).getAdmissionDate()).isNotEqualTo(given);
+    }
+
+    @DisplayName("should end in an AdmissionException, saving nothing, when the current community admission has no current record")
+    @Test
+    void shouldSaveNothing_whenTheCommunityAdmissionHasNoCurrentRecord() {
+        Admission old = new Admission();
+        old.setProgramId(8);
+        when(admissionDao.getCurrentCommunityProgramAdmission(programDao, CLIENT_ID)).thenReturn(old);
+
+        assertThatThrownBy(() -> manager.processDischargeToCommunity(9, CLIENT_ID, PROVIDER, "n", "r", null, null))
+                .isInstanceOf(AdmissionException.class)
+                .hasMessage("Admission Record not found");
+        verify(admissionDao, never()).saveAdmission(any());
+    }
+
+    @DisplayName("should move each dependent to the community program too, closing the dependent's own community admission")
+    @Test
+    void shouldMoveTheDependents_whenTheyAreGiven() throws Exception {
+        Admission dependentOld = currentAdmission(8, 43);
+        when(admissionDao.getCurrentCommunityProgramAdmission(programDao, 43)).thenReturn(dependentOld);
+
+        manager.processDischargeToCommunity(9, CLIENT_ID, PROVIDER, "family notes", "MOVED", List.of(43), null);
+
+        List<Admission> saved = savedAdmissions(3);
+        assertThat(saved).extracting(Admission::getClientId).containsExactly(CLIENT_ID, 43, 43);
+        assertThat(saved.get(0).getProgramId()).isEqualTo(9);
+        assertThat(saved.get(1)).isSameAs(dependentOld);
+        assertThat(saved.get(1).getAdmissionStatus()).isEqualTo(Admission.STATUS_DISCHARGED);
+        assertThat(saved.get(1).getDischargeNotes()).isEqualTo("family notes");
+        assertThat(saved.get(1).getRadioDischargeReason()).isEqualTo("MOVED");
+        assertThat(saved.get(2).getProgramId()).isEqualTo(9);
+        assertThat(saved.get(2).getAdmissionStatus()).isEqualTo(Admission.STATUS_CURRENT);
+        assertThat(saved.get(2).getProviderNo()).isEqualTo(PROVIDER);
+        assertThat(saved.get(2).getAdmissionNotes()).isEqualTo("family notes");
+        assertThat(saved.get(2).getRadioDischargeReason()).isEqualTo("MOVED");
+    }
+
+    @DisplayName("should keep the six-argument community form from passing any dependents on")
+    @Test
+    void shouldAdmitNoDependents_whenTheSixArgumentCommunityFormIsUsed() throws Exception {
+        manager.processDischargeToCommunity(9, CLIENT_ID, PROVIDER, "n", "r", new Date());
+
+        savedAdmissions(1);
+    }
+
+    // ---------------------------------------------------------------- the look-ups
+
+    @DisplayName("should look an admission up by program and client numbers given as text, and refuse text that is no number")
+    @Test
+    void shouldLookTheAdmissionUp_whenTheProgramIsGivenAsText() {
+        Admission admission = new Admission();
+        when(admissionDao.getCurrentAdmission(PROGRAM_ID, CLIENT_ID)).thenReturn(admission);
+        when(admissionDao.getAdmission(PROGRAM_ID, CLIENT_ID)).thenReturn(admission);
+
+        assertThat(manager.getCurrentAdmission("5", CLIENT_ID)).isSameAs(admission);
+        assertThat(manager.getAdmission("5", CLIENT_ID)).isSameAs(admission);
+        assertThatThrownBy(() -> manager.getCurrentAdmission("five", CLIENT_ID)).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.getCurrentAdmission(" 5", CLIENT_ID)).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.getAdmission("five", CLIENT_ID)).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.getAdmission(" 5", CLIENT_ID)).isInstanceOf(NumberFormatException.class);
+    }
+
+    @DisplayName("should look an admission up by its id, as a Long or an Integer")
+    @Test
+    void shouldLookTheAdmissionUpById_whenTheIdIsALongOrAnInteger() {
+        Admission admission = new Admission();
+        when(admissionDao.getAdmission(12)).thenReturn(admission);
+
+        assertThat(manager.getAdmission(12L)).isSameAs(admission);
+        assertThat(manager.getAdmission(Integer.valueOf(12))).isSameAs(admission);
+    }
+
+    @DisplayName("should say a client was in a program only when an admission is found")
+    @Test
+    void shouldSayWasInProgram_whenAnAdmissionIsFound() {
+        when(admissionDao.getAdmission(PROGRAM_ID, CLIENT_ID)).thenReturn(new Admission());
+
+        assertThat(manager.wasInProgram(PROGRAM_ID, CLIENT_ID)).isTrue();
+        assertThat(manager.wasInProgram(PROGRAM_ID, 43)).isFalse();
+    }
+
+    @DisplayName("should list the one temporary admission as a one-element list, and null when there is none")
+    @Test
+    void shouldListTheTemporaryAdmission_whenThereIsOne() {
+        Admission admission = new Admission();
+        when(admissionDao.getTemporaryAdmission(CLIENT_ID)).thenReturn(admission);
+
+        assertThat(manager.getCurrentTemporaryProgramAdmission(CLIENT_ID)).containsExactly(admission);
+        assertThat(manager.getCurrentTemporaryProgramAdmission(43)).isNull();
+    }
+
+    @DisplayName("should say a client is active in the current facility when an admission lists for that facility")
+    @Test
+    void shouldBeActiveInTheFacility_whenAnAdmissionListsForIt() {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        Facility facility = new Facility();
+        facility.setId(3);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
+        when(admissionDao.getCurrentAdmissionsByFacility(CLIENT_ID, 3)).thenReturn(List.of(new Admission()));
+        when(admissionDao.getCurrentAdmissionsByFacility(43, 3)).thenReturn(List.of());
+        when(admissionDao.getCurrentAdmissionsByFacility(44, 3)).thenReturn(null);
+
+        assertThat(manager.isActiveInCurrentFacility(loggedInInfo, CLIENT_ID)).isTrue();
+        assertThat(manager.isActiveInCurrentFacility(loggedInInfo, 43)).isFalse();
+        assertThat(manager.isActiveInCurrentFacility(loggedInInfo, 44)).isFalse();
+    }
+
+    @DisplayName("should log each admission read for a program and a day, by its id, and return the list as it is")
+    @Test
+    void shouldLogEachAdmission_whenAProgramAndDayAreRead() {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        Admission first = new Admission();
+        first.setId(7L);
+        Admission second = new Admission();
+        second.setId(8L);
+        Date day = new Date();
+        List<Admission> fromDao = List.of(first, second);
+        when(admissionDao.findAdmissionsByProgramAndDate(PROGRAM_ID, day, 10, 20)).thenReturn(fromDao);
+
+        assertThat(manager.findAdmissionsByProgramAndDate(loggedInInfo, PROGRAM_ID, day, 10, 20)).isSameAs(fromDao);
+
+        logActionMock.verify(() -> LogAction.addLogSynchronous(loggedInInfo, "AdmissionManager.findAdmissionsByProgramAndDate", "admission id=7"));
+        logActionMock.verify(() -> LogAction.addLogSynchronous(loggedInInfo, "AdmissionManager.findAdmissionsByProgramAndDate", "admission id=8"));
     }
 }
