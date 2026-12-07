@@ -205,6 +205,23 @@ class UserAdminTargetValidatorUnitTest {
         }
     }
 
+    @Test
+    void shouldRejectMalformedOrUnheldPrivileges_whenDelegatedAdministrationIsEvaluated() {
+        assertThat(validator.mayAdministerProvider(null, "200")).isFalse();
+        assertThat(validator.mayAdministerLogin(actor, null)).isFalse();
+        assertThat(validator.assignableRoleNames(null)).isEmpty();
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document,$42", "r")).isFalse();
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document$", "r")).isFalse();
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document", " ")).isFalse();
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document", "z")).isFalse();
+
+        for (String right : List.of("r", "u", "w", "d")) {
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_document$42", "x")).isFalse();
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_document", right, "42")).thenReturn(true);
+        }
+        assertThat(validator.hasPrivilegeCeilingFor(actor, "_document$42", "x")).isTrue();
+    }
+
     @Nested
     @DisplayName("Multisite site-scoped administrator")
     class SiteScopedAdmin {
