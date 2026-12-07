@@ -388,6 +388,15 @@
       "timeoutSec": 300
     },
     {
+      "name": "application-health-routes",
+      "script": "scripts/application-health-routes-playwright-checks.js",
+      "tiers": ["core"],
+      "assertsDatabase": false,
+      "provinces": ["all"],
+      "timeoutSec": 300,
+      "notes": "The package lifecycle explicitly runs these shared route checks before and after each transition. The full candidate smoke runs application-health, including heartbeat navigation and its network-failure control."
+    },
+    {
       "name": "appointment-lifecycle",
       "script": "scripts/appointment-lifecycle-playwright-checks.js",
       "tiers": [

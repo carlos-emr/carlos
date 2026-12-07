@@ -262,6 +262,12 @@ class PackageLifecycleTest(unittest.TestCase):
         import importlib.util
         spec = importlib.util.spec_from_file_location('lifecycle_selection', Path(__file__).with_name('run-package-lifecycle-cell.py'))
         cell = importlib.util.module_from_spec(spec); spec.loader.exec_module(cell)
+        self.assertEqual(set(cell.BASELINE_READ_ONLY), {'application-health-routes', 'drug-search', 'schedule-links'})
+        manifest = {row['name']: row for row in gate.read_json(gate.ROOT / 'scripts/playwright-suite.json')['checks']}
+        self.assertEqual(manifest['application-health-routes']['tiers'], ['core'])
+        self.assertFalse(manifest['application-health'].get('manual'))
+        self.assertIn('smoke', manifest['application-health']['tiers'])
+
         def list_actual_selection(command, *_args, **_kwargs):
             listed = subprocess.run([*command, '--list'], cwd=gate.ROOT,
                 capture_output=True, text=True, timeout=15)

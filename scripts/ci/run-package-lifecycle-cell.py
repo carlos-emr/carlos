@@ -35,7 +35,7 @@ ASSERTIONS = ('ubuntu-systemd-prerequisite', 'pinned-installation', 'forced-firs
               'candidate-application-bound', 'service-health', 'private-recovery-retained')
 ASSERTIONS += ('dependency-contract',)
 ASSERTIONS += ('read-only-state-preserved',)
-BASELINE_READ_ONLY = ('application-health', 'drug-search', 'schedule-links')
+BASELINE_READ_ONLY = ('application-health-routes', 'drug-search', 'schedule-links')
 
 
 def run(command, name, *, environment=None, timeout=1200, check=True, browser=False):
@@ -113,11 +113,14 @@ def set_expected_build(environment, contents):
 
 def smoke(environment, phase, selection=None):
     path = OUTPUT / (phase + '.xml')
-    command = ['node', 'scripts/run-playwright-suite.js', '--tier', 'smoke', '--strict-release',
+    command = ['node', 'scripts/run-playwright-suite.js', '--strict-release',
          '--province', environment['CARLOS_SUITE_PROVINCE'], '--junit', str(path)]
-    for name in selection or ():
-        command += ['--only', name]
-    uses_fault_adapter = selection is None or 'error-sanitization' in selection
+    if selection:
+        for name in selection:
+            command += ['--only', name]
+    else:
+        command += ['--tier', 'smoke']
+    uses_fault_adapter = not selection or 'error-sanitization' in selection
     # Only the error check provisions its temporary routes. Other clients must
     # observe the unmodified installed descriptor. Retain its restart budget.
     run(command,

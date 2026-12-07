@@ -115,8 +115,10 @@ blocking for actual unsupported-schema/dependency refusals, interrupted/failed
 transaction recovery and remaining service-recovery cases. This core controller
 does not turn those unimplemented or unexecuted cases green.
 
-The transition preflight runs shared application-health, DrugRef search and
-schedule-link read-only probes. Independent snapshots around each read-only
+The transition preflight runs the same authenticated and anonymous application
+routes, DrugRef search, and schedule links on both installed versions. The full
+candidate smoke also exercises the heartbeat on reload and its live network-failure
+control, coverage introduced after the published beta 10. Independent snapshots around each read-only
 phase compare all clinical cells, stored files and the key. The same owned
 appointment, tickler, note and prescription workflow creates and reopens canaries
 for all four upgrades and reinstall. The complete release smoke selection runs after
