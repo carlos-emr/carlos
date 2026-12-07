@@ -326,6 +326,85 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         verify(serviceAccessTokenDao, never()).remove(any(ServiceAccessToken.class));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "0", "-3", "not-a-number"})
+    @DisplayName("should refuse a revoke with an empty, non-positive or non-numeric id without reading any token")
+    void shouldRefuseRevoke_whenTokenIdIsEmptyOrInvalid(String id) throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "revokeToken");
+        request.addParameter("id", id);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
+
+        new ClientManage2Action().execute();
+
+        JsonNode json = MAPPER.readTree(response.getContentAsString());
+        assertThat(json.get("success").asBoolean()).isFalse();
+        assertThat(json.get("error").asText()).startsWith("Revoke Failure:");
+        verifyNoInteractions(serviceAccessTokenDao);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "-7"})
+    @DisplayName("should refuse a delete with a non-positive client id without touching the client")
+    void shouldRefuseDelete_whenClientIdIsNotPositive(String id) throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "delete");
+        request.addParameter("id", id);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
+
+        new ClientManage2Action().execute();
+
+        JsonNode json = MAPPER.readTree(response.getContentAsString());
+        assertThat(json.get("success").asBoolean()).isFalse();
+        assertThat(json.get("error").asText()).isEqualTo("Delete Failure: Invalid client identifier.");
+        verifyNoInteractions(oauthClientRevocationService);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    @DisplayName("should audit a revocation under an empty actor when the session has no login or provider number")
+    void shouldAuditWithEmptyActor_whenSessionHasNoLoggedInProvider(boolean loginPresent) throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "revokeToken");
+        request.addParameter("id", "42");
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
+        when(serviceAccessTokenDao.find(42)).thenReturn(accessToken());
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(null);
+        if (!loginPresent) {
+            loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                    .thenReturn(null);
+        }
+
+        new ClientManage2Action().execute();
+
+        assertThat(MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isTrue();
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(""), eq(io.github.carlos_emr.carlos.log.LogConst.DELETE), eq("OAuthAccessToken.revoke"), any(), any()));
+    }
+
+    @Test
+    @DisplayName("should still report the committed revocation when writing its audit row fails")
+    void shouldReportRevocation_whenAuditWriteFails() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("method", "revokeToken");
+        request.addParameter("id", "42");
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
+        ServiceAccessToken token = accessToken();
+        when(serviceAccessTokenDao.find(42)).thenReturn(token);
+        logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                        any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("FAKE-audit-store-unavailable"));
+
+        String result = new ClientManage2Action().execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        JsonNode json = MAPPER.readTree(response.getContentAsString());
+        assertThat(json.get("success").asBoolean()).isTrue();
+        verify(serviceAccessTokenDao).remove(token);
+    }
+
     @Test
     @DisplayName("should reject GET for standalone revokeToken dispatch")
     void shouldRejectGet_forRevokeTokenDispatch() throws Exception {
