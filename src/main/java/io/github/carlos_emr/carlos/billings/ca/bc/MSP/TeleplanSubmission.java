@@ -107,6 +107,20 @@ public class TeleplanSubmission {
         this.htmlPractitioners = new java.util.LinkedHashSet<>(htmlPractitioners);
     }
 
+    /**
+     * Returns every practitioner number the published files will cover: the MSP file's claim-line
+     * practitioners and the HTML report's provider sections. A blank practitioner is kept as
+     * {@code null}, so a scope check sees it and refuses it unless the caller is unrestricted.
+     *
+     * @return {@code Set<String>} an unmodifiable view of the covered practitioner numbers
+     * @since 2026-12-07
+     */
+    public java.util.Set<String> getCoveredPractitioners() {
+        java.util.Set<String> covered = new java.util.LinkedHashSet<>(htmlPractitioners);
+        covered.addAll(mspPractitioners);
+        return java.util.Collections.unmodifiableSet(covered);
+    }
+
 
     public String toString() {
         StringBuilder sb = new StringBuilder();
