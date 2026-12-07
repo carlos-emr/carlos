@@ -156,7 +156,7 @@ public class BillActivity extends AbstractModel<Integer> {
      * recorded from an absent or invalid practitioner), never "no practitioners": access checks
      * treat it as clinic-wide, so only an unrestricted reader may download the file.</p>
      *
-     * @return List<String> the sorted five-digit practitioner numbers, or an empty list when unverified
+     * @return {@code List<String>} the sorted five-digit practitioner numbers, or an empty list when unverified
      */
     public List<String> getTeleplanMspPractitioners() {
         return readPractitioners(teleplanMspPractitioners);
@@ -166,7 +166,7 @@ public class BillActivity extends AbstractModel<Integer> {
      * Returns the practitioner numbers the batch's HTML report shows: its claim lines' and its
      * provider section's. An empty list means unverified, as for {@link #getTeleplanMspPractitioners()}.
      *
-     * @return List<String> the sorted five-digit practitioner numbers, or an empty list when unverified
+     * @return {@code List<String>} the sorted five-digit practitioner numbers, or an empty list when unverified
      */
     public List<String> getTeleplanHtmlPractitioners() {
         return readPractitioners(teleplanHtmlPractitioners);
@@ -185,7 +185,7 @@ public class BillActivity extends AbstractModel<Integer> {
      * is null or empty, or any entry is not a five-digit practitioner number (blank, or the
      * {@code 00000} placeholder), the file is recorded as unverified.
      *
-     * @param practitioners Collection<String> the claim lines' practitioner numbers; surrounding spaces are ignored
+     * @param practitioners {@code Collection<String>} the claim lines' practitioner numbers; surrounding spaces are ignored
      */
     public void recordTeleplanMspPractitioners(Collection<String> practitioners) {
         teleplanMspPractitioners = encodePractitioners(practitioners);
@@ -195,7 +195,7 @@ public class BillActivity extends AbstractModel<Integer> {
      * Records the practitioners the HTML report shows, failing closed exactly as
      * {@link #recordTeleplanMspPractitioners(Collection)} does.
      *
-     * @param practitioners Collection<String> the report's practitioner numbers; surrounding spaces are ignored
+     * @param practitioners {@code Collection<String>} the report's practitioner numbers; surrounding spaces are ignored
      */
     public void recordTeleplanHtmlPractitioners(Collection<String> practitioners) {
         teleplanHtmlPractitioners = encodePractitioners(practitioners);
