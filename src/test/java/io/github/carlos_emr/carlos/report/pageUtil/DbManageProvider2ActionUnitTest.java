@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.commn.model.ReportProvider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -32,6 +33,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
@@ -50,10 +52,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -487,6 +491,40 @@ class DbManageProvider2ActionUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("should store each entry and hand the view the action exactly as posted, not trimmed")
+    void shouldKeepThePaddedAction_whenItIsStoredAndHandedToTheView() throws Exception {
+        try (Scenario scenario = new Scenario("POST")) {
+            scenario.grantOnly("_admin.reporting", "w");
+            scenario.request.setParameter("action", " report1 ");
+            scenario.request.setParameter("provider1", "111|A");
+
+            new DbManageProvider2Action().execute();
+
+            assertThat(scenario.persisted(1).get(0).getAction()).isEqualTo(" report1 ");
+            assertThat(scenario.request.getAttribute("action")).isEqualTo(" report1 ");
+        }
+    }
+
+    @Test
+    @DisplayName("should skip a listed provider parameter that has no value")
+    void shouldSkipTheParameter_whenItIsListedButHasNoValue() throws Exception {
+        try (Scenario scenario = new Scenario("POST")) {
+            scenario.grantOnly("_admin.reporting", "w");
+            scenario.request.setParameter("action", "report1");
+            scenario.request.setParameter("provider1", "111|A");
+            scenario.request.setParameter("provider2", "222|B");
+            MockHttpServletRequest spy = spy(scenario.request);
+            doReturn(null).when(spy).getParameter("provider1");
+            scenario.servletContext.when(ServletActionContext::getRequest).thenReturn(spy);
+
+            String result = new DbManageProvider2Action().execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.persisted(1)).extracting(ReportProvider::getProviderNo).containsExactly("222");
+        }
+    }
+
     @ParameterizedTest(name = "a parameter named \"{0}\" is not read")
     @ValueSource(strings = {"prov1", "Provider1", "providr"})
     @DisplayName("should skip a parameter whose name does not contain provider in lower case")
@@ -586,6 +624,40 @@ class DbManageProvider2ActionUnitTest {
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(scenario.request.getAttribute("action")).isNull();
             verify(scenario.reportProviderDao, never()).persist(any(ReportProvider.class));
+        }
+    }
+
+    @Test
+    @DisplayName("should log the failure at ERROR with the action named when the replace fails")
+    void shouldLogTheFailureWithTheAction_whenTheReplaceFails() throws Exception {
+        try (Scenario scenario = new Scenario("POST");
+                LogCapture logs = LogCapture.forLogger(DbManageProvider2Action.class)) {
+            scenario.grantOnly("_admin.reporting", "w");
+            when(scenario.reportProviderDao.findByAction("report1")).thenThrow(new IllegalStateException("db"));
+            scenario.request.setParameter("action", "report1");
+
+            new DbManageProvider2Action().execute();
+
+            assertThat(logs.events()).hasSize(1);
+            assertThat(logs.events().get(0).getLevel()).isEqualTo(Level.ERROR);
+            assertThat(logs.messages().get(0)).contains("action=report1");
+        }
+    }
+
+    @Test
+    @DisplayName("should write the posted action into the failure log as it came, line breaks included")
+    void shouldLogTheActionRaw_whenItHasALineBreak() throws Exception {
+        try (Scenario scenario = new Scenario("POST");
+                LogCapture logs = LogCapture.forLogger(DbManageProvider2Action.class)) {
+            scenario.grantOnly("_admin.reporting", "w");
+            when(scenario.reportProviderDao.findByAction("report1\nFAKE forged line"))
+                    .thenThrow(new IllegalStateException("db"));
+            scenario.request.setParameter("action", "report1\nFAKE forged line");
+
+            new DbManageProvider2Action().execute();
+
+            assertThat(logs.messages()).hasSize(1);
+            assertThat(logs.messages().get(0)).contains("action=report1\nFAKE forged line");
         }
     }
 
