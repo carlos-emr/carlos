@@ -188,6 +188,64 @@ class LogActionUnitTest {
 
     @Test
     @Tag("create")
+    void shouldWriteInItsOwnTransaction_whenCallerTransactionIsReadOnly() {
+        // #6995: a read-only transaction cannot hold the row. MariaDB refuses the insert, and the
+        // refusal marks the caller's transaction rollback-only even though it is swallowed.
+        OscarLogDao oscarLogDao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(oscarLogDao);
+        OscarLog entry = new OscarLog();
+        entry.setAction("DemographicManager.getHealthCareTeam");
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+        try {
+            LogAction.addLogSynchronous(entry);
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+        }
+
+        verify(oscarLogDao).persistInNewTransaction(entry);
+        verify(oscarLogDao, never()).persist(any());
+    }
+
+    @Test
+    @Tag("create")
+    void shouldJoinCallerTransaction_whenCallerTransactionIsNotReadOnly() {
+        OscarLogDao oscarLogDao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(oscarLogDao);
+        OscarLog entry = new OscarLog();
+        entry.setAction("update");
+
+        LogAction.addLogSynchronous(entry);
+
+        // A writing caller keeps the old contract: the row commits and rolls back with its work.
+        verify(oscarLogDao).persist(entry);
+        verify(oscarLogDao, never()).persistInNewTransaction(any());
+    }
+
+    @Test
+    @Tag("create")
+    void shouldSwallowPersistenceFailure_whenCallerTransactionIsReadOnly() {
+        OscarLogDao oscarLogDao = mock(OscarLogDao.class);
+        doThrow(new IllegalStateException("synthetic persistence failure")).when(oscarLogDao)
+                .persistInNewTransaction(any());
+        LogAction.setOscarLogDaoForTesting(oscarLogDao);
+        OscarLog entry = new OscarLog();
+        entry.setAction("read");
+        entry.setData(NOTE_TEXT_WITH_PHI);
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+        try (LogCapture capture = LogCapture.forLogger(LogAction.class)) {
+            assertThatCode(() -> LogAction.addLogSynchronous(entry)).doesNotThrowAnyException();
+
+            assertThat(capture.events()).noneMatch(
+                    event -> event.getMessage().getFormattedMessage().contains("chest pain"));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+        }
+    }
+
+    @Test
+    @Tag("create")
     void shouldUseDaoOwnTransaction_forIndependentAudit() {
         OscarLogDao oscarLogDao = mock(OscarLogDao.class);
         LogAction.setOscarLogDaoForTesting(oscarLogDao);

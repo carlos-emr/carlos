@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -293,10 +294,22 @@ public class LogAction {
 
     /**
      * This method will add the log entry in the same thread and transaction as it's being called in. This method will not throw exceptions, it will log to the file / console / log4j logger if an error occurs.
+     *
+     * <p>The one exception is a caller whose transaction is read-only. That transaction cannot hold
+     * the row: MariaDB refuses the insert (error 1792), and although the refusal is swallowed here it
+     * has already marked the caller's transaction rollback-only, so the caller's own read then fails
+     * when it completes. That is how one billed patient with no MRP stopped the whole OHIP claim
+     * file (#6995): the read-only file build reads the patient's health care team, which is audited
+     * through this method. For such a caller the row is written in a transaction of its own, as
+     * {@link #addLogSynchronousInNewTransaction(OscarLog)} writes it.</p>
      */
     public static void addLogSynchronous(OscarLog oscarLog) {
         try {
-            getOscarLogDao().persist(oscarLog);
+            if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+                getOscarLogDao().persistInNewTransaction(oscarLog);
+            } else {
+                getOscarLogDao().persist(oscarLog);
+            }
         } catch (Exception e) {
             logger.error("Error in logger.", e);
             // Not the entry itself: OscarLog.toString() is reflective and prints data, which carries the
