@@ -455,9 +455,6 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             // that failure is tolerated: anything else is a regression and must surface. This is
             // also the path the page's own indexed field names take, so it is the regression guard
             // that a normal waiting-list save is NOT rejected by the selector check.
-            // The row's patient must pass the patient-level write check before the update (#6882).
-            allowPatientWrite();
-
             executeThroughMutation();
 
             waitingListUtilMock.verify(() ->
@@ -483,10 +480,8 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
             mockRequest.setParameter("waitingListBean[0].note", "");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
-            grantPatientWriteAccess();
-
             // The row's patient must pass the patient-level write check before the update (#6882).
-            allowPatientWrite();
+            grantPatientWriteAccess();
 
             executeThroughMutation();
 
@@ -718,17 +713,6 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
                 .hasMessageContaining("_demographic w");
             waitingListNameUtilMock.verifyNoInteractions();
         }
-    }
-
-    /** Grants the patient-level write the row-update path checks through ReportCohortAccessResolver. */
-    private void allowPatientWrite() {
-        // A login without a provider number is scoped to no patient at all, so the resolver needs one.
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        SecurityInfoManager.PrivilegeSnapshot snapshot = org.mockito.Mockito.mock(SecurityInfoManager.PrivilegeSnapshot.class);
-        when(snapshot.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
-        when(snapshot.hasPrivilege(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
-        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
     }
 
     /**

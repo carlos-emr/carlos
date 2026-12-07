@@ -50,6 +50,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -87,6 +89,13 @@ class ClinicalExportJspIntegrationTest {
         grant.setPriority(1);
         when(privileges.findByObjectNames(any())).thenReturn(List.of(grant));
         beans.registerSingleton("secObjPrivilegeDao", privileges);
+        // The security tag reads the login's current roles from SecurityInfoManager on every
+        // request rather than trusting the session's userrole attribute.
+        var security = mock(SecurityInfoManager.class);
+        var doctor = new Secuserrole();
+        doctor.setRoleName("doctor");
+        when(security.getRoles(any())).thenReturn(List.of(doctor));
+        beans.registerSingleton("securityInfoManager", security);
         ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", beans);
 
         var tomcat = new Tomcat();
