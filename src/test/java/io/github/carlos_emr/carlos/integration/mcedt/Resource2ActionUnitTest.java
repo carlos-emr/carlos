@@ -306,7 +306,7 @@ class Resource2ActionUnitTest {
     }
 
     @ParameterizedTest(name = "method \"{0}\" is not a mutating method: a GET with only the read right shows the list")
-    @ValueSource(strings = {"other", "Delete", "DELETE", "download ", ""})
+    @ValueSource(strings = {"other", "Delete", "DELETE", "download ", "Download", "Submit", "Reset", "ChangeDisplay", ""})
     @DisplayName("should show the list for a method name it does not recognise exactly")
     void shouldShowTheList_whenTheMethodIsNotRecognisedExactly(String method) throws Exception {
         try (Scenario scenario = new Scenario("GET", method)) {
@@ -506,13 +506,17 @@ class Resource2ActionUnitTest {
             DownloadResult downloaded = new DownloadResult();
             downloaded.getData().add(part(5, "first file", "AAA"));
             scenario.edt.answers.put("download", args -> downloaded);
+            long before = System.currentTimeMillis();
 
             scenario.action().execute();
 
+            long after = System.currentTimeMillis();
             assertThat(scenario.response.getContentType()).isEqualTo("application/zip");
             assertThat(scenario.response.getHeader("Content-Transfer-Encoding")).isEqualTo("binary");
-            assertThat(scenario.response.getHeader("Content-Disposition"))
-                    .matches("attachment; filename=\"mcedt_download_\\d+\\.zip\"");
+            String disposition = scenario.response.getHeader("Content-Disposition");
+            assertThat(disposition).matches("attachment; filename=\"mcedt_download_\\d+\\.zip\"");
+            long stamp = Long.parseLong(disposition.replaceAll("\\D+", ""));
+            assertThat(stamp).isBetween(before, after);
         }
     }
 
