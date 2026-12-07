@@ -1,0 +1,878 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.oneid.web;
+
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUaoSelectionSource;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService.ConfigActionOutcome;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.ProfileSecrets;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import java.util.List;
+
+import org.apache.struts2.ActionSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Pins the OneId administrator settings action ({@code OneIdAdminSettings2Action}): the privilege
+ * it asks for by method (read for a GET, write for a POST), which methods it answers and which
+ * parameters a GET may not carry, how a POST's operation picks the service call, what each call
+ * is handed, and how a saved draft is bound from the request.
+ *
+ * <p>This class pins the action as it is. An operation that is not {@code validate},
+ * {@code activate} or {@code updateModes} (including none at all) saves the draft; that is
+ * pinned in its own test.</p>
+ */
+@Tag("unit")
+@Tag("security")
+@DisplayName("OneId administrator settings action: privilege by method, method rules, dispatch and draft binding")
+class OneIdAdminSettings2ActionUnitTest {
+
+    private static final String CONFIG = "_admin.oneid.config";
+    private static final String DEPLOYMENT = "fake-deployment";
+
+    private final OneIdProfileConfigService configService = mock(OneIdProfileConfigService.class);
+    private final OneIdProfileRuntimeLoader runtimeLoader = mock(OneIdProfileRuntimeLoader.class);
+    private final OneIdProfileConfig storedConfig = mock(OneIdProfileConfig.class);
+    private final ConfigActionOutcome outcome = new ConfigActionOutcome(true, List.of(), null, "REF-5");
+
+    @BeforeEach
+    void setUp() {
+        OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
+        when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
+        when(runtimeLoader.getTrustRoots()).thenReturn(roots);
+        when(configService.loadOrDefaultConfig()).thenReturn(storedConfig);
+        when(configService.validateDraft(anyBoolean(), any(), anyString())).thenReturn(outcome);
+        when(configService.activateDraft(anyBoolean(), any(), anyString(), anyString())).thenReturn(outcome);
+        when(configService.updateModeSwitches(anyBoolean(), anyBoolean(), anyBoolean(), any(), anyString(), anyString()))
+                .thenReturn(outcome);
+        when(configService.saveDraft(anyLong(), any(), any(), any(), anyString(), anyString())).thenReturn(outcome);
+    }
+
+    private OneIdAdminSettings2Action action(OneIdActionScenario scenario) {
+        return new OneIdAdminSettings2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager,
+                configService, runtimeLoader);
+    }
+
+    private void verifyNoServiceCalls() {
+        verify(configService, never()).validateDraft(anyBoolean(), any(), anyString());
+        verify(configService, never()).activateDraft(anyBoolean(), any(), anyString(), anyString());
+        verify(configService, never()).updateModeSwitches(anyBoolean(), anyBoolean(), anyBoolean(), any(), anyString(),
+                anyString());
+        verify(configService, never()).saveDraft(anyLong(), any(), any(), any(), anyString(), anyString());
+    }
+
+    // ---- privilege by method ----
+
+    @ParameterizedTest(name = "a {0} is served with only {1} read granted")
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("should show the settings with only the read right when the request is a GET or HEAD")
+    void shouldShowTheSettingsWithOnlyTheReadRight_whenTheRequestIsAGetOrHead(String method) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+            scenario.grantOnly(CONFIG, "r");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, CONFIG, "r", null);
+            assertThat(scenario.request.getAttribute("oneIdConfig")).isSameAs(storedConfig);
+            assertThat(scenario.request.getAttribute("oneIdDraft")).isNotNull();
+            assertThat(scenario.request.getAttribute("oneIdSecretSentinel"))
+                    .isEqualTo(OneIdProfileConfigService.MASKED_SECRET_SENTINEL);
+            verifyNoServiceCalls();
+        }
+    }
+
+    @Test
+    @DisplayName("should tell the page the user cannot write when a GET holds only the read right")
+    void shouldTellThePageTheUserCannotWrite_whenAGetHoldsOnlyTheReadRight() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(CONFIG, "r");
+
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdCanWrite")).isEqualTo(Boolean.FALSE);
+        }
+    }
+
+    @Test
+    @DisplayName("should tell the page the user can write when the write right is held")
+    void shouldTellThePageTheUserCanWrite_whenTheWriteRightIsHeld() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdCanWrite")).isEqualTo(Boolean.TRUE);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse naming the config object and save nothing when a POST holds only the read right")
+    void shouldRefuseNamingTheObject_whenAPostHoldsOnlyTheReadRight() {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantEverythingBut(CONFIG, "w");
+            scenario.request.setParameter("operation", "activate");
+
+            assertThatThrownBy(() -> action(scenario).execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.oneid.config)");
+            verifyNoInteractions(configService);
+        }
+    }
+
+    @Test
+    @DisplayName("should ask for the write right, and not the read right, when the request is a POST")
+    void shouldAskForWrite_whenTheRequestIsAPost() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+
+            action(scenario).execute();
+
+            verify(scenario.securityInfoManager, never())
+                    .hasPrivilege(any(LoggedInInfo.class), anyString(), eq("r"), isNull());
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse naming the config object when a GET holds another object only")
+    void shouldRefuseNamingTheObject_whenAGetHoldsAnotherObjectOnly() {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantEverythingBut(CONFIG, "r");
+
+            assertThatThrownBy(() -> action(scenario).execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.oneid.config)");
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse naming the config object when the session holds no signed-in user")
+    void shouldRefuseNamingTheObject_whenThereIsNoSignedInUser() {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.withNoSignedInUser();
+            scenario.grantOnly(CONFIG, "r");
+
+            assertThatThrownBy(() -> action(scenario).execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.oneid.config)");
+        }
+    }
+
+    // ---- method rules ----
+
+    @ParameterizedTest(name = "a {0} is answered 405 with Allow GET, HEAD, POST")
+    @ValueSource(strings = {"PUT", "DELETE", "PATCH"})
+    @DisplayName("should answer 405 with Allow GET, HEAD, POST when the method is not GET, HEAD or POST")
+    void shouldAnswer405_whenTheMethodIsNotGetHeadOrPost(String method) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+            scenario.grantOnly(CONFIG, "r");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
+            assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
+            verifyNoInteractions(configService);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a PUT from a user without the read right before it answers 405")
+    void shouldRefuseBeforeAnswering405_whenAPutComesFromAUserWithoutThePrivilege() {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("PUT")) {
+            assertThatThrownBy(() -> action(scenario).execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.oneid.config)");
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        }
+    }
+
+    @ParameterizedTest(name = "a {0} carrying {1}={2} is answered 405 with Allow POST")
+    @CsvSource({
+            "GET,operation,activate",
+            "HEAD,operation,validate",
+            "GET,directLoginEnabled,true",
+            "GET,stepUpEnabled,true",
+            "GET,gatewayEnabled,true",
+            "GET,clientId,fake-client"})
+    @DisplayName("should answer 405 with Allow POST when a GET or HEAD carries an operation, a mode switch or a client id")
+    void shouldAnswer405WithAllowPost_whenAGetCarriesAMutationParameter(String method, String name, String value)
+            throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+            scenario.grantOnly(CONFIG, "r");
+            scenario.request.setParameter(name, value);
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(configService);
+        }
+    }
+
+    @Test
+    @DisplayName("should still show the settings when a GET carries a parameter that is not one of the five")
+    void shouldStillShowTheSettings_whenAGetCarriesAnotherParameter() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(CONFIG, "r");
+            scenario.request.setParameter("issuer", "https://fake.example");
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            verifyNoServiceCalls();
+        }
+    }
+
+    @Test
+    @DisplayName("should answer 404 and touch nothing when the deployment is not in the Ontario billing region")
+    void shouldAnswerNotFound_whenTheDeploymentIsNotOntario() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", "activate");
+
+            String result = new OneIdAdminSettings2Action(OneIdActionScenario.notOntario(),
+                    scenario.securityInfoManager, configService, runtimeLoader).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            verifyNoInteractions(configService, runtimeLoader);
+        }
+    }
+
+    // ---- dispatch ----
+
+    @ParameterizedTest(name = "validateGateway=\"{0}\" gives {1}")
+    @CsvSource(value = {"true,true", "TRUE,true", "false,false", "yes,false", "NULL,false"}, nullValues = "NULL")
+    @DisplayName("should validate the draft, asking for the gateway only when validateGateway is true in any case")
+    void shouldValidateTheDraft_whenTheOperationIsValidate(String raw, boolean expected) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", "validate");
+            if (raw != null) {
+                scenario.request.setParameter("validateGateway", raw);
+            }
+
+            action(scenario).execute();
+
+            verify(configService).validateDraft(expected, OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.REMOTE_ADDR);
+            verify(configService, never()).saveDraft(anyLong(), any(), any(), any(), anyString(), anyString());
+        }
+    }
+
+    @ParameterizedTest(name = "confirmIssuerMigration=\"{0}\" gives {1}")
+    @CsvSource(value = {"true,true", "TRUE,true", "false,false", "1,false", "NULL,false"}, nullValues = "NULL")
+    @DisplayName("should activate the draft, confirming the migration only when confirmIssuerMigration is true in any case")
+    void shouldActivateTheDraft_whenTheOperationIsActivate(String raw, boolean expected) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", "activate");
+            if (raw != null) {
+                scenario.request.setParameter("confirmIssuerMigration", raw);
+            }
+
+            action(scenario).execute();
+
+            verify(configService).activateDraft(expected, OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.PROVIDER_NO, OneIdActionScenario.REMOTE_ADDR);
+            verify(configService, never()).saveDraft(anyLong(), any(), any(), any(), anyString(), anyString());
+        }
+    }
+
+    @ParameterizedTest(name = "direct={0} stepUp={1} gateway={2}")
+    @CsvSource({"true,false,false", "false,true,false", "false,false,true", "true,true,true", "false,false,false"})
+    @DisplayName("should hand each of the three mode switches to its own place when the operation is updateModes")
+    void shouldUpdateTheModes_whenTheOperationIsUpdateModes(boolean direct, boolean stepUp, boolean gateway)
+            throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", "updateModes");
+            scenario.request.setParameter("directLoginEnabled", direct ? "true" : "false");
+            scenario.request.setParameter("stepUpEnabled", stepUp ? "TRUE" : "false");
+            scenario.request.setParameter("gatewayEnabled", gateway ? "true" : "false");
+
+            action(scenario).execute();
+
+            verify(configService).updateModeSwitches(direct, stepUp, gateway, OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.PROVIDER_NO, OneIdActionScenario.REMOTE_ADDR);
+        }
+    }
+
+    @Test
+    @DisplayName("should switch every mode off when updateModes carries no switch")
+    void shouldSwitchEveryModeOff_whenUpdateModesCarriesNoSwitch() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", "updateModes");
+
+            action(scenario).execute();
+
+            verify(configService).updateModeSwitches(false, false, false, OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.PROVIDER_NO, OneIdActionScenario.REMOTE_ADDR);
+        }
+    }
+
+    @ParameterizedTest(name = "operation=\"{0}\" saves the draft")
+    @ValueSource(strings = {"", "save", "Validate", "ACTIVATE", "updatemodes", "validate "})
+    @DisplayName("should save the draft when the operation is none of validate, activate or updateModes")
+    void shouldSaveTheDraft_whenTheOperationIsNoneOfTheThree(String operation) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", operation);
+
+            action(scenario).execute();
+
+            verify(configService).saveDraft(anyLong(), any(OneIdRegistrationProfile.class), any(ProfileSecrets.class),
+                    eq(OneIdActionScenario.SECURITY_NO), eq(OneIdActionScenario.PROVIDER_NO),
+                    eq(OneIdActionScenario.REMOTE_ADDR));
+            verify(configService, never()).validateDraft(anyBoolean(), any(), anyString());
+            verify(configService, never()).activateDraft(anyBoolean(), any(), anyString(), anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("should save the draft when no operation is sent")
+    void shouldSaveTheDraft_whenNoOperationIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+
+            action(scenario).execute();
+
+            verify(configService).saveDraft(anyLong(), any(OneIdRegistrationProfile.class), any(ProfileSecrets.class),
+                    any(), anyString(), anyString());
+        }
+    }
+
+    @ParameterizedTest(name = "configVersion=\"{0}\" is sent on as {1}")
+    @CsvSource(value = {"NULL,0", "'',0", "'  ',0", "7,7", "' 7 ',7", "abc,-1", "1.5,-1", "-3,-3"}, nullValues = "NULL")
+    @DisplayName("should send the expected config version on as a number: none is zero and an unreadable one is minus one")
+    void shouldSendTheVersionOn_whenTheDraftIsSaved(String raw, long expected) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            if (raw != null) {
+                scenario.request.setParameter("configVersion", raw);
+            }
+
+            action(scenario).execute();
+
+            verify(configService).saveDraft(eq(expected), any(), any(), any(), anyString(), anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("should show the outcome's success, errors and support reference after an operation")
+    void shouldShowTheOutcome_whenAnOperationRuns() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", "validate");
+            when(configService.validateDraft(anyBoolean(), any(), anyString()))
+                    .thenReturn(new ConfigActionOutcome(false, List.of("FAKE error"), null, "REF-8"));
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(scenario.request.getAttribute("oneIdActionSuccess")).isEqualTo(Boolean.FALSE);
+            assertThat(scenario.request.getAttribute("oneIdErrors")).isEqualTo(List.of("FAKE error"));
+            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-8");
+        }
+    }
+
+    @Test
+    @DisplayName("should show no outcome when the request is a GET")
+    void shouldShowNoOutcome_whenTheRequestIsAGet() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(CONFIG, "r");
+
+            action(scenario).execute();
+
+            assertThat(scenario.request.getAttribute("oneIdActionSuccess")).isNull();
+            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isNull();
+        }
+    }
+
+    // ---- draft binding ----
+
+    private OneIdRegistrationProfile savedDraft(OneIdActionScenario scenario) throws Exception {
+        scenario.grantOnly(CONFIG, "w");
+        action(scenario).execute();
+        ArgumentCaptor<OneIdRegistrationProfile> draft = ArgumentCaptor.forClass(OneIdRegistrationProfile.class);
+        verify(configService).saveDraft(anyLong(), draft.capture(), any(), any(), anyString(), anyString());
+        return draft.getValue();
+    }
+
+    @Test
+    @DisplayName("should force the loader's deployment id and keep the default draft's values when the request sends none")
+    void shouldKeepTheDefaults_whenTheRequestSendsNoDraftFields() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getDeploymentId()).isEqualTo(DEPLOYMENT);
+            assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PST);
+            assertThat(draft.getIssuer()).isEqualTo(OneIdEnvironment.PST.getOidcOrigin());
+        }
+    }
+
+    @Test
+    @DisplayName("should take a posted issuer and client id trimmed, and ignore a blank one")
+    void shouldBindTrimmedFields_whenTheRequestSendsThem() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("issuer", "  https://fake.example/issuer  ");
+            scenario.request.setParameter("clientId", "   ");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getIssuer()).isEqualTo("https://fake.example/issuer");
+            assertThat(draft.getClientId()).isNull();
+        }
+    }
+
+    @ParameterizedTest(name = "environment=\"{0}\" gives {1}")
+    @CsvSource({"QA,QA", "PROD,PROD", "' QA ',QA", "NOPE,PST", "qa,PST"})
+    @DisplayName("should take a posted environment by its exact name and keep the current one for any other value")
+    void shouldBindTheEnvironment_whenItIsAnExactName(String raw, OneIdEnvironment expected) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("environment", raw);
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getEnvironment()).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    @DisplayName("should read the provisional fields as a trimmed list without empty entries, as given")
+    void shouldBindTheProvisionalFields_whenTheyAreSentAsAList() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("provisionalFields", " clientId, issuer ,,jwksUrl ");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).containsExactlyInAnyOrder("clientId", "issuer", "jwksUrl");
+        }
+    }
+
+    @Test
+    @DisplayName("should clear the provisional marker of a field that has a value when onboarding is confirmed")
+    void shouldClearTheMarkersOfPopulatedFields_whenOnboardingIsConfirmed() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+            scenario.request.setParameter("clientId", "fake-client");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).doesNotContain("clientId", "issuer");
+            assertThat(draft.getProvisionalFields()).contains("callbackUri");
+        }
+    }
+
+    @Test
+    @DisplayName("should leave the provisional markers alone when onboarding is not confirmed")
+    void shouldLeaveTheMarkers_whenOnboardingIsNotConfirmed() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("clientId", "fake-client");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).contains("clientId", "issuer", "callbackUri");
+        }
+    }
+
+    @Test
+    @DisplayName("should read the gateway scopes split on spaces and commas")
+    void shouldBindTheGatewayScopes_whenTheyAreSentSeparatedBySpacesAndCommas() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("registeredGatewayScopes", " scope.a scope.b,scope.c ");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedGatewayScopes()).containsExactly("scope.a", "scope.b", "scope.c");
+        }
+    }
+
+    @Test
+    @DisplayName("should hand each posted password and the gateway client secret to its own place in the secrets")
+    void shouldHandOverTheSecrets_whenTheyAreSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("signingKeystorePassword", "fake-1");
+            scenario.request.setParameter("signingKeyPassword", "fake-2");
+            scenario.request.setParameter("decryptionKeystorePassword", "fake-3");
+            scenario.request.setParameter("decryptionKeyPassword", "fake-4");
+            scenario.request.setParameter("oidcMtlsKeystorePassword", "fake-5");
+            scenario.request.setParameter("gatewayMtlsKeystorePassword", "fake-6");
+            scenario.request.setParameter("gatewayClientSecret", "fake-7");
+
+            action(scenario).execute();
+
+            verify(configService).saveDraft(anyLong(), any(), eq(new ProfileSecrets("fake-1", "fake-2", "fake-3",
+                    "fake-4", "fake-5", "fake-6", "fake-7")), any(), anyString(), anyString());
+        }
+    }
+
+    @Test
+    @DisplayName("should treat a lower-case post as a POST because the method is compared ignoring case")
+    void shouldTreatALowerCasePostAsAPost_whenTheMethodIsCompared() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("post")) {
+            scenario.grantOnly(CONFIG, "w");
+            scenario.request.setParameter("operation", "validate");
+
+            action(scenario).execute();
+
+            assertThat(scenario.response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            verify(configService).validateDraft(false, OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.REMOTE_ADDR);
+        }
+    }
+
+    @Test
+    @DisplayName("should confirm onboarding when confirmOnboardingFields is true in capitals")
+    void shouldClearTheMarkers_whenConfirmOnboardingFieldsIsTrueInCapitals() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("confirmOnboardingFields", "TRUE");
+            scenario.request.setParameter("clientId", "fake-client");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).doesNotContain("clientId");
+        }
+    }
+
+    @Test
+    @DisplayName("should force the loader's deployment id onto a stored draft that carries another one")
+    void shouldForceTheDeploymentId_whenTheStoredDraftCarriesAnotherOne() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            when(storedConfig.getDraftProfileJson()).thenReturn(OneIdProfileRuntimeLoader.serializeProfileJson(
+                    OneIdRegistrationProfile.defaultDraft("fake-other-deployment", OneIdEnvironment.PST)));
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getDeploymentId()).isEqualTo(DEPLOYMENT);
+        }
+    }
+
+    @Test
+    @DisplayName("should drop control characters at both ends of the gateway scopes text")
+    void shouldTrimControlCharacters_whenTheGatewayScopesAreSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("registeredGatewayScopes", "\u0001scope.a scope.b\u0001");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedGatewayScopes()).containsExactly("scope.a", "scope.b");
+        }
+    }
+
+    @Test
+    @DisplayName("should bind every posted text field to its own draft field, each trimmed")
+    void shouldBindEachTextField_whenEveryFieldIsPostedWithItsOwnValue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            String[] names = {"issuer", "authorizeUrl", "tokenUrl", "tokenAssertionAudience", "revocationUrl",
+                    "revocationAssertionAudience", "endSessionUrl", "jwksUrl", "clientId", "callbackUri",
+                    "postLogoutRedirectUri", "signingKeystorePath", "activeSigningKeyAlias",
+                    "decryptionKeystorePath", "activeDecryptionKeyAlias", "gatewayBaseOrigin",
+                    "gatewayClientId", "gatewayMtlsKeystorePath", "gatewayMtlsKeyAlias"};
+            for (String name : names) {
+                scenario.request.setParameter(name, "  fake-" + name + "  ");
+            }
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getIssuer()).isEqualTo("fake-issuer");
+            assertThat(draft.getAuthorizeUrl()).isEqualTo("fake-authorizeUrl");
+            assertThat(draft.getTokenUrl()).isEqualTo("fake-tokenUrl");
+            assertThat(draft.getCanonicalAssertionAudience()).isEqualTo("fake-tokenAssertionAudience");
+            assertThat(draft.getRevocationUrl()).isEqualTo("fake-revocationUrl");
+            assertThat(draft.getRevocationAssertionAudience()).isEqualTo("fake-revocationAssertionAudience");
+            assertThat(draft.getEndSessionUrl()).isEqualTo("fake-endSessionUrl");
+            assertThat(draft.getJwksUrl()).isEqualTo("fake-jwksUrl");
+            assertThat(draft.getClientId()).isEqualTo("fake-clientId");
+            assertThat(draft.getCallbackUri()).isEqualTo("fake-callbackUri");
+            assertThat(draft.getPostLogoutRedirectUri()).isEqualTo("fake-postLogoutRedirectUri");
+            assertThat(draft.getSigningKeystorePath()).isEqualTo("fake-signingKeystorePath");
+            assertThat(draft.getActiveSigningKeyAlias()).isEqualTo("fake-activeSigningKeyAlias");
+            assertThat(draft.getDecryptionKeystorePath()).isEqualTo("fake-decryptionKeystorePath");
+            assertThat(draft.getActiveDecryptionKeyAlias()).isEqualTo("fake-activeDecryptionKeyAlias");
+            assertThat(draft.getGatewayBaseOrigin()).isEqualTo("fake-gatewayBaseOrigin");
+            assertThat(draft.getGatewayClientId()).isEqualTo("fake-gatewayClientId");
+            assertThat(draft.getGatewayMtlsKeystorePath()).isEqualTo("fake-gatewayMtlsKeystorePath");
+            assertThat(draft.getGatewayMtlsKeyAlias()).isEqualTo("fake-gatewayMtlsKeyAlias");
+        }
+    }
+
+    @Test
+    @DisplayName("should take the response mode, JWE mode, authority mode and UAO source each from its own parameter")
+    void shouldBindEachMode_whenEveryModeIsPostedWithANonDefaultValue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("responseMode", " FORM_POST ");
+            scenario.request.setParameter("jweMode", " REQUIRED ");
+            scenario.request.setParameter("authorityMode", " FEDERATION_ENTITLEMENT ");
+            scenario.request.setParameter("uaoSelectionSource", " BROKER ");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getResponseMode()).isEqualTo(OneIdResponseMode.FORM_POST);
+            assertThat(draft.getJweMode()).isEqualTo(OneIdJweMode.REQUIRED);
+            assertThat(draft.getAuthorityMode()).isEqualTo(OneIdAuthorityMode.FEDERATION_ENTITLEMENT);
+            assertThat(draft.getUaoSelectionSource()).isEqualTo(OneIdUaoSelectionSource.BROKER);
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the default of each mode when its parameter is blank or not a known value")
+    void shouldKeepEachDefaultMode_whenTheModeParameterIsBlankOrUnknown() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("responseMode", "   ");
+            scenario.request.setParameter("jweMode", "NOPE");
+            scenario.request.setParameter("authorityMode", "form_post");
+            scenario.request.setParameter("uaoSelectionSource", "");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getResponseMode()).isEqualTo(OneIdResponseMode.QUERY);
+            assertThat(draft.getJweMode()).isEqualTo(OneIdJweMode.NONE);
+            assertThat(draft.getAuthorityMode()).isEqualTo(OneIdAuthorityMode.LOCAL_AUTHORIZATION);
+            assertThat(draft.getUaoSelectionSource()).isEqualTo(OneIdUaoSelectionSource.RP_PICKER);
+        }
+    }
+
+    @ParameterizedTest(name = "provisionalFields=\"{0}\" empties the list")
+    @ValueSource(strings = {"", "   ", " , ,"})
+    @DisplayName("should clear the provisional fields when the list is sent empty or blank")
+    void shouldClearTheProvisionalFields_whenTheListIsSentEmptyOrBlank(String raw) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("provisionalFields", raw);
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST).getProvisionalFields())
+                    .isNotEmpty();
+            assertThat(draft.getProvisionalFields()).isEmpty();
+        }
+    }
+
+    private void storeADraftListingAsProvisional(java.util.Set<String> listed,
+                                                 java.util.function.Consumer<OneIdRegistrationProfile> shape) {
+        OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+        shape.accept(stored);
+        stored.setProvisionalFields(new java.util.LinkedHashSet<>(listed));
+        when(storedConfig.getDraftProfileJson())
+                .thenReturn(OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+    }
+
+    @Test
+    @DisplayName("should clear the marker of each of the 19 text fields when onboarding is confirmed and each has a value")
+    void shouldClearEveryMarker_whenOnboardingIsConfirmedAndEveryFieldHasAValue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            String[] params = {"issuer", "authorizeUrl", "tokenUrl", "tokenAssertionAudience", "revocationUrl",
+                    "revocationAssertionAudience", "endSessionUrl", "jwksUrl", "clientId", "callbackUri",
+                    "postLogoutRedirectUri", "signingKeystorePath", "activeSigningKeyAlias",
+                    "decryptionKeystorePath", "activeDecryptionKeyAlias", "gatewayBaseOrigin",
+                    "gatewayClientId", "gatewayMtlsKeystorePath", "gatewayMtlsKeyAlias"};
+            java.util.Set<String> listed = new java.util.LinkedHashSet<>();
+            for (String name : params) {
+                scenario.request.setParameter(name, "fake-" + name);
+                listed.add("tokenAssertionAudience".equals(name) ? "canonicalAssertionAudience" : name);
+            }
+            listed.add("fake-unrelated-marker");
+            storeADraftListingAsProvisional(listed, profile -> { });
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).containsExactly("fake-unrelated-marker");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the marker of a field whose value is blank when onboarding is confirmed")
+    void shouldKeepTheMarker_whenOnboardingIsConfirmedAndTheFieldIsBlank() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(java.util.Set.of("gatewayMtlsKeyAlias", "gatewayClientId"), profile -> {
+                profile.setGatewayMtlsKeyAlias("   ");
+                profile.setGatewayClientId(null);
+            });
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).containsExactlyInAnyOrder("gatewayMtlsKeyAlias", "gatewayClientId");
+        }
+    }
+
+    @Test
+    @DisplayName("should clear the canonical audience marker by the canonical audience and not by the revocation audience")
+    void shouldClearTheCanonicalAudienceMarker_whenOnlyTheCanonicalAudienceHasAValue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(
+                    java.util.Set.of("canonicalAssertionAudience", "revocationAssertionAudience"), profile -> {
+                        profile.setCanonicalAssertionAudience("fake-audience");
+                        profile.setRevocationAssertionAudience(null);
+                    });
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getProvisionalFields()).containsExactly("revocationAssertionAudience");
+        }
+    }
+
+    @Test
+    @DisplayName("should drop the empty entry a leading comma would give the gateway scopes")
+    void shouldDropTheEmptyScope_whenTheScopesStartWithAComma() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("registeredGatewayScopes", ",scope.a,scope.b");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedGatewayScopes()).containsExactly("scope.a", "scope.b");
+        }
+    }
+
+    @ParameterizedTest(name = "registeredGatewayScopes=\"{0}\" keeps the stored scopes")
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("should keep the stored gateway scopes when the scopes are sent blank")
+    void shouldKeepTheStoredScopes_whenTheScopesAreSentBlank(String raw) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftListingAsProvisional(java.util.Set.of(), profile ->
+                    profile.setApprovedGatewayScopes(java.util.List.of("fake.stored.scope")));
+            scenario.request.setParameter("registeredGatewayScopes", raw);
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getApprovedGatewayScopes()).containsExactly("fake.stored.scope");
+        }
+    }
+
+    /** Stubs a stored draft that has inbound back-channel logout switched on. */
+    private void storeADraftWithBackchannelLogoutOn() {
+        OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+        stored.setInboundBackchannelLogoutEnabled(true);
+        when(storedConfig.getDraftProfileJson())
+                .thenReturn(OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+    }
+
+    @Test
+    @DisplayName("should switch inbound back-channel logout on when the checkbox value is true in any case")
+    void shouldEnableBackchannelLogout_whenTheCheckboxIsSentAsTrueInCapitals() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("inboundBackchannelLogoutEnabled", "TRUE");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.isInboundBackchannelLogoutEnabled()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should switch inbound back-channel logout off when only the submitted marker is sent (box unticked)")
+    void shouldDisableBackchannelLogout_whenOnlyTheSubmittedMarkerIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftWithBackchannelLogoutOn();
+            scenario.request.setParameter("inboundBackchannelLogoutSubmitted", "1");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.isInboundBackchannelLogoutEnabled()).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should switch inbound back-channel logout off when the checkbox value is anything but true")
+    void shouldDisableBackchannelLogout_whenTheCheckboxValueIsNotTrue() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftWithBackchannelLogoutOn();
+            scenario.request.setParameter("inboundBackchannelLogoutEnabled", "yes");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.isInboundBackchannelLogoutEnabled()).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should leave inbound back-channel logout as stored when neither the checkbox nor the marker is sent")
+    void shouldKeepBackchannelLogout_whenNeitherParameterIsSent() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            storeADraftWithBackchannelLogoutOn();
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.isInboundBackchannelLogoutEnabled()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should start from the default draft when the stored draft text is blank")
+    void shouldStartFromTheDefaultDraft_whenTheStoredDraftTextIsBlank() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            // The page that follows a save reads the stored text again without the blank guard, so the
+            // blank text is served only until the draft is saved.
+            java.util.concurrent.atomic.AtomicBoolean saved = new java.util.concurrent.atomic.AtomicBoolean();
+            when(configService.saveDraft(anyLong(), any(), any(), any(), anyString(), anyString())).thenAnswer(call -> {
+                saved.set(true);
+                return outcome;
+            });
+            when(storedConfig.getDraftProfileJson()).thenAnswer(call -> saved.get() ? null : "   ");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PST);
+            assertThat(draft.getIssuer()).isEqualTo(OneIdEnvironment.PST.getOidcOrigin());
+        }
+    }
+}
