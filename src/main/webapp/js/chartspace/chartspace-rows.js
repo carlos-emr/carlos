@@ -82,6 +82,41 @@
     });
   }
 
+  /** The row's labelled facts: well-formed {key, value} text pairs only. */
+  function details(list) {
+    return (Array.isArray(list) ? list : []).filter(function (d) {
+      return d && typeof d.key === 'string' && typeof d.value === 'string' && d.value.trim() !== '';
+    }).map(function (d) {
+      return { key: d.key, value: d.value.trim() };
+    });
+  }
+
+  /**
+   * "Label: value" lines for the row tip. A key the page has no label for is left out; a coded value
+   * (a consultation's status) is named from detailCodes, and left out when the code is unknown. A
+   * value that only repeats the row's own text (a lab named by its discipline) is left out.
+   */
+  function detailLines(items, labels, title) {
+    var names = labels.details || {};
+    var codes = labels.detailCodes || {};
+    var lines = [];
+    items.forEach(function (d) {
+      var label = Object.prototype.hasOwnProperty.call(names, d.key) ? text(names[d.key]) : '';
+      if (!label) {
+        return;
+      }
+      var value = d.value;
+      if (Object.prototype.hasOwnProperty.call(codes, d.key)) {
+        var named = codes[d.key];
+        value = named && Object.prototype.hasOwnProperty.call(named, value) ? text(named[value]) : '';
+      }
+      if (value && value !== title) {
+        lines.push(label + ': ' + value);
+      }
+    });
+    return lines;
+  }
+
   function toViewModel(json) {
     if (!json || typeof json !== 'object' || STATES.indexOf(json.status) === -1) {
       return { state: 'ERROR', items: [] };
@@ -102,7 +137,8 @@
           date: text(r.date),
           hint: text(r.hint),
           path: appPath(r.path),
-          flags: knownFlags(r.flags)
+          flags: knownFlags(r.flags),
+          details: details(r.details)
         };
       })
     };
@@ -149,7 +185,8 @@
       var row = element('li', classes.join(' '));
       // Resting on the row shows it whole, with its markers, date and the loader's detail.
       row.setAttribute('data-tip', tipText([item.title + (item.value ? ' \u00b7 ' + item.value : ''),
-        item.flags.map(function (flag) { return text(flagLabels[flag]); }).join(', '), item.date, item.hint]));
+        item.flags.map(function (flag) { return text(flagLabels[flag]); }).join(', '), item.date, item.hint]
+        .concat(detailLines(item.details || [], labels, item.title))));
       var name;
       if (item.path) {
         name = element('a', 'cs-row-name', item.title);

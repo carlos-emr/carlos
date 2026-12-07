@@ -97,12 +97,14 @@ class ListBlockLoadersUnitTest {
     class Ticklers {
 
         private TicklerManager ticklers;
+        private io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao providers;
         private TicklerBlockLoader loader;
 
         @BeforeEach
         void setUpLoader() {
             ticklers = mock(TicklerManager.class);
-            loader = new TicklerBlockLoader(security, ticklers);
+            providers = mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+            loader = new TicklerBlockLoader(security, ticklers, providers);
         }
 
         private Tickler tickler(int id, String message, Date service, Tickler.PRIORITY priority) {
@@ -142,7 +144,32 @@ class ListBlockLoadersUnitTest {
         void shouldNotFlagOverdue_whenDueToday() {
             Tickler today = tickler(1, "FAKE today", new Date(), Tickler.PRIORITY.Normal);
 
-            assertThat(TicklerBlockLoader.toRow(today, System.currentTimeMillis()).flags()).isEmpty();
+            assertThat(TicklerBlockLoader.toRow(today, System.currentTimeMillis(), no -> "").flags()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should give the priority, the assignee and the creator as row details, each name looked up once")
+        void shouldGiveDetails_withProviderNames() {
+            allow("_tickler");
+            Tickler one = tickler(1, "FAKE one", daysFromNow(1), Tickler.PRIORITY.High);
+            one.setTaskAssignedTo("100");
+            one.setCreator("100");
+            Tickler two = tickler(2, "FAKE two", daysFromNow(2), Tickler.PRIORITY.Normal);
+            two.setTaskAssignedTo("100");
+            two.setCreator("999");
+            when(ticklers.findActiveByDemographicNo(info, 2)).thenReturn(new ArrayList<>(List.of(one, two)));
+            io.github.carlos_emr.carlos.commn.model.Provider doctor = new io.github.carlos_emr.carlos.commn.model.Provider();
+            doctor.setLastName("FAKE-Doctor");
+            doctor.setFirstName("FAKE");
+            when(providers.getProvider("100")).thenReturn(doctor);
+
+            RowBlockDto dto = loader.load(info, 2);
+
+            assertThat(dto.items().get(0).details()).containsExactly(new RowBlockDto.Detail("priority", "High"),
+                    new RowBlockDto.Detail("assignedTo", "FAKE-Doctor, FAKE"), new RowBlockDto.Detail("createdBy", "FAKE-Doctor, FAKE"));
+            assertThat(dto.items().get(1).details()).as("an unknown creator is left out")
+                    .containsExactly(new RowBlockDto.Detail("priority", "Normal"), new RowBlockDto.Detail("assignedTo", "FAKE-Doctor, FAKE"));
+            verify(providers, org.mockito.Mockito.times(1)).getProvider("100");
         }
     }
 
@@ -250,6 +277,25 @@ class ListBlockLoadersUnitTest {
             assertThat(dto.items()).extracting(RowBlockDto.Row::flags)
                     .containsExactly(List.of(), List.of(), List.of(RowFlag.OVERDUE));
             assertThat(dto.items().get(2).path()).isEqualTo("/encounter/ViewRequest?de=2&requestId=10");
+        }
+
+        @Test
+        @DisplayName("should give the service, consultant, status, urgency and appointment as row details")
+        void shouldGiveDetails_forEachRequest() {
+            allow("_con");
+            EctViewConsultationRequestsUtil util = requests(List.of("10", "11"), List.of("Cardiology", "Dermatology"),
+                    List.of("FAKE-Heart, A", "N/A"), List.of("2025-01-01", "2025-01-02"), List.of("2", "4"));
+            util.urgency = List.of("1", "2");
+            util.apptDate = List.of("2025-02-03", "N/A");
+            ConsultationBlockLoader loader = new ConsultationBlockLoader(security, userProperties, (who, demo) -> util);
+
+            RowBlockDto dto = loader.load(info, 2);
+
+            assertThat(dto.items().get(1).details()).containsExactly(new RowBlockDto.Detail("service", "Cardiology"),
+                    new RowBlockDto.Detail("consultant", "FAKE-Heart, A"), new RowBlockDto.Detail("consultStatus", "2"),
+                    new RowBlockDto.Detail("urgency", "1"), new RowBlockDto.Detail("appointment", "2025-02-03"));
+            assertThat(dto.items().get(0).details()).as("no consultant (N/A) and no appointment are left out")
+                    .extracting(RowBlockDto.Detail::key).containsExactly("service", "consultStatus", "urgency");
         }
     }
 
@@ -365,6 +411,8 @@ class ListBlockLoadersUnitTest {
                     .containsExactly("Intake: FAKE visit", "Restricted: FAKE note", "Latest only: new");
             assertThat(dto.items().get(0).path()).isEqualTo("/eform/efmshowform_data?fdid=1");
             assertThat(dto.items().get(0).date()).isEqualTo("2025-01-01");
+            assertThat(dto.items().get(0).details()).as("the form and its subject show on hover")
+                    .containsExactly(new RowBlockDto.Detail("form", "Intake"), new RowBlockDto.Detail("subject", "FAKE visit"));
         }
 
         @Test

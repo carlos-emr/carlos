@@ -120,6 +120,8 @@ class LabBlockLoaderUnitTest extends CarlosUnitTestBase {
         assertThat(dto.items().get(0).date()).isEqualTo("2025-06-01");
         assertThat(dto.items().get(0).flags()).containsExactly(RowFlag.ABNORMAL, RowFlag.UNREAD);
         assertThat(dto.items().get(1).flags()).isEmpty();
+        assertThat(dto.items().get(0).details()).as("the discipline shows on hover; blank facts are left out")
+                .containsExactly(new RowBlockDto.Detail("discipline", "HEM"));
     }
 
     @Test

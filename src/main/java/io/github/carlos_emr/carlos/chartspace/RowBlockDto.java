@@ -59,8 +59,11 @@ public record RowBlockDto(BlockStatus status, List<Row> items) implements ChartS
      * @param hint  tooltip text (a document's type, a consultation's status...), else empty
      * @param path  the legacy page that opens the item, relative to the application, else empty
      * @param flags the row's markers
+     * @param details labelled facts shown when the pointer rests on the row (the consultant, an
+     *              eForm's subject...); blank values are dropped
      */
-    public record Row(String title, String value, String date, String hint, String path, List<RowFlag> flags) {
+    public record Row(String title, String value, String date, String hint, String path, List<RowFlag> flags,
+                      List<Detail> details) {
 
         public Row {
             title = title == null ? "" : title;
@@ -69,6 +72,34 @@ public record RowBlockDto(BlockStatus status, List<Row> items) implements ChartS
             hint = hint == null ? "" : hint;
             path = path == null ? "" : path;
             flags = flags == null ? List.of() : List.copyOf(flags);
+            details = details == null ? List.of()
+                    : details.stream().filter(detail -> detail != null && !detail.value().isBlank()).toList();
+        }
+
+        /** A row without labelled details. */
+        public Row(String title, String value, String date, String hint, String path, List<RowFlag> flags) {
+            this(title, value, date, hint, path, flags, List.of());
+        }
+    }
+
+    /**
+     * One labelled fact about a row. The page labels it from {@code chartspace.detail.<key>}; for a
+     * key in {@link #CODED} the value is a code the page names from the legacy bundle (a
+     * consultation's status 1 to 5). Text, never markup. The legacy placeholder "N/A" counts as blank.
+     *
+     * @param key   one of the {@code chartspace.detail.*} keys (consultant, status, subject...)
+     * @param value the fact, or a code for a coded key
+     */
+    public record Detail(String key, String value) {
+
+        /** Keys whose value is a code, not text. */
+        public static final java.util.Set<String> CODED = java.util.Set.of("consultStatus", "urgency");
+
+        public Detail {
+            key = key == null ? "" : key;
+            value = value == null ? "" : value.strip();
+            // "N/A" is the legacy lists' placeholder for "none" (no specialist, no appointment).
+            value = "N/A".equals(value) ? "" : value;
         }
     }
 }

@@ -144,3 +144,37 @@ test('render source uses no innerHTML-style sinks (secondary static check)', () 
     assert.ok(!source.includes(sink), `source must not use ${sink}`);
   });
 });
+
+test('a row tip lists its labelled details, naming coded values and leaving unknown ones out', () => {
+  withDom((r, doc) => {
+    const labels = Object.assign({}, I18N, {
+      details: { consultant: 'Consultant', consultStatus: 'Status', urgency: 'Urgency', subject: 'Subject' },
+      detailCodes: { consultStatus: { 2: 'Specialist called' }, urgency: { 1: 'Urgent' } }
+    });
+    const vm = r.toViewModel({ status: 'OK', items: [{ title: 'Cardiology - FAKE-Heart, A', date: '2025-01-01', details: [
+      { key: 'consultant', value: 'FAKE-Heart, A' }, { key: 'consultStatus', value: '2' }, { key: 'urgency', value: '9' },
+      { key: 'unlabelled', value: 'FAKE x' }, { key: 'subject', value: '  ' }, { key: 'subject', value: 7 }, null] }] });
+    const body = doc.createElement('div');
+    r.render(body, vm, labels, { contextPath: '/carlos' });
+    assert.equal(byTag(body, 'li')[0].getAttribute('data-tip'),
+      'Cardiology - FAKE-Heart, A\n2025-01-01\nConsultant: FAKE-Heart, A\nStatus: Specialist called');
+  });
+});
+
+test('details are text: markup in a value stays text in the tip', () => {
+  withDom((r, doc) => {
+    const vm = r.toViewModel({ status: 'OK', items: [{ title: 'FAKE form', details: [{ key: 'subject', value: '<img src=x>' }] }] });
+    const body = doc.createElement('div');
+    r.render(body, vm, Object.assign({}, I18N, { details: { subject: 'Subject' } }), {});
+    assert.equal(byTag(body, 'li')[0].getAttribute('data-tip'), 'FAKE form\nSubject: <img src=x>');
+  });
+});
+
+test('a detail that only repeats the row text is left out', () => {
+  withDom((r, doc) => {
+    const vm = r.toViewModel({ status: 'OK', items: [{ title: 'URINALYSIS', details: [{ key: 'discipline', value: 'URINALYSIS' }] }] });
+    const body = doc.createElement('div');
+    r.render(body, vm, Object.assign({}, I18N, { details: { discipline: 'Discipline' } }), {});
+    assert.equal(byTag(body, 'li')[0].getAttribute('data-tip'), 'URINALYSIS');
+  });
+});

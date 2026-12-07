@@ -106,10 +106,12 @@ public class DocumentBlockLoader implements ChartSpaceBlockLoader {
             if ("true".equals(document.getAbnormal())) {
                 flags.add(RowFlag.ABNORMAL);
             }
-            // The document type is the row's tooltip, and kept for grouping by type later.
+            // The document type and source are the row's labelled details (shown on hover).
             rows.add(new RowBlockDto.Row(document.getDescription(), "",
                     date == null ? "" : new SimpleDateFormat("yyyy-MM-dd").format(date),
-                    document.getType(), viewerPath(document, providerNo), flags));
+                    "", viewerPath(document, providerNo), flags, List.of(
+                            new RowBlockDto.Detail("type", document.getType()),
+                            new RowBlockDto.Detail("source", document.getSource()))));
         }
         return RowBlockDto.of(rows);
     }
