@@ -1779,7 +1779,14 @@ input[id^='acklabel_']{
 
                                 <% } %>
 </div>
-                            </td>
+                            <% if (remoteFacilityIdString == null && hl7Lab != null && "ExcellerisON".equals(handler.getMsgType())
+                                        && StringUtils.isNotBlank(hl7Lab.getDiscipline())) { %>
+                                <div class="text-break" data-testid="lab-discipline">
+                                    <strong><fmt:message key="oscarMDS.index.msgDiscipline"/></strong>
+                                    <span><carlos:encode value='<%= hl7Lab.getDiscipline() %>' context="html"/></span>
+                                </div>
+                                <% } %>
+                                </td>
                         </tr>
                         <tr>
                             <td>
@@ -2837,14 +2844,14 @@ input[id^='acklabel_']{
                                				}%>
 
 
-                    <% if(handler instanceof AlphaHandler && "FT".equals(handler.getOBXValueType(j, k))) { %>
+                    <% if(handler instanceof AlphaHandler && "FT".equals(handler.getOBXValueType(j, k)) && org.apache.commons.lang3.StringUtils.isBlank(handler.getOBXAbnormalFlag(j, k))) { %>
                 <td colspan="4">
                     <pre style="font-family:Courier New, monospace;">       <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%></pre>
                 </td>
                     <%
                                        			lastObxSetId = ((AlphaHandler)handler).getObxSetId(j,k);
 
-                                           } else if(handler instanceof PATHL7Handler && "FT".equals(handler.getOBXValueType(j, k)) && (handler.getOBXReferenceRange(j,k).isEmpty() && handler.getOBXUnits(j,k).isEmpty())){
+                                           } else if(handler instanceof PATHL7Handler && "FT".equals(handler.getOBXValueType(j, k)) && org.apache.commons.lang3.StringUtils.isBlank(handler.getOBXAbnormalFlag(j, k)) && (handler.getOBXReferenceRange(j,k).isEmpty() && handler.getOBXUnits(j,k).isEmpty())){
                                         	  %>
                 <td colspan="4">
                     <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>

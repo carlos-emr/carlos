@@ -36,6 +36,9 @@ import io.github.carlos_emr.carlos.commn.model.SecRole;
 
 public interface SecRoleDao extends AbstractDao<SecRole> {
 
+    /** Serializes edits to role assignments and privilege definitions in the surrounding transaction. */
+    void lockRoleAdministration();
+
     public List<SecRole> findAll();
 
     public List<String> findAllNames();

@@ -32,6 +32,8 @@
 
 
 <%@ page import="java.util.*" buffer="none" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
@@ -211,12 +213,21 @@
                 providerList = providerDao.findByProviderNo(keyword, searchStatus, limit, offset);
             }
 
-            if (orderBy.equals("last_name")) {
-                Collections.sort(providerList, ProviderData.LastNameComparator);
-            } else if (orderBy.equals("first_name")) {
-                Collections.sort(providerList, ProviderData.FirstNameComparator);
-            } else if (orderBy.equals("provider_no")) {
-                Collections.sort(providerList, ProviderData.ProviderNoComparator);
+            UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (providerList != null && (targetValidator.isSiteScoped(loggedInInfo) || !targetValidator.isFullAdmin(loggedInInfo))) {
+                providerList = new ArrayList<>(providerList);
+                providerList.removeIf(p -> !targetValidator.mayAdministerProvider(loggedInInfo, p.getId()));
+            }
+
+            if (providerList != null) {
+                if (orderBy.equals("last_name")) {
+                    Collections.sort(providerList, ProviderData.LastNameComparator);
+                } else if (orderBy.equals("first_name")) {
+                    Collections.sort(providerList, ProviderData.FirstNameComparator);
+                } else if (orderBy.equals("provider_no")) {
+                    Collections.sort(providerList, ProviderData.ProviderNoComparator);
+                }
             }
 
             boolean toggleLine = false;

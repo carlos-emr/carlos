@@ -1,0 +1,276 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.admin.service;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests for {@link UserAdminTargetValidator} covering single-site delegated admin
+ * privilege dominance, multisite site-access-privacy boundaries, super-root role protection,
+ * and {@code secObjPrivilege} ceiling evaluation.
+ *
+ * @since 2026-12-06
+ */
+@Tag("unit")
+@Tag("security")
+@Tag("admin")
+@DisplayName("UserAdminTargetValidator")
+@Isolated("Temporarily modifies multisites and multioffice.admin.role.name properties")
+class UserAdminTargetValidatorUnitTest {
+
+    private static final String[] PROPS = {"multisites", UserAdminTargetValidator.MULTIOFFICE_ADMIN_ROLE_PROP};
+
+    private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+    private final SiteDao siteDao = mock(SiteDao.class);
+    private final SecUserRoleDao secUserRoleDao = mock(SecUserRoleDao.class);
+    private final SecurityDao securityDao = mock(SecurityDao.class);
+    private final SecObjPrivilegeDao secObjPrivilegeDao = mock(SecObjPrivilegeDao.class);
+    private final SecRoleDao secRoleDao = mock(SecRoleDao.class);
+    private final LoggedInInfo actor = mock(LoggedInInfo.class);
+    private final Map<String, String> originalProps = new HashMap<>();
+
+    private UserAdminTargetValidator validator;
+
+    @BeforeEach
+    void setUp() {
+        for (String key : PROPS) {
+            originalProps.put(key, CarlosProperties.getInstance().getProperty(key));
+        }
+        CarlosProperties.getInstance().setProperty("multisites", "off");
+        CarlosProperties.getInstance().setProperty(UserAdminTargetValidator.MULTIOFFICE_ADMIN_ROLE_PROP, "siteroot");
+        when(actor.getLoggedInProviderNo()).thenReturn("100");
+        List<SecRole> defaultRoles = List.of(
+                role("admin"), role("doctor"), role("nurse"), role("siteroot"), role("custom_super"));
+        when(secRoleDao.findAllOrderByRole()).thenReturn(defaultRoles);
+        validator = new UserAdminTargetValidator(
+                securityInfoManager, siteDao, secUserRoleDao, securityDao, secObjPrivilegeDao, secRoleDao);
+    }
+
+    @AfterEach
+    void tearDown() {
+        originalProps.forEach((key, value) -> {
+            if (value == null) {
+                CarlosProperties.getInstance().remove(key);
+            } else {
+                CarlosProperties.getInstance().setProperty(key, value);
+            }
+        });
+    }
+
+    private static SecRole role(String name) {
+        SecRole r = mock(SecRole.class);
+        when(r.getName()).thenReturn(name);
+        return r;
+    }
+
+    private static Site site(int id) {
+        Site s = new Site();
+        s.setSiteId(id);
+        s.setStatus((byte) 1);
+        return s;
+    }
+
+    private static SecUserRole userRole(String providerNo, String roleName, boolean active) {
+        SecUserRole r = new SecUserRole(roleName, providerNo);
+        r.setActive(active);
+        return r;
+    }
+
+    private static SecObjPrivilege privilege(String group, String obj, String priv) {
+        SecObjPrivilege p = new SecObjPrivilege();
+        p.setId(new SecObjPrivilegePrimaryKey(group, obj));
+        p.setPrivilege(priv);
+        return p;
+    }
+
+    @Nested
+    @DisplayName("Super-administrator (unrestricted full _admin w)")
+    class SuperAdmin {
+
+        @BeforeEach
+        void grantSuperAdmin() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+        }
+
+        @Test
+        void shouldAllowEveryProviderLoginSiteAndRole_whenSingleSiteFullAdmin() {
+            assertThat(validator.isSuperAdmin(actor)).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "999998")).isTrue();
+            assertThat(validator.mayAdministerLogin(actor, 42)).isTrue();
+            assertThat(validator.mayAssignSite(actor, 99)).isTrue();
+            assertThat(validator.mayAssignRole(actor, "admin")).isTrue();
+            assertThat(validator.mayAssignRole(actor, "siteroot")).isTrue();
+            assertThat(validator.mayAssignRole(actor, "nonexistent")).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Delegated user admin (_admin.userAdmin w without _admin w)")
+    class DelegatedUserAdmin {
+
+        @BeforeEach
+        void grantDelegatedAdminOnly() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
+            when(secObjPrivilegeDao.findByObjectNames(List.of("_admin", "_all")))
+                    .thenReturn(List.of(
+                            privilege("custom_super", "_admin", "x"),
+                            privilege("doctor", "_admin", "o"),
+                            privilege("555", "_admin", "w")));
+        }
+
+        @Test
+        void shouldRefuseAdminRoleHoldersAndDirectAdminProviders_whenActorLacksFullAdminWrite() {
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "admin", true)));
+            when(secUserRoleDao.getUserRoles("201")).thenReturn(List.of(userRole("201", "custom_super", true)));
+            when(secUserRoleDao.getUserRoles("202")).thenReturn(List.of(userRole("202", "admin", false)));
+            when(secUserRoleDao.getUserRoles("203")).thenReturn(List.of(userRole("203", "doctor", true)));
+
+            assertThat(validator.mayAdministerProvider(actor, "200")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "201")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "555")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "-1")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "202")).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "203")).isTrue();
+        }
+
+        @Test
+        void shouldRefuseAdminLoginRecord_whenActorLacksFullAdminWrite() {
+            Security adminLogin = new Security();
+            adminLogin.setProviderNo("200");
+            when(securityDao.find(10)).thenReturn(adminLogin);
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "admin", true)));
+
+            assertThat(validator.mayAdministerLogin(actor, 10)).isFalse();
+            assertThat(validator.mayAdministerLogin(actor, 999)).isFalse();
+        }
+
+        @Test
+        void shouldWithholdAdminAndCustomAdminGrantingRoles_fromAssignableRoles() {
+            assertThat(validator.assignableRoleNames(actor))
+                    .containsExactly("doctor", "nurse", "siteroot")
+                    .doesNotContain("admin", "custom_super");
+            assertThat(validator.mayAssignRole(actor, "admin")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "custom_super")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "doctor")).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("Multisite site-scoped administrator")
+    class SiteScopedAdmin {
+
+        @BeforeEach
+        void enableMultisiteSiteScope() {
+            CarlosProperties.getInstance().setProperty("multisites", "on");
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of(site(1)));
+            when(siteDao.getActiveSitesByProviderNo("200")).thenReturn(List.of(site(1)));
+            when(siteDao.getActiveSitesByProviderNo("300")).thenReturn(List.of(site(2)));
+        }
+
+        @Test
+        void shouldEnforceSharedActiveSiteAndSuperRootExclusion_forSiteScopedAdmin() {
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "doctor", true)));
+            when(secUserRoleDao.getUserRoles("205")).thenReturn(List.of(userRole("205", "siteroot", true)));
+            when(siteDao.getActiveSitesByProviderNo("205")).thenReturn(List.of(site(1)));
+            when(secUserRoleDao.getUserRoles("206")).thenReturn(List.of(userRole("206", "siteroot", false)));
+            when(siteDao.getActiveSitesByProviderNo("206")).thenReturn(List.of(site(1)));
+
+            assertThat(validator.isSiteScoped(actor)).isTrue();
+            assertThat(validator.isSuperAdmin(actor)).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "200")).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "300")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "205")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, "206")).isTrue();
+            assertThat(validator.mayAdministerProvider(actor, "-1")).isFalse();
+            assertThat(validator.mayAdministerProvider(actor, " ")).isFalse();
+        }
+
+        @Test
+        void shouldRestrictSiteAssignmentAndSuperRootRole_forSiteScopedAdmin() {
+            assertThat(validator.mayAssignSite(actor, 1)).isTrue();
+            assertThat(validator.mayAssignSite(actor, 2)).isFalse();
+            assertThat(validator.mayAssignSites(actor, List.of(1))).isTrue();
+            assertThat(validator.mayAssignSites(actor, List.of(1, 2))).isFalse();
+            assertThat(validator.mayAssignRole(actor, "siteroot")).isFalse();
+            assertThat(validator.mayAssignRole(actor, "doctor")).isTrue();
+        }
+
+        @Test
+        void shouldProtectAdminAndPrivacyObjectsAndEnforcePrivilegeCeiling_forNonSuperAdmin() {
+            assertThat(validator.isProtectedSecurityObject("_admin")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_admin.billing")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_all")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_site_access_privacy")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_team_access_privacy")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_site_access_privacy$12")).isTrue();
+            assertThat(validator.isProtectedSecurityObject("_demographic")).isFalse();
+
+            assertThat(validator.isPrivilegedRoleGroup("admin")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("ADMIN")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("_principal")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("siteroot")).isTrue();
+            assertThat(validator.isPrivilegedRoleGroup("doctor")).isFalse();
+
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "w", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "81")).thenReturn(true);
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$81", "r")).isTrue();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$82", "r")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).isTrue();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_admin", "r")).isFalse();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_site_access_privacy", "o")).isFalse();
+        }
+    }
+}

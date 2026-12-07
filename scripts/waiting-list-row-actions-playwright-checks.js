@@ -155,6 +155,64 @@ async function workflow(s) {
     h.assert(saved[0].replace(/\r\n/g, '\n') === corrected && saved[1] === submittedDate,
       'Resubmitting the corrected note did not retain its leading newline or the originally edited date');
   });
+
+  // #6959: a row Update also needs write access to that patient's own record, so a lock an administrator
+  // places while the manager is open (Assign Role/Rights writes |o| on _demographic$N and _eChart$N, here
+  // keyed to this login's provider number) refuses the edit instead of saving it. Owned lock rows only.
+  const lockNames = [`_demographic$${s.patient}`, `_eChart$${s.patient}`];
+  const lockKey = `roleUserGroup=${h.sqlString(s.provider)}
+    AND objectName IN (${lockNames.map(name => h.sqlString(name)).join(',')})`;
+  let locked = false;
+  const unlock = () => {
+    if (!locked) return;
+    s.sql.execute(`DELETE FROM secObjPrivilege WHERE ${lockKey} AND privilege='|o|'
+      AND provider_no=${h.sqlString(s.provider)}`);
+    h.assert(s.sql.value(`SELECT COUNT(*) FROM secObjPrivilege WHERE ${lockKey}`) === '0', 'The patient lock rows remain');
+    locked = false;
+  };
+  s.cleanup(unlock);
+  const reopen = async () => {
+    const response = await h.gotoApp(f.manager, s.config.baseUrl,
+      `/waitinglist/SetupDisplayWaitingList?waitingListId=${encodeURIComponent(f.list.id)}`);
+    h.assert(response && response.status() === 200, 'The waiting-list manager did not reopen');
+    await h.assertNotErrorPage(f.manager, 'waiting-list manager');
+  };
+  const lockedNote = `${s.marker} edit while locked`;
+  await s.step('a row Update for a patient the login has been locked out of is refused with 403 and changes no row', async () => {
+    h.assert(s.sql.value(`SELECT COUNT(*) FROM secObjPrivilege WHERE ${lockKey}`) === '0',
+      'The login already holds a lock on the fixture patient');
+    const before = all();
+    for (const name of lockNames) {
+      s.sql.execute(`INSERT INTO secObjPrivilege (roleUserGroup,objectName,privilege,priority,provider_no)
+        VALUES (${h.sqlString(s.provider)},${h.sqlString(name)},'|o|',0,${h.sqlString(s.provider)})`);
+      locked = true;
+    }
+    const mark = failureMark(s.recorder);
+    const row = f.patientRow(s.patient);
+    await row.locator('textarea').fill(lockedNote);
+    const [response] = await Promise.all([
+      f.manager.waitForResponse(r => r.request().method() === 'POST'
+        && h.pathOnly(r.url()).endsWith('/waitinglist/SetupDisplayWaitingList'), { timeout: 20000 }),
+      row.locator('input[name^="update_"]').click(),
+    ]);
+    await f.manager.waitForLoadState('domcontentloaded');
+    h.assert(response.status() === 403, `An update for a locked patient was answered ${response.status()}, not 403`);
+    h.assert(all() === before, 'An update for a locked patient changed the list');
+    await f.manager.waitForTimeout(1000);
+    consumeExpectedFailure(s.recorder, mark, { status: 403, path: /\/waitinglist\/SetupDisplayWaitingList$/ });
+  });
+  await s.step('while the lock holds, the reopened manager lists the control patient but not the locked one', async () => {
+    await reopen();
+    h.assert(await f.patientRow(f.control).count() === 1, 'The reopened manager lost the control patient');
+    h.assert(await f.patientRow(s.patient).count() === 0, 'The reopened manager still shows the locked patient');
+  });
+  await s.step('once the lock is lifted, the same edit saves, so the refusal came from the lock', async () => {
+    unlock();
+    await reopen();
+    await update(lockedNote, undefined);
+    h.assert(current(s.patient)[0][0] === lockedNote, 'The edit did not save after the lock was lifted');
+    h.assert(current(f.control)[0][0] === `${s.marker} control note`, 'The edit changed the control patient');
+  });
 }
 if (require.main === module) runWorkflow(process.env.WAITING_LIST_ACTION === 'remove' ? 'waiting-list-manager-remove' : 'waiting-list-row-edit',
   workflow, { openPatient: true, openMaster: false });

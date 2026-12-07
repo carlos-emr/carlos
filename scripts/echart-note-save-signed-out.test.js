@@ -588,3 +588,26 @@ test('Close keeps held clinical text until the heartbeat releases it', async () 
   assert.ok(h.editor.value.endsWith('Held clinical text'));
   assert.deepEqual(h.submits(), []);
 });
+
+test('clinical note Save holds chart Close and prompts on browser navigation until its response completes', () => {
+  const h = harness();
+  let closed = false, beforeUnload;
+  h.context.Event = {stop() {}};
+  h.context.window.close = () => { closed = true; };
+  h.context.window.addEventListener = (type, handler) => { beforeUnload = handler; };
+  vm.runInContext(slice('    var closeWithoutSaveMsg;', '    // Bind each newly rendered editor'), h.context);
+  vm.runInContext(slice('    window.addEventListener("beforeunload"', '    window.addEventListener("pagehide"'), h.context);
+  const navigationBlocked = () => {
+    const event = {preventDefault() { this.prevented = true; }};
+    beforeUnload(event);
+    return Boolean(event.prevented && event.returnValue);
+  };
+  assert.equal(navigationBlocked(), false);
+  h.context.saveNoteAjax('save', 'list');
+  h.context.closeEnc({});
+  assert.equal(closed, false);
+  assert.deepEqual(h.alerts, [h.context.noteSavingMessage]);
+  assert.equal(navigationBlocked(), true);
+  h.requests[0].options.onComplete();
+  assert.equal(navigationBlocked(), false);
+});

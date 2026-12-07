@@ -168,6 +168,9 @@ public class LabUploadWs extends AbstractWs {
 
         try {
             audit = importLab(fileName, contents, labType, oscarProviderNo);
+        } catch (ParseException rejected) {
+            return com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("success", 0)
+                    .put("message", rejected.getMessage()).put("audit", "").toString();
         } catch (Exception e) {
             logger.error("Lab upload failed: {}", LogSafe.exceptionTrace(e));
             returnMessage = "{\"success\":0,\"message\":\"Lab upload failed\", \"audit\":\"\"}";
@@ -424,7 +427,7 @@ public class LabUploadWs extends AbstractWs {
             throw new SQLException("Lab has already been uploaded");
         }
         if (outcome != FileUploadCheck.StoreOutcome.STORED) {
-            throw new ParseException("Failed to parse lab", 0);
+            throw new ParseException(java.util.Objects.requireNonNullElse(msgHandler.getRejectionReason(), "Failed to parse lab"), 0);
         }
         // This contains one line; preserve the SOAP response format.
         retVal = audit.get().replace("\n", "").replace("\r", "");

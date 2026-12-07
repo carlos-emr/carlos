@@ -38,6 +38,8 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.appt.ApptUtil;
+import io.github.carlos_emr.carlos.appt.ApptData;
+import io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -115,8 +117,13 @@ public final class AppointmentCutRecord2Action extends ActionSupport {
         // (HTTP 409) instead of removing the newer appointment unseen; a post without a version
         // keeps the unconditional removal this route always had.
         Appointment appt;
+        ApptData[] prepared = new ApptData[1];
         try {
-            appt = scheduleManager.removeAppointment(loggedInInfo, apptNo, AppointmentEditConflict.submittedVersion(request));
+            appt = scheduleManager.removeAppointment(loggedInInfo, apptNo, AppointmentEditConflict.submittedVersion(request),
+                    source -> prepared[0] = ApptUtil.prepareAppointmentClipboard(request, source));
+        } catch (AppointmentClipboardValidationException invalid) {
+            response.sendError(HttpServletResponse.SC_CONFLICT, invalid.getMessage());
+            return NONE;
         } catch (AppointmentUpdateException refused) {
             if (refused.getReason() == AppointmentUpdateException.Reason.STALE_VERSION) {
                 return AppointmentEditConflict.refuse(request, response);
@@ -133,7 +140,7 @@ public final class AppointmentCutRecord2Action extends ActionSupport {
 
         // Copy the form into the session only once the appointment is really gone: a refused
         // (stale) cut must not leave fields behind that Paste would book as a new appointment.
-        ApptUtil.copyAppointmentIntoSession(request);
+        ApptUtil.setAppointmentIntoSession(request, prepared[0]);
 
         // The action name and "id=N" data are the receipt the cut-recovery flow is checked by; the
         // row also names the appointment, its patient and the client address. It is written in this

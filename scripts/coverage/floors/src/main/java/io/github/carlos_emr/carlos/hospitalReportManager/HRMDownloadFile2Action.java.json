@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDownloadFile2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "56062a83146b40b3bfe689c8398e00e0de258c42"
+  },
+  "evidenceSha256": "1a3296084016abeafe92ebad3d46e1b46ebef9f5813e28a85e64d0093c75e8a4"
+}

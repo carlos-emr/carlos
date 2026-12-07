@@ -297,9 +297,14 @@ test('both pages load the shared age parser before js.js and prefill before comp
   assert.ok(fs.existsSync(path.join(RISKCALC, '../../../share/javascript/clinicalCalculatorAge.js')));
 });
 
-test('the chart calculators index passes the patient sex and age to this calculator', () => {
+test('the chart menu and both saved bookmarks keep the retired risk calculation out of clinical use', () => {
   const index = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'jsp', 'encounter', 'calculators.jsp'), 'utf8');
-  assert.match(index, /riskcalc\/index\.html\?sex=\$\{sexEncoded\}&age=\$\{ageEncoded\}/);
+  assert.doesNotMatch(index, /riskcalc\//);
+  assert.match(index, /ViewCoronaryArteryDiseaseRiskPrediction/);
+  const descriptor = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'web.xml'), 'utf8');
+  const rule = descriptor.match(/<security-constraint>(?:(?!<\/security-constraint>)[\s\S])*?riskcalc\/\*(?:(?!<\/security-constraint>)[\s\S])*?<\/security-constraint>/);
+  assert.ok(rule);
+  assert.match(rule[0], /<auth-constraint\s*\/>/);
 });
 
 /*

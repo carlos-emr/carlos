@@ -539,11 +539,12 @@ Ontario, Canada
                     document.forms[0].urgency.checked = "checked";
                 }
 
-                <%if("true".equals(pros.getProperty("appointment.paste.status","false"))) {%>
-                var statusCode = "<carlos:encode value='<%= apptObj.getStatus() %>' context="javaScriptBlock"/>";
-                statusCode = statusCode.substring(0, 1); //the selector only supports setting the first status
-                document.forms[0].status.value = statusCode;
-                <%}%>
+                <% if ("true".equals(pros.getProperty("appointment.paste.status","false"))) {
+                       String pasteStatus = ApptUtil.activeClipboardStatus(apptObj.getStatus(), allStatus);
+                       if (pasteStatus != null) { %>
+                document.forms[0].status.value = "<carlos:encode value='<%= pasteStatus %>' context="javaScriptBlock"/>";
+                <%     }
+                   } %>
                 <%if("true".equals(pros.getProperty("appointment.paste.location","false"))) {%>
                 document.forms[0].location.value = "<carlos:encode value='<%= apptObj.getLocation() %>' context="javaScriptBlock"/>";
                 <%}%>

@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.admin.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -47,12 +48,16 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
 
     private final SecurityDao securityDao = mock(SecurityDao.class);
     private final SecurityManager securityManager = mock(SecurityManager.class);
+    private final UserAdminTargetValidator targetValidator = mock(UserAdminTargetValidator.class);
+    private final io.github.carlos_emr.carlos.utility.LoggedInInfo clinicAdmin =
+            mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
     private SecurityRecordUpdateService service;
     private Security login;
 
     @BeforeEach
     void setUp() {
-        service = new SecurityRecordUpdateService(securityDao, securityManager);
+        service = new SecurityRecordUpdateService(securityDao, securityManager, targetValidator);
+        when(targetValidator.mayAdministerProvider(clinicAdmin, "700123")).thenReturn(true);
         login = new Security();
         login.setSecurityNo(SECURITY_NO);
         login.setUserName("pwlogin");
@@ -69,6 +74,13 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         login.setPassword("stored-password-hash");
         login.setPin("stored-pin");
         when(securityDao.findForUpdate(SECURITY_NO)).thenReturn(login);
+    }
+
+    @Test
+    void shouldRequireAnAuthenticatedAdministratorBeforeLoadingTheLogin() {
+        assertThatThrownBy(() -> service.update(null, form(null, 0, false, UNCHANGED, "****")))
+                .isInstanceOf(SecurityException.class);
+        verify(securityDao, never()).findForUpdate(SECURITY_NO);
     }
 
     /** The form as the edit page renders it for {@link #login}, with the given changes. */
@@ -90,7 +102,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         anotherAdministratorForcesAReset();
 
         // Administrator A, still on the older page, ticks the expiry flag and saves.
-        Outcome outcome = service.update(form(rendered, 1, false, UNCHANGED, "****"));
+        Outcome outcome = service.update(clinicAdmin, form(rendered, 1, false, UNCHANGED, "****"));
 
         assertThat(outcome).isEqualTo(Outcome.STALE);
         assertThat(login.isForcePasswordReset()).as("B's Force password reset survives").isTrue();
@@ -104,7 +116,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         String rendered = SecurityEditVersion.of(login);
         anotherAdministratorForcesAReset();
 
-        Outcome outcome = service.update(form(rendered, 0, false, TYPED_PASSWORD, "4321"));
+        Outcome outcome = service.update(clinicAdmin, form(rendered, 0, false, TYPED_PASSWORD, "4321"));
 
         assertThat(outcome).isEqualTo(Outcome.STALE);
         assertThat(login.getPassword()).isEqualTo("stored-password-hash");
@@ -119,7 +131,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     void shouldSaveUnderTheLock_whenTheFormVersionIsCurrent() {
         String rendered = SecurityEditVersion.of(login);
 
-        Outcome outcome = service.update(form(rendered, 1, true, UNCHANGED, "****"));
+        Outcome outcome = service.update(clinicAdmin, form(rendered, 1, true, UNCHANGED, "****"));
 
         assertThat(outcome).isEqualTo(Outcome.SAVED);
         assertThat(login.getBExpireset()).isEqualTo(1);
@@ -137,7 +149,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         when(securityManager.encodePassword(TYPED_PASSWORD)).thenReturn("new-hash");
         String rendered = SecurityEditVersion.of(login);
 
-        Outcome outcome = service.update(form(rendered, 0, false, TYPED_PASSWORD, "****"));
+        Outcome outcome = service.update(clinicAdmin, form(rendered, 0, false, TYPED_PASSWORD, "****"));
 
         assertThat(outcome).isEqualTo(Outcome.SAVED);
         assertThat(login.getPassword()).isEqualTo("new-hash");
@@ -150,7 +162,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         anotherAdministratorForcesAReset();
 
         // An older page or a hand-built request: last writer wins, as it always did.
-        Outcome outcome = service.update(form(null, 1, false, UNCHANGED, "****"));
+        Outcome outcome = service.update(clinicAdmin, form(null, 1, false, UNCHANGED, "****"));
 
         assertThat(outcome).isEqualTo(Outcome.SAVED);
         assertThat(login.getBExpireset()).isEqualTo(1);
@@ -161,10 +173,10 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAnswerAlreadyStored_whenTheSameFormIsPostedAgainAfterItsOwnSave() {
         SecurityRecordUpdateCommand form = form(SecurityEditVersion.of(login), 1, true, UNCHANGED, "****");
-        assertThat(service.update(form)).isEqualTo(Outcome.SAVED);
+        assertThat(service.update(clinicAdmin, form)).isEqualTo(Outcome.SAVED);
         // The first save stamped lastUpdateDate, so the second click's version no longer matches.
 
-        Outcome repeat = service.update(form);
+        Outcome repeat = service.update(clinicAdmin, form);
 
         assertThat(repeat).isEqualTo(Outcome.ALREADY_STORED);
         verify(securityDao, times(1)).saveEntity(login);
@@ -174,11 +186,11 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheRepeat_whenItCarriesANewPasswordThatCannotBeCompared() {
         when(securityManager.encodePassword(TYPED_PASSWORD)).thenReturn("new-hash");
         SecurityRecordUpdateCommand form = form(SecurityEditVersion.of(login), 0, false, TYPED_PASSWORD, "****");
-        assertThat(service.update(form)).isEqualTo(Outcome.SAVED);
+        assertThat(service.update(clinicAdmin, form)).isEqualTo(Outcome.SAVED);
 
         // Telling whether the stored hash is this password would mean testing it, which the save
         // never does; the repeat is refused and the first click's password stays.
-        Outcome repeat = service.update(form);
+        Outcome repeat = service.update(clinicAdmin, form);
 
         assertThat(repeat).isEqualTo(Outcome.STALE);
         assertThat(login.getPassword()).isEqualTo("new-hash");
@@ -193,7 +205,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
         anotherAdministratorForcesAReset();
 
         // A's stale form asks for exactly what the login now holds: there is nothing to undo.
-        Outcome outcome = service.update(form(rendered, 0, true, UNCHANGED, null));
+        Outcome outcome = service.update(clinicAdmin, form(rendered, 0, true, UNCHANGED, null));
 
         assertThat(outcome).isEqualTo(Outcome.ALREADY_STORED);
         verify(securityDao, never()).saveEntity(any());
@@ -203,7 +215,7 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     void shouldReportNotFound_whenNoLoginHasTheNumber() {
         when(securityDao.findForUpdate(SECURITY_NO)).thenReturn(null);
 
-        assertThat(service.update(form(null, 0, false, UNCHANGED, "****"))).isEqualTo(Outcome.NOT_FOUND);
+        assertThat(service.update(clinicAdmin, form(null, 0, false, UNCHANGED, "****"))).isEqualTo(Outcome.NOT_FOUND);
         verify(securityDao, never()).saveEntity(any());
     }
 
@@ -211,5 +223,53 @@ class SecurityRecordUpdateServiceUnitTest extends CarlosUnitTestBase {
     void shouldNotNameTheCredentials_whenTheCommandIsPrinted() {
         assertThat(form(null, 0, false, TYPED_PASSWORD, "4321").toString())
                 .doesNotContain(TYPED_PASSWORD, "4321").contains("41");
+    }
+
+    @Test
+    void shouldRejectProviderNoChange_whenActorIsNotSuperAdmin() {
+        io.github.carlos_emr.carlos.utility.LoggedInInfo delegatedAdmin =
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(targetValidator.mayAdministerProvider(delegatedAdmin, "700123")).thenReturn(true);
+        when(targetValidator.isSuperAdmin(delegatedAdmin)).thenReturn(false);
+        SecurityRecordUpdateCommand rebind = new SecurityRecordUpdateCommand(
+                SECURITY_NO, "pwlogin", "999998", 0, "2100-01-01",
+                true, "1", "1", UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
+
+        assertThatThrownBy(() -> service.update(delegatedAdmin, rebind))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        assertThat(login.getProviderNo()).isEqualTo("700123");
+        verify(securityDao, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldAllowProviderNoChange_whenActorIsSuperAdmin() {
+        io.github.carlos_emr.carlos.utility.LoggedInInfo superAdmin =
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(targetValidator.mayAdministerProvider(superAdmin, "700123")).thenReturn(true);
+        when(targetValidator.isSuperAdmin(superAdmin)).thenReturn(true);
+        SecurityRecordUpdateCommand rebind = new SecurityRecordUpdateCommand(
+                SECURITY_NO, "pwlogin", "700999", 0, "2100-01-01",
+                true, "1", "1", UNCHANGED, "****", false, false, SecurityEditVersion.of(login));
+
+        Outcome outcome = service.update(superAdmin, rebind);
+
+        assertThat(outcome).isEqualTo(Outcome.SAVED);
+        assertThat(login.getProviderNo()).isEqualTo("700999");
+        verify(securityDao).saveEntity(login);
+    }
+
+    @Test
+    void shouldRejectUpdate_whenStoredLoginOwnerIsOutsideActorScope() {
+        io.github.carlos_emr.carlos.utility.LoggedInInfo delegatedAdmin =
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        when(targetValidator.mayAdministerProvider(delegatedAdmin, "700123")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.update(delegatedAdmin, form(SecurityEditVersion.of(login), 1, false, UNCHANGED, "****")))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+
+        verify(securityDao, never()).saveEntity(any());
     }
 }
