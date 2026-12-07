@@ -21,12 +21,48 @@ Every credential or account lifecycle transition in CARLOS invokes `AccountAcces
 | Event | Call Site | Revocation Scope |
 |---|---|---|
 | Admin login edit (password, PIN, username, provider binding, MFA toggle, forced reset enabled, or expired state) | `SecurityRecordUpdateService` + `SecurityUpdate2Action` | `revokeLogin(..., providerNoBefore, Reason.ADMIN_EDIT, currentSession)` |
-| Admin login deletion | `SecurityDelete2Action` | `revokeLogin(..., providerNo, Reason.LOGIN_DELETED, currentSession)` |
-| Admin MFA secret reset | `MfaActions2Action` | `revokeLogin(..., providerNo, Reason.MFA_RESET, currentSession)` |
+| Admin login deletion | `SecurityDelete2Action` | `deleteLoginAndRevoke(actor, securityNo, currentSession)`: row delete and grant deletion in one transaction, `Reason.LOGIN_DELETED` |
+| Admin MFA secret reset | `MfaActions2Action` | `resetMfaAndRevoke(actor, verifiedLogin, keep)`: secret reset and grant deletion in one transaction, `Reason.MFA_RESET`; `keep` is `null` when the administrator resets their own login |
 | Provider deactivation (`status` transitions to `"0"`) | `admin/providerupdate.jsp` | `revokeIfDeactivated(..., statusBefore, statusAfter, session)` → revokes every login of the provider |
 | Forced password reset completion | `Login2Action#persistNewPassword` | `revokeLogin(null, securityId, providerNo, Reason.PASSWORD_CHANGED, null)` |
 
 **Contributor rule:** Any new endpoint or service that changes a login's password, PIN, MFA enrollment, provider binding, expiration, or active status **must** invoke `AccountAccessRevocationService`.
+
+### One transaction for the change and its grants
+
+A credential change and the deletion of the login's persisted grants (SOAP tokens, OAuth access
+and request tokens) commit or roll back together; browser sessions, pending MFA challenges and
+the liveness cache are expired only after that commit. This matters most for deletion: OAuth
+grants belong to the provider number, so if the login row were deleted first and grant cleanup
+then failed, a retry would find no row and the grants would outlive the login. With one
+transaction a failure leaves the row, its secret and its grants in place, and the administrator
+can retry. `AccountAccessRevocationTransactionIntegrationTest` pins this on real transactions.
+
+`resetMfaAndRevoke` takes the row lock and refuses (returns `false`, answered as HTTP 409) when
+the login changed since the page read it: a different credential version or stored MFA secret.
+First-time enrollment goes through `SecurityManager#enrollMfaSecretIfUnregistered`, which refuses
+when another pending setup enrolled first, so a second window cannot replace a working
+authenticator.
+
+### Session rotation and note locks
+
+The signed-in user's own credential change rotates their session identifier after commit.
+Clinical note locks are owned by session identifier, so `NoteLockSessionHandoff` moves them to
+the new identifier. When that move fails (a transient database error), the old identifier is kept
+on the session and the move is retried before the next note save or autosave decides whether its
+lock is lost; while it is still pending the save answers an unmarked 409, which the editor
+retries, rather than `X-Carlos-Note-Lock-Lost`, which stops autosave.
+
+### OAuth consent login for a provider with several facilities
+
+`/ws/` is exempt from `LoginFilter`'s facility gate, so the consent flow enforces it itself. When
+a consent-page (`/ws/oauth/authorize`) login belongs to a provider with more than one facility,
+`Login2Action` does not bind the OAuth request token: it holds the token on the session
+(`OAuthAuthorizationSessionState#holdTokenForFacilitySelection`) and sends the page to
+`/select_facility`. The consent page shows the facility choices itself and posts the chosen one
+with `ajaxResponse=true`; `SelectFacility2Action` then binds the held token to the provider and
+answers JSON, and consent resumes. Until a facility is chosen, `AuthorizeResource` answers a
+consent approval with `409 facility_selection_required` without spending the consent nonce.
 
 ## Per-Request Liveness Verification and Cache Bounds
 

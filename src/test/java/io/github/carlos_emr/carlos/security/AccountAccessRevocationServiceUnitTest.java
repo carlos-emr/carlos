@@ -491,7 +491,7 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
         login.setId(42);
         login.setUserName("FAKE-login");
         login.setProviderNo("100");
-        login.setPassword("FAKE-hash");
+        login.setPassword("{test-fixture-mfa-login}");
         login.setMfaSecret(encryptedSecret);
         login.setLastUpdateDate(new java.util.Date(1_700_000_000_000L));
         return login;
