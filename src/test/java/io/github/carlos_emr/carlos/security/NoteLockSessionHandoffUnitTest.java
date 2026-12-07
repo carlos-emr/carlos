@@ -160,6 +160,71 @@ class NoteLockSessionHandoffUnitTest {
         verify(noteLocks, never()).transferSessionOwnership(session.getId(), session.getId());
     }
 
+    @Test
+    @DisplayName("should not query the database when there is no previous identifier")
+    void shouldSkipTransfer_whenPreviousIdentifierIsMissing() {
+        assertThat(NoteLockSessionHandoff.transfer(noteLocks, session, null)).isTrue();
+
+        verifyNoInteractions(noteLocks);
+        assertThat(session.getAttribute(NoteLockSessionHandoff.PENDING_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    @DisplayName("should leave cached locks alone when the database reports no moved locks")
+    void shouldKeepCachedLock_whenTransferReportsNothingMoved() {
+        CasemgmtNoteLock cached = lock(41L, previousSessionId);
+        session.setAttribute("casemgmtNoteLock7", cached);
+        when(noteLocks.transferSessionOwnership(previousSessionId, session.getId())).thenReturn(null);
+
+        assertThat(NoteLockSessionHandoff.transfer(noteLocks, session, previousSessionId)).isTrue();
+
+        assertThat(cached.getSessionId()).isEqualTo(previousSessionId);
+    }
+
+    @Test
+    @DisplayName("should update only cached locks of the previous session that the database moved")
+    void shouldUpdateOnlyMatchingCachedLocks_whenSeveralAttributesArePresent() {
+        CasemgmtNoteLock moved = lock(41L, previousSessionId);
+        CasemgmtNoteLock otherOwner = lock(41L, "another-session");
+        CasemgmtNoteLock unprefixed = lock(41L, previousSessionId);
+        session.setAttribute("casemgmtNoteLock7", moved);
+        session.setAttribute("casemgmtNoteLock8", otherOwner);
+        session.setAttribute("casemgmtNoteLock9", "not a lock");
+        session.setAttribute("unrelatedLock", unprefixed);
+        when(noteLocks.transferSessionOwnership(previousSessionId, session.getId())).thenReturn(List.of(41L));
+
+        NoteLockSessionHandoff.transfer(noteLocks, session, previousSessionId);
+
+        assertThat(moved.getSessionId()).isEqualTo(session.getId());
+        assertThat(otherOwner.getSessionId()).isEqualTo("another-session");
+        assertThat(unprefixed.getSessionId()).isEqualTo(previousSessionId);
+    }
+
+    @Test
+    @DisplayName("should remember a previous identifier only once when its transfer fails repeatedly")
+    void shouldRememberIdentifierOnce_whenTransferFailsTwice() {
+        when(noteLocks.transferSessionOwnership(previousSessionId, session.getId()))
+                .thenThrow(new DataAccessResourceFailureException("connection reset"));
+
+        NoteLockSessionHandoff.transfer(noteLocks, session, previousSessionId);
+        NoteLockSessionHandoff.transfer(noteLocks, session, previousSessionId);
+
+        assertThat(session.getAttribute(NoteLockSessionHandoff.PENDING_ATTRIBUTE))
+                .isEqualTo(List.of(previousSessionId));
+    }
+
+    @Test
+    @DisplayName("should ignore a pending-transfer attribute that holds no identifiers")
+    void shouldIgnoreMalformedPendingState_whenResuming() {
+        session.setAttribute(NoteLockSessionHandoff.PENDING_ATTRIBUTE, "not-a-list");
+        assertThat(NoteLockSessionHandoff.resumePending(noteLocks, session)).isTrue();
+
+        session.setAttribute(NoteLockSessionHandoff.PENDING_ATTRIBUTE, new java.util.ArrayList<>(List.of(7, 8L)));
+        assertThat(NoteLockSessionHandoff.resumePending(noteLocks, session)).isTrue();
+
+        verifyNoInteractions(noteLocks);
+    }
+
     private static CasemgmtNoteLock lock(Long id, String sessionId) {
         CasemgmtNoteLock lock = new CasemgmtNoteLock();
         lock.setId(id);

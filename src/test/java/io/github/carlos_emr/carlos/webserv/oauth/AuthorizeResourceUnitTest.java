@@ -230,6 +230,23 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
+    @DisplayName("should refuse approval without a session as an invalid nonce, not a pending facility")
+    void shouldRejectApprove_whenRequestHasNoSession() {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider);
+
+        Response result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatus()).isEqualTo(403);
+        assertThat(result.getEntity()).isEqualTo("invalid_authorization_nonce");
+        assertThat(request.getSession(false)).isNull();
+        verify(provider, never()).finalizeAuthorization(token, null);
+    }
+
+    @Test
     @DisplayName("should bind provider and verifier when nonce is valid")
     void shouldBindProviderAndVerifier_whenNonceValid() {
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);

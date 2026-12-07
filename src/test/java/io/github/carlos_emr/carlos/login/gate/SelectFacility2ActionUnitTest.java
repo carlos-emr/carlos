@@ -370,6 +370,44 @@ class SelectFacility2ActionUnitTest extends CarlosUnitTestBase {
         verify(serviceRequestTokenDao, never()).merge(any());
     }
 
+    @Test
+    @DisplayName("should complete the facility choice when the held OAuth request token has since expired")
+    void shouldSkipBinding_whenHeldRequestTokenNoLongerExists() throws Exception {
+        Facility facility = new Facility();
+        facility.setId(10);
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
+        request.addParameter("nextPage", "provider");
+        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(request.getSession(false), "expiredToken");
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
+        when(facilityDao.find(10)).thenReturn(facility);
+        when(serviceRequestTokenDao.findByTokenId("expiredToken")).thenReturn(null);
+
+        String result = action().execute();
+
+        assertThat(result).isEqualTo("provider");
+        verify(serviceRequestTokenDao, never()).merge(any());
+        assertThat(request.getSession(false).getAttribute(SessionConstants.CURRENT_FACILITY)).isSameAs(facility);
+    }
+
+    @Test
+    @DisplayName("should answer with an empty provider name when the session holds no provider record")
+    void shouldAnswerWithEmptyProviderName_whenSessionHasNoProvider() throws Exception {
+        Facility facility = new Facility();
+        facility.setId(10);
+        request.addParameter(Login2Action.SELECTED_FACILITY_ID, "10");
+        request.addParameter("ajaxResponse", "true");
+        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
+        when(facilityDao.find(10)).thenReturn(facility);
+
+        String result = action().execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getContentAsString())
+                .contains("\"success\":true")
+                .contains("\"providerName\":\"\"")
+                .contains("\"providerNo\":\"999998\"");
+    }
+
     private SelectFacility2Action action() {
         return new SelectFacility2Action(providerDao, facilityDao, serviceRequestTokenDao);
     }

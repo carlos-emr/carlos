@@ -105,4 +105,108 @@ class OAuthAuthorizationSessionStateUnitTest {
         assertThat(OAuthAuthorizationSessionState.consumeNonce(null, "tok", "nonce")).isFalse();
         assertThat(OAuthAuthorizationSessionState.consumeNonce(session, "tok", "  ")).isFalse();
     }
+
+    @Test
+    @DisplayName("should reject null or blank token ids when staging or consuming")
+    void shouldRejectMissingTokenId_whenStagingOrConsuming() {
+        MockHttpSession session = new MockHttpSession();
+        String nonce = OAuthAuthorizationSessionState.stageNonce(session, "tok");
+
+        assertThatThrownBy(() -> OAuthAuthorizationSessionState.stageNonce(session, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(session, null, nonce)).isFalse();
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(session, " ", nonce)).isFalse();
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(session, "tok", null)).isFalse();
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(session, "tok", nonce)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should hand the held facility-selection token over exactly once")
+    void shouldReturnHeldTokenOnce_whenFacilitySelectionCompletes() {
+        MockHttpSession session = new MockHttpSession();
+
+        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, "request-token");
+
+        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isEqualTo("request-token");
+        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isNull();
+    }
+
+    @Test
+    @DisplayName("should hold nothing for a missing session or token, and return nothing without a session")
+    void shouldIgnoreMissingSessionOrToken_whenHoldingForFacilitySelection() {
+        MockHttpSession session = new MockHttpSession();
+
+        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(null, "request-token");
+        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, null);
+        OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, "  ");
+
+        assertThat(session.getAttributeNames().hasMoreElements()).isFalse();
+        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isNull();
+        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(null)).isNull();
+    }
+
+    @Test
+    @DisplayName("should refuse a held facility-selection value that is not a token id, and remove it")
+    void shouldDiscardMalformedHeldValue_whenTakingFacilitySelectionToken() {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("oauth.login.facilitySelectionToken", 42);
+        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isNull();
+        assertThat(session.getAttribute("oauth.login.facilitySelectionToken")).isNull();
+
+        session.setAttribute("oauth.login.facilitySelectionToken", " ");
+        assertThat(OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session)).isNull();
+        assertThat(session.getAttribute("oauth.login.facilitySelectionToken")).isNull();
+    }
+
+    @Test
+    @DisplayName("should restore only well-formed nonce entries and leave no order list when none survive")
+    void shouldSkipMalformedEntries_whenRestoringNonces() {
+        String prefix = OAuthAuthorizationSessionState.nonceAttribute("");
+        Map<String, String> malformed = new LinkedHashMap<>();
+        malformed.put(null, "nonce-a");
+        malformed.put("unrelated.attr", "nonce-b");
+        malformed.put(prefix, "nonce-c");
+        malformed.put(prefix + "blank", " ");
+        malformed.put(prefix + "missing", null);
+        MockHttpSession empty = new MockHttpSession();
+
+        OAuthAuthorizationSessionState.restoreNonces(empty, malformed);
+
+        assertThat(empty.getAttributeNames().hasMoreElements()).isFalse();
+        assertThat(OAuthAuthorizationSessionState.snapshotNonces(empty)).isEmpty();
+
+        malformed.put(prefix + "tok", "nonce-ok");
+        MockHttpSession target = new MockHttpSession();
+        OAuthAuthorizationSessionState.restoreNonces(target, malformed);
+        assertThat(OAuthAuthorizationSessionState.snapshotNonces(target)).containsExactly(Map.entry(prefix + "tok", "nonce-ok"));
+        OAuthAuthorizationSessionState.restoreNonces(null, malformed);
+        OAuthAuthorizationSessionState.restoreNonces(target, Map.of());
+        OAuthAuthorizationSessionState.restoreNonces(target, null);
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(target, "tok", "nonce-ok")).isTrue();
+    }
+
+    @Test
+    @DisplayName("should ignore stale, foreign or duplicate names in the stored nonce order")
+    void shouldIgnoreInvalidOrderEntries_whenLoadingStoredOrder() {
+        String prefix = OAuthAuthorizationSessionState.nonceAttribute("");
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(prefix + "live", "nonce-live");
+        session.setAttribute(prefix + "notString", 7);
+        session.setAttribute(prefix + "blankNonce", " ");
+        List<Object> order = new ArrayList<>();
+        order.add(5);
+        order.add("unrelated.attr");
+        order.add(prefix + "gone");
+        order.add(prefix + "notString");
+        order.add(prefix + "live");
+        order.add(prefix + "live");
+        session.setAttribute("oauth.authorize.nonceOrder", order);
+
+        Map<String, String> snapshot = OAuthAuthorizationSessionState.snapshotNonces(session);
+
+        assertThat(snapshot).containsExactly(Map.entry(prefix + "live", "nonce-live"));
+        String staged = OAuthAuthorizationSessionState.stageNonce(session, "next");
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(session, "live", "nonce-live")).isTrue();
+        assertThat(OAuthAuthorizationSessionState.consumeNonce(session, "next", staged)).isTrue();
+    }
 }
