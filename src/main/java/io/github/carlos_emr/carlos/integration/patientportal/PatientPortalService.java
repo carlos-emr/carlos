@@ -103,7 +103,9 @@ public class PatientPortalService implements Closeable {
             "booking prompt not found", PatientPortalService.CHOICE_NOT_PENDING_DETAIL,
             PatientPortalService.CHOICE_WITHDRAWN_DETAIL, PatientPortalService.CHOICE_EXPIRED_DETAIL,
             PatientPortalService.CHOICE_RESULT_CONFLICT_DETAIL,
-            "key_missing", "key_revoked", "key_changed");
+            "key_missing", "key_revoked", "key_changed",
+            PatientPortalException.MODULE_DISABLED_DETAIL,
+            PatientPortalException.MODULE_SWITCHES_UNAVAILABLE_DETAIL);
 
     /**
      * The portal's {@code 409} details for a choice result (carlos-portal README, "Offered times").

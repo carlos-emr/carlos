@@ -30,35 +30,24 @@
 
 package io.github.carlos_emr.carlos.report.data;
 
-import java.io.IOException;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Hashtable;
-
-import net.sf.jasperreports.engine.JRParameter;
-import net.sf.jasperreports.engine.JasperReport;
 
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.LogLetters;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.logging.log4j.Logger;
-
-
-import io.github.carlos_emr.OscarDocumentCreator;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 
 /**
- * @author jay
+ * Manages stored patient letter template records and generation logs.
+ *
+ * @since 2006-11-06
  */
-
-
 public class ManageLetters {
-
-    private static Logger logger = MiscUtils.getLogger();
 
     private ReportLettersDao reportLettersDao = SpringUtils.getBean(ReportLettersDao.class);
     private LogLettersDao logLettersDao = SpringUtils.getBean(LogLettersDao.class);
@@ -96,59 +85,12 @@ public class ManageLetters {
         return true;
     }
 
-    //method getReport for id
-    public JasperReport getReport(String id) {
-        JasperReport jasperReport = null;
-
-        ReportLetters r = reportLettersDao.find(Integer.parseInt(id));
-        if (r != null) {
-            OscarDocumentCreator osc = new OscarDocumentCreator();
-            jasperReport = osc.getJasperReport(r.getReportFile());
-        }
-        return jasperReport;
-    }
-
-    public static String[] getReportParams(JasperReport jasperReport) {
-        JRParameter[] jrp = jasperReport.getParameters();
-
-        ArrayList<String> list = new ArrayList<String>();
-        if (jrp != null) {
-            for (int i = 0; i < jrp.length; i++) {
-                if (!jrp[i].isSystemDefined()) {
-                    list.add(jrp[i].getName());
-                    MiscUtils.getLogger().debug("JRP " + i + " :" + jrp[i].getName());
-                }
-            }
-
-        }
-        String[] s = new String[list.size()];
-        return list.toArray(s);
-    }
-
-    //method to write file to stream
-    public void writeLetterToStream(String id, OutputStream out) {
-        ReportLetters r = reportLettersDao.find(Integer.parseInt(id));
-
-        if (r != null) {
-            try {
-                // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- binary report file bytes written to stream, not HTML response
-                out.write(r.getReportFile(), 0, r.getReportFile().length);
-            } catch (IOException e) {
-                logger.error("Error", e);
-            }
-        } else {
-            logger.error("Could not find letter for id: {}", LogSafe.sanitize(id)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        }
-
-    }
-
-
-    //method to validate xml
-
     //method to list active reports
     public ArrayList<Hashtable<String, Object>> getActiveReportList() {
 
         ArrayList<Hashtable<String, Object>> list = new ArrayList<Hashtable<String, Object>>();
+        PatientLetterTemplateParser parser = new PatientLetterTemplateParser(
+                SpringUtils.getBean(PatientLetterTokenLoader.class).knownTokens());
 
         for (ReportLetters l : reportLettersDao.findCurrent()) {
             Hashtable<String, Object> h = new Hashtable<String, Object>();
@@ -157,23 +99,10 @@ public class ManageLetters {
             h.put("report_name", l.getReportName());
             h.put("file_name", l.getFileName());
             h.put("date_time", l.getDateTime());
+            h.put("usable", Boolean.valueOf(parser.accepts(l.getReportFile())));
             list.add(h);
         }
         return list;
-    }
-
-    public Hashtable<String, Object> getReportData(String id) {
-        Hashtable<String, Object> h = null;
-        ReportLetters l = reportLettersDao.find(Integer.parseInt(id));
-        if (l != null) {
-            h = new Hashtable<String, Object>();
-            h.put("ID", l.getId().toString());
-            h.put("provider_no", l.getProviderNo());
-            h.put("report_name", l.getReportName());
-            h.put("file_name", l.getFileName());
-            h.put("date_time", l.getDateTime());
-        }
-        return h;
     }
 
     public void logLetterCreated(String providerNo, String reportId, String[] demos) {

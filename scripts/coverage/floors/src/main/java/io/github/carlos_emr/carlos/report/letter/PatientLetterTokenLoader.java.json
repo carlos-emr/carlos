@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTokenLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.61702127659575,
+    "instructions": 96.3917525773196,
+    "branches": 78.57142857142857,
+    "sourceBlob": "12dc967cba839207be335a1bb53187445af48a13"
+  },
+  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+}

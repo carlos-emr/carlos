@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
@@ -46,7 +47,27 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
 
     private final String cmd = "eConsult";
     private final String backendEconsultUrl = CarlosProperties.getInstance().getProperty("backendEconsultUrl");
-    private ConsultationManager consultationManager = SpringUtils.getBean(ConsultationManager.class);
+    private final transient ConsultationManager consultationManager;
+
+    /**
+     * Constructs an {@code EctDisplayEconsult2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayEconsult2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ConsultationManager.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayEconsult2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param consultationManager ConsultationManager for eConsult lookups
+     */
+    public EctDisplayEconsult2Action(SecurityInfoManager securityInfoManager,
+            ConsultationManager consultationManager) {
+        super(securityInfoManager);
+        this.consultationManager = consultationManager;
+    }
 
     /**
      * Generates the eConsult module in the eChart, making it so that when the user clicks on the title it takes them to the demographic's eConsults, when they click the

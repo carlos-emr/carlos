@@ -62,8 +62,8 @@ class DevcontainerSecurityMigrationReapplyRegressionTest {
     private static final Path REAPPLY_SCRIPT =
             Path.of(".devcontainer", "db", "scripts", "reapply_security_migrations.sh");
     private static final Set<String> SCHEMA_GUARDED_MIGRATIONS = Set.of(
-            "V1.0.83__mycarlos_accepted_device_approval.sql",
-            "V1.0.84__mycarlos_sender_outbox.sql");
+            "V1.0.84__mycarlos_accepted_device_approval.sql",
+            "V1.0.85__mycarlos_sender_outbox.sql");
     private static final Pattern SECURITY_TABLES =
             Pattern.compile("secObjectName|secObjPrivilege|secPrivilege|secRole|secUserRole");
     private static final Pattern PLAIN_INSERT =

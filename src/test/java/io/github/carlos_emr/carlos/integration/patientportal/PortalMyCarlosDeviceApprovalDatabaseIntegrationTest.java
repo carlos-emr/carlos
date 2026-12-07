@@ -67,12 +67,12 @@ import org.springframework.orm.jpa.JpaTransactionManager;
  * Spring {@link JpaTransactionManager}, real commits and real rollbacks, in one of two modes:
  *
  * <ul>
- * <li><b>H2 (the default; runs in every build).</b> The committed V1.0.83 DDL with the MariaDB-only clauses
+ * <li><b>H2 (the default; runs in every build).</b> The committed V1.0.84 DDL with the MariaDB-only clauses
  * rewritten for H2 (see {@link #h2Ddl}). Every database is unique and destroyed after the class.</li>
  * <li><b>MariaDB (opt in).</b> Set {@code -Dmycarlos.approval.test.credentials=<file>}, a JSON file with {@code url},
  * {@code username}, {@code password} and {@code schema}. The schema must be a scratch schema whose name contains
  * {@code scratch} or {@code runtime} (the test deletes every approval row in it before each test), already migrated
- * to V1.0.83 or later, with patients 1 and 2 in {@code demographic}. The DDL is then the migration itself, nothing is
+ * to V1.0.84 or later, with patients 1 and 2 in {@code demographic}. The DDL is then the migration itself, nothing is
  * bridged, and {@code BINARY}, {@code <=>}, {@code FOR UPDATE}, the collations and the CHECKs run under MariaDB.
  * <b>The MariaDB mode has not been run by its author</b> (no scratch schema was available when it was written); the
  * first run may need small fixes to the reset or to the expected error text.</li>
@@ -105,7 +105,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
     private static final String UNIQUE_REFUSED = "(?is).*(Unique index|Duplicate entry).*";
     private static final String FOREIGN_KEY_REFUSED = "(?is).*(Referential integrity|foreign key constraint fails).*";
     private static final Path MIGRATION = Path.of(System.getProperty("basedir", "."),
-            "database/mysql/migration/common/V1.0.83__mycarlos_accepted_device_approval.sql");
+            "database/mysql/migration/common/V1.0.84__mycarlos_accepted_device_approval.sql");
     private static final int PATIENT = 1;
     private static String url;
     private static EntityManagerFactory factory;

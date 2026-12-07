@@ -1,0 +1,50 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "4c49f157feae448b86deda55529f5403d4b12751",
+  "baselineLane": "Java 25 prescribing, favourites, medication history, REST JSON and XML, CDS exchange, HL7 and H2 DAO tests on this source version. All 1872 cases across 26 suites passed. The measured Drug class and nested classes match a separate compilation. The retained release floor uses the full 13-execution comparison.",
+  "baselineReportSha256": "f754186e6746891c565f30639876d546dfc1f852ed73448ea53f9ffc80360c5d",
+  "baselineSourceTree": "4f6bd8bf4314013e401e995b3985e5be3bf94987",
+  "baselineTestSourceTree": "c3a7861ec6f243b3393042230a2feecedde96e07",
+  "comparisonSha256": "4b867f41b541ff8a2b1a0ae0afbc2fe3c56822deffce5e5149ba9ce5a28cd4cc",
+  "exclusions": {},
+  "executionDataSha256": "3edc658c2b7229d4d7d54a15d4c2bd7669351198463e375d92366c689269564f",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "dad2d31ee5bc1ebc1458602ba799e9ec5b249755"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "previousEvidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31",
+      "previousSourceBlob": "d5cc3aeeca9ec128a682f361cb5b604a94a9e5e7",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "4f6bd8bf4314013e401e995b3985e5be3bf94987",
+  "verificationInputs": [
+    {
+      "name": "Prescription persistence, medication history and exchange",
+      "selectedProductionClassCount": 4,
+      "selectedProductionClassSetSha256": "c848f16979cfd4c21dbc075b0168af692c2bb7be66c22e5c569b672f312a55a7",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 1872
+      },
+      "surefireReportSetSha256": "39752297e22d27360b9f18c88e7801c3891e44d2fbae00af8078162154871d6b",
+      "surefireXmlFiles": 26
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

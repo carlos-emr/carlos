@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 
 import jakarta.servlet.http.Cookie;
@@ -175,15 +176,21 @@ public class Logout2Action extends ActionSupport {
      *   <li>Extract user ID from session for audit logging</li>
      *   <li>Invalidate session to clear all attributes and prevent reuse</li>
      *   <li>Log logout event with user ID and client IP address</li>
-     *   <li>Clear all browser cookies by setting maxAge to 0</li>
+     *   <li>Expire every cookie the request carried, at the context path and at {@code /}</li>
      * </ol>
      *
      * <p>Cookie cleanup creates fresh deletion cookies (empty value, maxAge=0) for each
      * cookie name found in the request, avoiding reflection of attacker-controlled cookie
-     * values into Set-Cookie response headers:
+     * values into Set-Cookie response headers. A browser sends a cookie's name and value but
+     * not the path it was set with, and only a deletion at that same path removes it, so each
+     * name is expired at every path {@code deletionPaths(contextPath)} returns: the context path,
+     * where the session cookie lives, and {@code /}, where the eForm generator and the download
+     * scripts set theirs (just {@code /} at the root context). For each name and path it:
      * <ul>
-     *   <li>Creates a new Cookie per name with an empty value</li>
-     *   <li>Copies only identity attributes (path, domain) from the original cookie</li>
+     *   <li>Creates a new Cookie with that name and an empty value</li>
+     *   <li>Sets the path from {@code deletionPaths(contextPath)}; the original cookie's path is
+     *       never copied (the request does not carry it)</li>
+     *   <li>Keeps the original cookie's domain only when the request reported one</li>
      *   <li>Sets maxAge to 0 for immediate browser deletion</li>
      *   <li>Sets Secure (conditional on HTTPS), HttpOnly, and SameSite=Strict</li>
      *   <li>Adds the fresh deletion cookie to the response</li>
@@ -203,42 +210,108 @@ public class Logout2Action extends ActionSupport {
      */
     // FindSecBugs INSECURE_COOKIE/COOKIE_USAGE: logout writes empty maxAge(0) deletion cookies only.
     // Do not add persistent or sensitive cookie writes under this suppression.
-    @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE"}, justification = "logout only creates empty maxAge(0) deletion cookies with HttpOnly and SameSite=Strict, and Secure when the request is over HTTPS; it does not store sensitive cookie data")
+    @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE", "UNVALIDATED_REDIRECT"}, justification = "logout only creates empty maxAge(0) deletion cookies with HttpOnly and SameSite, and redirects only to a server-pinned ONE ID endSessionUrl built by OneIdLogoutService")
     public String logout() {
 
         // Retrieve existing session without creating new one
         HttpSession session = request.getSession(false);
+        String oneIdHandleSnapshot = null;
+        Integer actorSecurityNo = null;
 
         // Invalidate session and log logout event if session exists
         if (session != null) {
             String user = (String) session.getAttribute("user");
+            Object directHandle = session.getAttribute(io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
+            Object stepUpHandle = session.getAttribute(
+                    io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
+            if (directHandle instanceof String s && !s.isBlank()) {
+                oneIdHandleSnapshot = s;
+            } else if (stepUpHandle instanceof String s && !s.isBlank()) {
+                oneIdHandleSnapshot = s;
+            }
+            io.github.carlos_emr.carlos.utility.LoggedInInfo info =
+                    io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (info != null && info.getLoggedInSecurity() != null) {
+                actorSecurityNo = info.getLoggedInSecurity().getSecurityNo();
+            }
+
             PendingMfaChallenges.clearFromSession(session);
-            // Invalidate session to prevent session fixation attacks
+            // ALWAYS invalidate local session immediately before any DB or broker calls.
             session.invalidate();
             // Log logout event for audit trail (only if user was logged in)
             if (user != null) {
-                LogAction.addLog(user, LogConst.LOGOUT, LogConst.CON_LOGIN, "", request.getRemoteAddr());
+                try {
+                    LogAction.addLog(user, LogConst.LOGOUT, LogConst.CON_LOGIN, "", request.getRemoteAddr());
+                } catch (RuntimeException ignoredAuditErr) {
+                    // Local session is already destroyed; never fail logout on audit/maintenance barrier.
+                }
             }
         }
 
-        // Clear all browser cookies to ensure complete logout
+        // Delete deployment-owned ONE ID cookies at their exact issued paths (<contextPath> and <contextPath>/oneId).
+        io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService
+                .clearDeploymentOneIdCookies(request, response);
+
+        // Clear deployment session cookie using its exact context path without disturbing sibling apps.
+        String contextPath = request.getContextPath();
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
-            for (Cookie cookie : cookies) {
-                // Create a fresh deletion cookie to avoid reflecting attacker-controlled values
-                Cookie deletion = new Cookie(cookie.getName(), "");
-                deletion.setMaxAge(0);
-                deletion.setPath("/");
-                // Preserve domain if it was set on the original cookie
-                if (cookie.getDomain() != null) {
-                    deletion.setDomain(cookie.getDomain());
+            for (String path : deletionPaths(contextPath)) {
+                for (Cookie cookie : cookies) {
+                    if (io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCookie.isAssuranceCookieName(cookie.getName())
+                            || io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie.isCorrelationCookieName(cookie.getName())) {
+                        continue;
+                    }
+                    Cookie deletion = new Cookie(cookie.getName(), "");
+                    deletion.setMaxAge(0);
+                    deletion.setPath(path);
+                    if (cookie.getDomain() != null) {
+                        deletion.setDomain(cookie.getDomain());
+                    }
+                    // Browsers reject Secure cookies set over HTTP, including deletions.
+                    deletion.setSecure(request.isSecure());
+                    deletion.setHttpOnly(true);
+                    deletion.setAttribute("SameSite", "JSESSIONID".equals(cookie.getName()) ? "Lax" : "Strict");
+                    response.addCookie(deletion);
                 }
-                deletion.setSecure(request.isSecure());
-                deletion.setHttpOnly(true);
-                deletion.setAttribute("SameSite", "Strict");
-                response.addCookie(deletion);
             }
         }
+
+        request.setAttribute("logoutCompleted", Boolean.TRUE);
+
+        // Only resolve ONE ID logout orchestration when the departed session actually held a ONE ID grant.
+        if (oneIdHandleSnapshot != null) {
+            try {
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService oneIdLogoutService =
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.class);
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.FullLogoutOutcome outcome =
+                        oneIdLogoutService.handleFullCarlosLogout(
+                                oneIdHandleSnapshot, actorSecurityNo, request, response, request.getRemoteAddr());
+                if (outcome.endSessionRedirectUrl() != null && !outcome.endSessionRedirectUrl().isBlank()) {
+                    response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+                    response.setHeader("Pragma", "no-cache");
+                    response.setHeader("Referrer-Policy", "no-referrer");
+                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                    response.setHeader("Location", outcome.endSessionRedirectUrl());
+                    return NONE;
+                }
+                if (outcome.brokerLogoutDeferred()) {
+                    request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
+                }
+            } catch (RuntimeException oneIdErr) {
+                request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
+            }
+        }
+
         return SUCCESS;
+    }
+
+    /** The context path where the session cookie lives, then the root; just the root at the root context. */
+    static List<String> deletionPaths(String contextPath) {
+        if (contextPath == null || contextPath.isEmpty() || "/".equals(contextPath)) {
+            return List.of("/");
+        }
+        return List.of(contextPath, "/");
     }
 }

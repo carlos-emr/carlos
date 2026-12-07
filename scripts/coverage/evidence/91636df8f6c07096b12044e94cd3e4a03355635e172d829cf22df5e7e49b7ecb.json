@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "82838de646ba75cd7f604b36c577e33d50ca6de9",
+  "comparisonSha256": "e35757c36b01712a2679bb7176354d9c5202b34f1f30569210f449fc961f47c6",
+  "baselineCommit": "12b003822f7fe65c0683afa395ec212313e0d082",
+  "baselineSourceTree": "82838de646ba75cd7f604b36c577e33d50ca6de9",
+  "baselineTestSourceTree": "7dbbf5d80fbccdffb069ead17874b7ac87611339",
+  "baselineReportSha256": "63c9862f96c83774c7adf75991abb462963c01fff9d5d8b849ad45f3aad9b62d",
+  "baselineExecutionDataSha256": "68cdc37e307436166c26fd0983ed946ddb3984682198c7157338f5244dfb3fc0",
+  "baselineLane": "PR #6578 patient letter atomic sandbox follow-up: focused Ubuntu-distributed OpenJDK 25 JUnit 6 run under JaCoCo 0.8.16 on the exact candidate patient letter production and test classes, using cached unchanged framework support classes and hash-verified bundled fonts. Real POSIX permission and cleanup tests and mocked ACL create/verification tests ran on Linux. No native non-POSIX filesystem was tested.",
+  "baselineSelectedTestClasses": [
+    "PatientLetterPdfServiceUnitTest",
+    "PatientLetterPdfServiceRenderUnitTest (four positive render methods)"
+  ],
+  "baselineTestCounts": {
+    "tests": 17,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterPdfService.java": {
+      "instructions": 85.88516746411483,
+      "branches": 70.6896551724138,
+      "lines": 81.30841121495327,
+      "sourceBlob": "ffcc9ccbfbb5ebcaf393746c08484b66cc824428"
+    }
+  },
+  "exclusions": {}
+}

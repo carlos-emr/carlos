@@ -59,9 +59,33 @@ public class InrBillingRecordUpdate2Action extends ActionSupport {
     private final HttpServletRequest request = ServletActionContext.getRequest();
     private final HttpServletResponse response = ServletActionContext.getResponse();
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final BillingInrDao billingInrDao = SpringUtils.getBean(BillingInrDao.class);
-    private final BillingServiceDao billingServiceDao = SpringUtils.getBean(BillingServiceDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient BillingInrDao billingInrDao;
+    private final transient BillingServiceDao billingServiceDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public InrBillingRecordUpdate2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(BillingInrDao.class),
+                SpringUtils.getBean(BillingServiceDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param billingInrDao BillingInrDao the injected collaborator
+     * @param billingServiceDao BillingServiceDao the injected collaborator
+     */
+    public InrBillingRecordUpdate2Action(SecurityInfoManager securityInfoManager,
+            BillingInrDao billingInrDao,
+            BillingServiceDao billingServiceDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingInrDao = billingInrDao;
+        this.billingServiceDao = billingServiceDao;
+    }
 
     /**
      * Validates input codes, then updates or deletes the specified INR billing record.

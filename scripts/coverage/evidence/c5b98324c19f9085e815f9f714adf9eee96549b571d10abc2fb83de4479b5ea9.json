@@ -1,0 +1,110 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "5bcb4b5a6cfa62bf9099cc61bd3022ae85658541",
+  "baselineLane": "Java 25 CDS carrier normalization, retained medication reconciliation, and REST drug history and serialization tests. All 239 cases across 6 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "5e4a846e1f14d9827a5df9a23fab8a23600dd96eec865598d61f9d264d9bc6fe",
+  "baselineSourceTree": "d492217799a2e4d4da0f15202b4f5af514faf3c0",
+  "baselineTestSourceTree": "f6d15ad91994961a4b9cb687ca3252c4886e3159",
+  "comparisonSha256": "e4b12755ce751fe32c71cce9f8d8822b4173b8f9d3b00a14c9dfc4dfd1772892",
+  "exclusions": {},
+  "executionDataSha256": "1bc6401b0f77081f201989759271cde4f6bc6ac801460824a3bcece2e5211b8d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "branches": 71.22641509433963,
+      "instructions": 92.53682487725041,
+      "lines": 91.1522633744856,
+      "sourceBlob": "50ad3690dd08b11f1195c49bca501a722f479df8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "branches": 69.26406926406926,
+      "instructions": 80.85284280936455,
+      "lines": 79.15632754342431,
+      "sourceBlob": "33954dc2bbf39fb8aac64d79a9976cf8cf06ce32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": {
+      "branches": 86.81318681318682,
+      "instructions": 94.77434679334917,
+      "lines": 98.78048780487805,
+      "sourceBlob": "290f69b853e038ba78723bd137d5fd308449c682"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "e6fe14638030c8ff0aa1e2ecb61d6a89bb83417a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "branches": 80.76923076923077,
+      "instructions": 93.56521739130434,
+      "lines": 95.53571428571429,
+      "sourceBlob": "620c433906555832d268328e7863c12734831875"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "previousEvidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31",
+      "previousSourceBlob": "780db22cb32b348a5d0701e8f4883843a6930c8d",
+      "previouslyRequired": {
+        "branches": 71.4622641509434,
+        "instructions": 92.45847176079734,
+        "lines": 91.17043121149898
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "bff680b408818c5ed2de0dc6fc176187ef14a993",
+      "previouslyRequired": {
+        "branches": 84.86238532110092,
+        "instructions": 95.70853822083147,
+        "lines": 95.822454308094
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": {
+      "previousEvidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31",
+      "previousSourceBlob": "fc183971152b4fe533959d40ed525fa34d5e4c7e",
+      "previouslyRequired": {
+        "branches": 86.20689655172414,
+        "instructions": 94.20289855072464,
+        "lines": 98.76543209876543
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "9127cf33746f52c1ab2c6a91c1c3c74b07863b00",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "0eda83adc0a16071e22021deb15878917065dfec",
+      "previouslyRequired": {
+        "branches": 87.77777777777777,
+        "instructions": 96.8063872255489,
+        "lines": 96.84210526315789
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "d492217799a2e4d4da0f15202b4f5af514faf3c0",
+  "verificationInputs": [
+    {
+      "name": "Original and current CDS carriers, manually edited strengths and PRN, archived dose and form, pre-baseline dispense units, UTF-8 ingredient text and REST history access",
+      "selectedProductionClassCount": 16,
+      "selectedProductionClassSetSha256": "9a6f8b4c70ef880efa21617a8ff7f036b6b9f043e81142c47f77237bc741f7d9",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 239
+      },
+      "surefireReportSetSha256": "f988ce8472a427ad72f577fe6d2a4c551e7fc254f05ee31925c1ad514a8accc2",
+      "surefireXmlFiles": 6
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

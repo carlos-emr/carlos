@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -47,7 +48,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Restores a previously deleted eForm template to the live library.
  *
- * <p>POST-only; requires the {@code _eform} write privilege. The {@code fid} parameter must be a
+ * <p>POST-only and requires library write access. The {@code fid} parameter must be a
  * positive integer, otherwise the request is rejected with 400 rather than silently restoring
  * nothing (issue #3571).
  */
@@ -75,13 +76,12 @@ public class RestoreEForm2Action extends ActionSupport {
         // that bypasses it. The delete sibling (DelEForm2Action) has carried this guard since it
         // was fixed; restore was missed.
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         // EFormUtil.restoreEForm parses fid with a lenient converter that maps non-numeric input
         // to 0, so an unvalidated "abc" would restore nothing yet report success. Require a

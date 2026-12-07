@@ -143,7 +143,6 @@ public class LoginFilter implements Filter {
      *   <li>Login/logout pages ({@code /index}, {@code /logoutPage}, {@code /logout}, {@code /login})</li>
      *   <li>Forced password-reset entrypoints ({@code /forcepasswordreset}, {@code /forcepasswordresetSubmit})</li>
      *   <li>Public static resources (images, CSS, JavaScript, fonts)</li>
-     *   <li>Lab upload endpoints (for external lab system integration)</li>
      *   <li>PDF generation servlets (for external document generation)</li>
      *   <li>Web services (/ws/* for SOAP/REST APIs)</li>
      *   <li>CSRF Guard endpoints (/csrfguard)</li>
@@ -152,6 +151,10 @@ public class LoginFilter implements Filter {
      *
      * <p>SECURITY NOTE: Any URL added to this list will be publicly accessible
      * without authentication. Ensure no PHI-exposing endpoints are included.
+     * The lab upload routes, {@code /signature_pad/}, {@code /LabViewForPdfGenerationServlet} and
+     * {@code /oscarFacesheet/token_error.jsp} were removed: each needs a session, and an
+     * exemption only let an anonymous caller start an upload or mint a session. Never restore a
+     * sessionless lab upload without verifying its signature before anything is written.
      * Exempting a POST endpoint from this filter does not exempt it from CSRFGuard; for example,
      * {@code /forcepasswordresetSubmit} must remain CSRF-protected and must validate the staged
      * credential-cache token before changing a password.
@@ -176,15 +179,12 @@ public class LoginFilter implements Filter {
             // the runtime signature stamp, which needed its own explicit allowance for the same
             // reason. LoginFilterUnitTest pins both.
             "/library/flatpickr/",
-            "/signature_pad/",
             "/share/css/",
             // Static calendar widget assets (no PHI): legacy eForms reference them relatively, and
             // the sessionless browser-PDF renderer must fetch them like /share/css/ above.
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
-            "/lab/CMLlabUpload",
-            "/lab/newLabUpload",
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -193,8 +193,6 @@ public class LoginFilter implements Filter {
             "/forcepasswordresetSubmit",
             "/loginfailed",
             "/eformViewForPdfGenerationServlet",
-            "/LabViewForPdfGenerationServlet",
-            "/oscarFacesheet/token_error.jsp",
             "/ws/",
             // Session-less renderer surface (loopback-only). These routes are exempt from the login
             // redirect because each servlet performs its OWN authorization: the render page accepts a
@@ -216,7 +214,19 @@ public class LoginFilter implements Filter {
 		"/mfa/",
 		// Heartbeat endpoint must be reachable without an active session so windows
 		// can detect server-side logout/timeout even after the session has been destroyed
-		"/status/SessionHeartbeat"
+		"/status/SessionHeartbeat",
+		// Public/pre-auth Ontario ONE ID protocol endpoints (each enforces Ontario region,
+		// HTTP method allowlist, and single-use attempt/pre-auth grant state internally;
+		// authenticated routes /oneId/connect, /oneId/linkStart, /oneId/linkConfirm remain protected).
+		"/oneId/login",
+		"/oneId/callback",
+		"/oneId/callbackContinue",
+		"/oneId/directChallenge",
+		"/oneId/uaoSelect",
+		"/oneId/jwks",
+		"/oneId/status",
+		"/oneId/logoutReturn",
+		"/oneId/backchannelLogout"
     };
 
     private static final String[] PENDING_FACILITY_SELECTION_URLS = {
@@ -273,8 +283,6 @@ public class LoginFilter implements Filter {
             "/index",
             "/loginfailed",
             "/eformViewForPdfGenerationServlet",
-            "/LabViewForPdfGenerationServlet",
-            "/oscarFacesheet/token_error.jsp",
             "/ws/",
             // Session-less renderer surface (loopback-only). These routes must not refresh the
             // authenticated session's inactivity timer (this list controls the timer only, not the
@@ -386,7 +394,10 @@ public class LoginFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         String contextPath = httpRequest.getContextPath();
-        String requestURI = httpRequest.getRequestURI();
+        // Exemptions are judged against the path the container mapped and Struts dispatches
+        // (S2-086), not the raw URI: /carlos/ws/%2e%2e/admin/x starts with the exempt /ws/ prefix
+        // as sent, but Tomcat decodes and normalises it to /admin/x, which is what runs.
+        String requestURI = contextPath + io.github.carlos_emr.carlos.app.ContainerRequestPath.of(httpRequest);
         String InActivityLimitInMins = CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS");
         if (InActivityLimitInMins == null || InActivityLimitInMins.trim().isEmpty()) {
             InActivityLimitInMins = "60";
@@ -667,6 +678,9 @@ public class LoginFilter implements Filter {
      * @return {@code true} only when a non-blank {@code user} attribute is present
      */
     private static boolean hasAuthenticatedUser(HttpSession session) {
+        if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
+            return false;
+        }
         Object user = session.getAttribute("user");
         if (user == null) {
             return false;

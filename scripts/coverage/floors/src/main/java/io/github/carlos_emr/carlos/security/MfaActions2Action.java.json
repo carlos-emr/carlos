@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/security/MfaActions2Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "ca61d0879a8974e5d2fe20359f3e4b337f63cb64",
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}

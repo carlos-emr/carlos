@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE struts PUBLIC
+        "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN"
+        "https://struts.apache.org/dtds/struts-6.5.dtd">
+<!--
+  SPDX-License-Identifier: GPL-2.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+-->
+<!--
+  Struts configuration for EncodedPathGuardStrutsIntegrationTest. Constants mirror the production
+  struts.xml where they decide how a request path becomes an action: extensionless actions with
+  slashes in their names, resolved in the root namespace. The test loads only struts-default.xml
+  and this file.
+-->
+<struts>
+    <constant name="struts.devMode" value="false"/>
+    <constant name="struts.mapper.action.prefix.enabled" value="false"/>
+    <constant name="struts.action.extension" value=""/>
+    <constant name="struts.enable.SlashesInActionNames" value="true"/>
+    <constant name="struts.mapper.alwaysSelectFullNamespace" value="false"/>
+    <constant name="struts.actionConfig.fallbackToEmptyNamespace" value="true"/>
+
+    <package name="encoded-path-test" namespace="/" extends="struts-default">
+        <!-- The same refusal mapping production declares in carlos-default (struts.xml). -->
+        <global-results>
+            <result name="403" type="httpheader">
+                <param name="error">403</param>
+            </result>
+        </global-results>
+        <action name="tickler/addTickler"
+                class="io.github.carlos_emr.carlos.app.EncodedPathGuardStrutsIntegrationTest$RecordingAction"/>
+    </package>
+</struts>

@@ -128,6 +128,9 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
      */
     public List<Measurement> findByCreateDate(Date updatedAfterThisDateExclusive, int itemsToReturn);
 
+    /** Reads a batch strictly after a timestamp and unique row ID, in that order. */
+    List<Measurement> findByCreateDateAndId(Date after, int afterId, int limit);
+
     /**
      * Finds demographic IDs of patients who have measurements updated after a given date.
      * Useful for determining which patients have measurement changes.

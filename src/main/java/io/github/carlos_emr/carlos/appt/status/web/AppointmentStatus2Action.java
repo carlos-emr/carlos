@@ -36,7 +36,6 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusStyleException;
-import io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -78,7 +77,28 @@ public class AppointmentStatus2Action extends ActionSupport {
     private static final Set<String> MUTATIONS = Set.of(
             RESET, CHANGE_STATUS, "updateDescription", "updateColour", "updateIcon");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient AppointmentStatusMgr appointmentStatusMgr;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public AppointmentStatus2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(AppointmentStatusMgr.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param appointmentStatusMgr AppointmentStatusMgr appointment status service
+     */
+    public AppointmentStatus2Action(SecurityInfoManager securityInfoManager,
+            AppointmentStatusMgr appointmentStatusMgr) {
+        this.securityInfoManager = securityInfoManager;
+        this.appointmentStatusMgr = appointmentStatusMgr;
+    }
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -227,7 +247,7 @@ public class AppointmentStatus2Action extends ActionSupport {
      * @return AppointmentStatusMgr the manager
      */
     public AppointmentStatusMgr getApptStatusMgr() {
-        return new AppointmentStatusMgrImpl();
+        return this.appointmentStatusMgr;
     }
 
     private void populateAllStatus(HttpServletRequest request) {

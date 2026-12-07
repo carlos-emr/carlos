@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/PatientLetterBatchService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.75,
+    "instructions": 91.19496855345912,
+    "branches": 72.72727272727273,
+    "sourceBlob": "b6a3cbd3b6b46a4f95b737c2a5c177c2bcf8bbae"
+  },
+  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+}

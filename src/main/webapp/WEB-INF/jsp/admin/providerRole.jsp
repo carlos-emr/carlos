@@ -663,7 +663,7 @@
                 <input type="hidden" name="scrollPosition" class="scrollPosition" />
                 <input type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"/>
               <input type="hidden" name="providerId" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>">
-                <input type="hidden" name="roleId" value="<%= item.getProperty("role_id", "")%>">
+                <input type="hidden" name="roleId" value="<carlos:encode value='<%= item.getProperty("role_id", "") %>' context="htmlAttribute"/>">
                 <input type="hidden" name="roleOld"
                        value="<carlos:encode value='<%= item.getProperty("role_name", "") %>' context="htmlAttribute"/>">
                 <div class="button-group">

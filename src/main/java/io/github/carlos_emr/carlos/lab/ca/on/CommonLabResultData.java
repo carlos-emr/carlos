@@ -731,7 +731,8 @@ public class CommonLabResultData {
 
     public static boolean updatePatientLabRouting(String labNo, String demographicNo, String labType) {
         try {
-            String chain = new CommonLabResultData().getMatchingLabsForWrite(labNo, labType);
+            String chain = LabResultData.HL7TEXT.equals(labType) ? Hl7textResultsData.getMatchingLabsForPatientMatch(labNo)
+                    : new CommonLabResultData().getMatchingLabsForWrite(labNo, labType);
             List<Integer> versions = java.util.Arrays.stream(chain.split(","))
                     .map(String::trim).map(Integer::valueOf).distinct().toList();
             return updatePatientLabRouting(versions, demographicNo, labType);
@@ -826,26 +827,26 @@ public class CommonLabResultData {
     /**
      * Moves imported measurements with their source result on a corrected patient match.
      * Re-importing every version duplicated current measurements and left the old patient's
-     * values visible. Existing values and annotations are retained; an unmatched result with
-     * no imported values imports only its current version (see
-     * {@code Hl7textResultsData.populateCurrentVersionMeasurements}).
+     * values visible. Existing values and annotations are retained until a pending current version
+     * is filed. Older measurements alone do not establish that a correction was filed.
      * Must join the patient-match transaction.
      */
     private static void reconcileMatchedLabMeasurements(String[] labIds, String demographicNo, String labType) {
-        if (!LabResultData.HL7TEXT.equals(labType)) return;
+        if (!LabResultData.HL7TEXT.equals(labType) || labIds.length == 0) return;
         var measurements = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
         int patient = Integer.parseInt(demographicNo);
-        boolean existing = false;
+        String current = Hl7textResultsData.currentMeasurementVersion(labIds);
+        boolean currentFiled = false;
         for (String id : labIds) {
             for (var measurement : measurements.findByValue("lab_no", id)) {
-                existing = true;
+                if (current.equals(id)) currentFiled = true;
                 if (!Integer.valueOf(patient).equals(measurement.getDemographicId())) {
                     measurements.reassignLabPatient(measurement, id, patient);
                 }
             }
         }
-        if (!existing && labIds.length > 0) {
-            populateMeasurementsTable(labIds[labIds.length - 1], demographicNo, labType);
+        if (!currentFiled) {
+            Hl7textResultsData.populateMeasurementsTable(current, demographicNo);
         }
     }
 
@@ -1095,7 +1096,7 @@ public class CommonLabResultData {
      */
     public String getMatchingLabsForMutation(String labNo, String labType) {
         return switch (labType) {
-            case "HL7" -> Hl7textResultsData.getMatchingLabs(labNo);
+            case "HL7" -> Hl7textResultsData.getMatchingLabsForPatientMatch(labNo);
             case "MDS" -> new MDSResultsData().getMatchingLabs(labNo, true);
             case "CML" -> new MDSResultsData().getMatchingCMLLabs(labNo, true);
             case "BCP" -> new PathnetResultsData().getMatchingLabs(labNo, true);

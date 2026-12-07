@@ -28,6 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page session="false" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     // In-action security failures pass a request attribute; legacy redirects still pass errormsg

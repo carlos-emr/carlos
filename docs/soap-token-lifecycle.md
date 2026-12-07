@@ -28,6 +28,105 @@ requests are not undone; subsequent validation sees committed revocation. No
 per-JVM token cache or JVM-start seed is used. Restarting a node retains valid
 persisted credentials, and another upgraded node can validate them.
 
+## Account policy
+
+`LoginService` and every SOAP service that checks a WS-Security UsernameToken
+share one check (`WsUtils.checkAuthenticationAndSetLoggedInInfo`). A SOAP caller
+can send only a password or a token, so SOAP refuses an account whenever the web
+login would refuse it or would ask it for something SOAP cannot carry:
+
+- its provider record is missing or inactive (`provider.status = '0'`);
+- it has expired: `b_ExpireSet = 1` with a missing or past `date_ExpireDate`, as
+  at the web login, or any past `date_ExpireDate`, a stricter rule SOAP has
+  always applied;
+- a forced password reset is pending (`forcePasswordReset`) while
+  `mandatory_password_reset` is on (the default), since a SOAP client cannot
+  change the password. With the setting off, the web login admits such an
+  account and so does SOAP;
+- its web login from the caller's address would demand a second factor: an MFA
+  code (`mfa.enabled=true` and the account uses MFA), or the legacy PIN
+  (`b_RemoteLockSet = 1` from a WAN address, `b_LocalLockSet = 1` from an address
+  matching `login_local_ip`, while `mfa.legacy.pin.enable` is on). The legacy PIN
+  defaults to on when MFA is off, and new accounts usually carry
+  `b_RemoteLockSet = 1`, so this refuses most ordinary accounts from WAN
+  addresses. Setting `soap.auth.allow.second.factor.accounts=true` lifts this
+  rule (see **Integration accounts** below);
+- a password lockout is active for the caller's address. It is the web login's
+  lock list, and a failed SOAP attempt counts toward it. By default
+  (`login_lock` unset) failures are counted per address, so an address that
+  reaches `login_max_failed_times` is refused for every account. With
+  `login_lock=true` they are counted per account and address, so only that
+  account is refused, and only from that address.
+
+Every refusal returns the same authorization fault; the reason is logged
+server-side only (`SOAP authentication refused: reason=..., securityId=...,
+remote=...`), with no user name or credential. Two refusals come first and cost
+no BCrypt work: a request with no credential, and an active lockout. Both are
+reached the same way whether or not the claimed account exists: a name with no
+account is counted under its own lock-list entry. Every other refusal (unknown account,
+refused account, wrong password) costs one BCrypt verification, against the
+account's hash or a decoy, so the answer time does not reveal whether the
+account exists or which account rule refused it. The one exception is a live
+token refused by a rule checked after the credential (below): it is recognized
+without BCrypt, as an accepted token is, which tells the caller only that the
+random 256-bit token it already holds is live.
+
+**Integration accounts.** Give each integration its own account with an active
+provider, no MFA and its PIN flags cleared (`b_RemoteLockSet = 0`, and
+`b_LocalLockSet = 0` if it calls from a local address). An operator who must let
+second-factor accounts use SOAP with the password alone can set
+`soap.auth.allow.second.factor.accounts=true`; that skips only the second-factor
+rule, never the others, and makes the password the only factor for those
+accounts over SOAP.
+
+**Lockout.** A failed SOAP password counts toward the same lockout as a failed
+web login (`login_max_failed_times` within `login_max_duration`), recorded under
+the account's user name at the caller's address (`request.getRemoteAddr()`, as
+resolved by `XforwardHeaderFilter`). So SOAP failures can lock that account's
+web login from the same address, and web failures can lock its SOAP password
+use. With the default IP-based lockout (`login_lock` unset) the whole address
+is locked, as for the web login. SOAP counts the attempts the web login counts:
+an unknown account, a wrong password, an account the web login treats as expired
+(`b_ExpireSet = 1`) and an account whose network needs a PIN count whatever was
+presented. An account with a pending reset, an inactive provider or an MFA
+enrolment is refused even with the right password or a live token, but, as at
+the web login, only a wrong credential counts. The same holds for an account
+with a past expiry date and `b_ExpireSet` off, which only SOAP refuses (the web
+login admits it). An integration that keeps retrying the right credential
+therefore cannot lock the other accounts at its address. A live token is not subject to the lockout, as an
+existing web session is not. The packaged nginx also limits every SOAP service
+per address. `LoginService` and the OAuth token legs share the `carlos_wsauth`
+request zone (10 requests a second, burst 20) and the `carlos_wsauth_conn`
+connection zone (12 connections). The other SOAP services share the
+`carlos_wssoap` request zone (20 a second, burst 40, the same zone name and rate
+as the carlos-podman WAF) and the `carlos_wssoap_conn` connection zone (24
+connections, which only the Debian package sets). An integration's ordinary
+calls therefore cannot use up the budget another integration at the same address
+needs to obtain a token.
+
+These budgets count per client address, because nginx applies them before CARLOS
+reads the credential: it cannot tell two integrations at one address apart, or a
+live token from a guess. Integrations that share an address (one interface
+engine running several feeds, or agents behind one NAT address) therefore share
+the data-service budget. A long `LabUploadService` batch holds connections that
+the other services' calls cannot then use, and a burst from one integration can
+make nginx answer another with 429. The budget stays on by default: the request
+rate caps how fast one address can try passwords, and the connection limit caps
+how many Tomcat workers one address can hold with slow request bodies. When
+integrations share an address and nginx refuses their calls (429 in the access
+log; `limiting requests` or `limiting connections` by zone `carlos_wssoap` or
+`carlos_wssoap_conn` in the error log), give them separate addresses. Otherwise,
+raise the limit that refuses them. `burst` (40) absorbs only short spikes;
+traffic that stays above 20 requests a second needs a higher rate on the
+`carlos_wssoap` zone (`rate=20r/s` in
+`/etc/nginx/conf.d/carlos-emr-limits.conf`). That rate applies to every address,
+so raising it also lets each address try passwords faster. `burst` and the
+connection limit (`limit_conn`, 24) are on the data-service location in
+`/etc/nginx/sites-available/carlos-emr`. Both files are conffiles: dpkg keeps
+your edit on upgrade and asks before replacing it. Keep the connection value
+well below Tomcat's 200 worker threads: the packaged nginx does not buffer
+request bodies, so each held connection can occupy a worker.
+
 ## Revocation
 
 An authenticated browser session can send:
