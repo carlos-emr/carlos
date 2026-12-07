@@ -81,6 +81,7 @@ public class OscarDownload extends GenericDownload {
 
     private static final long serialVersionUID = 1L;
     private static final Logger log = MiscUtils.getLogger();
+    private static final String DOWNLOAD_DENIED = "You have no right to download the file(s).";
 
     private static final Set<String> BC_BILLING_REGIONS = Set.of("BC", "Bc", "bC", "bc");
 
@@ -120,7 +121,7 @@ public class OscarDownload extends GenericDownload {
             HttpSession session = req.getSession(false);
             if (session == null) {
                 res.sendError(HttpServletResponse.SC_FORBIDDEN,
-                        "You have no right to download the file(s).");
+                        DOWNLOAD_DENIED);
                 return;
             }
 
@@ -167,7 +168,7 @@ public class OscarDownload extends GenericDownload {
 
                 if ("ohipdownload".equals(homepath) || billingDirectory) {
                     if (!billingDirectory) {
-                        res.sendError(HttpServletResponse.SC_FORBIDDEN, "You have no right to download the file(s).");
+                        res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
                         return;
                     }
                     String region = StringUtils.trimToEmpty(properties.getProperty("billregion", ""));
@@ -205,9 +206,9 @@ public class OscarDownload extends GenericDownload {
                 }
 
                 // Fail closed: OscarDownload serves only the OBEC subdirectory or configured billing HOME_DIR.
-                res.sendError(HttpServletResponse.SC_FORBIDDEN, "You have no right to download the file(s).");
+                res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
             } else {
-                res.sendError(HttpServletResponse.SC_FORBIDDEN, "You have no right to download the file(s).");
+                res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
             }
         } catch (BillingFileWriteException e) {
             sendErrorForCaughtException(res, HttpServletResponse.SC_CONFLICT, e.reason().publicMessage());
@@ -232,11 +233,11 @@ public class OscarDownload extends GenericDownload {
         try {
             expectedObecDir = ObecData.resolveObecDirectory(properties).getCanonicalFile();
         } catch (IOException | IllegalArgumentException | SecurityException unavailable) {
-            res.sendError(HttpServletResponse.SC_FORBIDDEN, "You have no right to download the file(s).");
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
             return;
         }
         if (!downloadDir.equals(expectedObecDir)) {
-            res.sendError(HttpServletResponse.SC_FORBIDDEN, "You have no right to download the file(s).");
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, DOWNLOAD_DENIED);
             return;
         }
         boolean generatedObec = filename.equals(rawFilename)

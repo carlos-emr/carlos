@@ -39,13 +39,24 @@ var TableExport = (function () {
 
     function sanitizeSheetName(name) {
         var cleaned = name === null || name === undefined ? "" : String(name);
-        cleaned = cleaned
-            .replace(/[\u0000-\u001F\u007F-\u009F\[\]:*?\/\\]/g, "")
-            .replace(/^[\s']+|[\s']+$/g, "");
+        cleaned = stripSheetNameEdges(cleaned.replace(/[\u0000-\u001F\u007F-\u009F[\]:*?\/\\]/g, ""));
         if (cleaned.length > 31) {
-            cleaned = cleaned.slice(0, 31).replace(/^[\s']+|[\s']+$/g, "");
+            cleaned = stripSheetNameEdges(cleaned.slice(0, 31));
         }
         return cleaned || "Worksheet";
+    }
+
+    function stripSheetNameEdges(name) {
+        var edge = /[\s']/;
+        var start = 0;
+        var end = name.length;
+        while (start < end && edge.test(name.charAt(start))) {
+            start++;
+        }
+        while (end > start && edge.test(name.charAt(end - 1))) {
+            end--;
+        }
+        return name.slice(start, end);
     }
 
     // Spreadsheet formula guard (issue #5846). This mirrors the server's cell policy,
@@ -78,21 +89,23 @@ var TableExport = (function () {
             cursor = skipDigits(text, start);
             hasDigits = hasDigits || cursor > start;
         }
-        if (!hasDigits) {
+        return hasDigits && hasNumericSuffix(text, cursor);
+    }
+
+    function hasNumericSuffix(text, cursor) {
+        if (cursor === text.length) {
+            return true;
+        }
+        var marker = text.charAt(cursor);
+        if (marker !== "e" && marker !== "E") {
             return false;
         }
-        if (cursor < text.length && (text.charAt(cursor) === "e" || text.charAt(cursor) === "E")) {
-            cursor++;
-            if (cursor < text.length && (text.charAt(cursor) === "+" || text.charAt(cursor) === "-")) {
-                cursor++;
-            }
-            start = cursor;
-            cursor = skipDigits(text, start);
-            if (cursor === start) {
-                return false;
-            }
+        var exponentStart = cursor + 1;
+        var sign = text.charAt(exponentStart);
+        if (sign === "+" || sign === "-") {
+            exponentStart++;
         }
-        return cursor === text.length;
+        return exponentStart < text.length && skipDigits(text, exponentStart) === text.length;
     }
 
     // Linear scan for plain numeric values (positive or negative decimals/integers).
@@ -102,46 +115,19 @@ var TableExport = (function () {
         if (text === null || text === undefined || text === "") {
             return false;
         }
-        var cursor = 0;
-        if (text.charAt(cursor) === "-") {
-            cursor++;
-            if (cursor >= text.length) {
-                return false;
-            }
-        }
-        var intStart = cursor;
-        if (text.charAt(cursor) === "0") {
-            cursor++;
-            if (cursor < text.length && text.charAt(cursor) >= "0" && text.charAt(cursor) <= "9") {
-                return false;
-            }
-        } else {
-            cursor = skipDigits(text, cursor);
-        }
+        var intStart = text.charAt(0) === "-" ? 1 : 0;
+        var cursor = skipDigits(text, intStart);
         var intDigits = cursor - intStart;
-        var fracDigits = 0;
-        var hasDigits = intDigits > 0;
-        if (cursor < text.length && text.charAt(cursor) === ".") {
-            var fracStart = cursor + 1;
-            cursor = skipDigits(text, fracStart);
-            fracDigits = cursor - fracStart;
-            hasDigits = hasDigits || fracDigits > 0;
-        }
-        if (!hasDigits || intDigits + fracDigits > 15) {
+        if (intDigits > 1 && text.charAt(intStart) === "0") {
             return false;
         }
-        if (cursor < text.length && (text.charAt(cursor) === "e" || text.charAt(cursor) === "E")) {
-            cursor++;
-            if (cursor < text.length && (text.charAt(cursor) === "+" || text.charAt(cursor) === "-")) {
-                cursor++;
-            }
-            var expStart = cursor;
-            cursor = skipDigits(text, expStart);
-            if (cursor === expStart) {
-                return false;
-            }
+        var digits = intDigits;
+        if (text.charAt(cursor) === ".") {
+            var fracStart = cursor + 1;
+            cursor = skipDigits(text, fracStart);
+            digits += cursor - fracStart;
         }
-        return cursor === text.length;
+        return digits > 0 && digits <= 15 && hasNumericSuffix(text, cursor);
     }
 
     function sanitizeCell(text) {
