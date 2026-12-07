@@ -6647,6 +6647,21 @@
       "fixtures": "Seeds one FAKEPW measurement type, one FAKEPW group (style row and member), one owned X<hex> LOINC mapping and one FAKEPW style-sheet row; cleanup deletes only those and anything a write could have created under the owned names, and asserts it."
     },
     {
+      "name": "forwarded-port-base-href",
+      "script": "scripts/forwarded-port-base-href-playwright-checks.js",
+      "tiers": [
+        "front-door"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 240,
+      "env": [],
+      "notes": "2026.08.0-beta10 report: behind a router port-forward (external port != the front door's 443) pages that built <base href> from getScheme/getServerName/getServerPort lost it to CSP base-uri 'self', so every Customize Measurements link 404ed at .../oscarMeasurements/encounter/oscarMeasurements/<route>. Signs in through an opaque loopback TCP relay on an ephemeral port, opens every Customize Measurements link from the admin frame and 11 formerly affected pages, and asserts 200, document.baseURI on the relay origin, no base-uri violation and an nginx-served response. JspBaseHrefPolicyUnitTest is the source-level guard.",
+      "fixtures": "None: read-only GETs of view pages through the relay with the demo login; no rows are written and there is nothing to clean up."
+    },
+    {
       "name": "provider-preferences-cpp-dx",
       "script": "scripts/provider-preferences-cpp-dx-playwright-checks.js",
       "tiers": [

@@ -1758,6 +1758,25 @@ Notes on the contract:
   differently because of the `Host` header, which is the defect under test, so
   the check asserts on it (status first, then the bodies) instead of excusing
   it.
+- **`forwarded-port-base-href-playwright-checks.js` must be run through `:443`.**
+  It stands in for a clinic that publishes the front door through a router
+  port-forward (2026.08.0-beta10: an external `:8497` mapped to the host's
+  `:443`). nginx then forwards its own `X-Forwarded-Port`, so Tomcat's idea of
+  the origin names `:443` while the browser is on `:8497`, and a `<base href>`
+  built from the request's scheme, host and port is refused by CSP
+  `base-uri 'self'`; every relative link then resolved against the page's own
+  directory (Customize Measurements' View Mapping opened
+  `/carlos/encounter/oscarMeasurements/encounter/oscarMeasurements/ViewViewMeasurementMap`,
+  a 404). The check puts an opaque TCP relay on an ephemeral loopback port in
+  front of `BASE_URL`, signs in through it, opens every Customize Measurements
+  link and a sample of other formerly affected view pages, and requires each to
+  answer 200 with `document.baseURI` on the relay's origin and no base-uri
+  violation in the console. Through bare Tomcat the browser's `Host` already
+  carries the relay's port, so the check fails rather than passing vacuously
+  when no response carries the nginx `Server` header. It is read-only (GETs of
+  view pages, no fixture). `JspBaseHrefPolicyUnitTest` is the source-level guard
+  for the same rule: no page builds a URL from the request's scheme, host or
+  port.
 - **`echart-playwright-checks.js` allows 90 seconds for note pagination to settle.**
   The chart loads 20 entries per one-second poll, including eForms and other
   chart entries as well as encounter notes. A populated fixture can legitimately
