@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "27e9c0cf28450829d39b5bffa274b8168ed66b63d2f7a41d8754293ebd4f1358"
+      "physicalContractSha256": "e561e93340c7942d4fa219d9cb6067da5e27ac36912e587af5ac3e0082cb6e08"
     },
     "bc": {
-      "physicalContractSha256": "436e3e06345f003cf834ea67b65ec1f0945613d3001d2f1c463c042b6a852f78"
+      "physicalContractSha256": "5b67198e70653f5e19a2c7e58297db2ba4735b5b6d501134a49c3caf182c7851"
     }
   },
   "tables": {
@@ -181,6 +181,8 @@
     "clinic_nbr": "REFERENCE",
     "clinical_chart_update_receipt": "OPERATIONAL",
     "clinical_reading_aid_approval": "OPERATIONAL",
+    "clinical_saved_summary": "OPERATIONAL",
+    "clinical_saved_summary_opt_out": "OPERATIONAL",
     "config_Immunization": "REFERENCE",
     "consentType": "REFERENCE",
     "consultResponseDoc": "DOCUMENT",
@@ -1286,6 +1288,8 @@
     "client_referral": "Exported as a CARLOS data-summary Report (data summary): every column of each patient row is rendered with its exact value. Service history with free-text clinical context (like admission notes, ruled clinical remainder); no CDS element.",
     "clinical_chart_update_receipt": "Reviewed chart update receipt: a durable replay guard for an AI-assisted chart update a clinician accepted (a proposal key, the chart, the document, the accepting provider, the kind and id of the record it created, a source hash and a time). It holds no clinical prose: the accepted content lives in the clinician-approved target record, which exports through its own tables. A guard of this installation, not a patient clinical occurrence.",
     "clinical_reading_aid_approval": "Reading aid approval: a clinician's recorded approval of one AI summary of one document, kept so a reading aid can be sent after the review session ended (an opaque approval id, the document and chart, hashes of the summary and the source, the notice version and language, the reviewing provider and Unix times). It holds no summary text and no patient message; the document stays in its own tables. Approval and delivery metadata, like patient_portal_invite_delivery, not clinical content.",
+    "clinical_saved_summary": "Saved document summary: an AI summary of one document, kept so it can be shown again without running the model again (the document and chart, hashes of the source and the pipeline, the model and notice language, the sealed draft, the sealed clinician-reviewed text with its reviewer and time, and rule counts). A derived reading copy: the summarised document stays in its own tables and exports from there. Encrypted at rest, stale once the document or pipeline changes, and deleted when the document is deleted or moved or the patient opts out.",
+    "clinical_saved_summary_opt_out": "Saved summary opt-out: no saved AI summaries are kept for this chart (the chart, the provider who set it and a Unix time). A setting of this installation's AI feature, not a patient clinical occurrence.",
     "consultResponseDoc": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Attachment references of the parent response; listed on its Report.",
     "consultationRequestExt": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Extra fields of the parent request; rendered inside its Report.",
     "consultationRequestExtArchive": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Extension values copied with an archived request version (consultationRequestArchiveId); rendered inside that version's Report.",
