@@ -42,6 +42,16 @@ import static org.mockito.Mockito.when;
 @Tag("lab")
 class LabDataControllerUnitTest extends CarlosUnitTestBase {
     @Test
+    void shouldRefuseInboxQuery_whenNoLoginIsGiven() {
+        InboxhubQuery query = new InboxhubQuery();
+
+        // An explicit refusal, not a NullPointerException from the session lookup.
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new LabDataController().sanitizeInboxFormQuery(null, query, null, null))
+                .isInstanceOf(SecurityException.class).hasMessage("missing session");
+    }
+
+    @Test
     void shouldEncodeHrmDuplicateIdsOnce_whenBuildingInboxLink() {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
@@ -153,6 +163,42 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
                     .hasMessageContaining("Could not read inbox category counts")
                     .hasCauseInstanceOf(java.sql.SQLException.class);
         }
+    }
+
+    @Test
+    void shouldReturnPopulatedCountsWithoutPatientRule_whenNoLoginIsGiven() throws Exception {
+        InboxhubQuery query = emptyPatientQuery();
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            var result = new LabDataController().getCategoryData(query);
+
+            assertThat(categoryData.constructed()).containsExactly(result);
+            verify(result).populateCountsAndPatients();
+            org.mockito.Mockito.verify(result, org.mockito.Mockito.never()).setHrmPatientReadable(any());
+        }
+    }
+
+    @Test
+    void shouldLimitHrmCountsToReadablePatients_whenALoginIsGiven() throws Exception {
+        createAndRegisterMock(SecurityInfoManager.class);
+        InboxhubQuery query = emptyPatientQuery();
+        try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            var result = new LabDataController().getCategoryData(mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class), query);
+
+            // The HRM counts and patient list are filtered by what this login may open, before they are read.
+            var order = org.mockito.Mockito.inOrder(result);
+            order.verify(result).setHrmPatientReadable(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).populateCountsAndPatients();
+        }
+    }
+
+    private static InboxhubQuery emptyPatientQuery() {
+        InboxhubQuery query = new InboxhubQuery();
+        query.setSearchProviderNo("-1");
+        query.setDemographicNo("0");
+        query.setPatientFirstName("");
+        query.setPatientLastName("");
+        query.setPatientHealthNumber("");
+        return query;
     }
 
     @Test

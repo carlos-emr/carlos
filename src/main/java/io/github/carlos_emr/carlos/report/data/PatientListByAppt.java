@@ -61,6 +61,23 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public class PatientListByAppt extends HttpServlet {
+    /** Maximum inclusive date span in days accepted per appointment export (one leap year). */
+    public static final int MAX_DATE_RANGE_DAYS = 366;
+    /** Maximum number of appointment rows written to one export file. */
+    public static final int MAX_EXPORT_ROWS = 50_000;
+    /** Maximum UTF-8 spool file size in bytes (10 MiB) before aborting the export. */
+    public static final long MAX_SPOOL_BYTES = 10L * 1024 * 1024;
+
+    private static final class ExportLimitExceededException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final String reason;
+
+        private ExportLimitExceededException(String message, String reason) {
+            super(message);
+            this.reason = reason;
+        }
+    }
+
     private static final Pattern PROVIDER_FILTER_PATTERN =
             Pattern.compile("[A-Za-z0-9_-]{1,6}");
     private static final ExportScope EMPTY_EXPORT_SCOPE =
@@ -146,8 +163,17 @@ public class PatientListByAppt extends HttpServlet {
                     validatedScope);
             return;
         }
+        long spanDays = java.time.temporal.ChronoUnit.DAYS.between(
+                LocalDate.parse(canonicalDate(from)), LocalDate.parse(canonicalDate(to))) + 1;
+        if (spanDays > MAX_DATE_RANGE_DAYS) {
+            rejectExport(response, loggedInInfo, HttpServletResponse.SC_BAD_REQUEST,
+                    "date range cannot exceed " + MAX_DATE_RANGE_DAYS + " days", "DateRangeTooLarge",
+                    validatedScope);
+            return;
+        }
 
         int[] rowCount = {0};
+        long[] byteCount = {0L};
         String outcome = "error";
         String errorType = null;
         Path spoolFile = null;
@@ -158,9 +184,21 @@ public class PatientListByAppt extends HttpServlet {
             try (BufferedWriter writer = Files.newBufferedWriter(
                     spoolFile, StandardCharsets.UTF_8)) {
                 dao.streamPatientAppointments(providerNo, from, to, row -> {
+                    if (rowCount[0] >= MAX_EXPORT_ROWS) {
+                        throw new ExportLimitExceededException(
+                                "Export exceeds maximum of " + MAX_EXPORT_ROWS + " rows", "RowLimitExceeded");
+                    }
+                    String formatted = formatCsvRow(row);
+                    int lineBytes = formatted.getBytes(StandardCharsets.UTF_8).length;
+                    if (byteCount[0] + lineBytes > MAX_SPOOL_BYTES) {
+                        throw new ExportLimitExceededException(
+                                "Export exceeds maximum size of " + (MAX_SPOOL_BYTES / (1024 * 1024)) + " MB",
+                                "SpoolSizeLimitExceeded");
+                    }
                     try {
-                        writer.write(formatCsvRow(row));
+                        writer.write(formatted);
                         rowCount[0]++;
+                        byteCount[0] += lineBytes;
                     } catch (IOException e) {
                         throw new UncheckedIOException(e);
                     }
@@ -174,6 +212,10 @@ public class PatientListByAppt extends HttpServlet {
             response.setHeader("Content-disposition", "attachment; filename=patientlist.txt");
             Files.copy(spoolFile, response.getOutputStream());
             outcome = "success";
+        } catch (ExportLimitExceededException e) {
+            outcome = "rejected";
+            errorType = e.reason;
+            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, e.getMessage());
         } catch (IOException | RuntimeException e) {
             errorType = e.getClass().getSimpleName();
             throw e;

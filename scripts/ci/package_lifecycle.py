@@ -13,7 +13,7 @@ from lifecycle_baselines import BASELINE_TAGS, CANDIDATE_CLI_FLOOR, candidate_cl
 ROLES = {'clean', *BASELINE_TAGS, 'o19-resume'}
 RESUME_ASSERTIONS = {'ubuntu-systemd-prerequisite', 'pinned-installation', 'dependency-contract',
     'pre-copy-refusal', 'deferred-package-upgrade', 'resumed-import-verified', 'candidate-application-bound',
-    'service-health', 'private-recovery-retained'}
+    'drugref-configured-after-resume', 'service-health', 'private-recovery-retained'}
 CELL_ASSERTIONS = {'ubuntu-systemd-prerequisite', 'pinned-installation', 'forced-first-login',
     'unchanged-client-before', 'real-transition', 'clinical-cleanup-preserved',
     'documents-cleanup-preserved', 'unchanged-client-after', 'candidate-application-bound',

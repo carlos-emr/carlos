@@ -26,6 +26,7 @@ class ExportResults2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(DashboardManager.class, dashboard);
         when(security.hasPrivilege(user, "_tickler", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        when(security.hasPrivilege(user, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
         when(dashboard.exportDrilldownQueryResultsToCSV(user, 4174)).thenReturn(csv);
         ExportResults2Action action;
         try (var servlet = mockStatic(org.apache.struts2.ServletActionContext.class)) {

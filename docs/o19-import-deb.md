@@ -1168,8 +1168,20 @@ the additive billing audit migration does not permit a partial-copy bypass.
 - For a Beta 10 run stopped before the copy, install the matching packages
   and repeat the original import command with `--resume`. Package configuration
   can defer Flyway and service startup when the import ledger owns the target.
+  If APT reports that the OSCAR 19 import owns the database and leaves
+  `carlos-emr-drugref` half-configured, confirm that the candidate EMR and CLI
+  are installed and that this is the only package error. Resume the import,
+  review any newly reported source findings, and wait for import verification.
+  Then run `sudo dpkg --configure carlos-emr-drugref` and check that
+  `sudo dpkg --audit` produces no output before starting CARLOS.
   On resume, the importer verifies the recognized schema transition, the
   pre-copy ledger and the pristine target, then takes a recovery backup.
+  A beta 10 installation can resume on the beta 11 package that adds the
+  scratchpad history index. The importer checks the entire installed schema
+  against the beta 10 contract recorded before the upgrade.
+  If beta 10 already copied rows, finish that import with its original package
+  or restore the pre-import snapshot and start again with beta 11. Consent
+  approval and administrative role choices apply before the beta 11 copy.
   It runs the packaged Flyway migrations, validates the history and checks
   the physical schema against the new contract before copying any rows.
   Keep the ownership ledger in place throughout recovery. If someone added

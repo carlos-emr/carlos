@@ -33,12 +33,18 @@ package io.github.carlos_emr.carlos.report.data;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Properties;
-
+import java.util.Set;
+import java.util.function.IntPredicate;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDigests;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -46,6 +52,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Validates and executes Query-by-Example SQL for authorized report users.
@@ -114,8 +121,13 @@ public class RptByExampleData {
         }
     }
 
+    private static final Set<String> DEMOGRAPHIC_COLUMN_NAMES = Set.of(
+            "demographic_no", "demographicno", "demo_no", "patient_no", "patient_id");
+
     private final ConnectionProvider connectionProvider;
     private final QueryValidator queryValidator;
+    private LoggedInInfo loggedInInfo;
+    private ReportCohortAccessResolver cohortAccessResolver;
 
     /** Runs queries as the reporting account configured in carlos.properties. */
     public RptByExampleData() {
@@ -129,6 +141,14 @@ public class RptByExampleData {
     RptByExampleData(ConnectionProvider connectionProvider, QueryValidator queryValidator) {
         this.connectionProvider = connectionProvider;
         this.queryValidator = queryValidator;
+    }
+
+    public void setLoggedInInfo(LoggedInInfo loggedInInfo) {
+        this.loggedInInfo = loggedInInfo;
+    }
+
+    void setCohortAccessResolver(ReportCohortAccessResolver cohortAccessResolver) {
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     /**
@@ -210,7 +230,7 @@ public class RptByExampleData {
         }
     }
 
-    private static RptResultStruct.StructuredResult executeValidatedQuery(Connection connection,
+    private RptResultStruct.StructuredResult executeValidatedQuery(Connection connection,
             LegacyJdbcQuery.TrustedSql trustedSql, ExecutionProgress progress) throws SQLException {
         boolean originalReadOnly = connection.isReadOnly();
         try {
@@ -230,24 +250,114 @@ public class RptByExampleData {
         return result;
     }
 
-    private static RptResultStruct.StructuredResult executeStatement(Connection connection,
+    private RptResultStruct.StructuredResult executeStatement(Connection connection,
             LegacyJdbcQuery.TrustedSql trustedSql, ExecutionProgress progress) throws SQLException {
+        boolean enforcePatientLockouts = false;
+        ReportCohortAccessResolver resolver = null;
+        if (loggedInInfo != null) {
+            resolver = cohortAccessResolver != null
+                    ? cohortAccessResolver
+                    : ReportCohortAccessResolver.fromSpring();
+            SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+            if (!security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+                    || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()) {
+                throw new QueryByExampleAccessDeniedException(
+                        new SQLException("Query by Example is restricted for site- or team-scoped accounts"));
+            }
+            Set<Integer> deniedPatients = PatientReadAccess.deniedPatients(
+                    security, loggedInInfo, "_demographic", SecurityInfoManager.READ);
+            if (!deniedPatients.isEmpty()) {
+                if (!DemographicReportScope.hasIndependentlyScopedDemographicRows(trustedSql.sql())) {
+                    throw new QueryByExampleAccessDeniedException(
+                            new SQLException("Patient-restricted QBE queries must select individual rows from the demographic table"));
+                }
+                enforcePatientLockouts = true;
+            }
+        }
         try (PreparedStatement statement = prepareValidatedStatement(connection, trustedSql)) {
             statement.setMaxRows(MAX_ROWS + 1);
             statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
-            return readStatementResult(statement, progress);
+            return readStatementResult(statement, progress, enforcePatientLockouts, resolver);
         }
     }
 
-    private static RptResultStruct.StructuredResult readStatementResult(PreparedStatement statement,
-            ExecutionProgress progress)
+    private RptResultStruct.StructuredResult readStatementResult(PreparedStatement statement,
+            ExecutionProgress progress,
+            boolean enforcePatientLockouts,
+            ReportCohortAccessResolver resolver)
             throws SQLException {
+        RptResultStruct.BufferedResult buffered;
+        int demographicCol;
         try (ResultSet resultSet = statement.executeQuery()) {
-            RptResultStruct.StructuredResult structured = RptResultStruct.getStructureWithCount(
-                    resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
-            progress.recordRows(structured.rowCount());
-            return structured;
+            demographicCol = findPhysicalDemographicColumn(resultSet.getMetaData());
+            if (demographicCol < 0) {
+                if (enforcePatientLockouts) {
+                    throw new QueryByExampleAccessDeniedException(
+                            new SQLException("Restricted QBE queries must project an unaliased demographic_no column"));
+                }
+                RptResultStruct.StructuredResult structured =
+                        RptResultStruct.getStructureWithCount(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
+                progress.recordRows(structured.rowCount());
+                return structured;
+            }
+            if (resolver == null) {
+                RptResultStruct.StructuredResult structured =
+                        RptResultStruct.getStructureWithCount(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
+                progress.recordRows(structured.rowCount());
+                return structured;
+            }
+            buffered = RptResultStruct.bufferRows(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
         }
+        // ResultSet is now closed: resolve all candidate demographic IDs in ONE batch call (no N+1).
+        Set<Integer> candidateIds = new LinkedHashSet<>();
+        for (List<String> row : buffered.rows()) {
+            Integer id = parsePositiveInt(row.get(demographicCol - 1));
+            if (id != null) {
+                candidateIds.add(id);
+            }
+        }
+        Set<Integer> allowedIds = candidateIds.isEmpty()
+                ? Set.of()
+                : resolver.filterAllowedDemographics(loggedInInfo, candidateIds);
+        IntPredicate batchFilter = allowedIds::contains;
+        RptResultStruct.StructuredResult structured = RptResultStruct.renderBufferedRows(
+                buffered, MAX_OUTPUT_CHARACTERS, MAX_ROWS, demographicCol, batchFilter);
+        progress.recordRows(structured.rowCount());
+        return structured;
+    }
+
+    private static int findPhysicalDemographicColumn(ResultSetMetaData meta) throws SQLException {
+        int count = meta.getColumnCount();
+        for (int i = 1; i <= count; i++) {
+            String physicalName = meta.getColumnName(i);
+            String tableName = meta.getTableName(i);
+            if (physicalName != null && tableName != null && !tableName.isBlank()
+                    && DEMOGRAPHIC_COLUMN_NAMES.contains(asciiLower(physicalName.trim()))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static Integer parsePositiveInt(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.trim());
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
+    private static String asciiLower(String value) {
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return sb.toString();
     }
 
     private static void restoreReadOnlyAfterFailure(Connection connection, boolean originalReadOnly,

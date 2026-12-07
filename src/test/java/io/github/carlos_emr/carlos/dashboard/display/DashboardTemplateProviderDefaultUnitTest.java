@@ -36,6 +36,10 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
+    private static final String ACTOR = "991101";
+    private static final String SELECTED = "991102";
+    private static final String OTHER_PROVIDER = "991103";
+
     private DashboardManager dashboard;
     private ProviderManager2 providers;
     private SecurityInfoManager security;
@@ -52,8 +56,8 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         actor = mock(LoggedInInfo.class);
         heading = mock(Provider.class);
         when(actor.getLoggedInProvider()).thenReturn(heading);
-        when(actor.getLoggedInProviderNo()).thenReturn("FAKE-login");
-        when(heading.getProviderNo()).thenReturn("FAKE-login");
+        when(actor.getLoggedInProviderNo()).thenReturn(ACTOR);
+        when(heading.getProviderNo()).thenReturn(ACTOR);
         when(security.hasPrivilege(eq(actor), anyString(), anyString(), isNull())).thenReturn(true);
         registerMock(DashboardManager.class, dashboard);
         registerMock(ProviderManager2.class, providers);
@@ -69,7 +73,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
     }
     static Stream<Arguments> scopes() {
         return Stream.of("all", "%", "loggedInProvider").flatMap(alias ->
-            Stream.of(Arguments.of(alias, null), Arguments.of(alias, "FAKE-selected")));
+            Stream.of(Arguments.of(alias, null), Arguments.of(alias, SELECTED)));
     }
     private void assertTemplateScope(String alias, String selection) throws Exception {
         assertSame(selection, request.getAttribute("dashboardProviderNo"));
@@ -83,7 +87,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         var template = new IndicatorTemplateXML(actor,
             factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml))));
         template.setProviderNo((String) request.getAttribute("dashboardProviderNo"));
-        String expected = selection != null ? selection : "loggedInProvider".equals(alias) ? "FAKE-login" : "%";
+        String expected = selection != null ? selection : "loggedInProvider".equals(alias) ? ACTOR : "%";
         assertArrayEquals(new String[]{expected}, template.getIndicatorParameters().get(0).getValue());
         assertArrayEquals(new String[]{expected}, template.getDrilldownParameters(null).get(0).getValue());
     }
@@ -128,9 +132,9 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepSharedProvider_whenDrilldownIsExported() throws Exception {
-        String selectedProvider = "FAKE-selected";
+        String selectedProvider = SELECTED;
         var manager = prepareSharedDrilldown(selectedProvider, true);
-        request.setParameter("dashboardProviderNo", "FAKE-other-window");
+        request.setParameter("dashboardProviderNo", OTHER_PROVIDER);
         var template = mock(IndicatorTemplate.class);
         when(template.getId()).thenReturn(19);
         try (var fixture = getClass().getResourceAsStream("/indicatorXMLTemplates/influenza_test.xml")) {
@@ -162,7 +166,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseSharedProvider_beforeFetchingRowsWithoutSwitchPermission() {
-        var manager = prepareSharedDrilldown("FAKE-other-provider", true);
+        var manager = prepareSharedDrilldown(OTHER_PROVIDER, true);
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
 
         assertThrows(SecurityException.class, () -> new DisplayDrilldown2Action().execute());
@@ -172,7 +176,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = "FAKE-unknown-provider")
+    @ValueSource(strings = "991104")
     void shouldRejectSharedDrilldown_whenProviderIsMissingOrUnknown(String provider) {
         var manager = prepareSharedDrilldown(provider, false);
 

@@ -237,6 +237,7 @@
     "test:prevention-recall-report-playwright": "node scripts/prevention-recall-report-playwright-checks.js",
     "test:measurement-validation-playwright": "node scripts/measurement-validation-playwright-checks.js",
     "test:application-health-playwright": "node scripts/application-health-playwright-checks.js",
+    "test:application-health-routes-playwright": "node scripts/application-health-routes-playwright-checks.js",
     "test:consultation-list-filters-playwright": "node scripts/consultation-list-filters-playwright-checks.js",
     "test:consultation-overdue-tickler-playwright": "node scripts/consultation-overdue-tickler-playwright-checks.js",
     "test:consultation-nullable-fields-playwright": "node scripts/consultation-nullable-fields-playwright-checks.js",
@@ -1086,7 +1087,8 @@
     "test:pmm-program-edit-controls-playwright": "node scripts/pmm-program-edit-controls-playwright-checks.js",
     "test:specialist-contact-conflict-playwright": "node scripts/specialist-contact-conflict-playwright-checks.js",
     "test:echart-fault-recovery-playwright": "node scripts/echart-fault-recovery-playwright-checks.js",
-    "test:consolidated-2action-di-playwright": "node scripts/consolidated-2action-di-playwright-checks.js"
+    "test:consolidated-2action-di-playwright": "node scripts/consolidated-2action-di-playwright-checks.js",
+    "test:report-dashboard-scratch-security-playwright": "node scripts/report-dashboard-scratch-security-playwright-checks.js"
   },
   "dependencies": {
     "@docusaurus/core": "^3.9.2",
