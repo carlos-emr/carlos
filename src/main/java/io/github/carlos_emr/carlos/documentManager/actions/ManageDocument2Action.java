@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.documentManager.DocumentLink;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -60,8 +61,9 @@ import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.RequestNegotiation;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -1290,21 +1292,30 @@ public class ManageDocument2Action extends ActionSupport {
             }
         }
 
+        response.setHeader("X-Content-Type-Options", "nosniff");
+
         if (docxml != null && !docxml.trim().equals("")) {
-            // Legacy OSCAR 12 stored HTML document body. Rendering it as HTML is the documented
-            // behaviour for this _edoc-gated display route; encoding would defeat the feature.
-            // Writer (not OutputStream) is required so LogoutBroadcastFilter can append the
-            // cross-window logout listener.
-            String renderContentType = RequestNegotiation.isHtmlContentType(contentType)
-                    ? contentType
-                    : HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET;
-            HtmlResponse.writeStoredHtml(response, renderContentType, docxml);
+            // Generated Add Link pages contain only a validated top-level redirect. The stored name
+            // carries EDoc's save timestamp in front of "link"; matching the bare name sent every
+            // saved link to the sandboxed viewer, where the meta refresh is refused.
+            if (DocumentLink.isStoredLinkFileName(filename)) {
+                docxml = DocumentLink.upgradeLegacyRedirectHtml(docxml).orElse(docxml);
+                if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
+                    response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);
+                    request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+                    HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, docxml);
+                    return;
+                }
+            }
+            writeStoredDocumentViewer(response, docxml);
             return;
         }
 
         // TODO: Right now this assumes it's a pdf which it shouldn't
-        if (contentType == null) {
+        if (contentType == null || contentType.isBlank()) {
             contentType = "application/octet-stream";
+        } else {
+            contentType = contentType.trim();
         }
 
         // The view is already audited above as read/document, keyed by the document id and filed
@@ -1312,20 +1323,23 @@ public class ManageDocument2Action extends ActionSupport {
         // with no contentId and the request's demoNo (usually absent): one view counted twice, under
         // two spellings of the content type, the second not findable from the patient.
 
-        // Preserve the inline filename for both uploaded HTML and binary document display paths.
+        String mediaType = extractMediaType(contentType);
+        boolean isHtml = "text/html".equals(mediaType);
+        boolean isActiveMarkup = isActiveMarkupMediaType(mediaType);
+        if (isActiveMarkup) {
+            response.setHeader("Content-Security-Policy", "sandbox");
+        }
+        // Active markup is offered as a download; everything else keeps its inline display.
         // A filed incoming PDF is stored under a unique name; offer the name it arrived with.
-        response.setHeader("Content-Disposition", ContentDispositionHeader.inline(
+        response.setHeader("Content-Disposition", ContentDispositionHeader.build(
+                isActiveMarkup ? "attachment" : "inline",
                 IncomingDocumentStorageName.displayName(filename), "document"));
         if (contentBytes == null) {
             response.setContentLength(0);
             return;
         }
-        if (RequestNegotiation.isHtmlContentType(contentType)) {
-            // Stored HTML document file (text/html content-type). Rendering the file contents as
-            // HTML is the documented behaviour for this _edoc-gated display route; encoding would
-            // defeat the feature. LogoutBroadcastFilter can only append the cross-window logout
-            // listener to writer-backed HTML, which is why this path uses the writer.
-            HtmlResponse.writeStoredHtml(response, contentType, contentBytes);
+        if (isHtml) {
+            writeStoredDocumentViewer(response, HtmlResponse.decodeStoredHtml(contentType, contentBytes));
             return;
         }
         response.setContentType(contentType);
@@ -1336,6 +1350,87 @@ public class ManageDocument2Action extends ActionSupport {
             outs.flush();
         }
     }
+
+    /**
+     * Keeps the popup in the application origin so the logout listener can close it.
+     *
+     * <p>The stored body runs in an iframe whose sandbox grants only {@code allow-same-origin}:
+     * no scripts, forms, popups, plugins or top-level navigation, so stored markup stays inert.
+     * Same-origin access exists only so this viewer's own script can size the frame to the
+     * document. A fixed viewport-sized frame prints as a single clipped page; a frame as tall
+     * as its document prints every page. Sandbox flags persist across navigations inside the
+     * frame, so a link followed from the document is just as inert.</p>
+     */
+    private static void writeStoredDocumentViewer(HttpServletResponse response, String storedHtml) throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        String viewer = """
+                <!doctype html><html><head><meta charset="utf-8"><title>Document</title>
+                <link rel="icon" href="../images/favicon.ico">
+                <style>html,body{margin:0;height:100%}#storedDocument{display:block;width:100%;height:100%;border:0}                @media print{html,body{height:auto}}</style></head><body>
+                <iframe id="storedDocument" sandbox="allow-same-origin" title="Document" srcdoc="                """ + SafeEncode.forHtmlAttribute(storedHtml) + """
+                "></iframe>
+                <script>(function () {
+                  var frame = document.getElementById('storedDocument');
+                  function fit() {
+                    try {
+                      var doc = frame.contentDocument;
+                      if (!doc || !doc.documentElement) { return; }
+                      var height = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
+                      frame.style.height = Math.max(height, window.innerHeight) + 'px';
+                    } catch (e) { /* the frame stays viewport-sized */ }
+                  }
+                  frame.addEventListener('load', fit);
+                  window.addEventListener('beforeprint', fit);
+                  window.addEventListener('resize', fit);
+                }());</script></body></html>""";
+        HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, viewer);
+    }
+
+    /**
+     * Extracts and lowercases the bare MIME media type without parameters or surrounding whitespace.
+     *
+     * @param contentType String non-null stored MIME type, optionally with parameters
+     * @return String normalized lowercase media type (e.g. {@code "text/html"})
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static String extractMediaType(String contentType) {
+        int semicolon = contentType.indexOf(';');
+        return (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType)
+                .trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Identifies non-{@code text/html} active markup and scriptable MIME types (including all
+     * {@code *+xml} structured types such as SVG, XHTML, MathML, RDF, Atom, RSS, and XSLT, as well
+     * as raw XML/XSL, MHTML/RFC822 archives, and JavaScript) that can execute active content when
+     * rendered inline in an authenticated origin.
+     *
+     * @param mediaType String normalized lowercase MIME media type (without parameters)
+     * @return boolean {@code true} if the MIME type requires sandbox CSP and attachment disposition
+     */
+    private static boolean isActiveMarkupMediaType(String mediaType) {
+        return mediaType.endsWith("+xml")
+                || "text/xml".equals(mediaType)
+                || "application/xml".equals(mediaType)
+                || "text/xsl".equals(mediaType)
+                || "multipart/related".equals(mediaType)
+                || "message/rfc822".equals(mediaType)
+                || "application/html".equals(mediaType)
+                || JAVASCRIPT_MEDIA_TYPES.contains(mediaType);
+    }
+
+    /**
+     * Every "JavaScript MIME type essence" of the WHATWG MIME Sniffing standard. A browser runs a
+     * same-origin {@code <script src>} served with any of them, {@code nosniff} included, so a stored
+     * document carrying an alias such as {@code application/x-javascript} must be isolated as well.
+     */
+    private static final Set<String> JAVASCRIPT_MEDIA_TYPES = Set.of(
+            "application/ecmascript", "application/javascript", "application/x-ecmascript",
+            "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+            "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
+            "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript",
+            "text/x-javascript");
 
     /**
      * Renders both document annotations/acknowledgements/ticklers and document description

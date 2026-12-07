@@ -1633,7 +1633,7 @@ input[id^='acklabel_']{
 
     <fieldset <%= versionChainReliable ? "" : "disabled" %>>
     <form name="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
-          id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" onsubmit="javascript:void(0);"
+          id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" onsubmit="return false;"
           action="javascript:void(0);">
         <input type="hidden" name="CSRF-TOKEN" value="">
 

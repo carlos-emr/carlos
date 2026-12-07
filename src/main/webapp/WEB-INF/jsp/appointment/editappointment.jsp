@@ -98,6 +98,7 @@
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.SiteChoice" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
@@ -354,25 +355,29 @@
 
         <% if (bMultisites) { %>
         <style>
-            <% for (Site s:sites) { %>
-            .<%=s.getShortName()%> {
-                background-color: <%=s.getBgColor()%>;
+            <% for (Site s:sites) {
+                String safeSiteClass = s.getShortName() != null ? s.getShortName().trim() : "";
+                String safeSiteBg = SiteChoice.cssColor(s.getBgColor(), "");
+                if (safeSiteClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeSiteBg.isEmpty()) { %>
+            .<%= SafeEncode.forHtmlContent(safeSiteClass) %> {
+                background-color: <%= SafeEncode.forHtmlContent(safeSiteBg) %>;
             }
-
-            <% } %>
+            <% } } %>
         </style>
         <% } %>
         <% if (statusEditable) { %>
         <style>
             <% for (int i = 0; i < allStatus.size(); i++) {
-                if (((AppointmentStatus)allStatus.get(i)).getStatus().equals(statusCode)) { curSelect=i;}
-
+                AppointmentStatus apptStatus = (AppointmentStatus) allStatus.get(i);
+                if (java.util.Objects.equals(apptStatus.getStatus(), statusCode)) { curSelect=i;}
+                String safeStatusClass = apptStatus.getStatus() != null ? apptStatus.getStatus().trim() : "";
+                String safeStatusColor = SiteChoice.cssColor(apptStatus.getColor(), "");
+                if (safeStatusClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeStatusColor.isEmpty()) {
 %>
-            .<%=((AppointmentStatus)allStatus.get(i)).getStatus()%> {
-                background-color: <%=((AppointmentStatus)allStatus.get(i)).getColor()%>;
+            .<%= SafeEncode.forHtmlContent(safeStatusClass) %> {
+                background-color: <%= SafeEncode.forHtmlContent(safeStatusColor) %>;
             }
-
-            <% } %>
+            <% } } %>
         </style>
         <% } %>
         <script>
@@ -650,7 +655,7 @@
                 document.EDITAPPT.location.value = "<carlos:encode value='<%= apptObj.getLocation() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.resources.value = "<carlos:encode value='<%= apptObj.getResources() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.type.value = "<carlos:encode value='<%= apptObj.getType() %>' context="javaScriptBlock"/>";
-                if ('<%=apptObj.getUrgency()%>' === 'critical') {
+                if ('<carlos:encode value='<%= apptObj.getUrgency() %>' context="javaScriptBlock"/>' === 'critical') {
                     document.EDITAPPT.urgency.checked = "checked";
                 }
             }

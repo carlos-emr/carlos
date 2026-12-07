@@ -37,6 +37,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.io.PrintWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -584,6 +585,50 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            edocUtil.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    @DisplayName("should still end the request when the missing-queue 404 cannot be sent")
+    void shouldEndRequest_whenMissingQueueResponseCannotBeSent() throws Exception {
+        authorizeEdocWrite();
+        request.setMethod("POST");
+        request.setParameter("method", "refileDocumentAjax");
+        request.setParameter("documentId", "42");
+        request.setParameter("queueId", "7");
+        when(securityInfoManager.hasPrivilege(any(), eq("_queue.7"), eq("r"), isNull())).thenReturn(true);
+        Document document = new Document();
+        document.setDocfilename("stored.pdf");
+        when(documentDao.find(42)).thenReturn(document);
+        when(queueDao.find(7)).thenReturn(null);
+        doThrow(new IOException("client went away")).when(response).sendError(anyInt(), anyString());
+
+        try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            verify(response).sendError(HttpServletResponse.SC_NOT_FOUND, "document or queue not found");
+            edocUtil.verifyNoInteractions();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET, 42, 7, 405", "POST, 0, 7, 400", "POST, 42, x, 400"})
+    @DisplayName("should end a refused refile even when the refusal cannot be sent")
+    void shouldEndRequest_whenRefileRefusalCannotBeSent(String method, String documentId, String queueId, int status)
+            throws Exception {
+        authorizeEdocWrite();
+        request.setMethod(method);
+        request.setParameter("method", "refileDocumentAjax");
+        request.setParameter("documentId", documentId);
+        request.setParameter("queueId", queueId);
+        doThrow(new IOException("client went away")).when(response).sendError(anyInt(), anyString());
+
+        try (MockedStatic<EDocUtil> edocUtil = mockStatic(EDocUtil.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            verify(response).sendError(eq(status), anyString());
+            verifyNoInteractions(documentDao, queueDao);
             edocUtil.verifyNoInteractions();
         }
     }
@@ -1307,6 +1352,42 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         CtlDocument link = new CtlDocument();
         link.setId(new CtlDocumentPK("demographic", patient, 42));
         return link;
+    }
+
+    @Test
+    @DisplayName("should render an existing page and return no image for a missing or out-of-range page without caching it")
+    void shouldReturnNoImage_whenThePageIsMissingOrOutsideTheDocument() throws Exception {
+        try (org.apache.pdfbox.pdmodel.PDDocument pdf = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(200, 200)));
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(200, 200)));
+            pdf.save(tempDir.resolve("two-pages.pdf").toFile());
+        }
+        Document document = new Document();
+        document.setDocfilename("two-pages.pdf");
+        // Only the unconfigured directories are supplied; every path check below is the real validator.
+        // A static mock is thread-local, so the bounded render task runs on this thread.
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, Mockito.CALLS_REAL_METHODS);
+             MockedStatic<io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask> bounded =
+                     mockStatic(io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask.class)) {
+            bounded.when(() -> io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask.runWithin(
+                    anyInt(), anyString(), any(java.util.concurrent.Callable.class)))
+                    .thenAnswer(invocation -> ((java.util.concurrent.Callable<?>) invocation.getArgument(2)).call());
+            paths.when(() -> PathValidationUtils.resolveConfiguredDirectory(nullable(String.class), eq("DOCUMENT_DIR")))
+                    .thenReturn(tempDir.toFile());
+            paths.when(() -> PathValidationUtils.resolveConfiguredDirectory(nullable(String.class), eq("DOCUMENT_CACHE_DIR")))
+                    .thenReturn(tempDir.toFile());
+
+            byte[] rendered = action.createCacheVersion2(document, 2);
+            assertThat(rendered).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
+            assertThat(tempDir.resolve("two-pages.pdf_2.png")).hasBinaryContent(rendered);
+
+            assertThat(action.createCacheVersion2(document, 3)).isEmpty();
+            assertThat(action.createCacheVersion2(document, 0)).isEmpty();
+            assertThat(action.createCacheVersion2(document, null)).isEmpty();
+        }
+        assertThat(tempDir.resolve("two-pages.pdf_3.png")).doesNotExist();
+        assertThat(tempDir.resolve("two-pages.pdf_0.png")).doesNotExist();
+        assertThat(tempDir.resolve("two-pages.pdf_null.png")).doesNotExist();
     }
 
     private MockedStatic<PathValidationUtils> cachePaths() {
@@ -2317,6 +2398,274 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> action.searchDocumentDescriptions()).isInstanceOf(SecurityException.class);
         verify(documentDao, Mockito.never()).findDocumentDescriptionCandidates(anyString(), any(), anyInt());
         assertThat(response.getContentAsString()).isEmpty();
+    }
+
+    private Document prepareDisplayDocument(String filename, String contentType, String docxml) {
+        authorizeDescriptionSearch(java.util.Map.of(42, 10));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+        request.setMethod("GET");
+        request.setParameter("doc_no", "42");
+        Document doc = new Document(42);
+        doc.setDocfilename(filename);
+        doc.setContenttype(contentType);
+        doc.setDocxml(docxml);
+        doc.setRestrictToProgram(false);
+        doc.setStatus('A');
+        when(documentDao.find(42)).thenReturn(doc);
+        when(documentDao.getDocument("42")).thenReturn(doc);
+        when(ctlDocumentDao.getCtrlDocument(42)).thenReturn(patientLink(10));
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(10)));
+        return doc;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"link", "legacy.html"})
+    @DisplayName("should isolate stored docxml in a viewer eligible for logout injection")
+    void shouldSandboxDocxmlResponse_whenDisplayingStoredHtmlDocument(String filename) throws Exception {
+        prepareDisplayDocument(filename, "text/html",
+                "<!DOCTYPE html><html><body><script>alert(1)</script><p>Body</p></body></html>");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .doesNotContain("<script>alert(1)</script>", "allow-scripts", "allow-forms", "allow-popups",
+                        "allow-top-navigation", "allow-modals");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isNull();
+        assertThat(response.getContentType()).startsWith("text/html");
+    }
+
+    /**
+     * Add Link saves its page as {@code link}, and {@code EDoc} prefixes every stored file name
+     * with the save's {@code yyyyMMddHHmmss}, so a real link row is named like
+     * {@code 20261207161206link}. The display must recognise that name: a bare {@code link}
+     * fixture once hid that no saved link redirected at all.
+     */
+    @ParameterizedTest
+    @CsvSource({"true, 20261207161206link", "false, 20261207161206link", "false, link"})
+    @DisplayName("should display recognised links with a script-free redirect and strict CSP")
+    void shouldEmitStrictNoScriptCsp_whenDisplayingVerifiedDocumentLink(boolean legacy, String filename) throws Exception {
+        String url = "http://example.org/report?id=1&ready=1";
+        String redirect = legacy
+                ? "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='" + url + "'\n</script>"
+                : io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml(url);
+        prepareDisplayDocument(filename, "text/html", redirect);
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.LINK_REDIRECT_CSP);
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getContentAsString())
+                .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml(url));
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"20261207161206html", "html", "20261207161206link.html", "x20261207161206link", "2026120716link"})
+    @DisplayName("should keep a redirect page in the sandboxed viewer when Add Link did not store it")
+    void shouldSandboxRedirectPage_whenStoredFileNameIsNotAnAddLinkName(String filename) throws Exception {
+        String redirect = io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml("https://example.org/report");
+        prepareDisplayDocument(filename, "text/html", redirect);
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .doesNotContain("allow-top-navigation");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("should isolate a file-backed HTML document in a logout-aware viewer")
+    void shouldSandboxHtmlFileResponse_whenDisplayingUploadedHtmlDocument() throws Exception {
+        Files.writeString(tempDir.resolve("note.html"), "<html><body><script>alert(1)</script></body></html>");
+        prepareDisplayDocument("note.html", "text/html; charset=UTF-8", "");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .doesNotContain("<script>alert(1)</script>", "allow-scripts", "allow-forms", "allow-popups",
+                        "allow-top-navigation", "allow-modals");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("Content-Disposition")).startsWith("inline;");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<html><head><meta charset=\"iso-8859-1\"></head><body>Ren\u00e9e 37\u00b0C 5\u00b5g</body></html>",
+            "<html><body>Ren\u00e9e 37\u00b0C 5\u00b5g</body></html>"})
+    @DisplayName("should show a Latin-1 HTML document stored without a charset as its own characters")
+    void shouldDecodeLegacyLatin1Html_whenStoredContentTypeHasNoCharset(String document) throws Exception {
+        Files.write(tempDir.resolve("legacy.html"), document.getBytes(StandardCharsets.ISO_8859_1));
+        prepareDisplayDocument("legacy.html", "text/html", "");
+
+        action.display();
+
+        assertThat(response.getContentAsString())
+                .contains("Ren\u00e9e 37\u00b0C 5\u00b5g")
+                .doesNotContain("\uFFFD");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "image/svg+xml",
+            "image/svg+xml; charset=UTF-8",
+            "application/xhtml+xml",
+            "application/mathml+xml",
+            "application/rdf+xml",
+            "application/atom+xml",
+            "text/xml",
+            "application/xml",
+            "text/xsl",
+            "multipart/related",
+            "message/rfc822",
+            "application/html",
+            "text/javascript",
+            "application/javascript",
+            "application/ecmascript",
+            "application/x-javascript",
+            "application/x-ecmascript",
+            "text/x-javascript",
+            "text/x-ecmascript",
+            "text/ecmascript",
+            "text/jscript",
+            "text/livescript",
+            "text/javascript1.0",
+            "TEXT/JavaScript1.5; charset=UTF-8"
+    })
+    @DisplayName("should emit sandbox CSP, nosniff, and attachment disposition for SVG/XML and active markup eDocs")
+    void shouldSandboxAndAttachActiveMarkup_whenDisplayingSvgOrXmlDocument(String contentType) throws Exception {
+        Files.writeString(tempDir.resolve("payload.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
+        prepareDisplayDocument("payload.svg", contentType, "");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;");
+    }
+
+    @Test
+    @DisplayName("should isolate HTML even when the stored media type has leading whitespace")
+    void shouldSandboxHtmlFileResponse_whenContentTypeHasLeadingWhitespace() throws Exception {
+        Files.writeString(tempDir.resolve("padded.html"), "<html><body><script>alert(1)</script></body></html>");
+        prepareDisplayDocument("padded.html", "  text/html; charset=UTF-8  ", "");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .doesNotContain("<script>alert(1)</script>", "allow-scripts", "allow-forms", "allow-popups",
+                        "allow-top-navigation", "allow-modals");
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"   ", ""})
+    @DisplayName("should normalize blank contentType to application/octet-stream")
+    void shouldDefaultToOctetStream_whenContentTypeIsBlank(String blankType) throws Exception {
+        Files.write(tempDir.resolve("blob.bin"), new byte[]{1, 2, 3});
+        prepareDisplayDocument("blob.bin", blankType, "");
+
+        action.display();
+
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+    }
+
+    @Test
+    @DisplayName("should normalize null contentType cleanly for both binary and docxml documents")
+    void shouldHandleNullContentType_whenDisplayingBinaryOrDocxml() throws Exception {
+        Files.write(tempDir.resolve("nulltype.bin"), new byte[]{4, 5});
+        prepareDisplayDocument("nulltype.bin", null, "");
+        action.display();
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+
+        response = spy(new MockHttpServletResponse());
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        action = new TestManageDocument2Action();
+        prepareDisplayDocument("legacy.html", null, "<html><body>Passive</body></html>");
+        action.display();
+        assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "Passive");
+        assertThat(response.getContentType()).startsWith("text/html");
+    }
+
+    @Test
+    @DisplayName("should serve PDF inline with nosniff and without sandbox CSP")
+    void shouldServePdfInlineWithoutSandbox_whenDisplayingPdfDocument() throws Exception {
+        Files.write(tempDir.resolve("report.pdf"), "%PDF-1.4\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        prepareDisplayDocument("report.pdf", "application/pdf", "");
+
+        action.display();
+
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getHeader("Content-Disposition")).startsWith("inline;");
+    }
+
+    @Test
+    @DisplayName("should allow metadata save when documentDescription parameter is omitted")
+    void shouldAllowMetadataSave_whenDocumentDescriptionIsOmitted() {
+        Document document = prepareMetadata();
+        request.removeParameter("documentDescription");
+
+        metadata("legacy");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getDocdesc()).isNull();
+    }
+
+    @Test
+    @DisplayName("should bypass description length rejection and enforce PDF check when documentDescription is omitted")
+    void shouldRejectNonPdfWithoutLengthError_whenDocumentDescriptionIsOmitted() throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        createIncomingSource(incomingDir, "nodesc.txt", "plain-text-content");
+        setupSuccessfulAddIncomingRequest("nodesc.txt");
+        request.removeParameter("documentDescription");
+
+        assertThatThrownBy(() -> action.addIncomingDocument())
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("must be a PDF");
+    }
+
+    @Test
+    @DisplayName("should throw IllegalStateException when local eDoc file is missing and docxml is empty")
+    void shouldThrowIllegalStateException_whenLocalFileIsMissingAndDocxmlEmpty() {
+        prepareDisplayDocument("missing.pdf", "application/pdf", "");
+
+        assertThatThrownBy(() -> action.display())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Local document file is missing");
+    }
+
+    @Test
+    @DisplayName("should handle missing local non-PDF file cleanly when delegated from viewDocPage")
+    void shouldHandleMissingNonPdfFile_whenDelegatedFromViewDocPage() throws Exception {
+        prepareDisplayDocument("missing.png", "image/png", "");
+        request.setParameter("curPage", "1");
+
+        action.viewDocPage();
+
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
 }

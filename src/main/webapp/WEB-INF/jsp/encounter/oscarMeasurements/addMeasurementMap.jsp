@@ -158,8 +158,10 @@
                             <td class="Cell" width="80%"><select name="loinc_code">
                                 <option value="0">None Selected</option>
                                 <% List<MeasurementMap> loincCodes = mmc.getLoincCodes(searchstring);
-                                    for (MeasurementMap loincCode : loincCodes) {%>
-                                <option value="<%= loincCode.getLoincCode() %>"><%= loincCode.getLoincCode() + " - " + loincCode.getName().trim()%>
+                                    for (MeasurementMap loincCode : loincCodes) {
+                                        String loincDisplay = loincCode.getLoincCode() + " - " + (loincCode.getName() != null ? loincCode.getName().trim() : "");
+                                %>
+                                <option value="<carlos:encode value='<%= loincCode.getLoincCode() %>' context="htmlAttribute"/>"><carlos:encode value='<%= loincDisplay %>' context="html"/>
                                 </option>
                                 <% }%>
                             </select></td>

@@ -263,7 +263,13 @@ async function workflow(s) {
   const get = (ctx, route) => ctx.request.get(url(route), { failOnStatusCode: false, maxRedirects: 0, timeout: 60000 });
   const addForm = (name, bytes) => ({ method: 'addUpload', addUploadFile: { name, mimeType: 'application/octet-stream', buffer: bytes } });
   const deleteForm = (fileName) => ({ method: 'deleteUpload', fileName, description: '', resourceType: '' });
-  const alertText = (html) => [...String(html).matchAll(/<div class="alert alert-danger"[^>]*>\s*<p>([^<]*)<\/p>/g)].map((match) => match[1].trim()).join(' | ');
+  // messages.jsp escapes each message and keeps its line breaks with a styled <p>; read the text back as shown.
+  const shownText = (escaped) => escaped.replace(/&(#\d+|#x[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (entity, code) => {
+    const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[code.toLowerCase()];
+    if (named) return named;
+    return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10));
+  });
+  const alertText = (html) => [...String(html).matchAll(/<div class="alert alert-danger"[^>]*>\s*<p(?:\s[^>]*)?>([^<]*)<\/p>/g)].map((match) => shownText(match[1]).trim()).join(' | ');
 
   /**
    * Send the request `send()` and require the application's own refusal (403/405 carrying its header, or the
