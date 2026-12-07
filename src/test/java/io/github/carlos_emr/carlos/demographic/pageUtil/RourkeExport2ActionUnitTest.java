@@ -268,6 +268,56 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRemoveTheArchiveAndThePartialManifest_whenWritingTheManifestFails(@TempDir Path tmpDir) throws Exception {
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setDemographicNo(101);
+        patient.setLastName("ManifestSynthetic");
+        patient.setFirstName("PatientOne");
+        patient.setYearOfBirth("2024");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("15");
+        patient.setSex("F");
+        var form = new io.github.carlos_emr.carlos.form.model.FormRourke2009();
+        form.setP1_birthRemarksr1((byte) 1);
+        when(demographicDao.getDemographic("101")).thenReturn(patient);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
+        when(rourke2009Dao.findAllDistinctForms(101)).thenReturn(List.of(form));
+        var diskFull = new java.io.IOException("synthetic manifest write failure");
+
+        try (MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            // The manifest is created, then its content cannot be written: only then is it this export's to remove.
+            files.when(() -> Files.newBufferedWriter(any(Path.class), any(java.nio.charset.Charset.class),
+                    any(java.nio.file.OpenOption[].class))).thenAnswer(invocation -> {
+                        Path target = invocation.getArgument(0);
+                        if (!target.getFileName().toString().endsWith(".patients")) {
+                            return invocation.callRealMethod();
+                        }
+                        Files.createFile(target);
+                        return new java.io.BufferedWriter(new java.io.Writer() {
+                            @Override public void write(char[] buffer, int offset, int length) throws java.io.IOException {
+                                throw diskFull;
+                            }
+                            @Override public void flush() throws java.io.IOException {
+                                throw diskFull;
+                            }
+                            @Override public void close() {
+                            }
+                        });
+                    });
+
+            assertThatThrownBy(() -> new RourkeExport2Action().make(loggedInInfo, List.of("101"), tmpDir.toString()))
+                    .isSameAs(diskFull);
+        }
+
+        try (var left = Files.list(directory)) {
+            assertThat(left.filter(path -> path.getFileName().toString().startsWith("rourke2009_export-")))
+                    .as("no archive or patient manifest is left for an export that failed")
+                    .isEmpty();
+        }
+    }
+
+    @Test
     void shouldKeepTheArchive_whenRegistrationSucceeds() throws Exception {
         String zipName = "rourke2009_export-2026-12-07.10.00.00-000002.zip";
         Files.writeString(directory.resolve(zipName), "SYNTHETIC-ARCHIVE");
