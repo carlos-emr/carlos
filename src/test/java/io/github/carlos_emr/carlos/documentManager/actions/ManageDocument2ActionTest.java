@@ -405,7 +405,9 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     private static final class MetadataTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
         int commits, rollbacks; boolean failCommit;
         @Override protected Object doGetTransaction() {return new Object();}
-        @Override protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) { }
+        @Override protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
+            // Only commit and rollback are observed by this in-memory transaction fixture.
+        }
         @Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
             if (failCommit) throw new org.springframework.transaction.TransactionSystemException("Unconfirmed commit"); commits++;
         }

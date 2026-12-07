@@ -60,6 +60,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigInteger;
 import java.nio.channels.Channels;
 import java.nio.file.Files;
@@ -173,9 +174,10 @@ public class RourkeExport2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        try (var archive = Files.newByteChannel(file.toPath())) {
+        try (var archive = Files.newByteChannel(file.toPath());
+                var archiveStream = Channels.newInputStream(archive)) {
             Path audienceFile = PathValidationUtils.validateGeneratedChildPath(storedFilename + AUDIENCE_SUFFIX, directory).toPath();
-            Set<Integer> audience = readAudience(audienceFile, archive);
+            Set<Integer> audience = readAudience(audienceFile, archiveStream);
             if (audience == null) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "Regenerate this Rourke export to download it");
                 return NONE;
@@ -189,7 +191,8 @@ public class RourkeExport2Action extends ActionSupport {
             response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(zipName, "rourke2009_export.zip"));
             response.setHeader("Cache-Control", "no-store");
             LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, zipName, request.getRemoteAddr());
-            Channels.newInputStream(archive).transferTo(response.getOutputStream());
+            archive.position(0);
+            archiveStream.transferTo(response.getOutputStream());
         } catch (IOException e) {
             if (response.isCommitted()) {
                 throw e;
@@ -201,7 +204,7 @@ public class RourkeExport2Action extends ActionSupport {
     }
 
     /** Reads the patient list only if it describes the exact archive opened for download. */
-    private static Set<Integer> readAudience(Path audienceFile, java.nio.channels.SeekableByteChannel archive)
+    private static Set<Integer> readAudience(Path audienceFile, InputStream archive)
             throws IOException {
         if (!Files.isRegularFile(audienceFile, LinkOption.NOFOLLOW_LINKS)) {
             return null;
@@ -217,10 +220,9 @@ public class RourkeExport2Action extends ActionSupport {
                 }
             }
             if (expectedCount < 0 || manifest.readLine() != null
-                    || !DigestUtils.sha256Hex(Channels.newInputStream(archive)).equals(archiveHash)) {
+                    || !DigestUtils.sha256Hex(archive).equals(archiveHash)) {
                 return null;
             }
-            archive.position(0);
             return patients;
         } catch (NumberFormatException invalidAudience) {
             return null;
