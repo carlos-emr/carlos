@@ -84,6 +84,20 @@ class ScheduledSummaryListLoaderUnitTest {
     }
 
     @Test
+    void shouldLeaveOutARecordInAMerge_withoutReadingItsDocuments() {
+        // Agent 3's SHOULD on #6506: the FAKE patient opted out on the head record 990002, but an appointment booked
+        // earlier under the merged record 990001 is still on the day. Neither side of the merge is planned.
+        when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:30"), booking(990003, "09:15")));
+        when(candidates.inMerge(990001)).thenReturn(true);
+        when(candidates.documentsSince(eq(990003), any(), anyInt())).thenReturn(List.of(31));
+        var list = loader.load(DAY, Limits.DEFAULT);
+        assertThat(list.jobs()).extracting(Job::demographicNo).containsOnly(990003);
+        assertThat(list.mergedPatients()).isEqualTo(1);
+        assertThat(list.optedOutPatients()).isZero();
+        verify(candidates, never()).documentsSince(eq(990001), any(), anyInt());
+    }
+
+    @Test
     void shouldLookBackToTheLastVisit_whenItIsWithinTheWindow() {
         when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:30")));
         when(candidates.lastVisitBefore(990001, DAY)).thenReturn(Optional.of(LocalDate.parse("2026-11-20")));
@@ -124,6 +138,31 @@ class ScheduledSummaryListLoaderUnitTest {
         assertThat(list.jobs()).extracting(Job::demographicNo).containsExactly(990001, 990001, 990002, 990002, 990003);
         assertThat(list.dayCapReached()).isTrue();
         verify(candidates, never()).documentsSince(eq(990004), any(), anyInt());
+    }
+
+    @Test
+    void shouldNotSayTheDayCapWasReached_whenTheListFillsExactlyAndTheRestHaveNoDocuments() {
+        // Agent 1's nit on #6506: a full list followed by bookings with nothing to summarise left nothing out.
+        when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:00"), booking(990002, "09:00"),
+                booking(990003, "10:00")));
+        when(candidates.documentsSince(eq(990001), any(), anyInt())).thenReturn(List.of(11, 12));
+        when(candidates.documentsSince(eq(990002), any(), anyInt())).thenReturn(List.of(21, 22));
+        when(candidates.documentsSince(eq(990003), any(), anyInt())).thenReturn(List.of());
+        var list = loader.load(DAY, new Limits(15, 4, 90));
+        assertThat(list.jobs()).hasSize(4);
+        assertThat(list.dayCapReached()).isFalse();
+    }
+
+    @Test
+    void shouldSayTheDayCapWasReached_whenALaterBookingAfterAnEmptyOneHasDocuments() {
+        when(candidates.bookingsOn(DAY)).thenReturn(List.of(booking(990001, "08:00"), booking(990002, "09:00"),
+                booking(990003, "10:00")));
+        when(candidates.documentsSince(eq(990001), any(), anyInt())).thenReturn(List.of(11, 12));
+        when(candidates.documentsSince(eq(990002), any(), anyInt())).thenReturn(List.of());
+        when(candidates.documentsSince(eq(990003), any(), anyInt())).thenReturn(List.of(31));
+        var list = loader.load(DAY, new Limits(15, 2, 90));
+        assertThat(list.jobs()).extracting(Job::documentNo).containsExactly(11, 12);
+        assertThat(list.dayCapReached()).isTrue();
     }
 
     @Test

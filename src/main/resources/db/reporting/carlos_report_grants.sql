@@ -160,6 +160,8 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('clinic_nbr', 'reportable', NULL, NULL),
 ('clinical_chart_update_receipt', 'restricted', NULL, 'Clinician review receipts of AI chart-update proposals: reviewer identity and evidence text; managed through the review workflow'),
 ('clinical_reading_aid_approval', 'restricted', NULL, 'Clinician approvals of AI reading aids: reviewer identity and the approved original and summary versions; managed through the review workflow'),
+('clinical_saved_summary', 'restricted', NULL, 'Saved AI document summaries: sealed clinical text, reviewer identity and document versions; managed through the summary workflow'),
+('clinical_saved_summary_opt_out', 'restricted', NULL, 'Patient opt-outs from saved AI document summaries; managed through the summary workflow'),
 ('config_Immunization', 'reportable', NULL, NULL),
 ('Consent', 'reportable', NULL, NULL),
 ('Consent_migration_audit', 'restricted', NULL, 'Private messaging, consent or integration state; managed through application workflows'),

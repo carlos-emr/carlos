@@ -60,8 +60,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
  * {@code updatedatetime}), newest first, live and linked only.
  *
  * <p>Skipped unless {@code -Dclinical.summary.test.credentials} names the owned scratch schema of
- * {@link SavedDocumentSummaryMariaIntegrationTest}. Every row is FAKE and removed again: appointments of the FAKE
- * patients 990101 to 990103 and documents with this class's file prefix only.
+ * {@link SavedDocumentSummaryMariaIntegrationTest}. Every row is FAKE and removed again: appointments and merges of the
+ * FAKE patients 990101 to 990104 and documents with this class's file prefix only.
  *
  * @since 2026-12-03
  */
@@ -69,7 +69,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 class ScheduledSummaryCandidateDaoMariaIntegrationTest {
     private static final String SCHEMA = "claude_scratch_s2_summary_it_20261203";
     private static final String FILE_PREFIX = "s3-it-fake-";
-    private static final int[] PATIENTS = {990101, 990102, 990103};
+    private static final int[] PATIENTS = {990101, 990102, 990103, 990104};
     private static final LocalDate DAY = LocalDate.parse("2026-12-03");
     private static final String INSERT_APPOINTMENT = """
             INSERT INTO appointment (provider_no, appointment_date, start_time, end_time, name, demographic_no, notes, reason, status)
@@ -80,7 +80,10 @@ class ScheduledSummaryCandidateDaoMariaIntegrationTest {
             VALUES ('lab', 'FAKE', ?, 'application/pdf', ?, 0, ?, ?, ?)""";
     private static final String INSERT_LINK = """
             INSERT INTO ctl_document (module, module_id, document_no, status) VALUES ('demographic', ?, ?, 'A')""";
+    private static final String INSERT_MERGE = """
+            INSERT INTO demographic_merged (demographic_no, merged_to, deleted, lastUpdateUser) VALUES (?, ?, ?, '999998')""";
     private static final String DELETE_APPOINTMENTS = "DELETE FROM appointment WHERE demographic_no = ?";
+    private static final String DELETE_MERGES = "DELETE FROM demographic_merged WHERE demographic_no = ? OR merged_to = ?";
     private static final String DELETE_LINKS = """
             DELETE FROM ctl_document WHERE document_no IN (SELECT document_no FROM document WHERE docfilename LIKE ?)""";
     private static final String DELETE_DOCUMENTS = "DELETE FROM document WHERE docfilename LIKE ?";
@@ -159,6 +162,11 @@ class ScheduledSummaryCandidateDaoMariaIntegrationTest {
             for (int patient : PATIENTS) {
                 try (var q = c.prepareStatement(DELETE_APPOINTMENTS)) {
                     q.setInt(1, patient);
+                    q.executeUpdate();
+                }
+                try (var q = c.prepareStatement(DELETE_MERGES)) {
+                    q.setInt(1, patient);
+                    q.setInt(2, patient);
                     q.executeUpdate();
                 }
             }
@@ -254,6 +262,17 @@ class ScheduledSummaryCandidateDaoMariaIntegrationTest {
     }
 
     @Test
+    void shouldNotCountAPastAppointmentLeftAtToDo_asTheLastVisit() throws Exception {
+        appointment(990101, DAY.minusDays(40), "09:00", "B");
+        appointment(990101, DAY.minusDays(5), "09:00", "t");  // never marked seen: not a kept visit
+        appointment(990101, DAY.minusDays(3), "09:00", "T");  // daysheet printed: still counts, as before
+        assertThat(dao.lastVisitBefore(990101, DAY)).contains(DAY.minusDays(3));
+        appointment(990102, DAY.minusDays(20), "09:00", "H");
+        appointment(990102, DAY.minusDays(2), "09:00", "t");
+        assertThat(dao.lastVisitBefore(990102, DAY)).contains(DAY.minusDays(20));
+    }
+
+    @Test
     void shouldListLiveDocumentsByReceivedDate_newestFirst() throws Exception {
         LocalDate since = DAY.minusDays(30);
         int received = document(990101, "A", DAY.minusDays(2), "2025-01-01T00:00", "2026-12-01T10:00");
@@ -281,5 +300,23 @@ class ScheduledSummaryCandidateDaoMariaIntegrationTest {
         assertThat(found.contentType()).isEqualTo("application/pdf");
         assertThat(dao.source(deleted)).isEmpty();
         assertThat(dao.source(unlinked)).isEmpty();
+    }
+
+    @Test
+    void shouldFindBothSidesOfACurrentMerge_andNotAnUndoneOne() throws Exception {
+        try (var c = source.getConnection(); var q = c.prepareStatement(INSERT_MERGE)) {
+            q.setInt(1, 990101); // merged into 990102, current
+            q.setInt(2, 990102);
+            q.setInt(3, 0);
+            q.executeUpdate();
+            q.setInt(1, 990103); // merged into 990104, then undone
+            q.setInt(2, 990104);
+            q.setInt(3, 1);
+            q.executeUpdate();
+        }
+        assertThat(dao.inMerge(990101)).isTrue();
+        assertThat(dao.inMerge(990102)).isTrue();
+        assertThat(dao.inMerge(990103)).isFalse();
+        assertThat(dao.inMerge(990104)).isFalse();
     }
 }

@@ -29,11 +29,15 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import java.util.function.Supplier;
@@ -83,22 +87,27 @@ public class SavedDocumentSummaryService {
     /** Resolved when a withdrawal is announced, not at construction, so S3's listener beans need no start-up order. */
     private final Supplier<List<SavedSummaryWithdrawalListener>> listeners;
     private final Clock clock;
+    /** The records merged with a record, itself included, ascending ({@link MergedRecordGroupResolver#group}). */
+    private final IntFunction<SortedSet<Integer>> mergeGroup;
 
     @Autowired
     public SavedDocumentSummaryService(SavedDocumentSummaryDao dao, SavedSummaryDocumentDao documents,
             SecurityInfoManager security, SavedSummaryKeyringService keyrings,
-            ObjectProvider<SavedSummaryWithdrawalListener> listeners) {
-        this(dao, documents, security, keyrings, () -> listeners.orderedStream().toList(), Clock.systemUTC());
+            ObjectProvider<SavedSummaryWithdrawalListener> listeners, MergedRecordGroupResolver merged) {
+        this(dao, documents, security, keyrings, () -> listeners.orderedStream().toList(), Clock.systemUTC(),
+                merged::group);
     }
 
     SavedDocumentSummaryService(SavedDocumentSummaryDao dao, SavedSummaryDocumentDao documents, SecurityInfoManager security,
-            SavedSummaryKeyringService keyrings, Supplier<List<SavedSummaryWithdrawalListener>> listeners, Clock clock) {
+            SavedSummaryKeyringService keyrings, Supplier<List<SavedSummaryWithdrawalListener>> listeners, Clock clock,
+            IntFunction<SortedSet<Integer>> mergeGroup) {
         this.dao = Objects.requireNonNull(dao);
         this.documents = Objects.requireNonNull(documents);
         this.security = Objects.requireNonNull(security);
         this.keyrings = Objects.requireNonNull(keyrings);
         this.listeners = Objects.requireNonNull(listeners);
         this.clock = Objects.requireNonNull(clock);
+        this.mergeGroup = Objects.requireNonNull(mergeGroup);
     }
 
     /**
@@ -183,7 +192,7 @@ public class SavedDocumentSummaryService {
                 || !current.get().originalSha256().equals(key.sourceSha256())) {
             return DocumentSummarySaveResult.refused(DocumentSummarySaveResult.Outcome.REFUSED_DOCUMENT_CHANGED);
         }
-        if (dao.optedOutForUpdate(demographicNo)) {
+        if (optedOutForUpdate(demographicNo)) {
             return DocumentSummarySaveResult.refused(DocumentSummarySaveResult.Outcome.REFUSED_OPTED_OUT);
         }
         var existing = dao.findByKey(key);
@@ -267,12 +276,15 @@ public class SavedDocumentSummaryService {
      * chart-update proposals made from a document. Ben: the opt-out covers every summary. So it is read whether or not
      * {@link #ENABLED_PROPERTY} is on: switching saved summaries off must not summarise an opted-out patient again.
      *
+     * <p>A record merged with others is refused when any record of its merge group opted out (Ben: either opt-out
+     * wins); see {@link MergedRecordGroupResolver}.
+     *
      * <p>Fails closed: before the migration nobody can have opted out ({@code false}); once the table exists, an
-     * opt-out that cannot be read counts as set. Never throws; logs the failure's class name only.
+     * opt-out or a merge group that cannot be read counts as set. Never throws; logs the failure's class name only.
      */
     public boolean summariesRefused(int demographicNo) {
         try {
-            return dao.optOutTableExists() && dao.optedOut(demographicNo);
+            return dao.optOutTableExists() && anyOptedOut(demographicNo);
         } catch (RuntimeException unreadable) {
             LOG.warn("The AI summary opt-out could not be read; refusing ({})", unreadable.getClass().getSimpleName());
             return true;
@@ -305,15 +317,35 @@ public class SavedDocumentSummaryService {
         return removed;
     }
 
-    /** @return {@code true} when the patient opted out of saved summaries */
+    /** @return {@code true} when the patient, or a record merged with it, opted out of saved summaries */
     @Transactional(readOnly = true)
     public boolean optedOut(int demographicNo) {
-        return dao.optedOut(demographicNo);
+        return anyOptedOut(demographicNo);
+    }
+
+    private boolean anyOptedOut(int demographicNo) {
+        return mergeGroup.apply(demographicNo).stream().anyMatch(dao::optedOut);
+    }
+
+    /** Locks each record's opt-out row of the merge group, ascending, until the transaction ends. */
+    private boolean optedOutForUpdate(int demographicNo) {
+        boolean optedOut = false;
+        // Every row is locked, not only up to the first opt-out, so the lock set does not depend on the data.
+        for (int record : mergeGroup.apply(demographicNo)) optedOut |= dao.optedOutForUpdate(record);
+        return optedOut;
     }
 
     /**
      * Sets or clears the patient's opt-out. Opting out deletes the patient's saved summaries in the same transaction;
      * one audit row records the change and how many rows went.
+     *
+     * <p>For a record merged with others the change is the merged record's (Ben: either opt-out wins): opting out
+     * records it on this record and deletes the saved summaries of every record of the group; opting in clears every
+     * record's opt-out, since one left on any of them would still refuse.
+     *
+     * <p>Ben's decisions (4 Dec 2026): the opt-out row is kept on the record it was set on only, so after an unmerge a
+     * record no longer shares another record's opt-out; and the caller's access check on the record clicked covers the
+     * deletes on every record of its group.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void setOptedOut(LoggedInInfo viewer, int demographicNo, boolean optOut) {
@@ -322,19 +354,29 @@ public class SavedDocumentSummaryService {
                 || !security.isAllowedAccessToPatientRecord(viewer, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
+        var group = mergeGroup.apply(demographicNo);
+        // One audit row per record of the group, each naming its own record (Ben, 4 Dec 2026): the change applies to
+        // every one of them. `on` names the record the change was made on.
+        String madeOn = " on=" + demographicNo;
         if (!optOut) {
-            boolean removed = dao.removeOptOut(demographicNo);
-            if (removed) {
-                LogAction.addLogSynchronous(viewer, OPT_IN, LogConst.CON_AI_DOCUMENT_SUMMARY, null, demographicNo, "optedOut=false");
+            Map<Integer, Boolean> cleared = new LinkedHashMap<>();
+            for (int record : group) cleared.put(record, dao.removeOptOut(record));
+            if (cleared.containsValue(true)) {
+                cleared.forEach((record, rowRemoved) -> LogAction.addLogSynchronous(viewer, OPT_IN,
+                        LogConst.CON_AI_DOCUMENT_SUMMARY, null, record,
+                        "optedOut=false cleared=" + (rowRemoved ? 1 : 0) + madeOn));
             }
             return;
         }
         dao.addOptOut(demographicNo, viewer.getLoggedInProviderNo(), clock.instant().getEpochSecond());
-        // The opt-out row is now locked by this transaction, so a concurrent save waits and then sees it.
-        int removed = dao.deleteForPatient(demographicNo);
-        LogAction.addLogSynchronous(viewer, OPT_OUT, LogConst.CON_AI_DOCUMENT_SUMMARY, null, demographicNo,
-                "optedOut=true removed=" + removed);
-        if (removed > 0) notifyAfterCommit(null, demographicNo, SavedSummaryWithdrawalListener.Reason.PATIENT_OPTED_OUT);
+        // The opt-out row is now locked by this transaction, so a concurrent save of any record of the group, which
+        // locks every group row (optedOutForUpdate), waits and then sees it.
+        for (int record : group) {
+            int gone = dao.deleteForPatient(record);
+            if (gone > 0) notifyAfterCommit(null, record, SavedSummaryWithdrawalListener.Reason.PATIENT_OPTED_OUT);
+            LogAction.addLogSynchronous(viewer, OPT_OUT, LogConst.CON_AI_DOCUMENT_SUMMARY, null, record,
+                    "optedOut=true removed=" + gone + madeOn);
+        }
     }
 
     private void withdrawn(Integer documentNo, int demographicNo, SavedSummaryWithdrawalListener.Reason reason, int removed) {
