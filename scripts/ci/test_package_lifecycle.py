@@ -15,7 +15,8 @@ from unittest.mock import patch
 import release_verification as gate
 from junit_evidence import EvidenceError
 from lifecycle_baselines import BASELINE_TAGS
-from o19_package_lifecycle import OSCAR_COMMIT, contract_digest, pre_copy_state
+from o19_package_lifecycle import (OSCAR_COMMIT, contract_digest, fixture_resume_flags, pre_copy_state,
+                                   require_candidate_packages, require_drugref_deferral)
 from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS, validate_config, validate_inventory, require_checkout_playwright
 
 
@@ -448,6 +449,52 @@ class PackageLifecycleTest(unittest.TestCase):
             with self.assertRaises(EvidenceError):
                 pre_copy_state(stage, [width])
 
+    def test_upgrade_requires_the_specific_drugref_guard_and_no_other_package_error(self):
+        guard = 'carlos-emr-drugref: ERROR: an OSCAR 19 import is in progress and owns the'
+        error = 'dpkg: error processing package carlos-emr-drugref (--configure):'
+        apt = 'E: Sub-process /usr/bin/dpkg returned an error code (1)'
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'apt.log'
+            path.write_bytes(('\r\n'.join([guard, error, apt]) + '\r\n').encode())
+            require_drugref_deferral(100, path)
+            with self.assertRaises(EvidenceError):
+                require_drugref_deferral(0, path)
+            for lines in ([error, apt], [guard, apt], [guard, error, error, apt],
+                          [guard, error, apt, 'E: another failure']):
+                path.write_text('\n'.join(lines))
+                with self.subTest(lines=lines), self.assertRaises(EvidenceError):
+                    require_drugref_deferral(100, path)
+
+    def test_resume_requires_the_candidate_versions_and_all_three_configured_at_completion(self):
+        version = '2026.08.0~beta11'
+        rows = (f'carlos-emr\t{version}\tinstall ok installed\n'
+                f'carlos-emr-drugref\t{version}\tinstall ok half-configured\n'
+                'carlos-ctl\t1.3.9\tinstall ok installed\n')
+        with patch('o19_package_lifecycle.subprocess.check_output', return_value=rows) as query:
+            require_candidate_packages(version, 'half-configured')
+            with self.assertRaises(EvidenceError):
+                require_candidate_packages(version, 'installed')
+            query.return_value = rows.replace('half-configured', 'installed')
+            require_candidate_packages(version, 'installed')
+            query.return_value = query.return_value.replace('1.3.9', '1.3.7')
+            with self.assertRaises(EvidenceError):
+                require_candidate_packages(version, 'installed')
+
+    def test_fixture_resume_acknowledges_only_the_reviewed_vendor_columns_and_missing_scan(self):
+        vendor = {'severity': 'blocker', 'id': 'B2-unknown-columns', 'accept': 'unknown-as-archive',
+                  'data': {'pharmacyInfo': ['ID'], 'lst_discharge_reason': ['id']}}
+        missing = {'severity': 'blocker', 'id': 'missing-source-documents', 'accept': 'missing-source-documents'}
+        detail = "document 3: 'demo_missing_scan.pdf' absent from the OSCAR 19 backup; notice o19-source-unavailable-3.pdf"
+        self.assertEqual(fixture_resume_flags([], [vendor, missing], detail),
+                         ['--accept', 'missing-source-documents', '--accept', 'unknown-as-archive'])
+        self.assertEqual(fixture_resume_flags(['--accept', 'unknown-as-archive'], [vendor, missing], detail),
+                         ['--accept', 'missing-source-documents'])
+        for findings, contents in (([dict(vendor, data={}), missing], detail), ([vendor, missing], detail + '\n' + detail),
+                                   ([vendor, missing], detail.replace('-3.pdf', '-4.pdf')),
+                                   ([vendor, missing, dict(missing, accept='another-flag')], detail)):
+            with self.subTest(findings=findings, contents=contents), self.assertRaises(EvidenceError):
+                fixture_resume_flags([], findings, contents)
+
     def test_direct_upgrade_and_resumed_import_prove_independent_results(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -457,6 +504,7 @@ class PackageLifecycleTest(unittest.TestCase):
             original = gate.read_json(path)
             for section, field, invalid in [('assertions', 'deferred-package-upgrade', False),
                     ('assertions', 'resumed-import-verified', False),
+                    ('assertions', 'drugref-configured-after-resume', False),
                     ('o19Recovery', 'previousContract', '0' * 64), ('o19Recovery', 'currentContract', '0' * 64)]:
                 cell = copy.deepcopy(original)
                 cell[section][field] = invalid

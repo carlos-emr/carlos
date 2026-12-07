@@ -1168,6 +1168,12 @@ the additive billing audit migration does not permit a partial-copy bypass.
 - For a Beta 10 run stopped before the copy, install the matching packages
   and repeat the original import command with `--resume`. Package configuration
   can defer Flyway and service startup when the import ledger owns the target.
+  If APT reports that the OSCAR 19 import owns the database and leaves
+  `carlos-emr-drugref` half-configured, confirm that the candidate EMR and CLI
+  are installed and that this is the only package error. Resume the import,
+  review any newly reported source findings, and wait for import verification.
+  Then run `sudo dpkg --configure carlos-emr-drugref` and check that
+  `sudo dpkg --audit` produces no output before starting CARLOS.
   On resume, the importer verifies the recognized schema transition, the
   pre-copy ledger and the pristine target, then takes a recovery backup.
   It runs the packaged Flyway migrations, validates the history and checks

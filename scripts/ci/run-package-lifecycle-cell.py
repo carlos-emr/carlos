@@ -373,7 +373,7 @@ def run_cell(context, input_directory):
         if resume:
             details['dependencyContract'] = dependency_contract(context)
             assertions['dependency-contract'] = True
-            details['o19Recovery'] = o19_package_lifecycle.qualify(context, input_directory, run, assertions)
+            details['o19Recovery'] = o19_package_lifecycle.qualify(context, input_directory, run, assertions, OUTPUT)
         else:
             qualify_clients(context, initial, assertions, details)
         details['candidateDeployment'] = attest(Path(context['war']['path']), base_url='https://127.0.0.1/carlos')
