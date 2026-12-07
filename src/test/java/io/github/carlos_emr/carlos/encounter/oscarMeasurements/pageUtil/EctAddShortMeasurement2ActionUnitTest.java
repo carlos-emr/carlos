@@ -356,6 +356,21 @@ class EctAddShortMeasurement2ActionUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("should encode a non-ASCII id and follow-up value as UTF-8")
+    void shouldEncodeNonAsciiValuesAsUtf8_whenTheFollowupIsMarked() throws Exception {
+        try (Scenario scenario = forMethod(null)) {
+            scenario.grantOnly("_measurement", "w");
+            // e-acute and micro sign: two bytes each in UTF-8 (%C3%A9, %C2%B5), one byte in ISO-8859-1.
+            scenario.with("followupType", "FLUF").with("followupValue", "\u00b5g/L").with("id", "\u00e91");
+
+            scenario.action().execute();
+
+            assertThat(scenario.response.getContentAsString())
+                    .startsWith("id=%C3%A91&followupValue=%C2%B5g%2FL&Date=");
+        }
+    }
+
     // ------------------------------------------------------------------ addMeasurements
 
     @ParameterizedTest(name = "addMeasurements with {0} marks nothing")
