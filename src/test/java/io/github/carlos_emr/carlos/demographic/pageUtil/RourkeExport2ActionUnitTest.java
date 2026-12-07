@@ -319,20 +319,7 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRemoveOnlyTheArchive_whenAnotherExportCreatedTheManifestFirst(@TempDir Path tmpDir) throws Exception {
-        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
-        patient.setDemographicNo(101);
-        patient.setLastName("ManifestSynthetic");
-        patient.setFirstName("PatientOne");
-        patient.setYearOfBirth("2024");
-        patient.setMonthOfBirth("01");
-        patient.setDateOfBirth("15");
-        patient.setSex("F");
-        var form = new io.github.carlos_emr.carlos.form.model.FormRourke2009();
-        form.setP1_birthRemarksr1((byte) 1);
-        when(demographicDao.getDemographic("101")).thenReturn(patient);
-        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
-        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
-        when(rourke2009Dao.findAllDistinctForms(101)).thenReturn(List.of(form));
+        stubOneExportablePatient();
         var foreignManifest = new java.util.concurrent.atomic.AtomicReference<Path>();
 
         try (MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
@@ -361,6 +348,86 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
                     .as("the archive of the failed export is removed")
                     .isEmpty();
         }
+    }
+
+    @Test
+    void shouldRemoveTheArchive_whenTheArchiveDigestCannotBeRead(@TempDir Path tmpDir) throws Exception {
+        stubOneExportablePatient();
+        var unreadable = new java.io.IOException("synthetic archive read failure");
+
+        try (MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            files.when(() -> Files.newInputStream(any(Path.class), any(java.nio.file.OpenOption[].class)))
+                    .thenAnswer(invocation -> {
+                        Path source = invocation.getArgument(0);
+                        if (isExportArchive(source)) {
+                            throw unreadable;
+                        }
+                        return invocation.callRealMethod();
+                    });
+
+            assertThatThrownBy(() -> new RourkeExport2Action().make(loggedInInfo, List.of("101"), tmpDir.toString()))
+                    .isSameAs(unreadable);
+        }
+
+        try (var left = Files.list(directory)) {
+            assertThat(left.filter(path -> path.getFileName().toString().startsWith("rourke2009_export-")))
+                    .as("neither the archive nor a manifest is left when the archive cannot be hashed")
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    void shouldRetryWithAnotherName_whenTheArchiveNameIsTakenDuringTheCopy(@TempDir Path tmpDir) throws Exception {
+        stubOneExportablePatient();
+        var collisions = new java.util.concurrent.atomic.AtomicInteger();
+
+        String zipName;
+        try (MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            // Another export takes the first name between the existence check and the copy.
+            files.when(() -> Files.copy(any(Path.class), any(Path.class), any(java.nio.file.CopyOption[].class)))
+                    .thenAnswer(invocation -> {
+                        Path target = invocation.getArgument(1);
+                        if (isExportArchive(target) && collisions.getAndIncrement() == 0) {
+                            throw new java.nio.file.FileAlreadyExistsException(target.getFileName().toString());
+                        }
+                        return invocation.callRealMethod();
+                    });
+
+            zipName = new RourkeExport2Action().make(loggedInInfo, List.of("101"), tmpDir.toString());
+        }
+
+        assertThat(collisions.get()).as("the first copy collided and a second name was tried").isEqualTo(2);
+        assertThat(directory.resolve(zipName)).exists();
+        assertThat(Files.readAllLines(directory.resolve(zipName + ".patients")))
+                .as("the manifest of the retried export names its archive digest, count and patient")
+                .containsExactly(DigestUtils.sha256Hex(Files.readAllBytes(directory.resolve(zipName))), "1", "101");
+        try (var left = Files.list(directory)) {
+            assertThat(left.filter(path -> path.getFileName().toString().endsWith(".zip")))
+                    .as("only the retried archive is published")
+                    .hasSize(1);
+        }
+    }
+
+    private static boolean isExportArchive(Path path) {
+        String name = path.getFileName().toString();
+        return name.startsWith("rourke2009_export-") && name.endsWith(".zip");
+    }
+
+    private void stubOneExportablePatient() {
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setDemographicNo(101);
+        patient.setLastName("ManifestSynthetic");
+        patient.setFirstName("PatientOne");
+        patient.setYearOfBirth("2024");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("15");
+        patient.setSex("F");
+        var form = new io.github.carlos_emr.carlos.form.model.FormRourke2009();
+        form.setP1_birthRemarksr1((byte) 1);
+        when(demographicDao.getDemographic("101")).thenReturn(patient);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "101")).thenReturn(true);
+        when(rourke2009Dao.findAllDistinctForms(101)).thenReturn(List.of(form));
     }
 
     @Test
