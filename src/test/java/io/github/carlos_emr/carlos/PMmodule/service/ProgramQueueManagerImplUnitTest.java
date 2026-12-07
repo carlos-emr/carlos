@@ -248,7 +248,9 @@ class ProgramQueueManagerImplUnitTest {
 
         List<ProgramQueue> result = manager.getActiveProgramQueuesByProgramId(7L);
 
-        assertThat(result).containsExactly(first, second).isNotSameAs(fromDao);
+        // ProgramQueue.equals compares ids and these entries have none, so the same entries are compared by identity.
+        assertThat(result).usingElementComparator((a, b) -> a == b ? 0 : 1).containsExactly(first, second);
+        assertThat(result).isNotSameAs(fromDao);
         assertThat(first.getVacancyName()).isNull();
         verifyNoInteractions(referralDao, vacancyDao, templateDao);
     }
@@ -368,7 +370,7 @@ class ProgramQueueManagerImplUnitTest {
 
         List<ProgramQueue> result = manager.getActiveProgramQueuesByProgramId(7L);
 
-        assertThat(result).containsExactly(plain, named, another);
+        assertThat(result).usingElementComparator((a, b) -> a == b ? 0 : 1).containsExactly(plain, named, another);
         assertThat(plain.getVacancyName()).isNull();
         assertThat(named.getVacancyName()).isEqualTo("Fake vacancy A");
         assertThat(another.getVacancyName()).isEqualTo("Fake vacancy B");
