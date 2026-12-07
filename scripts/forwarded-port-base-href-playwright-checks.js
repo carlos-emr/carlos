@@ -14,8 +14,9 @@
  * ViewViewMeasurementMap, a 404, and so did every other link on that page.
  *
  * This check puts an opaque TCP relay on an ephemeral loopback port in front of BASE_URL's front
- * door. It neither terminates TLS nor touches a header, which is exactly what a router
- * port-forward does, so nginx still reports its own port to Tomcat. Through that relay it:
+ * door (IPv4 or IPv6 loopback). It neither terminates TLS nor touches a header, which is exactly
+ * what a router port-forward does, so nginx still reports its own port to Tomcat. Through that
+ * relay it:
  *   1. signs in;
  *   2. opens Administration > Customize Measurements in the admin frame and asserts the frame's
  *      document.baseURI is on the relay's origin;
@@ -24,6 +25,8 @@
  *   4. opens a sample of formerly affected pages from other modules (measurements, Administration,
  *      provider preferences, reports, disease registry, workflow, immunization) and asserts each
  *      answers 200 with document.baseURI = <relay origin><context path>/;
+ *   5. opens the two Administration pages that show an address to copy (the OAuth endpoints and the
+ *      lab upload URL) and asserts each shows it on the relay's origin;
  * and, throughout, that no page logged a base-uri violation and that responses came from nginx.
  *
  * Front door only: through bare Tomcat the browser's Host header carries the relay's port, the
@@ -61,6 +64,20 @@ const SAMPLE_PAGES = [
 ];
 
 const BASE_URI_VIOLATION = /base URI|base-uri/i;
+// The harness's own loopback rule (validateBaseUrl), IPv6 included.
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0:0:0:0:0:0:0:1']);
+
+// Administration pages that show an address to copy into another system. They used to print Tomcat's
+// idea of the origin, which behind a port-forward lacks the forwarded port; they now print the browser's.
+const DISPLAYED_ADDRESSES = [
+  {route: 'admin/ViewApiClients', selector: '[data-carlos-browser-origin]', path: '/ws/oauth/initiate'},
+  {route: 'admin/ViewKeygenKeyManager', selector: '#labUploadUrl', path: '/lab/newLabUpload'},
+];
+
+/** A URL hostname as a socket wants it: WHATWG URLs keep IPv6 literals in brackets. */
+function socketHost(url) {
+  return url.hostname.replace(/^\[(.*)\]$/, '$1');
+}
 
 /**
  * An opaque byte relay on an ephemeral loopback port, standing in for a router port-forward.
@@ -68,9 +85,10 @@ const BASE_URI_VIOLATION = /base URI|base-uri/i;
  */
 function startPortForward(target) {
   const port = Number(target.port || 443);
+  const host = socketHost(target);
   const sockets = new Set();
   const server = net.createServer(client => {
-    const upstream = net.connect({host: target.hostname, port});
+    const upstream = net.connect({host, port});
     for (const socket of [client, upstream]) {
       sockets.add(socket);
       socket.once('close', () => sockets.delete(socket));
@@ -82,7 +100,7 @@ function startPortForward(target) {
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, target.hostname, () => resolve({
+    server.listen(0, host, () => resolve({
       port: server.address().port,
       async close() {
         for (const socket of sockets) socket.destroy();
@@ -101,7 +119,7 @@ async function main() {
     async run({cancellation}) {
       const config = h.readConfig();
       const target = new URL(config.baseUrl);
-      h.assert(target.protocol === 'https:' && ['127.0.0.1', 'localhost'].includes(target.hostname),
+      h.assert(target.protocol === 'https:' && LOOPBACK_HOSTS.has(socketHost(target)),
         `${NAME} needs a loopback HTTPS front door as BASE_URL (got ${target.origin})`);
       relay = await startPortForward(target);
       h.assert(String(relay.port) !== (target.port || '443'), 'The relay must listen on a port the front door does not');
@@ -201,12 +219,30 @@ async function main() {
           await page.close();
         });
       }
+
+      for (const {route, selector, path} of DISPLAYED_ADDRESSES) {
+        await step(`${route} shows ${path} on the forwarded origin`, async () => {
+          const page = await context.newPage();
+          const response = await page.goto(`${origin}${contextPath}/${route}`, {waitUntil: 'load'});
+          h.assert(response && response.status() === 200, `${route} answered ${response && response.status()}`);
+          await h.assertNotErrorPage(page, route);
+          const cell = page.locator(selector).first();
+          h.assert(await cell.count() > 0, `${route} shows no address at ${selector}`);
+          const shown = ((await cell.textContent()) || '').trim();
+          h.assert(shown === `${origin}${contextPath}${path}`, `${route} shows ${shown}, not ${origin}${contextPath}${path}`);
+          await page.close();
+        });
+      }
       assertNoBaseViolation();
       h.assertStrictPage(recorder);
     },
     async cleanup() {
-      if (browser) await browser.close();
-      if (relay) await relay.close();
+      // The relay is closed even if the browser fails to: an open listener would keep a standalone run alive.
+      try {
+        if (browser) await browser.close();
+      } finally {
+        if (relay) await relay.close();
+      }
     },
   });
   if (result.outcome === 'FAIL') console.error(JSON.stringify(h.buildFailureDetails(recorder), null, 2));
@@ -218,4 +254,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = {startPortForward, SAMPLE_PAGES};
+module.exports = {startPortForward, socketHost, SAMPLE_PAGES, DISPLAYED_ADDRESSES};

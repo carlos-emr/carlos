@@ -1771,7 +1771,9 @@ Notes on the contract:
   front of `BASE_URL`, signs in through it, opens every Customize Measurements
   link and a sample of other formerly affected view pages, and requires each to
   answer 200 with `document.baseURI` on the relay's origin and no base-uri
-  violation in the console. Through bare Tomcat the browser's `Host` already
+  violation in the console. The OAuth endpoints (Administration > API clients)
+  and the lab upload URL (key manager) must be shown on the relay's origin
+  too: they are addresses to copy into another system. Through bare Tomcat the browser's `Host` already
   carries the relay's port, so the check fails rather than passing vacuously
   when no response carries the nginx `Server` header. It is read-only (GETs of
   view pages, no fixture). `JspBaseHrefPolicyUnitTest` is the source-level guard

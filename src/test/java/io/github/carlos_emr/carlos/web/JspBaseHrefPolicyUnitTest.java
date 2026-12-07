@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -53,6 +54,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the wrong origin. A context-path base is same-origin by construction and resolves identically
  * wherever the old one worked. Earlier per-area fixes: #2922, #5681, #5786.
  *
+ * <p>The base must be exactly the context root, and a page that sets one may not address anything
+ * with {@code ../}: under {@code /carlos/} that climbs out of the application. Such a link only
+ * worked where the browser refused the base, so making the base valid would break it there.
+ *
  * @since 2026-12-07
  */
 @DisplayName("JSP base href policy")
@@ -70,11 +75,31 @@ class JspBaseHrefPolicyUnitTest {
             "getScheme\\s*\\(|getServerName\\s*\\(|getServerPort\\s*\\(|getRequestURL\\s*\\("
                     + "|getHeader\\s*\\(|request\\s*\\.\\s*(?:scheme|serverName|serverPort|requestURL)\\b"
                     + "|://");
-    private static final Pattern CONTEXT_PATH = Pattern.compile("getContextPath\\s*\\(\\s*\\)|request\\s*\\.\\s*contextPath\\b");
-    /** Request accessors that only ever yield the server-side view of the origin. */
+    /**
+     * The context root, the only base a page may set, in each spelling the pages use (whitespace removed): the
+     * context path with its final {@code /}, encoded for the attribute. A bare context path ({@code /carlos}) would
+     * resolve {@code encounter/...} to {@code /encounter/...}, and a longer path would put every link under it.
+     */
+    private static final Set<String> CONTEXT_ROOT_HREFS = Set.of(
+            "<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath()+\"/\")%>",
+            "<%=SafeEncode.forHtmlAttribute(request.getContextPath()+\"/\")%>",
+            "<carlos:encodevalue='<%=request.getContextPath()+\"/\"%>'context=\"htmlAttribute\"/>",
+            "<carlos:encodevalue='${pageContext.request.contextPath}'context='htmlAttribute'/>/",
+            "${carlos:forHtmlAttribute(pageContext.request.contextPath)}/");
+    private static final Pattern HREF_VALUE_START = Pattern.compile("(?i)\\shref\\s*=\\s*([\"'])");
+    /**
+     * Request accessors that only ever yield the server-side view of the origin, which behind a proxy or
+     * port-forward is not the browser's.
+     */
     private static final Pattern REQUEST_ORIGIN_CALL = Pattern.compile(
-            "getScheme\\s*\\(|getServerName\\s*\\(|getServerPort\\s*\\("
-                    + "|pageContext\\s*\\.\\s*request\\s*\\.\\s*(?:scheme|serverName|serverPort)\\b");
+            "getScheme\\s*\\(|getServerName\\s*\\(|getServerPort\\s*\\(|getRequestURL\\s*\\("
+                    + "|request\\s*\\.\\s*(?:scheme|serverName|serverPort|requestURL)\\b");
+    /** A URL climbing a directory ({@code '../x'}, {@code src="../x"}, {@code url(../x)}). */
+    private static final Pattern PARENT_RELATIVE_URL = Pattern.compile("[\"'(=]\\s*\\.\\./");
+    /** Server-side includes resolve against the JSP file, never against the page's base. */
+    private static final Pattern SERVER_SIDE_INCLUDE = Pattern.compile(
+            "<%@[\\s\\S]*?%>|<jsp:include\\b[^>]*>|<jsp:directive\\.include\\b[^>]*>");
+    private static final Pattern HTML_COMMENT = Pattern.compile("<!--[\\s\\S]*?-->");
 
     @Test
     void shouldBuildEveryBaseHref_fromTheContextPathAlone() throws IOException {
@@ -111,6 +136,30 @@ class JspBaseHrefPolicyUnitTest {
                 .isEmpty();
     }
 
+    /**
+     * Under a context-root base, {@code ../x} resolves above the application ({@code /x}). It only ever worked where
+     * the browser refused the base, as it did behind a port-forward, so fixing the base would break it there too.
+     */
+    @Test
+    void shouldNotClimbAboveTheContextRoot_inPagesWithABase() throws IOException {
+        List<String> violations = new ArrayList<>();
+        for (Path page : pageFiles()) {
+            String source = withoutJspComments(Files.readString(page));
+            if (baseTags(source).stream().noneMatch(tag -> HREF_ATTRIBUTE.matcher(tag).find())) {
+                continue;
+            }
+            String clientSide = blank(blank(source, SERVER_SIDE_INCLUDE), HTML_COMMENT);
+            Matcher url = PARENT_RELATIVE_URL.matcher(clientSide);
+            while (url.find()) {
+                violations.add(PROJECT_ROOT.relativize(page) + ":" + lineOf(clientSide, url.start()));
+            }
+        }
+        assertThat(violations)
+                .as("a page whose <base href> is the context root must address other pages from that root "
+                        + "(form/x, rx/x) or from the context path, never with ../")
+                .isEmpty();
+    }
+
     @Test
     void shouldFlagHostDerivedBases_forEveryFormerVariant() {
         String origin = "request.getScheme() + \"://\" + request.getServerName() + \":\" + request.getServerPort()"
@@ -124,12 +173,36 @@ class JspBaseHrefPolicyUnitTest {
                         + "<carlos:encode value='${pageContext.request.serverPort}' context='htmlAttribute'/>"
                         + "<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/\">",
                 "<base href=\"https://example.org/carlos/\">",
-                "<base href=\"images/\">");
+                "<base href=\"images/\">",
+                // The context path without its final "/": encounter/x would resolve to /encounter/x.
+                "<base href=\"<%= SafeEncode.forHtmlAttribute(request.getContextPath()) %>\">",
+                // A directory below the context root: every relative link would land under rx/.
+                "<base href=\"<%= SafeEncode.forHtmlAttribute(request.getContextPath() + \"/rx/\") %>\">",
+                // The context root, but printed without an attribute encoder.
+                "<base href=\"${pageContext.request.contextPath}/\">");
 
         List<String> tags = baseTags(source);
 
-        assertThat(tags).hasSize(6);
+        assertThat(tags).hasSize(9);
         assertThat(tags).allSatisfy(tag -> assertThat(baseTagProblem(tag)).as(tag).isNotNull());
+    }
+
+    @Test
+    void shouldFindParentRelativeUrls_onlyWhereTheBrowserResolvesThem() {
+        String clientSide = blank(blank(String.join("\n",
+                "<%@ include file=\"../includes/header.jspf\" %>",
+                "<jsp:include page=\"../includes/footer.jsp\"/>",
+                "<!-- <img src=\"../images/old.png\"> -->",
+                "<a href=\"#\" onclick=\"popupPage(230,860,'../setProviderStaleDate');\">",
+                "<img src=\"../images/expander.png\">"), SERVER_SIDE_INCLUDE), HTML_COMMENT);
+
+        Matcher url = PARENT_RELATIVE_URL.matcher(clientSide);
+        List<Integer> lines = new ArrayList<>();
+        while (url.find()) {
+            lines.add(lineOf(clientSide, url.start()));
+        }
+
+        assertThat(lines).containsExactly(4, 5);
     }
 
     @Test
@@ -151,7 +224,7 @@ class JspBaseHrefPolicyUnitTest {
     }
 
     /**
-     * Why a base tag is refused, or {@code null} when it is the context path alone. A tag without
+     * Why a base tag is refused, or {@code null} when its href is the context root. A tag without
      * {@code href} (or prose that merely says "&lt;base&gt;") does not change URL resolution.
      */
     static String baseTagProblem(String tag) {
@@ -161,8 +234,45 @@ class JspBaseHrefPolicyUnitTest {
         if (ORIGIN_SOURCE.matcher(tag).find()) {
             return "names an origin";
         }
-        if (!CONTEXT_PATH.matcher(tag).find()) {
-            return "is not built from the context path";
+        String href = hrefValue(tag);
+        if (href == null || !CONTEXT_ROOT_HREFS.contains(href.replaceAll("\\s+", ""))) {
+            return "is not the encoded context root (" + String.join(" | ", CONTEXT_ROOT_HREFS) + ")";
+        }
+        return null;
+    }
+
+    /**
+     * The value of a base tag's {@code href}, or {@code null} when it cannot be read. The value may itself hold JSP
+     * expressions, EL and a nested {@code <carlos:encode .../>} whose own attributes are quoted, so the closing quote
+     * is the first one outside all of them.
+     */
+    static String hrefValue(String tag) {
+        Matcher start = HREF_VALUE_START.matcher(tag);
+        if (!start.find()) {
+            return null;
+        }
+        char quote = start.group(1).charAt(0);
+        int depth = 0;
+        for (int i = start.end(); i < tag.length(); i++) {
+            if (tag.startsWith("<%", i)) {
+                int end = tag.indexOf("%>", i + 2);
+                if (end < 0) {
+                    return null;
+                }
+                i = end + 1;
+            } else if (tag.startsWith("${", i)) {
+                int end = tag.indexOf('}', i);
+                if (end < 0) {
+                    return null;
+                }
+                i = end;
+            } else if (tag.charAt(i) == '<') {
+                depth++;
+            } else if (tag.charAt(i) == '>' && depth > 0) {
+                depth--;
+            } else if (tag.charAt(i) == quote && depth == 0) {
+                return tag.substring(start.end(), i);
+            }
         }
         return null;
     }
@@ -197,12 +307,17 @@ class JspBaseHrefPolicyUnitTest {
 
     /** Blanks JSP comments but keeps their newlines, so reported line numbers stay true. */
     private static String withoutJspComments(String source) {
-        Matcher comment = JSP_COMMENT.matcher(source);
+        return blank(source, JSP_COMMENT);
+    }
+
+    /** Blanks every match of {@code pattern} but keeps its newlines, so reported line numbers stay true. */
+    private static String blank(String source, Pattern pattern) {
+        Matcher match = pattern.matcher(source);
         StringBuilder out = new StringBuilder();
-        while (comment.find()) {
-            comment.appendReplacement(out, Matcher.quoteReplacement(comment.group().replaceAll("[^\\n]", "")));
+        while (match.find()) {
+            match.appendReplacement(out, Matcher.quoteReplacement(match.group().replaceAll("[^\\n]", "")));
         }
-        comment.appendTail(out);
+        match.appendTail(out);
         return out.toString();
     }
 

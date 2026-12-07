@@ -1098,7 +1098,7 @@ function renderRxStage() {
                                                                     <tr>
                                                                         <td style="text-align: left; width:100px;">
                                                                             <a href="#"  title="<fmt:message key="provider.rxChangeProfileViewMessage"/>"
-                                                                            	onclick="popupPage(230,860,'../setProviderStaleDate?method=viewRxProfileView');" style="color:red;text-decoration:none" >
+                                                                            	onclick="popupPage(230,860,'${carlos:forJavaScriptAttribute(ctx)}/setProviderStaleDate?method=viewRxProfileView'); return false;" style="color:red;text-decoration:none" >
                                                                             	<fmt:message key="provider.rxChangeProfileView"/>
                                                                             </a>
                                                                         </td>

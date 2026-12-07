@@ -135,7 +135,7 @@
 
         function showNotes() {
             var frm = document.getElementById("frmPopUp");
-            frm.action = "Rourke2006_Notes.pdf";
+            frm.action = "form/Rourke2006_Notes.pdf"; // resolved against the context-root <base>
             frm.submit();
         }
 
