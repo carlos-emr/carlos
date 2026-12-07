@@ -145,15 +145,29 @@ class LabServiceUploadUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(dao);
     }
 
+    @Test
+    void returnsOntarioMessageNumberWhenBatchIsRejected() throws Exception {
+        upload.setType("ExcellerisON");
+        when(handler.getRejectionReason()).thenReturn("ExcellerisON message 2 could not be imported.");
+        var response = uploadResponse();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(((java.util.Map<?, ?>) response.getEntity()).get("message")).isEqualTo("ExcellerisON message 2 could not be imported.");
+        assertThat(transactions.rollbacks).isEqualTo(1);
+    }
+
     private int upload() throws Exception {
+        return uploadResponse().getStatus();
+    }
+
+    private jakarta.ws.rs.core.Response uploadResponse() throws Exception {
         Path file = Files.writeString(root.resolve("synthetic.hl7"), "SYNTHETIC");
         try (MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
                 MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
                 MockedStatic<HandlerClassFactory> handlers = mockStatic(HandlerClassFactory.class)) {
             utilities.when(() -> Utilities.saveFile(any(InputStream.class), anyString())).thenReturn(file.toString());
             paths.when(() -> PathValidationUtils.validateExistingDocumentPath(file.toString())).thenReturn(file.toFile());
-            handlers.when(() -> HandlerClassFactory.getHandler("CML")).thenReturn(handler);
-            return service.uploadHl7Lab(upload, new MockHttpServletRequest()).getStatus();
+            handlers.when(() -> HandlerClassFactory.getHandler(upload.getType())).thenReturn(handler);
+            return service.uploadHl7Lab(upload, new MockHttpServletRequest());
         }
     }
 }

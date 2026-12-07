@@ -96,6 +96,42 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
         for (var entry : originalBeans.entrySet()) entry.getKey().set(null, entry.getValue());
     }
 
+    @org.junit.jupiter.api.Test
+    void routesOntarioSeparatelyAndPreservesSourceAndCorrections() throws Exception {
+        String body = ExcellerisOntarioUploadUnitTest.fixtureBody();
+        int original = routeOntario(body);
+        int correction = routeOntario(body.replace("|7.4|", "|8.1|"));
+        int retransmission = routeOntario(body);
+        int otherPatient = routeOntario(body.replace("9999999998", "9999999997"));
+        int otherFacility = routeOntario(body.replace("QAFACILITY", "OTHERFACILITY"));
+        em.flush();
+        em.clear();
+        assertThat(infos.findLabId(original).getDiscipline()).isEqualTo(ExcellerisOntarioUploadUnitTest.DISCIPLINE);
+        assertThat(messages.find(original).getType()).isEqualTo("ExcellerisON");
+        assertThat(new String(Base64.getDecoder().decode(messages.find(original).getBase64EncodedeMessage()), StandardCharsets.UTF_8))
+                .isEqualTo(body);
+        assertThat(routes.findAllLabRoutingByIdandType(original, "HL7")).isNotEmpty();
+        String[] matching = Hl7textResultsData.getMatchingLabs(String.valueOf(original)).split(",");
+        assertThat(matching).containsExactlyInAnyOrder(String.valueOf(original), String.valueOf(correction), String.valueOf(retransmission));
+        assertThat(Hl7textResultsData.currentMeasurementVersion(matching)).isEqualTo(String.valueOf(correction));
+        assertThat(Hl7textResultsData.getMatchingLabs(String.valueOf(otherPatient))).isEqualTo(String.valueOf(otherPatient));
+        assertThat(Hl7textResultsData.getMatchingLabs(String.valueOf(otherFacility))).isEqualTo(String.valueOf(otherFacility));
+        // A legacy lab can reuse the same accession, patient and facility during a clinic transition.
+        em.createNativeQuery("UPDATE hl7TextMessage SET type='PATHL7' WHERE lab_id=?1").setParameter(1, otherFacility).executeUpdate();
+        em.createNativeQuery("UPDATE hl7TextInfo SET sending_facility='QAFACILITY' WHERE lab_no=?1").setParameter(1, otherFacility).executeUpdate();
+        em.clear();
+        assertThat(Hl7textResultsData.getMatchingLabs(String.valueOf(otherFacility))).isEqualTo(String.valueOf(otherFacility));
+        assertThat(infos.findLabelHistory("FIXTURELABACCN", "ExcellerisON", "QAFACILITY", "9999999998"))
+                .extracting("labNumber").containsExactlyInAnyOrder(original, correction, retransmission);
+    }
+
+    private int routeOntario(String body) throws Exception {
+        var result = new RouteReportResults();
+        MessageUploader.routeReport(AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result);
+        assertThat(result.segmentId).isPositive();
+        return result.segmentId;
+    }
+
     static Stream<Arguments> labMessages() throws Exception {
         var fixtures = new ArrayList<Arguments>();
         InputStream resource = PATHHL7HandlerIntegrationTest.class.getResourceAsStream("/excelleris_test_lab_data.zip");

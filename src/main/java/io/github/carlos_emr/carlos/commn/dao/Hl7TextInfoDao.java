@@ -76,6 +76,8 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
 
     public List<Hl7TextInfo> searchByAccessionNumberOrderByObrDate(String accessionNumber);
 
+    List<Hl7TextInfo> findLabelHistory(String accession, String feed, String facility, String healthNumber);
+
     public Hl7TextInfo findLatestVersionByAccessionNumberOrFillerNumber(
             String acc, String fillerNumber);
 

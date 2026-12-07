@@ -60,6 +60,9 @@ public interface MeasurementMapDao extends AbstractDao<MeasurementMap> {
 
     public List<Object[]> findMeasurements(String labType, String idCode, String name);
 
+    /** A unique flowsheet destination and instruction, or an empty result requiring mapping. */
+    List<Object[]> findOntarioFlowsheet(String identifier, String observationName, boolean sharedLoinc);
+
     public List<MeasurementMap> findMeasurementsByName(String searchString);
 
     public List<MeasurementMap> searchMeasurementsByName(String searchString);

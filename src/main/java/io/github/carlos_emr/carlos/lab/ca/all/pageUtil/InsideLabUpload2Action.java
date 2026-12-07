@@ -201,8 +201,10 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             stored = FileUploadCheck.storeSavedFileIfNew(savedFile, documentDir, fileName, providerNumber,
                     checksumId -> {
                         MessageHandler msgHandler = HandlerClassFactory.getHandler(fileType);
-                        return msgHandler.parse(loggedInInfo, getClass().getSimpleName(), filePath, checksumId,
-                                request.getRemoteAddr()) != null;
+                        String audit = msgHandler.parse(loggedInInfo, getClass().getSimpleName(), filePath, checksumId,
+                                request.getRemoteAddr());
+                        if (audit == null && msgHandler.getRejectionReason() != null) addActionError(msgHandler.getRejectionReason());
+                        return audit != null;
                     });
         } catch (Exception e) {
             // exceptionTrace: content-read failures carry the validated path, whose

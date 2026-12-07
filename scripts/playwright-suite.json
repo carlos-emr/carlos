@@ -20071,6 +20071,18 @@
       "notes": "Visible incomplete-list notice with later valid rows, no fake clinical row, and a real HRM count SQL failure returning HTTP 500 without totals. Verifies recovery after restoring the table. Requires explicit CARLOS_DISPOSABLE_VM=true and EXCLUSIVE=1; never runs from a tier."
     },
     {
+      "name": "lab-excelleris-ontario",
+      "script": "scripts/lab-excelleris-ontario-playwright-checks.js",
+      "tiers": ["core"],
+      "assertsDatabase": true,
+      "provinces": ["all"],
+      "timeoutSec": 420,
+      "env": ["LAB_UPLOAD_DOCUMENT_STORE"],
+      "mutates": ["providerLabRoutingLock"],
+      "fixtures": "Owned synthetic patient, Ontario lab messages and clinic measurement mapping. Deletes the receipt, archive, reports, measurements and mapping after the run.",
+      "notes": "Exercises rejected batches, exact retries, corrected results, full wire discipline on both report views, and Ontario measurement mapping administration."
+    },
+    {
       "name": "lab-measurement-filing",
       "script": "scripts/lab-measurement-filing-playwright-checks.js",
       "tiers": [

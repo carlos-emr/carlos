@@ -226,6 +226,7 @@ public class LabUpload2Action extends ActionSupport implements UploadedFilesAwar
                     outcome = "uploaded previously";
                     httpCode = HttpServletResponse.SC_CONFLICT;
                 } else {
+                    audit = msgHandler == null ? null : msgHandler.getRejectionReason();
                     outcome = "upload failed";
                     httpCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
                 }

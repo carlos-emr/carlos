@@ -54,7 +54,6 @@ import java.util.Set;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
-import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Variable;
 import ca.uhn.hl7v2.model.v231.datatype.CX;
@@ -120,7 +119,12 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         this.hl7Body = hl7Body;
         Parser p = new PipeParser();
         p.setValidationContext(new NoValidation());
-        msg = (ORU_R01) p.parse(hl7Body.replaceAll("\n", "\r\n").replace("\\.Zt\\", "\t"));
+        var parsed = p.parse(hl7Body.replace("\r\n", "\r").replace('\n', '\r').replace("\\.Zt\\", "\t"));
+        if (!(parsed instanceof ORU_R01 report) || report.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTIReps() != 1
+                || report.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTIReps() == 0) {
+            throw new HL7Exception("ExcellerisON requires one patient and at least one order in an ORU R01 v2.3.1 report");
+        }
+        msg = report;
     }
 
     public String getHl7Body() {
@@ -223,7 +227,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         if (data.length > 0) {
             CX cx = data[0];
             String hin = cx.getCx1_ID().getValue();
-            String type = cx.getCx5_IdentifierTypeCode().getValue();
+            if (hin == null || hin.isBlank()) return "";
             String ver = "";
             if (cx.getExtraComponents() != null && cx.getExtraComponents().numComponents() == 5) {
                 Variable v = cx.getExtraComponents().getComponent(4);
@@ -281,7 +285,9 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     //MSH-4 ???
     public String getPatientLocation() {
-        return (getString(msg.getMSH().getSendingFacility().getHd2_UniversalID().getValue()));
+        var facility = msg.getMSH().getSendingFacility();
+        String universal = getString(facility.getHd2_UniversalID().getValue());
+        return universal.isEmpty() ? getString(facility.getHd1_NamespaceID().getValue()) : universal;
     }
 
 
@@ -338,6 +344,24 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         } catch (Exception e) {
             return ("");
         }
+    }
+
+    /** All reported OBR-24 values, in wire order. Report headings are grouped separately for display. */
+    public String getDiscipline() {
+        java.util.StringJoiner sections = new java.util.StringJoiner("/");
+        for (int i = 0; i < getOBRCount(); i++) {
+            String section = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i)
+                    .getOBR().getObr24_DiagnosticServSectID().getValue();
+            if (section != null && !section.isBlank()) sections.add(section);
+        }
+        return sections.toString();
+    }
+
+    /** Ontario also sends standard LOINC codes with an unspecified OBX-3 coding system. */
+    public boolean permitsSharedLoinc(int order, int observation) {
+        String system = getString(getOBXSegment(order, observation).getObservationIdentifier().getNameOfCodingSystem().getValue());
+        return system.isEmpty() || "LN".equalsIgnoreCase(system) || "LOINC".equalsIgnoreCase(system)
+                || "2.16.840.1.113883.6.1".equals(system);
     }
 
     //OBR-24
@@ -618,19 +642,10 @@ public class ExcellerisOntarioHandler implements MessageHandler {
      *  OBX METHODS
      */
     public int getOBXCount(int i) {
-        int count = 0;
-        try {
-            count = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTEReps();
-            // if count is 1 there may only be an nte segment and no obx segments so check
-            if (count == 1) {
-                String test = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(0).getOBX().getObservationIdentifier().getText().getValue();
-                if (test == null)
-                    count = 0;
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx count", e);
-            count = 0;
-        }
+        var order = msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i);
+        int count = order.getOBXNTEReps();
+        // An NTE-only group has an empty OBX. OBX-3.2 is optional on a real observation.
+        if (count == 1 && order.getOBXNTE(0).getOBX().isEmpty()) return 0;
         return count;
     }
 
@@ -672,7 +687,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     /** The OBX segment for the {@link MessageHandler} ED.5/ED.4 accessors; see {@link EdObservationValue}. */
     @Override
-    public Segment getOBXSegment(int i, int j) throws Exception {
+    public ca.uhn.hl7v2.model.v231.segment.OBX getOBXSegment(int i, int j) {
         return msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getOBX();
     }
 

@@ -54,4 +54,7 @@ public interface MeasurementsExtDao extends AbstractDao<MeasurementsExt>, CdsExp
     List<MeasurementsExt> findByKeyValue(String key, String value);
 
     List<Integer> findUnmappedMeasuremntIds(List<String> excludeList);
+
+    /** Distinct source type, local observation identifier and name for mapping administration. */
+    List<String[]> findUnmappedLabCodes(boolean matchName);
 }

@@ -411,7 +411,7 @@ public class LabMeasurementFilingService {
         if (!Arrays.asList(patientChain).contains(labNo)) {
             throw new IllegalStateException("The incoming lab is absent from its resolved version chain");
         }
-        if (!labNo.equals(Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered()))) {
+        if (!labNo.equals(Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario()))) {
             return Result.NOT_CURRENT;
         }
 

@@ -155,6 +155,18 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
         }
     }
 
+    @Test
+    void reportsRejectedOntarioBatchThroughSoap() {
+        when(carlosProperties.isOntarioBillingRegion()).thenReturn(true);
+        handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("ExcellerisON")).thenReturn(messageHandler);
+        fileUploadCheckMock.when(() -> FileUploadCheck.storeSavedFileIfNew(any(java.io.File.class),
+                        any(java.io.File.class), anyString(), anyString(), any(FileUploadCheck.ContentStore.class)))
+                .thenReturn(FileUploadCheck.StoreOutcome.REJECTED);
+        when(messageHandler.getRejectionReason()).thenReturn("ExcellerisON message 2 could not be imported.");
+        String result = createClient(LabUploadWs.class).uploadExcelleris("synthetic.xml", "synthetic", "999");
+        assertThat(result).contains("\"success\":0", "ExcellerisON message 2 could not be imported.");
+    }
+
     /** Tests for the uploadPDF SOAP operation. */
     @Nested
     @DisplayName("uploadPDF operation")

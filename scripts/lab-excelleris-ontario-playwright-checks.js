@@ -1,0 +1,103 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+'use strict';
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const h = require('./lib/playwright-harness');
+const {runWorkflow, expectValue} = require('./lib/workflow-session');
+const {uploadThroughPopup} = require('./lab-upload-playwright-checks');
+const {removeOwnedHl7Labs} = require('./lab-forwarding-rules-playwright-checks');
+
+async function workflow(s) {
+  const {sql, patient, marker} = s;
+  const q = h.sqlString;
+  const stamp = crypto.randomBytes(4).toString('hex').toUpperCase();
+  const accession = 'QAON' + stamp;
+  const local = 'QL' + stamp;
+  const unknown = 'QU' + stamp;
+  const target = 'QT' + stamp;
+  const loinc = 'X' + stamp;
+  const hin = '98' + String(patient).padStart(8, '0');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-ontario-'));
+  const name = 'qa-ontario-' + stamp + '.hl7';
+  const file = path.join(dir, name);
+  const xml = fs.readFileSync(path.join(__dirname, '../src/test/resources/labs/Excelleris-ON/synthetic-ontario.xml'), 'utf8')
+    .replaceAll('FIXTURELABACCN', accession).replaceAll('FAKEONTARIO', marker).replaceAll('9999999998', hin)
+    .replaceAll('QAONTLOCAL', local).replaceAll('QAONTUNKNOWN', unknown);
+  const discipline = 'PROTEIN ELECTROPHORESIS/PROTEIN ELECTROPHORESIS/ACUTE HEPATITIS: '
+    + 'BIOCHEMISTRY / '.repeat(19) + 'Anti-Phospholipid Antibody';
+  const reports = () => sql.rows('SELECT lab_no FROM hl7TextInfo WHERE accessionNum=' + q(accession) + ' ORDER BY lab_no').flat();
+  const receipt = 'SELECT COUNT(*) FROM fileUploadCheck WHERE filename LIKE ' + q('LabUpload.' + name + '.%');
+  const localValue = 'SELECT m.dataField FROM measurements m WHERE m.demographicNo=' + patient + ' AND m.type=' + q(target);
+  s.cleanup(() => {
+    fs.rmSync(dir, {recursive: true, force: true});
+    const archived = sql.rows('SELECT originalId FROM measurementsDeleted WHERE demographicNo=' + patient).flat();
+    if (archived.length) {
+      h.assert(archived.every(id => /^[1-9]\d*$/.test(id)), 'Unexpected archived measurement ID');
+      sql.execute('DELETE FROM measurementsExt WHERE measurement_id IN (' + archived.join(',') + ')');
+    }
+    removeOwnedHl7Labs(sql, reports());
+    sql.execute('DELETE FROM measurementsDeleted WHERE demographicNo=' + patient
+      + '; DELETE FROM measurementMap WHERE loinc_code=' + q(loinc)
+      + '; DELETE FROM measurementType WHERE type=' + q(target));
+    h.assert(reports().length === 0 && sql.value(receipt) === '0', 'Ontario report or checksum survived cleanup');
+  });
+  h.assert(hin.length === 10 && sql.value('SELECT COUNT(*) FROM demographic WHERE hin=' + q(hin)) === '0', 'Fixture HIN is in use');
+  sql.execute('UPDATE demographic SET hin=' + q(hin) + ' WHERE demographic_no=' + patient + ' AND last_name=' + q(marker));
+  sql.execute('INSERT INTO measurementType (type,typeDisplayName,typeDescription,measuringInstruction,validation) VALUES ('
+    + [target, 'QA Ontario', 'Synthetic result', 'QA method', ''].map(q).join(',') + ')');
+  sql.execute('INSERT INTO measurementMap (ident_code,loinc_code,name,lab_type) VALUES '
+    + [[local,loinc,'Ontario local','ExcellerisON'],[target,loinc,'QA Ontario','FLOWSHEET']]
+      .map(row => '(' + row.map(q).join(',') + ')').join(','));
+  async function upload(content, expected, expectedReason) {
+    fs.writeFileSync(file, content);
+    const outcome = await uploadThroughPopup(s, file, name, null, null, null, {labType: 'ExcellerisON', expectedReason});
+    h.assert(outcome === expected, 'Ontario upload returned ' + outcome + ', expected ' + expected);
+  }
+
+  await s.step('empty and partially valid envelopes reject visibly and roll back the receipt and rows', async () => {
+    await upload('<HL7Messages/>', 'Invalid lab', 'Invalid ExcellerisON message envelope.');
+    await upload(xml.replace('</HL7Messages>', '<Message> </Message></HL7Messages>'), 'Invalid lab',
+      'ExcellerisON message 2 could not be imported.');
+    h.assert(reports().length === 0 && sql.value(receipt) === '0', 'Rejected batch committed clinical rows or its receipt');
+  });
+  await s.step('upload, retry and read the complete Ontario result in the inbox and chart views', async () => {
+    await upload(xml, 'Uploaded successfully');
+    await upload(xml, 'Already uploaded');
+    const ids = reports();
+    h.assert(ids.length === 1 && sql.value(receipt) === '1', 'An exact retry produced a second receipt or report');
+    const id = ids[0];
+    h.assert(sql.value('SELECT discipline FROM hl7TextInfo WHERE lab_no=' + id) === discipline, 'Stored discipline differs from the wire');
+    await expectValue(sql, localValue, '7.4', 'Ontario local code did not file to its configured flowsheet target');
+    const page = await s.context.newPage();
+    try {
+      for (const view of ['ViewLabDisplay', 'ViewLabDisplayAjax']) {
+        await h.gotoApp(page, s.config.baseUrl, '/lab/CA/ALL/' + view + '?segmentID=' + id + '&providerNo=' + encodeURIComponent(s.config.providerNo || '999998'));
+        await h.assertNotErrorPage(page, view);
+        const actual = await page.locator('[data-testid="lab-discipline"] span').first().innerText();
+        h.assert(actual === discipline, view + ' shortened or changed the Ontario discipline');
+      }
+      await h.gotoApp(page, s.config.baseUrl, '/encounter/oscarMeasurements/ViewAddMeasurementMap');
+      await h.assertNotErrorPage(page, 'measurement mapping');
+      const entry = page.locator('select[name="identifier"] option').filter({hasText: unknown});
+      h.assert(await entry.count() === 1 && (await entry.getAttribute('value')) === unknown + ',ExcellerisON,Unmapped, Ontario',
+        'Unmapped Ontario test did not retain its source, code and name');
+    } finally {
+      await page.close();
+    }
+  });
+  await s.step('a correction is filed once and a repackaged original cannot undo it', async () => {
+    await upload(xml.replace('|7.4|', '|8.1|').replaceAll('|F\n', '|C\n'), 'Uploaded successfully');
+    await expectValue(sql, localValue, '8.1', 'Corrected Ontario value did not replace the original');
+    await upload(xml.replace('<!-- Synthetic', '<!-- Repackaged synthetic'), 'Uploaded successfully');
+    h.assert(reports().length === 3, 'Expected a source record for each distinct envelope delivery');
+    h.assert(sql.value(localValue) === '8.1', 'Retransmitted original overwrote the correction');
+    h.assert(sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=' + patient + ' AND type=' + q(target)) === '1',
+      'Multiple active flowsheet values survived correction');
+  });
+}
+
+module.exports = {workflow};
+if (require.main === module) runWorkflow('lab-excelleris-ontario', workflow);

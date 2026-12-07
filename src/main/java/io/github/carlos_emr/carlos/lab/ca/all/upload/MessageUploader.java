@@ -191,40 +191,9 @@ public final class MessageUploader {
             i++;
         }
 
-        ArrayList<String> disciplineArray = h.getHeaders();
-        String next = "";
-
-        if (disciplineArray != null && disciplineArray.size() > 0) {
-            next = disciplineArray.get(0);
-        }
-
-        int sepMark;
-        if ((sepMark = next.indexOf("<br />")) < 0) {
-            if ((sepMark = next.indexOf(" ")) < 0) sepMark = next.length();
-        }
-
-        String discipline = next.substring(0, sepMark).trim();
-
-        for (i = 1; i < disciplineArray.size(); i++) {
-
-            next = disciplineArray.get(i);
-            if ((sepMark = next.indexOf("<br />")) < 0) {
-                if ((sepMark = next.indexOf(" ")) < 0) sepMark = next.length();
-            }
-
-            if (!next.trim().equals("")) {
-                discipline = discipline + "/" + next.substring(0, sepMark);
-            }
-        }
-
+        String discipline = disciplineForStorage(h);
         Hl7TextMessage hl7TextMessage = new Hl7TextMessage();
         Hl7TextInfo hl7TextInfo = new Hl7TextInfo();
-
-
-        if (h instanceof MEDITECHHandler) {
-            discipline = ((MEDITECHHandler) h).getDiscipline();
-        }
-
         int insertID = 0;
         hl7TextMessage.setFileUploadCheckId(fileId);
         hl7TextMessage.setType(type);
@@ -249,7 +218,7 @@ public final class MessageUploader {
         hl7TextInfo.setSendingFacility(sendingFacility);
         hl7TextInfo.setFillerOrderNum(fillerOrderNum);
 
-        label = mergeLabLabels(hl7TextInfoDao.searchByAccessionNumberOrderByObrDate(accessionNum), label);
+        label = mergeLabLabels(hl7TextInfoDao.findLabelHistory(accessionNum, type, sendingFacility, hin), label);
         hl7TextInfo.setLabel(label);
 
         hl7TextInfoDao.persist(hl7TextInfo);
@@ -284,6 +253,25 @@ public final class MessageUploader {
 
         return (retVal);
 
+    }
+
+    static String disciplineForStorage(MessageHandler handler) {
+        if (handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler ontario) {
+            return ontario.getDiscipline();
+        }
+        if (handler instanceof MEDITECHHandler meditech) return meditech.getDiscipline();
+        java.util.StringJoiner sections = new java.util.StringJoiner("/");
+        List<String> headers = handler.getHeaders();
+        if (headers != null) {
+            for (String header : headers) {
+                if (header == null) continue;
+                int end = header.indexOf("<br />");
+                if (end < 0) end = header.indexOf(' ');
+                String section = (end < 0 ? header : header.substring(0, end)).trim();
+                if (!section.isEmpty()) sections.add(section);
+            }
+        }
+        return sections.toString();
     }
 
     /**

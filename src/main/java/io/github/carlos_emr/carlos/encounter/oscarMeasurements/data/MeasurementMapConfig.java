@@ -44,10 +44,9 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
-import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * @author wrighd
@@ -145,47 +144,24 @@ public class MeasurementMapConfig {
      * Return List of maps containing an identifier and association object.
      * ie: List["type": type, "identifier": identifier, "name": name]
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public ArrayList<HashMap<String, String>> getUnmappedMeasurements(String type) {
-
-        ArrayList<HashMap<String, String>> unmappedLabList = new ArrayList<>();
-        // get all currently mapped measurements. Only PATHL7 for now
-        List<String> measurementMap = measurementMapDao.findDistinctLoincCodesByLabType(MeasurementMap.LAB_TYPE.PATHL7);
-        if (measurementMap == null) {
-            measurementMap = Collections.emptyList();
-        }
-
-        // eliminate the mapped measurements from measurementsExt to get the unmapped result
-        List<Integer> measurementIdList = measurementsExtDao.findUnmappedMeasuremntIds(measurementMap);
-        if (measurementIdList == null) {
-            measurementIdList = Collections.emptyList();
-        }
-
-        List<MeasurementsExt> unmappedLabs = measurementsExtDao.getMeasurementsExtListByMeasurementIdList(measurementIdList);
-        int currentId = 0;
-        HashMap<String, String> labtable = null;
-        int count = 0;
-        for (MeasurementsExt unmappedLab : unmappedLabs) {
-            int selectedId = unmappedLab.getMeasurementId();
-            if (currentId != selectedId || count == (unmappedLabs.size() - 1)) {
-                if (currentId > 0) {
-                    labtable.put("type", MeasurementMap.LAB_TYPE.PATHL7.name());
-                    unmappedLabList.add(labtable);
-                }
-                labtable = new HashMap<>();
-            }
-            if ("identifier".equalsIgnoreCase(unmappedLab.getKeyVal())) {
-                labtable.put("identifier", unmappedLab.getVal());
-            }
-            if ("name".equalsIgnoreCase(unmappedLab.getKeyVal())) {
-                labtable.put("name", unmappedLab.getVal());
-            }
-            currentId = selectedId;
-            count++;
-        }
-        return unmappedLabList;
+    public List<UnmappedLabCode> getUnmappedMeasurements() {
+        boolean matchName = Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false"));
+        return measurementsExtDao.findUnmappedLabCodes(matchName).stream()
+                .map(row -> new UnmappedLabCode(row[0], row[1], row[2])).toList();
     }
+
+    /** Retains the source-filtered API used by older mapping views. */
+    public ArrayList<HashMap<String, String>> getUnmappedMeasurements(String type) {
+        var result = new ArrayList<HashMap<String, String>>();
+        for (var code : getUnmappedMeasurements()) {
+            if (type == null || type.isBlank() || type.equals(code.type())) {
+                result.add(new HashMap<>(Map.of("type", code.type(), "identifier", code.identifier(), "name", code.name())));
+            }
+        }
+        return result;
+    }
+
+    public record UnmappedLabCode(String type, String identifier, String name) {}
 
     public void mapMeasurement(String identifier, String loinc, String name, String type) {
         MeasurementMap mm = new MeasurementMap();

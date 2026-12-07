@@ -45,6 +45,7 @@ import org.jdom2.input.SAXBuilder;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.DefaultHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 
 import java.io.InputStream;
@@ -102,6 +103,7 @@ public final class HandlerClassFactory {
         }
         // create and return the message handler
         if (msgHandler.equals("")) {
+            if ("ExcellerisON".equals(type)) return new ExcellerisOntarioHandler();
             logger.warn("HandlerClassFactory.getHandler: No handler found for type '{}', using DefaultHandler", LogSafe.sanitize(type));
             return (new DefaultHandler());
         } else {
@@ -113,6 +115,7 @@ public final class HandlerClassFactory {
                 logger.info("HandlerClassFactory.getHandler: Message handler '{}' created successfully", LogSafe.sanitize(msgHandler));
                 return (mh);
             } catch (Exception e) {
+                if ("ExcellerisON".equals(type)) return new ExcellerisOntarioHandler();
                 logger.error("HandlerClassFactory.getHandler: Could not create message handler: {}, Using default message handler instead", LogSafe.sanitize(msgHandler), e);
                 return (new DefaultHandler());
             }

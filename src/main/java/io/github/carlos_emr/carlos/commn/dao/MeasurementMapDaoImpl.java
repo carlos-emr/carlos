@@ -167,12 +167,34 @@ public class MeasurementMapDaoImpl extends AbstractDaoImpl<MeasurementMap> imple
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findMeasurements(String labType, String idCode, String name) {
-        String sql = "SELECT a, b, type FROM MeasurementMap a, MeasurementMap b, " + MeasurementType.class.getSimpleName() + " type WHERE b.labType = ?1 AND a.identCode = ?2 AND a.name LIKE ?3 AND a.loincCode = b.loincCode AND type.type = b.identCode";
+        String sql = "SELECT a, b, type FROM MeasurementMap a, MeasurementMap b, " + MeasurementType.class.getSimpleName() + " type WHERE b.labType = ?1 AND (a.labType IS NULL OR a.labType <> 'ExcellerisON') AND a.identCode = ?2 AND a.name LIKE ?3 AND a.loincCode = b.loincCode AND type.type = b.identCode";
         Query q = entityManager.createQuery(sql);
         q.setParameter(1, labType);
         q.setParameter(2, idCode);
         q.setParameter(3, name);
         return q.getResultList();
+    }
+
+    @Override
+    public List<Object[]> findOntarioFlowsheet(String identifier, String observationName, boolean sharedLoinc) {
+        // A clinic's Ontario code always owns the decision, even if it is unmapped to a
+        // flowsheet or its observation name differs. PATHL7 also holds the stock LOINC dictionary.
+        List<String> codes = entityManager.createQuery("""
+                select distinct m.loincCode from MeasurementMap m
+                where m.identCode = :code and (:name is null or m.name = :name) and
+                  (m.labType = 'ExcellerisON' or
+                   (:shared = true and m.labType = 'PATHL7' and m.loincCode = m.identCode
+                    and not exists (select x.id from MeasurementMap x
+                                    where x.labType = 'ExcellerisON' and x.identCode = :code)))
+                """, String.class).setParameter("code", identifier).setParameter("name", observationName)
+                .setParameter("shared", sharedLoinc && identifier.matches("[0-9]{1,7}-[0-9]"))
+                .setMaxResults(2).getResultList();
+        if (codes.size() != 1 || codes.getFirst() == null) return List.of();
+        List<Object[]> destinations = entityManager.createQuery("""
+                select distinct t.type, t.measuringInstruction from MeasurementMap m, MeasurementType t
+                where m.loincCode = :code and m.labType = 'FLOWSHEET' and m.identCode = t.type
+                """, Object[].class).setParameter("code", codes.getFirst()).setMaxResults(2).getResultList();
+        return destinations.size() == 1 ? destinations : List.of();
     }
 
     @Override
