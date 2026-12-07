@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.admin.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -436,6 +437,57 @@ class UserAdminTargetValidatorUnitTest {
                 throw new AssertionError("The login writer ran without current authority");
             })).isInstanceOf(SecurityException.class).hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
             verify(secRoleDao).lockRoleAdministration();
+        }
+
+        @Test
+        void shouldPassTheStoredFormerRoleToTheWriter_whenTheAssignmentBelongsToTheTarget() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            when(secUserRoleDao.find(12L)).thenReturn(userRole("200", "doctor", true));
+
+            assertThat(validator.changeStaffRole(actor, "200", "nurse", 12, former -> "was " + former))
+                    .isEqualTo("was doctor");
+            // A delete names no new role, and a page that checks the assignment itself passes none.
+            assertThat(validator.changeStaffRole(actor, "200", null, null, former -> "former " + former))
+                    .isEqualTo("former null");
+            verify(secRoleDao, times(2)).lockRoleAdministration();
+        }
+
+        @Test
+        void shouldRefuseBeforeTheWriter_whenTheTargetRoleOrAssignmentIsOutOfScope() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+            when(secUserRoleDao.find(13L)).thenReturn(userRole("201", "doctor", true));
+            Function<String, String> writer = former -> {
+                throw new AssertionError("The role writer ran for a refused change");
+            };
+
+            // An unconfigured role, a missing assignment, and another provider's assignment.
+            for (Runnable change : List.<Runnable>of(
+                    () -> validator.changeStaffRole(actor, "200", "nonexistent", null, writer),
+                    () -> validator.changeStaffRole(actor, "200", "nurse", 12, writer),
+                    () -> validator.changeStaffRole(actor, "200", "nurse", 13, writer))) {
+                assertThatThrownBy(change::run)
+                        .isInstanceOf(SecurityException.class)
+                        .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+        }
+
+        @Test
+        void shouldRefuseADelegatedAdministrator_whenTheTargetOrStoredRoleIsAdministrative() {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "admin", true)));
+            when(secUserRoleDao.getUserRoles("203")).thenReturn(List.of(userRole("203", "doctor", true)));
+            when(secUserRoleDao.find(14L)).thenReturn(userRole("203", "admin", true));
+            Function<String, String> writer = former -> {
+                throw new AssertionError("The role writer ran for a refused change");
+            };
+
+            assertThatThrownBy(() -> validator.changeStaffRole(actor, "200", "-", null, writer))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            // The target is ordinary, but the stored assignment it would replace grants administration.
+            assertThatThrownBy(() -> validator.changeStaffRole(actor, "203", "-", 14, writer))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
     }
 }
