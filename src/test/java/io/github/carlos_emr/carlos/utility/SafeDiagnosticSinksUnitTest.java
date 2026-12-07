@@ -82,8 +82,9 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         var queries = mock(IndicatorQueryHandler.class);
         registerMock(IndicatorQueryHandler.class, queries);
         var rows = List.of(Map.of(PRIVATE, 42));
-        when(queries.filterQueryString(anyString())).thenAnswer(call -> call.getArgument(0));
-        doReturn(rows).when(queries).execute(anyString());
+        // The factory binds parameters and ranges on the handler, then runs the bound query
+        // through the no-argument execute().
+        doReturn(rows).when(queries).execute();
         var template = mock(IndicatorTemplateXML.class);
         when(template.getId()).thenReturn(7);
         when(template.getName()).thenReturn("Synthetic indicator");

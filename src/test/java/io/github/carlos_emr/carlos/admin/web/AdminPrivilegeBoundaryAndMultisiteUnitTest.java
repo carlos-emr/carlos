@@ -216,7 +216,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("roleId", "77");
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
             when(targetValidator.mayAssignRole(actor, "nurse")).thenReturn(true);
-            when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+            when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(true);
             Secuserrole owned = new Secuserrole();
             owned.setId(77);
             owned.setProviderNo("200");
@@ -288,6 +288,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         void shouldRejectMixedOrBlankMutationIntentsAndMissingRoleId_inProviderRole2Action() throws Exception {
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
             when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+            when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(true);
 
             // Mixed: empty buttonSetPrimaryRole= alongside buttonUpdate (Codex P1 bypass) -> 400
             request.setParameter("buttonSetPrimaryRole", "");
@@ -633,7 +634,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         @SuppressWarnings("unchecked")
         void shouldFilterProviderDropdownsBySharedSite_whenSiteAccessPrivacyIsActive() {
             when(securityInfoManager.hasPrivilege(actor, "_lab", "r", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(true);
             Provider shared = new Provider();
             shared.setProviderNo("101");
             shared.setLastName("FAKE-Shared");
@@ -655,6 +656,20 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldFailClosed_whenSiteAccessPrivacyLookupFails() {
+            when(securityInfoManager.hasPrivilege(actor, "_pref", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null))
+                    .thenThrow(new IllegalStateException("privilege lookup failed"));
+
+            ProviderProperty2Action action = new ProviderProperty2Action();
+            action.init();
+
+            // A failed lookup must not read as "not site-restricted" and offer every provider.
+            assertThatThrownBy(action::viewTicklerTaskAssignee).isInstanceOf(IllegalStateException.class);
+            verify(providerDao, never()).getProviders(true);
+        }
+
+        @Test
         void shouldEncodeDropdownOptionsWithCarlosHelpers_inSetGenPropertyJsp() throws Exception {
             String jsp = Files.readString(
                     Path.of("src/main/webapp/WEB-INF/jsp/provider/setGenProperty.jsp"), StandardCharsets.UTF_8);
@@ -668,7 +683,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         void shouldEnforceSiteScopedTicklerAssigneeAndNullDropdownFallback_inProviderProperty2Action() {
             when(securityInfoManager.hasPrivilege(actor, "_pref", "r", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(true);
 
             Provider shared = new Provider();
             shared.setProviderNo("101");
@@ -706,7 +721,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(null);
             assertThat(action.viewTicklerTaskAssignee()).isEqualTo(ActionSupport.SUCCESS);
 
-            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(false);
             when(providerDao.getProviders(true)).thenReturn(null);
             assertThat(action.viewTicklerTaskAssignee()).isEqualTo(ActionSupport.SUCCESS);
 

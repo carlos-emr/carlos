@@ -172,7 +172,7 @@
                 <select name="facility.vacancyWithdrawnTicklerProvider" id="facility.vacancyWithdrawnTicklerProvider">
                     <option value="">Select Below</option>
                     <%for (Provider p : providerDao.getActiveProviders()) { %>
-                    <option value="<%=p.getProviderNo() %>" <%= java.util.Objects.equals(p.getProviderNo(), String.valueOf(request.getAttribute("facility") != null ? ((io.github.carlos_emr.carlos.commn.model.Facility) request.getAttribute("facility")).getVacancyWithdrawnTicklerProvider() : null)) ? "selected" : "" %>><%=p.getFormattedName() %>
+                    <option value="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(p.getProviderNo()) %>" <%= java.util.Objects.equals(p.getProviderNo(), String.valueOf(request.getAttribute("facility") != null ? ((io.github.carlos_emr.carlos.commn.model.Facility) request.getAttribute("facility")).getVacancyWithdrawnTicklerProvider() : null)) ? "selected" : "" %>><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(p.getFormattedName()) %>
                     </option>
                     <% } %>
                 </select>
@@ -187,7 +187,7 @@
                 <select name="facility.assignNewVacancyTicklerProvider" id="facility.assignNewVacancyTicklerProvider">
                     <option value="">Select Below</option>
                     <%for (Provider p : providerDao.getActiveProviders()) { %>
-                    <option value="<%=p.getProviderNo() %>" <%= java.util.Objects.equals(p.getProviderNo(), String.valueOf(request.getAttribute("facility") != null ? ((io.github.carlos_emr.carlos.commn.model.Facility) request.getAttribute("facility")).getAssignNewVacancyTicklerProvider() : null)) ? "selected" : "" %>><%=p.getFormattedName() %>
+                    <option value="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(p.getProviderNo()) %>" <%= java.util.Objects.equals(p.getProviderNo(), String.valueOf(request.getAttribute("facility") != null ? ((io.github.carlos_emr.carlos.commn.model.Facility) request.getAttribute("facility")).getAssignNewVacancyTicklerProvider() : null)) ? "selected" : "" %>><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(p.getFormattedName()) %>
                     </option>
                     <% } %>
                 </select>
@@ -202,7 +202,7 @@
                 <select name="facility.assignRejectedVacancyApplicant" id="facility.assignRejectedVacancyApplicant">
                     <option value="">Select Below</option>
                     <%for (Provider p : providerDao.getActiveProviders()) { %>
-                    <option value="<%=p.getProviderNo() %>" <%= java.util.Objects.equals(p.getProviderNo(), String.valueOf(request.getAttribute("facility") != null ? ((io.github.carlos_emr.carlos.commn.model.Facility) request.getAttribute("facility")).getAssignRejectedVacancyApplicant() : null)) ? "selected" : "" %>><%=p.getFormattedName() %>
+                    <option value="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(p.getProviderNo()) %>" <%= java.util.Objects.equals(p.getProviderNo(), String.valueOf(request.getAttribute("facility") != null ? ((io.github.carlos_emr.carlos.commn.model.Facility) request.getAttribute("facility")).getAssignRejectedVacancyApplicant() : null)) ? "selected" : "" %>><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(p.getFormattedName()) %>
                     </option>
                     <% } %>
                 </select>

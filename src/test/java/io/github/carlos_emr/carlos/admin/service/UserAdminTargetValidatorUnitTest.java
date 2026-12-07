@@ -152,6 +152,13 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAssignRole(actor, "siteroot")).isTrue();
             assertThat(validator.mayAssignRole(actor, "nonexistent")).isFalse();
         }
+
+        @Test
+        void shouldManageUnconfiguredLegacyAssignments_whenSuperAdmin() {
+            // A role deleted from secRole (or stored in another case) can still be cleaned up.
+            assertThat(validator.mayManageExistingRole(actor, "nonexistent")).isTrue();
+            assertThat(validator.mayManageExistingRole(actor, "ADMIN")).isTrue();
+        }
     }
 
     @Nested
@@ -202,6 +209,14 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAssignRole(actor, "admin")).isFalse();
             assertThat(validator.mayAssignRole(actor, "custom_super")).isFalse();
             assertThat(validator.mayAssignRole(actor, "doctor")).isTrue();
+        }
+
+        @Test
+        void shouldManageOnlyAssignableExistingRoles_whenActorLacksFullAdminWrite() {
+            assertThat(validator.mayManageExistingRole(actor, "doctor")).isTrue();
+            assertThat(validator.mayManageExistingRole(actor, "admin")).isFalse();
+            assertThat(validator.mayManageExistingRole(actor, "custom_super")).isFalse();
+            assertThat(validator.mayManageExistingRole(actor, "nonexistent")).isFalse();
         }
     }
 

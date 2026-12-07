@@ -497,6 +497,23 @@ public class UserAdminTargetValidator {
     }
 
     /**
+     * Checks whether the actor may replace or remove an assignment that already names {@code roleName}.
+     *
+     * <p>An unrestricted super-administrator may manage any existing assignment, including one whose
+     * role is no longer configured in {@code secRole} or is stored in another letter case: those rows
+     * exist in legacy data and only a super-administrator can clean them up. Every other administrator
+     * may manage only assignments whose role they could assign, so a delegated or site-scoped
+     * administrator cannot strip or rename an {@code admin}, super-root or other privileged role.</p>
+     *
+     * @param actor    LoggedInInfo the acting administrator
+     * @param roleName String the role name stored on the existing assignment
+     * @return boolean {@code true} when the actor may change or remove that assignment
+     */
+    public boolean mayManageExistingRole(LoggedInInfo actor, String roleName) {
+        return isSuperAdmin(actor) || mayAssignRole(actor, roleName);
+    }
+
+    /**
      * Checks whether {@code roleUserGroup} names a privileged role or wildcard group
      * that only an unrestricted super-administrator may mutate in {@code secObjPrivilege}.
      *

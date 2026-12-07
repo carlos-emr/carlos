@@ -15,6 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -50,7 +52,7 @@ class ProviderRoleUpdateServiceUnitTest {
     @Test
     void shouldLeaveAReplacementIntact_whenDeletingFromAStaleRoleForm() {
         var replacement = lockedRole("doctor");
-        when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
+        when(scope.mayManageExistingRole(actor, "doctor")).thenReturn(true);
 
         assertThat(service.delete(actor, "74", 12, "nurse")).isFalse();
 
@@ -61,7 +63,7 @@ class ProviderRoleUpdateServiceUnitTest {
     @Test
     void shouldDeleteOnlyTheRoleConfirmedUnderTheProviderAndAssignmentLocks() {
         lockedRole("nurse");
-        when(scope.mayAssignRole(actor, "nurse")).thenReturn(true);
+        when(scope.mayManageExistingRole(actor, "nurse")).thenReturn(true);
 
         assertThat(service.delete(actor, "74", 12, "nurse")).isTrue();
 
@@ -69,14 +71,14 @@ class ProviderRoleUpdateServiceUnitTest {
         order.verify(entityManager).find(ProviderData.class, "74", LockModeType.PESSIMISTIC_WRITE);
         order.verify(scope).mayAdministerProvider(actor, "74");
         order.verify(entityManager).find(Secuserrole.class, 12, LockModeType.PESSIMISTIC_WRITE);
-        order.verify(scope).mayAssignRole(actor, "nurse");
+        order.verify(scope).mayManageExistingRole(actor, "nurse");
         order.verify(roles).deleteById(12);
     }
 
     @Test
     void shouldOnlyWriteIfTheLockedRoleMatchesTheSubmittedVersionAndScope() {
         lockedRole("nurse");
-        when(scope.mayAssignRole(actor, "nurse")).thenReturn(true);
+        when(scope.mayManageExistingRole(actor, "nurse")).thenReturn(true);
         when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
 
         assertThat(service.replace(actor, "74", 12, "nurse", "doctor")).isTrue();
@@ -85,8 +87,21 @@ class ProviderRoleUpdateServiceUnitTest {
         order.verify(entityManager).find(ProviderData.class, "74", LockModeType.PESSIMISTIC_WRITE);
         order.verify(scope).mayAdministerProvider(actor, "74");
         order.verify(entityManager).find(Secuserrole.class, 12, LockModeType.PESSIMISTIC_WRITE);
-        order.verify(scope).mayAssignRole(actor, "nurse");
+        order.verify(scope).mayManageExistingRole(actor, "nurse");
         order.verify(scope).mayAssignRole(actor, "doctor");
         order.verify(roles).updateRoleName(12, "doctor");
+    }
+
+    @Test
+    void shouldDeleteAnUnconfiguredLegacyRole_whenTheExistingAssignmentMayBeManaged() {
+        // A super-administrator may remove a row whose role was since deleted from secRole: the
+        // existing-role ceiling goes through mayManageExistingRole, not the assignable-role list.
+        lockedRole("retired-role");
+        when(scope.mayManageExistingRole(actor, "retired-role")).thenReturn(true);
+
+        assertThat(service.delete(actor, "74", 12, "retired-role")).isTrue();
+
+        verify(scope, never()).mayAssignRole(actor, "retired-role");
+        verify(roles).deleteById(12);
     }
 }

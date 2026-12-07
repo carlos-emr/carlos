@@ -184,7 +184,7 @@ public class ProviderRole2Action extends ActionSupport {
                 return NONE;
             }
             if (existing.getRoleName() != null
-                    && !targetValidator.mayAssignRole(loggedInInfo, existing.getRoleName())) {
+                    && !targetValidator.mayManageExistingRole(loggedInInfo, existing.getRoleName())) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
         }

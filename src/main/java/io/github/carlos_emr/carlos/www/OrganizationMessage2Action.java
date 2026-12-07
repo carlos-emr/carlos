@@ -67,6 +67,48 @@ public class OrganizationMessage2Action extends MessageBannerAction {
         return securityInfoManager;
     }
 
+    /** Facility id the legacy form and {@code FacilityMessageDao} use for an all-facilities message. */
+    private static final int GLOBAL_FACILITY_ID = 0;
+
+    /** A blank day is allowed (the save keeps or defaults the date); otherwise strict yyyy-MM-dd. */
+    private static boolean isValidExpiryDay(String day) {
+        if (StringUtils.isBlank(day)) {
+            return true;
+        }
+        try {
+            java.time.LocalDate.parse(day.trim());
+            return true;
+        } catch (java.time.format.DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    /** A blank value is allowed (the save defaults it); otherwise a plain integer within bounds. */
+    private static boolean isIntegerInRange(String value, int min, int max) {
+        if (StringUtils.isBlank(value)) {
+            return true;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() > 2 || !trimmed.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return false;
+        }
+        int parsed = Integer.parseInt(trimmed);
+        return parsed >= min && parsed <= max;
+    }
+
+    /** {@code null} and {@code 0} both mean "every facility" to the list query and the form. */
+    private static boolean isGlobalFacility(Integer facilityId) {
+        return facilityId == null || facilityId == GLOBAL_FACILITY_ID;
+    }
+
+    /**
+     * A full administrator managing the current facility may edit its own messages and the
+     * all-facilities messages listed alongside them, never another facility's.
+     */
+    private static boolean isGlobalOrCurrent(Integer messageFacilityId, Integer currentFacilityId) {
+        return isGlobalFacility(messageFacilityId) || Objects.equals(messageFacilityId, currentFacilityId);
+    }
+
     @Override
     public String list() {
         Facility facility = resolveCurrentFacility();
@@ -112,7 +154,7 @@ public class OrganizationMessage2Action extends MessageBannerAction {
                 addActionMessage(getText("system_message.missing"));
                 return list();
             }
-            if (!Objects.equals(msg.getFacilityId(), currentFacility.getId())) {
+            if (!isGlobalOrCurrent(msg.getFacilityId(), currentFacility.getId())) {
                 throw new SecurityException("Facility message is outside current facility scope");
             }
             this.setFacility_message(FacilityMessageFormDto.from(msg));
@@ -154,10 +196,24 @@ public class OrganizationMessage2Action extends MessageBannerAction {
             }
         }
 
+        // Validate the expiry fields before touching the entity: FacilityMessage's setters throw on a
+        // malformed day, hour or minute, which reached the user as a 500 instead of a 400.
+        String expiryHour = StringUtils.isNotBlank(dto.getExpiry_hour())
+                ? dto.getExpiry_hour()
+                : request.getParameter("expiry_hour");
+        String expiryMinute = StringUtils.isNotBlank(dto.getExpiry_minute())
+                ? dto.getExpiry_minute()
+                : request.getParameter("expiry_minute");
+        if (!isValidExpiryDay(dto.getExpiry_day())
+                || !isIntegerInRange(expiryHour, 0, 23) || !isIntegerInRange(expiryMinute, 0, 59)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
         FacilityMessage entity;
         if (targetId != null && targetId > 0) {
             entity = mgr.getMessage(String.valueOf(targetId));
-            if (entity == null || !Objects.equals(entity.getFacilityId(), currentFacilityId)) {
+            if (entity == null || !isGlobalOrCurrent(entity.getFacilityId(), currentFacilityId)) {
                 throw new SecurityException("Facility message is outside current facility scope");
             }
         } else {
@@ -183,18 +239,12 @@ public class OrganizationMessage2Action extends MessageBannerAction {
         } else if (request.getParameter("facility_message.expiry_day") != null) {
             entity.setExpiryDate(new Date());
         }
-        String expiryHour = StringUtils.isNotBlank(dto.getExpiry_hour())
-                ? dto.getExpiry_hour()
-                : request.getParameter("expiry_hour");
         if (StringUtils.isNotBlank(expiryHour)) {
             entity.setExpiry_hour(expiryHour.trim());
         } else if (request.getParameter("facility_message.expiry_hour") != null
                 || request.getParameter("expiry_hour") != null) {
             entity.setExpiry_hour("0");
         }
-        String expiryMinute = StringUtils.isNotBlank(dto.getExpiry_minute())
-                ? dto.getExpiry_minute()
-                : request.getParameter("expiry_minute");
         if (StringUtils.isNotBlank(expiryMinute)) {
             entity.setExpiry_minute(expiryMinute.trim());
         } else if (request.getParameter("facility_message.expiry_minute") != null
@@ -203,12 +253,20 @@ public class OrganizationMessage2Action extends MessageBannerAction {
         }
 
         entity.setCreationDate(new Date());
-        entity.setFacilityId(currentFacilityId);
-        Facility managedFacility = facilityDao.find(currentFacilityId);
-        String facilityName = managedFacility != null
-                ? StringUtils.defaultString(managedFacility.getName())
-                : StringUtils.defaultString(currentFacility.getName());
-        entity.setFacilityName(facilityName);
+        // The form's blank facility option (0) is the all-facilities message the list shows in
+        // every facility. A request without the field binds to the current facility (the narrower
+        // scope); any other value was checked above to be the current facility.
+        if (Objects.equals(dto.getFacilityId(), GLOBAL_FACILITY_ID)) {
+            entity.setFacilityId(GLOBAL_FACILITY_ID);
+            entity.setFacilityName("");
+        } else {
+            entity.setFacilityId(currentFacilityId);
+            Facility managedFacility = facilityDao.find(currentFacilityId);
+            String facilityName = managedFacility != null
+                    ? StringUtils.defaultString(managedFacility.getName())
+                    : StringUtils.defaultString(currentFacility.getName());
+            entity.setFacilityName(facilityName);
+        }
 
         mgr.saveFacilityMessage(entity);
 

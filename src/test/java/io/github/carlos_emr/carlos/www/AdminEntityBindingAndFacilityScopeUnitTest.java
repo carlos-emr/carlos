@@ -39,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -268,6 +270,127 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getFacilityName()).isEqualTo("FAKE Clinic One");
         assertThat(saved.getValue().getProgramId()).isEqualTo(7);
         assertThat(saved.getValue().getMessage()).isEqualTo("Clinic hours updated");
+    }
+
+    @Test
+    @DisplayName("should save an all-facilities message when the form submits the blank facility option")
+    void shouldPersistGlobalMessage_whenFacilityIdIsZero() {
+        when(organizationMessageManager.getMessagesByFacilityIdOrNull(1)).thenReturn(List.of());
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+
+        OrganizationMessage2Action action = new OrganizationMessage2Action() {
+            @Override
+            public String getText(String key) {
+                return key;
+            }
+        };
+        FacilityMessageFormDto dto = new FacilityMessageFormDto();
+        dto.setFacilityId(0);
+        dto.setMessage("Closed for the holiday");
+        action.setFacility_message(dto);
+
+        assertThat(action.execute()).isEqualTo("list");
+
+        ArgumentCaptor<FacilityMessage> saved = ArgumentCaptor.forClass(FacilityMessage.class);
+        verify(organizationMessageManager).saveFacilityMessage(saved.capture());
+        assertThat(saved.getValue().getFacilityId()).isEqualTo(0);
+        assertThat(saved.getValue().getFacilityName()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should let the current facility's administrator open and update an all-facilities message")
+    void shouldEditAndUpdateGlobalMessage_whenMessageHasNoFacility() {
+        FacilityMessage global = new FacilityMessage();
+        global.setId(31);
+        global.setFacilityId(0);
+        global.setMessage("Network maintenance");
+        when(organizationMessageManager.getMessage("31")).thenReturn(global);
+        FacilityMessage legacyGlobal = new FacilityMessage();
+        legacyGlobal.setId(32);
+        legacyGlobal.setFacilityId(null);
+        when(organizationMessageManager.getMessage("32")).thenReturn(legacyGlobal);
+        when(organizationMessageManager.getMessagesByFacilityIdOrNull(1)).thenReturn(List.of());
+
+        OrganizationMessage2Action action = new OrganizationMessage2Action() {
+            @Override
+            public String getText(String key) {
+                return key;
+            }
+        };
+        request.setParameter("method", "edit");
+        request.setParameter("id", "31");
+        assertThat(action.execute()).isEqualTo("edit");
+        assertThat(action.getFacility_message().getId()).isEqualTo(31);
+        request.setParameter("id", "32");
+        assertThat(action.execute()).isEqualTo("edit");
+        assertThat(action.getFacility_message().getId()).isEqualTo(32);
+
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+        request.removeParameter("id");
+        FacilityMessageFormDto dto = new FacilityMessageFormDto();
+        dto.setId(31);
+        dto.setFacilityId(0);
+        dto.setMessage("Network maintenance tonight");
+        action.setFacility_message(dto);
+        assertThat(action.execute()).isEqualTo("list");
+
+        ArgumentCaptor<FacilityMessage> saved = ArgumentCaptor.forClass(FacilityMessage.class);
+        verify(organizationMessageManager).saveFacilityMessage(saved.capture());
+        assertThat(saved.getValue()).isSameAs(global);
+        assertThat(saved.getValue().getFacilityId()).isEqualTo(0);
+        assertThat(saved.getValue().getMessage()).isEqualTo("Network maintenance tonight");
+    }
+
+    @Test
+    @DisplayName("should refuse to open another facility's message even though all-facilities messages are editable")
+    void shouldRefuseEdit_whenMessageBelongsToAnotherFacility() {
+        FacilityMessage foreign = new FacilityMessage();
+        foreign.setId(33);
+        foreign.setFacilityId(2);
+        when(organizationMessageManager.getMessage("33")).thenReturn(foreign);
+
+        OrganizationMessage2Action action = new OrganizationMessage2Action();
+        request.setParameter("method", "edit");
+        request.setParameter("id", "33");
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("facility scope");
+        assertThat(action.getFacility_message().getId()).isNull();
+        assertThat(action.getFacility_message().getMessage()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}={1}")
+    @CsvSource({
+            "expiry_day, 2027-13-45",
+            "expiry_day, tomorrow",
+            "expiry_hour, 24",
+            "expiry_hour, -1",
+            "expiry_hour, 9am",
+            "expiry_minute, 60",
+            "expiry_minute, x",
+            "expiry_minute, 0005"
+    })
+    @DisplayName("should answer 400 and save nothing when an expiry field is malformed")
+    void shouldRejectMalformedExpiry_withBadRequest(String field, String value) {
+        request.setMethod("POST");
+        request.setParameter("method", "save");
+
+        OrganizationMessage2Action action = new OrganizationMessage2Action();
+        FacilityMessageFormDto dto = new FacilityMessageFormDto();
+        dto.setMessage("Clinic hours updated");
+        switch (field) {
+            case "expiry_day" -> dto.setExpiry_day(value);
+            case "expiry_hour" -> dto.setExpiry_hour(value);
+            default -> dto.setExpiry_minute(value);
+        }
+        action.setFacility_message(dto);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verify(organizationMessageManager, never()).saveFacilityMessage(any());
     }
 
     @Test

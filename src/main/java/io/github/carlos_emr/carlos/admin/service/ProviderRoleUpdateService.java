@@ -69,7 +69,7 @@ public class ProviderRoleUpdateService {
         lockProviderAndCheckScope(actor, providerNo);
         Secuserrole current = entityManager.find(Secuserrole.class, roleId, LockModeType.PESSIMISTIC_WRITE);
         if (current != null && (!providerNo.equals(current.getProviderNo())
-                || (current.getRoleName() != null && !targets.mayAssignRole(actor, current.getRoleName())))) {
+                || (current.getRoleName() != null && !targets.mayManageExistingRole(actor, current.getRoleName())))) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
         return current;

@@ -86,6 +86,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
         secuserroleDao = createAndRegisterMock(SecuserroleDao.class);
         when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
         when(targetValidator.mayAssignRole(any(), any())).thenReturn(true);
+        when(targetValidator.mayManageExistingRole(any(), any())).thenReturn(true);
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();

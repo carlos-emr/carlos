@@ -96,13 +96,13 @@
         </tr>
         <tr>
             <td class="fieldTitle">Expiry Time:&nbsp;</td>
-            <td class="fieldValue">Hour: <select
-                    name="expiry_hour">
+            <td class="fieldValue"><label for="expiryHour">Hour:</label> <select
+                    name="expiry_hour" id="expiryHour">
                 <c:forEach var="hour" begin="0" end="23">
                     <option value="${hour}" ${hour == (empty messageForm.expiry_hour ? 1 : messageForm.expiry_hour) ? 'selected' : ''}>${hour}</option>
                 </c:forEach>
-            </select> &nbsp;&nbsp; Minute: <select
-                    name="expiry_minute">
+            </select> &nbsp;&nbsp; <label for="expiryMinute">Minute:</label> <select
+                    name="expiry_minute" id="expiryMinute">
                 <c:forEach var="minute" begin="0" end="59">
                     <option value="${minute}" ${minute == messageForm.expiry_minute ? 'selected' : ''}>${minute}</option>
                 </c:forEach>
@@ -110,14 +110,14 @@
             <td></td>
         </tr>
         <tr>
-            <td class="fieldTitle">Message&nbsp;</td>
-            <td colspan="2" class="fieldValue"><input type="text" size="60"
+            <td class="fieldTitle"><label for="facilityMessageText">Message</label>&nbsp;</td>
+            <td colspan="2" class="fieldValue"><input type="text" size="60" id="facilityMessageText"
                                                           name="facility_message.message"
                                                           value="${carlos:forHtmlAttribute(messageForm.message)}"/></td>
         </tr>
 
         <tr>
-            <td class="fieldTitle">Facility&nbsp;</td>
+            <td class="fieldTitle"><label for="facilityId">Facility</label>&nbsp;</td>
             <td>
                 <%
                     String role = (String) request.getAttribute("issueRole");
@@ -139,7 +139,7 @@
         </tr>
 
         <tr>
-            <td class="fieldTitle">Program&nbsp;</td>
+            <td class="fieldTitle"><label for="programId">Program</label>&nbsp;</td>
             <td>
                 <select name="facility_message.programId" id="programId">
                     <option value=""></option>

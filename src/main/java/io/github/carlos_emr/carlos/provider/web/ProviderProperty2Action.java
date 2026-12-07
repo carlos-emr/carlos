@@ -33,7 +33,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
@@ -48,6 +47,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestUtil;
 
@@ -2023,7 +2023,7 @@ public class ProviderProperty2Action extends ActionSupport {
             value = "mrp";
         } else if (TICKLER_PROVIDER.equals(choice)) {
             value = request.getParameter("taskAssigneeSelection.value");
-            if (SiteChoice.isSiteAccessRestricted(securityInfoManager, loggedInInfo)) {
+            if (isSiteRestricted(loggedInInfo)) {
                 List<Provider> sharedProviders = activeProvidersForDropdown(loggedInInfo, providerNo);
                 boolean allowedAssignee = StringUtils.isNotBlank(value) && !"-1".equals(value)
                         && sharedProviders.stream().anyMatch(p -> value.equals(p.getProviderNo()));
@@ -2059,12 +2059,24 @@ public class ProviderProperty2Action extends ActionSupport {
     }
 
     /**
+     * Whether multisite {@code _site_access_privacy} restricts the caller's provider choices.
+     *
+     * <p>Fails closed: {@code hasPrivilege} answers {@code false} when the policy lookup fails, which
+     * here would mean "not restricted" and offer every provider, so the lookup error propagates.</p>
+     */
+    private boolean isSiteRestricted(LoggedInInfo loggedInInfo) {
+        return loggedInInfo != null && IsPropertiesOn.isMultisitesEnable()
+                && securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_site_access_privacy",
+                        SecurityInfoManager.READ, null);
+    }
+
+    /**
      * Returns the active providers visible to the caller in preference dropdowns.
      * Under multisite with {@code _site_access_privacy}, restricts results to active providers
      * sharing an active site with the caller.
      */
     private List<Provider> activeProvidersForDropdown(LoggedInInfo loggedInInfo, String providerNo) {
-        if (SiteChoice.isSiteAccessRestricted(securityInfoManager, loggedInInfo)) {
+        if (isSiteRestricted(loggedInInfo)) {
             ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
             List<Provider> shared = providerSiteDao.findActiveProvidersBySharedSites(providerNo);
             return shared == null ? new ArrayList<>() : new ArrayList<>(shared);

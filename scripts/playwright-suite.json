@@ -20287,7 +20287,26 @@
       "env": [
         "DELEGATED_ADMIN_SCREENSHOT_DIR"
       ],
-      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): verifies setGenProperty.jsp OWASP XSS encoding in Chromium, ProviderPrivilegeService delegation and _admin write enforcement, multisite site-scope and privilege-dominance boundaries, flat DTO binding with cross-facility refusal, ClinicManage POST guard, and UnLock write privilege."
+      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (encoded setGenProperty options, ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
+    },
+    {
+      "name": "delegated-admin-installed",
+      "script": "scripts/delegated-admin-installed-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD"
+      ],
+      "fixtures": "Owns two roles (an _admin.userAdmin delegation and an _admin.unlockAccount read grant) and two throwaway logins; removes every owned role, grant, assignment and login row. The shared test login must hold admin. Requires a disposable installation.",
+      "notes": "Installed #6860 (#6546, #6602, #6603, #6570, #6649): a delegated user administrator is refused the admin role, the admin-holding login, login rebinding and secObjPrivilege writes, while still assigning an ordinary role; read-only unlock is refused; Manage Clinic refuses a GET update; the super-administrator keeps full reach."
     },
     {
       "name": "report-dashboard-scratch-security",

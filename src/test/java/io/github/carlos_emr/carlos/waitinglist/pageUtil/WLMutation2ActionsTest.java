@@ -448,6 +448,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
             mockRequest.setParameter("waitingListBean[0].note", "reviewed & ready");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
+            allowWritablePatient(42);
 
             // The mutation runs first; the page render that follows reads the provider preference
             // from a session this unit test does not populate and fails with an NPE there. Only
@@ -478,6 +479,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
             mockRequest.setParameter("waitingListBean[0].note", "");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
+            allowWritablePatient(42);
 
             executeThroughMutation();
 
@@ -718,6 +720,20 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
      * by {@code execute()}: an NPE from any other frame (a DAO, a util, a helper) is a regression
      * in the mutation path and fails the test.
      */
+    /**
+     * Lets the row update past the per-patient scope check the action applies before it writes
+     * (patient lockout plus {@code _demographic} write on the target, via
+     * {@code ReportCohortAccessResolver}). The caller holds no team or site privacy restriction.
+     */
+    private void allowWritablePatient(int demographicNo) {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        SecurityInfoManager.PrivilegeSnapshot snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(snapshot.isAllowedAccessToPatientRecord(demographicNo)).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", SecurityInfoManager.WRITE, String.valueOf(demographicNo)))
+            .thenReturn(true);
+        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
+    }
+
     private void executeThroughMutation() throws Exception {
         try {
             new WLSetupDisplayWaitingList2Action().execute();

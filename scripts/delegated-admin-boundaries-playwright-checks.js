@@ -18,9 +18,13 @@
  * and multisite security boundaries (#6860: #6602, #6603, #6612, #6649,
  * #6726, #6546, #6811, #6570).
  *
- * Runs with no Tomcat, database, or login required. Verifies the shipped JSP
- * and Java boundary contracts directly from the repository and drives a local
- * loopback fixture server in headless Chromium to assert:
+ * Runs with no Tomcat, database, or login required. Only the source-contract
+ * section reads shipped code: it checks the JSP and Java boundary contracts
+ * directly from the repository. The browser section drives a local loopback
+ * fixture server that models the expected responses, so it documents the
+ * contract but cannot detect a regression in the running application; the
+ * installed counterpart, delegated-admin-installed-playwright-checks.js, signs
+ * in to a real deployment and proves the server-side refusals. It asserts:
  *   1. setGenProperty.jsp (#6811) neutralizes stored XSS payloads inside
  *      dropdown option values and labels with CARLOS null-safe OWASP encoders.
  *   2. providerPrivilege.jsp / ProviderPrivilege2Action (#6602) keeps all DB
@@ -111,16 +115,20 @@ function verifySourceContracts() {
     'providerPrivilege.jsp must read status from ProviderPrivilege2Action and scope UI via UserAdminTargetValidator',
   );
 
-  // #6603 / #6546: ProviderRole2Action rejects mixed mutation intents and UserAdminTargetValidator gates assignableRoleNames on isSuperAdmin
+  // #6603 / #6546: ProviderRole2Action rejects mixed mutation intents; assignableRoleNames returns the
+  // unfiltered list only to an unrestricted full admin (isFullAdmin and not site-scoped).
   const providerRoleAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderRole2Action.java');
   assert(
     providerRoleAction.includes('presentWriteParams > 1'),
     'ProviderRole2Action must reject mixed mutation intents with HTTP 400',
   );
   const targetValidator = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', 'UserAdminTargetValidator.java');
+  const assignable = targetValidator.slice(targetValidator.indexOf('public List<String> assignableRoleNames('),
+    targetValidator.indexOf('public boolean mayAssignRole('));
   assert(
-    targetValidator.includes('if (isSuperAdmin(actor))') && targetValidator.includes('hasPrivilegeReadOnly'),
-    'UserAdminTargetValidator must gate assignableRoleNames on isSuperAdmin and evaluate $-scoped ceilings via hasPrivilegeReadOnly',
+    assignable.includes('if (isFullAdmin(actor) && !siteScoped)') && assignable.includes('ADMIN_ROLE_NAME.equals(roleLower)')
+      && targetValidator.includes('hasPrivilegeReadOnly'),
+    'UserAdminTargetValidator.assignableRoleNames must withhold admin-granting roles from all but unrestricted full admins and evaluate $-scoped ceilings via hasPrivilegeReadOnly',
   );
 
   // #6546, #6603, #6612, #6726: JSPs enforce shared validator scoping
