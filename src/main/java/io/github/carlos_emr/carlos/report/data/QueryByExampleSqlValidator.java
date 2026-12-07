@@ -239,34 +239,6 @@ public final class QueryByExampleSqlValidator {
         return select;
     }
 
-    /** Whether each returned row represents exactly one physical demographic. */
-    static boolean hasIndependentlyScopedDemographicRows(String sql) {
-        try {
-            Select parsed = parseSingleSelect(sql, false);
-            if (!(parsed instanceof PlainSelect select) || !(select.getFromItem() instanceof Table table)
-                    || !"demographic".equalsIgnoreCase(unquoteIdentifier(table.getName()))
-                    || select.getJoins() != null || select.getWithItemsList() != null
-                    || select.getGroupBy() != null || select.getHaving() != null || select.getLimit() != null
-                    || select.getOffset() != null || select.getFetch() != null) {
-                return false;
-            }
-            for (var item : select.getSelectItems()) {
-                if (!(item.getExpression() instanceof Column || item.getExpression() instanceof AllColumns)) {
-                    return false;
-                }
-            }
-            if (select.getOrderByElements() != null && select.getOrderByElements().stream()
-                    .anyMatch(order -> !(order.getExpression() instanceof Column))) {
-                return false;
-            }
-            SqlSafetyVisitor visitor = new SqlSafetyVisitor();
-            visitor.getTables((Statement) select);
-            return visitor.queryBlocks.size() == 1;
-        } catch (QueryByExampleValidationException | RuntimeException _) {
-            return false;
-        }
-    }
-
     private static void rejectUnsafeTextOperations(String sqlWithoutQuotedSections)
             throws QueryByExampleValidationException {
         if (LOCKING_SELECT.matcher(sqlWithoutQuotedSections).find()) {

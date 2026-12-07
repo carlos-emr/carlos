@@ -267,7 +267,7 @@ public class RptByExampleData {
             Set<Integer> deniedPatients = PatientReadAccess.deniedPatients(
                     security, loggedInInfo, "_demographic", SecurityInfoManager.READ);
             if (!deniedPatients.isEmpty()) {
-                if (!QueryByExampleSqlValidator.hasIndependentlyScopedDemographicRows(trustedSql.sql())) {
+                if (!DemographicReportScope.hasIndependentlyScopedDemographicRows(trustedSql.sql())) {
                     throw new QueryByExampleAccessDeniedException(
                             new SQLException("Patient-restricted QBE queries must select individual rows from the demographic table"));
                 }
