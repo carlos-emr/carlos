@@ -132,6 +132,22 @@ class BcBillingUpdateGateActionsUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(securityInfoManager);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("allGates")
+    void shouldTreatALowerCasePostAsAPost_andForwardToSuccess(Gate gate) throws Exception {
+        // HTTP method names are case-sensitive on the wire, but a servlet container may hand the action a
+        // lower-case "post"; the gates compare without regard to case, so it is neither refused with a 405 nor
+        // skipped past the privilege check (the user here holds the privilege each gate asks for).
+        grant("_billing", "w");
+        grant("_admin.billing", "w");
+        request.setMethod("post");
+
+        assertThat(gate.factory().get().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getHeader("Allow")).isNull();
+    }
+
     // ---- the three _billing write gates -----------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0}")
