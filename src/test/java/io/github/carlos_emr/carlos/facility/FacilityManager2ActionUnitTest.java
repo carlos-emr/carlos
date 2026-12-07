@@ -227,8 +227,9 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(facilities);
     }
 
-    @Test
-    void shouldPreserveHicAndRegistrySettings_whenTheStandardFormRenamesAFacility() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreserveHicAndRegistrySettings_whenOmittedFromTheFacilityEdit(boolean omitSettings) {
         dispatch("POST", "save");
         grant("w");
         var existing = new Facility("FAKE Original", "FAKE description");
@@ -236,6 +237,10 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
         existing.setHic(true);
         existing.setEnableHealthNumberRegistry(true);
         when(facilities.find(Integer.valueOf(3))).thenReturn(existing);
+        if (!omitSettings) {
+            request.setParameter("facility.hic", "false");
+            request.setParameter("facility.enableHealthNumberRegistry", "false");
+        }
         var posted = new FacilityFormDto();
         posted.setName("FAKE Renamed");
         posted.setDescription("FAKE description");
@@ -247,8 +252,8 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(facilities).merge(existing);
         assertThat(existing.getName()).isEqualTo("FAKE Renamed");
-        assertThat(existing.isHic()).isTrue();
-        assertThat(existing.isEnableHealthNumberRegistry()).isTrue();
+        assertThat(existing.isHic()).isEqualTo(omitSettings);
+        assertThat(existing.isEnableHealthNumberRegistry()).isEqualTo(omitSettings);
     }
 
     @Test
