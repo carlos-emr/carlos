@@ -1735,3 +1735,19 @@ div.leftBox button.nav-folder-toggle::before {
 div.leftBox button.nav-folder-toggle[aria-expanded="true"]::before {
     content: '\25BE';
 }
+
+
+/* Formatted encounter notes (#4349, NoteMarkdown): compact, so a note keeps its legacy density. */
+.note-md p { margin: 0 0 .5em; }
+.note-md p:last-child { margin-bottom: 0; }
+.note-md h1, .note-md h2, .note-md h3, .note-md h4, .note-md h5, .note-md h6 { font-size: 1.05em; font-weight: bold; margin: .4em 0 .2em; }
+.note-md h1 { font-size: 1.2em; }
+.note-md ul, .note-md ol { margin: 0 0 .5em; padding-left: 1.6em; }
+.note-md code { font-family: monospace; background: rgba(0, 0, 0, .05); padding: 0 .2em; }
+.note-md a { text-decoration: underline; }
+/* The editor's formatting bar (noteFormatToolbar.js). */
+.note-format-bar { display: flex; gap: 2px; margin: 0 0 2px; }
+.note-format-bar button { min-width: 1.9em; padding: 0 .35em; font-size: 12px; line-height: 1.6; border: 1px solid #b5b5d8; background: #f4f4ff; border-radius: 2px; cursor: pointer; }
+.note-format-bar button:hover, .note-format-bar button:focus-visible { background: #e2e2ff; }
+.note-format-bold { font-weight: bold; }
+.note-format-italic { font-style: italic; }

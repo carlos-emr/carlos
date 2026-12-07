@@ -44,6 +44,7 @@
 <%@page buffer="1024kb" %>
 <% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
 
 
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
@@ -346,15 +347,26 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
             }
 
+            // An encounter note's text may carry Markdown marks (NoteMarkdown, #4349); documents, eForms,
+            // forms, invoices, history and email notes are generated text and are shown as before.
+            boolean formattedNote = !(note.isDocument() || note.isCpp() || note.isEformData()
+                    || note.isEncounterForm() || note.isInvoice() || note.isEmailNote());
+            String rawNote = noteStr == null ? "" : noteStr;
             noteStr = SafeEncode.forHtml(noteStr);
             fulltxt = fullTxtFormat.get(pos);
             --pos;
             bgColour = CaseManagementViewAction.getNoteColour(note);
-            if (fulltxt) {
+            if (fulltxt && formattedNote) {
+                // The formatted note, then its stored text in a template: the editor takes the text
+                // from there (renderedNoteText), so the marks survive an edit. Both are escaped.
+                noteStr = "<div class=\"note-md\">" + NoteMarkdown.toHtml(rawNote) + "</div><template class=\"note-src\">"
+                        + SafeEncode.forHtml(rawNote) + "</template>";
+            } else if (fulltxt) {
                 noteStr = noteStr.replaceAll("\n", "<br>");
             } else {
-                length = noteStr.length() > 50 ? 50 : noteStr.length();
-                noteStr = noteStr.substring(0, length);
+                // Cut before escaping, so an entity is never cut in half; without its marks.
+                String shortText = formattedNote ? NoteMarkdown.toPlainText(rawNote) : rawNote;
+                noteStr = SafeEncode.forHtml(shortText.length() > 50 ? shortText.substring(0, 50) : shortText);
             }
 
             boolean editWarn = !note.isSigned() && !note.getProviderNo().equals(provNo);

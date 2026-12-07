@@ -100,6 +100,28 @@
         <title><fmt:message key="encounter.Index.windowTitle"/> - <oscar:nameage demographicNo="${demographicNo}"/></title>
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=<%= System.currentTimeMillis() %>" type="text/css">
+        <%-- The note editor's formatting bar (#4349): Markdown marks in the note text. --%>
+        <fmt:message key="encounter.noteFormat.toolbar" var="noteFormat_toolbar"/>
+        <fmt:message key="encounter.noteFormat.bold" var="noteFormat_bold"/>
+        <fmt:message key="encounter.noteFormat.italic" var="noteFormat_italic"/>
+        <fmt:message key="encounter.noteFormat.heading" var="noteFormat_heading"/>
+        <fmt:message key="encounter.noteFormat.bullets" var="noteFormat_bullets"/>
+        <fmt:message key="encounter.noteFormat.numbers" var="noteFormat_numbers"/>
+        <fmt:message key="encounter.noteFormat.link" var="noteFormat_link"/>
+        <fmt:message key="encounter.noteFormat.linkText" var="noteFormat_linkText"/>
+        <script>
+            window.noteFormatLabels = {
+                toolbar: '${carlos:forJavaScript(noteFormat_toolbar)}',
+                bold: '${carlos:forJavaScript(noteFormat_bold)}',
+                italic: '${carlos:forJavaScript(noteFormat_italic)}',
+                heading: '${carlos:forJavaScript(noteFormat_heading)}',
+                bullets: '${carlos:forJavaScript(noteFormat_bullets)}',
+                numbers: '${carlos:forJavaScript(noteFormat_numbers)}',
+                link: '${carlos:forJavaScript(noteFormat_link)}',
+                linkText: '${carlos:forJavaScript(noteFormat_linkText)}'
+            };
+        </script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=<%= System.currentTimeMillis() %>"></script>
         <%-- Font Awesome 6 (bundled locally): the header bar's phone, cell and work-phone glyphs, the
              same icon family OSCAR 19's header used. --%>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/fontawesome-all.min.css" type="text/css">
