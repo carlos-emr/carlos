@@ -12,7 +12,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -129,7 +133,7 @@ class ScratchPadSaveUnitTest {
     void shouldEnforceUtf8LengthForAnExistingProvider() {
         assertThatThrownBy(() -> dao.saveIfCurrent("999998", 0, "x".repeat(ScratchPad.MAX_TEXT_UTF8_BYTES + 1)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> dao.saveIfCurrent("999998", 0, "\u65e5".repeat(22_000)))
+        assertThatThrownBy(() -> dao.saveIfCurrent("999998", 0, "\u65e5".repeat(5_592_406)))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(dao.entityManager, never()).persist(any());
 
@@ -138,5 +142,28 @@ class ScratchPadSaveUnitTest {
         assertThat(result.conflict()).isFalse();
         assertThat(result.version().getText()).isEqualTo(exactLimit);
         verify(dao.entityManager).persist(result.version());
+    }
+
+    @Test
+    void shouldSaveScratchpadOverTheOldTextCapacity_whenTheColumnHoldsIt() {
+        // 75,000 UTF-8 bytes: refused while the ceiling assumed a 65,535-byte TEXT column, although
+        // scratch_text is MEDIUMTEXT and OSCAR 19 imports and earlier saves already hold such notes.
+        String large = "\u65e5".repeat(25_000);
+        ScratchPadDao.SaveResult result = dao.saveIfCurrent("999998", 0, large);
+        assertThat(result.conflict()).isFalse();
+        assertThat(result.version().getText()).isEqualTo(large);
+        verify(dao.entityManager).persist(result.version());
+    }
+
+    @Test
+    void shouldAllowEveryByteTheColumnHolds_forTheMigratedScratchTextColumn() throws Exception {
+        // The ceiling must never be smaller than scratch_text, or a note the column already holds
+        // (an OSCAR 19 import, a save from before the ceiling) can be opened but never saved again.
+        String migration = Files.readString(Path.of(
+                "database/mysql/migration/common/V1.0.59.27__preserve_oscar19_text_capacity.sql"),
+                StandardCharsets.UTF_8);
+        assertThat(Pattern.compile("ALTER TABLE `scratch_pad`\\s+MODIFY COLUMN `scratch_text` MEDIUMTEXT\\b")
+                .matcher(migration).find()).isTrue();
+        assertThat(ScratchPad.MAX_TEXT_UTF8_BYTES).isEqualTo((1 << 24) - 1);
     }
 }
