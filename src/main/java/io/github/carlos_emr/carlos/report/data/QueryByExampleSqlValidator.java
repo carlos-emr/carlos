@@ -79,6 +79,8 @@ public final class QueryByExampleSqlValidator {
             "casemgmt_note_lock",
             "clinical_chart_update_receipt",
             "clinical_reading_aid_approval",
+            "clinical_saved_summary",
+            "clinical_saved_summary_opt_out",
             "consent_migration_audit",
             "emailfooterlogo",
             "outboundemailarchive",
