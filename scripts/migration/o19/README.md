@@ -269,19 +269,31 @@ and the source digests. The supplement reads the original `drugs`, `favorites` a
 restore. Keep the database and report files private. The source-side tool ships in
 `/usr/share/carlos-emr/o19-manifest/export-medication-floats.py` and runs with Python 3.4 or later.
 
-The following example uses the local socket and an OSCAR19 database named `oscar`.
-Retain any view exclusion or version-specific flags identified by the source assessment.
-Stop all source writers before running the commands and keep them stopped until the format 4
-digests have been generated.
+The following example uses an OSCAR19 database named `oscar` and a root-only client defaults
+file, `/root/.o19.cnf`. First copy the helper from the CARLOS host to the source server.
+
+The helper runs its own `mysql` queries, so give it the same connection options as
+`mysqldump`, each as `--mysql-arg=OPTION`. It refuses `-p` and `--password` in any form.
+Without credentials it stops with `source database query failed`.
+
+Keep any view exclusion or version-specific flags the source assessment identifies. Stop all
+source writers before running the commands, and keep them stopped until the format 4 digests
+have been generated.
 
 ```bash
 set -euo pipefail
 umask 077
-mysqldump --single-transaction --quick --skip-triggers oscar |
-  python3 /usr/share/carlos-emr/o19-manifest/export-medication-floats.py --complete-dump --db oscar |
+mysqldump --defaults-extra-file=/root/.o19.cnf --single-transaction --quick --skip-triggers oscar |
+  python3 export-medication-floats.py --complete-dump --db oscar \
+    --mysql-arg=--defaults-extra-file=/root/.o19.cnf |
   gzip > o19.sql.gz.partial
 mv o19.sql.gz.partial o19.sql.gz
 ```
+
+The full source export, including the flags that make the import refuse a dump, is in
+[the runbook's §2](../../../docs/o19-import-deb.md#2-produce-the-three-inputs-on-the-oscar-19-server).
+The runbook also covers a development rehearsal against a running server
+([rehearsal export](../../../docs/o19-import-deb.md#rehearsal-export-from-a-running-server-development-only)).
 
 Use the matching standalone carlos-ctl preflight with `--digests o19-digests.json` and
 pass the resulting file with the dump to `import-o19`. See the

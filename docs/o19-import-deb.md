@@ -217,8 +217,8 @@ everywhere it appears: the `mysqldump` argument, every `--db`, and each
 `oscar_15` dumps `oscar_15` and passes `--db oscar_15`.
 
 Put the credentials in a root-only client defaults file that all three
-commands read. `export-medication-floats.py` refuses `-p` and `--password`
-in any form, and `o19_preflight.py` refuses an interactive `-p`:
+commands read. `export-medication-floats.py` and `o19_preflight.py` both
+refuse `-p` and `--password` in any form, prompting or inline:
 
 ```ini
 # /root/.o19.cnf (chmod 600). Leave out password= if root signs in by socket authentication.
@@ -374,6 +374,100 @@ confidentiality only (no integrity check): that SHA-256, conveyed apart
 from the file, is what proves the bundle arrived unaltered, and the
 importer refuses to open a
 bundle whose SHA-256 does not match.
+
+### Rehearsal export from a running server (development only)
+
+For a development rehearsal on a disposable CARLOS host, you can take the
+export without stopping Tomcat, provided the OSCAR 19 server is quiet.
+Never do this for the cutover: the final export always follows the steps
+above, with every writer stopped.
+
+Three things change from the cutover export:
+
+1. **`--lock-tables` replaces `--single-transaction`.**
+   `--single-transaction` turns table locking off and gives MyISAM tables
+   no consistency at all. `--lock-tables` is already a `mysqldump` default.
+   It is written out so nobody adds `--single-transaction` back. It takes
+   one `LOCK TABLES ... READ LOCAL` over every table in the database for
+   the length of the dump:
+   - OSCAR keeps reading.
+   - An update or delete waits until the dump finishes.
+   - MyISAM tables can still accept new rows (that is what `LOCAL`
+     allows), and those rows are not in the dump.
+
+   `--skip-lock-tables` removes the lock. On an idle server it writes the
+   same bytes. If anything writes during the dump, though, its tables can
+   describe different moments. The digests are taken after the dump, so a
+   table that changed after it was dumped no longer matches, and the
+   import refuses it. Keep the lock unless blocking updates is a problem.
+2. **The digests are taken straight after the dump, in the same script.**
+   Anything written between the start of the dump and the end of the
+   digests makes the import stop with *the restored staging schema does
+   not match what the clinic measured before the dump*, naming the table.
+   OSCAR writes audit rows as people use it, so even a quiet server can
+   cause this. Run the export again. For a rehearsal whose only differing
+   table is an audit log, `--accept content-transfer` records the sign-off
+   instead. A difference in `drugs`, `favorites` or
+   `drugdispensingmapping` has no `--accept` (see Troubleshooting).
+3. **The encrypted bundle is optional.** Copy the files over SSH and pass
+   them to the importer separately (below).
+
+```bash
+set -euo pipefail
+umask 077
+mkdir -p /srv/o19-export
+chmod 700 /srv/o19-export
+cd /srv/o19-export
+# o19_preflight.py and export-medication-floats.py (§1) must be in this directory.
+mysqldump --defaults-extra-file=/root/.o19.cnf \
+    --lock-tables --quick --skip-triggers oscar \
+  | python3 export-medication-floats.py --complete-dump --db oscar \
+      --mysql-arg=--defaults-extra-file=/root/.o19.cnf \
+  | gzip > o19.sql.gz.tmp
+mv o19.sql.gz.tmp o19.sql.gz
+# Digests straight after the dump. Exits 1 and 2 still write them.
+assessment_rc=0
+python3 o19_preflight.py --db oscar --province on --mysql-cmd mysql \
+    --mysql-arg=--defaults-extra-file=/root/.o19.cnf \
+    --properties /path/to/oscar.properties --digests o19-digests.json \
+    || assessment_rc=$?
+echo "assessment exit $assessment_rc (0 go, 1 needs --accept sign-offs, 2 no-go, 3 tool error)"
+# Documents after the dump, so every document row the dump holds has its file.
+tar -C /var/lib/OscarDocument -czf o19-documents.tar.gz <context-dir>
+cp /path/to/oscar.properties .
+gzip -t o19.sql.gz
+tar -tzf o19-documents.tar.gz > /dev/null
+```
+
+The cutover notes still apply. Use your database name throughout and add
+the assessment's `--ignore-table` flags. On Oracle MySQL, also add
+`--set-gtid-purged=OFF`. An exit of 2 still means no-go: fix what it names
+before importing, even for a rehearsal.
+
+Copy `o19.sql.gz`, `o19-documents.tar.gz`, `oscar.properties` and
+`o19-digests.json` to the CARLOS host (for example with `scp` into a
+root-only directory). Then import them without a bundle. The §3
+prerequisites still apply: a stock deploy nobody has signed in to, the
+service stopped, and backups configured.
+
+```bash
+sudo carlos-ctl import-o19 \
+    --dump /srv/migration/o19.sql.gz \
+    --documents /srv/migration/o19-documents.tar.gz \
+    --properties /srv/migration/oscar.properties \
+    --o19-digests /srv/migration/o19-digests.json \
+    --admin-user <break-glass-admin-name> \
+    [--accept CLASS ...]
+```
+
+Run it with `--dry-run` first. That restores the dump into staging and
+runs the checks, but copies nothing into CARLOS.
+
+A rehearsal export is still the clinic's real patient data. Give the
+export directory, the copied files and the rehearsal CARLOS host the same
+protection as production, and delete them when the rehearsal ends. The
+development container assumes synthetic data only. Never load a clinic
+export there.
 
 ## 3. Import on the CARLOS host
 
