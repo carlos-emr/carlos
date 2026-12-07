@@ -242,7 +242,7 @@ class TeleplanCodesManagerUnitTest extends CarlosUnitTestBase {
         for (int i = 0; i < 25; i++) {
             content.append(entry(String.format("G%04d", i), "0000100", "GOOD")).append('\n');
         }
-        content.append("not a fee line\n");
+        content.append("no fee\n");
         File file = write(documentDir, content.toString());
 
         assertThatThrownBy(() -> manager.parse(file)).isInstanceOf(StringIndexOutOfBoundsException.class);
