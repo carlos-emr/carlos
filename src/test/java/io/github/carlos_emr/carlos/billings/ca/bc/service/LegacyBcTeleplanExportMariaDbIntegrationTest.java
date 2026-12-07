@@ -418,6 +418,30 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldPublishNoClaim_whenAWcbInvoiceHasNoOpenLine() throws Exception {
+        makeWcbSource();
+        jdbc.update("UPDATE billing SET appointment_no=0,clinic_no=0 WHERE billing_no=?", BILL);
+        jdbc.update("UPDATE billingmaster SET demographic_no=985560,appointment_no=0,paymentMethod=0,billingstatus='B' WHERE billingmaster_no=?", MASTER);
+        var submission = simulateModernBatch();
+        assertThat(submission.getNumClaims()).isZero();
+        assertThat(submission.getMspFile()).doesNotContain(String.valueOf(MASTER));
+        // No section contributed a claim, so the HTML report names no practitioner either.
+        assertThat(submission.getCoveredPractitioners()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER)).isEqualTo("B");
+    }
+
+    @Test
+    void shouldKeepTheWcbInvoicePending_whenItsLinkedFormIsMissing() {
+        makeWcbSource();
+        jdbc.update("UPDATE billing SET appointment_no=0,clinic_no=0 WHERE billing_no=?", BILL);
+        jdbc.update("UPDATE billingmaster SET demographic_no=985560,appointment_no=0,paymentMethod=0,wcb_id=2147483647 WHERE billingmaster_no=?", MASTER);
+        assertThatThrownBy(this::simulateModernBatch).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A WCB invoice must have one open form and one eligible claim");
+        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("W");
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER)).isEqualTo("W");
+    }
+
+    @Test
     void shouldKeepWcbClaimsPending_whenTheFormAndClaimFeeCodesDisagree() {
         makeWcbSource(); jdbc.update("UPDATE wcb SET w_feeitem='19951' WHERE id=?",wcbId);
         assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE)).isInstanceOf(IllegalStateException.class);

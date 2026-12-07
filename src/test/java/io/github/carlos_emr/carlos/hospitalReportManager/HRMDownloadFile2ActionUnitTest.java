@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.http.ContentDisposition;
@@ -145,8 +146,25 @@ class HRMDownloadFile2ActionUnitTest {
         assertThat(parsed.getFilename()).isEqualTo("Synthetic-Patient-Report" + extension);
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @DisplayName("should answer 404 with no download headers when the HRM report has no content")
+    void shouldAnswerNotFound_whenHrmReportHasNoContent(byte[] content) throws Exception {
+        MockHttpServletResponse response = executeHrmDownload("Synthetic", "Patient", "Report", ".pdf", content);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
     private MockHttpServletResponse executeHrmDownload(String lastName, String firstName,
                                                        String reportClass, String extension) throws Exception {
+        return executeHrmDownload(lastName, firstName, reportClass, extension,
+                "%PDF-1.4".getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private MockHttpServletResponse executeHrmDownload(String lastName, String firstName, String reportClass,
+                                                       String extension, byte[] content) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/hospitalReportManager/HRMDownloadFile");
         request.setParameter("hash", "abc123");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -165,7 +183,7 @@ class HRMDownloadFile2ActionUnitTest {
 
         HRMReport report = mock(HRMReport.class);
         when(report.isBinary()).thenReturn(true);
-        when(report.getBinaryContent()).thenReturn("%PDF-1.4".getBytes(StandardCharsets.US_ASCII));
+        when(report.getBinaryContent()).thenReturn(content);
         when(report.getLegalLastName()).thenReturn(lastName);
         when(report.getLegalFirstName()).thenReturn(firstName);
         when(report.getFirstReportClass()).thenReturn(reportClass);
