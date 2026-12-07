@@ -150,12 +150,13 @@ async function workflow(s) {
         'Content-Type': 'application/x-www-form-urlencoded',
         Origin: s.config.baseUrl.origin,
         Referer: page.url(),
-        'CSRF-TOKEN': csrfToken,
       };
+      // A non-AJAX POST carries its CSRF token in the body, as the export form's own submission does;
+      // CSRFGuard reads the CSRF-TOKEN header only from requests marked X-Requested-With.
 
       const noTokenResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
         headers: exportHeaders,
-        data: new URLSearchParams({ getCSV: 'Export to CSV' }).toString(),
+        data: new URLSearchParams({ getCSV: 'Export to CSV', 'CSRF-TOKEN': csrfToken }).toString(),
       });
       try {
         h.assert(noTokenResp.status() === 400, `Tokenless CSV export returned HTTP ${noTokenResp.status()} instead of 400`);
@@ -165,7 +166,7 @@ async function workflow(s) {
 
       const csvResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
         headers: exportHeaders,
-        data: new URLSearchParams({ getCSV: 'Export to CSV', exportToken }).toString(),
+        data: new URLSearchParams({ getCSV: 'Export to CSV', exportToken, 'CSRF-TOKEN': csrfToken }).toString(),
       });
       let csvText;
       try {
@@ -179,7 +180,7 @@ async function workflow(s) {
 
       const xlsResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
         headers: exportHeaders,
-        data: new URLSearchParams({ getXLS: 'Export to XLS', exportToken }).toString(),
+        data: new URLSearchParams({ getXLS: 'Export to XLS', exportToken, 'CSRF-TOKEN': csrfToken }).toString(),
       });
       let xlsBytes;
       try {

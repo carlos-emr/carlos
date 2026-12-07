@@ -452,7 +452,13 @@ async function workflow(s) {
 
   await s.step(STEP.neverHtml, async () => {
     const downloads = seen.filter(entry => /^attachment\s*;/i.test(entry.res.disposition));
-    h.assert(downloads.length >= 1, 'No download was seen, so "never an HTML page" was not exercised');
+    h.assert(seen.length >= 1, 'No response was inspected, so "never an HTML page" was not exercised');
+    if (!downloads.length) {
+      // On a BC install the OHIP rows are Ontario-only, BackupDownload needs backup_path, and OscarDownload refuses
+      // unissued OBEC markers (#6604), so no row may be served. The error responses below are still inspected.
+      h.assert(skipped.length > 0, 'No download was seen although no served row was skipped');
+      skip('download bodies are never an HTML page', `no row serves a file on this install (${skipped.length} row(s) skipped)`);
+    }
     for (const { label, res } of downloads) {
       h.assert(res.status === 200 && res.type === 'application/octet-stream' && !D.startsLikeHtml(res.body),
         `${label}: an attachment response is HTTP ${res.status} ${res.type} or starts like an HTML page`);

@@ -152,7 +152,9 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(foreignLine), 'The out-of-scope claim line was not created');
     const statuses = () => sql.rows(`SELECT billingstatus FROM billingmaster WHERE billing_no=${claim.billingNo} ORDER BY billingmaster_no`)
       .map(([status]) => status).join('') + sql.value(`SELECT status FROM billing WHERE billing_no=${claim.billingNo}`);
-    const newFiles = () => fs.readdirSync(home).filter(filename => !filesBefore.has(filename) && !ownedFiles.has(filename));
+    // Only claim files and provider reports count: the generator keeps recovery bookkeeping in HOME_DIR too.
+    const newFiles = () => fs.readdirSync(home)
+      .filter(filename => LEGACY_FILE.test(filename) && !filesBefore.has(filename) && !ownedFiles.has(filename));
     const activities = () => sql.value(`SELECT COUNT(*) FROM billactivity WHERE ${ownedActivity}`);
     const logs = () => sql.value(`SELECT COUNT(*) FROM log_teleplantx WHERE log_no>${logMark}`);
 

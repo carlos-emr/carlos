@@ -4398,6 +4398,7 @@
       "provinces": [
         "BC"
       ],
+      "profile": "legacy-teleplan",
       "timeoutSec": 300,
       "env": [
         "HOME_DIR"
