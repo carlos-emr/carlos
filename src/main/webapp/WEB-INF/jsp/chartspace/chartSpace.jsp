@@ -218,6 +218,19 @@
 <fmt:message key="chartspace.edit.widgetFindings" var="csEdit_widgetFindings"/>
 <fmt:message key="chartspace.edit.widgetLinks" var="csEdit_widgetLinks"/>
 <fmt:message key="chartspace.edit.widgetOcean" var="csEdit_widgetOcean"/>
+<fmt:message key="chartspace.edit.widgetPhotos" var="csEdit_widgetPhotos"/>
+<fmt:message key="chartspace.photo.take" var="csPhoto_take"/>
+<fmt:message key="chartspace.photo.upload" var="csPhoto_upload"/>
+<fmt:message key="chartspace.photo.snap" var="csPhoto_snap"/>
+<fmt:message key="chartspace.photo.keep" var="csPhoto_keep"/>
+<fmt:message key="chartspace.photo.retake" var="csPhoto_retake"/>
+<fmt:message key="chartspace.photo.cancel" var="csPhoto_cancel"/>
+<fmt:message key="chartspace.photo.saving" var="csPhoto_saving"/>
+<fmt:message key="chartspace.photo.saved" var="csPhoto_saved"/>
+<fmt:message key="chartspace.photo.failed" var="csPhoto_failed"/>
+<fmt:message key="chartspace.photo.wrongType" var="csPhoto_wrongType"/>
+<fmt:message key="chartspace.photo.cameraStarting" var="csPhoto_cameraStarting"/>
+<fmt:message key="chartspace.photo.noCamera" var="csPhoto_noCamera"/>
 <fmt:message key="chartspace.chartSpace.oceanOff" var="csOceanOff"/>
 <fmt:message key="chartspace.edit.widgetTitle" var="csEdit_widgetTitle"/>
 <fmt:message key="chartspace.edit.widgetSearch" var="csEdit_widgetSearch"/>
@@ -351,6 +364,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csAssetVersion)}"></script>
@@ -387,6 +401,9 @@
                 configured: ${csOceanConfigured ? 'true' : 'false'},
                 shown: ${csOceanShown ? 'true' : 'false'}
             },
+            photo: {
+                canWrite: ${csCanAddPhoto ? 'true' : 'false'}
+            },
             i18n: {
                 btnHidden: '${carlos:forJavaScript(csBtnHidden)}',
                 msgHiddenHasData: '${carlos:forJavaScript(csMsgHiddenHasData)}',
@@ -395,6 +412,20 @@
                 msgNoAccess: '${carlos:forJavaScript(csMsgNoAccess)}',
                 msgError: '${carlos:forJavaScript(csMsgError)}',
                 oceanOff: '${carlos:forJavaScript(csOceanOff)}',
+                photo: {
+                    take: '${carlos:forJavaScript(csPhoto_take)}',
+                    upload: '${carlos:forJavaScript(csPhoto_upload)}',
+                    snap: '${carlos:forJavaScript(csPhoto_snap)}',
+                    keep: '${carlos:forJavaScript(csPhoto_keep)}',
+                    retake: '${carlos:forJavaScript(csPhoto_retake)}',
+                    cancel: '${carlos:forJavaScript(csPhoto_cancel)}',
+                    saving: '${carlos:forJavaScript(csPhoto_saving)}',
+                    saved: '${carlos:forJavaScript(csPhoto_saved)}',
+                    failed: '${carlos:forJavaScript(csPhoto_failed)}',
+                    wrongType: '${carlos:forJavaScript(csPhoto_wrongType)}',
+                    cameraStarting: '${carlos:forJavaScript(csPhoto_cameraStarting)}',
+                    noCamera: '${carlos:forJavaScript(csPhoto_noCamera)}'
+                },
                 announceLoaded: '${carlos:forJavaScript(csAnnounceLoaded)}',
                 announceEmpty: '${carlos:forJavaScript(csAnnounceEmpty)}',
                 announceNoAccess: '${carlos:forJavaScript(csAnnounceNoAccess)}',
@@ -472,6 +503,7 @@
                     widgetFindings: '${carlos:forJavaScript(csEdit_widgetFindings)}',
                     widgetLinks: '${carlos:forJavaScript(csEdit_widgetLinks)}',
                     widgetOcean: '${carlos:forJavaScript(csEdit_widgetOcean)}',
+                    widgetPhotos: '${carlos:forJavaScript(csEdit_widgetPhotos)}',
                     widgetTitle: '${carlos:forJavaScript(csEdit_widgetTitle)}',
                     widgetSearch: '${carlos:forJavaScript(csEdit_widgetSearch)}',
                     widgetChoices: '${carlos:forJavaScript(csEdit_widgetChoices)}',

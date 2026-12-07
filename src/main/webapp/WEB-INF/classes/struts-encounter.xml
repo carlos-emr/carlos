@@ -767,5 +767,13 @@
         <!-- The encounter notes that contain the chart search's words (POST only, a read: q stays out of the URL); see ChartSpaceNoteSearch2Action. -->
         <action name="encounter/chartspace/noteSearch" class="chartSpaceNoteSearch2Action"/>
 
+        <!-- Files a photo from the photo widget as a "photo" document (POST only, multipart); see ChartSpacePhoto2Action.
+             "input": where the multipart layer lands when it rejects the upload before the action runs. -->
+        <action name="encounter/chartspace/photo" class="chartSpacePhoto2Action">
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
+        </action>
+
     </package>
 </struts>

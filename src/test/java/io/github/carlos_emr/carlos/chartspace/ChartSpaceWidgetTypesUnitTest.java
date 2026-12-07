@@ -368,4 +368,24 @@ class ChartSpaceWidgetTypesUnitTest {
             assertThat(validator.normalise(layout)).as("already valid").isEqualTo(layout);
         }
     }
+
+    @Nested
+    @DisplayName("Photos")
+    class Photos {
+
+        @Test
+        @DisplayName("should keep one Photos bar per layout, with no settings")
+        void shouldKeepOnePhotosWidget_perLayout() {
+            ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
+                    List.of(new PhotoWidgetType()));
+
+            ChartSpaceLayout layout = validator.parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
+                    + "\"w1\":{\"type\":\"photos\",\"title\":\"\",\"settings\":{\"x\":1}},"
+                    + "\"w2\":{\"type\":\"photos\",\"title\":\"Again\",\"settings\":{}}}}").orElseThrow();
+
+            assertThat(layout.widgets()).containsOnlyKeys("w1");
+            assertThat(layout.widgets().get("w1").title()).isEqualTo("Photos");
+            assertThat(layout.widgets().get("w1").settings()).isEmpty();
+        }
+    }
 }

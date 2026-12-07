@@ -56,4 +56,27 @@ class ResponseDefaultsFilterUnitTest {
 
         assertThat(response.getHeader("Referrer-Policy")).isEqualTo("same-origin");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "GET, /carlos, /carlos/encounter/chartspace, camera=(self)",
+            "GET, '', /encounter/chartspace, camera=(self)",
+            "POST, /carlos, /carlos/encounter/chartspace, camera=()",
+            "GET, /carlos, /carlos/encounter/chartspace/photo, camera=()",
+            "GET, /carlos, /carlos/encounter/chartspace/block, camera=()",
+            "GET, /carlos, /carlos/encounter/chartspaceX, camera=()",
+            "GET, /carlos, /carlos/demographic/search, camera=()",
+            "GET, /carlos, /carlos/x/encounter/chartspace, camera=()"})
+    @DisplayName("should allow the camera from this origin on the ChartSpace page only, before and after the chain")
+    void shouldAllowCamera_onChartSpacePageOnly(String method, String context, String uri, String camera) throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        request.setContextPath(context);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (servletRequest, servletResponse) ->
+                ((HttpServletResponse) servletResponse).setHeader("Permissions-Policy", "camera=*"));
+
+        assertThat(response.getHeader("Permissions-Policy")).isEqualTo(camera + ", microphone=(), geolocation=()");
+    }
 }

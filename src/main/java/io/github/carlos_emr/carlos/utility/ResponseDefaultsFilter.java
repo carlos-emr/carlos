@@ -154,7 +154,7 @@ public final class ResponseDefaultsFilter implements Filter {
             this.setCaching(request, (HttpServletResponse) response);
         }
 
-        setSecurityHeaders(response);
+        setSecurityHeaders(request, response);
 
         if (this.forceStrongETag || this.warnCharsetCacheChange) {
             response = new ResponseDefaultsFilterResponseWrapper((HttpServletResponse) response, this.forceStrongETag, this.warnCharsetCacheChange);
@@ -166,7 +166,7 @@ public final class ResponseDefaultsFilter implements Filter {
         // The committed check is required because headers cannot be sent after the
         // response body has already been flushed to the client.
         if (!response.isCommitted()) {
-            setSecurityHeaders(response);
+            setSecurityHeaders(request, response);
         }
     }
 
@@ -200,9 +200,10 @@ public final class ResponseDefaultsFilter implements Filter {
      * Sets security headers on every response. Replaces the ESAPI ClickjackFilter
      * that previously only set X-Frame-Options.
      *
+     * @param request  HttpServletRequest the request, whose route decides the camera permission
      * @param response HttpServletResponse the response to add headers to
      */
-    private void setSecurityHeaders(HttpServletResponse response) {
+    private void setSecurityHeaders(HttpServletRequest request, HttpServletResponse response) {
         // Clickjack protection (replaces ESAPI ClickjackFilter)
         response.setHeader("X-Frame-Options", "SAMEORIGIN");
 
@@ -210,13 +211,38 @@ public final class ResponseDefaultsFilter implements Filter {
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
 
         // Restrict browser features not used by this application
-        response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        response.setHeader("Permissions-Policy", permissionsPolicy(request));
 
         // Prevent EMR URL paths/query parameters from being sent to cross-origin resources
         response.setHeader("Referrer-Policy", "same-origin");
 
         // Prevent MIME type sniffing (defense-in-depth for content-type handling)
         response.setHeader("X-Content-Type-Options", "nosniff");
+    }
+
+    /** The default Permissions-Policy: no camera, microphone or location anywhere. */
+    static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
+
+    /** The ChartSpace page, whose photo widget may take a webcam photo (#4349). */
+    static final String CAMERA_PAGE = "/encounter/chartspace";
+
+    /**
+     * The Permissions-Policy for a request. Only the ChartSpace page itself (the exact route, GET,
+     * no sub-path) may use the camera, and only from this origin: its photo widget takes a webcam
+     * photo for the chart. Every other response, ChartSpace's JSON and upload endpoints included,
+     * keeps the camera off. The browser still asks the user before any camera is opened.
+     *
+     * @param request the request
+     * @return the header value
+     */
+    static String permissionsPolicy(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String context = request.getContextPath() == null ? "" : request.getContextPath();
+        String path = uri != null && uri.startsWith(context) ? uri.substring(context.length()) : uri;
+        if (CAMERA_PAGE.equals(path) && "GET".equals(request.getMethod())) {
+            return "camera=(self), microphone=(), geolocation=()";
+        }
+        return PERMISSIONS_POLICY;
     }
 
     /**
