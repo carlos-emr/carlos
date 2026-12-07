@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -35,6 +36,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -66,9 +68,11 @@ import io.github.carlos_emr.carlos.dashboard.query.Parameter;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.DashboardManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
 import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -228,6 +232,93 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             Map<String, Object> onlyRow = (Map<String, Object>) rows.getFirst();
             assertThat(onlyRow.values()).contains("Visible").doesNotContain("Locked");
         }
+    }
+
+    @Test
+    @DisplayName("should keep drilldown rows naming no patient for an unrestricted caller and leave them out for a restricted one")
+    void shouldKeepRowsNamingNoPatient_inDrilldownOnlyForUnrestrictedCallers() throws Exception {
+        String url = "jdbc:h2:mem:drilldown_unnamed_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        SecurityInfoManager.PrivilegeSnapshot snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+        when(snapshot.hasPrivilege("_demographic", "r", "101")).thenReturn(true);
+        when(security.readOnlySnapshot(eq(loggedInInfo), any())).thenReturn(snapshot);
+        when(security.getSecurityObjects(loggedInInfo)).thenReturn(List.of());
+
+        try (Connection setup = DriverManager.getConnection(url, "sa", "");
+             var stmt = setup.createStatement()) {
+            stmt.execute("CREATE TABLE appointment (appointment_no INT PRIMARY KEY, demographic_no INT, provider_no VARCHAR(6))");
+            // An appointment for a patient, a "no patient" slot (0) and one with no patient at all.
+            stmt.execute("INSERT INTO appointment VALUES (1, 101, '999998'), (2, 0, '999998'), (3, NULL, '999998')");
+            String query = "SELECT appointment_no, demographic_no FROM appointment"
+                    + " WHERE provider_no LIKE '${provider}' ORDER BY appointment_no";
+
+            // Clinic-wide _demographic read, no site or team scope, no patient lockout: the rows that
+            // name no patient are about no one the caller could be locked out of, as in Query by Example.
+            when(security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
+            assertThat(firstColumn(drilldownHandler(url, security, loggedInInfo, query).execute()))
+                    .containsExactly(1, 2, 3);
+
+            // A restricted caller keeps only the rows naming a patient they may see.
+            when(security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(false);
+            assertThat(firstColumn(drilldownHandler(url, security, loggedInInfo, query).execute()))
+                    .containsExactly(1);
+        }
+    }
+
+    @Test
+    @DisplayName("should carry a drilldown timeout as the configured_report.timeout_seconds limit refusal")
+    void shouldCarryTimeLimitRefusal_whenTheDrilldownQueryTimesOut() {
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        Properties props = new Properties();
+        props.setProperty("db_name", "testdb");
+        DrilldownQueryHandler handler = new DrilldownQueryHandler();
+        handler.configureExecutionSeams(
+                (p, deadline) -> { throw new SQLTimeoutException("FAKE-timeout"); },
+                QueryByExampleSqlValidator::validateTemplateStatement,
+                () -> props,
+                () -> ReportCohortAccessResolver.withSecurityManager(security));
+        handler.setLoggedInInfo(loggedInInfo);
+        handler.setQuery("SELECT demographic_no FROM demographic");
+
+        Throwable failure = catchThrowable(handler::execute);
+
+        assertThat(failure).isInstanceOf(RuntimeException.class);
+        ConfiguredReportQuery.LimitExceededException refusal = ReportLimitNotice.find(failure);
+        assertThat((Throwable) refusal).isNotNull();
+        assertThat(refusal.limit()).isEqualTo(ConfiguredReportQuery.Limit.TIME);
+        assertThat(refusal.value()).isEqualTo(ConfiguredReportQuery.Limit.TIME.configured());
+    }
+
+    private static DrilldownQueryHandler drilldownHandler(String url, SecurityInfoManager security,
+                                                          LoggedInInfo loggedInInfo, String query) {
+        DrilldownQueryHandler handler = new DrilldownQueryHandler();
+        Properties props = new Properties();
+        props.setProperty("db_name", "testdb");
+        handler.configureExecutionSeams(
+                (p, deadline) -> DriverManager.getConnection(url, "sa", ""),
+                QueryByExampleSqlValidator::validateTemplateStatement,
+                () -> props,
+                () -> ReportCohortAccessResolver.withSecurityManager(security));
+        handler.setLoggedInInfo(loggedInInfo);
+        Parameter provider = new Parameter();
+        provider.setId("provider");
+        provider.setValue(new String[]{"999998"});
+        handler.setParameters(List.of(provider));
+        handler.setQuery(query);
+        return handler;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Integer> firstColumn(List<?> rows) {
+        List<Integer> values = new ArrayList<>();
+        for (Object row : rows) {
+            values.add(((Number) ((Map<String, Object>) row).values().iterator().next()).intValue());
+        }
+        return values;
     }
 
     @Test

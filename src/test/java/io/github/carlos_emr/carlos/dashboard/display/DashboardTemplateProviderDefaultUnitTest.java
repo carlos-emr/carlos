@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.DashboardManagerImpl;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.StringReader;
@@ -114,6 +116,42 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         assertTemplateScope(alias, selection);
         if (selection == null) verify(dashboard).getDrilldownData(actor, 0, "null");
         else verify(dashboard).getDrilldownData(actor, 0, selection, "null");
+    }
+
+    @Test
+    void shouldNameTheReportLimit_whenTheDrilldownQueryIsStoppedByIt() throws Exception {
+        when(dashboard.getRequestedProviderNo(actor)).thenReturn(null);
+        when(dashboard.getDrilldownData(actor, 0, "null")).thenThrow(new RuntimeException(
+                "Dashboard query exceeded its configured_report.max_rows limit",
+                new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.ROWS, 10_000)));
+        var response = new MockHttpServletResponse();
+        DisplayDrilldown2Action action;
+        try (var servlet = mockStatic(ServletActionContext.class)) { action = new DisplayDrilldown2Action(); }
+        action.request = request;
+        action.response = response;
+
+        // A clinic with more charts than the row limit used to get a bare error page from the
+        // clinic-wide drilldowns; the error page now names the limit and the setting to raise.
+        assertEquals("none", action.execute());
+        assertEquals(500, response.getStatus());
+        assertEquals(ConfiguredReportQuery.Limit.ROWS.messageKey(), request.getAttribute(ReportLimitNotice.KEY_ATTRIBUTE));
+        assertEquals(10_000, request.getAttribute(ReportLimitNotice.VALUE_ATTRIBUTE));
+        assertEquals("configured_report.max_rows", request.getAttribute(ReportLimitNotice.SETTING_ATTRIBUTE));
+        assertNull(request.getAttribute("drilldown"));
+    }
+
+    @Test
+    void shouldPropagateOtherDrilldownFailures_toTheErrorMapping() {
+        when(dashboard.getRequestedProviderNo(actor)).thenReturn(null);
+        when(dashboard.getDrilldownData(actor, 0, "null")).thenThrow(new IllegalStateException("FAKE-broken"));
+        var response = new MockHttpServletResponse();
+        DisplayDrilldown2Action action;
+        try (var servlet = mockStatic(ServletActionContext.class)) { action = new DisplayDrilldown2Action(); }
+        action.request = request;
+        action.response = response;
+
+        assertThrows(IllegalStateException.class, action::execute);
+        assertNull(request.getAttribute(ReportLimitNotice.KEY_ATTRIBUTE));
     }
 
     private DashboardManagerImpl prepareSharedDrilldown(String provider, boolean exists) {
