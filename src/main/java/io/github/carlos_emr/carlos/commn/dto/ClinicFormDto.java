@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.commn.dto;
 
 import io.github.carlos_emr.carlos.commn.model.Clinic;
+import java.io.Serial;
+import java.io.Serializable;
 
 /**
  * Flat form-binding DTO for {@code ClinicManage2Action}, exposing only editable clinic
@@ -29,7 +31,10 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
  *
  * @since 2026-12-06
  */
-public class ClinicFormDto {
+public class ClinicFormDto implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private String clinicName;
     private String clinicAddress;

@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.commn.dto;
 
 import io.github.carlos_emr.carlos.commn.model.FacilityMessage;
+import java.io.Serial;
+import java.io.Serializable;
 
 /**
  * Flat form-binding DTO for {@code OrganizationMessage2Action}, exposing only
@@ -30,7 +32,10 @@ import io.github.carlos_emr.carlos.commn.model.FacilityMessage;
  *
  * @since 2026-12-06
  */
-public class FacilityMessageFormDto {
+public class FacilityMessageFormDto implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private Integer id;
     private String message;
