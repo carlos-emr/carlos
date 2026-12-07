@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayIndicator2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 66.66666666666667,
+    "instructions": 70.83333333333333,
+    "branches": 100.0,
+    "sourceBlob": "7f8a871d986eebcfe06566b9294667192d8838cb"
+  },
+  "evidenceSha256": "a284e2f0823f4fa501bfc6d866692f49cd1c69d7e2a94270b16d5a3cb96b7d7d"
+}

@@ -487,7 +487,15 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSex2Action",
                         "_report",
-                        "r"),
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibility2Action",
+                        "_report",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.pageUtil.RptCreateDemographicSet2Action",
+                        "_report",
+                        "w"),
                 // Clinical Reports "Del" and "Clear" change the session's list of run reports: _report r,
                 // POST-only.
                 Arguments.of(
@@ -909,6 +917,13 @@ class MutatorActionGetRejectionContractUnitTest {
                     // the OBEC file and must be
                     // a POST. Covered by Obec2ActionMethodGuardUnitTest.
                     "io.github.carlos_emr.carlos.report.pageUtil.Obec2Action",
+                    // Configured report form builders (#6628): GET renders read-only view;
+                    // submit parameter triggers configuration writes and requires POST + write privilege.
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormConfig2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfig2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormCaption2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormOrder2Action",
+                    "io.github.carlos_emr.carlos.report.gate.ReportFormRecord2Action",
                     // Message view (#4133): viewing permits GET; linkMsgDemo=true writes a
                     // msgDemoMap row and
                     // must be a POST. Covered by MsgViewMessage2ActionUnitTest.
@@ -1707,7 +1722,17 @@ class MutatorActionGetRejectionContractUnitTest {
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutions2Action",
                             new String[] {"_admin,_admin.consult", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartments2Action",
-                            new String[] {"_admin,_admin.consult", "w"}));
+                            new String[] {"_admin,_admin.consult", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormConfig2Action",
+                            new String[] {"_report", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfig2Action",
+                            new String[] {"_report", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormCaption2Action",
+                            new String[] {"_report", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormOrder2Action",
+                            new String[] {"_report", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormRecord2Action",
+                            new String[] {"_report", "w"}));
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},

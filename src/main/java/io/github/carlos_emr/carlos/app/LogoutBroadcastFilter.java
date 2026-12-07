@@ -629,11 +629,23 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(e.key==='carlos_logout_signal')hL()" +
                 "});" +
 
+                // A restored document needs a new lifetime. Pending callbacks retain the
+                // lifetime that issued their poll, including on browsers without AbortController.
+                "function heartbeatLifetime(){return {retired:false," +
+                "controller:typeof AbortController==='function'?new AbortController():null}}" +
+                "var heartbeatPage=heartbeatLifetime();" +
+                "window.addEventListener('pagehide',function(){heartbeatPage.retired=true;" +
+                "if(heartbeatPage.controller)heartbeatPage.controller.abort()});" +
+                "window.addEventListener('pageshow',function(){" +
+                "if(heartbeatPage.retired)heartbeatPage=heartbeatLifetime()" +
+                "});" +
+
                 // Session heartbeat — poll every 60s
                 "setInterval(function(){" +
-                "if(done)return;" +
+                "var owner=heartbeatPage,signal=owner.controller&&owner.controller.signal;" +
+                "if(done||owner.retired)return;" +
                 "if(Date.now()-lastOk>ilMs){bL();return}" +
-                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')" +
+                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})" +
                 ".then(function(r){" +
                 "if(r.ok)return r.json();" +
                 "if(r.status===401||r.status===403){bL();return null}" +
@@ -645,6 +657,7 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(d.valid===false)bL()" +
                 "})" +
                 ".catch(function(err){" +
+                "if(owner.retired&&err&&(err.name==='AbortError'||(!signal&&err.name==='TypeError')))return;" +
                 "if(typeof console!=='undefined'&&console.warn)" +
                 "console.warn('CARLOS session heartbeat error:',err)" +
                 "})" +
