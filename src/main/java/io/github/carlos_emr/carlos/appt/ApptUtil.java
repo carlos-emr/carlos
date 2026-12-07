@@ -36,7 +36,12 @@ import java.time.format.DateTimeParseException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 
 /**
  * This class contains Appointment related presentation layer helper methods.
@@ -62,8 +67,6 @@ public class ApptUtil {
     private static final List<String> NONEMPTY_CLIPBOARD_FIELDS = List.of(
             APPOINTMENT_DATE, START_TIME, END_TIME, DURATION, STATUS);
 
-    // CWE-501 trust boundary validation: appointment status is 1-2 alpha chars (e.g. t,T,H,P,E,N,C,B + optional S/V modifier)
-    private static final Pattern SAFE_STATUS = Pattern.compile("[a-zA-Z]{1,2}");
     // Date format: YYYY-MM-DD or similar date strings used by appointment UI
     private static final Pattern SAFE_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     // Time format: HH:MM or HH:MM:SS
@@ -149,6 +152,40 @@ public class ApptUtil {
         setAppointmentIntoSession(request, prepareAppointmentClipboard(request, null));
     }
 
+    /** Return the selectable clinic code, preserving an exact configured code before stripping a signature. */
+    public static String activeClipboardStatus(String status, List<AppointmentStatus> active) {
+        if (status == null || status.isEmpty()) return null;
+        String base = null;
+        if (status.endsWith("S") || status.endsWith("V")) {
+            base = status.substring(0, status.length() - 1);
+        }
+        String matchedBase = null;
+        for (AppointmentStatus option : active) {
+            if (status.equals(option.getStatus())) return status;
+            if (base != null && !base.isEmpty() && base.equals(option.getStatus())) matchedBase = base;
+        }
+        return matchedBase;
+    }
+
+    private static String clipboardStatus(HttpServletRequest request, Appointment source, int patient) {
+        String status = request.getParameter(STATUS);
+        if (status.codePointCount(0, status.length()) > 2 || status.codePoints().anyMatch(Character::isISOControl)) {
+            throw new AppointmentClipboardValidationException();
+        }
+        if (source != null && status.equals(source.getStatus())) return status;
+        if (activeClipboardStatus(status, SpringUtils.getBean(AppointmentStatusDao.class).findActive()) != null) {
+            return status;
+        }
+        // A Copy has no locked source. Only the same patient's actual booking
+        // can supply an inactive or historical code missing from the selector.
+        if (source == null) {
+            int id = NumberUtils.toInt(request.getParameter("appointment_no"), 0);
+            Appointment saved = id > 0 ? SpringUtils.getBean(OscarAppointmentDao.class).find(id) : null;
+            if (saved != null && saved.getDemographicNo() == patient && status.equals(saved.getStatus())) return status;
+        }
+        throw new AppointmentClipboardValidationException();
+    }
+
     /** Prepare the edit form without publishing it or changing its locked source. */
     public static ApptData prepareAppointmentClipboard(HttpServletRequest request, Appointment source) {
         validateCompleteClipboard(request);
@@ -168,9 +205,7 @@ public class ApptUtil {
         obj.setEnd_time(validateTime(request.getParameter(END_TIME)));
         obj.setDemographic_no(demoNoParam);
         obj.setChart_no(chartNo);
-        String status = request.getParameter(STATUS);
-        validateOptional(status, SAFE_STATUS);
-        obj.setStatus(status);
+        obj.setStatus(clipboardStatus(request, source, patient));
         String duration = request.getParameter(DURATION);
         validateOptional(duration, SAFE_DURATION);
         obj.setDuration(duration);

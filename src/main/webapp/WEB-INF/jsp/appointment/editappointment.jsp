@@ -201,7 +201,7 @@
     String apptStatusHere = pros.getProperty("appt_status_here");
 
     AppointmentStatusMgr apptStatusMgr = new AppointmentStatusMgrImpl();
-    List allStatus = apptStatusMgr.getAllActiveStatus();
+    List<AppointmentStatus> allStatus = apptStatusMgr.getAllActiveStatus();
 
     String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
     String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
@@ -234,9 +234,10 @@
 
     int curSelect = -1;
     String signOrVerify = "";
-    if (statusCode.length() >= 2) {
-        signOrVerify = statusCode.substring(1, 2);
-        statusCode = statusCode.substring(0, 1);
+    if (statusEditable && statusCode != null && statusCode.length() > 1 && (statusCode.endsWith("S") || statusCode.endsWith("V"))
+            && !statusCode.equals(ApptUtil.activeClipboardStatus(statusCode, allStatus))) {
+        signOrVerify = statusCode.substring(statusCode.length() - 1);
+        statusCode = statusCode.substring(0, statusCode.length() - 1);
     }
     if (bFirstDisp) {
         demono = String.valueOf(appt.getDemographicNo());

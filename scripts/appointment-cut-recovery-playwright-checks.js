@@ -40,11 +40,19 @@ async function workflow(s) {
   sql.execute(`INSERT INTO mygroup (mygroup_no,provider_no,last_name,first_name) VALUES (${group},${provider},${q(marker)},'Cut recovery');
     INSERT INTO ProviderPreference (providerNo,startHour,endHour,everyMin,myGroupNo,colourTemplate,printQrCodeOnPrescriptions,
       lastUpdated,appointmentScreenLinkNameDisplayLength,defaultDoNotDeleteBilling) VALUES (${provider},8,18,15,${group},'deepblue',0,NOW(),20,0)`);
+  const activeCodes=sql.rows('SELECT HEX(CONVERT(status USING utf8mb4)) FROM appointment_status WHERE active=1 ORDER BY id')
+    .map(([hex])=>Buffer.from(hex,'hex').toString('utf8'));
+  const clipboardCode=activeCodes.find(code=>/[^A-Za-z]/u.test(code)) || activeCodes.find(code=>code!=='t') || 't';
+  const historicalCode=['Ω','Ψ','Ж','1'].map(base=>base+'V')
+    .find(code=>!activeCodes.includes(code) && !activeCodes.includes(code[0]));
+  h.assert(historicalCode,'No unused historical status available for the owned booking');
   for(const [index,label] of ['recover','abandon','snapshot','control'].entries()) {
+    const status=label==='control'?historicalCode:clipboardCode;
+    const statusHex=q(Buffer.from(status,'utf8').toString('hex'));
     ids[label]=sql.value(`INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,demographic_no,reason,notes,
       location,resources,type,status,createdatetime,updatedatetime,creator,lastupdateuser)
       VALUES (${provider},CURDATE(),${q(`${String(9+index).padStart(2,'0')}:00:00`)},${q(`${String(9+index).padStart(2,'0')}:14:00`)},
-      ${q(marker+' Workflow')},${patient},${q(marker+' '+label)},${q(marker+' '+label+' notes')},'','','','t',NOW(),NOW(),${q(actor.username)},${provider}); SELECT LAST_INSERT_ID()`);
+      ${q(marker+' Workflow')},${patient},${q(marker+' '+label)},${q(marker+' '+label+' notes')},'','','',CONVERT(UNHEX(${statusHex}) USING utf8mb4),NOW(),NOW(),${q(actor.username)},${provider}); SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(ids[label]),'Seeded source has no appointment identity');
   }
   const chartNumber = 'FAKE-' + marker.slice(-10);
@@ -82,6 +90,7 @@ async function workflow(s) {
   async function copyOrCut(id,cut) {
     const page=await edit(id);
     h.assert(await page.locator('[name="chart_no"]').inputValue() === chartNumber,'The source editor lost the alphanumeric chart number');
+    h.assert(await page.locator('[name="status"]').inputValue()===(id===ids.control?historicalCode:clipboardCode),'Source editor substituted the booking status');
     await Promise.all([schedule.waitForEvent('framenavigated',{predicate:frame=>frame===schedule.mainFrame()}),
       page.waitForEvent('close'),page.locator(cut?'a.btn:has(i.fa-scissors)':'a.btn:has(i.fa-copy)').click()]);
     await schedule.waitForLoadState('networkidle');
@@ -92,6 +101,14 @@ async function workflow(s) {
       &&await page.locator('textarea[name="notes"]').inputValue()===marker+' '+label+' notes','Clipboard patient/reason/notes were substituted');
     h.assert(await page.evaluate(()=>localStorage.getItem('copyPaste'))==='0','Automatic Paste flag did not reset');
     h.assert(await page.locator('#duration').inputValue()==='15','Clipboard duration changed');
+    const status=page.locator('[name="status"]');
+    const initial=await status.evaluate(field=>field.options
+      ? (Array.from(field.options).find(option=>option.defaultSelected) || field.options[0]).value : field.defaultValue);
+    const actual=await status.inputValue();
+    const pasteSetting=process.env.CARLOS_TEST_APPOINTMENT_PASTE_STATUS;
+    if(label==='control' || pasteSetting==='false')h.assert(actual===initial,'Paste replaced the destination default status');
+    else if(pasteSetting==='true')h.assert(actual===clipboardCode,`Paste returned "${actual}" for the configured clinic status "${clipboardCode}"`);
+    else h.assert(actual===initial || actual===clipboardCode,'Paste substituted a different clinic status');
   }
   let moved;
   await s.step('a rejected Copy for a second patient cannot auto-paste the previous patient into Add Appointment',async()=>{
@@ -141,6 +158,7 @@ async function workflow(s) {
     const before=originalSource(ids.recover);
     await copyOrCut(ids.recover,true);
     h.assert(full(ids.recover).length===0&&JSON.stringify(archivedSource(ids.recover))===JSON.stringify(before),'Cut did not archive the exact original row');
+    h.assert(sql.value(`SELECT HEX(status) FROM appointmentArchive WHERE appointment_no=${ids.recover}`)===Buffer.from(clipboardCode).toString('hex').toUpperCase(),'Cut changed the archived clinic status');
     h.assert(archive(ids.recover).length===1&&all().length===3,'Cut produced an ambiguous booking/archive outcome');
     h.assert(sql.value(`SELECT COUNT(*) FROM log WHERE provider_no=${provider} AND action='Appointment.cut' AND data=${q('id='+ids.recover)}`)==='1','Cut audit receipt is absent or duplicated');
   });
@@ -154,6 +172,7 @@ async function workflow(s) {
   });
   await s.step('invalid destination has visible feedback and no write; corrected retry completes exactly one move',async()=>{
     const page=await destination('14:30');await page.locator('#pasteButton').click();await pasted(page,'recover');
+    const destinationStatus=await page.locator('[name="status"]').inputValue();
     const before=JSON.stringify(all()),writes=[];
     const listen=request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/appointment/AddRecord'))writes.push(request);};
     page.on('request',listen);
@@ -173,6 +192,7 @@ async function workflow(s) {
       actor.providerNo,sql.value('SELECT CURDATE()'),'14:30','14:44',patient,marker+' recover',marker+' recover notes']),
     'Completed move has wrong identity, slot, patient or content');
     moved=result[0][0];h.assert(all().length===4&&archive(ids.recover).length===1,'Completed move duplicated or lost a booking/archive');
+    h.assert(sql.value(`SELECT HEX(status) FROM appointment WHERE appointment_no=${moved}`)===Buffer.from(destinationStatus).toString('hex').toUpperCase(),'Save changed the pasted booking status');
     await reload();h.assert(await schedule.locator(`a.apptLink[onclick*="appointment_no=${moved}&"]`).count()===1,'Moved appointment is absent from the day sheet');
   });
   await s.step('repeated explicit Paste fills the retained snapshot without silently creating another booking',async()=>{
@@ -221,6 +241,11 @@ async function workflow(s) {
     h.assert(JSON.stringify(all())===before&&all().length===2,'Stale Copy silently created a booking');
     h.assert(JSON.stringify({row:full(ids.control),archive:archive(ids.control)})===control,'Recovery operations changed the control booking');
     h.assert(full(moved).length===1&&archive(ids.recover).length===1&&archive(ids.abandon).length===1,'Final move/abandon evidence changed');
+  });
+  await s.step('a historical booking can be copied while its inactive status stays out of the new booking',async()=>{
+    await copyOrCut(ids.control,false);
+    const page=await destination('16:00');await pasted(page,'control');await page.close();
+    h.assert(JSON.stringify({row:full(ids.control),archive:archive(ids.control)})===control,'Historical Copy changed the source');
   });
 }
 if(require.main===module)runWorkflow(NAME,workflow,{openMaster:false,preflightConfig:()=>{
