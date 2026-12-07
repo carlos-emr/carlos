@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -1355,13 +1356,13 @@ public class ManageDocument2Action extends ActionSupport {
         }
     }
 
-    /** The explanation shown with a former link's address that cannot be opened, in the user's language. */
+    /**
+     * The explanation shown with a former link's address that cannot be opened, in the language the
+     * browser asked for: {@link LocaleUtils#getMessage(jakarta.servlet.ServletRequest, String)} tries
+     * each preference that has a bundle, then English, never the server's own locale.
+     */
     private String legacyLinkNotice() {
-        try {
-            return ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("dms.link.legacyUnopenable");
-        } catch (MissingResourceException e) {
-            return "This link cannot be opened: the address saved with it is not a valid http:// or https:// web address. The saved address is:";
-        }
+        return LocaleUtils.getMessage(request, "dms.link.legacyUnopenable");
     }
 
     /**
