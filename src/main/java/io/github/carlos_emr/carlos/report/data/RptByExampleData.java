@@ -40,7 +40,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
-import java.util.function.IntPredicate;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
@@ -71,6 +70,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * {@link ReportingConnectionService}, which MariaDB grants {@code SELECT} only on reportable tables
  * (issue #3372). A query that the validator lets through but the database refuses ends as
  * {@link QueryByExampleAccessDeniedException}; there is no fallback to the application account.</p>
+ *
+ * <p>The signed-in user's patient access is applied on top (issue #6628): a site- or team-scoped
+ * account, or one without {@code _demographic} read, is refused with
+ * {@link QueryByExampleScopeRefusedException}; an account with patient lockouts may run only a plain
+ * query of the demographic table; and rows about patients the user may not open are left out of a
+ * result that shows a patient number column. A row whose patient column names no patient is kept
+ * unless the user has patient lockouts. See {@code docs/query-by-example-least-privilege.md}.</p>
  */
 public class RptByExampleData {
     public static final int MAX_ROWS = 1_000;
@@ -105,12 +111,35 @@ public class RptByExampleData {
         LegacyJdbcQuery.TrustedSql validate(String sql, Properties properties) throws SQLException;
     }
 
+    /**
+     * One query's result.
+     *
+     * @param html encoded result table
+     * @param rowCount rows shown
+     * @param truncated whether the output budget cut the table short
+     * @param rowLimitReached whether rows beyond {@link #MAX_ROWS} were left out
+     * @param durationMillis time the run took
+     * @param withheldRows rows left out because they concern a patient whose record the user
+     *        may not open; always 0 when {@code patientRestricted}, so no count about patients the
+     *        user is locked out of leaves this class
+     * @param patientRestricted whether the user has patient lockouts, so the result was limited to
+     *        the patients they may open whether or not any row was actually left out; the page
+     *        says so on every such result rather than only when a row was withheld, which would
+     *        tell the user something about a patient they are locked out of
+     */
     public record QueryResult(String html, int rowCount, boolean truncated, boolean rowLimitReached,
-            long durationMillis) {
+            long durationMillis, int withheldRows, boolean patientRestricted) {
+
+        /** A result the patient filter left whole. */
+        public QueryResult(String html, int rowCount, boolean truncated, boolean rowLimitReached,
+                long durationMillis) {
+            this(html, rowCount, truncated, rowLimitReached, durationMillis, 0, false);
+        }
     }
 
     private static final class ExecutionProgress {
         private int rowCount;
+        private boolean patientRestricted;
 
         int rowCount() {
             return rowCount;
@@ -118,6 +147,14 @@ public class RptByExampleData {
 
         void recordRows(int renderedRows) {
             rowCount = renderedRows;
+        }
+
+        boolean patientRestricted() {
+            return patientRestricted;
+        }
+
+        void markPatientRestricted() {
+            patientRestricted = true;
         }
     }
 
@@ -167,6 +204,9 @@ public class RptByExampleData {
      *         is refused, or holds more than reportable {@code SELECT}; the query is not run
      * @throws QueryByExampleAccessDeniedException if the database refuses the query because it
      *         reads a table or column the reporting account is not granted
+     * @throws QueryByExampleScopeRefusedException if the user's own access does not allow the
+     *         query: the account is site- or team-scoped or lacks {@code _demographic} read, or it
+     *         has patient lockouts and the query is not a plain query of the demographic table
      * @throws SQLTimeoutException if execution exceeds {@link #QUERY_TIMEOUT_SECONDS}
      * @throws SQLException if the query or JDBC resource handling fails
      * @throws RuntimeException if an unexpected validation, execution, or rendering failure occurs
@@ -182,8 +222,12 @@ public class RptByExampleData {
             LegacyJdbcQuery.TrustedSql trustedSql = queryValidator.validate(sql, properties);
             RptResultStruct.StructuredResult structured = executeWithConnection(trustedSql, properties, progress);
             outcome = OUTCOME_SUCCESS;
+            // A user with patient lockouts gets no count: how many rows were left out would tell
+            // them whether a patient they are locked out of matched their WHERE clause.
+            int withheldRows = progress.patientRestricted() ? 0 : structured.withheldRows();
             return new QueryResult(structured.html(), structured.rowCount(), structured.truncated(),
-                    structured.rowLimitReached(), elapsedMillis(startedAt));
+                    structured.rowLimitReached(), elapsedMillis(startedAt), withheldRows,
+                    progress.patientRestricted());
         } catch (QueryByExampleValidationException e) {
             outcome = OUTCOME_REJECTED;
             throw e;
@@ -193,6 +237,12 @@ public class RptByExampleData {
             throw e;
         } catch (SQLTimeoutException e) {
             outcome = OUTCOME_TIMEOUT;
+            throw e;
+        } catch (QueryByExampleScopeRefusedException e) {
+            // The user's own access refused the query before it reached the database: audited as
+            // denied, like a database refusal, not logged as a failure.
+            outcome = OUTCOME_DENIED;
+            logScopeRefused(providerNo, e.reason());
             throw e;
         } catch (SQLException e) {
             if (QueryByExampleAccessDeniedException.isAccessDenied(e)) {
@@ -261,17 +311,17 @@ public class RptByExampleData {
             SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
             if (!security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
                     || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()) {
-                throw new QueryByExampleAccessDeniedException(
-                        new SQLException("Query by Example is restricted for site- or team-scoped accounts"));
+                throw new QueryByExampleScopeRefusedException(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
             }
             Set<Integer> deniedPatients = PatientReadAccess.deniedPatients(
                     security, loggedInInfo, "_demographic", SecurityInfoManager.READ);
             if (!deniedPatients.isEmpty()) {
                 if (!DemographicReportScope.hasIndependentlyScopedDemographicRows(trustedSql.sql())) {
-                    throw new QueryByExampleAccessDeniedException(
-                            new SQLException("Patient-restricted QBE queries must select individual rows from the demographic table"));
+                    throw new QueryByExampleScopeRefusedException(
+                            QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
                 }
                 enforcePatientLockouts = true;
+                progress.markPatientRestricted();
             }
         }
         try (PreparedStatement statement = prepareValidatedStatement(connection, trustedSql)) {
@@ -292,8 +342,8 @@ public class RptByExampleData {
             demographicCol = findPhysicalDemographicColumn(resultSet.getMetaData());
             if (demographicCol < 0) {
                 if (enforcePatientLockouts) {
-                    throw new QueryByExampleAccessDeniedException(
-                            new SQLException("Restricted QBE queries must project an unaliased demographic_no column"));
+                    throw new QueryByExampleScopeRefusedException(
+                            QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
                 }
                 RptResultStruct.StructuredResult structured =
                         RptResultStruct.getStructureWithCount(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
@@ -311,7 +361,7 @@ public class RptByExampleData {
         // ResultSet is now closed: resolve all candidate demographic IDs in ONE batch call (no N+1).
         Set<Integer> candidateIds = new LinkedHashSet<>();
         for (List<String> row : buffered.rows()) {
-            Integer id = parsePositiveInt(row.get(demographicCol - 1));
+            Integer id = RptResultStruct.PatientRowFilter.patientNumber(row.get(demographicCol - 1));
             if (id != null) {
                 candidateIds.add(id);
             }
@@ -319,9 +369,14 @@ public class RptByExampleData {
         Set<Integer> allowedIds = candidateIds.isEmpty()
                 ? Set.of()
                 : resolver.filterAllowedDemographics(loggedInInfo, candidateIds);
-        IntPredicate batchFilter = allowedIds::contains;
+        // A row that names no patient (NULL, blank, 0, negative, not a number: an appointment
+        // booked for no patient, an unmatched outer join) is about no one the user could be locked
+        // out of, so it stays in the result. Only a user with patient lockouts fails closed on such
+        // rows; their query is already limited to the demographic table, whose key is never NULL.
+        RptResultStruct.PatientRowFilter filter = new RptResultStruct.PatientRowFilter(
+                demographicCol, allowedIds::contains, !enforcePatientLockouts);
         RptResultStruct.StructuredResult structured = RptResultStruct.renderBufferedRows(
-                buffered, MAX_OUTPUT_CHARACTERS, MAX_ROWS, demographicCol, batchFilter);
+                buffered, MAX_OUTPUT_CHARACTERS, MAX_ROWS, filter);
         progress.recordRows(structured.rowCount());
         return structured;
     }
@@ -337,18 +392,6 @@ public class RptByExampleData {
             }
         }
         return -1;
-    }
-
-    private static Integer parsePositiveInt(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            int parsed = Integer.parseInt(raw.trim());
-            return parsed > 0 ? parsed : null;
-        } catch (NumberFormatException _) {
-            return null;
-        }
     }
 
     private static String asciiLower(String value) {
@@ -439,6 +482,14 @@ public class RptByExampleData {
             MiscUtils.getLogger().warn(
                     "Query-by-Example unavailable provider={} reason={}; see docs/query-by-example-least-privilege.md",
                     LogSafe.sanitize(providerNo), LogSafe.sanitize(reason));
+        }
+    }
+
+    private static void logScopeRefused(String providerNo, QueryByExampleScopeRefusedException.Reason reason) {
+        if (MiscUtils.getLogger().isInfoEnabled()) {
+            MiscUtils.getLogger().info(
+                    "Query-by-Example refused by the user's access provider={} reason={}",
+                    LogSafe.sanitize(providerNo), reason);
         }
     }
 
