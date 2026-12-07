@@ -119,6 +119,8 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
         lenient().when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
         lenient().when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), anyString()))
                 .thenReturn(true);
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
+                .thenReturn(true);
         lenient().when(ticklerDocumentAccess.canRead(any(LoggedInInfo.class), anyInt())).thenReturn(true);
     }
 
@@ -869,8 +871,7 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
         void shouldThrowSecurityException_whenRightsMissing() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, "1001")).thenReturn(false);
             assertThatThrownBy(() -> service.requireAttachable(loggedInInfo, DEMOGRAPHIC_NO, submission(DocumentType.LAB, "HL7:77")))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_tickler)");
+                    .isInstanceOf(SecurityException.class);
 
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, "1001")).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, "1001")).thenReturn(false);
@@ -878,6 +879,35 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_lab)");
             verify(patientLabRoutingDao, never()).findByLabNoAndLabType(anyInt(), any());
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(DocumentType.class)
+        @DisplayName("should refuse syncAttachments before any attachment lookup when patient record is locked")
+        void shouldRefuseSyncAttachments_whenPatientRecordIsLocked(DocumentType type) {
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+            String submittedId = type == DocumentType.LAB ? "HL7:77" : "11";
+
+            assertThatThrownBy(() -> service.syncAttachments(loggedInInfo, tickler, submission(type, submittedId)))
+                    .isInstanceOf(SecurityException.class);
+            verify(ticklerDao, never()).lockForAttachmentSync(anyInt());
+            verify(ticklerDocsDao, never()).findAllByTicklerIdForUpdate(anyInt());
+            verify(ticklerDocsDao, never()).persist(any());
+            verify(ticklerDocsDao, never()).merge(any());
+            verify(patientLabRoutingDao, never()).findByLabNoAndLabType(anyInt(), any());
+            verify(eFormDataDao, never()).find(anyInt());
+            verify(hrmDocumentToDemographicDao, never()).findByHrmDocumentId(anyInt());
+            verify(formsManager, never()).getEncounterFormsbyDemographicNumber(any(), any(), anyBoolean(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("should refuse requireAttachable before any ownership lookup when patient record is locked")
+        void shouldRefuseRequireAttachable_whenPatientRecordIsLocked() {
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.requireAttachable(loggedInInfo, DEMOGRAPHIC_NO, submission(DocumentType.EFORM, "15")))
+                    .isInstanceOf(SecurityException.class);
+            verify(eFormDataDao, never()).find(anyInt());
         }
     }
 
@@ -1068,8 +1098,17 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.READ, "1001")).thenReturn(false);
 
             assertThatThrownBy(() -> service.listAttachments(loggedInInfo, tickler))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_tickler)");
+                    .isInstanceOf(SecurityException.class);
+        }
+
+        @Test
+        @DisplayName("should refuse listAttachments when patient record is locked")
+        void shouldRefuseListAttachments_whenPatientRecordIsLocked() {
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.listAttachments(loggedInInfo, tickler))
+                    .isInstanceOf(SecurityException.class);
+            verify(ticklerDocsDao, never()).findByTicklerId(anyInt());
         }
 
         @Test
@@ -1114,8 +1153,20 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.READ, "1002")).thenReturn(false);
 
             assertThatThrownBy(() -> service.listAttachments(loggedInInfo, List.of(tickler, other)))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_tickler)");
+                    .isInstanceOf(SecurityException.class);
+            verify(ticklerDocsDao, never()).findByTicklerIds(any());
+        }
+
+        @Test
+        @DisplayName("should refuse batch listAttachments when any patient in the page is locked")
+        void shouldRefuseBatchListAttachments_whenAnyPatientRecordIsLocked() {
+            Tickler other = new Tickler();
+            other.setId(TICKLER_ID + 1);
+            other.setDemographicNo(DEMOGRAPHIC_NO + 1);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO + 1)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.listAttachments(loggedInInfo, List.of(tickler, other)))
+                    .isInstanceOf(SecurityException.class);
             verify(ticklerDocsDao, never()).findByTicklerIds(any());
         }
 
@@ -1149,6 +1200,15 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should return nothing when form read is denied")
         void shouldReturnEmpty_whenFormReadDenied() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, "1001")).thenReturn(false);
+
+            assertThat(service.formNamesByFormId(loggedInInfo, DEMOGRAPHIC_NO)).isEmpty();
+            verify(formsManager, never()).getEncounterFormsbyDemographicNumber(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean());
+        }
+
+        @Test
+        @DisplayName("should return nothing when patient record is locked")
+        void shouldReturnEmpty_whenPatientRecordIsLocked() {
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
             assertThat(service.formNamesByFormId(loggedInInfo, DEMOGRAPHIC_NO)).isEmpty();
             verify(formsManager, never()).getEncounterFormsbyDemographicNumber(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean());

@@ -61,6 +61,9 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.TicklerTextSuggestCon
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.TicklerResponse;
+import java.util.HashSet;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.NewTicklerTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.TicklerTextSuggestTo1;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -367,7 +370,8 @@ public class TicklerWebService extends AbstractServiceImpl {
     @org.springframework.transaction.annotation.Transactional
     public RestResponse<String> updateTickler(JsonNode json) {
 
-        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "u", null)) {
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
             throw new RuntimeException("Access Denied");
         }
 
@@ -378,7 +382,7 @@ public class TicklerWebService extends AbstractServiceImpl {
             throw new jakarta.ws.rs.BadRequestException("Invalid tickler identifier");
         }
         Integer storedPatient = requireStoredTicklerPatient(identity.intValue(), "u");
-        Tickler tickler = ticklerManager.getTickler(getLoggedInInfo(), identity.intValue());
+        Tickler tickler = ticklerManager.getTickler(loggedInInfo, identity.intValue());
 
         if (tickler == null) {
             throw new RuntimeException("Tickler not found");
@@ -400,17 +404,22 @@ public class TicklerWebService extends AbstractServiceImpl {
         String dt = json.get("serviceDate").asText();
         tickler.setServiceDate(jakarta.xml.bind.DatatypeConverter.parseDateTime(dt).getTime());
 
-        boolean success = ticklerManager.updateTickler(getLoggedInInfo(), tickler);
+        boolean success = ticklerManager.updateTickler(loggedInInfo, tickler);
 
         if (success) {
-
-            if (json.has("ticklerComments")) {
+            String authenticatedProviderNo = loggedInInfo.getLoggedInProviderNo();
+            if (json.has("ticklerComments") && json.get("ticklerComments").isArray()) {
                 ArrayNode arr = (ArrayNode) json.get("ticklerComments");
                 for (int x = 0; x < arr.size(); x++) {
-                    ObjectNode c = (ObjectNode) arr.get(x);
-
+                    JsonNode element = arr.get(x);
+                    if (!(element instanceof ObjectNode c)) {
+                        continue;
+                    }
                     if (c.has("newComment")) {
-                        ticklerManager.addComment(getLoggedInInfo(), tickler.getId(), c.get("providerNo").asText(), c.get("message").asText());
+                        JsonNode msgNode = c.get("message");
+                        String commentMessage = (msgNode != null && !msgNode.isNull()) ? msgNode.asText() : null;
+                        // Derive comment authorship strictly from the authenticated session provider.
+                        ticklerManager.addComment(loggedInInfo, tickler.getId(), authenticatedProviderNo, commentMessage);
                     }
                 }
             }
@@ -444,25 +453,43 @@ public class TicklerWebService extends AbstractServiceImpl {
     @Produces("application/json")
     @Consumes("application/json")
     @org.springframework.transaction.annotation.Transactional
-    public RestResponse<String> addTickler(Tickler tickler) {
+    public RestResponse<String> addTickler(NewTicklerTo1 input) {
 
-        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "w", null)) {
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
             throw new RuntimeException("Access Denied");
         }
 
-        if (tickler == null) throw new jakarta.ws.rs.BadRequestException("Tickler is required");
+        if (input == null) throw new jakarta.ws.rs.BadRequestException("Tickler is required");
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
-                getLoggedInInfo(), securityInfoManager, "_tickler", "w", tickler.getDemographicNo());
-        tickler.setUpdateDate(new Date());
-        tickler.setCreator(getLoggedInInfo().getLoggedInProviderNo());
+                loggedInInfo, securityInfoManager, "_tickler", "w", input.getDemographicNo());
 
-        ProgramProvider pp = programManager.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
+        Date now = new Date();
+        String authenticatedProviderNo = loggedInInfo.getLoggedInProviderNo();
+        Tickler tickler = new Tickler();
+        tickler.setId(null);
+        tickler.setDemographicNo(input.getDemographicNo());
+        tickler.setMessage(input.getMessage());
+        tickler.setTaskAssignedTo(input.getTaskAssignedTo());
+        tickler.setPriority(input.getPriority() != null ? input.getPriority() : Tickler.PRIORITY.Normal);
+        tickler.setServiceDate(input.getServiceDate() != null ? input.getServiceDate() : now);
+        tickler.setCategoryId(input.getCategoryId());
+        tickler.setStatus(Tickler.STATUS.A);
+        tickler.setCreateDate(now);
+        tickler.setUpdateDate(now);
+        tickler.setCreator(authenticatedProviderNo);
+        tickler.setUpdates(new HashSet<>());
+        tickler.setComments(new HashSet<>());
 
-        if (pp != null) {
+        ProgramProvider pp = programManager != null
+                ? programManager.getCurrentProgramInDomain(loggedInInfo, authenticatedProviderNo)
+                : null;
+
+        if (pp != null && pp.getProgramId() != null) {
             tickler.setProgramId(pp.getProgramId().intValue());
         }
 
-        if (ticklerManager.addTickler(getLoggedInInfo(), tickler)) {
+        if (ticklerManager.addTickler(loggedInInfo, tickler)) {
             return RestResponse.successResponse(null);
         }
         rollbackFailedMutation();

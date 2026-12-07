@@ -1042,9 +1042,20 @@
                 <input type="button" name="Button" class="btn btn-primary"
                        value="<fmt:message key="tickler.ticklerAdd.btnSubmit"/>"
                        onclick="validate(this.form);">
+                <%
+                    SecurityInfoManager addSecMgr = SpringUtils.getBean(SecurityInfoManager.class);
+                    boolean canWriteToEncounter = loggedInInfo != null
+                            && addSecMgr.hasPrivilege(loggedInInfo, "_eChart", SecurityInfoManager.WRITE, requestDemographicNo)
+                            && addSecMgr.hasPrivilege(loggedInInfo, "_casemgmt.notes", SecurityInfoManager.WRITE, requestDemographicNo);
+                    if (canWriteToEncounter && requestDemographicNo != null) {
+                        canWriteToEncounter = addSecMgr.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(requestDemographicNo));
+                    }
+                    if (canWriteToEncounter) {
+                %>
                 <input type="button" name="Button" class="btn btn-secondary"
                        value="<fmt:message key="tickler.ticklerAdd.btnWriteSubmit"/>"
                        onclick="validate(this.form, true)">
+                <% } %>
                 <input type="button" name="Button" class="btn btn-secondary"
                        value="<fmt:message key="global.btnBack"/>"
                        onclick="window.close()">

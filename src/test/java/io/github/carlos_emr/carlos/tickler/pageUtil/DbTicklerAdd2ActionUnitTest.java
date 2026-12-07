@@ -77,6 +77,7 @@ class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private TicklerManager ticklerManager;
     private TicklerAttachmentService ticklerAttachmentService;
+    private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -101,8 +102,10 @@ class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
         when(providers.getProvider("999998")).thenReturn(recipient);
         ticklerManager = createAndRegisterMock(TicklerManager.class);
         ticklerAttachmentService = createAndRegisterMock(TicklerAttachmentService.class);
-        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), (String) any()))
+                .thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(true);
         doAnswer(invocation -> {
             Tickler saved = invocation.getArgument(1);
@@ -233,5 +236,56 @@ class DbTicklerAdd2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         verify(ticklerManager, never()).addTickler(any(), any());
         verifyNoInteractions(ticklerAttachmentService);
+    }
+
+    @Test
+    @DisplayName("should refuse writeToEncounter when caller lacks _eChart w privilege before saving tickler")
+    void shouldRefuseWriteToEncounter_whenEChartWriteMissing() {
+        request.setParameter("writeToEncounter", "true");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", SecurityInfoManager.WRITE, "1001"))
+                .thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DbTicklerAdd2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_eChart)");
+        verify(ticklerManager, never()).addTickler(any(), any());
+        verifyNoInteractions(ticklerAttachmentService);
+    }
+
+    @Test
+    @DisplayName("should refuse writeToEncounter when caller lacks _casemgmt.notes w privilege before saving tickler")
+    void shouldRefuseWriteToEncounter_whenCaseMgmtNotesWriteMissing() {
+        request.setParameter("writeToEncounter", "true");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", SecurityInfoManager.WRITE, "1001"))
+                .thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DbTicklerAdd2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_casemgmt.notes)");
+        verify(ticklerManager, never()).addTickler(any(), any());
+        verifyNoInteractions(ticklerAttachmentService);
+    }
+
+    @Test
+    @DisplayName("should refuse writeToEncounter when patient record is locked before saving tickler")
+    void shouldRefuseWriteToEncounter_whenPatientRecordIsLocked() {
+        request.setParameter("writeToEncounter", "true");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 1001)).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DbTicklerAdd2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        verify(ticklerManager, never()).addTickler(any(), any());
+        verifyNoInteractions(ticklerAttachmentService);
+    }
+
+    @Test
+    @DisplayName("should propagate SecurityException from TicklerManager.addTickler rather than converting it to HTTP 500")
+    void shouldPropagateSecurityException_whenAddTicklerDeniedForLockedPatient() {
+        doThrow(new io.github.carlos_emr.carlos.commn.exception.AccessDeniedException("_tickler", "w", "1001"))
+                .when(ticklerManager).addTickler(eq(loggedInInfo), any(Tickler.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DbTicklerAdd2Action().execute())
+                .isInstanceOf(SecurityException.class);
     }
 }

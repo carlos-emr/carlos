@@ -36,41 +36,41 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 
-/**
- * This class is used to forward to the add tickler screen with the demographic preselected
- *
- * <p>A forward from a document ({@code docType=DOC}) keeps the patient only when the document
- * is that patient's own (#4839). Otherwise the patient is dropped: the request attribute
- * {@link #PATIENT_DROPPED_FOR_DOCUMENT} is set, and {@code ticklerAdd.jsp} then opens with no
- * patient and asks the user to choose one.</p>
- *
- * @author jay
- */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+/**
+ * This class is used to forward to the add tickler screen with the demographic preselected.
+ *
+ * <p>A forward from a document ({@code docType=DOC}) verifies patient record access and
+ * {@code _tickler w} on the target patient, then verifies document read access ({@code _edoc r}
+ * and program/queue scoping), before checking whether the document belongs to that patient
+ * (#4839, #6840). Unreadable or non-matching documents drop the patient identically so the
+ * forward cannot be used as a cross-patient document-ownership oracle.</p>
+ */
 public class ForwardDemographicTickler2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
     /**
      * Request attribute set to {@link Boolean#TRUE} when the forwarded {@code demographic_no} was
-     * dropped because the forwarding document is not that patient's. {@code ticklerAdd.jsp} then
-     * ignores the parameter and asks for a patient.
+     * dropped because the forwarding document is unavailable or not that patient's. {@code ticklerAdd.jsp}
+     * then ignores the parameter and asks for a patient.
      */
     public static final String PATIENT_DROPPED_FOR_DOCUMENT = "ticklerPatientDroppedForDocument";
 
-    private final SecurityInfoManager securityInfoManager;
-    private final TicklerAttachmentService ticklerAttachmentService;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient TicklerAttachmentService ticklerAttachmentService;
 
     /**
      * Creates a new instance of ForwardDemographicTickler2Action
@@ -85,9 +85,10 @@ public class ForwardDemographicTickler2Action extends ActionSupport {
         this.ticklerAttachmentService = ticklerAttachmentService;
     }
 
+    @Override
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null) || loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_tickler)");
         }
 
@@ -96,21 +97,31 @@ public class ForwardDemographicTickler2Action extends ActionSupport {
 
         // A document's Tickler link names a patient by number. The provider's own eDoc list used
         // to send the provider number there, which opened the form for whichever patient shared
-        // that number (#4839). Keep the patient only when the document is theirs, by the same
-        // rule the save uses to attach it; HRM, lab and plain forwards are unchanged.
+        // that number (#4839). Keep the patient only when the caller is authorized for both the
+        // patient and the document and the document is theirs; HRM, lab and plain forwards are unchanged.
         if (demoNo != null && !demoNo.trim().isEmpty() && !keepsForwardedPatient(loggedInInfo, demoNo)) {
             request.setAttribute(PATIENT_DROPPED_FOR_DOCUMENT, Boolean.TRUE);
             return SUCCESS;
         }
-        
-        // Ensure that both demographic number of patient and provier number are both not null
+
+        // Ensure that both demographic number of patient and provider number are both not null
         if (demoNo != null && providerNo != null) {
+            String rawDemoNo = demoNo.trim();
             // If demographic number does not equal to providers number (only for patient tickler), get the patient name
             // Else get the providers name (only for doctor tickler)
-       	  demoNo = Encode.forHtmlContent(demoNo);
-            if (!demoNo.equals(providerNo)) {
-                Map<String, String> h = DemographicNameAgeString.getInstance().getNameAgeSexHashtable(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo);
-                request.setAttribute("demographic_no", demoNo);
+            String encodedDemoNo = SafeEncode.forHtmlContent(demoNo);
+            if (!encodedDemoNo.equals(providerNo)) {
+                try {
+                    int parsedDemoNo = Integer.parseInt(rawDemoNo);
+                    if (parsedDemoNo > 0) {
+                        PatientReadAccess.requirePatient(securityInfoManager, loggedInInfo, parsedDemoNo,
+                                "_tickler", SecurityInfoManager.WRITE);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Non-numeric demographic_no is rejected by ticklerAdd.jsp's authorizedOptionalPatient.
+                }
+                Map<String, String> h = DemographicNameAgeString.getInstance().getNameAgeSexHashtable(loggedInInfo, encodedDemoNo);
+                request.setAttribute("demographic_no", encodedDemoNo);
                 request.setAttribute("demoName", h.get("lastName") + ", " + h.get("firstName"));
             } else {
                 String providerName = EDocUtil.getProviderName(providerNo);
@@ -121,33 +132,54 @@ public class ForwardDemographicTickler2Action extends ActionSupport {
             String docType = request.getParameter("docType");
             String docId = request.getParameter("docId");
 
-	  if (docType != null) {
-		  docType = Encode.forHtmlContent(docType);
-	  }
-	  if (docId != null) {
-		  docId = Encode.forHtmlContent(docId);
-	  }
-          request.setAttribute("docType", docType);
-          request.setAttribute("docId", docId);
+            if (docType != null) {
+                docType = SafeEncode.forHtmlContent(docType);
+            }
+            if (docId != null) {
+                docId = SafeEncode.forHtmlContent(docId);
+            }
+            request.setAttribute("docType", docType);
+            request.setAttribute("docId", docId);
         }
         return SUCCESS;
     }
 
     /**
      * Whether the forwarded patient may stay on the form: always for a forward that is not from
-     * a document, and for a document forward only when the document is a live document of that
-     * patient. A missing or unparseable document id, or a non-numeric patient, does not qualify.
+     * a document, and for a document forward only after verifying the caller holds {@code _tickler w}
+     * and record access on the target patient, can read the document ({@code _edoc r} and program/queue
+     * scoping), and the document is a live document of that patient. A missing or unparseable document
+     * id, an unreadable document, or a non-numeric patient does not qualify.
      */
     private boolean keepsForwardedPatient(LoggedInInfo loggedInInfo, String demoNo) {
         if (TicklerAttachmentParameters.fromLegacyDocType(request.getParameter("docType")) != DocumentType.DOC) {
             return true;
         }
         String docId = request.getParameter("docId");
+        if (docId == null) {
+            return false;
+        }
+        final int parsedDemoNo;
+        final int parsedDocId;
         try {
-            return docId != null && ticklerAttachmentService.belongsToPatient(loggedInInfo, DocumentType.DOC,
-                    Integer.parseInt(docId.trim()), null, Integer.valueOf(demoNo.trim()));
+            parsedDemoNo = Integer.parseInt(demoNo.trim());
+            parsedDocId = Integer.parseInt(docId.trim());
         } catch (NumberFormatException e) {
             return false;
         }
+        if (parsedDemoNo <= 0 || parsedDocId <= 0) {
+            return false;
+        }
+        // Enforce patient lockouts and _tickler write right BEFORE checking document access or ownership,
+        // so locked patients always fail with SecurityException regardless of document ownership (#6840).
+        PatientReadAccess.requirePatient(securityInfoManager, loggedInInfo, parsedDemoNo,
+                "_tickler", SecurityInfoManager.WRITE);
+        // Enforce _edoc read and document program/queue restrictions BEFORE probing patient ownership,
+        // treating unreadable, missing, and non-matching documents identically (#6840).
+        if (!ticklerAttachmentService.canReadDocument(loggedInInfo, parsedDocId)) {
+            return false;
+        }
+        return ticklerAttachmentService.belongsToPatient(loggedInInfo, DocumentType.DOC,
+                parsedDocId, null, parsedDemoNo);
     }
 }

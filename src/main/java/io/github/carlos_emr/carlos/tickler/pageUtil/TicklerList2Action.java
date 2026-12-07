@@ -157,6 +157,25 @@ public class TicklerList2Action extends ActionSupport {
             }
 
             CustomFilter filter = buildFilterFromRequest(request);
+            String requestedProgram = filter.getProgramId();
+            if (requestedProgram != null && !requestedProgram.isEmpty() && !"All Programs".equals(requestedProgram)) {
+                int parsedProgramId;
+                try {
+                    parsedProgramId = Integer.parseInt(requestedProgram);
+                } catch (NumberFormatException invalidProgram) {
+                    writeJsonError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid program identifier");
+                    return null;
+                }
+                if (parsedProgramId <= 0) {
+                    writeJsonError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid program identifier");
+                    return null;
+                }
+                if (!ticklerManager.isProgramAccessible(loggedInInfo, parsedProgramId)) {
+                    writeJsonError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+                    return null;
+                }
+                filter.setProgramId(Integer.toString(parsedProgramId));
+            }
             if (requestedPatient > 0) filter.setDemographicNo(Integer.toString(requestedPatient));
             filter.setExcludedDemographicNos(deniedPatients);
 

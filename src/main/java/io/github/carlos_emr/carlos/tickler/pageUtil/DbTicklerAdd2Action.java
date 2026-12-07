@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.Date;
@@ -140,7 +141,7 @@ public final class DbTicklerAdd2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // Security check — requires _tickler write privilege
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
             response.sendRedirect(request.getContextPath() + "/securityError?type=_tickler");
             return NONE;
         }
@@ -209,6 +210,15 @@ public final class DbTicklerAdd2Action extends ActionSupport {
         tickler.setServiceDate(serviceDate);
         tickler.setCreateDate(new Date());
 
+        boolean writeToEncounter = "true".equals(request.getParameter("writeToEncounter"));
+        String canonicalDemoNo = Integer.toString(tickler.getDemographicNo());
+        if (writeToEncounter) {
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalDemoNo,
+                    "_eChart", SecurityInfoManager.WRITE);
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalDemoNo,
+                    "_casemgmt.notes", SecurityInfoManager.WRITE);
+        }
+
         boolean rowsAffected = false;
         try {
             rowsAffected = ticklerManager.addTickler(loggedInInfo, tickler);
@@ -219,6 +229,8 @@ public final class DbTicklerAdd2Action extends ActionSupport {
             if (tickler.getId() == null || tickler.getId() <= 0) {
                 throw new IllegalStateException("Saved tickler has no identifier");
             }
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (Exception e) {
             MiscUtils.getLogger().error("Failed to add tickler", e);
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to save tickler");
@@ -267,11 +279,14 @@ public final class DbTicklerAdd2Action extends ActionSupport {
         }
 
         // Optionally write the tickler message to the patient's encounter chart
-        boolean writeToEncounter = "true".equals(request.getParameter("writeToEncounter"));
         boolean writeToEncounterFailed = false;
         if (writeToEncounter && rowsAffected && ticklerNo > 0) {
             try {
                 Provider loggedInProvider = loggedInInfo.getLoggedInProvider();
+                String noteProviderNo = (loggedInProvider != null && loggedInProvider.getProviderNo() != null
+                        && !loggedInProvider.getProviderNo().isBlank())
+                        ? loggedInProvider.getProviderNo()
+                        : docCreator;
                 Date creationDate = new Date();
 
                 // Build a signed encounter note mirroring CaseManagementEntry2Action.ticklerSaveNote()
@@ -279,7 +294,7 @@ public final class DbTicklerAdd2Action extends ActionSupport {
                 cmn.setAppointmentNo(0);
                 cmn.setArchived(false);
                 cmn.setCreate_date(creationDate);
-                cmn.setDemographic_no(moduleId);
+                cmn.setDemographic_no(canonicalDemoNo);
                 // Use the "global.tickler" i18n label as the encounter type to distinguish
                 // tickler-originated notes from clinical face-to-face encounter notes
                 String ticklerEncounterType = ResourceBundle
@@ -288,18 +303,18 @@ public final class DbTicklerAdd2Action extends ActionSupport {
                 cmn.setEncounter_type(ticklerEncounterType);
                 cmn.setNote(ticklerMessage);
                 cmn.setObservation_date(creationDate);
-                cmn.setProviderNo(loggedInProvider.getProviderNo());
+                cmn.setProviderNo(noteProviderNo);
                 cmn.setRevision("1");
                 cmn.setSigned(true);
-                cmn.setSigning_provider_no(loggedInProvider.getProviderNo());
+                cmn.setSigning_provider_no(noteProviderNo);
                 cmn.setUpdate_date(creationDate);
                 cmn.setHistory(ticklerMessage);
                 cmn.setReporter_program_team("null");
 
                 // Resolve the provider's default program and CAISI role for the note
-                String progNo = new EctProgram(request.getSession()).getProgram(loggedInProvider.getProviderNo());
+                String progNo = new EctProgram(request.getSession()).getProgram(noteProviderNo);
                 cmn.setProgram_no(progNo);
-                CaseManagementEntry2Action.determineNoteRole(cmn, loggedInProvider.getProviderNo(), moduleId);
+                CaseManagementEntry2Action.determineNoteRole(cmn, noteProviderNo, canonicalDemoNo);
 
                 CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
                 caseManagementMgr.saveNoteSimple(cmn);
@@ -316,12 +331,12 @@ public final class DbTicklerAdd2Action extends ActionSupport {
                 IssueDAO issueDao = SpringUtils.getBean(IssueDAO.class);
                 Issue issue = issueDao.findIssueByTypeAndCode("system", "TicklerNote");
                 if (issue != null) {
-                    CaseManagementIssue cmi = caseManagementMgr.getIssueById(moduleId, issue.getId().toString());
+                    CaseManagementIssue cmi = caseManagementMgr.getIssueById(canonicalDemoNo, issue.getId().toString());
                     if (cmi == null) {
                         cmi = new CaseManagementIssue();
                         cmi.setAcute(false);
                         cmi.setCertain(false);
-                        cmi.setDemographic_no(Integer.valueOf(moduleId));
+                        cmi.setDemographic_no(tickler.getDemographicNo());
                         cmi.setIssue_id(issue.getId());
                         cmi.setMajor(false);
                         String progNoStr = cmn.getProgram_no();
@@ -331,7 +346,7 @@ public final class DbTicklerAdd2Action extends ActionSupport {
                                 programId = Integer.parseInt(progNoStr);
                             } catch (NumberFormatException nfe) {
                                 MiscUtils.getLogger().error(
-                                        "Non-numeric program_no on CaseManagementNote: " + progNoStr, nfe);
+                                        "Non-numeric program_no on CaseManagementNote: " + LogSafe.sanitize(progNoStr), nfe);
                             }
                         }
                         cmi.setProgram_id(programId);
@@ -348,6 +363,8 @@ public final class DbTicklerAdd2Action extends ActionSupport {
                     MiscUtils.getLogger().warn(
                             "TicklerNote issue not found in database — tickler note saved without issue link");
                 }
+            } catch (SecurityException denied) {
+                throw denied;
             } catch (Exception e) {
                 MiscUtils.getLogger().error(
                         "Failed to write tickler to encounter for ticklerNo=" + ticklerNo, e);

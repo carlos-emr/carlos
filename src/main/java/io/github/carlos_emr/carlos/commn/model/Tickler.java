@@ -45,6 +45,7 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Entity
@@ -120,11 +121,13 @@ public class Tickler extends AbstractModel<Integer> {
     @Fetch(FetchMode.SELECT)
     private TicklerCategory ticklerCategory;
 
+    @JsonIgnore
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.PERSIST)
     @JoinColumn(name = "tickler_no", referencedColumnName = "tickler_no")
     @BatchSize(size = 25)
     private Set<TicklerUpdate> updates = new HashSet<TicklerUpdate>();
 
+    @JsonIgnore
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.PERSIST)
     @JoinColumn(name = "tickler_no", referencedColumnName = "tickler_no")
     @OrderBy("updateDate ASC")

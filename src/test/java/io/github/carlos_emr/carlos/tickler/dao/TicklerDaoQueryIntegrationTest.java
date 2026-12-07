@@ -227,5 +227,90 @@ public class TicklerDaoQueryIntegrationTest extends TicklerDaoBaseIntegrationTes
                 assertThat(page1.get(0).getId()).isNotEqualTo(page2.get(0).getId());
             }
         }
+
+        @Test
+        @Tag("security")
+        @Tag("query")
+        @DisplayName("should enforce facility and CAISI program-role scope accurately across SQL pagination and totals")
+        void shouldEnforceProgramAccessScope_accuratelyAcrossPaginationAndTotals() {
+            // Seed 5 ticklers with distinctive search tag so counts/pages are exact:
+            // 1. Unscoped legacy tickler (programId = null) -> VISIBLE
+            Tickler legacyNull = createTickler(1001, "caisi-scope-6701 legacy-null", Tickler.STATUS.A);
+            legacyNull.setProgramId(null);
+            legacyNull.setCreator("OTHER1");
+            legacyNull.setTaskAssignedTo("OTHER1");
+
+            // 2. Program 10 assigned to DOC1 (authorized shared role for NURSE1) -> VISIBLE
+            Tickler sharedDoctor = createTickler(1001, "caisi-scope-6701 shared-doc", Tickler.STATUS.A);
+            sharedDoctor.setProgramId(10);
+            sharedDoctor.setCreator("DOC1");
+            sharedDoctor.setTaskAssignedTo("DOC1");
+
+            // 3. Program 10 created by NURSE1 (assigned to SW1) -> VISIBLE (creator owns)
+            Tickler creatorOwned = createTickler(1001, "caisi-scope-6701 creator-owned", Tickler.STATUS.A);
+            creatorOwned.setProgramId(10);
+            creatorOwned.setCreator("NURSE1");
+            creatorOwned.setTaskAssignedTo("SW1");
+
+            // 4. Program 10 assigned to SW1 created by SW1 (unshared role) -> HIDDEN
+            Tickler unsharedRole = createTickler(1001, "caisi-scope-6701 unshared-sw", Tickler.STATUS.A);
+            unsharedRole.setProgramId(10);
+            unsharedRole.setCreator("SW1");
+            unsharedRole.setTaskAssignedTo("SW1");
+
+            // 5. Program 30 in another facility assigned to NURSE1 -> HIDDEN
+            Tickler otherFacility = createTickler(1001, "caisi-scope-6701 other-facility", Tickler.STATUS.A);
+            otherFacility.setProgramId(30);
+            otherFacility.setCreator("NURSE1");
+            otherFacility.setTaskAssignedTo("NURSE1");
+
+            entityManager.flush();
+
+            var scope = new CustomFilter.ProgramAccessScope(
+                    "NURSE1",
+                    Map.of(10, Set.of("NURSE1", "DOC1")),
+                    true,
+                    false);
+
+            CustomFilter filter = new CustomFilter();
+            filter.setStartDate(null);
+            filter.setEndDate(null);
+            filter.setStatus("A");
+            filter.setSearchTerm("caisi-scope-6701");
+            CustomFilter scoped = filter.copyWithProgramAccessScope(scope);
+
+            // Exact SQL totals & paginated DTOs match the 3 authorized rows
+            assertThat(ticklerDao.getNumFilteredTicklerDTOs(scoped)).isEqualTo(3);
+            var dtoPage1 = ticklerDao.getTicklerDTOs(scoped, 0, 2);
+            var dtoPage2 = ticklerDao.getTicklerDTOs(scoped, 2, 2);
+            assertThat(dtoPage1).hasSize(2);
+            assertThat(dtoPage2).hasSize(1);
+            List<String> allDtoMessages = new ArrayList<>();
+            dtoPage1.forEach(d -> allDtoMessages.add(d.getMessage()));
+            dtoPage2.forEach(d -> allDtoMessages.add(d.getMessage()));
+            assertThat(allDtoMessages).containsExactlyInAnyOrder(
+                    "caisi-scope-6701 legacy-null",
+                    "caisi-scope-6701 shared-doc",
+                    "caisi-scope-6701 creator-owned");
+
+            // Criteria-based getTicklers() and getNumTicklers() return the exact same authorized set
+            CustomFilter exactMsgFilter = new CustomFilter();
+            exactMsgFilter.setStartDate(null);
+            exactMsgFilter.setEndDate(null);
+            exactMsgFilter.setStatus("A");
+            exactMsgFilter.setMessage("caisi-scope-6701 other-facility");
+            assertThat(ticklerDao.getTicklers(exactMsgFilter.copyWithProgramAccessScope(scope), 0, 10)).isEmpty();
+            assertThat(ticklerDao.getNumTicklers(exactMsgFilter.copyWithProgramAccessScope(scope))).isZero();
+
+            exactMsgFilter.setMessage("caisi-scope-6701 shared-doc");
+            assertThat(ticklerDao.getTicklers(exactMsgFilter.copyWithProgramAccessScope(scope), 0, 10)).hasSize(1);
+            assertThat(ticklerDao.getNumTicklers(exactMsgFilter.copyWithProgramAccessScope(scope))).isEqualTo(1);
+
+            // Empty scope (unauthorized explicit programId) returns empty and zero immediately
+            var emptyScope = new CustomFilter.ProgramAccessScope("NURSE1", Map.of(), false, true);
+            assertThat(ticklerDao.getTicklerDTOs(filter.copyWithProgramAccessScope(emptyScope), 0, 10)).isEmpty();
+            assertThat(ticklerDao.getTicklers(filter.copyWithProgramAccessScope(emptyScope), 0, 10)).isEmpty();
+            assertThat(ticklerDao.getNumTicklers(filter.copyWithProgramAccessScope(emptyScope))).isZero();
+        }
     }
 }

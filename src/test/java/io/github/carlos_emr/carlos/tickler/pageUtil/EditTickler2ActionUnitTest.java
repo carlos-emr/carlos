@@ -107,6 +107,8 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), (String) any()))
                 .thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
 
         var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenAnswer(call ->
@@ -119,7 +121,7 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
         tickler.setTaskAssignedTo("999998");
         tickler.setServiceDate(TicklerFormDate.parse("2026-09-27"));
         tickler.setCreator("999998");
-        when(ticklerManager.getTickler(loggedInInfo, 42)).thenReturn(tickler);
+        org.mockito.Mockito.lenient().when(ticklerManager.getTicklerForUpdate(loggedInInfo, 42)).thenReturn(tickler);
     }
 
     @AfterEach
@@ -510,7 +512,7 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should keep the unversioned behaviour for a form that carries no version")
+    @DisplayName("should keep the unversioned behaviour for a form that carries no version while still locking the row")
     void shouldSaveWithoutComparison_whenFormCarriesNoVersion() {
         unchangedEditParameters();
         request.setParameter("priority", "High");
@@ -518,7 +520,209 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
         String result = new TestableEditTickler2Action().execute();
 
         assertThat(result).isEqualTo("close");
-        verify(ticklerManager, never()).getTicklerForUpdate(any(), any());
+        verify(ticklerManager).getTicklerForUpdate(loggedInInfo, 42);
         verify(ticklerManager).updateTickler(loggedInInfo, tickler);
+    }
+
+    @Test
+    @DisplayName("should throw SecurityException when POST editTickler lacks _tickler u privilege")
+    void shouldDenyEdit_whenTicklerUpdatePrivilegeMissing() {
+        unchangedEditParameters();
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TestableEditTickler2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_tickler)");
+        verifyNoInteractions(ticklerManager, ticklerAttachmentService);
+    }
+
+    @Test
+    @DisplayName("should refuse unversioned edit and attachment sync when patient record is locked")
+    void shouldRefuseUnversionedEdit_whenPatientRecordIsLocked() {
+        unchangedEditParameters();
+        request.setParameter("attachmentsSubmitted", "1");
+        request.addParameter("labNo", "77");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 1001)).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TestableEditTickler2Action().execute())
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(ticklerAttachmentService);
+        verify(ticklerManager, never()).updateTickler(any(), any());
+    }
+
+    @Test
+    @DisplayName("should refuse unversioned edit when patient-scoped _tickler u is denied")
+    void shouldRefuseUnversionedEdit_whenPatientScopedUpdateDenied() {
+        unchangedEditParameters();
+        request.setParameter("attachmentsSubmitted", "1");
+        request.addParameter("eFormNo", "55");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.UPDATE, "1001"))
+                .thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TestableEditTickler2Action().execute())
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(ticklerAttachmentService);
+        verify(ticklerManager, never()).updateTickler(any(), any());
+    }
+
+    @Test
+    @DisplayName("should refuse updateTextSuggest with SecurityException and audit when caller only has _tickler u and lacks _tickler w")
+    void shouldRefuseSuggestedText_whenWritePrivilegeMissing() {
+        TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null))
+                .thenReturn(false);
+        var action = new TestableEditTickler2Action();
+        action.setActiveText(new String[]{"text:Clinic follow-up"});
+        action.setInactiveText(new String[]{""});
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::updateTextSuggest)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_tickler)");
+        verifyNoInteractions(dao);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(loggedInInfo), eq("TicklerTextSuggest.update"),
+                eq("actor=999998,suggestionId=none,outcome=refused,changeType=unauthorized")));
+    }
+
+    @Test
+    @DisplayName("should reject suggested text requests exceeding MAX_SUGGESTIONS_PER_REQUEST with HTTP 400 and zero writes")
+    void shouldRejectSuggestedText_whenEntryLimitExceeded() {
+        TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
+        String[] tooMany = new String[EditTickler2Action.MAX_SUGGESTIONS_PER_REQUEST + 1];
+        java.util.Arrays.fill(tooMany, "text:valid");
+        request.setParameter("suggestionValueFormat", "prefixed");
+        var action = new TestableEditTickler2Action();
+        action.setActiveText(tooMany);
+        action.setInactiveText(new String[0]);
+
+        assertThat(action.updateTextSuggest()).isEqualTo("failure");
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(dao);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(loggedInInfo), eq("TicklerTextSuggest.update"),
+                eq("actor=999998,suggestionId=none,outcome=rejected,changeType=limit_exceeded")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should reject any suggestion exceeding 100 characters before persisting anything")
+    void shouldRejectSuggestedText_whenLengthExceedsLimit(boolean prefixed) {
+        TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
+        if (prefixed) {
+            request.setParameter("suggestionValueFormat", "prefixed");
+        }
+        String overLimit = "a".repeat(EditTickler2Action.MAX_SUGGESTION_LENGTH + 1);
+        var action = new TestableEditTickler2Action();
+        action.setActiveText(new String[]{prefixed ? "text:short ok" : "short ok",
+                prefixed ? "text:" + overLimit : overLimit});
+        action.setInactiveText(new String[]{""});
+
+        assertThat(action.updateTextSuggest()).isEqualTo("failure");
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(dao);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(loggedInInfo), eq("TicklerTextSuggest.update"),
+                eq("actor=999998,suggestionId=none,outcome=rejected,changeType=invalid_length")));
+    }
+
+    @Test
+    @DisplayName("should accept a suggestion of exactly 100 characters and audit without logging raw text")
+    void shouldPersistAndAudit_whenSuggestionIsExactlyMaxLength() {
+        TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
+        doAnswer(inv -> {
+            TicklerTextSuggest saved = inv.getArgument(0);
+            saved.setId(501);
+            return null;
+        }).when(dao).persist(any(TicklerTextSuggest.class));
+        request.setParameter("suggestionValueFormat", "prefixed");
+        String maxLenText = "X".repeat(EditTickler2Action.MAX_SUGGESTION_LENGTH);
+        var action = new TestableEditTickler2Action();
+        action.setActiveText(new String[]{"text:" + maxLenText});
+        action.setInactiveText(new String[]{""});
+
+        assertThat(action.updateTextSuggest()).isEqualTo("close");
+        verify(dao).persist(any(TicklerTextSuggest.class));
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(loggedInInfo), eq("TicklerTextSuggest.update"),
+                eq("actor=999998,suggestionId=501,outcome=permitted,changeType=create_active")));
+    }
+
+    @Test
+    @DisplayName("should reject conflicting active and inactive state for the same suggestion ID with zero writes")
+    void shouldRejectSuggestedText_whenSameIdAppearsInBothLists() {
+        TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
+        TicklerTextSuggest existing = new TicklerTextSuggest();
+        existing.setId(77);
+        existing.setActive(true);
+        existing.setSuggestedText("Recall in 3 months");
+        when(dao.find(77)).thenReturn(existing);
+        request.setParameter("suggestionValueFormat", "prefixed");
+        var action = new TestableEditTickler2Action();
+        action.setActiveText(new String[]{"77", "text:must not persist"});
+        action.setInactiveText(new String[]{"77"});
+
+        assertThat(action.updateTextSuggest()).isEqualTo("failure");
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(dao, never()).persist(any());
+        verify(dao, never()).merge(any());
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(loggedInInfo), eq("TicklerTextSuggest.update"),
+                eq("actor=999998,suggestionId=77,outcome=rejected,changeType=conflicting_state")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9999", "-3", "0", "not-an-id"})
+    @DisplayName("should reject unknown or invalid unprefixed IDs in prefixed format before writing anything")
+    void shouldRejectSuggestedText_whenPrefixedIdInvalid(String badId) {
+        TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
+        request.setParameter("suggestionValueFormat", "prefixed");
+        var action = new TestableEditTickler2Action();
+        action.setActiveText(new String[]{"text:valid but atomic", badId});
+        action.setInactiveText(new String[]{""});
+
+        assertThat(action.updateTextSuggest()).isEqualTo("failure");
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(dao, never()).persist(any());
+        verify(dao, never()).merge(any());
+    }
+
+    @Test
+    @DisplayName("should audit deactivation and restoration while skipping unchanged suggestions")
+    void shouldAuditDeactivationAndRestoration_andSkipUnchangedRows() {
+        TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
+        TicklerTextSuggest toRestore = new TicklerTextSuggest();
+        toRestore.setId(21);
+        toRestore.setActive(false);
+        toRestore.setSuggestedText("Restore me");
+        TicklerTextSuggest toDeactivate = new TicklerTextSuggest();
+        toDeactivate.setId(22);
+        toDeactivate.setActive(true);
+        toDeactivate.setSuggestedText("Deactivate me");
+        TicklerTextSuggest unchanged = new TicklerTextSuggest();
+        unchanged.setId(23);
+        unchanged.setActive(true);
+        unchanged.setSuggestedText("Stay active");
+        when(dao.find(21)).thenReturn(toRestore);
+        when(dao.find(22)).thenReturn(toDeactivate);
+        when(dao.find(23)).thenReturn(unchanged);
+        request.setParameter("suggestionValueFormat", "prefixed");
+        var action = new TestableEditTickler2Action();
+        action.setActiveText(new String[]{"21", "23"});
+        action.setInactiveText(new String[]{"22"});
+
+        assertThat(action.updateTextSuggest()).isEqualTo("close");
+        verify(dao).merge(toRestore);
+        verify(dao).merge(toDeactivate);
+        verify(dao, never()).merge(unchanged);
+        assertThat(toRestore.getActive()).isTrue();
+        assertThat(toDeactivate.getActive()).isFalse();
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(loggedInInfo), eq("TicklerTextSuggest.update"),
+                eq("actor=999998,suggestionId=21,outcome=permitted,changeType=restore")));
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(loggedInInfo), eq("TicklerTextSuggest.update"),
+                eq("actor=999998,suggestionId=22,outcome=permitted,changeType=deactivate")));
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                any(), anyString(), org.mockito.ArgumentMatchers.contains("suggestionId=23")), never());
     }
 }

@@ -372,6 +372,10 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Case-insensitive domain filter/sort hints select typed criteria; no security decision or SQL text is derived from case folding")
     public List<Tickler> getTicklers(CustomFilter filter, int offset, int limit, boolean includeComments,
                                      boolean includeUpdates, boolean includeProvider, boolean includeAssignee) {
+        CustomFilter.ProgramAccessScope programScope = filter.getProgramAccessScope();
+        if (isEmptyProgramScope(programScope)) {
+            return new ArrayList<>();
+        }
         CriteriaBuilder builder = entityManager.getCriteriaBuilder();
         var criteria = builder.createQuery(Tickler.class);
         var tickler = criteria.from(Tickler.class);
@@ -422,6 +426,9 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
             var excluded = builder.<Integer>in(tickler.get("demographicNo"));
             for (Integer patient : filter.getExcludedDemographicNos()) excluded.value(bind(builder, parameters, Integer.class, patient));
             predicates.add(builder.or(builder.isNull(tickler.get("demographicNo")), builder.not(excluded)));
+        }
+        if (programScope != null) {
+            predicates.add(buildProgramAccessPredicate(builder, tickler, parameters, programScope));
         }
         boolean ascending = "asc".equalsIgnoreCase(filter.getSort_order());
         jakarta.persistence.criteria.Order primary;
@@ -494,6 +501,9 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
 
     @Override
     public int getNumTicklers(CustomFilter filter) {
+        if (isEmptyProgramScope(filter.getProgramAccessScope())) {
+            return 0;
+        }
         List<Object> paramList = new ArrayList<Object>();
         String sql = "select count(t)";
         sql = getTicklerQueryString(sql, paramList, filter);
@@ -653,6 +663,11 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
             query += " and (t.demographicNo is null or t.demographicNo not in (?" + paramIndex++ + "))";
             paramList.add(filter.getExcludedDemographicNos());
         }
+        if (filter.getProgramAccessScope() != null) {
+            StringBuilder scopeClause = new StringBuilder();
+            paramIndex = appendProgramAccessScopeClause(scopeClause, paramList, filter.getProgramAccessScope(), paramIndex);
+            query += scopeClause;
+        }
 
         return query;
     }
@@ -675,6 +690,9 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
     @SuppressWarnings("unchecked")
     @Override
     public List<TicklerListDTO> getTicklerDTOs(CustomFilter filter, int offset, int limit) {
+        if (isEmptyProgramScope(filter.getProgramAccessScope())) {
+            return new ArrayList<>();
+        }
         List<Object> paramList = new ArrayList<>();
         String jpql = getTicklerDTOQueryString(paramList, filter);
 
@@ -857,6 +875,9 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
             sb.append(" AND (t.demographicNo IS NULL OR t.demographicNo NOT IN (?").append(paramIndex++).append("))");
             paramList.add(filter.getExcludedDemographicNos());
         }
+        if (filter.getProgramAccessScope() != null) {
+            paramIndex = appendProgramAccessScopeClause(sb, paramList, filter.getProgramAccessScope(), paramIndex);
+        }
 
         if (filter.getSearchTerm() != null && !filter.getSearchTerm().trim().isEmpty()) {
             // SEARCH_WHERE_NAMED is a static constant — no user input is appended to the query
@@ -1025,6 +1046,98 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         if (status != null && status.startsWith("D"))
             result = Tickler.STATUS.D;
         return result;
+    }
+
+    private static boolean isEmptyProgramScope(CustomFilter.ProgramAccessScope scope) {
+        return scope != null
+                && (scope.emptyResult()
+                || (!scope.includeUnscopedPrograms() && scope.allowedAssigneesByProgram().isEmpty()));
+    }
+
+    private Predicate buildProgramAccessPredicate(CriteriaBuilder builder,
+                                                  jakarta.persistence.criteria.Root<Tickler> tickler,
+                                                  Map<ParameterExpression<?>, Object> parameters,
+                                                  CustomFilter.ProgramAccessScope scope) {
+        List<Predicate> branches = new ArrayList<>();
+        if (scope.includeUnscopedPrograms()) {
+            branches.add(builder.isNull(tickler.get("programId")));
+            branches.add(builder.lessThanOrEqualTo(tickler.get("programId"), bind(builder, parameters, Integer.class, 0)));
+        }
+        String caller = scope.callerProviderNo();
+        boolean hasCaller = caller != null && !caller.isEmpty();
+        for (Map.Entry<Integer, Set<String>> entry : scope.allowedAssigneesByProgram().entrySet()) {
+            Set<String> assignees = entry.getValue();
+            if (!hasCaller && assignees.isEmpty()) {
+                continue;
+            }
+            Predicate progMatch = builder.equal(tickler.get("programId"),
+                    bind(builder, parameters, Integer.class, entry.getKey()));
+            List<Predicate> actorPredicates = new ArrayList<>();
+            if (hasCaller) {
+                actorPredicates.add(builder.equal(tickler.get("creator"),
+                        bind(builder, parameters, String.class, caller)));
+            }
+            if (!assignees.isEmpty()) {
+                List<String> assigneeList = new ArrayList<>(assignees);
+                for (int i = 0; i < assigneeList.size(); i += IN_CLAUSE_BATCH_SIZE) {
+                    var inAssignees = builder.<String>in(tickler.get("taskAssignedTo"));
+                    for (String providerNo : assigneeList.subList(i, Math.min(i + IN_CLAUSE_BATCH_SIZE, assigneeList.size()))) {
+                        inAssignees.value(bind(builder, parameters, String.class, providerNo));
+                    }
+                    actorPredicates.add(inAssignees);
+                }
+            }
+            branches.add(builder.and(progMatch, builder.or(actorPredicates.toArray(Predicate[]::new))));
+        }
+        if (branches.isEmpty()) {
+            return builder.disjunction();
+        }
+        return builder.or(branches.toArray(Predicate[]::new));
+    }
+
+    private int appendProgramAccessScopeClause(StringBuilder sb, List<Object> paramList,
+                                               CustomFilter.ProgramAccessScope scope, int paramIndex) {
+        if (scope == null) {
+            return paramIndex;
+        }
+        if (isEmptyProgramScope(scope)) {
+            sb.append(" AND 1=0");
+            return paramIndex;
+        }
+        List<String> branches = new ArrayList<>();
+        if (scope.includeUnscopedPrograms()) {
+            branches.add("t.programId IS NULL OR t.programId <= 0");
+        }
+        String caller = scope.callerProviderNo();
+        boolean hasCaller = caller != null && !caller.isEmpty();
+        for (Map.Entry<Integer, Set<String>> entry : scope.allowedAssigneesByProgram().entrySet()) {
+            Set<String> assignees = entry.getValue();
+            if (!hasCaller && assignees.isEmpty()) {
+                continue;
+            }
+            int progParam = paramIndex++;
+            paramList.add(entry.getKey());
+            List<String> actorParts = new ArrayList<>();
+            if (hasCaller) {
+                actorParts.add("t.creator = ?" + paramIndex++);
+                paramList.add(caller);
+            }
+            if (!assignees.isEmpty()) {
+                List<String> assigneeList = new ArrayList<>(assignees);
+                for (int i = 0; i < assigneeList.size(); i += IN_CLAUSE_BATCH_SIZE) {
+                    List<String> chunk = assigneeList.subList(i, Math.min(i + IN_CLAUSE_BATCH_SIZE, assigneeList.size()));
+                    actorParts.add("t.taskAssignedTo IN (?" + paramIndex++ + ")");
+                    paramList.add(chunk);
+                }
+            }
+            branches.add("(t.programId = ?" + progParam + " AND (" + String.join(" OR ", actorParts) + "))");
+        }
+        if (branches.isEmpty()) {
+            sb.append(" AND 1=0");
+        } else {
+            sb.append(" AND (").append(String.join(" OR ", branches)).append(")");
+        }
+        return paramIndex;
     }
 
     private Tickler.PRIORITY convertPriority(String priority) {

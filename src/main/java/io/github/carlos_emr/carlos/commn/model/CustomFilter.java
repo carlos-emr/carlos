@@ -30,9 +30,12 @@ package io.github.carlos_emr.carlos.commn.model;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import jakarta.persistence.Column;
@@ -156,6 +159,45 @@ public class CustomFilter extends AbstractModel<Integer> {
     @Transient
     private transient Set<Integer> excludedDemographicNos = Set.of();
 
+    @Transient
+    private transient ProgramAccessScope programAccessScope;
+
+    /**
+     * Request-scoped CAISI facility and program-role access predicate applied by
+     * {@code TicklerManagerImpl} when {@code FILTER_ON_FACILITY} is enabled.
+     *
+     * <p>DAO list and count queries use this scope to restrict program-assigned ticklers
+     * at SQL execution time so pagination offsets and total counts match the caller's
+     * authorized set exactly.</p>
+     *
+     * @param callerProviderNo String authenticated provider identifier (always allowed as creator)
+     * @param allowedAssigneesByProgram Map from permitted program ID (in current facility) to
+     *        set of assignee provider numbers readable by the caller's role in that program
+     * @param includeUnscopedPrograms boolean whether legacy/unscoped ticklers
+     *        ({@code program_id IS NULL OR program_id <= 0}) remain visible
+     * @param emptyResult boolean when true, the requested program filter is outside the caller's
+     *        permitted programs and DAO queries must return an empty result / zero count
+     * @since 2026-12-06
+     */
+    public record ProgramAccessScope(
+            String callerProviderNo,
+            Map<Integer, Set<String>> allowedAssigneesByProgram,
+            boolean includeUnscopedPrograms,
+            boolean emptyResult) {
+
+        public ProgramAccessScope {
+            Map<Integer, Set<String>> copy = new LinkedHashMap<>();
+            if (allowedAssigneesByProgram != null) {
+                for (Map.Entry<Integer, Set<String>> entry : allowedAssigneesByProgram.entrySet()) {
+                    if (entry.getKey() != null && entry.getKey() > 0) {
+                        copy.put(entry.getKey(), entry.getValue() == null ? Set.of() : Set.copyOf(entry.getValue()));
+                    }
+                }
+            }
+            allowedAssigneesByProgram = Collections.unmodifiableMap(copy);
+        }
+    }
+
     @com.fasterxml.jackson.annotation.JsonIgnore
     public Set<Integer> getExcludedDemographicNos() {
         return excludedDemographicNos == null ? Set.of() : excludedDemographicNos;
@@ -165,6 +207,51 @@ public class CustomFilter extends AbstractModel<Integer> {
         Set<Integer> copy = Set.copyOf(patientIds);
         if (copy.stream().anyMatch(patientId -> patientId <= 0)) throw new IllegalArgumentException("Positive patient exclusions required");
         this.excludedDemographicNos = copy;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public ProgramAccessScope getProgramAccessScope() {
+        return programAccessScope;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public void setProgramAccessScope(ProgramAccessScope programAccessScope) {
+        this.programAccessScope = programAccessScope;
+    }
+
+    /**
+     * Returns a shallow query copy carrying all filter criteria plus the supplied CAISI
+     * facility/program access scope without mutating the caller's {@code CustomFilter}.
+     *
+     * @param scope ProgramAccessScope the resolved access scope to attach
+     * @return CustomFilter a detached query copy with {@code scope} applied
+     */
+    public CustomFilter copyWithProgramAccessScope(ProgramAccessScope scope) {
+        CustomFilter copy = new CustomFilter(true);
+        copy.setProviderNo(this.providerNo);
+        copy.setStartDate(this.startDate);
+        copy.setEndDate(this.endDate);
+        copy.setStatus(this.status);
+        copy.setPriority(this.priority);
+        copy.setDemographicNo(this.demographicNo);
+        copy.setProgramId(this.programId);
+        copy.setName(this.name);
+        copy.setShortcut(this.shortcut);
+        copy.setMessage(this.message);
+        copy.setProviders(this.providers == null ? new HashSet<>() : new HashSet<>(this.providers));
+        copy.setAssignees(this.assignees == null ? new HashSet<>() : new HashSet<>(this.assignees));
+        copy.setProgram(this.program);
+        copy.setClient(this.client);
+        copy.setMrp(this.mrp);
+        copy.setSort_order(this.sort_order);
+        copy.setSortColumn(this.sortColumn);
+        copy.setSearchTerm(this.searchTerm);
+        copy.setDemographic_webName(this.demographic_webName);
+        if (!this.getExcludedDemographicNos().isEmpty()) {
+            copy.setExcludedDemographicNos(this.getExcludedDemographicNos());
+        }
+        copy.setProgramAccessScope(scope);
+        return copy;
     }
 
     @Transient

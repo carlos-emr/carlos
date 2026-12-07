@@ -183,4 +183,107 @@ class TicklerList2ActionUnitTest {
         verify(service, org.mockito.Mockito.times(1)).belongsToPatient(loggedInInfo,
                 io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.DOC, 11, null, 1001);
     }
+
+    @Test
+    @Tag("security")
+    @DisplayName("should reject malformed programId with HTTP 400 before querying ticklers")
+    void shouldRejectMalformedProgramId_withBadRequest() throws Exception {
+        var security = mock(SecurityInfoManager.class);
+        var ticklers = mock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
+        var loggedIn = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(loggedIn, "_tickler", "r", null)).thenReturn(true);
+        when(security.getSecurityObjects(loggedIn)).thenReturn(List.of());
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/tickler/ListTicklers");
+        request.setParameter("programId", "not-a-program");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+
+        try (var servlet = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+             var session = org.mockito.Mockito.mockStatic(LoggedInInfo.class);
+             var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(org.apache.struts2.ServletActionContext::getResponse).thenReturn(response);
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.TicklerManager.class)).thenReturn(ticklers);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(TicklerAttachmentService.class)).thenReturn(mock(TicklerAttachmentService.class));
+
+            new TicklerList2Action().execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(ticklers, never()).getTicklerDTOs(any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+        verify(ticklers, never()).getNumTicklers(any(), any());
+    }
+
+    @Test
+    @Tag("security")
+    @DisplayName("should reject unauthorized or cross-facility programId with HTTP 403 before querying ticklers")
+    void shouldRejectUnauthorizedProgramId_withForbidden() throws Exception {
+        var security = mock(SecurityInfoManager.class);
+        var ticklers = mock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
+        var loggedIn = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(loggedIn, "_tickler", "r", null)).thenReturn(true);
+        when(security.getSecurityObjects(loggedIn)).thenReturn(List.of());
+        when(ticklers.isProgramAccessible(loggedIn, 30)).thenReturn(false);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/tickler/ListTicklers");
+        request.setParameter("programId", "30");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+
+        try (var servlet = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+             var session = org.mockito.Mockito.mockStatic(LoggedInInfo.class);
+             var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(org.apache.struts2.ServletActionContext::getResponse).thenReturn(response);
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.TicklerManager.class)).thenReturn(ticklers);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(TicklerAttachmentService.class)).thenReturn(mock(TicklerAttachmentService.class));
+
+            new TicklerList2Action().execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        verify(ticklers).isProgramAccessible(loggedIn, 30);
+        verify(ticklers, never()).getTicklerDTOs(any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+        verify(ticklers, never()).getNumTicklers(any(), any());
+    }
+
+    @Test
+    @Tag("security")
+    @DisplayName("should allow authorized programId in current facility and pass canonical programId to TicklerManager")
+    void shouldAllowAuthorizedProgramId_andQueryTicklers() throws Exception {
+        var security = mock(SecurityInfoManager.class);
+        var ticklers = mock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
+        var loggedIn = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(loggedIn, "_tickler", "r", null)).thenReturn(true);
+        when(security.getSecurityObjects(loggedIn)).thenReturn(List.of());
+        when(ticklers.isProgramAccessible(loggedIn, 10)).thenReturn(true);
+        when(ticklers.getNumTicklers(eq(loggedIn), any())).thenReturn(0);
+        when(ticklers.getTicklerDTOs(eq(loggedIn), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of());
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/tickler/ListTicklers");
+        request.setParameter("programId", "0010");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+
+        try (var servlet = org.mockito.Mockito.mockStatic(org.apache.struts2.ServletActionContext.class);
+             var session = org.mockito.Mockito.mockStatic(LoggedInInfo.class);
+             var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+            servlet.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(org.apache.struts2.ServletActionContext::getResponse).thenReturn(response);
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.TicklerManager.class)).thenReturn(ticklers);
+            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(TicklerAttachmentService.class)).thenReturn(mock(TicklerAttachmentService.class));
+
+            new TicklerList2Action().execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var filterCaptor = org.mockito.ArgumentCaptor.forClass(CustomFilter.class);
+        verify(ticklers).getTicklerDTOs(eq(loggedIn), filterCaptor.capture(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+        assertThat(filterCaptor.getValue().getProgramId()).isEqualTo("10");
+    }
 }

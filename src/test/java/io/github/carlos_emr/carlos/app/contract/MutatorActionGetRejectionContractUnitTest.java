@@ -531,7 +531,11 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggest2Action",
                         "_tickler",
-                        "u"),
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.tickler.pageUtil.AddTickler2Action",
+                        "_tickler",
+                        "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAdd2Action",
                         "_tickler",

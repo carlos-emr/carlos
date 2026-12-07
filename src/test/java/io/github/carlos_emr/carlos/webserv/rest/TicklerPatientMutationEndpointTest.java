@@ -62,4 +62,66 @@ class TicklerPatientMutationEndpointTest extends CarlosRestTestBase {
                 .hasRootCauseInstanceOf(IllegalStateException.class);
         verify(ticklers,never()).completeTickler(any(),any(),any());
     }
+
+    @Test void shouldIgnoreInjectedMetadataAndNestedCollections_whenAddingTickler() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(ticklers.addTickler(eq(mockLoggedInInfo), any())).thenReturn(true);
+        String maliciousJson = """
+                {
+                  "id": 999,
+                  "demographicNo": 42,
+                  "message": "Legitimate follow-up",
+                  "taskAssignedTo": "999997",
+                  "priority": "High",
+                  "status": "D",
+                  "creator": "SPOOFED_ADMIN",
+                  "programId": 777,
+                  "updates": [{"status": "C", "providerNo": "SPOOFED_ADMIN"}],
+                  "comments": [{"message": "Forged audit comment", "providerNo": "SPOOFED_ADMIN"}]
+                }
+                """;
+
+        assertThat(post("add", maliciousJson)).isEqualTo(200);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Tickler.class);
+        verify(ticklers).addTickler(eq(mockLoggedInInfo), captor.capture());
+        var created = captor.getValue();
+        assertThat(created.getId()).isNull();
+        assertThat(created.getDemographicNo()).isEqualTo(42);
+        assertThat(created.getMessage()).isEqualTo("Legitimate follow-up");
+        assertThat(created.getTaskAssignedTo()).isEqualTo("999997");
+        assertThat(created.getPriority()).isEqualTo(io.github.carlos_emr.carlos.commn.model.Tickler.PRIORITY.High);
+        assertThat(created.getStatus()).isEqualTo(io.github.carlos_emr.carlos.commn.model.Tickler.STATUS.A);
+        assertThat(created.getCreator()).isEqualTo("999998");
+        assertThat(created.getProgramId()).isNull();
+        assertThat(created.getUpdates()).isEmpty();
+        assertThat(created.getComments()).isEmpty();
+    }
+
+    @Test void shouldDeriveCommentAuthorFromSession_andIgnoreClientProviderNoOnUpdate() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        var stored = new io.github.carlos_emr.carlos.commn.model.Tickler();
+        stored.setId(7);
+        stored.setDemographicNo(42);
+        when(ticklers.getTickler(mockLoggedInInfo, 7)).thenReturn(stored);
+        when(ticklers.updateTickler(mockLoggedInInfo, stored)).thenReturn(true);
+        String updateJson = """
+                {
+                  "id": 7,
+                  "taskAssignedTo": "999998",
+                  "status": "A",
+                  "priority": "Normal",
+                  "message": "Updated reminder",
+                  "serviceDate": "2026-10-15T10:00:00Z",
+                  "ticklerComments": [
+                    {"newComment": true, "providerNo": "SPOOFED_DIRECTOR", "message": "Clinician note"}
+                  ]
+                }
+                """;
+
+        assertThat(post("update", updateJson)).isEqualTo(200);
+
+        verify(ticklers).addComment(eq(mockLoggedInInfo), eq(7), eq("999998"), eq("Clinician note"));
+        verify(ticklers, never()).addComment(any(), any(), eq("SPOOFED_DIRECTOR"), any());
+    }
 }

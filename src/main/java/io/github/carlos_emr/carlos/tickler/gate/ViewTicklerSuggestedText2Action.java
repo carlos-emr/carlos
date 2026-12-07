@@ -65,7 +65,8 @@ public final class ViewTicklerSuggestedText2Action extends ActionSupport {
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
+        // Shared suggested-text catalog policy (#6838): requires _tickler w, matching EditTicklerTextSuggest2Action.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null) || loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_tickler)");
         }
 

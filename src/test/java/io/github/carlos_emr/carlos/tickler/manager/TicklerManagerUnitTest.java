@@ -84,6 +84,18 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
     @Mock
     private TicklerDocsDao mockTicklerDocsDao;
 
+    @Mock
+    private io.github.carlos_emr.carlos.PMmodule.service.ProgramManager mockProgramManager;
+
+    @Mock
+    private io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO mockProgramProviderDao;
+
+    @Mock
+    private io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO mockProgramAccessDao;
+
+    @Mock
+    private io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager mockCaseManagementManager;
+
     private TicklerManagerImpl ticklerManager;
 
     @BeforeEach
@@ -109,6 +121,10 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
         injectDependency(ticklerManager, "ticklerCommentDao", mockTicklerCommentDao);
         injectDependency(ticklerManager, "ticklerDocsDao", mockTicklerDocsDao);
         injectDependency(ticklerManager, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(ticklerManager, "programManager", mockProgramManager);
+        injectDependency(ticklerManager, "programProviderDAO", mockProgramProviderDao);
+        injectDependency(ticklerManager, "programAccessDAO", mockProgramAccessDao);
+        injectDependency(ticklerManager, "caseManagementManager", mockCaseManagementManager);
     }
 
     @Nested
@@ -150,7 +166,7 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
         void shouldRejectMissingReadPrivilege_beforeScalarLookupOrAudit() {
             when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_tickler", "r", null)).thenReturn(false);
             assertThatThrownBy(() -> ticklerManager.getTicklerDemographicNo(mockLoggedInInfo, 17))
-                    .isInstanceOf(RuntimeException.class).hasMessageContaining("_tickler");
+                    .isInstanceOf(SecurityException.class).hasMessageContaining("_tickler");
             logActionMock.verifyNoInteractions();
             verifyNoInteractions(mockTicklerDao);
         }
@@ -484,7 +500,7 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
 
             org.assertj.core.api.Assertions.assertThatThrownBy(
                     () -> ticklerManager.completeTickler(mockLoggedInInfo, 90, TEST_PROVIDER))
-                    .isInstanceOf(RuntimeException.class);
+                    .isInstanceOf(SecurityException.class);
             verifyNoInteractions(mockTicklerDao, mockTicklerUpdateDao);
         }
 
@@ -635,6 +651,234 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
                     .isInstanceOf(io.github.carlos_emr.carlos.commn.exception.AccessDeniedException.class);
             assertThat(tickler.getStatus()).isEqualTo(Tickler.STATUS.A);
             verifyNoInteractions(mockTicklerUpdateDao);
+        }
+    }
+
+    @Nested
+    @DisplayName("Audit Hygiene and PHI Protection (#6429)")
+    @Tag("security")
+    class AuditHygiene {
+
+        @Test
+        @DisplayName("should omit comment message PHI and sanitize provider identifier when auditing addComment")
+        void shouldOmitMessagePhiAndSanitizeProvider_whenAddingComment() {
+            Tickler tickler = createTestTicklerWithId(55);
+            when(mockTicklerDao.find(55)).thenReturn(tickler);
+            doAnswer(inv -> {
+                io.github.carlos_emr.carlos.commn.model.TicklerComment saved = inv.getArgument(0);
+                saved.setId(901);
+                return null;
+            }).when(mockTicklerCommentDao).persist(any());
+
+            String sensitivePhi = "Synthetic patient HIV/mental-health diagnosis follow-up";
+            ticklerManager.addComment(mockLoggedInInfo, 55, "999998\r\nFAKE=1", sensitivePhi);
+
+            var dataCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+            logActionMock.verify(() -> LogAction.addLogSynchronous(
+                    eq(mockLoggedInInfo), eq("TicklerManager.addComment"), dataCaptor.capture()));
+            String audited = dataCaptor.getValue();
+            assertThat(audited).doesNotContain(sensitivePhi);
+            assertThat(audited).doesNotContain("message=");
+            assertThat(audited).doesNotContain("\r").doesNotContain("\n");
+            assertThat(audited).contains("ticklerId=55").contains("id=901");
+        }
+
+        @Test
+        @DisplayName("should refuse addComment when target patient record is locked")
+        void shouldDenyAddComment_whenPatientRecordIsLocked() {
+            Tickler tickler = createTestTicklerWithId(56);
+            when(mockTicklerDao.find(56)).thenReturn(tickler);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMO_NO)).thenReturn(false);
+
+            assertThatThrownBy(() -> ticklerManager.addComment(mockLoggedInInfo, 56, TEST_PROVIDER, "comment"))
+                    .isInstanceOf(SecurityException.class);
+            verifyNoInteractions(mockTicklerCommentDao);
+            logActionMock.verifyNoInteractions();
+        }
+
+        @Test
+        @DisplayName("should sanitize demographicNo with LogSafe when auditing getTicklerDTOs")
+        void shouldSanitizeDemographicNo_whenAuditingGetTicklerDTOs() {
+            io.github.carlos_emr.carlos.commn.model.CustomFilter filter = new io.github.carlos_emr.carlos.commn.model.CustomFilter();
+            filter.setDemographicNo("1001\r\nINJECTED");
+            when(mockTicklerDao.getTicklerDTOs(any(), eq(0), eq(10))).thenReturn(List.of());
+
+            ticklerManager.getTicklerDTOs(mockLoggedInInfo, filter, 0, 10);
+
+            var dataCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+            logActionMock.verify(() -> LogAction.addLogSynchronous(
+                    eq(mockLoggedInInfo), eq("TicklerManager.getTicklerDTOs"), dataCaptor.capture()));
+            assertThat(dataCaptor.getValue()).doesNotContain("\r").doesNotContain("\n");
+            assertThat(dataCaptor.getValue()).startsWith("demographicNo=1001");
+        }
+    }
+
+    @Nested
+    @DisplayName("CAISI Facility and Program-Role Isolation (#6701)")
+    @Tag("security")
+    class CaisiFacilityAndProgramScope {
+
+        private io.github.carlos_emr.carlos.model.security.Secrole role(long id, String name) {
+            var r = new io.github.carlos_emr.carlos.model.security.Secrole();
+            r.setId(id);
+            r.setRoleName(name);
+            return r;
+        }
+
+        private io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider membership(
+                String providerNo, long programId, io.github.carlos_emr.carlos.model.security.Secrole role) {
+            var pp = new io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider();
+            pp.setProviderNo(providerNo);
+            pp.setProgramId(programId);
+            pp.setRole(role);
+            return pp;
+        }
+
+        private io.github.carlos_emr.carlos.commn.model.Facility facility(int id) {
+            var f = new io.github.carlos_emr.carlos.commn.model.Facility();
+            f.setId(id);
+            return f;
+        }
+
+        @Test
+        @DisplayName("should enforce _tickler read privilege on getNumTicklers")
+        void shouldEnforceReadPrivilege_onGetNumTicklers() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_tickler", "r", null)).thenReturn(false);
+
+            assertThatThrownBy(() -> ticklerManager.getNumTicklers(mockLoggedInInfo, new io.github.carlos_emr.carlos.commn.model.CustomFilter()))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_tickler)");
+            verifyNoInteractions(mockTicklerDao);
+        }
+
+        @Test
+        @DisplayName("should scope queries to current-facility programs and authorized shared roles")
+        void shouldAttachAuthorizedFacilityAndSharedRoleScope_whenQueryingTicklersAndCounts() {
+            var nurseRole = role(1L, "Nurse");
+            var doctorRole = role(2L, "Doctor");
+            var socialWorkerRole = role(3L, "Social Worker");
+
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("NURSE1");
+            when(mockLoggedInInfo.getCurrentFacility()).thenReturn(facility(1));
+            // Caller belongs to Program 10 (Facility 1) and Program 30 (Facility 2).
+            when(mockProgramProviderDao.getProgramDomain("NURSE1")).thenReturn(List.of(
+                    membership("NURSE1", 10L, nurseRole),
+                    membership("NURSE1", 30L, nurseRole)));
+            when(mockProgramManager.hasAccessBasedOnCurrentFacility(mockLoggedInInfo, 10)).thenReturn(true);
+            when(mockProgramManager.hasAccessBasedOnCurrentFacility(mockLoggedInInfo, 30)).thenReturn(false);
+
+            // Program 10 members: NURSE1 (Nurse), DOC1 (Doctor), SW1 (Social Worker).
+            when(mockProgramProviderDao.getProgramProviders(10L)).thenReturn(List.of(
+                    membership("NURSE1", 10L, nurseRole),
+                    membership("DOC1", 10L, doctorRole),
+                    membership("SW1", 10L, socialWorkerRole)));
+
+            // Program 10 grants Nurse shared access to Doctor ticklers, NOT Social Worker ticklers.
+            var readDoctorAccess = new io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess();
+            readDoctorAccess.setAllRoles(false);
+            when(mockProgramAccessDao.getAccessListByProgramId(10L)).thenReturn(List.of(readDoctorAccess));
+            when(mockCaseManagementManager.convertProgramAccessListToMap(List.of(readDoctorAccess)))
+                    .thenReturn(java.util.Map.of("read ticklers assigned to a doctor", readDoctorAccess));
+            when(mockCaseManagementManager.isRoleIncludedInAccess(readDoctorAccess, nurseRole)).thenReturn(true);
+
+            var filter = new io.github.carlos_emr.carlos.commn.model.CustomFilter();
+            var filterCaptor = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.CustomFilter.class);
+            when(mockTicklerDao.getTicklerDTOs(filterCaptor.capture(), eq(0), eq(25))).thenReturn(List.of());
+
+            ticklerManager.getTicklerDTOs(mockLoggedInInfo, filter, 0, 25);
+
+            var scope = filterCaptor.getValue().getProgramAccessScope();
+            assertThat(scope).isNotNull();
+            assertThat(scope.emptyResult()).isFalse();
+            assertThat(scope.includeUnscopedPrograms()).isTrue();
+            assertThat(scope.callerProviderNo()).isEqualTo("NURSE1");
+            // Program 30 (other facility) must be excluded; Program 10 permits NURSE1 + shared DOC1, not SW1.
+            assertThat(scope.allowedAssigneesByProgram()).containsOnlyKeys(10);
+            assertThat(scope.allowedAssigneesByProgram().get(10)).containsExactlyInAnyOrder("NURSE1", "DOC1");
+            // Caller's original filter must not be mutated.
+            assertThat(filter.getProgramAccessScope()).isNull();
+
+            // Same scope applies to getNumTicklers and paginated getTicklers.
+            var countCaptor = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.CustomFilter.class);
+            when(mockTicklerDao.getNumTicklers(countCaptor.capture())).thenReturn(2);
+            assertThat(ticklerManager.getNumTicklers(mockLoggedInInfo, filter)).isEqualTo(2);
+            assertThat(countCaptor.getValue().getProgramAccessScope()).isEqualTo(scope);
+
+            var listCaptor = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.CustomFilter.class);
+            when(mockTicklerDao.getTicklers(listCaptor.capture(), eq(0), eq(500), eq(false), eq(false), eq(false), eq(false)))
+                    .thenReturn(List.of());
+            ticklerManager.getTicklers(mockLoggedInInfo, filter, 0, 500, false, false, false, false);
+            assertThat(listCaptor.getValue().getProgramAccessScope()).isEqualTo(scope);
+        }
+
+        @Test
+        @DisplayName("should mark scope empty when caller explicitly filters for an unauthorized or cross-facility program")
+        void shouldSetEmptyScope_whenExplicitProgramIdIsUnauthorized() {
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("NURSE1");
+            when(mockLoggedInInfo.getCurrentFacility()).thenReturn(facility(1));
+            when(mockProgramProviderDao.getProgramDomain("NURSE1")).thenReturn(List.of());
+
+            var filter = new io.github.carlos_emr.carlos.commn.model.CustomFilter();
+            filter.setProgramId("30");
+            var captor = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.CustomFilter.class);
+            when(mockTicklerDao.getTicklerDTOs(captor.capture(), eq(0), eq(10))).thenReturn(List.of());
+
+            ticklerManager.getTicklerDTOs(mockLoggedInInfo, filter, 0, 10);
+
+            assertThat(captor.getValue().getProgramAccessScope().emptyResult()).isTrue();
+            assertThat(captor.getValue().getProgramAccessScope().includeUnscopedPrograms()).isFalse();
+        }
+
+        @Test
+        @DisplayName("should validate isProgramAccessible against current facility and program membership")
+        void shouldValidateProgramAccessibility_againstFacilityAndMembership() {
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("NURSE1");
+            when(mockLoggedInInfo.getCurrentFacility()).thenReturn(facility(1));
+            when(mockProgramManager.hasAccessBasedOnCurrentFacility(mockLoggedInInfo, 10)).thenReturn(true);
+            when(mockProgramManager.hasAccessBasedOnCurrentFacility(mockLoggedInInfo, 30)).thenReturn(false);
+            when(mockProgramProviderDao.getProgramProviderByProviderProgramId("NURSE1", 10L))
+                    .thenReturn(List.of(membership("NURSE1", 10L, role(1L, "Nurse"))));
+            when(mockProgramProviderDao.getProgramProviderByProviderProgramId("NURSE1", 20L))
+                    .thenReturn(List.of());
+            when(mockProgramManager.hasAccessBasedOnCurrentFacility(mockLoggedInInfo, 20)).thenReturn(true);
+
+            assertThat(ticklerManager.isProgramAccessible(mockLoggedInInfo, 10)).isTrue();
+            assertThat(ticklerManager.isProgramAccessible(mockLoggedInInfo, 20)).isFalse();
+            assertThat(ticklerManager.isProgramAccessible(mockLoggedInInfo, 30)).isFalse();
+            assertThat(ticklerManager.isProgramAccessible(mockLoggedInInfo, 0)).isFalse();
+            assertThat(ticklerManager.isProgramAccessible(mockLoggedInInfo, null)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should safely filter mixed-case roles and missing assignee program memberships in filterTicklersByAccess")
+        void shouldHandleMixedCaseRolesAndMissingAssigneeMembership_inFilterTicklersByAccess() {
+            var caseManagerRole = role(5L, "Case Manager");
+            Tickler sameRole = createTestTicklerWithId(1);
+            sameRole.setProgramId(10);
+            sameRole.setCreator("OTHER1");
+            sameRole.setTaskAssignedTo("CM2");
+
+            Tickler unassignedAssignee = createTestTicklerWithId(2);
+            unassignedAssignee.setProgramId(10);
+            unassignedAssignee.setCreator("OTHER1");
+            unassignedAssignee.setTaskAssignedTo("OUTSIDER");
+
+            Tickler legacyZero = createTestTicklerWithId(3);
+            legacyZero.setProgramId(0);
+
+            when(mockProgramProviderDao.getProgramProviderByProviderProgramId("CM1", 10L))
+                    .thenReturn(List.of(membership("CM1", 10L, caseManagerRole)));
+            when(mockProgramProviderDao.getProgramProviderByProviderProgramId("CM2", 10L))
+                    .thenReturn(List.of(membership("CM2", 10L, caseManagerRole)));
+            when(mockProgramProviderDao.getProgramProviderByProviderProgramId("OUTSIDER", 10L))
+                    .thenReturn(List.of());
+            when(mockProgramAccessDao.getAccessListByProgramId(10L)).thenReturn(List.of());
+            when(mockCaseManagementManager.convertProgramAccessListToMap(List.of())).thenReturn(java.util.Map.of());
+
+            List<Tickler> filtered = ticklerManager.filterTicklersByAccess(
+                    List.of(sameRole, unassignedAssignee, legacyZero), "CM1", "10");
+
+            assertThat(filtered).extracting(Tickler::getId).containsExactly(1, 3);
         }
     }
 }

@@ -72,13 +72,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.log.LogAction;
 
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerListDTO;
-import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
@@ -205,7 +208,7 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> results = ticklerDao.getTicklers(filter);
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (isFacilityFilteringEnabled()) {
             // filter based on facility
             results = ticklerFacilityFiltering(loggedInInfo, results);
 
@@ -219,14 +222,14 @@ public class TicklerManagerImpl implements TicklerManager {
     public List<Tickler> getTicklers(LoggedInInfo loggedInInfo, CustomFilter filter) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return ticklerDao.getTicklers(filter);
+        return ticklerDao.getTicklers(withFacilityProgramScope(loggedInInfo, filter));
     }
 
     @Override
     public List<Tickler> getTicklers(LoggedInInfo loggedInInfo, CustomFilter filter, int offset, int limit) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return ticklerDao.getTicklers(filter, offset, limit);
+        return ticklerDao.getTicklers(withFacilityProgramScope(loggedInInfo, filter), offset, limit);
     }
 
     @Override
@@ -235,8 +238,8 @@ public class TicklerManagerImpl implements TicklerManager {
                                      boolean includeAssignee) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return ticklerDao.getTicklers(filter, offset, limit, includeComments, includeUpdates, includeProvider,
-                includeAssignee);
+        return ticklerDao.getTicklers(withFacilityProgramScope(loggedInInfo, filter), offset, limit,
+                includeComments, includeUpdates, includeProvider, includeAssignee);
     }
 
     @Override
@@ -307,7 +310,12 @@ public class TicklerManagerImpl implements TicklerManager {
         for (Tickler tickler : ticklers) {
             Integer programId = tickler.getProgramId();
 
-            if (programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, programId)) {
+            if (programId == null || programId <= 0) {
+                results.add(tickler);
+            } else if (loggedInInfo != null && loggedInInfo.getCurrentFacility() != null
+                    && loggedInInfo.getCurrentFacility().getId() != null
+                    && programManager != null
+                    && programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, programId)) {
                 results.add(tickler);
             }
         }
@@ -315,8 +323,6 @@ public class TicklerManagerImpl implements TicklerManager {
         return results;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public List<Tickler> filterTicklersByAccess(List<Tickler> ticklers, String providerNo, String programNo) {
         List<Tickler> filteredTicklers = new ArrayList<Tickler>();
@@ -325,78 +331,51 @@ public class TicklerManagerImpl implements TicklerManager {
             return ticklers;
         }
 
-        String programId = "";
+        Map<Integer, Map<String, ProgramAccess>> accessMapsByProgram = new LinkedHashMap<>();
+
         // iterate through the tickler list
         for (Iterator<Tickler> iter = ticklers.iterator(); iter.hasNext(); ) {
             Tickler t = iter.next();
             boolean add = false;
-            List<ProgramProvider> ppList = new ArrayList<ProgramProvider>();
 
-            programId = String.valueOf(t.getProgramId());
-
-            // If the ticklers are not in any program (old ticklers), show them.
+            Integer progIdObj = t.getProgramId();
+            // If the ticklers are not in any program (old/unscoped ticklers), show them.
             // They will not be filtered by the role access.
-            if (programId == null || "".equals(programId) || "null".equals(programId)) {
+            if (progIdObj == null || progIdObj <= 0) {
                 filteredTicklers.add(t);
+                continue;
+            }
+            if (providerNo == null || programProviderDAO == null || programAccessDAO == null
+                    || caseManagementManager == null) {
                 continue;
             }
 
             // load up the program_provider entry to get the role for this provider in the
             // tickler's program
-            ppList = programProviderDAO.getProgramProviderByProviderProgramId(providerNo, Long.valueOf(programId));
+            List<ProgramProvider> ppList = programProviderDAO.getProgramProviderByProviderProgramId(
+                    providerNo, Long.valueOf(progIdObj));
             if (ppList == null || ppList.isEmpty()) {
                 continue;
             }
             ProgramProvider pp = ppList.get(0);
             Secrole role = pp.getRole();
 
-            // Get the tickler assigned to providers's role in the tickler's program
-            String ticklerRole = null;
-            List<ProgramProvider> ppList2 = new ArrayList<ProgramProvider>();
-            ppList2 = this.programProviderDAO.getProgramProviderByProviderProgramId(t.getTaskAssignedTo(),
-                    Long.valueOf(t.getProgramId()));
-            if (ppList2 != null && !ppList2.isEmpty()) {
-                ticklerRole = ppList2.get(0).getRole().getRoleName().toLowerCase();
-            }
-
-            ProgramAccess pa = null;
-
-            // Load up access list from program
-            List<ProgramAccess> programAccessList = programAccessDAO.getAccessListByProgramId(Long.valueOf(programId));
-            Map<String, ProgramAccess> programAccessMap = caseManagementManager
-                    .convertProgramAccessListToMap(programAccessList);
-
-            // read
-
-            // if the providers's role is allowed to read tickler's assigned to
-            // "ticklerRole". add.
-            // if no entry exists, but the the providers has same role as assigned to role,
-            // then we add
-            pa = programAccessMap.get("read ticklers assigned to a " + ticklerRole);
-            if (pa != null) {
-                if (pa.isAllRoles() || caseManagementManager.isRoleIncludedInAccess(pa, role)) {
-                    add = true;
-                }
-            } else {
-                if (ticklerRole.equals(role.getRoleName())) {
-                    add = true;
-                }
-            }
-            pa = null;
-
-            // if this providers wrote the tickler, they should see it..doesn't matter
-            // about the role based access
-            if (!add) {
-                if (Objects.equals(t.getCreator(), providerNo)) {
-                    add = true;
+            // if this provider wrote the tickler (and is a member of the program), they should see it
+            if (Objects.equals(t.getCreator(), providerNo)) {
+                add = true;
+            } else if (role != null) {
+                // Get the tickler assigned-to provider's role in the tickler's program
+                String ticklerRole = null;
+                List<ProgramProvider> ppList2 = this.programProviderDAO.getProgramProviderByProviderProgramId(
+                        t.getTaskAssignedTo(), Long.valueOf(progIdObj));
+                if (ppList2 != null && !ppList2.isEmpty() && ppList2.get(0).getRole() != null) {
+                    ticklerRole = asciiLower(ppList2.get(0).getRole().getRoleName());
                 }
 
-            }
-
-            // apply defaults - i think this is already added above
-            if (!add) {
-                if (ticklerRole.equals(role.getRoleName())) {
-                    add = true;
+                if (ticklerRole != null) {
+                    Map<String, ProgramAccess> programAccessMap = accessMapsByProgram.computeIfAbsent(
+                            progIdObj, this::loadNormalizedProgramAccessMap);
+                    add = isRoleAllowedToReadAssigneeRole(programAccessMap, role, ticklerRole);
                 }
             }
 
@@ -406,6 +385,31 @@ public class TicklerManagerImpl implements TicklerManager {
             }
         }
         return filteredTicklers;
+    }
+
+    @Override
+    public boolean isProgramAccessible(LoggedInInfo loggedInInfo, Integer programId) {
+        checkPrivilege(loggedInInfo, PRIVILEGE_READ);
+        if (programId == null || programId <= 0) {
+            return false;
+        }
+        if (!isFacilityFilteringEnabled()) {
+            return true;
+        }
+        if (loggedInInfo.getCurrentFacility() == null || loggedInInfo.getCurrentFacility().getId() == null
+                || programManager == null || programProviderDAO == null) {
+            return false;
+        }
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        if (providerNo == null || providerNo.isEmpty()) {
+            return false;
+        }
+        if (!programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, programId)) {
+            return false;
+        }
+        List<ProgramProvider> memberships = programProviderDAO.getProgramProviderByProviderProgramId(
+                providerNo, Long.valueOf(programId));
+        return memberships != null && !memberships.isEmpty();
     }
 
     @Override
@@ -420,13 +424,14 @@ public class TicklerManagerImpl implements TicklerManager {
 
     @Override
     public int getNumTicklers(LoggedInInfo loggedInInfo, CustomFilter filter) {
-        return ticklerDao.getNumTicklers(filter);
+        checkPrivilege(loggedInInfo, PRIVILEGE_READ);
+        return ticklerDao.getNumTicklers(withFacilityProgramScope(loggedInInfo, filter));
     }
 
     @Override
     public int getNumTicklersFiltered(LoggedInInfo loggedInInfo, CustomFilter filter) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
-        return ticklerDao.getNumFilteredTicklerDTOs(filter);
+        return ticklerDao.getNumFilteredTicklerDTOs(withFacilityProgramScope(loggedInInfo, filter));
     }
 
     @Override
@@ -502,16 +507,21 @@ public class TicklerManagerImpl implements TicklerManager {
         checkPrivilege(loggedInInfo, PRIVILEGE_UPDATE);
 
         Tickler tickler = ticklerDao.find(tickler_id);
-        if (tickler != null && message != null && !"".equals(message)) {
-            TicklerComment comment = new TicklerComment();
-            comment.setTicklerNo(tickler_id.intValue());
-            comment.setProviderNo(provider);
-            comment.setMessage(message);
-            ticklerCommentDao.persist(comment);
+        if (tickler != null) {
+            if (isAssignedPatient(tickler.getDemographicNo())) {
+                requirePatientWrite(loggedInInfo, tickler.getDemographicNo(), PRIVILEGE_UPDATE);
+            }
+            if (message != null && !"".equals(message)) {
+                TicklerComment comment = new TicklerComment();
+                comment.setTicklerNo(tickler_id.intValue());
+                comment.setProviderNo(provider);
+                comment.setMessage(message);
+                ticklerCommentDao.persist(comment);
 
-            // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.addComment", "ticklerId=" + tickler_id
-                    + ",providers=" + provider + ",message=" + message + ",id=" + comment.getId());
+                // --- log action (omit clinical comment message PHI and sanitize identifiers) ---
+                LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.addComment", "ticklerId=" + tickler_id
+                        + ",providers=" + LogSafe.sanitize(provider) + ",id=" + comment.getId());
+            }
         }
     }
 
@@ -521,28 +531,34 @@ public class TicklerManagerImpl implements TicklerManager {
         checkPrivilege(loggedInInfo, PRIVILEGE_UPDATE);
 
         Tickler tickler = ticklerDao.find(tickler_id);
-        if (tickler != null && !task_assigned_to.equals(tickler.getTaskAssignedTo())) {
-            String message;
-            String former_assignee = tickler.getAssignee().getFormattedName();
-            String current_assignee;
-            tickler.setTaskAssignedTo(task_assigned_to);
+        if (tickler != null) {
+            if (isAssignedPatient(tickler.getDemographicNo())) {
+                requirePatientWrite(loggedInInfo, tickler.getDemographicNo(), PRIVILEGE_UPDATE);
+            }
+            if (!task_assigned_to.equals(tickler.getTaskAssignedTo())) {
+                String message;
+                String former_assignee = tickler.getAssignee().getFormattedName();
+                String current_assignee;
+                tickler.setTaskAssignedTo(task_assigned_to);
 
-            TicklerComment comment = new TicklerComment();
-            comment.setTicklerNo(tickler_id.intValue());
-            comment.setProviderNo(provider);
+                TicklerComment comment = new TicklerComment();
+                comment.setTicklerNo(tickler_id.intValue());
+                comment.setProviderNo(provider);
 
-            current_assignee = providerDao.getProvider(task_assigned_to).getFormattedName();
+                current_assignee = providerDao.getProvider(task_assigned_to).getFormattedName();
 
-            message = "RE-ASSIGNMENT RECORD: [Tickler \"" + tickler.getDemographic().getFormattedName()
-                    + "\" was reassigned from \"" + former_assignee + "\"  to \"" + current_assignee + "\"]";
-            comment.setMessage(message);
+                message = "RE-ASSIGNMENT RECORD: [Tickler \"" + tickler.getDemographic().getFormattedName()
+                        + "\" was reassigned from \"" + former_assignee + "\"  to \"" + current_assignee + "\"]";
+                comment.setMessage(message);
 
-            ticklerCommentDao.persist(comment);
-            ticklerDao.merge(tickler);
+                ticklerCommentDao.persist(comment);
+                ticklerDao.merge(tickler);
 
-            // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.reassign",
-                    "ticklerId=" + tickler_id + ",providers=" + provider + ",task_assigned_to=" + task_assigned_to);
+                // --- log action ---
+                LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.reassign",
+                        "ticklerId=" + tickler_id + ",providers=" + LogSafe.sanitize(provider)
+                                + ",task_assigned_to=" + LogSafe.sanitize(task_assigned_to));
+            }
         }
     }
 
@@ -556,8 +572,7 @@ public class TicklerManagerImpl implements TicklerManager {
         if (tickler == null || !Objects.equals(storedPatient, tickler.getDemographicNo())) {
             throw new IllegalStateException("Tickler patient changed during authorization");
         }
-        if (tickler.getStatus() != null && tickler.getStatus() != null
-                && !status.equals(tickler.getStatus())) {
+        if (tickler.getStatus() != null && !status.equals(tickler.getStatus())) {
             applyStatus(loggedInInfo, tickler, provider, status);
         }
     }
@@ -575,7 +590,7 @@ public class TicklerManagerImpl implements TicklerManager {
 
         // --- log action ---
         LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.updateStatus",
-                "ticklerId=" + tickler.getId() + ",providers=" + provider + ",status=" + status);
+                "ticklerId=" + tickler.getId() + ",providers=" + LogSafe.sanitize(provider) + ",status=" + status);
     }
 
     /**
@@ -852,7 +867,7 @@ public class TicklerManagerImpl implements TicklerManager {
      * @param offset int the zero-based starting row index for pagination
      * @param limit int the maximum number of ticklers to return
      * @return List&lt;TicklerListDTO&gt; list of tickler DTOs with comments and links populated
-     * @throws RuntimeException if the user lacks read privilege on _tickler
+     * @throws SecurityException if the user lacks read privilege on _tickler
      * @since 2026-02-27
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -861,12 +876,12 @@ public class TicklerManagerImpl implements TicklerManager {
     public List<TicklerListDTO> getTicklerDTOs(LoggedInInfo loggedInInfo, CustomFilter filter, int offset, int limit) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        List<TicklerListDTO> result = ticklerDao.getTicklerDTOs(filter, offset, limit);
+        List<TicklerListDTO> result = ticklerDao.getTicklerDTOs(withFacilityProgramScope(loggedInInfo, filter), offset, limit);
 
-        if (filter.getDemographicNo() != null && !filter.getDemographicNo().isEmpty()
+        if (filter != null && filter.getDemographicNo() != null && !filter.getDemographicNo().isEmpty()
                 && !"All Clients".equalsIgnoreCase(filter.getDemographicNo())) {
             LogAction.addLogSynchronous(loggedInInfo, "TicklerManager.getTicklerDTOs",
-                    "demographicNo=" + Encode.forJava(filter.getDemographicNo()));
+                    "demographicNo=" + LogSafe.sanitize(filter.getDemographicNo()));
         }
 
         return result;
@@ -880,18 +895,163 @@ public class TicklerManagerImpl implements TicklerManager {
      * @param loggedInInfo LoggedInInfo the logged-in user context for authorization
      * @param filter CustomFilter the filter criteria (status, provider, assignee, dates, etc.)
      * @return List&lt;TicklerListDTO&gt; list of all matching tickler DTOs with comments and links populated
-     * @throws RuntimeException if the user lacks read privilege on _tickler
+     * @throws SecurityException if the user lacks read privilege on _tickler
      * @since 2026-02-27
      */
     @Override
     public List<TicklerListDTO> getTicklerDTOs(LoggedInInfo loggedInInfo, CustomFilter filter) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return ticklerDao.getTicklerDTOs(filter);
+        return ticklerDao.getTicklerDTOs(withFacilityProgramScope(loggedInInfo, filter));
+    }
+
+    private boolean isFacilityFilteringEnabled() {
+        return CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true");
+    }
+
+    private CustomFilter withFacilityProgramScope(LoggedInInfo loggedInInfo, CustomFilter filter) {
+        if (filter == null || !isFacilityFilteringEnabled()) {
+            return filter;
+        }
+        String callerProviderNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
+        Map<Integer, Set<String>> allowedByProgram = resolveAllowedAssigneesByProgram(loggedInInfo, callerProviderNo);
+
+        String requestedProgramRaw = filter.getProgramId();
+        boolean hasExplicitProgramFilter = requestedProgramRaw != null
+                && !requestedProgramRaw.trim().isEmpty()
+                && !"All Programs".equals(requestedProgramRaw.trim());
+
+        CustomFilter.ProgramAccessScope scope;
+        if (hasExplicitProgramFilter) {
+            Integer requestedProgramId = parsePositiveInt(requestedProgramRaw.trim());
+            if (requestedProgramId == null || !allowedByProgram.containsKey(requestedProgramId)) {
+                scope = new CustomFilter.ProgramAccessScope(callerProviderNo, Collections.emptyMap(), false, true);
+            } else {
+                scope = new CustomFilter.ProgramAccessScope(
+                        callerProviderNo,
+                        Collections.singletonMap(requestedProgramId, allowedByProgram.get(requestedProgramId)),
+                        false,
+                        false);
+            }
+        } else {
+            scope = new CustomFilter.ProgramAccessScope(callerProviderNo, allowedByProgram, true, false);
+        }
+        return filter.copyWithProgramAccessScope(scope);
+    }
+
+    private Map<Integer, Set<String>> resolveAllowedAssigneesByProgram(LoggedInInfo loggedInInfo, String callerProviderNo) {
+        if (loggedInInfo == null || loggedInInfo.getCurrentFacility() == null
+                || loggedInInfo.getCurrentFacility().getId() == null
+                || callerProviderNo == null || callerProviderNo.isEmpty()
+                || programManager == null || programProviderDAO == null
+                || programAccessDAO == null || caseManagementManager == null) {
+            return Collections.emptyMap();
+        }
+        List<ProgramProvider> callerDomain = programProviderDAO.getProgramDomain(callerProviderNo);
+        if (callerDomain == null || callerDomain.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        Map<Integer, List<Secrole>> callerRolesByProgram = new LinkedHashMap<>();
+        for (ProgramProvider callerEntry : callerDomain) {
+            if (callerEntry == null || callerEntry.getProgramId() == null || callerEntry.getProgramId() <= 0) {
+                continue;
+            }
+            Integer progId = callerEntry.getProgramId().intValue();
+            if (!programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, progId)) {
+                continue;
+            }
+            callerRolesByProgram.computeIfAbsent(progId, k -> new ArrayList<>());
+            if (callerEntry.getRole() != null) {
+                callerRolesByProgram.get(progId).add(callerEntry.getRole());
+            }
+        }
+
+        Map<Integer, Set<String>> allowedAssigneesByProgram = new LinkedHashMap<>();
+        for (Map.Entry<Integer, List<Secrole>> progEntry : callerRolesByProgram.entrySet()) {
+            Integer progId = progEntry.getKey();
+            List<Secrole> callerRoles = progEntry.getValue();
+            Map<String, ProgramAccess> accessMap = loadNormalizedProgramAccessMap(progId);
+            List<ProgramProvider> programMembers = programProviderDAO.getProgramProviders(Long.valueOf(progId));
+            Set<String> allowedAssignees = new LinkedHashSet<>();
+            if (programMembers != null) {
+                for (ProgramProvider member : programMembers) {
+                    if (member == null || member.getProviderNo() == null) {
+                        continue;
+                    }
+                    if (Objects.equals(member.getProviderNo(), callerProviderNo)) {
+                        allowedAssignees.add(member.getProviderNo());
+                        continue;
+                    }
+                    if (member.getRole() == null || member.getRole().getRoleName() == null) {
+                        continue;
+                    }
+                    String assigneeRoleLower = asciiLower(member.getRole().getRoleName());
+                    for (Secrole callerRole : callerRoles) {
+                        if (isRoleAllowedToReadAssigneeRole(accessMap, callerRole, assigneeRoleLower)) {
+                            allowedAssignees.add(member.getProviderNo());
+                            break;
+                        }
+                    }
+                }
+            }
+            allowedAssigneesByProgram.put(progId, allowedAssignees);
+        }
+        return allowedAssigneesByProgram;
+    }
+
+    private Map<String, ProgramAccess> loadNormalizedProgramAccessMap(Integer programId) {
+        List<ProgramAccess> accessList = programAccessDAO.getAccessListByProgramId(Long.valueOf(programId));
+        Map<String, ProgramAccess> raw = caseManagementManager.convertProgramAccessListToMap(accessList);
+        if (raw == null || raw.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, ProgramAccess> normalized = new LinkedHashMap<>(raw.size());
+        for (Map.Entry<String, ProgramAccess> entry : raw.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null) {
+                normalized.put(asciiLower(entry.getKey()), entry.getValue());
+            }
+        }
+        return normalized;
+    }
+
+    private boolean isRoleAllowedToReadAssigneeRole(Map<String, ProgramAccess> programAccessMap,
+                                                    Secrole callerRole,
+                                                    String assigneeRoleLower) {
+        if (callerRole == null || assigneeRoleLower == null) {
+            return false;
+        }
+        ProgramAccess pa = programAccessMap.get("read ticklers assigned to a " + assigneeRoleLower);
+        if (pa != null) {
+            return pa.isAllRoles() || caseManagementManager.isRoleIncludedInAccess(pa, callerRole);
+        }
+        return assigneeRoleLower.equals(asciiLower(callerRole.getRoleName()));
+    }
+
+    private static Integer parsePositiveInt(String value) {
+        try {
+            int parsed = Integer.parseInt(value);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** Pure ASCII lowercasing for CAISI role/access comparisons without locale sensitivity. */
+    private static String asciiLower(String value) {
+        if (value == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c);
+        }
+        return sb.toString();
     }
 
     private void checkPrivilege(LoggedInInfo loggedInInfo, String privilege) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", privilege, null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", privilege, null) || loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_tickler)");
         }
     }

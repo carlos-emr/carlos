@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -374,10 +375,11 @@ public class TicklerAttachmentService {
     }
 
     private void requireTicklerWrite(LoggedInInfo loggedInInfo, Integer demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, TICKLER_SECURITY_OBJECT, SecurityInfoManager.WRITE,
-                String.valueOf(demographicNo))) {
+        if (demographicNo == null || demographicNo <= 0) {
             throw new SecurityException(MISSING_TICKLER_SECURITY_OBJECT);
         }
+        PatientReadAccess.requirePatient(securityInfoManager, loggedInInfo, demographicNo,
+                TICKLER_SECURITY_OBJECT, SecurityInfoManager.WRITE);
     }
 
     /**
@@ -449,10 +451,11 @@ public class TicklerAttachmentService {
     }
 
     private void requireTicklerRead(LoggedInInfo loggedInInfo, Integer demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, TICKLER_SECURITY_OBJECT, SecurityInfoManager.READ,
-                String.valueOf(demographicNo))) {
+        if (demographicNo == null || demographicNo <= 0) {
             throw new SecurityException(MISSING_TICKLER_SECURITY_OBJECT);
         }
+        PatientReadAccess.requirePatient(securityInfoManager, loggedInInfo, demographicNo,
+                TICKLER_SECURITY_OBJECT, SecurityInfoManager.READ);
     }
 
     /** A document link is viewable only if the document viewer would authorize it. */
@@ -599,8 +602,11 @@ public class TicklerAttachmentService {
     }
 
     private boolean isTypeReadable(LoggedInInfo loggedInInfo, DocumentType documentType, Integer demographicNo) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, readSecurityObject(documentType),
-                SecurityInfoManager.READ, String.valueOf(demographicNo));
+        if (demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        return PatientReadAccess.mayReadPatient(securityInfoManager, loggedInInfo, demographicNo,
+                readSecurityObject(documentType), SecurityInfoManager.READ);
     }
 
     private void requireTypeReadable(LoggedInInfo loggedInInfo, DocumentType documentType, Integer demographicNo) {

@@ -61,18 +61,12 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(TicklerManager.class, mockTicklerManager);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
 
+        getMockRequest().setMethod("POST");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
+            .thenReturn(true);
+
         // Create action instance
-        action = new AddTickler2Action();
-
-        // Since AddTickler2Action initializes its dependencies at field declaration time,
-        // we need to inject our mocks using reflection
-        java.lang.reflect.Field ticklerManagerField = AddTickler2Action.class.getDeclaredField("ticklerManager");
-        ticklerManagerField.setAccessible(true);
-        ticklerManagerField.set(action, mockTicklerManager);
-
-        java.lang.reflect.Field securityManagerField = AddTickler2Action.class.getDeclaredField("securityInfoManager");
-        securityManagerField.setAccessible(true);
-        securityManagerField.set(action, mockSecurityInfoManager);
+        action = new AddTickler2Action(mockTicklerManager, mockSecurityInfoManager);
     }
 
     @Test
@@ -81,13 +75,28 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         // Given - deny the required privilege
         denyPrivilege("_tickler", "w");
 
-        // When/Then - should throw RuntimeException
+        // When/Then - should throw SecurityException
         assertThatThrownBy(() -> executeAction(action))
-            .isInstanceOf(RuntimeException.class)
+            .isInstanceOf(SecurityException.class)
             .hasMessageContaining("missing required sec object");
 
         // Verify security was checked
         verifySecurityCheck("_tickler", "w");
+    }
+
+    @Test
+    @DisplayName("Should reject GET requests with HTTP 405")
+    void shouldRejectGetRequest_withMethodNotAllowed() throws Exception {
+        getMockRequest().setMethod("GET");
+        addRequestParameter("demo", "123");
+        addRequestParameter("message", "Blocked GET");
+
+        String result = executeAction(action);
+
+        assertThat(result).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(getMockResponse().getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(mockTicklerManager);
     }
 
     @Test
@@ -96,7 +105,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         // Given
         allowPrivilege("_tickler", "w");
 
-        // Set the "user" session attribute that the action expects for creator
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("test_provider");
         setSessionAttribute("user", "test_provider");
 
         // AddTickler2Action uses "demo" not "demographic_no"
@@ -112,16 +121,17 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         // Then
         assertThat(result).isEqualTo("close");
 
-        // Verify the tickler was created with correct parameters
-        verify(mockTicklerManager).addTickler(
-            eq("123"),
-            eq("Test tickler message"),
-            eq(Tickler.STATUS.A),
-            eq("2025-01-15"),
-            eq("test_provider"),  // creator from session
-            eq(Tickler.PRIORITY.High),
-            eq("999998")
-        );
+        ArgumentCaptor<Tickler> captor = ArgumentCaptor.forClass(Tickler.class);
+        verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), captor.capture());
+        Tickler created = captor.getValue();
+        assertThat(created.getDemographicNo()).isEqualTo(123);
+        assertThat(created.getMessage()).isEqualTo("Test tickler message");
+        assertThat(created.getStatus()).isEqualTo(Tickler.STATUS.A);
+        assertThat(new java.text.SimpleDateFormat("yyyy-MM-dd").format(created.getServiceDate()))
+            .isEqualTo("2025-01-15");
+        assertThat(created.getCreator()).isEqualTo("test_provider");
+        assertThat(created.getPriority()).isEqualTo(Tickler.PRIORITY.High);
+        assertThat(created.getTaskAssignedTo()).isEqualTo("999998");
     }
 
     @Test
@@ -129,41 +139,35 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     void testMissingParameters() throws Exception {
         // Given
         allowPrivilege("_tickler", "w");
-        // No parameters added
 
         // When
         String result = executeAction(action);
 
-        // Then - action returns close regardless of missing parameters
+        // Then
         assertThat(result).isEqualTo("close");
     }
 
     @Test
     @DisplayName("Should handle ServletActionContext correctly")
     void testServletActionContext() throws Exception {
-        // This verifies that our mock servlet context is properly injected
         allowPrivilege("_tickler", "w");
         addRequestParameter("test", "value");
 
-        // The action should be able to access request/response via ServletActionContext
         String result = executeAction(action);
 
-        // Verify the action could access the request
+        assertThat(result).isEqualTo("close");
         assertThat(getMockRequest().getParameter("test")).isEqualTo("value");
     }
 
     @Test
     @DisplayName("Should handle method-based routing")
     void testMethodBasedAction() throws Exception {
-        // AddTickler2Action doesn't use method-based routing, only has execute()
         allowPrivilege("_tickler", "w");
         addRequestParameter("demo", "12345");
         addRequestParameter("message", "Test");
 
-        // Execute default method
         String result = executeAction(action);
 
-        // Verify it returns the expected result
         assertThat(result).isEqualTo("close");
     }
 
@@ -174,7 +178,6 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         @Test
         @DisplayName("Should access LoggedInInfo from session")
         void testLoggedInInfoAccess() throws Exception {
-            // Given
             allowPrivilege("_tickler", "w");
             setSessionAttribute("loggedInInfo", mockLoggedInInfo);
             Provider testProvider = new Provider();
@@ -185,22 +188,17 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
             addRequestParameter("demographic_no", "123");
             addRequestParameter("message", "Session test");
 
-            // When
             String result = executeAction(action);
 
-            // Then
             assertThat(result).isEqualTo("close");
-            // verify(mockLoggedInInfo, atLeastOnce()).getLoggedInProvider(); // Not applicable to this action
         }
 
         @Test
         @DisplayName("Should handle missing session data")
         void testMissingSessionData() throws Exception {
-            // Given - no LoggedInInfo in session (remove the correct key)
             String loggedInInfoKey = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
             getMockSession().removeAttribute(loggedInInfoKey);
 
-            // Security check will fail because LoggedInInfo is null
             when(mockSecurityInfoManager.hasPrivilege(
                 isNull(),
                 eq("_tickler"),
@@ -208,21 +206,15 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
                 any()
             )).thenReturn(false);
 
-            // When/Then - should throw due to security failure
             assertThatThrownBy(() -> executeAction(action))
-                .isInstanceOf(RuntimeException.class)
+                .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object");
         }
     }
 
     @Test
-    @DisplayName("Should verify SpringUtils anti-pattern handling")
+    @DisplayName("Should verify constructor dependency injection")
     void testSpringUtilsAntiPattern() throws Exception {
-        // This test verifies that we can inject mocks despite the SpringUtils anti-pattern
-        // The action uses SpringUtils.getBean() at field initialization, but we override
-        // it with reflection in setUp()
-
-        // Verify the action has our mock injected
         java.lang.reflect.Field ticklerManagerField = AddTickler2Action.class.getDeclaredField("ticklerManager");
         ticklerManagerField.setAccessible(true);
         TicklerManager managerInAction = (TicklerManager) ticklerManagerField.get(action);
@@ -233,32 +225,25 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     @Test
     @DisplayName("Should handle AJAX response correctly")
     void testAjaxResponse() throws Exception {
-        // Given
         allowPrivilege("_tickler", "w");
         addRequestParameter("ajax", "true");
         addRequestParameter("demographic_no", "123");
         addRequestParameter("message", "Ajax test");
 
-        // When
         String result = executeAction(action);
 
-        // Then - AddTickler2Action doesn't handle AJAX differently anymore
         assertThat(result).isEqualTo("close");
     }
 
     @Test
     @DisplayName("Should handle validation errors")
     void testValidationErrors() throws Exception {
-        // Given
         allowPrivilege("_tickler", "w");
-        addRequestParameter("demographic_no", "invalid");  // Non-numeric
-        addRequestParameter("message", "");  // Empty message
+        addRequestParameter("demographic_no", "invalid");
+        addRequestParameter("message", "");
 
-        // When
         String result = executeAction(action);
 
-        // Then
         assertThat(result).isEqualTo("close");
-        // In real implementation, check for field errors
     }
 }

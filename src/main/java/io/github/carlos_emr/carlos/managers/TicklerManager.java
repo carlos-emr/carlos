@@ -111,6 +111,21 @@ public interface TicklerManager {
     public List<Tickler> filterTicklersByAccess(List<Tickler> ticklers, String providerNo, String programNo);
 
     /**
+     * Returns whether the authenticated provider may query ticklers for the given CAISI program
+     * in their current facility. When {@code FILTER_ON_FACILITY} is enabled, requires both
+     * facility ownership and active {@code program_provider} membership for that program.
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated user context
+     * @param programId Integer positive program identifier to validate
+     * @return boolean {@code true} if the provider may filter by {@code programId}, {@code false} otherwise
+     * @throws SecurityException if the user lacks read privilege on {@code _tickler}
+     * @since 2026-12-06
+     */
+    default boolean isProgramAccessible(LoggedInInfo loggedInInfo, Integer programId) {
+        return false;
+    }
+
+    /**
      * Returns the count of active ticklers for the given provider.
      */
     public int getActiveTicklerCount(LoggedInInfo loggedInInfo, String providerNo);

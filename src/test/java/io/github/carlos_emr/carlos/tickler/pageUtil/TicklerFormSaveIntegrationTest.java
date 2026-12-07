@@ -63,6 +63,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("priority", "Normal");
         mockRequest.setParameter("assignedToProviders", "999998");
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         tickler = new Tickler();
         tickler.setId(456);
         tickler.setDemographicNo(123);
@@ -70,7 +71,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         tickler.setTaskAssignedTo("999998");
         tickler.setServiceDate(TicklerFormDate.parse("2026-03-04"));
         tickler.setUpdateDate(new Date(1000));
-        when(manager.getTickler(mockLoggedInInfo, 456)).thenReturn(tickler);
+        when(manager.getTicklerForUpdate(mockLoggedInInfo, 456)).thenReturn(tickler);
     }
 
     @ParameterizedTest

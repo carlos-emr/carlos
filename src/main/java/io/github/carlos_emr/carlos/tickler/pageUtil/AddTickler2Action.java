@@ -30,10 +30,15 @@
 
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,12 +46,17 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.tickler.TicklerData;
 
-/**
- * @author Jay Gallagher
- */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+/**
+ * Struts2 mutator action for bulk tickler creation ({@code POST /tickler/AddTickler}).
+ *
+ * <p>Rejects every non-POST verb with HTTP 405 and {@code Allow: POST}, requires global
+ * {@code _tickler w} and per-patient write/record access via {@link PatientReadAccess#requirePatient},
+ * and persists each tickler through the authenticated {@link TicklerManager#addTickler(LoggedInInfo, Tickler)}
+ * boundary.</p>
+ */
 public class AddTickler2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -74,8 +84,16 @@ public class AddTickler2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
+    @Override
     public String execute() {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_tickler", "w", null)) {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null) || loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_tickler)");
         }
 
@@ -83,21 +101,33 @@ public class AddTickler2Action extends ActionSupport {
         String message = request.getParameter("message");
         String status = request.getParameter("status");
         String service_date = request.getParameter("date");
-        String creator = (String) request.getSession().getAttribute("user");
+        String creator = loggedInInfo.getLoggedInProviderNo();
+        if (creator == null || creator.isBlank()) {
+            creator = (String) request.getSession().getAttribute("user");
+        }
         String priority = request.getParameter("priority");
         String task_assigned_to = request.getParameter("assignedTo");
 
         if (status == null) {
             status = TicklerData.ACTIVE;
         }
-        if (service_date == null) {
-            service_date = "now()";
-        }
         if (priority == null) {
             priority = TicklerData.NORMAL;
         }
         if (task_assigned_to == null) {
             task_assigned_to = creator;
+        }
+
+        Date parsedServiceDate;
+        if (service_date == null || service_date.trim().isEmpty() || "now()".equals(service_date.trim())) {
+            parsedServiceDate = new Date();
+        } else {
+            try {
+                parsedServiceDate = TicklerFormDate.parse(service_date.trim());
+            } catch (IllegalArgumentException invalidDate) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
         }
 
         Tickler.STATUS tStatus = Tickler.STATUS.A;
@@ -117,9 +147,45 @@ public class AddTickler2Action extends ActionSupport {
         }
 
         if (demos != null) {
-            for (int i = 0; i < demos.length; i++) {
+            List<Integer> parsedDemos = new ArrayList<>(demos.length);
+            for (String demo : demos) {
+                if (demo == null || demo.trim().isEmpty()) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                final int demoId;
+                try {
+                    demoId = Integer.parseInt(demo.trim());
+                } catch (NumberFormatException invalidDemo) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                if (demoId <= 0) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                parsedDemos.add(demoId);
+            }
 
-                ticklerManager.addTickler(demos[i], message, tStatus, service_date, creator, tPriority, task_assigned_to);
+            // Validate every target patient's lockouts and _tickler write rights before persisting any row.
+            for (Integer demoId : parsedDemos) {
+                PatientReadAccess.requirePatient(securityInfoManager, loggedInInfo, demoId,
+                        "_tickler", SecurityInfoManager.WRITE);
+            }
+
+            Date now = new Date();
+            for (Integer demoId : parsedDemos) {
+                Tickler tickler = new Tickler();
+                tickler.setDemographicNo(demoId);
+                tickler.setMessage(message);
+                tickler.setStatus(tStatus);
+                tickler.setServiceDate(parsedServiceDate);
+                tickler.setCreateDate(now);
+                tickler.setUpdateDate(now);
+                tickler.setCreator(creator);
+                tickler.setPriority(tPriority);
+                tickler.setTaskAssignedTo(task_assigned_to);
+                ticklerManager.addTickler(loggedInInfo, tickler);
             }
         }
         return "close";

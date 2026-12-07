@@ -70,7 +70,13 @@ class ForwardDemographicTickler2ActionUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_tickler"), eq("u"), (String) isNull()))
                 .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_tickler"), eq(SecurityInfoManager.WRITE), anyString()))
+                .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(loggedInInfo), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
         ticklerAttachmentService = mock(TicklerAttachmentService.class);
+        when(ticklerAttachmentService.canReadDocument(eq(loggedInInfo), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
         // Only the patient's own document belongs to them. Every other lookup answers false, as
         // the real one does for the provider's document, another patient's and a missing one.
         when(ticklerAttachmentService.belongsToPatient(loggedInInfo, DocumentType.DOC, PATIENT_DOCUMENT, null, PATIENT))
@@ -222,7 +228,53 @@ class ForwardDemographicTickler2ActionUnitTest {
                 .thenReturn(false);
 
         assertThatThrownBy(() -> forward("DOC", String.valueOf(PATIENT_DOCUMENT), String.valueOf(PATIENT)))
+                .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_tickler)");
+        verifyNoInteractions(ticklerAttachmentService);
+    }
+
+    @Test
+    @DisplayName("should refuse with SecurityException before checking document access when patient record is locked")
+    void shouldRefuseBeforeDocumentLookup_whenPatientRecordIsLocked() {
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, PATIENT)).thenReturn(false);
+
+        assertThatThrownBy(() -> forward("DOC", String.valueOf(PATIENT_DOCUMENT), String.valueOf(PATIENT)))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(ticklerAttachmentService);
+    }
+
+    @Test
+    @DisplayName("should refuse with SecurityException before checking document access when patient-scoped _tickler w is denied")
+    void shouldRefuseBeforeDocumentLookup_whenPatientTicklerWriteIsDenied() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, String.valueOf(PATIENT)))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> forward("DOC", String.valueOf(PATIENT_DOCUMENT), String.valueOf(PATIENT)))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(ticklerAttachmentService);
+    }
+
+    @Test
+    @DisplayName("should drop the patient without probing ownership when the caller cannot read the document")
+    void shouldDropPatientWithoutOwnershipProbe_whenDocumentNotReadable() {
+        when(ticklerAttachmentService.canReadDocument(loggedInInfo, PATIENT_DOCUMENT)).thenReturn(false);
+
+        String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), String.valueOf(PATIENT));
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(dropped()).isEqualTo(Boolean.TRUE);
+        verify(ticklerAttachmentService).canReadDocument(loggedInInfo, PATIENT_DOCUMENT);
+        org.mockito.Mockito.verifyNoMoreInteractions(ticklerAttachmentService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-5"})
+    @DisplayName("should drop the patient without service calls when document id is non-positive")
+    void shouldDropPatient_whenDocumentIdIsNonPositive(String docId) {
+        String result = forward("DOC", docId, String.valueOf(PATIENT));
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(dropped()).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(ticklerAttachmentService);
     }
 }

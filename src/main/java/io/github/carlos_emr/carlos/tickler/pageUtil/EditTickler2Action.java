@@ -39,8 +39,10 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerComment;
 import io.github.carlos_emr.carlos.commn.model.TicklerTextSuggest;
 import io.github.carlos_emr.carlos.commn.model.TicklerUpdate;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -51,7 +53,11 @@ import org.apache.commons.lang3.time.DateUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Edits an existing tickler (status, priority, assignee, service date, a new comment and the
@@ -75,6 +81,11 @@ public class EditTickler2Action extends ActionSupport {
     private static final String CLOSE_RESULT = "close";
     /** HTTP 409: the form was rendered from an older version of the tickler ({@link TicklerEditVersion}). */
     static final String STALE_RESULT = "staleRefused";
+    /** Maximum combined active + inactive suggestion entries accepted per updateTextSuggest request (#6838). */
+    public static final int MAX_SUGGESTIONS_PER_REQUEST = 500;
+    /** Maximum character length permitted per suggested text entry, matching the UI input maxlength (#6838). */
+    public static final int MAX_SUGGESTION_LENGTH = 100;
+    private static final String SUGGESTION_AUDIT_ACTION = "TicklerTextSuggest.update";
     private final transient TicklerManager ticklerManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient TicklerAttachmentService ticklerAttachmentService;
@@ -133,13 +144,13 @@ public class EditTickler2Action extends ActionSupport {
     protected boolean suggestedTextRoute() { return false; }
 
     public String editTickler() {
+        if (!requirePost()) return NONE;
+
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null) || loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_tickler)");
         }
-
-        if (!requirePost()) return NONE;
         try {
             return new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class))
@@ -203,19 +214,20 @@ public class EditTickler2Action extends ActionSupport {
             return "failure";
         }
 
-        // The form names the version of the tickler it was rendered from. With one, the row is
-        // locked before it is read, so the comparison and every write below see the same tickler;
-        // without one (an older page, a hand-built request) the edit is applied as before.
+        // Always load the tickler under its pessimistic row lock and enforce patient record
+        // access (including _demographic$<N>=o and _eChart$<N>=o lockouts) before version checks,
+        // attachment sync, or field mutations — even when ticklerVersion is omitted (#6720).
         String renderedVersion = request.getParameter(TicklerEditVersion.PARAMETER);
-        Tickler t = TicklerEditVersion.isPresent(renderedVersion)
-                ? ticklerManager.getTicklerForUpdate(loggedInInfo, ticklerNo)
-                : ticklerManager.getTickler(loggedInInfo, ticklerNo);
+        Tickler t = ticklerManager.getTicklerForUpdate(loggedInInfo, ticklerNo);
 
         if (t == null || t.getCreator() == null || t.getCreator().isBlank()
                 || t.getDemographicNo() == null || t.getDemographicNo() <= 0) {
             addActionError(getText("tickler.ticklerEdit.arg.error"));
             return "failure";
         }
+
+        PatientReadAccess.requirePatient(securityInfoManager, loggedInInfo, t.getDemographicNo(),
+                "_tickler", SecurityInfoManager.UPDATE);
 
         if (TicklerEditVersion.isPresent(renderedVersion) && !renderedVersion.trim().equals(TicklerEditVersion.of(t))) {
             // Someone else completed, deleted, reassigned or commented on the task after this
@@ -357,108 +369,191 @@ public class EditTickler2Action extends ActionSupport {
 
     }
 
+    /**
+     * Maintains the clinic-wide shared Tickler suggested-text catalog (creating new entries,
+     * deactivating active entries, and restoring inactive entries).
+     *
+     * <p><b>Authorization policy (#6838):</b> managing shared suggested text requires
+     * {@code _tickler w} (write privilege), matching {@link io.github.carlos_emr.carlos.tickler.gate.ViewTicklerSuggestedText2Action}
+     * and {@code ticklerSuggestedText.jsp}. Authorized clinical editors holding {@code _tickler w}
+     * (or {@code x}) retain edit access; read-only ({@code r}) and update-only ({@code u}) roles
+     * are refused consistently at both view and action boundaries.</p>
+     *
+     * <p><b>Bounds &amp; validation:</b> enforces {@link #MAX_SUGGESTIONS_PER_REQUEST} entries per
+     * request and {@link #MAX_SUGGESTION_LENGTH} characters per suggestion, rejects conflicting or
+     * unknown IDs before persisting any row, and records structured audit entries containing actor,
+     * suggestion ID, outcome, and change type without logging raw suggestion text.</p>
+     *
+     * @return String {@code close} on success, {@code failure} with HTTP 400 on invalid input, or {@link #NONE} with HTTP 405 on non-POST
+     */
     public String updateTextSuggest() {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
-            throw new SecurityException("missing required sec object (_tickler)");
-        }
-
         if (!requirePost()) {
             return NONE;
         }
 
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null) || loggedInInfo == null) {
+            if (loggedInInfo != null) {
+                auditSuggestedText(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), "none", "refused", "unauthorized");
+            }
+            throw new SecurityException("missing required sec object (_tickler)");
+        }
+
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        if (activeText == null) {
+        if (activeText == null || inactiveText == null) {
+            auditSuggestedText(loggedInInfo, providerNo, "none", "rejected", "missing_lists");
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             addActionError(getText("tickler.ticklerEdit.arg.error"));
             return "failure";
         }
 
-        if (inactiveText == null) {
+        if ((long) activeText.length + (long) inactiveText.length > MAX_SUGGESTIONS_PER_REQUEST) {
+            auditSuggestedText(loggedInInfo, providerNo, "none", "rejected", "limit_exceeded");
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             addActionError(getText("tickler.ticklerEdit.arg.error"));
-
             return "failure";
         }
 
-        TicklerTextSuggestDao ticklerTextSuggestDao = (TicklerTextSuggestDao) SpringUtils.getBean(TicklerTextSuggestDao.class);
+        TicklerTextSuggestDao ticklerTextSuggestDao = SpringUtils.getBean(TicklerTextSuggestDao.class);
         // New editors distinguish literal text (including numeric text) from existing row IDs.
         // Editors already open before an upgrade retain the legacy unprefixed format.
         boolean prefixedTextValues = "prefixed".equals(request.getParameter("suggestionValueFormat"));
 
+        List<PlannedNewSuggestion> newSuggestions = new ArrayList<>();
+        Map<Integer, PlannedStateChange> existingChanges = new LinkedHashMap<>();
 
-        for (String activeTextStr : activeText) {
-            boolean newText = prefixedTextValues && activeTextStr != null && activeTextStr.startsWith("text:");
-            String text = newText ? activeTextStr.substring(5) : activeTextStr;
-            // Accept legacy empty-list markers while preserving prefixed literal "0" text.
-            if (text == null || text.isBlank() || (!newText && "0".equals(text))) {
-                continue;
-            }
-            Integer textSuggestId = null;
-            if (!newText) {
-                try {
-                    textSuggestId = Integer.parseInt(text);
-                } catch (NumberFormatException e) {
-                    // Legacy nonnumeric values are new suggestions. Never log clinical text.
-                }
-            }
-
-            TicklerTextSuggest ts = null;
-            if (textSuggestId != null) {
-                ts = ticklerTextSuggestDao.find(textSuggestId);
-            }
-            if (ts == null) {
-                ts = new TicklerTextSuggest();
-                ts.setActive(true);
-                ts.setCreateDate(new Date());
-                ts.setCreator(providerNo);
-                ts.setSuggestedText(text);
-                ticklerTextSuggestDao.persist(ts);
-            } else {
-                ts.setActive(true);
-                ticklerTextSuggestDao.merge(ts);
-            }
+        if (!planSuggestionList(loggedInInfo, providerNo, ticklerTextSuggestDao, activeText, true,
+                prefixedTextValues, newSuggestions, existingChanges)
+                || !planSuggestionList(loggedInInfo, providerNo, ticklerTextSuggestDao, inactiveText, false,
+                prefixedTextValues, newSuggestions, existingChanges)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            return "failure";
         }
 
+        Date now = new Date();
+        for (PlannedNewSuggestion planned : newSuggestions) {
+            TicklerTextSuggest ts = new TicklerTextSuggest();
+            ts.setActive(planned.targetActive());
+            ts.setCreateDate(now);
+            ts.setCreator(providerNo);
+            ts.setSuggestedText(planned.text());
+            ticklerTextSuggestDao.persist(ts);
+            String suggestionId = ts.getId() != null ? String.valueOf(ts.getId()) : "new";
+            auditSuggestedText(loggedInInfo, providerNo, suggestionId, "permitted",
+                    planned.targetActive() ? "create_active" : "create_inactive");
+        }
 
-        for (String inactiveTextStr : inactiveText) {
-            boolean newText = prefixedTextValues && inactiveTextStr != null && inactiveTextStr.startsWith("text:");
-            String text = newText ? inactiveTextStr.substring(5) : inactiveTextStr;
-            // Accept legacy empty-list markers while preserving prefixed literal "0" text.
-            if (text == null || text.isBlank() || (!newText && "0".equals(text))) {
-                continue;
-            }
-            Integer textSuggestId = null;
-            if (!newText) {
-                try {
-                    textSuggestId = Integer.parseInt(text);
-                } catch (NumberFormatException e) {
-                    // Legacy nonnumeric values are new suggestions. Never log clinical text.
-                }
-            }
-
-            TicklerTextSuggest ts = null;
-            if (textSuggestId != null) {
-                ts = ticklerTextSuggestDao.find(textSuggestId);
-            }
-            if (ts == null) {
-                ts = new TicklerTextSuggest();
-                ts.setActive(false);
-                ts.setCreateDate(new Date());
-                ts.setCreator(providerNo);
-                ts.setSuggestedText(text);
-                ticklerTextSuggestDao.persist(ts);
-            } else {
-                ts.setActive(false);
+        for (PlannedStateChange change : existingChanges.values()) {
+            TicklerTextSuggest ts = change.entity();
+            boolean targetActive = change.targetActive();
+            if (!Boolean.valueOf(targetActive).equals(ts.getActive())) {
+                ts.setActive(targetActive);
                 ticklerTextSuggestDao.merge(ts);
+                auditSuggestedText(loggedInInfo, providerNo, String.valueOf(ts.getId()), "permitted",
+                        targetActive ? "restore" : "deactivate");
             }
-
         }
 
         return CLOSE_RESULT;
+    }
+
+    private record PlannedNewSuggestion(boolean targetActive, String text) { }
+
+    private record PlannedStateChange(TicklerTextSuggest entity, boolean targetActive) { }
+
+    private boolean planSuggestionList(LoggedInInfo loggedInInfo,
+                                       String providerNo,
+                                       TicklerTextSuggestDao dao,
+                                       String[] values,
+                                       boolean targetActive,
+                                       boolean prefixedTextValues,
+                                       List<PlannedNewSuggestion> newSuggestions,
+                                       Map<Integer, PlannedStateChange> existingChanges) {
+        for (String rawValue : values) {
+            boolean newText = prefixedTextValues && rawValue != null && rawValue.startsWith("text:");
+            String text = newText ? rawValue.substring(5) : rawValue;
+            // Accept legacy empty-list markers while preserving prefixed literal "0" text.
+            if (text == null || text.isBlank() || (!newText && "0".equals(text))) {
+                continue;
+            }
+            if (newText) {
+                if (text.length() > MAX_SUGGESTION_LENGTH) {
+                    auditSuggestedText(loggedInInfo, providerNo, "none", "rejected", "invalid_length");
+                    return false;
+                }
+                newSuggestions.add(new PlannedNewSuggestion(targetActive, text));
+                continue;
+            }
+
+            Integer textSuggestId = null;
+            try {
+                textSuggestId = Integer.valueOf(text.trim());
+            } catch (NumberFormatException e) {
+                if (prefixedTextValues) {
+                    auditSuggestedText(loggedInInfo, providerNo, "none", "rejected", "invalid_id");
+                    return false;
+                }
+                // Legacy nonnumeric values are new suggestions. Never log clinical text.
+            }
+
+            if (prefixedTextValues) {
+                if (textSuggestId == null || textSuggestId <= 0) {
+                    auditSuggestedText(loggedInInfo, providerNo,
+                            textSuggestId == null ? "none" : String.valueOf(textSuggestId), "rejected", "invalid_id");
+                    return false;
+                }
+                TicklerTextSuggest existing = dao.find(textSuggestId);
+                if (existing == null) {
+                    auditSuggestedText(loggedInInfo, providerNo, String.valueOf(textSuggestId), "rejected", "invalid_id");
+                    return false;
+                }
+                if (!registerExistingSuggestion(loggedInInfo, providerNo, existing, targetActive, existingChanges)) {
+                    return false;
+                }
+                continue;
+            }
+
+            TicklerTextSuggest existing = (textSuggestId != null && textSuggestId > 0) ? dao.find(textSuggestId) : null;
+            if (existing != null) {
+                if (!registerExistingSuggestion(loggedInInfo, providerNo, existing, targetActive, existingChanges)) {
+                    return false;
+                }
+            } else {
+                if (text.length() > MAX_SUGGESTION_LENGTH) {
+                    auditSuggestedText(loggedInInfo, providerNo, "none", "rejected", "invalid_length");
+                    return false;
+                }
+                newSuggestions.add(new PlannedNewSuggestion(targetActive, text));
+            }
+        }
+        return true;
+    }
+
+    private boolean registerExistingSuggestion(LoggedInInfo loggedInInfo,
+                                               String providerNo,
+                                               TicklerTextSuggest existing,
+                                               boolean targetActive,
+                                               Map<Integer, PlannedStateChange> existingChanges) {
+        Integer id = existing.getId();
+        PlannedStateChange previous = existingChanges.get(id);
+        if (previous != null && previous.targetActive() != targetActive) {
+            auditSuggestedText(loggedInInfo, providerNo, String.valueOf(id), "rejected", "conflicting_state");
+            return false;
+        }
+        existingChanges.put(id, new PlannedStateChange(existing, targetActive));
+        return true;
+    }
+
+    private void auditSuggestedText(LoggedInInfo loggedInInfo, String actor, String suggestionId,
+                                    String outcome, String changeType) {
+        LogAction.addLogSynchronous(loggedInInfo, SUGGESTION_AUDIT_ACTION,
+                "actor=" + LogSafe.sanitize(actor)
+                        + ",suggestionId=" + LogSafe.sanitize(suggestionId)
+                        + ",outcome=" + outcome
+                        + ",changeType=" + changeType);
     }
 
     /** Reject safe-method requests before changing ticklers or suggested text. */

@@ -50,8 +50,10 @@
     if (!authed) {
         return;
     }
-    if (session.getAttribute("user") == null)
+    if (session.getAttribute("user") == null) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
 %>
 <%!
     TicklerTextSuggestDao ticklerTextSuggestDao = SpringUtils.getBean(TicklerTextSuggestDao.class);
@@ -117,7 +119,7 @@
         function addToList(listName, srcId) {
             var dst = document.getElementsByName(listName)[0];
             var src = document.getElementById(srcId);
-            if (src.value.trim() === "") {
+            if (src.value.trim() === "" || src.value.length > 100) {
                 src.focus();
                 return;
             }

@@ -82,6 +82,9 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.managers.TicklerManager" %>
 <%@page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.PatientRecordAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.tickler.gate.ViewTicklerEdit2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService" %>
 <%@ page import="io.github.carlos_emr.carlos.tickler.pageUtil.TicklerEditVersion" %>
@@ -90,6 +93,7 @@
     TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
     DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
     TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
+    SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -114,12 +118,21 @@
     }
 %>
 <%
-    String ticklerNoStr = request.getParameter("tickler_no");
-
     Integer ticklerNo = null;
-    try {
-        ticklerNo = Integer.valueOf(ticklerNoStr);
-    } catch (NumberFormatException ignored) {
+    Object authorizedTicklerAttr = request.getAttribute(ViewTicklerEdit2Action.AUTHORIZED_TICKLER_ATTRIBUTE);
+    if (authorizedTicklerAttr instanceof Integer authorizedId && authorizedId > 0) {
+        ticklerNo = authorizedId;
+    } else {
+        String ticklerNoStr = request.getParameter("tickler_no");
+        try {
+            if (ticklerNoStr != null) {
+                int parsed = Integer.parseInt(ticklerNoStr.trim());
+                if (parsed > 0) {
+                    ticklerNo = parsed;
+                }
+            }
+        } catch (NumberFormatException ignored) {
+        }
     }
 
     Tickler t = null;
@@ -129,6 +142,10 @@
         if (t == null) {
             response.sendRedirect(request.getContextPath() + "/errorpage");
             return;
+        }
+        if (t.getDemographicNo() != null && t.getDemographicNo() > 0) {
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                    Integer.toString(t.getDemographicNo()), "_tickler", SecurityInfoManager.WRITE);
         }
         d = demographicManager.getDemographicWithExt(loggedInInfo, t.getDemographicNo());
     } else {
