@@ -214,7 +214,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         
         <script type="text/javascript" >
         	var ctx = '${ ctx }';
