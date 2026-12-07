@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidator.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.37209302325581,
-    "instructions": 91.76755447941889,
-    "branches": 71.68141592920354,
-    "sourceBlob": "36832091abe821871e077dd2cc50ce6698853e41"
+    "lines": 89.56043956043956,
+    "instructions": 92.56756756756756,
+    "branches": 74.16666666666667,
+    "sourceBlob": "1593105f427afc6380aaeb2ce1bee87a6de3ddac"
   },
-  "evidenceSha256": "38b2b26e0558417dca144ffe5baa512830d7fcb1f4d1c2e4882ec9c0980a69b0"
+  "evidenceSha256": "0ec39c74ff6368a27839fc40771ab04d3abff77ec194812c378cf2ba5e05da36"
 }

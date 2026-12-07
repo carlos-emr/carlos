@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/LegacyBcTeleplanExportService.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.61111111111111,
-    "instructions": 92.76315789473684,
-    "branches": 75.0,
-    "sourceBlob": "a181ba4d736c706fc40bd98ca216447214e4c184"
+    "lines": 98.66666666666667,
+    "instructions": 93.01587301587301,
+    "branches": 76.53061224489795,
+    "sourceBlob": "2975d2b8c1c9ab7e39b289b45ce85ee27f04bc8a"
   },
-  "evidenceSha256": "38b2b26e0558417dca144ffe5baa512830d7fcb1f4d1c2e4882ec9c0980a69b0"
+  "evidenceSha256": "0ec39c74ff6368a27839fc40771ab04d3abff77ec194812c378cf2ba5e05da36"
 }
