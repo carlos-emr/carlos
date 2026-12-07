@@ -172,6 +172,21 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         assertThat(clinicLiterals.parameters()).containsExactly("999998", "O'Brien 999998-' OR '1'='1");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"(10,invalid)", "(2147483648)", "(10,)", "(10,,20)"})
+    void shouldRejectMalformedExcludedPatientLists(String value) {
+        Parameter excluded = new Parameter();
+        excluded.setId("excludedPatient");
+        excluded.setValue(new String[]{value});
+        DrilldownQueryHandler handler = new DrilldownQueryHandler();
+        handler.setParameters(List.of(excluded));
+
+        assertThatThrownBy(() -> handler.buildBoundQuery(
+                "SELECT demographic_no FROM demographic WHERE demographic_no NOT IN ${excludedPatient}"))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Excluded patient IDs must be 32-bit integers");
+    }
+
     @Test
     @DisplayName("should execute DrilldownQueryHandler via bounded JDBC and filter locked patients")
     void shouldFilterLockedPatients_inDrilldownQueryHandlerExecution() throws Exception {
