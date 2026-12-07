@@ -20320,6 +20320,26 @@
       "notes": "#6878: the CDM Indicators (diab3) print with show=outOfRange keeps a HIGH 1 BP reading although diab3 gives HIGH 1 no colour, keeps and colours a HIGH reading, and hides an in-range one."
     },
     {
+      "name": "edoc-legacy-charset",
+      "script": "scripts/edoc-legacy-charset-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [
+        "TEST_PASSWORD",
+        "TEST_PIN",
+        "MYSQL_PASSWORD",
+        "DOCUMENT_DIR"
+      ],
+      "fixtures": "Owns the synthetic patient and two windows-1252 HTML documents stored as bare text/html files in DOCUMENT_DIR (one with <meta charset=\"iso-8859-1\">, one with no declaration); removes the files, document and ctl_document rows and the views' read audit rows, and asserts them gone. SKIPs when DOCUMENT_DIR is not writable.",
+      "notes": "#6970 review: the sandboxed eDoc viewer passes the document as srcdoc text, so the server decodes stored bytes as a browser would; a legacy windows-1252 upload shows its accented letters, degree, micro and euro signs instead of U+FFFD."
+    },
+    {
       "name": "report-dashboard-scratch-security",
       "script": "scripts/report-dashboard-scratch-security-playwright-checks.js",
       "tiers": [
