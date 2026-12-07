@@ -187,7 +187,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
                 "select distinct g.mygroup_no from mygroup g	" +
                         " inner join provider p on p.provider_no = g.provider_no and p.status = 1 " +
                         " inner join providersite ps on ps.provider_no = g.provider_no " +
-                        " inner join site s on s.site_id = ps.site_id " +
+                        " inner join site s on s.site_id = ps.site_id and s.status = 1 " +
                         " where  s.name = ?1 ");
         query.setParameter(1, location);
 
@@ -205,7 +205,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
                 "select distinct p.provider_no	" +
                         " from provider p " +
                         " inner join providersite ps on ps.provider_no = p.provider_no " +
-                        " inner join site s on s.site_id = ps.site_id " +
+                        " inner join site s on s.site_id = ps.site_id and s.status = 1 " +
                         " where  s.name = ?1 ");
         query.setParameter(1, location);
 
@@ -223,6 +223,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
                 "select distinct p.provider_no	" +
                         " from provider p " +
                         " inner join providersite ps on ps.provider_no = p.provider_no and p.status = 1" +
+                        " inner join site s on s.site_id = ps.site_id and s.status = 1 " +
                         " where ps.site_id in (select site_id from providersite where provider_no = ?1)");
         query.setParameter(1, providerNo);
 
@@ -239,6 +240,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
                 "select distinct g.mygroup_no from mygroup g	" +
                         " inner join provider p on p.provider_no = g.provider_no and p.status = 1 " +
                         " inner join providersite ps on ps.provider_no = g.provider_no " +
+                        " inner join site s on s.site_id = ps.site_id and s.status = 1 " +
                         " where ps.site_id in (select site_id from providersite where provider_no = ?1)");
         query.setParameter(1, providerNo);
 
@@ -251,7 +253,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
 
     @Override
     public Long site_searchmygroupcount(String myGroupNo, String siteName) {
-        Query query = entityManager.createNativeQuery("select count(provider_no) from mygroup where mygroup_no=:groupno  and provider_no in (select ps.provider_no from providersite ps inner join site s on ps.site_id = s.site_id where s.name = :sitename)");
+        Query query = entityManager.createNativeQuery("select count(provider_no) from mygroup where mygroup_no=:groupno  and provider_no in (select ps.provider_no from providersite ps inner join site s on ps.site_id = s.site_id and s.status = 1 where s.name = :sitename)");
         query.setParameter("groupno", myGroupNo);
         query.setParameter("sitename", siteName);
 
@@ -281,6 +283,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
                 "select distinct g.mygroup_no from mygroup g	" +
                         " inner join provider p on p.provider_no = g.provider_no and p.status = 1 " +
                         " inner join providersite ps on ps.provider_no = g.provider_no " +
+                        " inner join site s on s.site_id = ps.site_id and s.status = 1 " +
                         " where ps.site_id in (select site_id from providersite where provider_no = ?1)");
         query.setParameter(1, groupNo);
 
@@ -294,7 +297,8 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         Query query = entityManager.createNativeQuery(
                 "select distinct g.mygroup_no from mygroup g	" +
                         " inner join provider p on p.provider_no = g.provider_no and p.status = 1 " +
-                        " inner join providersite ps on ps.provider_no = g.provider_no");
+                        " inner join providersite ps on ps.provider_no = g.provider_no " +
+                        " inner join site s on s.site_id = ps.site_id and s.status = 1");
 
         groupList = query.getResultList();
         return groupList;

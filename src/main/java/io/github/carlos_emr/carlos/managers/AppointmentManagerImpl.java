@@ -36,13 +36,18 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.ProviderScopeResolver;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.LookupListDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.appointment.dto.AppointmentListItemDTO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
@@ -51,6 +56,7 @@ import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -71,21 +77,55 @@ public class AppointmentManagerImpl implements AppointmentManager {
     private SecurityInfoManager securityInfoManager;
     @Autowired
     private AppointmentArchiveDao appointmentArchiveDao;
+    @Autowired(required = false)
+    private ProviderDataDao providerDataDao;
 
+    private Optional<Set<String>> resolveAllowedProviders(LoggedInInfo loggedInInfo) {
+        return ProviderScopeResolver.resolveAllowedProviderNos(
+                securityInfoManager,
+                () -> providerDataDao != null ? providerDataDao : SpringUtils.getBean(ProviderDataDao.class),
+                loggedInInfo,
+                false,
+                io.github.carlos_emr.carlos.commn.IsPropertiesOn::isMultisitesEnable);
+    }
+
+    private void requireProviderInScope(LoggedInInfo loggedInInfo, String providerNo) {
+        Optional<Set<String>> allowed = resolveAllowedProviders(loggedInInfo);
+        if (!ProviderScopeResolver.isProviderInScope(allowed, providerNo)) {
+            throw new SecurityException("Appointment access denied");
+        }
+    }
+
+    private boolean isPatientAppointmentReadable(LoggedInInfo loggedInInfo, int demographicNo,
+                                                 HashMap<Integer, Boolean> decisions) {
+        if (demographicNo <= 0) {
+            return true;
+        }
+        return decisions.computeIfAbsent(demographicNo, id ->
+                securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", id.toString())
+                        && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, id));
+    }
 
     public List<Appointment> getAppointmentHistoryWithoutDeleted(LoggedInInfo loggedInInfo, Integer demographicNo, Integer offset, Integer limit) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
             throw new RuntimeException("Access Denied");
         }
+        if (demographicNo != null && demographicNo > 0) {
+            AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, demographicNo, "r");
+        }
+        Optional<Set<String>> allowedProviders = resolveAllowedProviders(loggedInInfo);
 
         List<Appointment> result = new ArrayList<Appointment>();
         StringBuilder ids = new StringBuilder();
 
         List<Appointment> nonDeleted = appointmentDao.getAppointmentHistory(demographicNo, offset, limit);
         for (Appointment tmp : nonDeleted) {
-            ids.append(tmp.getId() + ",");
+            if (!ProviderScopeResolver.isProviderInScope(allowedProviders, tmp.getProviderNo())) {
+                continue;
+            }
+            ids.append(tmp.getId()).append(",");
+            result.add(tmp);
         }
-        result.addAll(nonDeleted);
 
         //--- log action ---
         if (result.size() > 0) {
@@ -99,22 +139,32 @@ public class AppointmentManagerImpl implements AppointmentManager {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
             throw new RuntimeException("Access Denied");
         }
+        if (demographicNo != null && demographicNo > 0) {
+            AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, demographicNo, "r");
+        }
+        Optional<Set<String>> allowedProviders = resolveAllowedProviders(loggedInInfo);
 
         List<Object> result = new ArrayList<Object>();
         StringBuilder ids = new StringBuilder();
 
         List<Appointment> nonDeleted = appointmentDao.getAppointmentHistory(demographicNo, offset, limit);
         for (Appointment tmp : nonDeleted) {
-            ids.append(tmp.getId() + ",");
+            if (!ProviderScopeResolver.isProviderInScope(allowedProviders, tmp.getProviderNo())) {
+                continue;
+            }
+            ids.append(tmp.getId()).append(",");
+            result.add(tmp);
         }
-        result.addAll(nonDeleted);
 
         List<AppointmentArchive> deleted = appointmentDao.getDeletedAppointmentHistory(demographicNo, offset, limit);
 
         for (AppointmentArchive aa : deleted) {
+            if (!ProviderScopeResolver.isProviderInScope(allowedProviders, aa.getProviderNo())) {
+                continue;
+            }
             if (!hasAppointmentNo(result, aa.getAppointmentNo()) && !aaIsAlreadyInList(result, aa)) {
                 result.add(aa);
-                ids.append(aa.getId() + ",");
+                ids.append(aa.getId()).append(",");
             }
         }
 
@@ -159,6 +209,7 @@ public class AppointmentManagerImpl implements AppointmentManager {
         }
 
         AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, appointment.getDemographicNo(), "w");
+        requireProviderInScope(loggedInInfo, appointment.getProviderNo());
         appointmentDao.persist(appointment);
 
         LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.saveAppointment", "id=" + appointment.getId());
@@ -170,8 +221,12 @@ public class AppointmentManagerImpl implements AppointmentManager {
             throw new RuntimeException("Access Denied");
         }
 
+        AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, appointment.getDemographicNo(), "w");
+        requireProviderInScope(loggedInInfo, appointment.getProviderNo());
         Appointment existing = appointmentDao.find(appointment.getId());
         if (existing != null) {
+            AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, existing.getDemographicNo(), "w");
+            requireProviderInScope(loggedInInfo, existing.getProviderNo());
             appointmentArchiveDao.archiveAppointment(existing);
         }
         appointmentDao.merge(appointment);
@@ -188,6 +243,7 @@ public class AppointmentManagerImpl implements AppointmentManager {
         Appointment existing = appointmentDao.findForUpdate(apptNo);
         if (existing != null) {
             AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, existing.getDemographicNo(), "d");
+            requireProviderInScope(loggedInInfo, existing.getProviderNo());
             appointmentArchiveDao.archiveAppointment(existing);
         }
 
@@ -204,7 +260,10 @@ public class AppointmentManagerImpl implements AppointmentManager {
 
 
         Appointment appt = appointmentDao.find(apptNo);
-        if (appt != null) AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, appt.getDemographicNo(), "r");
+        if (appt != null) {
+            AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, appt.getDemographicNo(), "r");
+            requireProviderInScope(loggedInInfo, appt.getProviderNo());
+        }
 
         LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.getAppointment", "id=" + apptNo);
 
@@ -218,6 +277,8 @@ public class AppointmentManagerImpl implements AppointmentManager {
 
         Appointment appt = appointmentDao.find(apptNo);
         if (appt != null) {
+            AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, appt.getDemographicNo(), "w");
+            requireProviderInScope(loggedInInfo, appt.getProviderNo());
             appointmentArchiveDao.archiveAppointment(appt);
 
             appt.setStatus(status);
@@ -232,9 +293,14 @@ public class AppointmentManagerImpl implements AppointmentManager {
 
 
     public Appointment updateAppointmentType(LoggedInInfo loggedInInfo, int apptNo, String type) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
+            throw new RuntimeException("Access Denied");
+        }
 
         Appointment appt = appointmentDao.find(apptNo);
         if (appt != null) {
+            AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, appt.getDemographicNo(), "w");
+            requireProviderInScope(loggedInInfo, appt.getProviderNo());
             appointmentArchiveDao.archiveAppointment(appt);
 
             appt.setType(type);
@@ -248,9 +314,14 @@ public class AppointmentManagerImpl implements AppointmentManager {
     }
 
     public Appointment updateAppointmentUrgency(LoggedInInfo loggedInInfo, int apptNo, String urgency) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
+            throw new RuntimeException("Access Denied");
+        }
 
         Appointment appt = appointmentDao.find(apptNo);
         if (appt != null) {
+            AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, appt.getDemographicNo(), "w");
+            requireProviderInScope(loggedInInfo, appt.getProviderNo());
             appointmentArchiveDao.archiveAppointment(appt);
 
             appt.setUrgency(urgency);
@@ -298,11 +369,15 @@ public class AppointmentManagerImpl implements AppointmentManager {
      * @param year         the calendar year
      * @param month        the zero-based calendar month ({@code 0} = January)
      * @return the matching appointments, or an empty list when none are found
-     * @throws SecurityException if the caller lacks {@code _appointment} read
+     * @throws SecurityException if the caller lacks {@code _appointment} read or provider scope
      */
     public List<Appointment> findMonthlyAppointments(LoggedInInfo loggedInInfo, String providerNo, int year, int month) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
             throw new SecurityException("missing required sec object (_appointment)");
+        }
+        Optional<Set<String>> allowedProviders = resolveAllowedProviders(loggedInInfo);
+        if (!ProviderScopeResolver.isProviderInScope(allowedProviders, providerNo)) {
+            throw new SecurityException("Appointment access denied");
         }
 
         Calendar cal = Calendar.getInstance();
@@ -327,13 +402,36 @@ public class AppointmentManagerImpl implements AppointmentManager {
 
         logger.info("monthly - checking from " + startDate + " (inclusive) to " + endDate + " (exclusive)");
 
-        List<Appointment> results = appointmentDao.findByDateRangeAndProvider(startDate, endDate, providerNo);
+        List<Appointment> rawResults = appointmentDao.findByDateRangeAndProvider(startDate, endDate, providerNo);
+        List<Appointment> results = filterReadableAppointments(loggedInInfo, allowedProviders, rawResults);
 
         if (results.size() > 0) {
             LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.findMonthlyAppointments", "");
         }
 
         return results;
+    }
+
+    private List<Appointment> filterReadableAppointments(LoggedInInfo loggedInInfo,
+                                                         Optional<Set<String>> allowedProviders,
+                                                         List<Appointment> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return rows == null ? new ArrayList<>() : rows;
+        }
+        List<Appointment> permitted = new ArrayList<>(rows.size());
+        HashMap<Integer, Boolean> decisions = new HashMap<>();
+        for (Appointment row : rows) {
+            if (row == null) {
+                continue;
+            }
+            if (!ProviderScopeResolver.isProviderInScope(allowedProviders, row.getProviderNo())) {
+                continue;
+            }
+            if (isPatientAppointmentReadable(loggedInInfo, row.getDemographicNo(), decisions)) {
+                permitted.add(row);
+            }
+        }
+        return permitted.size() == rows.size() ? rows : permitted;
     }
 
     public String getNextAppointmentDate(Integer demographicNo) {
@@ -364,9 +462,31 @@ public class AppointmentManagerImpl implements AppointmentManager {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
+        Optional<Set<String>> allowedProviders = resolveAllowedProviders(loggedInInfo);
+        if (!ProviderScopeResolver.isProviderInScope(allowedProviders, providerNo)) {
+            throw new SecurityException("Appointment access denied");
+        }
         LogAction.addLogSynchronous(loggedInInfo, "AppointmentManager.getDayAppointmentDTOs",
                 "date=" + date + ", providerNo=" + providerNo);
-        return appointmentDao.findDayAppointmentDTOs(date, providerNo);
+        List<AppointmentListItemDTO> rows = appointmentDao.findDayAppointmentDTOs(date, providerNo);
+        if (rows == null || rows.isEmpty()) {
+            return rows;
+        }
+        List<AppointmentListItemDTO> permitted = new ArrayList<>(rows.size());
+        HashMap<Integer, Boolean> decisions = new HashMap<>();
+        for (AppointmentListItemDTO dto : rows) {
+            if (dto == null) {
+                continue;
+            }
+            if (dto.getProviderNo() != null && !ProviderScopeResolver.isProviderInScope(allowedProviders, dto.getProviderNo())) {
+                continue;
+            }
+            int demoNo = dto.getDemographicNo() == null ? 0 : dto.getDemographicNo();
+            if (isPatientAppointmentReadable(loggedInInfo, demoNo, decisions)) {
+                permitted.add(dto);
+            }
+        }
+        return permitted.size() == rows.size() ? rows : permitted;
     }
 
 }

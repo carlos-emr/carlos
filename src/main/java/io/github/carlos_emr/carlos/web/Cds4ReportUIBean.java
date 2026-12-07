@@ -36,10 +36,15 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import org.owasp.encoder.Encode;
+import java.util.Optional;
+import java.util.Set;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramFacilityScopeResolver;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.ProviderScopeResolver;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsClientFormDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsClientFormDataDao;
@@ -47,6 +52,7 @@ import io.github.carlos_emr.carlos.commn.dao.CdsFormOptionDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsHospitalisationDaysDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FunctionalCentreDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.CdsClientForm;
 import io.github.carlos_emr.carlos.commn.model.CdsClientFormData;
@@ -54,9 +60,11 @@ import io.github.carlos_emr.carlos.commn.model.CdsFormOption;
 import io.github.carlos_emr.carlos.commn.model.CdsHospitalisationDays;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FunctionalCentre;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.AccumulatorMap;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.DateUtils;
@@ -143,28 +151,57 @@ public final class Cds4ReportUIBean {
     private HashSet<String> providerIdsToReportOn = null;
     private HashSet<Integer> programIdsToReportOn = null;
     private LoggedInInfo loggedInInfo = null;
+    private Set<Integer> authorizedProgramIds = Set.of();
+    private Optional<Set<String>> allowedProviders = Optional.empty();
+    private final Map<Integer, Boolean> readableClientCache = new HashMap<>();
 
     /**
      * End dates should be treated as inclusive.
      */
     public Cds4ReportUIBean(LoggedInInfo loggedInInfo, String functionalCentreId, Date startDate, Date endDateInclusive, String[] providerIdList, HashSet<Integer> programIds) {
-
+        Integer currentFacilityId = ProgramFacilityScopeResolver.requireCurrentFacilityId(loggedInInfo);
         this.loggedInInfo = loggedInInfo;
         this.startDate.setTime(startDate);
         this.endDateExclusive.setTime(endDateInclusive);
         this.endDateExclusive.add(GregorianCalendar.DAY_OF_YEAR, 1); // add 1 to make exclusive
 
-        // put providerId's in a Hash for quicker searches.
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        this.allowedProviders = ProviderScopeResolver.resolveAllowedProviderNos(
+                securityInfoManager,
+                () -> SpringUtils.getBean(ProviderDataDao.class),
+                loggedInInfo,
+                false,
+                IsPropertiesOn::isMultisitesEnable);
+        this.authorizedProgramIds = ProgramFacilityScopeResolver.resolveAuthorizedProgramIds(
+                loggedInInfo,
+                SpringUtils.getBean(ProgramProviderDAO.class),
+                programDao);
+
+        // put providerId's in a Hash for quicker searches and verify site/team scope.
         if (providerIdList != null) {
             providerIdsToReportOn = new HashSet<String>();
             for (String s : providerIdList) {
+                if (!ProviderScopeResolver.isProviderInScope(allowedProviders, s)) {
+                    throw new SecurityException("Requested provider is outside active site or team scope");
+                }
                 providerIdsToReportOn.add(s);
             }
         }
 
+        if (programIds != null) {
+            for (Integer requestedProgramId : programIds) {
+                Program program = requestedProgramId == null ? null : programDao.getProgram(requestedProgramId);
+                if (!ProgramFacilityScopeResolver.isProgramAuthorized(program, currentFacilityId, authorizedProgramIds)) {
+                    throw new SecurityException("Requested program is outside current facility or provider program domain");
+                }
+            }
+        }
         programIdsToReportOn = programIds;
 
         functionalCentre = functionalCentreDao.find(functionalCentreId);
+        if (functionalCentre == null) {
+            throw new SecurityException("Functional centre not found in current facility");
+        }
 
         admissionMap = getAdmissionMap();
 
@@ -172,18 +209,38 @@ public final class Cds4ReportUIBean {
     }
 
     public String getFunctionalCentreDescription() {
-        return (Encode.forHtml(functionalCentre.getAccountId() + ", " + functionalCentre.getDescription()));
+        return (SafeEncode.forHtml(functionalCentre.getAccountId() + ", " + functionalCentre.getDescription()));
     }
 
     public String getDateRangeForDisplay() {
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd");
         GregorianCalendar displayEndDate = (GregorianCalendar) endDateExclusive.clone();
         displayEndDate.add(GregorianCalendar.DAY_OF_YEAR, -1);
-        return (Encode.forHtml(simpleDateFormat.format(startDate.getTime()) + " to " + simpleDateFormat.format(displayEndDate.getTime()) + " (inclusive)"));
+        return (SafeEncode.forHtml(simpleDateFormat.format(startDate.getTime()) + " to " + simpleDateFormat.format(displayEndDate.getTime()) + " (inclusive)"));
     }
 
     public static List<CdsFormOption> getCdsFormOptions() {
         return (cdsFormOptionDao.findByVersion("4"));
+    }
+
+    private boolean isClientReadable(Integer clientId) {
+        if (clientId == null) {
+            return false;
+        }
+        return readableClientCache.computeIfAbsent(clientId, id -> {
+            SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, id)
+                    || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, id)) {
+                return false;
+            }
+            if (allowedProviders.isPresent()) {
+                Demographic demo = demographicDao.getDemographicById(id);
+                if (demo == null || !ProviderScopeResolver.isProviderInScope(allowedProviders, demo.getProviderNo())) {
+                    return false;
+                }
+            }
+            return true;
+        });
     }
 
     private SingleMultiAdmissions getAdmissionsSortedSingleMulti() {
@@ -275,10 +332,12 @@ public final class Cds4ReportUIBean {
 
         // put admissions into map so it's easier to retrieve by id.
         HashMap<Integer, Admission> admissionMap = new HashMap<Integer, Admission>();
+        Integer currentFacilityId = loggedInInfo.getCurrentFacility().getId();
 
-        List<Program> programs = programDao.getProgramsByFacilityIdAndFunctionalCentreId(loggedInInfo.getCurrentFacility().getId(), functionalCentre.getId());
+        List<Program> programs = programDao.getProgramsByFacilityIdAndFunctionalCentreId(currentFacilityId, functionalCentre.getId());
 
         for (Program program : programs) {
+            if (!ProgramFacilityScopeResolver.isProgramAuthorized(program, currentFacilityId, authorizedProgramIds)) continue;
             if (programIdsToReportOn != null && !programIdsToReportOn.contains(program.getId())) continue;
 
             List<Admission> admissions = admissionDao.getAdmissionsByProgramAndDate(program.getId(), startDate.getTime(), endDateExclusive.getTime());
@@ -286,19 +345,23 @@ public final class Cds4ReportUIBean {
             logger.debug("corresponding cds admissions count (before providers filter) :" + admissions.size());
 
             for (Admission admission : admissions) {
+                if (!isClientReadable(admission.getClientId())) {
+                    continue;
+                }
                 if (isAdmissionForSelectedProviders(admission)) {
                     admissionMap.put(admission.getId().intValue(), admission);
                     logger.debug("valid cds admission, id=" + admission.getId());
                 } else {
                     //get latest CDS for this patient
 
-                    CdsClientForm form = cdsClientFormDao.findLatestByFacilityClient(loggedInInfo.getCurrentFacility().getId(), admission.getClientId());
+                    CdsClientForm form = cdsClientFormDao.findLatestByFacilityClient(currentFacilityId, admission.getClientId());
 
-                    if (!form.getProviderNo().equals(admission.getProviderNo())) {
+                    if (form != null && !form.getProviderNo().equals(admission.getProviderNo())) {
                         //we know the providers who did the latest one isn't the one that did the admission, and this gets missed in the report.
                         //lets add the admission in this case of a staff change...if the providers is in our list
 
-                        if (providerIdsToReportOn != null && providerIdsToReportOn.contains(form.getProviderNo())) {
+                        if (ProviderScopeResolver.isProviderInScope(allowedProviders, form.getProviderNo())
+                                && (providerIdsToReportOn == null || providerIdsToReportOn.contains(form.getProviderNo()))) {
                             admissionMap.put(admission.getId().intValue(), admission);
                         }
 
@@ -313,6 +376,9 @@ public final class Cds4ReportUIBean {
     }
 
     private boolean isAdmissionForSelectedProviders(Admission admission) {
+        if (!ProviderScopeResolver.isProviderInScope(allowedProviders, admission.getProviderNo())) {
+            return false;
+        }
         if (providerIdsToReportOn == null) return (true);
 
         return (providerIdsToReportOn.contains(admission.getProviderNo()));

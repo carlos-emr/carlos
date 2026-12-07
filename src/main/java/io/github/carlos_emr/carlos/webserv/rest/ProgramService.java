@@ -33,8 +33,12 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -44,9 +48,11 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.apache.commons.lang3.time.DateFormatUtils;
 import io.github.carlos_emr.carlos.utility.IsoDates;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramFacilityScopeResolver;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -77,6 +83,34 @@ public class ProgramService extends AbstractServiceImpl {
         this.securityInfoManager = securityInfoManager;
     }
 
+    private Set<Integer> resolveAuthorizedFacilityProgramIds(LoggedInInfo loggedInInfo) {
+        if (loggedInInfo == null
+                || loggedInInfo.getLoggedInProviderNo() == null
+                || loggedInInfo.getCurrentFacility() == null
+                || loggedInInfo.getCurrentFacility().getId() == null) {
+            throw new AccessDeniedException(SECURITY_OBJECT, "r");
+        }
+        Integer currentFacilityId = loggedInInfo.getCurrentFacility().getId();
+        List<ProgramProvider> domain = programManager.getProgramDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+        if (domain == null || domain.isEmpty()) {
+            return Set.of();
+        }
+        Set<Integer> allowed = new LinkedHashSet<>();
+        for (ProgramProvider pp : domain) {
+            if (pp == null || pp.getProgramId() == null) {
+                continue;
+            }
+            int programId = pp.getProgramId().intValue();
+            Program program = pp.getProgram();
+            if (program == null) {
+                program = programManager.getProgram(loggedInInfo, programId);
+            }
+            if (ProgramFacilityScopeResolver.isProgramInFacility(program, currentFacilityId)) {
+                allowed.add(programId);
+            }
+        }
+        return allowed;
+    }
 
     @GET
     @Path("/patientList")
@@ -86,7 +120,8 @@ public class ProgramService extends AbstractServiceImpl {
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public AbstractSearchResponse<AdmissionTo1> getPatientList(@QueryParam("programNo") String programNo, @QueryParam("day") String day, @QueryParam("startIndex") Integer startIndex, @QueryParam("numToReturn") Integer numToReturn) throws Exception {
 
-        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "r", null)) {
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, SECURITY_OBJECT, "r", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "r");
         }
 
@@ -98,39 +133,44 @@ public class ProgramService extends AbstractServiceImpl {
 
         Date d = new SimpleDateFormat(IsoDates.ISO8601_DATE_PATTERN).parse(day);
 
+        Set<Integer> authorizedProgramIds = resolveAuthorizedFacilityProgramIds(loggedInInfo);
+
+        int program;
         if (programNo == null) {
-            //get default
-            ProgramProvider current = null;
-            ProgramProvider pp = programManager.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
-            if (pp != null) {
-                current = pp;
-            } else {
-                List<ProgramProvider> ppList = programManager.getProgramDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
-                if (ppList.size() > 0) {
-                    current = ppList.get(0);
-                }
+            // Pick the provider's current or first domain program within the current facility.
+            Integer resolved = null;
+            ProgramProvider pp = programManager.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+            if (pp != null && pp.getProgramId() != null && authorizedProgramIds.contains(pp.getProgramId().intValue())) {
+                resolved = pp.getProgramId().intValue();
+            } else if (!authorizedProgramIds.isEmpty()) {
+                resolved = authorizedProgramIds.iterator().next();
             }
-            if (current != null) {
-                programNo = String.valueOf(current.getProgramId());
+            if (resolved == null) {
+                throw new Exception("Can't get a program for this provider to use as default");
+            }
+            program = resolved;
+        } else {
+            try {
+                program = Integer.parseInt(programNo);
+            } catch (NumberFormatException invalid) {
+                throw new BadRequestException("Invalid program identifier");
+            }
+            if (!authorizedProgramIds.contains(program)) {
+                throw new AccessDeniedException(SECURITY_OBJECT, "r");
             }
         }
 
-        if (programNo == null) {
-            throw new Exception("Can't get a program for this provider to use as default");
-        }
-
-        int program = Integer.parseInt(programNo);
         int offset = startIndex == null ? 0 : startIndex;
         int limit = numToReturn == null ? 50 : numToReturn;
-        if (limit < 0) throw new jakarta.ws.rs.BadRequestException("Invalid page size");
+        if (limit < 0) throw new BadRequestException("Invalid page size");
         var permitted = io.github.carlos_emr.carlos.webserv.rest.util.PatientApiPages.read(
-                getLoggedInInfo(), securityInfoManager, SECURITY_OBJECT, offset, limit == 0 ? 1 : limit,
+                loggedInInfo, securityInfoManager, SECURITY_OBJECT, offset, limit == 0 ? 1 : limit,
                 (rawOffset, batch) -> admissionManager.findAdmissionsByProgramAndDate(
-                        getLoggedInInfo(), program, d, rawOffset, batch),
+                        loggedInInfo, program, d, rawOffset, batch),
                 io.github.carlos_emr.carlos.commn.model.Admission::getClientId,
                 io.github.carlos_emr.carlos.commn.model.Admission::getId, "_demographic");
         List<AdmissionTo1> transfers = new AdmissionConverter().includeDemographic(true).getAllAsTransferObjects(
-                getLoggedInInfo(), limit == 0 ? java.util.List.of() : permitted.rows());
+                loggedInInfo, limit == 0 ? java.util.List.of() : permitted.rows());
         response.setContent(transfers);
         response.setTotal(permitted.total());
 
@@ -141,13 +181,16 @@ public class ProgramService extends AbstractServiceImpl {
     @Path("/programList")
     @Produces("application/json")
     public AbstractSearchResponse<ProgramTo1> getProgramList() throws Exception {
-        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "r", null)) {
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, SECURITY_OBJECT, "r", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "r");
         }
 
         AbstractSearchResponse<ProgramTo1> response = new AbstractSearchResponse<ProgramTo1>();
+        Integer currentFacilityId = loggedInInfo != null && loggedInInfo.getCurrentFacility() != null
+                ? loggedInInfo.getCurrentFacility().getId() : null;
 
-        List<ProgramProvider> programProviders = programManager.getProgramDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
+        List<ProgramProvider> programProviders = programManager.getProgramDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
         if (programProviders != null) {
             List<ProgramTo1> listProgramTo1 = new ArrayList<ProgramTo1>();
             ProgramConverter converter = new ProgramConverter();
@@ -160,7 +203,10 @@ public class ProgramService extends AbstractServiceImpl {
                 if (program == null) {
                     continue;
                 }
-                listProgramTo1.add(converter.getAsTransferObject(getLoggedInInfo(), program));
+                if (currentFacilityId != null && !Objects.equals(program.getFacilityId(), currentFacilityId)) {
+                    continue;
+                }
+                listProgramTo1.add(converter.getAsTransferObject(loggedInInfo, program));
             }
             response.setContent(listProgramTo1);
             response.setTotal(listProgramTo1.size());

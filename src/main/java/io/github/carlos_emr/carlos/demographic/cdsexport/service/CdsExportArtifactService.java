@@ -288,6 +288,13 @@ public class CdsExportArtifactService {
                     }
 
                     @Override
+                    public boolean chartProgramReadable(int patient) {
+                        probe();
+                        return access.canReadChartProgram(
+                                actor, lease.document().command(), patient);
+                    }
+
+                    @Override
                     public void authorizeNotes(
                             CdsCategory category, java.util.List<CdsExportNoteAccessDto> notes) {
                         probe();

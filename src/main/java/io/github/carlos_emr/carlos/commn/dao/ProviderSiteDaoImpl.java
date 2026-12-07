@@ -60,7 +60,8 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
     public List<Provider> findActiveProvidersWithSites(String provider_no) {
         String sql = "FROM Provider p where p.status = '1' AND p.ohipNo != '' " +
                 "AND EXISTS( " +
-                "   FROM ProviderSite s WHERE p.providerNo = s.id.providerNo " +
+                "   SELECT 1 FROM ProviderSite s, Site st WHERE p.providerNo = s.id.providerNo " +
+                "   AND s.id.siteId = st.siteId AND st.status = 1 " +
                 "   AND s.id.siteId IN ( " +
                 "       SELECT ss.id.siteId FROM ProviderSite ss WHERE ss.id.providerNo = ?1 " +
                 "   )" +
@@ -76,7 +77,8 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
         String sql = "FROM Provider p where p.status = '1' " +
                 "AND p.providerNo NOT LIKE '-%' " +
                 "AND EXISTS( " +
-                "   FROM ProviderSite s WHERE p.providerNo = s.id.providerNo " +
+                "   SELECT 1 FROM ProviderSite s, Site st WHERE p.providerNo = s.id.providerNo " +
+                "   AND s.id.siteId = st.siteId AND st.status = 1 " +
                 "   AND s.id.siteId IN ( " +
                 "       SELECT ss.id.siteId FROM ProviderSite ss WHERE ss.id.providerNo = ?1 " +
                 "   )" +
@@ -89,7 +91,7 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
 
     @Override
     public List<String> findByProviderNoBySiteName(String siteName) {
-        String sql = "select x.id.providerNo from ProviderSite x, Site s where x.id.siteId=s.siteId and s.name=?1";
+        String sql = "select x.id.providerNo from ProviderSite x, Site s where x.id.siteId=s.siteId and s.status = 1 and s.name=?1";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, siteName);
 

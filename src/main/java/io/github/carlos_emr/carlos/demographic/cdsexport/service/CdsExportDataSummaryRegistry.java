@@ -47,42 +47,56 @@ import java.util.Set;
  * @since 2026-11-13
  */
 public final class CdsExportDataSummaryRegistry {
-    /** One exported record kind: its SubClass label and its CDS 5.2 ReportClass. */
+    /** One exported record kind: its SubClass label, CDS 5.2 ReportClass, and authoritative read policy. */
     public enum Kind {
-        ENCOUNTER_FORM("Encounter form", "Medical Records Report"),
-        EFORM("eForm", "Medical Records Report"),
-        CONSULTATION_REQUEST("Consultation request", "Other Letter"),
-        CONSULTATION_RESPONSE("Consultation response", "Consultant Report"),
-        CONSULTATION_REQUEST_VERSION("Archived consultation", "Other Letter"),
-        DIGITAL_SIGNATURE("Digital signature", "Medical Records Report"),
-        TICKLER("Tickler", "Medical Records Report"),
-        EMAIL("E-mail", "Other Letter"),
-        FAX("Fax transmission", "Other Letter"),
-        MESSAGE("Message", "Other Letter"),
-        PATIENT_PROFILE("Cumulative patient profile", "Medical Records Report"),
-        PATIENT_PHOTO("Patient photo", "Medical Records Report"),
-        CONSENT("Consent", "Medical Records Report"),
-        WAITING_LIST("Waiting list entry", "Medical Records Report"),
-        WORKFLOW("Workflow", "Medical Records Report"),
-        PROGRAM_REFERRAL("Program referral", "Medical Records Report"),
-        JOINT_ADMISSION("Joint admission", "Medical Records Report"),
-        PROGRAM_RESTRICTION("Program restriction", "Medical Records Report"),
-        PROGRAM_QUEUE("Program queue entry", "Medical Records Report"),
-        PROGRAM_ADMISSION("Program admission", "Medical Records Report"),
-        LEGACY_ENCOUNTER("Legacy encounter", "Medical Records Report"),
-        IMMUNIZATION_SCHEDULE("Immunization schedule", "Medical Records Report"),
-        PATIENT_RELATIONSHIP("Patient relationship", "Medical Records Report"),
-        MDS_LAB_REPORT("MDS laboratory report", "Lab Report"),
-        CML_LAB_REPORT("CML laboratory report", "Lab Report"),
-        PATHNET_LAB_REPORT("PathNet laboratory report", "Lab Report"),
-        LAB_REQUISITION_LINK("Laboratory requisition link", "Lab Report");
+        ENCOUNTER_FORM("Encounter form", "Medical Records Report", Set.of("_form"), false, false, null),
+        EFORM("eForm", "Medical Records Report", Set.of("_eform"), false, false, null),
+        CONSULTATION_REQUEST("Consultation request", "Other Letter", Set.of("_con"), false, false, null),
+        CONSULTATION_RESPONSE("Consultation response", "Consultant Report", Set.of("_con"), false, false, null),
+        CONSULTATION_REQUEST_VERSION("Archived consultation", "Other Letter", Set.of("_con"), false, false, null),
+        DIGITAL_SIGNATURE("Digital signature", "Medical Records Report", Set.of("_edoc"), false, false, null),
+        TICKLER("Tickler", "Medical Records Report", Set.of("_tickler"), false, false, null),
+        EMAIL("E-mail", "Other Letter", Set.of("_email"), false, false, null),
+        FAX("Fax transmission", "Other Letter", Set.of("_fax"), false, false, null),
+        MESSAGE("Message", "Other Letter", Set.of("_msg"), false, false, null),
+        PATIENT_PROFILE("Cumulative patient profile", "Medical Records Report", Set.of("_eChart", "_casemgmt.notes"), false, true, null),
+        PATIENT_PHOTO("Patient photo", "Medical Records Report", Set.of("_demographic"), false, false, null),
+        CONSENT("Consent", "Medical Records Report", Set.of("_demographic"), false, false, null),
+        WAITING_LIST("Waiting list entry", "Medical Records Report", Set.of("_demographic"), false, false, null),
+        WORKFLOW("Workflow", "Medical Records Report", Set.of("_eChart"), false, false, null),
+        PROGRAM_REFERRAL("Program referral", "Medical Records Report", Set.of("_eChart"), false, true, "program_id"),
+        JOINT_ADMISSION("Joint admission", "Medical Records Report", Set.of("_eChart"), false, true, null),
+        PROGRAM_RESTRICTION("Program restriction", "Medical Records Report", Set.of("_eChart"), false, true, "program_id"),
+        PROGRAM_QUEUE("Program queue entry", "Medical Records Report", Set.of("_eChart"), false, true, "program_id"),
+        PROGRAM_ADMISSION("Program admission", "Medical Records Report", Set.of("_eChart"), false, true, "program_id"),
+        LEGACY_ENCOUNTER("Legacy encounter", "Medical Records Report", Set.of("_eChart", "_casemgmt.notes"), false, true, null),
+        IMMUNIZATION_SCHEDULE("Immunization schedule", "Medical Records Report", Set.of("_prevention"), false, false, null),
+        PATIENT_RELATIONSHIP("Patient relationship", "Medical Records Report", Set.of("_demographic"), false, false, null),
+        MDS_LAB_REPORT("MDS laboratory report", "Lab Report", Set.of("_lab", "_lab_sensitive"), true, false, null),
+        CML_LAB_REPORT("CML laboratory report", "Lab Report", Set.of("_lab", "_lab_sensitive"), true, false, null),
+        PATHNET_LAB_REPORT("PathNet laboratory report", "Lab Report", Set.of("_lab", "_lab_sensitive"), true, false, null),
+        LAB_REQUISITION_LINK("Laboratory requisition link", "Lab Report", Set.of("_lab", "_lab_sensitive"), true, false, null);
 
         private final String label;
         private final String reportClass;
+        private final Set<String> requiredObjects;
+        private final boolean legacyLaboratory;
+        private final boolean chartProgramDomain;
+        private final String programIdColumn;
 
-        Kind(String label, String reportClass) {
+        Kind(
+                String label,
+                String reportClass,
+                Set<String> requiredObjects,
+                boolean legacyLaboratory,
+                boolean chartProgramDomain,
+                String programIdColumn) {
             this.label = label;
             this.reportClass = reportClass;
+            this.requiredObjects = Set.copyOf(requiredObjects);
+            this.legacyLaboratory = legacyLaboratory;
+            this.chartProgramDomain = chartProgramDomain;
+            this.programIdColumn = programIdColumn;
         }
 
         public String label() {
@@ -92,6 +106,35 @@ public final class CdsExportDataSummaryRegistry {
         /** A value of the CDS 5.2 {@code cdsd:reportClass} enumeration. */
         public String reportClass() {
             return reportClass;
+        }
+
+        /** Authoritative CARLOS security objects required to capture or emit records of this kind. */
+        public Set<String> requiredObjects() {
+            return requiredObjects;
+        }
+
+        /** Whether this kind belongs strictly to the LaboratoryResults domain (never Reports-only). */
+        public boolean isLegacyLaboratory() {
+            return legacyLaboratory;
+        }
+
+        /** Whether records of this kind require patient chart program-domain membership. */
+        public boolean requiresChartProgramDomain() {
+            return chartProgramDomain;
+        }
+
+        /** Optional root-row column carrying the program ID for per-record program-domain checks. */
+        public String programIdColumn() {
+            return programIdColumn;
+        }
+
+        /** Union of every security object referenced by any registered data-summary kind. */
+        public static Set<String> allRequiredObjects() {
+            var all = new java.util.TreeSet<String>();
+            for (var kind : values()) {
+                all.addAll(kind.requiredObjects);
+            }
+            return Set.copyOf(all);
         }
     }
 

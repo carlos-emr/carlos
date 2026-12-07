@@ -147,4 +147,41 @@ public class CdsImportFieldDao extends AbstractDaoImpl<CdsImportField>
                 .setMaxResults(limit)
                 .getResultList();
     }
+
+    /**
+     * Returns stored {@code CategoryName} metadata rows ({@code [runId, unitKey, sourcePath, occurrence, originalValue]})
+     * for {@code NewCategory} preserved source fields belonging to a patient so callers can enforce
+     * per-carrier clinical domain read privileges without scanning field payload blobs (#6682).
+     *
+     * @param demographicNo int the patient's demographic number
+     * @return List of Object[] rows {@code [runId, unitKey, sourcePath, occurrence, originalValue]}
+     */
+    public List<Object[]> findNewCategoryNameRows(int demographicNo) {
+        return entityManager
+                .createQuery(
+                        "select f.runId, f.unitKey, f.sourcePath, f.occurrence, f.originalValue "
+                                + "from CdsImportField f "
+                                + "where f.demographicNo=:demo and f.category='NewCategory' "
+                                + "and (f.sourcePath like '%/CategoryName' or f.sourcePath like '%/CategoryName[1]')",
+                        Object[].class)
+                .setParameter("demo", demographicNo)
+                .getResultList();
+    }
+
+    /**
+     * Returns whether a patient has any preserved {@code NewCategory} source fields.
+     *
+     * @param demographicNo int the patient's demographic number
+     * @return boolean true when at least one {@code NewCategory} source field row exists
+     */
+    public boolean hasNewCategoryFields(int demographicNo) {
+        return !entityManager
+                .createQuery(
+                        "select f.id from CdsImportField f where f.demographicNo=:demo and f.category='NewCategory'",
+                        String.class)
+                .setParameter("demo", demographicNo)
+                .setMaxResults(1)
+                .getResultList()
+                .isEmpty();
+    }
 }

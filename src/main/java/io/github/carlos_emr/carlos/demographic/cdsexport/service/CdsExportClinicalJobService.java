@@ -124,11 +124,14 @@ public class CdsExportClinicalJobService {
                     else control.checkpoint();
                 };
         var store = stores.create(lease, io);
+        var allowedProviders =
+                access.allowedProviderScope(lease.document().actor(), lease.document().command());
         var selection =
                 selections.capture(
                         lease.document().command(),
                         store,
-                        control::captureCheckpoint);
+                        control::captureCheckpoint,
+                        allowedProviders);
         if (selection.patients() == 0)
             throw new CdsExportReviewException(
                     CdsExportReviewException.Reason.NO_PATIENTS_SELECTED);

@@ -124,6 +124,8 @@ public class CdsExportAccessService {
                                 "_cds_export",
                                 "_demographic",
                                 "_lab_sensitive",
+                                io.github.carlos_emr.carlos.commn.ProviderScopeResolver.SITE_ACCESS_PRIVACY,
+                                io.github.carlos_emr.carlos.commn.ProviderScopeResolver.TEAM_ACCESS_PRIVACY,
                                 PHARMACY_READ,
                                 CHART_READ,
                                 DISEASE_REGISTRY_READ,
@@ -654,26 +656,35 @@ public class CdsExportAccessService {
                 });
     }
 
-    /** The record security objects a printed form may require ({@link #canReadRecordObject}). */
-    static final java.util.Set<String> RECORD_OBJECTS = java.util.Set.of("_con", "_form");
+    /** The record security objects a data summary, printed form, or NewCategory carrier may require ({@link #canReadRecordObject}). */
+    static final java.util.Set<String> RECORD_OBJECTS = buildRecordObjects();
+
+    private static java.util.Set<String> buildRecordObjects() {
+        var all = new java.util.TreeSet<String>();
+        all.addAll(CdsExportDataSummaryRegistry.Kind.allRequiredObjects());
+        all.addAll(
+                io.github.carlos_emr.carlos.demographic.cds.security.CdsNewCategoryCarrierResolver
+                        .ALL_CLINICAL_READ_OBJECTS);
+        return java.util.Set.copyOf(all);
+    }
 
     /**
      * Fresh check that every current identity (the effective provider and any operator) may read
      * a record's own security object for the patient, at role and patient level, after the
-     * ordinary Reports chart gates (which still throw). The chart requires it before it shows or
-     * prints a consultation ({@code _con}) or an encounter form ({@code _form}); a false answer
-     * leaves that record exported as its data summary only and grants nothing.
+     * ordinary category chart gates (which still throw). Applies to data-summary records,
+     * printed forms, and retained {@code NewCategory} carriers.
      */
     public boolean canReadRecordObject(
             CdsExportActorDto actor, CdsExportCommand command, int patient, String object) {
         if (object == null
                 || !RECORD_OBJECTS.contains(object)
-                || command == null
-                || !command.categories().contains(CdsCategory.REPORTS)) deny();
+                || command == null) deny();
+        CdsCategory anchor = recordObjectAnchorCategory(command, object);
+        if (anchor == null) deny();
         return read(
                 () -> {
                     CurrentIdentity current =
-                            chartIdentity(actor, command, patient, CdsCategory.REPORTS);
+                            chartIdentity(actor, command, patient, anchor);
                     for (var context :
                             current.operator() == null
                                     ? java.util.List.of(current.effective())
@@ -682,6 +693,54 @@ public class CdsExportAccessService {
                                 || !privilege(context, object, "r", Integer.toString(patient)))
                             return false;
                     return true;
+                });
+    }
+
+    private static CdsCategory recordObjectAnchorCategory(CdsExportCommand command, String object) {
+        if (command.categories().contains(CdsCategory.REPORTS)) return CdsCategory.REPORTS;
+        if (command.categories().contains(CdsCategory.NEW_CATEGORY)) return CdsCategory.NEW_CATEGORY;
+        if (command.categories().contains(CdsCategory.LABORATORY_RESULTS)
+                && ("_lab".equals(object) || "_lab_sensitive".equals(object))) {
+            return CdsCategory.LABORATORY_RESULTS;
+        }
+        return null;
+    }
+
+    /**
+     * Fresh chart program-domain check for program-scoped data summaries and retained
+     * case-management carriers. Every current identity (effective and operator) must be in the
+     * patient's program domain.
+     */
+    public boolean canReadChartProgram(
+            CdsExportActorDto actor, CdsExportCommand command, int patient) {
+        if (command == null) deny();
+        CdsCategory anchor =
+                command.categories().contains(CdsCategory.REPORTS)
+                        ? CdsCategory.REPORTS
+                        : command.categories().contains(CdsCategory.NEW_CATEGORY)
+                                ? CdsCategory.NEW_CATEGORY
+                                : null;
+        if (anchor == null) deny();
+        return read(
+                () -> {
+                    CurrentIdentity current = chartIdentity(actor, command, patient, anchor);
+                    return notes.canReadChart(current.effective().getLoggedInProviderNo(), patient)
+                            && (current.operator() == null
+                                    || notes.canReadChart(
+                                            current.operator().getLoggedInProviderNo(), patient));
+                });
+    }
+
+    /**
+     * Resolves the effective site/team provider scope for the exporting identities so cohort
+     * selection refuses out-of-scope physicians and patients before staging the selection manifest.
+     */
+    public java.util.Optional<java.util.Set<String>> allowedProviderScope(
+            CdsExportActorDto actor, CdsExportCommand command) {
+        return read(
+                () -> {
+                    CurrentIdentity current = identity(actor, command);
+                    return combinedAllowedProviders(current);
                 });
     }
 
@@ -974,8 +1033,11 @@ public class CdsExportAccessService {
                             decisions.refuse(gate, refused.getMessage());
                         }
                     }
-                    if (command.categories().contains(CdsCategory.REPORTS))
+                    if (command.categories().contains(CdsCategory.REPORTS)
+                            || command.categories().contains(CdsCategory.NEW_CATEGORY)
+                            || command.categories().contains(CdsCategory.LABORATORY_RESULTS))
                         for (String object : new java.util.TreeSet<>(RECORD_OBJECTS)) {
+                            if (recordObjectAnchorCategory(command, object) == null) continue;
                             var question = Question.record(object);
                             try {
                                 decisions.answer(
@@ -1234,7 +1296,111 @@ public class CdsExportAccessService {
                                     "r",
                                     patient.toString()))) deny();
         }
+        enforcePrivacyScope(current, command, patient);
         return current.effective();
+    }
+
+    private void enforcePrivacyScope(
+            CurrentIdentity current, CdsExportCommand command, Integer patient) {
+        var allowed = combinedAllowedProviders(current);
+        if (allowed.isEmpty()) return;
+        if (patient != null) {
+            String patientProvider = readDemographicProviderNo(patient);
+            if (!io.github.carlos_emr.carlos.commn.ProviderScopeResolver.isProviderInScope(
+                    allowed, patientProvider)) deny();
+            return;
+        }
+        if (command.selection() == CdsExportCommand.Selection.PHYSICIAN_ROSTER) {
+            for (String physicianNo : command.physicianNos()) {
+                if (!io.github.carlos_emr.carlos.commn.ProviderScopeResolver.isProviderInScope(
+                        allowed, physicianNo)) deny();
+            }
+        } else if (command.selection() == CdsExportCommand.Selection.SELECTED_PATIENTS) {
+            for (Integer selectedPatient : command.patientNos()) {
+                String patientProvider = readDemographicProviderNo(selectedPatient);
+                if (!io.github.carlos_emr.carlos.commn.ProviderScopeResolver.isProviderInScope(
+                        allowed, patientProvider)) deny();
+            }
+        }
+    }
+
+    private java.util.Optional<java.util.Set<String>> combinedAllowedProviders(
+            CurrentIdentity current) {
+        var effectiveScope = resolveAllowedProvidersFor(current.effective());
+        if (current.operator() == null) return effectiveScope;
+        var operatorScope = resolveAllowedProvidersFor(current.operator());
+        if (effectiveScope.isEmpty()) return operatorScope;
+        if (operatorScope.isEmpty()) return effectiveScope;
+        var intersection = new java.util.LinkedHashSet<>(effectiveScope.get());
+        intersection.retainAll(operatorScope.get());
+        return java.util.Optional.of(java.util.Set.copyOf(intersection));
+    }
+
+    private java.util.Optional<java.util.Set<String>> resolveAllowedProvidersFor(
+            LoggedInInfo context) {
+        return io.github.carlos_emr.carlos.commn.ProviderScopeResolver.resolveAllowedProviderNos(
+                context.getLoggedInProviderNo(),
+                object -> privilege(context, object, "r", null),
+                io.github.carlos_emr.carlos.commn.IsPropertiesOn::isMultisitesEnable,
+                this::readActiveSitePeerProviders,
+                this::readTeamPeerProviders);
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.Set<String> readActiveSitePeerProviders(String providerNo) {
+        if (entityManager == null) return java.util.Set.of();
+        shared();
+        var rows =
+                entityManager
+                        .createNativeQuery(
+                                "SELECT DISTINCT s.provider_no FROM providersite s "
+                                        + "JOIN site st ON st.site_id = s.site_id AND st.status = 1 "
+                                        + "JOIN providersite mine ON mine.site_id = s.site_id "
+                                        + "WHERE mine.provider_no = :provider")
+                        .setParameter("provider", providerNo)
+                        .getResultList();
+        return extractStrings(rows);
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.Set<String> readTeamPeerProviders(String providerNo) {
+        if (entityManager == null) return java.util.Set.of();
+        shared();
+        var rows =
+                entityManager
+                        .createNativeQuery(
+                                "SELECT DISTINCT p.provider_no FROM provider p "
+                                        + "WHERE p.team IN (SELECT team FROM provider "
+                                        + "WHERE team IS NOT NULL AND team <> '' AND provider_no = :provider)")
+                        .setParameter("provider", providerNo)
+                        .getResultList();
+        return extractStrings(rows);
+    }
+
+    private String readDemographicProviderNo(Integer patient) {
+        if (patient == null || entityManager == null) return null;
+        shared();
+        var rows =
+                entityManager
+                        .createNativeQuery(
+                                "SELECT provider_no FROM demographic WHERE demographic_no = :patient")
+                        .setParameter("patient", patient)
+                        .setMaxResults(1)
+                        .getResultList();
+        if (rows.isEmpty() || rows.getFirst() == null) return null;
+        return String.valueOf(rows.getFirst()).trim();
+    }
+
+    private static java.util.Set<String> extractStrings(java.util.List<?> rows) {
+        if (rows == null || rows.isEmpty()) return java.util.Set.of();
+        var result = new java.util.LinkedHashSet<String>();
+        for (Object row : rows) {
+            if (row != null) {
+                String value = String.valueOf(row).trim();
+                if (!value.isEmpty()) result.add(value);
+            }
+        }
+        return java.util.Set.copyOf(result);
     }
 
     private CurrentIdentity identity(CdsExportActorDto actor, CdsExportCommand command) {

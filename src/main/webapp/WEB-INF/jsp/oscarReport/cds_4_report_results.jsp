@@ -58,11 +58,33 @@
 <%@page import="java.util.Date" %>
 <%@page import="java.util.List" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.CdsFormOption" %>
+<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
+<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO" %>
+<%@page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramFacilityScopeResolver" %>
+<%@page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@page import="io.github.carlos_emr.carlos.commn.ProviderScopeResolver" %>
+<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
+<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@page import="java.util.Optional" %>
+<%@page import="java.util.Set" %>
 <%@page import="io.github.carlos_emr.carlos.web.Cds4ReportUIBean" %>
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     ProviderManager2 providerManager = (ProviderManager2) SpringUtils.getBean(ProviderManager2.class);
     ProgramManager programManager = (ProgramManager) SpringUtils.getBean(ProgramManager.class);
+    ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
+    ProgramProviderDAO programProviderDAO = SpringUtils.getBean(ProgramProviderDAO.class);
+    SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    Integer currentFacilityId = ProgramFacilityScopeResolver.requireCurrentFacilityId(loggedInInfo);
+    Set<Integer> authorizedProgramIds = ProgramFacilityScopeResolver.resolveAuthorizedProgramIds(
+            loggedInInfo, programProviderDAO, programDao);
+    Optional<Set<String>> allowedProviders = ProviderScopeResolver.resolveAllowedProviderNos(
+            securityInfoManager,
+            () -> SpringUtils.getBean(ProviderDataDao.class),
+            loggedInInfo,
+            false,
+            IsPropertiesOn::isMultisitesEnable);
 
     SimpleDateFormat sdf = new SimpleDateFormat(DateFormatUtils.ISO_DATE_FORMAT.getPattern());
     Date startDate = sdf.parse(request.getParameter("startDate"));
@@ -73,6 +95,14 @@
 
     // null for none selected, array of providerIds if selected
     String[] providerIdList = request.getParameterValues("providerIds");
+    if (providerIdList != null) {
+        for (String providerId : providerIdList) {
+            if (!ProviderScopeResolver.isProviderInScope(allowedProviders, providerId)) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+        }
+    }
     String[] programIdListTemp = request.getParameterValues("programIds");
     HashSet<Integer> programIds = null;
     if (programIdListTemp != null && programIdListTemp.length > 0) {
@@ -81,7 +111,13 @@
         for (String s : programIdListTemp) {
             s = StringUtils.trimToNull(s);
             if (s != null) {
-                programIds.add(new Integer(s));
+                Integer parsedProgramId = Integer.valueOf(s);
+                Program requestedProgram = programDao.getProgram(parsedProgramId);
+                if (!ProgramFacilityScopeResolver.isProgramAuthorized(requestedProgram, currentFacilityId, authorizedProgramIds)) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return;
+                }
+                programIds.add(parsedProgramId);
             }
         }
     }
@@ -94,7 +130,9 @@
     if (providerIdList != null && providerIdList.length > 0) {
         for (String providerId : providerIdList) {
             Provider provider = providerManager.getProvider(loggedInInfo, providerId);
-            providerNamesList.append(provider.getFormattedName() + " (" + provider.getProviderNo() + "), ");
+            if (provider != null) {
+                providerNamesList.append(provider.getFormattedName()).append(" (").append(provider.getProviderNo()).append("), ");
+            }
         }
     }
 
@@ -102,7 +140,9 @@
     if (programIds != null) {
         for (Integer programId : programIds) {
             Program program = programManager.getProgram(programId);
-            programNamesList.append(program.getName() + " (" + program.getType() + "), ");
+            if (ProgramFacilityScopeResolver.isProgramAuthorized(program, currentFacilityId, authorizedProgramIds)) {
+                programNamesList.append(program.getName()).append(" (").append(program.getType()).append("), ");
+            }
         }
     }
 %>

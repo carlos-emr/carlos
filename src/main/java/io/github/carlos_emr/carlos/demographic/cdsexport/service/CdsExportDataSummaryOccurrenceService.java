@@ -796,16 +796,27 @@ public class CdsExportDataSummaryOccurrenceService {
         boolean complete = false;
         Throwable primary = null;
         long emitted = 0;
-        // Reports' right, or LaboratoryResults' (sensitive results included) for the legacy
-        // laboratory reports of a job without Reports.
-        var authority = CdsExportLegacyLaboratoryReports.authority(lease.document().command());
-        boolean sensitive = authority == CdsCategory.LABORATORY_RESULTS;
         try {
             for (var planned : plan.groups()) {
                 control.checkpoint();
-                control.authorizeCategory(patient.patient(), authority, sensitive);
                 // One record (or one part of a divided record) is in memory at a time.
                 var group = plan.load(planned);
+                var kind = group.kind();
+                var groupAuthority =
+                        CdsExportLegacyLaboratoryReports.authority(
+                                lease.document().command(), kind);
+                boolean groupSensitive =
+                        kind.isLegacyLaboratory()
+                                || groupAuthority == CdsCategory.LABORATORY_RESULTS;
+                Runnable authorize =
+                        () ->
+                                authorizeDataSummaryGroup(
+                                        patient.patient(),
+                                        group,
+                                        groupAuthority,
+                                        groupSensitive,
+                                        control);
+                authorize.run();
                 // The rendered and the printed form belong to the record: once, with its first part.
                 var rendering =
                         listed(group) && group.first() ? plan.renderings().get(group.id()) : null;
@@ -838,9 +849,7 @@ public class CdsExportDataSummaryOccurrenceService {
                 // say where the exact one is.
                 if (rendered.notice() != null) notes = notes + " " + rendered.notice();
                 var identity = identity(patientKey, group);
-                // Re-checks the right between the entry and its receipt, as every entry does.
-                Runnable authorize =
-                        () -> control.authorizeCategory(patient.patient(), authority, sensitive);
+                // Re-checks the category and domain rights between the entry and its receipt.
                 if (rendered.pdf() == null) {
                     appendHtml(
                             group,
@@ -1633,6 +1642,42 @@ public class CdsExportDataSummaryOccurrenceService {
                                             "CDS_EXPORT_DATA_SUMMARY_FIELD_DUPLICATE");
                             });
         return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(result));
+    }
+
+    /**
+     * Enforces per-group category authorization (always {@link CdsCategory#LABORATORY_RESULTS}
+     * with sensitive-result reads for legacy lab kinds), authoritative CARLOS domain security
+     * objects, chart program-domain membership, and per-record {@code program_id} restrictions
+     * before a data summary is rendered or emitted (#6681).
+     */
+    static void authorizeDataSummaryGroup(
+            int patient,
+            CdsExportDataSummaryPlanner.Group group,
+            CdsCategory authority,
+            boolean sensitive,
+            CdsExportRunControl control) {
+        control.authorizeCategory(patient, authority, sensitive);
+        var kind = group.kind();
+        for (String secObject : kind.requiredObjects()) {
+            if (!control.recordReadable(patient, secObject)) {
+                throw new SecurityException("missing required sec object (" + secObject + ")");
+            }
+        }
+        if (kind.requiresChartProgramDomain()) {
+            if (!control.chartProgramReadable(patient)) {
+                throw new SecurityException("CDS_EXPORT_AUTHORIZATION_DENIED");
+            }
+            String programColumn = kind.programIdColumn();
+            if (programColumn != null && !group.detached()) {
+                String programId = group.root().text(programColumn);
+                if (programId != null && !programId.isBlank() && !"0".equals(programId.trim())) {
+                    if (!control.restrictedProgramReadable(
+                            patient, CdsCategory.REPORTS, programId.trim())) {
+                        throw new SecurityException("CDS_EXPORT_AUTHORIZATION_DENIED");
+                    }
+                }
+            }
+        }
     }
 
     /**

@@ -30,24 +30,34 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
-import org.owasp.encoder.Encode;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramFacilityScopeResolver;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.ProviderScopeResolver;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FunctionalCentreDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FunctionalCentre;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EncounterUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public final class MisReportUIBean {
@@ -57,8 +67,11 @@ public final class MisReportUIBean {
     private FunctionalCentreDao functionalCentreDao = (FunctionalCentreDao) SpringUtils.getBean(FunctionalCentreDao.class);
     private AdmissionDao admissionDao = (AdmissionDao) SpringUtils.getBean(AdmissionDao.class);
     private ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
+    private ProgramProviderDAO programProviderDAO = SpringUtils.getBean(ProgramProviderDAO.class);
     private DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
     private CaseManagementNoteDAO caseManagementNoteDAO = (CaseManagementNoteDAO) SpringUtils.getBean(CaseManagementNoteDAO.class);
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private ProviderDataDao providerDataDao;
 
     private static int ELDERLY_AGE = 65;
 
@@ -69,11 +82,14 @@ public final class MisReportUIBean {
 
         private DataRow(int dataReportId, String dataReportDescription, int dataReportResult) {
             this.dataReportId = dataReportId;
-            this.dataReportDescription = Encode.forHtml(dataReportDescription);
+            this.dataReportDescription = SafeEncode.forHtml(dataReportDescription);
             this.dataReportResult.add(dataReportResult);
         }
     }
 
+    private LoggedInInfo loggedInInfo = null;
+    private Optional<Set<String>> allowedProviders = Optional.empty();
+    private final Map<Integer, Boolean> readablePatientCache = new HashMap<>();
     private String reportByDescription = null;
     private GregorianCalendar startDate = null;
     private GregorianCalendar endDate = null;
@@ -92,40 +108,103 @@ public final class MisReportUIBean {
      * End dates should be treated as inclusive.
      */
     public MisReportUIBean(LoggedInInfo loggedInInfo, String functionalCentreId, GregorianCalendar startDate, GregorianCalendar endDate) {
-
+        Integer currentFacilityId = ProgramFacilityScopeResolver.requireCurrentFacilityId(loggedInInfo);
+        this.loggedInInfo = loggedInInfo;
         this.startDate = startDate;
         this.endDate = endDate;
+        this.allowedProviders = resolveAllowedProviders(loggedInInfo);
 
         FunctionalCentre functionalCentre = functionalCentreDao.find(functionalCentreId);
-        reportByDescription = Encode.forHtml(functionalCentre.getAccountId() + ", " + functionalCentre.getDescription());
-        selectedPrograms = programDao.getProgramsByFacilityIdAndFunctionalCentreId(loggedInInfo.getCurrentFacility().getId(), functionalCentreId);
+        if (functionalCentre == null) {
+            throw new SecurityException("Functional centre not found in current facility");
+        }
+        reportByDescription = SafeEncode.forHtml(functionalCentre.getAccountId() + ", " + functionalCentre.getDescription());
+        Set<Integer> authorizedProgramIds = ProgramFacilityScopeResolver.resolveAuthorizedProgramIds(
+                loggedInInfo, programProviderDAO, programDao);
+        List<Program> facilityPrograms = programDao.getProgramsByFacilityIdAndFunctionalCentreId(currentFacilityId, functionalCentreId);
+        selectedPrograms = new ArrayList<>();
+        if (facilityPrograms != null) {
+            for (Program program : facilityPrograms) {
+                if (ProgramFacilityScopeResolver.isProgramAuthorized(program, currentFacilityId, authorizedProgramIds)) {
+                    selectedPrograms.add(program);
+                }
+            }
+        }
 
         populateAdmissions();
         generateDataRows();
     }
 
     /**
+     * Constructs a facility- and program-domain-scoped MIS report for explicit program IDs.
      * End dates should be treated as inclusive.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated session context with a current facility
+     * @param programIds   String[] selected program IDs
+     * @param startDate    GregorianCalendar start date
+     * @param endDate      GregorianCalendar end date (exclusive upper bound)
+     * @throws SecurityException if any requested program is outside the current facility or caller's program domain
      */
-    public MisReportUIBean(String[] programIds, GregorianCalendar startDate, GregorianCalendar endDate) {
-
+    public MisReportUIBean(LoggedInInfo loggedInInfo, String[] programIds, GregorianCalendar startDate, GregorianCalendar endDate) {
+        Integer currentFacilityId = ProgramFacilityScopeResolver.requireCurrentFacilityId(loggedInInfo);
+        this.loggedInInfo = loggedInInfo;
         this.startDate = startDate;
         this.endDate = endDate;
+        this.allowedProviders = resolveAllowedProviders(loggedInInfo);
 
+        Set<Integer> authorizedProgramIds = ProgramFacilityScopeResolver.resolveAuthorizedProgramIds(
+                loggedInInfo, programProviderDAO, programDao);
         selectedPrograms = new ArrayList<Program>();
         StringBuilder programNameList = new StringBuilder();
+        if (programIds == null || programIds.length == 0) {
+            throw new IllegalArgumentException("At least one program must be selected");
+        }
         for (String programIdString : programIds) {
             int programId = Integer.parseInt(programIdString);
             Program program = programDao.getProgram(programId);
+            if (!ProgramFacilityScopeResolver.isProgramAuthorized(program, currentFacilityId, authorizedProgramIds)) {
+                throw new SecurityException("Program is outside current facility or provider program domain");
+            }
             selectedPrograms.add(program);
 
             if (programNameList.length() > 0) programNameList.append(", ");
             programNameList.append(program.getName());
         }
-        reportByDescription = Encode.forHtml(programNameList.toString());
+        reportByDescription = SafeEncode.forHtml(programNameList.toString());
 
         populateAdmissions();
         generateDataRows();
+    }
+
+    /**
+     * Legacy constructor without session context. Fails closed so arbitrary program IDs
+     * cannot be queried across facilities or outside the caller's program domain.
+     *
+     * @deprecated Use {@link #MisReportUIBean(LoggedInInfo, String[], GregorianCalendar, GregorianCalendar)}
+     */
+    @Deprecated
+    public MisReportUIBean(String[] programIds, GregorianCalendar startDate, GregorianCalendar endDate) {
+        throw new SecurityException("MisReportUIBean requires LoggedInInfo for facility and program scoping");
+    }
+
+    private Optional<Set<String>> resolveAllowedProviders(LoggedInInfo actor) {
+        return ProviderScopeResolver.resolveAllowedProviderNos(
+                securityInfoManager,
+                () -> providerDataDao != null ? providerDataDao : SpringUtils.getBean(ProviderDataDao.class),
+                actor,
+                false,
+                IsPropertiesOn::isMultisitesEnable);
+    }
+
+    private boolean isDemographicCountable(Demographic demographic) {
+        if (demographic == null || demographic.getDemographicNo() == null) {
+            return false;
+        }
+        Integer demoNo = demographic.getDemographicNo();
+        return readablePatientCache.computeIfAbsent(demoNo, id ->
+                securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, id)
+                        && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, id)
+                        && ProviderScopeResolver.isProviderInScope(allowedProviders, demographic.getProviderNo()));
     }
 
 
@@ -139,7 +218,7 @@ public final class MisReportUIBean {
 
     public static String getDateRangeForDisplay(GregorianCalendar startDate, GregorianCalendar endDate) {
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd");
-        return (Encode.forHtml(simpleDateFormat.format(startDate.getTime()) + " to " + simpleDateFormat.format(endDate.getTime()) + " (inclusive)"));
+        return (SafeEncode.forHtml(simpleDateFormat.format(startDate.getTime()) + " to " + simpleDateFormat.format(endDate.getTime()) + " (inclusive)"));
     }
 
     /**
@@ -246,7 +325,7 @@ public final class MisReportUIBean {
                 // as per request/requirements only count individuals with a client record.
                 // I know, this doesn't entirely make sense as a note must have a client record...
                 Demographic demographic = demographicDao.getDemographic(note.getDemographic_no());
-                if (demographic != null) count++;
+                if (isDemographicCountable(demographic)) count++;
             }
         }
 
@@ -273,7 +352,7 @@ public final class MisReportUIBean {
             if (EncounterUtil.EncounterType.TELEPHONE_WITH_CLIENT.getOldDbValue().equals(note.getEncounter_type())) {
                 // as per request/requirements only count individuals who are named or are unique anonymous
                 Demographic demographic = demographicDao.getDemographic(note.getDemographic_no());
-                if (demographic != null) {
+                if (isDemographicCountable(demographic)) {
                     if (demographic.getAnonymous() == null || Demographic.UNIQUE_ANONYMOUS.equals(demographic.getAnonymous()))
                         count++;
                 }
@@ -302,7 +381,7 @@ public final class MisReportUIBean {
                 // as per request/requirements only count individuals who are anonymous or have no client record, excluding unique_anonymous
                 // sorry can only count people who have demographic records.
                 Demographic demographic = demographicDao.getDemographic(note.getDemographic_no());
-                if (demographic != null && Demographic.ANONYMOUS.equals(demographic.getAnonymous()))
+                if (isDemographicCountable(demographic) && Demographic.ANONYMOUS.equals(demographic.getAnonymous()))
                     individuals.add(demographic.getDemographicNo());
             }
         }
@@ -324,11 +403,26 @@ public final class MisReportUIBean {
 
         for (CaseManagementNote note : notes) {
             Demographic demographic = demographicDao.getDemographic(note.getDemographic_no());
-            if (demographic != null) individuals.add(demographic.getDemographicNo());
+            if (isDemographicCountable(demographic)) individuals.add(demographic.getDemographicNo());
         }
     }
 
-    public static MisReportUIBean getSplitProgramReports(String[] programIds, GregorianCalendar startDate, GregorianCalendar endDate) {
+    /**
+     * Generates split per-program MIS reports after verifying every requested program belongs to
+     * the caller's current facility and program domain.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated session context
+     * @param programIds   String[] requested program IDs
+     * @param startDate    GregorianCalendar start date
+     * @param endDate      GregorianCalendar end date (exclusive upper bound)
+     * @return MisReportUIBean combined split report
+     * @throws SecurityException if any requested program is outside the current facility or program domain
+     */
+    public static MisReportUIBean getSplitProgramReports(LoggedInInfo loggedInInfo, String[] programIds, GregorianCalendar startDate, GregorianCalendar endDate) {
+        ProgramFacilityScopeResolver.requireCurrentFacilityId(loggedInInfo);
+        if (programIds == null || programIds.length == 0) {
+            throw new IllegalArgumentException("At least one program must be selected");
+        }
         ArrayList<MisReportUIBean> misReportBeans = new ArrayList<MisReportUIBean>();
         StringBuilder description = new StringBuilder();
         MisReportUIBean tempMisReportBean = null;
@@ -338,7 +432,7 @@ public final class MisReportUIBean {
         headerRow.add("Description");
 
         for (String programIdString : programIds) {
-            tempMisReportBean = new MisReportUIBean(new String[]{programIdString}, startDate, endDate);
+            tempMisReportBean = new MisReportUIBean(loggedInInfo, new String[]{programIdString}, startDate, endDate);
 
             if (description.length() > 0) description.append(", ");
             description.append(tempMisReportBean.getReportByDescription());
@@ -352,6 +446,16 @@ public final class MisReportUIBean {
         tempMisReportBean.dataRows = combineDataSet(misReportBeans);
         tempMisReportBean.headerRow = headerRow;
         return (tempMisReportBean);
+    }
+
+    /**
+     * Legacy split-report helper without session context. Fails closed to prevent cross-facility access.
+     *
+     * @deprecated Use {@link #getSplitProgramReports(LoggedInInfo, String[], GregorianCalendar, GregorianCalendar)}
+     */
+    @Deprecated
+    public static MisReportUIBean getSplitProgramReports(String[] programIds, GregorianCalendar startDate, GregorianCalendar endDate) {
+        throw new SecurityException("MisReportUIBean requires LoggedInInfo for facility and program scoping");
     }
 
     private static ArrayList<DataRow> combineDataSet(ArrayList<MisReportUIBean> misReportBeans) {

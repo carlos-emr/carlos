@@ -131,9 +131,11 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
 
     @Override
     public List<Security> findByProviderSite(String providerNo) {
-        // Select only security columns and return each account once, even across shared sites.
+        // Select only security columns and return each account once, even across shared active sites.
         String queryStr = "select s.* from security s where s.provider_no in " +
-                "(select p.provider_no from providersite p where p.site_id in " +
+                "(select p.provider_no from providersite p " +
+                "join site st on st.site_id = p.site_id and st.status = 1 " +
+                "where p.site_id in " +
                 "(select site_id from providersite where provider_no=?1))";
         Query query = entityManager.createNativeQuery(queryStr, modelClass);
         query.setParameter(1, providerNo);

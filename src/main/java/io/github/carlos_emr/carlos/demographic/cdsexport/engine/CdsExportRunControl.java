@@ -107,6 +107,15 @@ public interface CdsExportRunControl {
         return false;
     }
 
+    /**
+     * Fresh patient chart program-domain check for program-scoped data summaries and retained
+     * case-management carriers. Returns {@code false} by default so adapters without an explicit
+     * implementation fail closed.
+     */
+    default boolean chartProgramReadable(int patient) {
+        return false;
+    }
+
     /** One bounded patient batch; adapters may share only this fresh authorization transaction. */
     default void authorizeNotes(
             CdsCategory category,

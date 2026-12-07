@@ -46,7 +46,7 @@ import java.util.TreeSet;
  * @since 2026-11-14
  */
 public final class CdsExportLegacyLaboratoryReports {
-    /** The record kinds of the legacy-format laboratory reports. */
+    /** The record kinds of the legacy-format laboratory reports counted in package metadata. */
     static final Set<CdsExportDataSummaryRegistry.Kind> KINDS =
             Set.copyOf(
                     EnumSet.of(
@@ -54,11 +54,20 @@ public final class CdsExportLegacyLaboratoryReports {
                             CdsExportDataSummaryRegistry.Kind.CML_LAB_REPORT,
                             CdsExportDataSummaryRegistry.Kind.PATHNET_LAB_REPORT));
 
+    /** All data-summary kinds that belong strictly to the LaboratoryResults read boundary. */
+    static final Set<CdsExportDataSummaryRegistry.Kind> LABORATORY_KINDS =
+            Set.copyOf(
+                    EnumSet.of(
+                            CdsExportDataSummaryRegistry.Kind.MDS_LAB_REPORT,
+                            CdsExportDataSummaryRegistry.Kind.CML_LAB_REPORT,
+                            CdsExportDataSummaryRegistry.Kind.PATHNET_LAB_REPORT,
+                            CdsExportDataSummaryRegistry.Kind.LAB_REQUISITION_LINK));
+
     private CdsExportLegacyLaboratoryReports() {}
 
     /**
-     * The data-summary tables of the legacy reports: the DOCUMENT tables the source catalogue
-     * captures with LaboratoryResults.
+     * The data-summary tables of the legacy laboratory domain: the DOCUMENT tables the source
+     * catalogue captures with LaboratoryResults.
      */
     static Set<String> tables() {
         var catalogue = CdsExportSourceCatalogue.current();
@@ -98,12 +107,25 @@ public final class CdsExportLegacyLaboratoryReports {
     }
 
     /**
-     * The category whose read right covers the data summaries of this job: Reports, or
+     * The category whose read right covers the data summaries of this job as a whole: Reports, or
      * LaboratoryResults when only the legacy laboratory reports are written (Reports not
-     * selected).
+     * selected). Per-record laboratory authorization is always {@link CdsCategory#LABORATORY_RESULTS}
+     * via {@link #authority(CdsExportCommand, CdsExportDataSummaryRegistry.Kind)}.
      */
     static CdsCategory authority(CdsExportCommand command) {
         return withoutReports(command) ? CdsCategory.LABORATORY_RESULTS : CdsCategory.REPORTS;
+    }
+
+    /**
+     * The authoritative category for a specific data-summary kind: always
+     * {@link CdsCategory#LABORATORY_RESULTS} for legacy laboratory kinds (regardless of whether
+     * {@link CdsCategory#REPORTS} is also selected), and {@link CdsCategory#REPORTS} otherwise.
+     */
+    static CdsCategory authority(CdsExportCommand command, CdsExportDataSummaryRegistry.Kind kind) {
+        if (kind != null && kind.isLegacyLaboratory()) {
+            return CdsCategory.LABORATORY_RESULTS;
+        }
+        return authority(command);
     }
 
     /** The number of legacy laboratory reports in a chart's data-summary counts (kind label to count). */

@@ -992,6 +992,17 @@ public class CdsExportExecutionService {
         }
 
         @Override
+        public boolean chartProgramReadable(int patient) {
+            outsideCapture();
+            try {
+                return access.canReadChartProgram(
+                        lease.document().actor(), lease.document().command(), patient);
+            } catch (SecurityException refused) {
+                throw grouped(patient, refused);
+            }
+        }
+
+        @Override
         public void authorizeNotes(
                 CdsCategory category,
                 java.util.List<

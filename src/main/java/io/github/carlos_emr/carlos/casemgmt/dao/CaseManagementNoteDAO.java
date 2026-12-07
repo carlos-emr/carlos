@@ -302,6 +302,22 @@ public interface CaseManagementNoteDAO extends io.github.carlos_emr.carlos.commn
                                                                     Date startDate, Date endDate);
 
     /**
+     * Returns {@code (encounter_type, demographic_no)} pairs for latest unarchived notes authored
+     * under the given CAISI role within the specified authorized program IDs and date window.
+     *
+     * @param programIds Collection of authorized program IDs to include
+     * @param roleId     int the reporter_caisi_role to match
+     * @param startDate  Date inclusive lower bound on observation_date
+     * @param endDate    Date exclusive upper bound on observation_date
+     * @return List of Object[] pairs {@code [encounterType, demographicNo]}
+     * @since 2026-12-06
+     */
+    List<Object[]> findEncounterDemographicPairsByProgramsAndRoleId(java.util.Collection<Integer> programIds,
+                                                                    int roleId,
+                                                                    Date startDate,
+                                                                    Date endDate);
+
+    /**
      * Returns lightweight note DTOs with pre-joined provider name, eliminating
      * 3 lazy=false HBM relationships (provider, issues, extend).
      *

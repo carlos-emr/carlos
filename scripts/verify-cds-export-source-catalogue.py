@@ -84,12 +84,14 @@ def main():
             require(table in catalogue['patientScopes'] and table in catalogue['clinicalRemainders'], 'source catalogue verification failed')
     notes = catalogue.get('rulingNotes', {})
     reports = set(catalogue['requiredScopes'].get('Reports', []))
+    laboratory_results = set(catalogue['requiredScopes'].get('LaboratoryResults', []))
     for table, disposition in catalogue['tables'].items():
         if disposition in ('DOCUMENT', 'LISTED'):
             note = notes.get(table)
             require(isinstance(note, str) and note.strip(), table + ' needs a ruling note')
         if disposition == 'DOCUMENT':
-            require(table in reports, table + ' must be captured with Reports')
+            require((table in reports) != (table in laboratory_results),
+                    table + ' must be captured with Reports or (for legacy lab reports) LaboratoryResults exclusively')
     for category, names in catalogue['requiredScopes'].items():
         for name in names:
             if catalogue['tables'].get(name) == 'DOCUMENT':

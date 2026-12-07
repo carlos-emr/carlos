@@ -294,6 +294,7 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
 
         String queryStr = "select distinct p.* from provider p "
                 + " where exists (select 1 from providersite s "
+                + " join site st on st.site_id = s.site_id and st.status = 1 "
                 + " join providersite current_provider_site on current_provider_site.site_id = s.site_id "
                 + " where s.provider_no = p.provider_no and current_provider_site.provider_no = ?1)";
 

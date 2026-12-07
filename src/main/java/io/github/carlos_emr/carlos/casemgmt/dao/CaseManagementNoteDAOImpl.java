@@ -1015,4 +1015,41 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
         return results;
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public List<Object[]> findEncounterDemographicPairsByProgramsAndRoleId(Collection<Integer> programIds,
+                                                                           int roleId,
+                                                                           Date startDate,
+                                                                           Date endDate) {
+        if (programIds == null || programIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> programNoStrings = programIds.stream()
+                .filter(java.util.Objects::nonNull)
+                .map(String::valueOf)
+                .distinct()
+                .toList();
+        if (programNoStrings.isEmpty()) {
+            return List.of();
+        }
+        String sql = String.join(" ",
+                "select encounter_type, demographic_no",
+                "from casemgmt_note n",
+                "where reporter_caisi_role = :roleId",
+                "and archived = false",
+                "and (n.uuid is null or n.uuid = '' or not exists (",
+                "select 1 from casemgmt_note newer where newer.uuid = n.uuid",
+                "and newer.note_id > n.note_id))",
+                "and observation_date >= :startDate",
+                "and observation_date < :endDate",
+                "and program_no in (:programIds)");
+        Query query = entityManager().createNativeQuery(sql);
+        query.setParameter("roleId", roleId);
+        query.setParameter("startDate", new Timestamp(startDate.getTime()));
+        query.setParameter("endDate", new Timestamp(endDate.getTime()));
+        query.setParameter("programIds", programNoStrings);
+        return query.getResultList();
+    }
 }

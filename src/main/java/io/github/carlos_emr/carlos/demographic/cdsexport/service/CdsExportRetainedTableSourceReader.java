@@ -93,6 +93,65 @@ class CdsExportRetainedTableSourceReader implements CdsExportNativeSourceReader 
         return selected.contains(CdsCategory.LABORATORY_RESULTS);
     }
 
+    /**
+     * When {@code NewCategory} is selected and this reader accesses {@code cds_import_field},
+     * verifies the caller holds every authoritative clinical read privilege required by the
+     * patient's retained {@code NewCategory} carriers (failing closed on unclassified carriers)
+     * before any retained rows are captured (#6682).
+     */
+    @Override
+    public void authorizeReadScope(
+            int patient,
+            io.github.carlos_emr.carlos.demographic.cdsexport.engine.CdsExportRunControl control) {
+        if (!selected.contains(CdsCategory.NEW_CATEGORY)
+                || !(source instanceof io.github.carlos_emr.carlos.commn.dao.CdsImportFieldDao fieldDao)) {
+            return;
+        }
+        var rows = fieldDao.findNewCategoryNameRows(patient);
+        boolean hasAny = !rows.isEmpty() || fieldDao.hasNewCategoryFields(patient);
+        if (!hasAny) {
+            return;
+        }
+        var requiredObjects = new java.util.TreeSet<String>();
+        boolean requiresChartDomain = false;
+        if (rows.isEmpty()) {
+            requiredObjects.addAll(
+                    io.github.carlos_emr.carlos.demographic.cds.security
+                            .CdsNewCategoryCarrierResolver.ALL_CLINICAL_READ_OBJECTS);
+            requiresChartDomain = true;
+        } else {
+            for (Object[] row : rows) {
+                String path = row != null && row.length > 2 && row[2] != null ? String.valueOf(row[2]) : null;
+                if (!io.github.carlos_emr.carlos.demographic.cds.security
+                        .CdsNewCategoryCarrierResolver.isCategoryNamePath(path)) {
+                    continue;
+                }
+                String categoryName = row.length > 4 && row[4] != null ? String.valueOf(row[4]) : null;
+                requiredObjects.addAll(
+                        io.github.carlos_emr.carlos.demographic.cds.security
+                                .CdsNewCategoryCarrierResolver.requiredReadObjects(categoryName));
+                if (io.github.carlos_emr.carlos.demographic.cds.security
+                        .CdsNewCategoryCarrierResolver.requiresChartProgramDomain(categoryName)) {
+                    requiresChartDomain = true;
+                }
+            }
+            if (requiredObjects.isEmpty()) {
+                requiredObjects.addAll(
+                        io.github.carlos_emr.carlos.demographic.cds.security
+                                .CdsNewCategoryCarrierResolver.ALL_CLINICAL_READ_OBJECTS);
+                requiresChartDomain = true;
+            }
+        }
+        for (String secObject : requiredObjects) {
+            if (!control.recordReadable(patient, secObject)) {
+                throw new SecurityException("missing required sec object (" + secObject + ")");
+            }
+        }
+        if (requiresChartDomain && !control.chartProgramReadable(patient)) {
+            throw new SecurityException("CDS_EXPORT_AUTHORIZATION_DENIED");
+        }
+    }
+
     @Override
     public java.util.List<
                     io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column>

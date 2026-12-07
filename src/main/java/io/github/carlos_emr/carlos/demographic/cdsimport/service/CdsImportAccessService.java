@@ -151,9 +151,32 @@ public class CdsImportAccessService {
         requireImportPrivilege(current);
     }
 
+    /** Case-management note/history categories that require {@code _eChart} read and chart program-domain checks. */
+    public static final java.util.Set<String> CASE_MANAGEMENT_CATEGORIES = java.util.Set.of(
+            "ClinicalNotes",
+            "PersonalHistory",
+            "FamilyHistory",
+            "PastHealth",
+            "ProblemList",
+            "RiskFactors",
+            "AlertsAndSpecialNeeds");
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDao noteAccessDao;
+
     /** Recheck the live account, requested patient and category read right for every clinical source-field read. */
     @Transactional(readOnly = true)
     public void requireClinicalRead(LoggedInInfo supplied, int demographicNo, String category) {
+        requireClinicalReadContext(supplied, demographicNo, category);
+    }
+
+    /**
+     * Verifies live account, patient lockout, site/team privacy, category read rights (role- and
+     * patient-level), and {@code _eChart} + program-domain rights for case-management categories,
+     * returning the verified live {@link LoggedInInfo} for per-field authorization (#6682, #6683, #6684).
+     */
+    @Transactional(readOnly = true)
+    public LoggedInInfo requireClinicalReadContext(LoggedInInfo supplied, int demographicNo, String category) {
         if (supplied == null || supplied.getLoggedInSecurity() == null || demographicNo < 1) deny();
         final String object;
         try {
@@ -165,9 +188,38 @@ public class CdsImportAccessService {
         LoggedInInfo current = providerContext(account.getProviderNo(),
                 supplied.getCurrentFacility() == null ? null : supplied.getCurrentFacility().getId(), account);
         String patient = Integer.toString(demographicNo);
-        if (!security.hasPrivilegeReadOnly(current, "_demographic", "r", patient)
+        if (!security.hasPrivilegeReadOnly(current, "_demographic", "r", null)
+                || !security.hasPrivilegeReadOnly(current, "_demographic", "r", patient)
+                || !security.hasPrivilegeReadOnly(current, object, "r", null)
                 || !security.hasPrivilegeReadOnly(current, object, "r", patient)
                 || !security.isAllowedAccessToPatientRecord(current, demographicNo)) deny();
+        if (CASE_MANAGEMENT_CATEGORIES.contains(category)) {
+            if (!security.hasPrivilegeReadOnly(current, "_eChart", "r", null)
+                    || !security.hasPrivilegeReadOnly(current, "_eChart", "r", patient)) {
+                throw new SecurityException("missing required sec object (_eChart)");
+            }
+            if (noteAccessDao != null && !noteAccessDao.canReadChart(current.getLoggedInProviderNo(), demographicNo)) {
+                deny();
+            }
+        }
+        enforcePatientPrivacyScope(current, demographicNo);
+        return current;
+    }
+
+    /**
+     * Checks whether the already-verified live actor holds read privilege (role-level and
+     * patient-level) for every security object in {@code objects}.
+     */
+    public boolean hasClinicalReadObjects(LoggedInInfo current, int demographicNo, java.util.Set<String> objects) {
+        if (current == null || demographicNo < 1 || objects == null || objects.isEmpty()) return false;
+        String patient = Integer.toString(demographicNo);
+        for (String object : objects) {
+            if (!security.hasPrivilegeReadOnly(current, object, "r", null)
+                    || !security.hasPrivilegeReadOnly(current, object, "r", patient)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private LoggedInInfo providerContext(String providerNo, Integer facilityId, Security account) {
@@ -200,6 +252,71 @@ public class CdsImportAccessService {
         if (!security.hasPrivilegeReadOnly(actor, "_demographic", "w", patient)
                 || (merge && !security.hasPrivilegeReadOnly(actor, "_demographic", "r", patient))
                 || (target != null && !security.isAllowedAccessToPatientRecord(actor, target))) deny();
+        if (target != null) {
+            enforcePatientPrivacyScope(actor, target);
+        }
+    }
+
+    private void enforcePatientPrivacyScope(LoggedInInfo actor, int demographicNo) {
+        var allowed =
+                io.github.carlos_emr.carlos.commn.ProviderScopeResolver.resolveAllowedProviderNos(
+                        actor.getLoggedInProviderNo(),
+                        object -> security.hasPrivilegeReadOnly(actor, object, "r", null),
+                        io.github.carlos_emr.carlos.commn.IsPropertiesOn::isMultisitesEnable,
+                        this::readActiveSitePeerProviders,
+                        this::readTeamPeerProviders);
+        if (allowed.isEmpty()) return;
+        String patientProvider = readDemographicProviderNo(demographicNo);
+        if (!io.github.carlos_emr.carlos.commn.ProviderScopeResolver.isProviderInScope(
+                allowed, patientProvider)) deny();
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.Set<String> readActiveSitePeerProviders(String providerNo) {
+        if (entityManager == null) return java.util.Set.of();
+        var rows = entityManager.createNativeQuery(
+                        "SELECT DISTINCT s.provider_no FROM providersite s "
+                                + "JOIN site st ON st.site_id = s.site_id AND st.status = 1 "
+                                + "JOIN providersite mine ON mine.site_id = s.site_id "
+                                + "WHERE mine.provider_no = :provider")
+                .setParameter("provider", providerNo)
+                .getResultList();
+        return extractStrings(rows);
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.Set<String> readTeamPeerProviders(String providerNo) {
+        if (entityManager == null) return java.util.Set.of();
+        var rows = entityManager.createNativeQuery(
+                        "SELECT DISTINCT p.provider_no FROM provider p "
+                                + "WHERE p.team IN (SELECT team FROM provider "
+                                + "WHERE team IS NOT NULL AND team <> '' AND provider_no = :provider)")
+                .setParameter("provider", providerNo)
+                .getResultList();
+        return extractStrings(rows);
+    }
+
+    private String readDemographicProviderNo(int demographicNo) {
+        if (entityManager == null) return null;
+        var rows = entityManager.createNativeQuery(
+                        "SELECT provider_no FROM demographic WHERE demographic_no = :patient")
+                .setParameter("patient", demographicNo)
+                .setMaxResults(1)
+                .getResultList();
+        if (rows.isEmpty() || rows.getFirst() == null) return null;
+        return String.valueOf(rows.getFirst()).trim();
+    }
+
+    private static java.util.Set<String> extractStrings(java.util.List<?> rows) {
+        if (rows == null || rows.isEmpty()) return java.util.Set.of();
+        var result = new java.util.LinkedHashSet<String>();
+        for (Object row : rows) {
+            if (row != null) {
+                String value = String.valueOf(row).trim();
+                if (!value.isEmpty()) result.add(value);
+            }
+        }
+        return java.util.Set.copyOf(result);
     }
 
     private void requireImportPrivilege(LoggedInInfo actor) {

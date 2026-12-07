@@ -111,8 +111,10 @@
         out.write('\n');
     }
 
-    ProviderServiceReportUIBean providerServiceReportUIBean = new ProviderServiceReportUIBean(startDate, endDate);
-    for (ProviderServiceReportUIBean.DataRow row : providerServiceReportUIBean.getDataRows()) {
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    ProviderServiceReportUIBean providerServiceReportUIBean = new ProviderServiceReportUIBean(loggedInInfo, startDate, endDate);
+    List<ProviderServiceReportUIBean.DataRow> reportRows = providerServiceReportUIBean.getDataRows();
+    if (reportRows != null) for (ProviderServiceReportUIBean.DataRow row : reportRows) {
         StringBuilder sb = new StringBuilder();
         sb.append(ProviderServiceReportUIBean.csvLabel(agencyName));
         sb.append(',');

@@ -100,17 +100,31 @@ public class CdsExportSelectionService {
     }
 
     /** Timestamp bounds describe the source read; patient membership is bound by the exact inventory digest. */
+    public CdsExportSelectionDto capture(
+            CdsExportCommand command,
+            CdsExportStagingService staging,
+            Runnable checkpoint)
+            throws IOException {
+        return capture(command, staging, checkpoint, java.util.Optional.empty());
+    }
+
+    /**
+     * Captures the job's selection while enforcing an optional site/team provider scope before any
+     * patient row is written to the selection manifest (#6684).
+     */
     // Cleanup only throws without a primary failure; otherwise its error is suppressed on that
     // failure.
     @SuppressWarnings("java:S1143")
     public CdsExportSelectionDto capture(
             CdsExportCommand command,
             CdsExportStagingService staging,
-            Runnable checkpoint)
+            Runnable checkpoint,
+            java.util.Optional<Set<String>> allowedProviders)
             throws IOException {
         Objects.requireNonNull(command);
         Objects.requireNonNull(staging);
         Objects.requireNonNull(checkpoint);
+        var scope = allowedProviders == null ? java.util.Optional.<Set<String>>empty() : allowedProviders;
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("CDS_EXPORT_AMBIENT_TRANSACTION_REFUSED");
         }
@@ -137,12 +151,14 @@ public class CdsExportSelectionService {
                                                                         .PHYSICIAN_ROSTER) {
                                                             roster(
                                                                     command.physicianNos(),
+                                                                    scope,
                                                                     output,
                                                                     count,
                                                                     checkpoint);
                                                         } else
                                                             selected(
                                                                     command.patientNos(),
+                                                                    scope,
                                                                     output,
                                                                     count,
                                                                     checkpoint);
@@ -201,10 +217,17 @@ public class CdsExportSelectionService {
      */
     private void roster(
             List<String> physicians,
+            java.util.Optional<Set<String>> allowedProviders,
             OutputStream output,
             long[] count,
             Runnable checkpoint)
             throws IOException {
+        for (String physician : physicians) {
+            if (!io.github.carlos_emr.carlos.commn.ProviderScopeResolver.isProviderInScope(
+                    allowedProviders, physician)) {
+                throw new SecurityException("CDS_EXPORT_AUTHORIZATION_DENIED");
+            }
+        }
         var cursors =
                 new java.util.PriorityQueue<RosterCursor>(
                         java.util.Comparator.comparingInt(RosterCursor::head));
@@ -222,6 +245,10 @@ public class CdsExportSelectionService {
             var row = cursor.take();
             if (previous != null && row.demographicNo() <= previous)
                 throw new IOException("CDS_EXPORT_SELECTION_SCOPE_REQUIRES_REVIEW");
+            if (!io.github.carlos_emr.carlos.commn.ProviderScopeResolver.isProviderInScope(
+                    allowedProviders, row.physicianNo())) {
+                throw new SecurityException("CDS_EXPORT_AUTHORIZATION_DENIED");
+            }
             append(row, output, count);
             previous = row.demographicNo();
             if (cursor.fill(checkpoint)) cursors.add(cursor);
@@ -275,6 +302,7 @@ public class CdsExportSelectionService {
 
     private void selected(
             List<Integer> patients,
+            java.util.Optional<Set<String>> allowedProviders,
             OutputStream output,
             long[] count,
             Runnable checkpoint)
@@ -295,6 +323,10 @@ public class CdsExportSelectionService {
                         || row.demographicNo() <= previous
                         || !seen.add(row.demographicNo())) {
                     throw new IOException("CDS_EXPORT_SELECTION_PAGE_INVALID");
+                }
+                if (!io.github.carlos_emr.carlos.commn.ProviderScopeResolver.isProviderInScope(
+                        allowedProviders, row.physicianNo())) {
+                    throw new SecurityException("CDS_EXPORT_AUTHORIZATION_DENIED");
                 }
                 append(row, output, count);
                 previous = row.demographicNo();

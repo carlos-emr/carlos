@@ -231,6 +231,10 @@ public class CdsExportNewCategoryOccurrenceService implements CdsExportCategoryO
                                 if (!consumed.add(field.id())) invalid();
                             continue;
                         }
+                        // Enforce authoritative domain read privileges for this NewCategory carrier
+                        // before writing any XML or receipt; unknown carriers fail closed by requiring
+                        // every clinical category read privilege including _lab_sensitive (#6682).
+                        authorizeRetainedCarrier(patient.patient(), fields, control);
                         var content =
                                 new CdsExportRetainedSectionWriter()
                                         .prepareChanges(
@@ -259,6 +263,7 @@ public class CdsExportNewCategoryOccurrenceService implements CdsExportCategoryO
                                         content.retainedFields(),
                                         content.replacedFields()));
                         control.authorizeCategory(patient.patient(), category(), false);
+                        authorizeRetainedCarrier(patient.patient(), fields, control);
                         counts[0]++;
                         counts[1] = Math.addExact(counts[1], all.size());
                     }
@@ -790,6 +795,44 @@ public class CdsExportNewCategoryOccurrenceService implements CdsExportCategoryO
         for (int i = 1; i < refs.size(); i++)
             if (!"casemgmt_issue".equals(refs.get(i).table())) return false;
         return true;
+    }
+
+    /**
+     * Resolves the {@code CategoryName} carried by a retained {@code NewCategory} unit and
+     * enforces every authoritative CARLOS read security object required for that domain
+     * (failing closed on unknown/unclassified carriers by requiring all clinical category read
+     * objects including {@code _lab_sensitive}).
+     */
+    static void authorizeRetainedCarrier(
+            int patient,
+            List<CdsExportRetainedFieldDto> fields,
+            CdsExportRunControl control) {
+        String categoryName = null;
+        if (fields != null) {
+            for (var field : fields) {
+                if (field != null
+                        && field.category() == CdsCategory.NEW_CATEGORY
+                        && io.github.carlos_emr.carlos.demographic.cds.security
+                                .CdsNewCategoryCarrierResolver.isCategoryNamePath(
+                                        field.sourcePath())) {
+                    categoryName = field.originalInline();
+                    break;
+                }
+            }
+        }
+        var required =
+                io.github.carlos_emr.carlos.demographic.cds.security.CdsNewCategoryCarrierResolver
+                        .requiredReadObjects(categoryName);
+        for (String secObject : required) {
+            if (!control.recordReadable(patient, secObject)) {
+                throw new SecurityException("missing required sec object (" + secObject + ")");
+            }
+        }
+        if (io.github.carlos_emr.carlos.demographic.cds.security.CdsNewCategoryCarrierResolver
+                        .requiresChartProgramDomain(categoryName)
+                && !control.chartProgramReadable(patient)) {
+            throw new SecurityException("CDS_EXPORT_AUTHORIZATION_DENIED");
+        }
     }
 
     private static Set<String> demographicColumns() {

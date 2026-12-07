@@ -64,6 +64,8 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
     private final Set<CdsCategory> categories;
     /** Whether the table is a legacy-format laboratory report table. */
     private final boolean laboratory;
+    /** The reviewed registry kind governing this table's domain RBAC and program checks. */
+    private final CdsExportDataSummaryRegistry.Kind kind;
 
     CdsExportDataSummaryReadDao.Plan plan() {
         return plan;
@@ -74,39 +76,41 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
         this(
                 source,
                 plan,
-                Set.of(CdsCategory.REPORTS),
-                CdsExportLegacyLaboratoryReports.tables().contains(plan.table()));
+                CdsExportDataSummaryRegistry.rule(plan.table()).kind().isLegacyLaboratory()
+                        ? Set.of(CdsCategory.LABORATORY_RESULTS)
+                        : Set.of(CdsCategory.REPORTS),
+                CdsExportDataSummaryRegistry.rule(plan.table()).kind());
     }
 
     private CdsExportDataSummarySourceReader(
             CdsExportDataSummaryReadDao source,
             CdsExportDataSummaryReadDao.Plan plan,
             Set<CdsCategory> categories,
-            boolean laboratory) {
+            CdsExportDataSummaryRegistry.Kind kind) {
         this.source = Objects.requireNonNull(source);
         this.plan = Objects.requireNonNull(plan);
         this.columns = Set.copyOf(plan.columns());
         this.categories = Set.copyOf(categories);
-        this.laboratory = laboratory;
+        this.kind = Objects.requireNonNull(kind);
+        this.laboratory = kind.isLegacyLaboratory();
     }
 
     @Override
     public Set<CdsCategory> supportedCategories() {
         return laboratory
-                ? Set.of(CdsCategory.REPORTS, CdsCategory.LABORATORY_RESULTS)
+                ? Set.of(CdsCategory.LABORATORY_RESULTS)
                 : Set.of(CdsCategory.REPORTS);
     }
 
     /**
-     * Reports' projection when the job selects Reports; LaboratoryResults' for a legacy laboratory
-     * report table when the job selects LaboratoryResults without Reports.
+     * Legacy laboratory tables always stay bound to {@link CdsCategory#LABORATORY_RESULTS} so a
+     * {@code Reports}-only job never captures them and a combined {@code Reports + LaboratoryResults}
+     * job never downgrades their authorization to {@code Reports}.
      */
     @Override
     public CdsExportNativeSourceReader forRequest(
             io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand command) {
-        if (!laboratory || !CdsExportLegacyLaboratoryReports.withoutReports(command)) return this;
-        return new CdsExportDataSummarySourceReader(
-                source, plan, Set.of(CdsCategory.LABORATORY_RESULTS), true);
+        return this;
     }
 
     /** One reader per DOCUMENT table of the pinned catalogue, in table order. */
@@ -139,7 +143,28 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
     /** A legacy laboratory report may hold a result the laboratory marked do-not-disclose. */
     @Override
     public boolean requiresSensitiveLaboratoryRead() {
-        return categories.contains(CdsCategory.LABORATORY_RESULTS);
+        return laboratory || categories.contains(CdsCategory.LABORATORY_RESULTS);
+    }
+
+    /**
+     * Enforces the authoritative CARLOS security objects (role- and patient-level) and chart
+     * program-domain membership for this data-summary table before any rows are captured.
+     */
+    @Override
+    public void authorizeReadScope(
+            int patient,
+            io.github.carlos_emr.carlos.demographic.cdsexport.engine.CdsExportRunControl control) {
+        if (laboratory) {
+            control.authorizeCategory(patient, CdsCategory.LABORATORY_RESULTS, true);
+        }
+        for (String secObject : kind.requiredObjects()) {
+            if (!control.recordReadable(patient, secObject)) {
+                throw new SecurityException("missing required sec object (" + secObject + ")");
+            }
+        }
+        if (kind.requiresChartProgramDomain() && !control.chartProgramReadable(patient)) {
+            throw new SecurityException("CDS_EXPORT_AUTHORIZATION_DENIED");
+        }
     }
 
     @Override

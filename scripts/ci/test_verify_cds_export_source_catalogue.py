@@ -50,14 +50,14 @@ class OptimizedCatalogueGateTest(unittest.TestCase):
         path.write_text(json.dumps(catalogue, indent=2) + '\n')
 
     def test_refuses_a_data_summary_table_outside_the_reports_capture_under_python_optimize(self):
-        # A DOCUMENT table that Reports does not capture would be silently missing from every
-        # export instead of exported as a data summary.
+        # A DOCUMENT table that neither Reports nor LaboratoryResults captures would be silently
+        # missing from every export instead of exported as a data summary.
         with tempfile.TemporaryDirectory() as directory:
             tree = self._tree(directory)
             self._mutate(tree, lambda c: c['requiredScopes']['Reports'].remove('tickler'))
             result = self._run(tree)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn('tickler must be captured with Reports', result.stderr)
+            self.assertIn('tickler must be captured with Reports or (for legacy lab reports) LaboratoryResults exclusively', result.stderr)
 
     def test_refuses_a_data_summary_table_in_another_category_under_python_optimize(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -67,15 +67,18 @@ class OptimizedCatalogueGateTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('tickler is a data summary of Reports (and of LaboratoryResults for legacy lab reports) only', result.stderr)
 
-    def test_accepts_the_legacy_lab_report_tables_in_the_laboratory_capture_under_python_optimize(self):
-        # A job selecting LaboratoryResults without Reports still writes the legacy-format lab
-        # reports in Reports (owner decision 2026-11-14), so LaboratoryResults captures them too.
+    def test_accepts_the_legacy_lab_report_tables_exclusively_in_the_laboratory_capture_under_python_optimize(self):
+        # Legacy laboratory DOCUMENT tables belong exclusively to LaboratoryResults (never Reports-only)
+        # so they always require _lab + _lab_sensitive authorization (#6681).
         with tempfile.TemporaryDirectory() as directory:
             tree = self._tree(directory)
             result = self._run(tree)
             self.assertEqual(result.returncode, 0, result.stderr)
             catalogue = json.loads((tree / 'src/main/resources/cds-export/source-catalogue.json').read_text())
             self.assertIn('mdsMSH', catalogue['requiredScopes']['LaboratoryResults'])
+            self.assertIn('labRequestReportLink', catalogue['requiredScopes']['LaboratoryResults'])
+            self.assertNotIn('mdsMSH', catalogue['requiredScopes']['Reports'])
+            self.assertNotIn('labRequestReportLink', catalogue['requiredScopes']['Reports'])
 
     def test_refuses_a_listed_table_without_its_ruling_note_under_python_optimize(self):
         with tempfile.TemporaryDirectory() as directory:

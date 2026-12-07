@@ -56,14 +56,27 @@
 <%@page import="java.util.GregorianCalendar" %>
 <%@page import="java.text.DateFormatSymbols" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
+<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
+<%@page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramFacilityScopeResolver" %>
+<%@page import="java.util.ArrayList" %>
+<%@page import="java.util.Set" %>
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     FunctionalCentreDao functionalCentreDao = (FunctionalCentreDao) SpringUtils.getBean(FunctionalCentreDao.class);
     ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
+    ProgramProviderDAO programProviderDAO = SpringUtils.getBean(ProgramProviderDAO.class);
 
-    List<FunctionalCentre> functionalCentres = functionalCentreDao.findInUseByFacility(loggedInInfo.getCurrentFacility().getId());
-    List<Program> programs = programDao.getProgramsByFacilityId(loggedInInfo.getCurrentFacility().getId());
+    Integer currentFacilityId = ProgramFacilityScopeResolver.requireCurrentFacilityId(loggedInInfo);
+    Set<Integer> authorizedProgramIds = ProgramFacilityScopeResolver.resolveAuthorizedProgramIds(
+            loggedInInfo, programProviderDAO, programDao);
+    List<FunctionalCentre> functionalCentres = functionalCentreDao.findInUseByFacility(currentFacilityId);
+    List<Program> programs = new ArrayList<>();
+    for (Program program : programDao.getProgramsByFacilityId(currentFacilityId)) {
+        if (ProgramFacilityScopeResolver.isProgramAuthorized(program, currentFacilityId, authorizedProgramIds)) {
+            programs.add(program);
+        }
+    }
 %>
 
 <%@ include file="/taglibs.jsp" %>
@@ -236,9 +249,9 @@
             boolean reportProgramsIndividually = WebUtils.isChecked(request, "reportProgramsIndividually");
 
             if (!reportProgramsIndividually) {
-                misReportUIBean = new MisReportUIBean(programIds, startDate, actualEndDate);
+                misReportUIBean = new MisReportUIBean(loggedInInfo, programIds, startDate, actualEndDate);
             } else {
-                misReportUIBean = MisReportUIBean.getSplitProgramReports(programIds, startDate, actualEndDate);
+                misReportUIBean = MisReportUIBean.getSplitProgramReports(loggedInInfo, programIds, startDate, actualEndDate);
             }
         } else {
             throw (new IllegalStateException("missed a case : reportBy=" + reportBy));
