@@ -414,6 +414,8 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         EctSessionBean bean = encounterSession();
         bean.providerNo = "999998";
         var dao = new NavBarDisplayDAO();
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo("123")).thenReturn("123");
+        rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo("124")).thenReturn("124");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)).thenReturn(true);
         registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class,
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class));
@@ -430,31 +432,31 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
                 org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.tracker"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("123"))).thenReturn(true);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
                 org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.allowedUni"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("123"))).thenReturn(true);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
                 org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.deniedUni"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("123"))).thenReturn(false);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
                 org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.allowedDx"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("123"))).thenReturn(true);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
                 org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.deniedDx"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("123"))).thenReturn(false);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
                 org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.allowedProg"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("123"))).thenReturn(true);
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
                 org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.deniedProg"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("123"))).thenReturn(false);
 
         var config = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
         when(config.getUniveralFlowsheets()).thenReturn(new java.util.ArrayList<>(List.of("allowedUni", "deniedUni")));
@@ -483,16 +485,17 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                     .contains("Tracker", "allowedUni", "allowedDx", "allowedProg")
                     .doesNotContain("deniedUni", "deniedDx", "deniedProg");
 
-            // Also cover tracker denied when health_tracker=true and _flowsheet.tracker is denied.
+            // The same clinician sees a different set of flowsheets in the second chart.
+            bean.demographicNo = "124";
             rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                     org.mockito.ArgumentMatchers.eq(securityInfoManager), org.mockito.ArgumentMatchers.eq(loggedInInfo),
-                    org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.tracker"),
-                    org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
-            var deniedTrackerDao = new NavBarDisplayDAO();
-            assertThat(spied.getInfo(bean, request, deniedTrackerDao)).isTrue();
+                    org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.allowedUni"),
+                    org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("124"))).thenReturn(true);
+            var secondChart = new NavBarDisplayDAO();
+            assertThat(spied.getInfo(bean, request, secondChart)).isTrue();
             List<String> deniedTitles = new java.util.ArrayList<>();
-            for (int i = 0; i < deniedTrackerDao.numItems(); i++) {
-                deniedTitles.add(deniedTrackerDao.getItem(i).getTitle());
+            for (int i = 0; i < secondChart.numItems(); i++) {
+                deniedTitles.add(secondChart.getItem(i).getTitle());
             }
             assertThat(deniedTitles).doesNotContain("Tracker").contains("allowedUni");
         } finally {

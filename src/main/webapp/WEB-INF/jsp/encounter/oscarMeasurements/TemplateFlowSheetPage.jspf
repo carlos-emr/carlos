@@ -73,26 +73,30 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%
-	if(session.getAttribute("user") == null) response.sendRedirect("${ pageContext.request.contextPath }/logoutPage");
-    //int demographic_no = Integer.parseInt(request.getParameter("demographic_no"));
-    if(session.getAttribute("userrole") == null )  response.sendRedirect("${ pageContext.request.contextPath }/logoutPage");
-    String roleName$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    String demographic_no = request.getParameter("demographic_no");
+    if (session.getAttribute("user") == null || session.getAttribute("userrole") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
+    String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
+    String demographic_no = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
     String providerNo = (String) session.getAttribute("user");
     String temp = request.getParameter("template");
-
-	LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoFromSession(request);
-%>
-    <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="r" reverse="<%=true%>">
-        "You have no right to access this page!"
-        <%
-    	LogAction.addLog((String) session.getAttribute("user"), LogConst.NORIGHT+LogConst.READ, LogConst.CON_FLOWSHEET,  temp , request.getRemoteAddr(),demographic_no);
-            response.sendRedirect("${ pageContext.request.contextPath }/noRights.html");
-    %>
-    </security:oscarSec>
-
-<%
-	LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_FLOWSHEET,  temp , request.getRemoteAddr(),demographic_no);
+    if (demographic_no == null || temp == null || temp.isBlank()) {
+        response.sendError(400);
+        return;
+    }
+    int patient = Integer.parseInt(demographic_no);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + temp, SecurityInfoManager.READ, demographic_no)
+            || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient)) {
+        LogAction.addLog(providerNo, LogConst.NORIGHT + LogConst.READ, LogConst.CON_FLOWSHEET,
+                temp, request.getRemoteAddr(), demographic_no);
+        response.sendRedirect(request.getContextPath() + "/noRights.html");
+        return;
+    }
+    LogAction.addLog(providerNo, LogConst.READ, LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), demographic_no);
 
     // Pre-compute commonly used encoded values for demographic_no and template
     String safeDemoNoHtml = SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic_no));
@@ -354,8 +358,8 @@ div.headPrevention p {
     function fsPopup(width,height,url,windowName) {
     	<%
     		if(OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-    				LoggedInInfo.getLoggedInInfoFromSession(request), roleName$,
-    				"_flowsheet", "_flowsheet." + mFlowsheet.getName(), SecurityInfoManager.WRITE, null)) {
+                        securityInfoManager, loggedInInfo,
+                        "_flowsheet", "_flowsheet." + mFlowsheet.getName(), SecurityInfoManager.WRITE, demographic_no)) {
     	%>
 
 	var measurementPopup = popup(width,height,url,windowName);

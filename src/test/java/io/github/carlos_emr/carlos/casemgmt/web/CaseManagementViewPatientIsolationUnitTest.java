@@ -547,7 +547,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(action.hasPrivilege("_newCasemgmt.medicalHistory", "doctor,restricted")).isFalse();
         assertThat(action.hasPrivilege("_newCasemgmt.medicalHistory", "doctor")).isTrue();
 
-        // Blank role name + empty active role list hits resolveLiveRoleCsv / resolveLiveRoleNamesWithProvider branches.
+        // Blank active role names should not prevent opening the notes list.
         var blankRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
         blankRole.setRoleName("   ");
         when(security.getRoles(user)).thenReturn(List.of(blankRole));
@@ -558,16 +558,5 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of());
         assertThat(action.listNotes()).isEqualTo("listNotes");
 
-        // Cover null login, null/blank providerNo, and empty/non-empty active roles in resolveLiveRoleNamesWithProvider.
-        when(security.getRoles(null)).thenReturn(List.of());
-        assertThat(action.resolveLiveRoleNamesWithProvider(null)).isEmpty();
-        var noProvUser = mock(LoggedInInfo.class);
-        when(noProvUser.getLoggedInProviderNo()).thenReturn(null).thenReturn("   ").thenReturn("4249");
-        var docRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
-        docRole.setRoleName("doctor");
-        when(security.getRoles(noProvUser)).thenReturn(List.of(docRole)).thenReturn(List.of(docRole)).thenReturn(List.of());
-        assertThat(action.resolveLiveRoleNamesWithProvider(noProvUser)).isEqualTo("doctor");
-        assertThat(action.resolveLiveRoleNamesWithProvider(noProvUser)).isEqualTo("doctor");
-        assertThat(action.resolveLiveRoleNamesWithProvider(noProvUser)).isEqualTo("4249");
     }
 }

@@ -84,6 +84,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
+        String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(bean.demographicNo);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)) {
             return true; //Messurement link won't show up on new CME screen.
@@ -123,7 +124,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             // "true" means "the property is set to an active value", so an absent property
             // leaves the tracker off. Passing "false" would invert the switch.
             if (CarlosProperties.getInstance().getBooleanProperty("health_tracker", "true")
-                    && canReadFlowsheet(loggedInInfo, "tracker")) {
+                    && canReadFlowsheet(loggedInInfo, "tracker", patient)) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String dispname = getText("encounter.LeftNavBar.Tracker");
 
@@ -144,7 +145,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
-                if (canReadFlowsheet(loggedInInfo, flowsheetName)) {
+                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
                     Flowsheet fs = null;
                     if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
                         if (!fs.isEnabled()) {
@@ -174,7 +175,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
-                if (canReadFlowsheet(loggedInInfo, flowsheetName)) {
+                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
                     Flowsheet fs = null;
                     if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
                         if (!fs.isEnabled()) {
@@ -230,7 +231,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
-                if (canReadFlowsheet(loggedInInfo, flowsheetName)) {
+                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
                     Flowsheet fs = null;
                     if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
                         if (!fs.isEnabled()) {
@@ -336,10 +337,10 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
         return tmp;
     }
 
-    private boolean canReadFlowsheet(LoggedInInfo loggedInInfo, String flowsheetName) {
-        return OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+    private boolean canReadFlowsheet(LoggedInInfo loggedInInfo, String flowsheetName, String patient) {
+        return patient != null && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 securityInfoManager, loggedInInfo, "_measurement",
-                "_flowsheet." + flowsheetName, SecurityInfoManager.READ, null);
+                "_flowsheet." + flowsheetName, SecurityInfoManager.READ, patient);
     }
 
 }

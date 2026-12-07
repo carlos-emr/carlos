@@ -87,6 +87,38 @@ class EFormUtilUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldHideRestrictedDeletedAndHistoricalFormsWithoutTheCurrentFormRole() {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("HAR100");
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.getRoles(login)).thenReturn(List.of());
+        var dataDao = createAndRegisterMock(EFormDataDao.class);
+        var form = new EFormData();
+        form.setId(17);
+        form.setFormId(23);
+        form.setFormDate(new Date(0));
+        form.setFormTime(new Date(0));
+        form.setRoleType("restricted");
+        when(dataDao.findByDemographicIdCurrent(42, false)).thenReturn(new ArrayList<>(List.of(form)));
+        when(dataDao.getFormsSameFidSamePatient(17)).thenReturn(new ArrayList<>(List.of(form)));
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        String object = "_eform.restricted";
+        var roleGrant = new SecObjPrivilege();
+        roleGrant.setId(new SecObjPrivilegePrimaryKey("intake", object));
+        roleGrant.setPrivilege("r");
+        when(privileges.findByObjectNames(List.of(object))).thenReturn(List.of(roleGrant));
+
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.DELETED, "42", null)).isEmpty();
+        assertThat(EFormUtil.getFormsSameFidSamePatient(login, "17", EFormUtil.DATE)).isEmpty();
+
+        var role = new Secuserrole();
+        role.setRoleName("intake");
+        when(security.getRoles(login)).thenReturn(List.of(role));
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.DELETED, "42", null)).hasSize(1);
+        assertThat(EFormUtil.getFormsSameFidSamePatient(login, "17", EFormUtil.DATE)).hasSize(1);
+    }
+
+    @Test
     void shouldReturnTrueOrFalse_basedOnActiveFormMaxId() {
         EFormDao eFormDao = createAndRegisterMock(EFormDao.class);
         when(eFormDao.findMaxIdForActiveForm("ActiveForm")).thenReturn(17);

@@ -171,63 +171,23 @@ public class InboxManagerImpl implements InboxManager {
         // check privilege for documents only
         for (LabResultData data : labdocs) {
             if (data.isDocument()) {
-                String docid = data.getSegmentID();
-
-                String queueid = docQueue.get(docid);
-                if (queueid != null) {
-                    queueid = queueid.trim();
-
-                    int queueIdInt = Integer.parseInt(queueid);
-
-                    if (queueIdInt == Queue.DEFAULT_QUEUE_ID) {
-                        if (documentResultsDao.isSentToProvider(docid, searchProviderNo)
-                                && isSegmentIDUnique(validlabdocs, data)) {
-                            validlabdocs.add(data);
-                        }
-                    }
-                    // if doc sent to non-default queue and valid providers, check if provider is in the queue or equal to the providers
-                    else if (documentResultsDao.isSentToValidProvider(docid)) {
-                        String queueObject = "_queue." + queueid;
-                        boolean queueAllowed = queueReadCache.computeIfAbsent(queueObject, key -> {
-                            Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(key);
-                            return OscarRoleObjectPrivilege.evaluateRows(
-                                    OscarRoleObjectPrivilege.extractRows(vec, key), key,
-                                    effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
-                        });
-                        if (queueAllowed || documentResultsDao.isSentToProvider(docid, searchProviderNo)) {
-                            // labs is in providers's queue, do nothing
-                            if (isSegmentIDUnique(validlabdocs, data)) {
-                                validlabdocs.add(data);
-                            }
-                        }
-                    }
-                    // if doc sent to non default queue and no valid providers (isSentToValidProvider already checked above), check if provider is in the non default queue
-                    else {
-                        String queueObject = "_queue." + queueid;
-                        boolean queueAllowed = queueReadCache.computeIfAbsent(queueObject, key -> {
-                            Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(key);
-                            return OscarRoleObjectPrivilege.evaluateRows(
-                                    OscarRoleObjectPrivilege.extractRows(vec, key), key,
-                                    effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
-                        });
-                        if (queueAllowed) {
-                            // labs is in providers's queue, do nothing
-                            if (isSegmentIDUnique(validlabdocs, data)) {
-                                validlabdocs.add(data);
-                            }
-
-                        }
-                    }
-                } else if (documentResultsDao.isSentToProvider(docid, searchProviderNo)
-                        && isSegmentIDUnique(validlabdocs, data)) {
-                    // Preserve directly-routed documents that have no QueueDocumentLink row
-                    // (e.g., faxed, imported, or DocumentManagerImpl.createDocument reports).
-                    validlabdocs.add(data);
+                String docId = data.getSegmentID();
+                String queueId = docQueue.get(docId);
+                boolean allowed = documentResultsDao.isSentToProvider(docId, effectiveProviderNo);
+                if (!allowed && queueId != null && Integer.parseInt(queueId.trim()) != Queue.DEFAULT_QUEUE_ID) {
+                    allowed = queueReadCache.computeIfAbsent("_queue." + queueId.trim(), key -> {
+                        Vector<Object> rows = OscarRoleObjectPrivilege.getPrivilegeProp(key);
+                        return OscarRoleObjectPrivilege.evaluateRows(
+                                OscarRoleObjectPrivilege.extractRows(rows, key), key,
+                                effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
+                    });
                 }
-            } else {// add lab
-                if (isSegmentIDUnique(validlabdocs, data)) {
-                    validlabdocs.add(data);
+                if (!allowed) {
+                    continue;
                 }
+            }
+            if (isSegmentIDUnique(validlabdocs, data)) {
+                validlabdocs.add(data);
             }
         }
         labdocs = validlabdocs;

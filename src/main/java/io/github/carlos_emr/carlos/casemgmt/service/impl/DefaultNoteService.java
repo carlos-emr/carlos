@@ -151,8 +151,7 @@ public class DefaultNoteService implements NoteService {
         }
         intTime = System.currentTimeMillis();
 
-        String roleName = criteria.getUserRole() + "," + criteria.getUserName();
-        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEFormsNoData(demoNo, roleName);
+        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEFormsNoData(loggedInInfo, demoNo);
         for (HashMap<String, ? extends Object> eform : eForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(eform.get("fdid"));

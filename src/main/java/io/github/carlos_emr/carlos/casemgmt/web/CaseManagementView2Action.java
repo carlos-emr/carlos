@@ -895,8 +895,8 @@ public class CaseManagementView2Action extends ActionSupport {
             addGroupNotes(loggedInInfo, notesToDisplay, demographicId, null);
 
             // add eforms to notes list as single line items
-            String roleName = resolveLiveRoleNamesWithProvider(loggedInInfo);
-            ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEForms(EFormUtil.DATE, EFormUtil.CURRENT, demoNo, roleName);
+            ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEForms(
+                    loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT, demoNo, null);
 
             // add forms to notes list as single line items
             ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(demographicId);
@@ -1375,16 +1375,6 @@ public class CaseManagementView2Action extends ActionSupport {
             }
         }
         return joiner.toString();
-    }
-
-    String resolveLiveRoleNamesWithProvider(LoggedInInfo loggedInInfo) {
-        String roleCsv = resolveLiveRoleCsv(loggedInInfo);
-        String rawProviderNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
-        String providerNo = rawProviderNo != null ? rawProviderNo.trim() : "";
-        if (providerNo.isEmpty()) {
-            return roleCsv;
-        }
-        return roleCsv.isEmpty() ? providerNo : roleCsv + "," + providerNo;
     }
 
     public String search() throws Exception {
