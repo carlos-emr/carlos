@@ -70,6 +70,17 @@ class MessageResourcesMcedtBundleUnitTest {
     }
 
     @Test
+    void shouldPreserveSeparatePlainTextLines_whenFormattingMcedtBatchMessages() throws IOException {
+        String result = McedtMessageCreator.stringListToString(List.of("Claim A <accepted>", "Claim B & retry"));
+        assertThat(result).isEqualTo("Claim A <accepted>\nClaim B & retry");
+        Properties messages = bundle();
+        for (String key : List.of("uploadAction.submit.success", "uploadAction.upload.failure",
+                "uploadAction.submit.failure")) {
+            assertThat(MessageFormat.format(messages.getProperty(key), result)).contains(result);
+        }
+    }
+
+    @Test
     @DisplayName("should keep the refusal messages free of placeholders")
     void shouldKeepRefusalMessagesPlain_withoutPlaceholders() throws IOException {
         Properties bundle = bundle();

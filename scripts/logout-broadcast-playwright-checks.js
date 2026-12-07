@@ -124,8 +124,13 @@ async function openStoredDocumentPopup(s) {
   report.searchParams.set('functionid', patient);
   const documentList = await s.context.newPage();
   await documentList.goto(report.toString(), { waitUntil: 'domcontentloaded' }); // nosemgrep // appUrl restricts the origin and path.
-  const popup = await s.popup(documentList, documentList.getByRole('link', { name: marker, exact: true }),
-    'standalone HTML document');
+  const [popup] = await Promise.all([
+    documentList.waitForEvent('popup', { timeout: 20000 }),
+    documentList.getByRole('link', { name: marker, exact: true }).click(),
+  ]);
+  await popup.waitForURL(url => url.pathname.endsWith('/documentManager/ManageDocument')
+    && url.searchParams.get('doc_no') === documentNo, { timeout: 20000 });
+  await popup.waitForLoadState('domcontentloaded');
   await assertAuthenticatedPage(popup, 'standalone HTML document viewer');
   const iframe = popup.locator('iframe[sandbox]');
   await assert(await iframe.getAttribute('sandbox') === '', 'Stored document iframe has sandbox permissions');

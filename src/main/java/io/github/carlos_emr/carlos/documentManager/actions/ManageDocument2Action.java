@@ -1350,7 +1350,8 @@ public class ManageDocument2Action extends ActionSupport {
     private static void writeStoredDocumentViewer(HttpServletResponse response, String storedHtml) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         String viewer = """
-                <!doctype html><html><head><meta charset="utf-8"><title>Document</title></head><body>
+                <!doctype html><html><head><meta charset="utf-8"><title>Document</title>
+                <link rel="icon" href="../images/favicon.ico"></head><body>
                 <iframe sandbox title="Document" style="position:fixed;inset:0;width:100%;height:100%;border:0" srcdoc="
                 """ + Encode.forHtmlAttribute(storedHtml) + "\"></iframe></body></html>";
         HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, viewer);
