@@ -883,6 +883,8 @@ class AdmissionManagerImplUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldListTheTemporaryAdmission_whenThereIsOne() {
         Admission admission = new Admission();
+        // An entity without an id is never equal to anything, itself included, so give it one.
+        admission.setId(5L);
         when(admissionDao.getTemporaryAdmission(CLIENT_ID)).thenReturn(admission);
 
         assertThat(manager.getCurrentTemporaryProgramAdmission(CLIENT_ID)).containsExactly(admission);
