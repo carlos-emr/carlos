@@ -83,7 +83,7 @@
     <div class="alert alert-danger">
         <ul>
             <% for (String error : actionErrors) { %>
-                <li><carlos:encode value="<%= error %>" context="html"/></li>
+                <li><carlos:encode value="<%= io.github.carlos_emr.carlos.utility.ActionMessageText.withoutListItem(error) %>" context="html"/></li>
             <% } %>
         </ul>
     </div>
