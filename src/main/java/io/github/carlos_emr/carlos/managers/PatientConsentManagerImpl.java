@@ -412,7 +412,10 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      * A new entry will be inserted into the table should the user change their mind again.
      */
     public void deleteConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId) {
-        if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
+        // Deleting a consent is a mutation: require write privilege plus patient-level access
+        // (lockouts, site/team privacy) rather than the read grant used before (#6617).
+        if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.WRITE, demographic_no)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedinInfo, demographic_no)) {
             throw new ConsentPermissionException();
         }
 

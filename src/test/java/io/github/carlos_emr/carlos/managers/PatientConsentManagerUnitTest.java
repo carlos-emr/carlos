@@ -121,6 +121,30 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
     }
 
+    @Test
+    void shouldRefuseDeleteConsent_whenOnlyReadPrivilegeGranted() {
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"),
+                eq(SecurityInfoManager.WRITE), anyInt())).thenReturn(false);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> manager.deleteConsent(loggedInInfo, 100, 1))
+                .hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
+    @Test
+    void shouldRefuseDeleteConsent_whenPatientRecordAccessDenied() {
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"),
+                eq(SecurityInfoManager.WRITE), anyInt())).thenReturn(true);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.deleteConsent(loggedInInfo, 100, 1))
+                .hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
     private ConsentType createActiveConsentType(int id, String type) {
         ConsentType ct = new ConsentType();
         ct.setId(id);
