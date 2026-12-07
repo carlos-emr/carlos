@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportScope.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.71428571428571,
-    "instructions": 93.38842975206612,
-    "branches": 61.76470588235294,
-    "sourceBlob": "6c6345d564ea714844958cfe0e1840249f97647f"
+    "lines": 86.36363636363636,
+    "instructions": 93.4959349593496,
+    "branches": 66.66666666666667,
+    "sourceBlob": "97943dc37c16348203e4d7d664cfef178d25c363"
   },
-  "evidenceSha256": "2e6a18bd114da444c834485ee5905212bad57612ec55dec4b234816908a580f0"
+  "evidenceSha256": "4ee79ee35bd74c5cb416dc76615fbfa591df576c99c9ab7455e9df1c49daf6aa"
 }
