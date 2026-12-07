@@ -245,6 +245,8 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     private void allowRead(String demographicNo) {
         when(securityInfoManager.hasPrivilege(
                 nullable(LoggedInInfo.class), eq("_eform"), eq("r"), eq(demographicNo))).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(Integer.valueOf(demographicNo)))).thenReturn(true);
     }
 
     @Test
@@ -252,6 +254,7 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
     void shouldSetInlineContentDisposition_whenStreamingPdf() throws Exception {
         EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/EFormPDFServlet");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("demographic_no", "123");
         allowRead("123");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -271,12 +274,94 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         // user generate a PDF for any patient.
         EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         request.setParameter("demographic_no", "999");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThatThrownBy(() -> servlet.doPost(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should reject non-canonical demographic_no aliases and patient-record lockouts")
+    void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingEFormPdf() {
+        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
+        // Every downstream check allows, so an alias can only be refused by canonicalization itself.
+        when(securityInfoManager.hasPrivilege(
+                nullable(LoggedInInfo.class), eq("_eform"), eq("r"), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+
+        for (String alias : java.util.List.of("00123", "+123", " 123", "123,_eform")) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/eform/createpdf");
+            LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), new LoggedInInfo());
+            req.setParameter("demographic_no", alias);
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            assertThatThrownBy(() -> servlet.doPost(req, resp))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(resp.getContentAsByteArray()).isEmpty();
+        }
+        org.mockito.Mockito.verify(securityInfoManager, org.mockito.Mockito.never())
+                .isAllowedAccessToPatientRecord(nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt());
+
+        // The canonical identifier is served while the patient is accessible.
+        MockHttpServletRequest canonicalReq = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(canonicalReq.getSession(), new LoggedInInfo());
+        canonicalReq.setParameter("demographic_no", "123");
+        MockHttpServletResponse canonicalResp = new MockHttpServletResponse();
+        try {
+            servlet.doPost(canonicalReq, canonicalResp);
+        } catch (Exception e) {
+            throw new AssertionError("canonical demographic_no must be served", e);
+        }
+        assertThat(canonicalResp.getContentAsByteArray()).isNotEmpty();
+
+        when(securityInfoManager.isAllowedAccessToPatientRecord(
+                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
+
+        MockHttpServletRequest lockedReq = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(lockedReq.getSession(), new LoggedInInfo());
+        lockedReq.setParameter("demographic_no", "123");
+        MockHttpServletResponse lockedResp = new MockHttpServletResponse();
+        assertThatThrownBy(() -> servlet.doPost(lockedReq, lockedResp))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        assertThat(lockedResp.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should enforce general _eform privilege when demographic_no is omitted or empty")
+    void shouldEnforceGeneralEFormPrivilege_whenDemographicNoOmittedOrEmpty() throws Exception {
+        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
+        MockHttpServletRequest omittedDenied = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(omittedDenied.getSession(), new LoggedInInfo());
+        assertThatThrownBy(() -> servlet.doPost(omittedDenied, new MockHttpServletResponse()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_eform");
+
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_eform"), eq("r"), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(true);
+        MockHttpServletRequest emptyAllowed = new MockHttpServletRequest("POST", "/eform/createpdf");
+        LoggedInInfo.setLoggedInInfoIntoSession(emptyAllowed.getSession(), new LoggedInInfo());
+        emptyAllowed.setParameter("demographic_no", "");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        servlet.doPost(emptyAllowed, resp);
+        assertThat(resp.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
+    }
+
+    @Test
+    @DisplayName("should fail cleanly when a valid template name does not exist in the image directory")
+    void shouldFailCleanly_whenTemplateFileIsMissing() throws Exception {
+        imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(templateRequest("missing_template"), response);
+
+        assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
