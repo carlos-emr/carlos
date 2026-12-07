@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -329,6 +330,38 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(java.io.UncheckedIOException.class);
         assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, null))
                 .isInstanceOf(java.io.UncheckedIOException.class);
+    }
+
+    @Test
+    @DisplayName("should fail closed when the spill directory and its fallback belong to another real account")
+    void shouldFailClosed_whenOwnedByAnotherExistingAccount(@TempDir Path tempDir) throws Exception {
+        // Both names exist on Linux; the directories below are owned by whichever one runs the test.
+        String otherAccount = "root".equals(System.getProperty("user.name")) ? "nobody" : "root";
+        org.junit.jupiter.api.Assumptions.assumeTrue(lookupSucceeds(tempDir, otherAccount),
+                "needs a second POSIX account to own nothing here");
+
+        assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreate(tempDir, otherAccount))
+                .isInstanceOf(java.io.UncheckedIOException.class)
+                .hasRootCauseMessage("CXF attachment spill directory is not owned by the current service account");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("should refuse a missing or blank java.io.tmpdir instead of spilling into the working directory")
+    void shouldRefuseSpillDirectory_whenTmpDirIsMissingOrBlank(String tmpDir) {
+        assertThatThrownBy(() -> SoapAttachmentSpillDirectory.resolveOrCreateIn(tmpDir))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("System property java.io.tmpdir is not configured");
+    }
+
+    private static boolean lookupSucceeds(Path anyPath, String account) {
+        try {
+            anyPath.getFileSystem().getUserPrincipalLookupService().lookupPrincipalByName(account);
+            return true;
+        } catch (IOException | UnsupportedOperationException e) {
+            return false;
+        }
     }
 
     @Test

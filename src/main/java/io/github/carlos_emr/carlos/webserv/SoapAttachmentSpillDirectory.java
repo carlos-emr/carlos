@@ -74,10 +74,21 @@ public final class SoapAttachmentSpillDirectory {
      * @return File the verified, owner-restricted spill directory
      * @throws UncheckedIOException if the directory cannot be created or is unsafe
      */
+    public static File resolveOrCreate() {
+        return resolveOrCreateIn(System.getProperty("java.io.tmpdir"));
+    }
+
+    /**
+     * Resolves the spill directory under the given {@code java.io.tmpdir} value, refusing a
+     * missing or blank one rather than falling back to the working directory.
+     *
+     * @param tmpDir String the {@code java.io.tmpdir} value
+     * @return File the verified, owner-restricted spill directory
+     * @throws IllegalStateException if {@code tmpDir} is null or blank
+     */
     // FindSecBugs PATH_TRAVERSAL_IN: path derived exclusively from JVM java.io.tmpdir and a constant directory name
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived exclusively from JVM java.io.tmpdir and a constant directory name")
-    public static File resolveOrCreate() {
-        String tmpDir = System.getProperty("java.io.tmpdir");
+    static File resolveOrCreateIn(String tmpDir) {
         if (tmpDir == null || tmpDir.isBlank()) {
             throw new IllegalStateException("System property java.io.tmpdir is not configured");
         }
