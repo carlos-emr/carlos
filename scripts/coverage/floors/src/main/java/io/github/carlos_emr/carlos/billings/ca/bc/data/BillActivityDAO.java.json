@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillActivityDAO.java",
   "kind": "floor",
   "floor": {
-    "lines": 80.0,
-    "instructions": 55.88235294117647,
-    "branches": 50.0,
-    "sourceBlob": "1238ded81a818147dae75010bccabc8f8f221124"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "527b3a2fb379e87578159dbe47b22ee59363f9cc"
   },
-  "evidenceSha256": "38b2b26e0558417dca144ffe5baa512830d7fcb1f4d1c2e4882ec9c0980a69b0"
+  "evidenceSha256": "e1829ccfb09ccfa16549d75ce71c8e069f0a511ac449775bfa5a8f3bc78933d9"
 }
