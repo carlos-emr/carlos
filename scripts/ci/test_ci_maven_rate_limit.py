@@ -98,6 +98,13 @@ BUILD_JOB_RATE_LIMIT = (
     '(https://repo.maven.apache.org/maven2): transfer failed for '
     'https://repo.maven.apache.org/maven2/org/springframework/spring-framework-bom/7.0.11/'
     'spring-framework-bom-7.0.11.pom, status: 429 @ line 500, column 25 -> \x1b[1m[Help 2]\x1b[m')
+WAR_DESCRIPTOR_RATE_LIMIT = (
+    '[WARNING] Failed to retrieve plugin descriptor for org.apache.maven.plugins:maven-war-plugin:3.5.1:\n'
+    '\tThe following artifacts could not be resolved: org.apache.maven.plugins:maven-war-plugin:pom:3.5.1 '
+    '(absent): Could not transfer artifact org.apache.maven.plugins:maven-war-plugin:pom:3.5.1 from/to central '
+    '(https://repo.maven.apache.org/maven2): transfer failed for https://repo.maven.apache.org/maven2/'
+    'org/apache/maven/plugins/maven-war-plugin/3.5.1/maven-war-plugin-3.5.1.pom, status: 429')
+MISSING_WAR_PREFIX = "[\x1b[1;31mERROR\x1b[m] No plugin found for prefix 'war' in the current project and in the plugin groups"
 
 
 def workflow(name):
@@ -513,6 +520,19 @@ sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
         completed, calls = self.run_wrapper(warning + '\n[ERROR] Build failed for another reason', 3)
         self.assertEqual(completed.returncode, 3)
         self.assertEqual(len(calls), 1)
+
+    def test_wrapper_retries_only_a_matching_throttled_plugin_prefix_before_tests(self):
+        for diagnostic, error, retry in (
+            (WAR_DESCRIPTOR_RATE_LIMIT, MISSING_WAR_PREFIX, True),
+            ('', MISSING_WAR_PREFIX, False),
+            (WAR_DESCRIPTOR_RATE_LIMIT, MISSING_WAR_PREFIX.replace("'war'", "'typo'"), False),
+            (WAR_DESCRIPTOR_RATE_LIMIT.replace('429', '404'), MISSING_WAR_PREFIX, False),
+            (WAR_DESCRIPTOR_RATE_LIMIT.replace('repo.maven.apache.org', 'example.org'), MISSING_WAR_PREFIX, False),
+            (WAR_DESCRIPTOR_RATE_LIMIT, MISSING_WAR_PREFIX + '\n[INFO] Tests run: 1, Failures: 1', False),
+        ):
+            with self.subTest(diagnostic=diagnostic, error=error):
+                completed, calls = self.run_wrapper(diagnostic + '\n' + error, 1)
+                self.assertEqual((completed.returncode, len(calls)), (0, 2) if retry else (1, 1))
 
     def test_wrapper_keeps_the_original_test_failure_even_with_a_transfer_error(self):
         output = CENTRAL_RATE_LIMIT + '\n[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0'
