@@ -624,12 +624,13 @@ class OscarRoleObjectPrivilegeUnitTest extends CarlosUnitTestBase {
             assertThat(OscarRoleObjectPrivilege.evaluateRows(alphaOwBetaOr, "_obj", "999998", List.of("alpha", "beta"), false, "r")).isTrue();
             assertThat(OscarRoleObjectPrivilege.evaluateRows(alphaOrBetaOw, "_obj", "999998", List.of("alpha", "beta"), false, "r")).isTrue();
 
-            // Blank/empty per-provider row ("", "|") must NOT lift a role-level patient "o" lockout.
-            List<PrivilegeRow> blankProviderOnPatient = List.of(
-                    new PrivilegeRow("_demographic$42", "doctor", "o", 0),
-                    new PrivilegeRow("_demographic$42", "999998", "|", 0));
-            assertThat(OscarRoleObjectPrivilege.evaluateRows(blankProviderOnPatient, "_demographic$42", "999998", List.of("doctor"), true, "o")).isTrue();
-            assertThat(OscarRoleObjectPrivilege.evaluateRows(blankProviderOnPatient, "_demographic$42", "999998", List.of("doctor"), true, "r")).isFalse();
+            for (String emptyPrivilege : List.of("|", new SecObjPrivilege().getPrivilege())) {
+                List<PrivilegeRow> blankProviderOnPatient = List.of(
+                        new PrivilegeRow("_demographic$42", "doctor", "o", 0),
+                        new PrivilegeRow("_demographic$42", "999998", emptyPrivilege, 0));
+                assertThat(OscarRoleObjectPrivilege.evaluateRows(blankProviderOnPatient, "_demographic$42", "999998", List.of("doctor"), true, "o")).isTrue();
+                assertThat(OscarRoleObjectPrivilege.evaluateRows(blankProviderOnPatient, "_demographic$42", "999998", List.of("doctor"), true, "r")).isFalse();
+            }
 
             // Alphanumeric provider_no ("HAR100", "dr001") enforces per-provider "o" override and explicit provider grant.
             when(mockPrivilegeDao.findByObjectNames(List.of("_eform.secret"))).thenReturn(List.of(

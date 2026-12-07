@@ -627,15 +627,16 @@ public class EctDisplayAction extends ActionSupport {
     /**
      * Enforces module-level read access through {@link SecurityInfoManager} using live active DB roles:
      * {@code _eChart} read was already verified by {@link #ensureChartReadPrivilege}; if a module-specific
-     * security object ({@code "_" + cmd}) is configured in {@code secObjPrivilege} (such as {@code _episode},
-     * {@code _pregnancy}, {@code _rx}, {@code _tickler}, or {@code _hrm}), it is enforced fail-closed.
+     * security object ({@code "_" + cmd}) has general or patient-specific privilege rows,
+     * it is enforced fail-closed.
      */
     private boolean hasReadAccessForDisplayCommand(LoggedInInfo login, String cmd, String demographicNo) {
         if (cmd.isBlank()) {
             return true;
         }
         String moduleObject = "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd);
-        if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
+        if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()
+                && OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject + "$" + demographicNo).isEmpty()) {
             return true;
         }
         return securityInfoManager.hasPrivilege(login, moduleObject, SecurityInfoManager.READ, demographicNo);

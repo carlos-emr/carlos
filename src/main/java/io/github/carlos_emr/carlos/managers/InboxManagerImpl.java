@@ -179,16 +179,14 @@ public class InboxManagerImpl implements InboxManager {
 
                     int queueIdInt = Integer.parseInt(queueid);
 
-                    // if doc sent to default queue and no valid providers, do NOT include it
-                    if (queueIdInt == Queue.DEFAULT_QUEUE_ID && !documentResultsDao.isSentToValidProvider(docid) && isSegmentIDUnique(validlabdocs, data)) {
-                        // validlabdocs.add(data);
-                    }
-                    // if doc sent to default queue && valid providers, check if it's sent to this providers, if yes include it
-                    else if (queueIdInt == Queue.DEFAULT_QUEUE_ID && documentResultsDao.isSentToValidProvider(docid) && documentResultsDao.isSentToProvider(docid, searchProviderNo) && isSegmentIDUnique(validlabdocs, data)) {
-                        validlabdocs.add(data);
+                    if (queueIdInt == Queue.DEFAULT_QUEUE_ID) {
+                        if (documentResultsDao.isSentToProvider(docid, searchProviderNo)
+                                && isSegmentIDUnique(validlabdocs, data)) {
+                            validlabdocs.add(data);
+                        }
                     }
                     // if doc sent to non-default queue and valid providers, check if provider is in the queue or equal to the providers
-                    else if (queueIdInt != Queue.DEFAULT_QUEUE_ID && documentResultsDao.isSentToValidProvider(docid)) {
+                    else if (documentResultsDao.isSentToValidProvider(docid)) {
                         String queueObject = "_queue." + queueid;
                         boolean queueAllowed = queueReadCache.computeIfAbsent(queueObject, key -> {
                             Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(key);
@@ -204,7 +202,7 @@ public class InboxManagerImpl implements InboxManager {
                         }
                     }
                     // if doc sent to non default queue and no valid providers (isSentToValidProvider already checked above), check if provider is in the non default queue
-                    else if (queueIdInt != Queue.DEFAULT_QUEUE_ID) {
+                    else {
                         String queueObject = "_queue." + queueid;
                         boolean queueAllowed = queueReadCache.computeIfAbsent(queueObject, key -> {
                             Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(key);

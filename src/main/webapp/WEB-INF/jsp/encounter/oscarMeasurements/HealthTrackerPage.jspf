@@ -118,51 +118,32 @@
     if (temp == null || temp.isBlank()) {
         temp = "tracker";
     }
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="r" reverse="<%=true%>">
-    <%
-        LogAction.addLog((String) session.getAttribute("user"), LogConst.NORIGHT + LogConst.READ,
-                LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), demographic_no);
-        response.sendRedirect(request.getContextPath() + "/noRights.html");
-    %>
-</security:oscarSec>
-<%
-    // The taglib above audits and redirects an unauthorized request, but a
-    // `return` inside its body is unreachable code to Jasper, so the same check
-    // is repeated here to actually stop. Without it the page would go on running
-    // its queries and writing into an already-redirected response.
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    if (!securityInfoManager.hasPrivilege(loggedInInfo, "_flowsheet", SecurityInfoManager.READ, null)) {
-        return;
-    }
-
-    // The flowsheet named by ?template= is authorized on its own object, the way
-    // the encounter nav entry (EctDisplayMeasurements2Action) gates the tracker on
-    // _flowsheet.tracker. Without this a role denied one specific flowsheet could
-    // still read its measurements by asking this page for it by name.
-    if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-            securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + temp, SecurityInfoManager.READ, null)) {
-        LogAction.addLog((String) session.getAttribute("user"), LogConst.NORIGHT + LogConst.READ,
-                LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), demographic_no);
-        response.sendRedirect(request.getContextPath() + "/noRights.html");
-        return;
-    }
-
-    LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_FLOWSHEET,
-            temp, request.getRemoteAddr(), demographic_no);
-
     String canonicalDemoNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(demographic_no);
     if (canonicalDemoNo == null) {
         request.setAttribute("errorMessage", "A valid demographic_no is required");
         return;
     }
+    // The flowsheet named by ?template= is authorized on its own object, the way
+    // the encounter nav entry (EctDisplayMeasurements2Action) gates the tracker on
+    // _flowsheet.tracker. Without this a role denied one specific flowsheet could
+    // still read its measurements by asking this page for it by name.
+    if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + temp, SecurityInfoManager.READ, canonicalDemoNo)) {
+        LogAction.addLog((String) session.getAttribute("user"), LogConst.NORIGHT + LogConst.READ,
+                LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), canonicalDemoNo);
+        response.sendRedirect(request.getContextPath() + "/noRights.html");
+        return;
+    }
+
+    LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, LogConst.CON_FLOWSHEET,
+            temp, request.getRemoteAddr(), canonicalDemoNo);
+
     int demographicNoInt = Integer.parseInt(canonicalDemoNo);
 
-    // The checks above are chart-wide; the patient is named in the URL. Without
-    // this one a provider holding _eChart r and _flowsheet r could read any
-    // patient's measurements, preventions and eForms by editing demographic_no --
-    // including a chart their role is explicitly locked out of.
+    // The flowsheet privileges above apply to the canonical patient ID. Also
+    // require access to the underlying patient record before reading its data.
     if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNoInt)) {
         LogAction.addLog((String) session.getAttribute("user"), LogConst.NORIGHT + LogConst.READ,
                 LogConst.CON_FLOWSHEET, temp, request.getRemoteAddr(), canonicalDemoNo);
@@ -393,7 +374,7 @@
         // flowsheet the role cannot read is not offered as a link to it.
         if (!OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
                 securityInfoManager, loggedInInfo, "_flowsheet", "_flowsheet." + candidate.getName(),
-                SecurityInfoManager.READ, null)) {
+                SecurityInfoManager.READ, canonicalDemoNo)) {
             continue;
         }
 
@@ -1038,8 +1019,8 @@
                                 <tbody>
                                 <%
                                     List<HashMap<String, ? extends Object>> eFormsCompleted =
-                                            EFormUtil.listPatientEForms(EFormUtil.DATE, EFormUtil.CURRENT,
-                                                    canonicalDemoNo, groupToView, eformRoleName);
+                                            EFormUtil.listPatientEForms(loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT,
+                                                    canonicalDemoNo, groupToView);
                                     for (int i = 0; i < eFormsCompleted.size(); i++) {
                                         HashMap<String, ? extends Object> curForm = eFormsCompleted.get(i);
                                 %>

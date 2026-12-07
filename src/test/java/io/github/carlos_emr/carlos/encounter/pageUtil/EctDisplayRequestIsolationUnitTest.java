@@ -528,8 +528,9 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldKeepModuleRefusal_whenLogoutInvalidatesSessionAfterPatientAuthorization() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"_measurements", "_measurements$101"})
+    void shouldKeepModuleRefusal_whenLogoutInvalidatesSessionAfterPatientAuthorization(String object) throws Exception {
         MockHttpServletRequest request = request("101", "9002");
         request.removeParameter("curProviderNo");
         when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
@@ -538,10 +539,10 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
             return appointment(202, "B22222");
         });
         io.github.carlos_emr.carlos.commn.model.SecObjPrivilege measRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        measRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_measurements"));
+        measRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", object));
         measRow.setPrivilege("o");
         measRow.setPriority(0);
-        when(privilegeDao.findByObjectNames(List.of("_measurements"))).thenReturn(List.of(measRow));
+        when(privilegeDao.findByObjectNames(List.of(object))).thenReturn(List.of(measRow));
         when(security.hasPrivilege(login, "_measurements", "r", "101")).thenReturn(false);
         RecordingDisplay action = execute(request, new MockHttpServletResponse());
         assertThat(action.result).isNull();

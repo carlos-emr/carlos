@@ -19,6 +19,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -41,23 +43,23 @@ class InboxManagerImplUnitTest {
     @Mock private LoggedInInfo user;
     @InjectMocks private InboxManagerImpl manager;
 
-    @Test
-    void shouldReturnValidDocumentsAndAnOmissionCount_whenARoutedDocumentIsUnavailable() {
+    @ParameterizedTest
+    @ValueSource(strings = {"74", "HAR100"})
+    void shouldReturnValidDocumentsAndAnOmissionCount_whenARoutedDocumentIsUnavailable(String providerNo) {
         var query = new InboxManagerQuery();
         query.setView(InboxManager.DOCUMENTS);
-        when(user.getLoggedInProviderNo()).thenReturn("74");
-        when(roles.getUserRoles("74")).thenReturn(List.of());
+        when(user.getLoggedInProviderNo()).thenReturn(providerNo);
+        when(roles.getUserRoles(providerNo)).thenReturn(List.of());
 
         var link = new QueueDocumentLink();
         link.setDocId(52);
         link.setQueueId(Queue.DEFAULT_QUEUE_ID);
         when(queues.getQueueDocLinks()).thenReturn(List.of(link));
-        when(documents.isSentToValidProvider("52")).thenReturn(true);
-        when(documents.isSentToProvider("52", "74")).thenReturn(true);
+        when(documents.isSentToProvider("52", providerNo)).thenReturn(true);
         try (var spring = mockStatic(SpringUtils.class);
              var labs = mockConstruction(CommonLabResultData.class);
              var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
-                    reader.populateHRMdocumentsResultsData(user, "74", "N", null, null, true, 0, 20))
+                    reader.populateHRMdocumentsResultsData(user, providerNo, "N", null, null, true, 0, 20))
                     .thenReturn(List.of()))) {
             spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
             spring.when(() -> SpringUtils.getBean(DocumentResultsDao.class)).thenReturn(documents);
@@ -67,8 +69,8 @@ class InboxManagerImplUnitTest {
             document.setLabPatientId("13");
             document.patientName = "Synthetic patient";
             document.labType = "DOC";
-            when(inbox.readDocumentResults("74", null, null, null, null, "N", true, 0, 20,
-                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(document), 1));
+            when(inbox.readDocumentResults(providerNo, null, null, null, null, "N", true, 0, 20,
+                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(document, document), 1));
 
             var response = manager.getInboxResults(user, query);
 
@@ -157,7 +159,6 @@ class InboxManagerImplUnitTest {
         when(documents.isSentToValidProvider("63")).thenReturn(false);
         when(documents.isSentToValidProvider("64")).thenReturn(true);
         when(documents.isSentToProvider("64", "74")).thenReturn(true);
-        when(documents.isSentToValidProvider("65")).thenReturn(true);
         when(documents.isSentToProvider("65", "74")).thenReturn(false);
 
         var secObjPrivilegeDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);

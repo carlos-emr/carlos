@@ -723,7 +723,15 @@ public class OscarRoleObjectPrivilege {
     }
 
     private static boolean hasGrantToken(String privilege) {
-        return !hasBareNoRights(privilege) && !getPrivilege(privilege).isEmpty();
+        if (hasBareNoRights(privilege)) {
+            return false;
+        }
+        return getPrivilege(privilege).stream()
+                .map(OscarRoleObjectPrivilege::asciiLowerCase)
+                .anyMatch(token -> switch (token) {
+                    case "r", "u", "w", "d", "x", "*", "or", "ou", "ow", "od", "ox", "o*" -> true;
+                    default -> false;
+                });
     }
 
     /**
