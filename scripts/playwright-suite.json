@@ -5050,7 +5050,7 @@
         "MYSQL_PASSWORD"
       ],
       "profile": "caisi-admin",
-      "fixtures": "Three marker-owned issue codes; native Save creates one row, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
+      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit (opened by URL) updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
       "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save and Cancel, and still refuses a token-less POST. Kept separate from the broader chart/duplicate-message workflow."
     },
     {
@@ -5584,7 +5584,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Seeds four marker facility_message rows (active, expired, other facility, other program) and deletes them by id. The active one shows briefly on same-facility day sheets.",
+      "fixtures": "Seeds five marker facility_message rows (active, expired, other facility, other program, and an already-expired all-facilities row that the editor saves in place and a malformed-expiry POST must leave unchanged) and deletes them by id. The active one shows briefly on same-facility day sheets.",
       "profile": "caisi-admin"
     },
     {

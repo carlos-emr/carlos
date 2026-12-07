@@ -54,3 +54,10 @@ stays unrestricted.
 - `scripts/delegated-admin-installed-playwright-checks.js` runs against an installed deployment. It
   signs in as a delegated administrator and proves the refusals, with nothing written.
 - `scripts/delegated-admin-boundaries-playwright-checks.js` is a standalone source-contract check.
+- `scripts/admin-role-management-playwright-checks.js` checks the role-rights page (ProviderPrivilege)
+  for each grant. A delegated `_admin.userAdmin` write holder sees the list only: no Add form and no row
+  Update or Delete.
+- Two installed checks need the `caisi-admin` profile:
+  - `scripts/admin-issue-editor-save-playwright-checks.js`: issue Edit saves the existing row in place.
+  - `scripts/admin-facility-messages-playwright-checks.js`: an all-facilities message saves in place, and a
+    malformed expiry is answered 400.
