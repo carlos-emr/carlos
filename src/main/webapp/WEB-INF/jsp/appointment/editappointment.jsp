@@ -201,7 +201,7 @@
     String apptStatusHere = pros.getProperty("appt_status_here");
 
     AppointmentStatusMgr apptStatusMgr = new AppointmentStatusMgrImpl();
-    List allStatus = apptStatusMgr.getAllActiveStatus();
+    List<AppointmentStatus> allStatus = apptStatusMgr.getAllActiveStatus();
 
     String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
     String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
@@ -234,9 +234,10 @@
 
     int curSelect = -1;
     String signOrVerify = "";
-    if (statusCode.length() >= 2) {
-        signOrVerify = statusCode.substring(1, 2);
-        statusCode = statusCode.substring(0, 1);
+    if (statusEditable && statusCode != null && statusCode.length() > 1 && (statusCode.endsWith("S") || statusCode.endsWith("V"))
+            && !statusCode.equals(ApptUtil.activeClipboardStatus(statusCode, allStatus))) {
+        signOrVerify = statusCode.substring(statusCode.length() - 1);
+        statusCode = statusCode.substring(0, statusCode.length() - 1);
     }
     if (bFirstDisp) {
         demono = String.valueOf(appt.getDemographicNo());
@@ -1485,10 +1486,10 @@
                        onClick="window.open('<%=request.getContextPath() %>/demographic/ViewDemographicLabelPrintSetting?demographic_no=' + encodeURIComponent(document.EDITAPPT.demographic_no.value), 'labelprint','height=850,width=1000,resizable=yes,location=no,scrollbars=yes,menubars=no,toolbars=no')">
                         <i class="fa-solid fa-print"></i>&nbsp;<fmt:message key="appointment.editappointment.btnLabelPrint"/></a>
                     <a class="btn"
-                       onclick="document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/CutRecord';document.forms['EDITAPPT'].displaymode.value='Cut';localStorage.setItem('copyPaste','1');CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
+                       onclick="localStorage.setItem('copyPaste','0');document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/CutRecord';document.forms['EDITAPPT'].displaymode.value='Cut';CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
                         <i class="fa-solid fa-scissors"></i>&nbsp;<fmt:message key="appointment.appointmentedit.cut"/></a>
                     <a class="btn"
-                       onclick="document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/appointmentcopyrecord';document.forms['EDITAPPT'].displaymode.value='Copy';localStorage.setItem('copyPaste','1');CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
+                       onclick="localStorage.setItem('copyPaste','0');document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/appointmentcopyrecord';document.forms['EDITAPPT'].displaymode.value='Copy';CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
                         <i class="fa-solid fa-copy"></i>&nbsp;<fmt:message key="appointment.appointmentedit.copy"/> </a>
                     <% if (!props.getProperty("allowMultipleSameDayGroupAppt", "").equalsIgnoreCase("no")) {%>
                     <input type="button" id="repeatButton" class="btn"

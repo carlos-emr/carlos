@@ -82,7 +82,6 @@
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     String curUser_no = (String) session.getAttribute("user");
 
-    boolean isSiteAccessPrivacy = false;
     boolean authed = true;
 %>
 
@@ -95,8 +94,6 @@
         return;
     }
 %>
-
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false"><%isSiteAccessPrivacy=true; %></security:oscarSec>
 
 <%!
     ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
@@ -129,6 +126,8 @@
         Program p = programDao.getProgramByName("OSCAR");
         if (p != null) {
             caisiProgram = String.valueOf(p.getId());
+        } else {
+            newCaseManagement = false;
         }
     }
 
@@ -146,6 +145,11 @@
         if (!targetValidator.mayAdministerProvider(loggedInInfo, providerNo)
                 || !targetValidator.mayAssignRole(loggedInInfo, roleName)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+        if (!newCaseManagement) {
+            // Primary roles live on the OSCAR program; without it there is nothing to set.
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
         }
         SecRole secRole = secRoleDao.findByName(roleName);
         Long roleId = secRole.getId().longValue();

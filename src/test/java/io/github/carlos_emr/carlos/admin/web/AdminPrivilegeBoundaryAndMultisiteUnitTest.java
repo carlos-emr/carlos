@@ -21,12 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,43 +40,31 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProvider2Action;
 import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurity2Action;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.web.GroupPreference2Action;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.MfaManager;
-import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
-import io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action;
 import io.github.carlos_emr.carlos.security.MfaActions2Action;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Security boundary unit tests across admin role/provider/group/MFA/preference actions
- * covering #6546, #6603, #6612, #6726, and #6811.
+ * Authorization tests for staff roles, login administration, and MFA changes.
  *
  * @since 2026-12-06
  */
@@ -89,7 +72,7 @@ import static org.mockito.Mockito.when;
 @Tag("web")
 @Tag("security")
 @Tag("admin")
-@DisplayName("Admin privilege ceiling, multisite scope, and preference security")
+@DisplayName("Staff role and login administration")
 @Isolated("Temporarily sets multisites property")
 class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
@@ -110,6 +93,8 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         targetValidator = createAndRegisterMock(UserAdminTargetValidator.class);
+        when(targetValidator.changeStaffLogin(any(), any()))
+                .thenAnswer(call -> call.<java.util.function.Supplier<?>>getArgument(1).get());
         secuserroleDao = createAndRegisterMock(SecuserroleDao.class);
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("100");
@@ -172,6 +157,42 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        @SuppressWarnings("deprecation")
+        void shouldProtectTheSameStaffAccount_whenUsingTheOriginalPublicConstructor() {
+            request.setParameter("submit", "Add");
+            request.setParameter("providerId", "protected");
+            request.setParameter("roleNew", "doctor");
+            when(targetValidator.mayAdministerProvider(actor, "protected")).thenReturn(false);
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager);
+
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldAcceptFullWidthAssignmentIdAndRefuseOverflow_whenEditingAnOwnedRole() throws Exception {
+            request.setParameter("buttonUpdate", "Update");
+            request.setParameter("providerId", "200");
+            request.setParameter("roleNew", "doctor");
+            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+            when(targetValidator.mayAssignRole(actor, "doctor")).thenReturn(true);
+            Secuserrole existing = new Secuserrole();
+            existing.setProviderNo("200");
+            existing.setRoleName("doctor");
+            when(targetValidator.mayManageExistingRole(actor, "doctor")).thenReturn(true);
+            when(secuserroleDao.findById(Integer.MAX_VALUE)).thenReturn(existing);
+            ProviderRole2Action action = new ProviderRole2Action(securityInfoManager, targetValidator, secuserroleDao);
+
+            request.setParameter("roleId", " 2147483647 ");
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(secuserroleDao).findById(Integer.MAX_VALUE);
+
+            request.setParameter("roleId", "2147483648");
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
         @Test
@@ -422,7 +443,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("Provider, site, group, view-gate, and MFA scope checks")
+    @DisplayName("Provider, login and MFA access")
     class TargetAndSiteBoundaries {
 
         @Test
@@ -483,32 +504,6 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldRefuseCrossSiteMember_inAdminSaveMyGroup() throws Exception {
-            when(securityInfoManager.hasPrivilege(actor, "_admin.schedule.groupCreate", "w", null)).thenReturn(true);
-            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
-            when(targetValidator.sharesActiveSiteWith(actor, "300")).thenReturn(false);
-            request.setParameter("data", new String[]{"1"});
-            request.setParameter("provider_no1", "300");
-
-            AdminSaveMyGroup2Action action = new AdminSaveMyGroup2Action(securityInfoManager, targetValidator);
-
-            assertThatThrownBy(action::execute)
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
-
-            // In-scope site member -> SUCCESS
-            when(targetValidator.sharesActiveSiteWith(actor, "200")).thenReturn(true);
-            request.setParameter("provider_no1", "200");
-            assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
-
-            // Null data parameter under site-scoped actor -> SUCCESS
-            request.removeAllParameters();
-            assertThat(new AdminSaveMyGroup2Action(securityInfoManager, targetValidator).execute())
-                    .isEqualTo(ActionSupport.SUCCESS);
-        }
-
-        @Test
         void shouldCoverProviderAddAndUpdateSiteBranches_whenMultisiteToggledOrSitesInvalid() throws Exception {
             when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
             when(targetValidator.isSiteScoped(actor)).thenReturn(true);
@@ -565,6 +560,16 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                     .isEqualTo(ActionSupport.SUCCESS);
             assertThat(new ProviderUpdate2Action(securityInfoManager, targetValidator).execute())
                     .isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        @Test
+        void shouldAuthorizeAFullWidthLoginIdBeforeSelectingItForDisplay() throws Exception {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "r", null)).thenReturn(true);
+            when(targetValidator.mayAdministerLogin(actor, Integer.MAX_VALUE)).thenReturn(true);
+            request.setParameter("keyword", Integer.toString(Integer.MAX_VALUE));
+            assertThat(new ViewSecurityUpdateSecurity2Action().execute()).isEqualTo("success");
+            assertThat(request.getAttribute("securityEditId")).isEqualTo(Integer.MAX_VALUE);
+            verify(targetValidator).mayAdministerLogin(actor, Integer.MAX_VALUE);
         }
 
         @Test

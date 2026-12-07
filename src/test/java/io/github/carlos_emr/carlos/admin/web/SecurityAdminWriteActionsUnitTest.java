@@ -71,6 +71,8 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUpServletActionContext() {
         request = new MockHttpServletRequest();
+        io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class));
         response = new MockHttpServletResponse();
         methodSecurity = mock(CarlosMethodSecurity.class);
         registerMock(CarlosMethodSecurity.class, methodSecurity);

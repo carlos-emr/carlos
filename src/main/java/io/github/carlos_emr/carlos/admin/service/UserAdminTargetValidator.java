@@ -29,10 +29,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -451,6 +453,23 @@ public class UserAdminTargetValidator {
             return false;
         }
         return mayAdministerProvider(actor, login.getProviderNo());
+    }
+
+    /** Acquire the administration lock and re-read the actor's authority inside a caller's write transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForStaffAdministration(LoggedInInfo actor) {
+        secRoleDao.lockRoleAdministration();
+        if (actor == null || (!isFullAdmin(actor)
+                && !securityInfoManager.hasPrivilege(actor, USER_ADMIN_SECURITY_OBJECT, SecurityInfoManager.WRITE, null))) {
+            throw new SecurityException(OUT_OF_SCOPE);
+        }
+    }
+
+    /** Keep a login mutation and its target check in the same transaction as the current role state. */
+    @Transactional
+    public <T> T changeStaffLogin(LoggedInInfo actor, Supplier<T> write) {
+        lockForStaffAdministration(actor);
+        return write.get();
     }
 
     /**

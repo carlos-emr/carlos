@@ -70,6 +70,8 @@ class MfaActions2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(MfaManager.class, mfaManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(UserAdminTargetValidator.class, targetValidator);
+        when(targetValidator.changeStaffLogin(any(), any()))
+                .thenAnswer(call -> call.<java.util.function.Supplier<?>>getArgument(1).get());
         when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
 
         request = new MockHttpServletRequest();

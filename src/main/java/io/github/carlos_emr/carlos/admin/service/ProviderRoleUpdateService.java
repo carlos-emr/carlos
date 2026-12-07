@@ -76,6 +76,9 @@ public class ProviderRoleUpdateService {
     }
 
     private void lockProviderAndCheckScope(LoggedInInfo actor, String providerNo) {
+        // Role and privilege edits share one administration lock, taken before any row lock, so a
+        // concurrent change to the actor's own roles is seen before this one is checked.
+        targets.lockForStaffAdministration(actor);
         if (providerNo == null || providerNo.isBlank()
                 || entityManager.find(ProviderData.class, providerNo, LockModeType.PESSIMISTIC_WRITE) == null
                 || !targets.mayAdministerProvider(actor, providerNo)) {

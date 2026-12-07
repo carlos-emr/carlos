@@ -118,6 +118,7 @@ public class SecurityUpdate2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
 
         // Must stay aligned with the Login2Action username pattern and security.user_name
         // varchar(30): the form maxlength is browser-side only, so a direct POST outside
@@ -144,8 +145,8 @@ public class SecurityUpdate2Action extends ActionSupport {
 
         String submittedProviderNo = request.getParameter("provider_no");
         if (!targetValidator.mayAdministerLogin(loggedInInfo, securityNo)
-                || (submittedProviderNo != null
-                        && !targetValidator.mayAdministerProvider(loggedInInfo, submittedProviderNo))) {
+                || submittedProviderNo == null || submittedProviderNo.isBlank()
+                    || !targetValidator.mayAdministerProvider(loggedInInfo, submittedProviderNo)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
 

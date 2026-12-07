@@ -275,6 +275,11 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         // A delegated administrator never administers their own account.
         assertThat(validator.mayAdministerProvider(delegated, "686002")).isFalse();
 
+        assertThat(validator.changeStaffLogin(delegated, () -> "ordinary login")).isEqualTo("ordinary login");
+        assertThatThrownBy(() -> validator.changeStaffLogin(actorInfo("686004"),
+                () -> { throw new AssertionError("A non-administrator reached the login writer"); }))
+                .isInstanceOf(SecurityException.class);
+
         assertThat(validator.mayAdministerProvider(superAdmin, "686001")).isTrue();
         assertThat(validator.mayAssignRole(superAdmin, "admin")).isTrue();
         assertThat(validator.mayAssignRole(superAdmin, "reporting6860")).isTrue();

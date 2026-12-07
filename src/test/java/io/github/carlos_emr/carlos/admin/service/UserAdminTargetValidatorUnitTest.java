@@ -381,6 +381,10 @@ class UserAdminTargetValidatorUnitTest {
 
             when(securityInfoManager.hasPrivilege(actor, "_demographic", "r", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(actor, "_demographic", "w", null)).thenReturn(false);
+            // A resource suffix is checked read-only against that resource, so its own override decides.
+            when(securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", "81")).thenReturn(true);
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$81", "r")).isTrue();
+            assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic$82", "r")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "r")).isTrue();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "w")).isFalse();
             assertThat(validator.hasPrivilegeCeilingFor(actor, "_demographic", "x")).isFalse();

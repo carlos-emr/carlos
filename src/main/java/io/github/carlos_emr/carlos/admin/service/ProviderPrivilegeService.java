@@ -119,6 +119,7 @@ public class ProviderPrivilegeService {
                                 List<PrivilegeGrant> grants,
                                 String remoteIp,
                                 Locale locale) {
+        secRoleDao.lockRoleAdministration();
         requireAdminWrite(actor);
         String targetGroup = StringUtils.trimToEmpty(roleUserGroup);
         if (targetGroup.isEmpty() || grants == null || grants.isEmpty()) {
@@ -205,6 +206,7 @@ public class ProviderPrivilegeService {
                                   String newPriority,
                                   String remoteIp,
                                   Locale locale) {
+        secRoleDao.lockRoleAdministration();
         requireAdminWrite(actor);
         String rawGroup = StringUtils.defaultString(roleUserGroup);
         String rawObject = StringUtils.defaultString(objectName);
@@ -260,6 +262,7 @@ public class ProviderPrivilegeService {
                                   String objectName,
                                   String remoteIp,
                                   Locale locale) {
+        secRoleDao.lockRoleAdministration();
         requireAdminWrite(actor);
         String rawGroup = StringUtils.defaultString(roleUserGroup);
         String rawObject = StringUtils.defaultString(objectName);

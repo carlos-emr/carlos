@@ -73,7 +73,15 @@ public class ProviderRole2Action extends ActionSupport {
      */
     public ProviderRole2Action() {
         this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(UserAdminTargetValidator.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class), SpringUtils.getBean(SecuserroleDao.class));
+    }
+
+    /**
+     * @deprecated Supply the target validator and role DAO as well when constructing the action explicitly.
+     */
+    @Deprecated(since = "2026.08", forRemoval = false)
+    public ProviderRole2Action(SecurityInfoManager securityInfoManager) {
+        this(securityInfoManager, SpringUtils.getBean(UserAdminTargetValidator.class),
                 SpringUtils.getBean(SecuserroleDao.class));
     }
 

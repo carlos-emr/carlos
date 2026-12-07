@@ -54,6 +54,16 @@ class ProviderRoleAssetRegressionTest {
 
         assertThat(jsp)
                 .contains("vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));")
+                // Role writes go through ProviderRoleUpdateService, which takes the administration
+                // lock and rechecks the target and stored assignment before it writes.
+                .contains("roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)")
+                .contains("roleUpdates.add(loggedInInfo, number, roleNew)")
+                .contains("roleUpdates.delete(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld)")
+                .doesNotContain("secUserRoleDao.updateRoleName(")
+                .doesNotContain("secUserRoleDao.deleteById(")
+                .doesNotContain("secUserRoleDao.save(")
+                // The unguarded narrowing hid the seeded `admin` role from the only
+                // account able to grant it on a standalone install (2026.08 alpha).
                 .doesNotContainPattern("if \\(isSiteAccessPrivacy\\) \\{\\s+"
                         + "omit = CarlosProperties\\.getInstance\\(\\)")
                 .doesNotContain("secRole.getName().equals(omit)");

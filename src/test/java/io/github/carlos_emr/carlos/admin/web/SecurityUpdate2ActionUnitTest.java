@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -104,6 +105,7 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/carlos/admin/SecurityUpdate");
         request.setRemoteAddr("192.0.2.10");
         request.getSession().setAttribute("user", "999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), mock(LoggedInInfo.class));
         request.addParameter("security_no", "41");
         request.addParameter("user_name", "pwlogin");
         request.addParameter("password", UNCHANGED);

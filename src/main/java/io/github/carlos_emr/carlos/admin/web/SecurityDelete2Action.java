@@ -120,40 +120,44 @@ public class SecurityDelete2Action extends ActionSupport {
      * @param securityNoStr String raw security-number parameter value
      */
     private void executeDelete(HttpServletRequest request, LoggedInInfo loggedInInfo, String securityNoStr) {
+        final int securityNo;
         try {
-            int securityNo = Integer.parseInt(securityNoStr);
-            Security entity = securityDao.find(securityNo);
-            if (entity != null) {
-                if (!targetValidator.mayAdministerProvider(loggedInInfo, entity.getProviderNo())) {
-                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-                }
-                String userName = entity.getUserName();
-                try {
-                    securityDao.remove(entity);
-                } catch (RuntimeException e) {
-                    MiscUtils.getLogger().error("Failed to delete security entry", e);
-                    request.setAttribute("msg", "Failed to delete security entry.");
-                    return;
-                }
-                try {
-                    LogAction.addLog(
-                        loggedInInfo.getLoggedInProviderNo(),
-                        LogConst.DELETE,
-                        LogConst.CON_SECURITY,
-                        securityNoStr,
-                        request.getRemoteAddr()
-                    );
-                } catch (RuntimeException e) {
-                    logger.error("Audit log failed after security entry deletion", e);
-                    request.setAttribute("msg", "Security entry was deleted, but audit logging failed. Escalate for review.");
-                    return;
-                }
-                request.setAttribute("msg", "Security entry deleted for user: ".concat(userName));
-            } else {
-                request.setAttribute("msg", "Security entry not found.");
-            }
+            securityNo = Integer.parseInt(securityNoStr);
         } catch (NumberFormatException e) {
             request.setAttribute("msg", "Invalid security identifier.");
+            return;
         }
+        Security removed;
+        try {
+            removed = targetValidator.changeStaffLogin(loggedInInfo, () -> {
+                Security entity = securityDao.findForUpdate(securityNo);
+                if (entity != null) {
+                    if (!targetValidator.mayAdministerProvider(loggedInInfo, entity.getProviderNo())) {
+                        throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                    }
+                    securityDao.remove(entity);
+                }
+                return entity;
+            });
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().error("Failed to delete security entry", e);
+            request.setAttribute("msg", "Failed to delete security entry.");
+            return;
+        }
+        if (removed == null) {
+            request.setAttribute("msg", "Security entry not found.");
+            return;
+        }
+        try {
+            LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.DELETE,
+                    LogConst.CON_SECURITY, securityNoStr, request.getRemoteAddr());
+        } catch (RuntimeException e) {
+            logger.error("Audit log failed after security entry deletion", e);
+            request.setAttribute("msg", "Security entry was deleted, but audit logging failed. Escalate for review.");
+            return;
+        }
+        request.setAttribute("msg", "Security entry deleted for user: " + removed.getUserName());
     }
 }

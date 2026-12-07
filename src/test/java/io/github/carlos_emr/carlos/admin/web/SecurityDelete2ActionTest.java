@@ -114,6 +114,8 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(SecurityDao.class, mockSecurityDao);
         registerMock(UserAdminTargetValidator.class, mockTargetValidator);
+        when(mockTargetValidator.changeStaffLogin(any(), any()))
+                .thenAnswer(call -> call.<java.util.function.Supplier<?>>getArgument(1).get());
         when(mockTargetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
@@ -400,7 +402,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("testuser");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
 
             String result = action.execute();
 
@@ -415,7 +417,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
         void shouldSetNotFoundMessage_whenEntityDoesNotExist() throws Exception {
             SecurityDelete2Action action = createActionWithPrivilege();
             mockRequest.setParameter("keyword", "999");
-            when(mockSecurityDao.find(999)).thenReturn(null);
+            when(mockSecurityDao.findForUpdate(999)).thenReturn(null);
 
             action.execute();
 
@@ -456,7 +458,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("testuser");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
             doThrow(new RuntimeException("DB error")).when(mockSecurityDao).remove(entity);
 
             action.execute();
@@ -473,7 +475,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("testuser");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
 
             logActionMock.when(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenThrow(new RuntimeException("audit failed"));
@@ -493,7 +495,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getUserName()).thenReturn("O'Brien & <Co>");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
 
             action.execute();
 
@@ -513,7 +515,7 @@ class SecurityDelete2ActionTest extends CarlosUnitTestBase {
 
             Security entity = mock(Security.class);
             when(entity.getProviderNo()).thenReturn("999998");
-            when(mockSecurityDao.find(42)).thenReturn(entity);
+            when(mockSecurityDao.findForUpdate(42)).thenReturn(entity);
             when(mockTargetValidator.mayAdministerProvider(mockLoggedInInfo, "999998")).thenReturn(false);
 
             assertThatThrownBy(action::execute)

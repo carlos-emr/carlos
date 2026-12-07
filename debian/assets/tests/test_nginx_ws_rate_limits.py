@@ -96,6 +96,21 @@ class TestWsRateLimits(unittest.TestCase):
         self.assertNotIn("zone=carlos_login", body)
         self.assertNotIn("zone=carlos_wsauth", body)
 
+    def test_oauth_and_services_enforce_connection_ceilings_and_body_caps(self):
+        for path in ("/carlos/ws/oauth/initiate", "/carlos/ws/oauth/token", "/carlos/ws/oauth/authorize"):
+            with self.subTest(path=path):
+                body = route_throttle(path) or ""
+                self.assertIn("client_max_body_size 16k;", body)
+                self.assertIn("limit_conn ", body)
+                self.assertIn("limit_conn_status 429;", body)
+
+        authorize_body = route_throttle("/carlos/ws/oauth/authorize") or ""
+        self.assertIn("limit_conn carlos_wsapi_conn ", authorize_body)
+
+        services_body = route_throttle("/carlos/ws/services/demographics") or ""
+        self.assertIn("limit_conn carlos_wsapi_conn ", services_body)
+        self.assertIn("limit_conn_status 429;", services_body)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -44,6 +44,17 @@ not limited by this ceiling.
 The site-access lookup fails closed: if the `_site_access_privacy` check errors, the operation fails.
 It is never treated as unrestricted.
 
+## Concurrent changes
+
+Role assignments (`ProviderRoleUpdateService`), role rights (`ProviderPrivilegeService`), login creation,
+edits and removal, and MFA resets each run in one transaction that first takes the shared administration
+lock (`SecRoleDao.lockRoleAdministration`). The role and login paths then recheck the acting
+administrator's own `_admin` / `_admin.userAdmin` write authority
+(`UserAdminTargetValidator.lockForStaffAdministration`) and the target under that lock, so a
+change to the administrator's roles committed a moment earlier is seen before anything is written.
+Role assignments also lock the target provider and assignment rows, and refuse a form whose
+previous role no longer matches the stored one.
+
 ## Multisite installations: keep one unrestricted administrator
 
 The seed data grants the `admin` role `_site_access_privacy` (`x`), and the shipped
@@ -68,7 +79,8 @@ stays unrestricted.
 
 - Unit and integration tests: `UserAdminTargetValidatorUnitTest`,
   `UserAdminTargetValidatorIntegrationTest`, `ProviderPrivilegeServiceUnitTest`,
-  `ProviderRoleUpdateServiceUnitTest`, `AdminPrivilegeBoundaryAndMultisiteUnitTest`.
+  `ProviderRoleUpdateServiceUnitTest`, `AdminPrivilegeBoundaryAndMultisiteUnitTest`,
+  `ClinicRoleAdministrationConcurrencyIntegrationTest`.
 - `scripts/delegated-admin-installed-playwright-checks.js` runs against an installed deployment. It
   signs in as a delegated administrator and proves the refusals, with nothing written.
 - `scripts/delegated-admin-boundaries-playwright-checks.js` is a standalone source-contract check.

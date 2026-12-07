@@ -77,41 +77,30 @@ public class SecurityRecordUpdateService {
     }
 
     /**
-     * Writes the submitted form to the login under its row lock without an actor context.
-     * {@code Security.providerNo} is strictly immutable on this path.
-     *
-     * @param edit SecurityRecordUpdateCommand the validated submission
-     * @return Outcome the update outcome; only {@link Outcome#SAVED} wrote anything
-     * @throws SecurityException     when {@code edit.providerNo()} differs from the stored login's {@code providerNo}
-     * @throws NumberFormatException when a submitted lock flag is not a number (nothing is written)
-     */
-    public Outcome update(SecurityRecordUpdateCommand edit) {
-        return update(null, edit);
-    }
-
-    /**
      * Writes the submitted form to the login under its row lock, enforcing target-provider scope
      * and {@code Security.providerNo} immutability for non-super-admins.
      *
-     * @param actor LoggedInInfo the acting administrator, or {@code null} when invoked without session context
+     * @param actor LoggedInInfo the authenticated acting administrator
      * @param edit  SecurityRecordUpdateCommand the validated submission
      * @return Outcome the update outcome; only {@link Outcome#SAVED} wrote anything
      * @throws SecurityException     when the stored login or a requested {@code providerNo} change is outside scope
      * @throws NumberFormatException when a submitted lock flag is not a number (nothing is written)
      */
     public Outcome update(LoggedInInfo actor, SecurityRecordUpdateCommand edit) {
+        if (actor == null) throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        targetValidator.lockForStaffAdministration(actor);
         // Locked even without a version, so an unversioned save cannot land between another
         // request's comparison and its write.
         Security security = securityDao.findForUpdate(edit.securityNo());
         if (security == null) {
             return Outcome.NOT_FOUND;
         }
-        if (actor != null && !targetValidator.mayAdministerProvider(actor, security.getProviderNo())) {
+        if (!targetValidator.mayAdministerProvider(actor, security.getProviderNo())) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
         boolean providerNoChanged = !Objects.equals(security.getProviderNo(), edit.providerNo());
         if (providerNoChanged) {
-            boolean allowProviderRebind = actor != null && targetValidator.isSuperAdmin(actor);
+            boolean allowProviderRebind = targetValidator.isSuperAdmin(actor);
             if (!allowProviderRebind) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }

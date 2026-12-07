@@ -26,8 +26,9 @@ import org.apache.struts2.ServletActionContext;
 
 /**
  * View gate for {@code admin/securityupdatesecurity.jsp}. Requires {@code r} on {@code _admin}
- * or {@code _admin.userAdmin} and enforces {@link UserAdminTargetValidator#mayAdministerLogin}
- * when a {@code keyword} (security record ID) is supplied.
+ * or {@code _admin.userAdmin}, requires a positive {@code keyword} (security record ID), and
+ * enforces {@link UserAdminTargetValidator#mayAdministerLogin} on it before publishing the checked
+ * ID to the page as the {@code securityEditId} request attribute.
  *
  * @since 2026-04-13
  */
@@ -69,23 +70,24 @@ public final class ViewSecurityUpdateSecurity2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
         }
 
-        String keyword = request.getParameter("keyword");
-        if (StringUtils.isNotBlank(keyword)) {
-            Integer securityNo = parseSecurityNo(keyword);
-            if (securityNo == null) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid security record identifier");
-                return NONE;
-            }
-            if (!targetValidator.mayAdministerLogin(loggedInInfo, securityNo)) {
-                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-            }
+        Integer securityNo = parseSecurityNo(request.getParameter("keyword"));
+        if (securityNo == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid security record identifier");
+            return NONE;
         }
-
+        if (!targetValidator.mayAdministerLogin(loggedInInfo, securityNo)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+        // The page reads this checked identifier, never the raw parameter, so it shows only this login.
+        request.setAttribute("securityEditId", securityNo);
         return SUCCESS;
     }
 
     private static Integer parseSecurityNo(String raw) {
-        String trimmed = raw.trim();
+        String trimmed = StringUtils.trimToNull(raw);
+        if (trimmed == null) {
+            return null;
+        }
         try {
             int parsed = Integer.parseInt(trimmed);
             return parsed > 0 ? parsed : null;

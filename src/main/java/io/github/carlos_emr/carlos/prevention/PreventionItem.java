@@ -50,6 +50,7 @@ public class PreventionItem {
     Date nextDate = null;
     String never = null;
     boolean refused;
+    private boolean outcomeKnown = true;
     // Raw refused status value (0=active, 1=refused, 2=ineligible, 3=completedExternally).
     // For the "Smoking" type: 0=Yes (current), 1=No (non-smoker), 2=Previous (ex-smoker).
     // Defaults to -1 (unknown/uninitialized) to avoid misclassifying items built via
@@ -80,7 +81,8 @@ public class PreventionItem {
         this.datePreformed = dPreformed;
         this.never = never;
         this.nextDate = dNext;
-        this.inelligible = result.equalsIgnoreCase("2");
+        this.refused = "1".equals(result);
+        this.inelligible = "2".equals(result);
     }
 
     /** Native records require their external partial_date metadata at this boundary. */
@@ -93,7 +95,13 @@ public class PreventionItem {
         this.nextDate = pp.getNextDate();
         this.refused = pp.isRefused();
         this.refusedStatus = pp.getRefusedRawValue();
+        this.outcomeKnown = refusedStatus == 0 || refusedStatus == 3;
         this.inelligible = pp.isIneligible();
+    }
+
+    /** Smoking uses the status as an assessment answer, including former and never smokers. */
+    public boolean isPerformed() {
+        return "Smoking".equals(name) || (outcomeKnown && !refused && !inelligible);
     }
 
     public boolean getNeverVal() {
