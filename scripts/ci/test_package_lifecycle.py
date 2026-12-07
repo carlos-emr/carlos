@@ -21,6 +21,22 @@ from package_lifecycle import RESUME_ASSERTIONS, CELL_ASSERTIONS, validate_confi
 
 
 class PackageLifecycleTest(unittest.TestCase):
+    def test_packaged_recovery_pairs_cover_published_beta10_and_current_physical_contracts(self):
+        root = gate.ROOT / 'database/mysql/schema-contract'
+        # Canonical contract hashes from the published beta 10 EMR package.
+        beta10 = {
+            'on': 'c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2',
+            'bc': 'a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087',
+        }
+        transitions = json.loads((root / 'o19-pre-copy-transitions.json').read_text())
+        for province, previous in beta10.items():
+            with self.subTest(province=province):
+                target = contract_digest(root / (province + '.json'))
+                matches = [step for step in transitions if step['province'] == province
+                           and step['from_contract_sha256'] == previous and step['to_contract_sha256'] == target]
+                self.assertEqual(len(matches), 1)
+                self.assertRegex(matches[0]['from_migrations_sha256'], r'^[0-9a-f]{64}$')
+
     def test_resume_requires_all_new_packaged_migrations_and_the_original_history(self):
         previous = ['1', '1.0.1', '1.0.59.62']
         with tempfile.TemporaryDirectory() as temporary:
