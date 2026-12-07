@@ -715,13 +715,6 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
     }
 
     /**
-     * Runs the action through its mutation and stops at the page render, which reads a provider
-     * preference this unit test does not put in the session and fails there with a
-     * NullPointerException. Only THAT exception is tolerated, and only when it is raised directly
-     * by {@code execute()}: an NPE from any other frame (a DAO, a util, a helper) is a regression
-     * in the mutation path and fails the test.
-     */
-    /**
      * Grants the signed-in provider write access to every patient record. A row update must also
      * pass the per-patient check in {@code ReportCohortAccessResolver}, which reads a privilege
      * snapshot and needs the provider number; without both, the update is refused with 403.
@@ -736,6 +729,13 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
         return snapshot;
     }
 
+    /**
+     * Runs the action through its mutation and stops at the page render, which reads a provider
+     * preference this unit test does not put in the session and fails there with a
+     * NullPointerException. Only THAT exception is tolerated, and only when it is raised directly
+     * by {@code execute()}: an NPE from any other frame (a DAO, a util, a helper) is a regression
+     * in the mutation path and fails the test.
+     */
     private void executeThroughMutation() throws Exception {
         try {
             new WLSetupDisplayWaitingList2Action().execute();

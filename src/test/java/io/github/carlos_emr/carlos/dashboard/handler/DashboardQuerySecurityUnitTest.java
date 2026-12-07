@@ -174,7 +174,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"(10,invalid)", "(2147483648)", "(10,)", "(10,,20)"})
-    void shouldRejectMalformedExcludedPatientLists(String value) {
+    void shouldRejectExcludedPatientList_whenMalformed(String value) {
         Parameter excluded = new Parameter();
         excluded.setId("excludedPatient");
         excluded.setValue(new String[]{value});
