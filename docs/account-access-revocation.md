@@ -55,14 +55,18 @@ retries, rather than `X-Carlos-Note-Lock-Lost`, which stops autosave.
 
 ### OAuth consent login for a provider with several facilities
 
-`/ws/` is exempt from `LoginFilter`'s facility gate, so the consent flow enforces it itself. When
+When
 a consent-page (`/ws/oauth/authorize`) login belongs to a provider with more than one facility,
 `Login2Action` does not bind the OAuth request token: it holds the token on the session
 (`OAuthAuthorizationSessionState#holdTokenForFacilitySelection`) and sends the page to
 `/select_facility`. The consent page shows the facility choices itself and posts the chosen one
 with `ajaxResponse=true`; `SelectFacility2Action` then binds the held token to the provider and
-answers JSON, and consent resumes. Until a facility is chosen, `AuthorizeResource` answers a
-consent approval with `409 facility_selection_required` without spending the consent nonce.
+answers JSON, and consent resumes. Until a facility is chosen, `LoginFilter`'s pending-facility
+gate answers a consent approval with a redirect to `/select_facility` (`/ws/` is exempt only from
+the sign-in requirement, not from that gate), so `AuthorizeResource` never runs and the consent
+nonce is not spent. `AuthorizeResource` refuses the same state itself with
+`409 facility_selection_required` as a second line, should the filter's mapping or exemptions
+change.
 
 ## Per-Request Liveness Verification and Cache Bounds
 

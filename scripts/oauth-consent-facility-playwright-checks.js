@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
 // #6861: a consent-page (/ws/oauth/authorize) sign-in by a provider assigned to two facilities.
-// /ws/ is exempt from LoginFilter's facility gate, so the consent flow must hold the OAuth request
-// token until a facility is chosen: approval is refused with 409 (nonce kept) while the choice is
-// pending, the page offers the facility choices itself, and choosing one binds the request token
-// to the provider so consent completes. Uses a throwaway login (never the shared test account), an
+// The consent flow must hold the OAuth request token until a facility is chosen: the page offers
+// the facility choices itself, an approval while the choice is pending is refused without binding
+// the token or spending the consent nonce (LoginFilter's pending-facility gate redirects it to
+// /select_facility; AuthorizeResource's own 409 is a second line, pinned by unit tests), and
+// choosing one binds the request token to the provider so the original consent form completes. Uses a throwaway login (never the shared test account), an
 // owned cloned facility and an owned OAuth client; credentials are never logged.
 const crypto = require('node:crypto');
 const h = require('./lib/playwright-harness');
@@ -96,8 +97,13 @@ async function workflow(s) {
     h.assert(nonce, 'The consent form carries no authenticity token');
     const refused = await page.request.post(app('/ws/oauth/authorize'), {
       form: { oauth_token: request.oauth_token, session_authenticity_token: nonce, oauthDecision: 'allow' }, maxRedirects: 0 });
-    h.assert(refused.status() === 409 && (await refused.text()).trim() === 'facility_selection_required',
-      `Approval during facility selection was not refused with 409 (HTTP ${refused.status()})`);
+    // The pending-facility gate answers before the resource; either refusal keeps the nonce, and
+    // the last step proves it by approving with this same form.
+    const location = refused.headers().location || '';
+    const gated = refused.status() === 302 && new URL(location, app('/')).pathname === new URL(app('/select_facility')).pathname;
+    const resourceRefused = refused.status() === 409 && (await refused.text()).trim() === 'facility_selection_required';
+    h.assert(gated || resourceRefused,
+      `Approval during facility selection was not refused (HTTP ${refused.status()})`);
     h.assert(boundProvider(request.oauth_token) === '', 'A refused approval bound the request token');
   });
 

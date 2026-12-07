@@ -212,8 +212,9 @@ public class AuthorizeResource {
             return textResponse(403, "authorization_denied");
         }
         HttpSession session = request.getSession(false);
-        // /ws/ is exempt from LoginFilter's facility gate, so refuse here while the provider still
-        // has to choose a facility. The nonce is not consumed: the consent page resumes afterwards.
+        // LoginFilter's pending-facility gate already redirects this POST to /select_facility; refuse
+        // here as well so approval never depends on that filter's mapping or exemption lists. The
+        // nonce is not consumed: the consent page resumes after the provider chooses a facility.
         if (session != null
                 && Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))) {
             return textResponse(409, "facility_selection_required");
