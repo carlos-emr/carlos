@@ -92,7 +92,11 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {
             "multipart/related; type=\"application/xop+xml\"; boundary=\"b\"",
             "MULTIPART/FORM-DATA; boundary=abc",
-            "  multipart/mixed; boundary=xyz"
+            "  multipart/mixed; boundary=xyz",
+            // CXF's AttachmentInInterceptor parses MIME whenever "multipart/related" appears anywhere
+            // in the value (AttachmentUtil.isTypeSupported), not only as the media type.
+            "text/xml; x=\"multipart/related\"; boundary=b",
+            "application/soap+xml; charset=UTF-8; type=\"Multipart/Related\""
     })
     @DisplayName("should reject inbound multipart SOAP requests with HTTP 415 without reading stream")
     void shouldRejectMultipartSoap_withHttp415(String contentType) {
@@ -163,6 +167,31 @@ class SoapRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         Message identity = inboundMessage("application/soap+xml", "identity", new ByteArrayInputStream(xml), null);
         interceptor.handleMessage(identity);
         assertThat(identity.getContent(InputStream.class).readAllBytes()).isEqualTo(xml);
+    }
+
+    @Test
+    @DisplayName("should allow a SOAP 1.2 action that merely mentions multipart, which CXF does not parse as MIME")
+    void shouldAllowSoapAction_withMultipartWordButNoMimeType() throws Exception {
+        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor(1024);
+        byte[] xml = "<soap:Envelope/>".getBytes(StandardCharsets.UTF_8);
+        Message message = inboundMessage("application/soap+xml; action=\"urn:multipartSync\"", null,
+                new ByteArrayInputStream(xml), null);
+
+        interceptor.handleMessage(message);
+
+        assertThat(message.getContent(InputStream.class).readAllBytes()).isEqualTo(xml);
+    }
+
+    @Test
+    @DisplayName("should reject a multipart/related parameter in protocol headers with HTTP 415")
+    void shouldRejectMultipartParameter_inProtocolHeaders() {
+        SoapRequestGuardInInterceptor interceptor = new SoapRequestGuardInInterceptor();
+        Message viaHeader = new MessageImpl();
+        viaHeader.put(Message.PROTOCOL_HEADERS,
+                Map.of("Content-Type", List.of("text/xml; x=\"multipart/related\"; boundary=b")));
+
+        assertThat(catchThrowableOfType(() -> interceptor.handleMessage(viaHeader), Fault.class).getStatusCode())
+                .isEqualTo(415);
     }
 
     @Test
