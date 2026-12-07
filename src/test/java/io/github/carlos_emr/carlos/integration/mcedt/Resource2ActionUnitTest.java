@@ -725,7 +725,7 @@ class Resource2ActionUnitTest {
     @ParameterizedTest(name = "status \"{0}\" is read as WIP")
     @ValueSource(strings = {"wip", "WIP", "Wip"})
     @DisplayName("should read a status ignoring case")
-    void shouldReadTheStatusIgnoringCase(String status) {
+    void shouldReadTheStatus_ignoringCase(String status) {
         try (Scenario scenario = new Scenario("GET", null)) {
             Resource2Action action = scenario.action();
             action.setStatus(status);
