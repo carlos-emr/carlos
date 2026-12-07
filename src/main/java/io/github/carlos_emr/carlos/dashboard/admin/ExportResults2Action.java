@@ -36,6 +36,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -72,12 +74,25 @@ public class ExportResults2Action extends ActionSupport {
         String metricLabel = request.getParameter("sharedMetricLabel");
 
         String csvFile;
-        if (metricLabel != null && !metricLabel.isBlank() && !"null".equals(metricLabel)) {
-            csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, providerNo, indicatorId, metricLabel);
-        } else if (providerNo != null) {
-            csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, providerNo, indicatorId);
-        } else {
-            csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, indicatorId);
+        try {
+            if (metricLabel != null && !metricLabel.isBlank() && !"null".equals(metricLabel)) {
+                csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, providerNo, indicatorId, metricLabel);
+            } else if (providerNo != null) {
+                csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, providerNo, indicatorId);
+            } else {
+                csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, indicatorId);
+            }
+        } catch (RuntimeException failure) {
+            // The export query runs under the reporting row and time limits. The query handler has
+            // logged a limit refusal once as a warning; the container's error page names the limit
+            // and the setting an administrator can raise. Nothing has been written yet.
+            ConfiguredReportQuery.LimitExceededException refusal = ReportLimitNotice.find(failure);
+            if (refusal == null) {
+                throw failure;
+            }
+            ReportLimitNotice.publish(request, refusal.limit(), refusal.value());
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Dashboard export stopped by a report limit");
+            return NONE;
         }
 
         if (indicatorName == null || indicatorName.isEmpty()) {

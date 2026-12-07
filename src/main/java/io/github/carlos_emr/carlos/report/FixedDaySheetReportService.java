@@ -174,9 +174,12 @@ public class FixedDaySheetReportService {
                 demographicIds.add(row.demographicNo());
             }
         }
+        // The rows are appointments, kept to the caller's providers and sites below by their own
+        // provider and location, so each patient is checked for lockout and read access only: a
+        // patient booked at the caller's site stays on the day sheet whoever their MRP is.
         Set<Integer> allowedDemographics = demographicIds.isEmpty()
                 ? Set.of()
-                : accessResolver.filterAllowedDemographics(loggedInInfo, demographicIds);
+                : accessResolver.filterReadableDemographics(loggedInInfo, demographicIds);
 
         List<FixedJasperReportDao.DaySheetRow> permitted = new ArrayList<>(rows.size());
         for (FixedJasperReportDao.DaySheetRow row : rows) {

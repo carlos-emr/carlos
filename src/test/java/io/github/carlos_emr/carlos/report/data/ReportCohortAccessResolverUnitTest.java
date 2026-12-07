@@ -195,6 +195,85 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should keep team-scoped patients with no MRP and leave out those whose MRP is outside the team")
+    void shouldKeepUnassignedPatients_whenCallerIsTeamScoped() {
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_team_access_privacy", "r", null)).thenReturn(true);
+        ProviderData teammate = new ProviderData();
+        teammate.set("999995");
+        when(providerDataDao.findByProviderTeam("999998")).thenReturn(List.of(teammate));
+        List<Integer> ids = List.of(201, 202, 203, 204);
+        when(demographicDao.getDemographics(ids)).thenReturn(List.of(
+                patient(201, null), patient(202, "  "), patient(203, " 999995 "), patient(204, "777777")));
+        allowEveryPatient(ids);
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
+
+        // A waiting list holds patients nobody has taken on yet; site and team privacy hide a
+        // patient assigned elsewhere, not one assigned to no one.
+        assertThat(resolver.filterAllowedDemographics(loggedInInfo, ids)).containsExactly(201, 202, 203);
+        // Without the MRP scope only lockout and read access decide.
+        assertThat(resolver.filterReadableDemographics(loggedInInfo, ids)).containsExactly(201, 202, 203, 204);
+    }
+
+    @Test
+    @DisplayName("should keep site-scoped patients with no MRP and leave out those whose MRP works at another site")
+    void shouldKeepUnassignedPatients_whenCallerIsSiteScoped() {
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+        Site northSite = new Site();
+        northSite.setName("North Clinic");
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite));
+        when(siteDao.getProviderNoBySiteLocation("North Clinic")).thenReturn(List.of("999998", "999991"));
+        List<Integer> ids = List.of(301, 302, 303);
+        when(demographicDao.getDemographics(ids)).thenReturn(List.of(
+                patient(301, null), patient(302, "999991"), patient(303, "888888")));
+        allowEveryPatient(ids);
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+
+        assertThat(resolver.filterAllowedDemographics(loggedInInfo, ids)).containsExactly(301, 302);
+    }
+
+    @Test
+    @DisplayName("should keep a patient booked with an in-scope provider at the caller's site on the day sheet whoever their MRP is")
+    void shouldKeepBookedPatient_onTheDaySheetWhoseMrpIsOutsideTheScope() throws Exception {
+        FixedJasperReportDao reports = mock(FixedJasperReportDao.class);
+        FixedJasperReportDao.DaySheetRow bookedHere = new FixedJasperReportDao.DaySheetRow(
+                1, "999998", Date.valueOf("2026-08-01"), Time.valueOf("09:00:00"), Time.valueOf("09:15:00"),
+                "Visiting Patient", 401, "", "", "North Clinic", "", "", "", "", "t", null, null, "", "");
+        FixedJasperReportDao.DaySheetRow unassigned = new FixedJasperReportDao.DaySheetRow(
+                2, "999998", Date.valueOf("2026-08-01"), Time.valueOf("09:15:00"), Time.valueOf("09:30:00"),
+                "New Patient", 402, "", "", "North Clinic", "", "", "", "", "t", null, null, "", "");
+        FixedJasperReportDao.DaySheetRow otherProvider = new FixedJasperReportDao.DaySheetRow(
+                3, "888888", Date.valueOf("2026-08-01"), Time.valueOf("09:30:00"), Time.valueOf("09:45:00"),
+                "Other Provider Patient", 403, "", "", "North Clinic", "", "", "", "", "t", null, null, "", "");
+
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+        Site north = new Site();
+        north.setName("North Clinic");
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(north));
+        when(siteDao.getProviderNoBySiteLocation("North Clinic")).thenReturn(List.of("999998"));
+        when(demographicDao.getDemographics(any())).thenReturn(List.of(
+                patient(401, "888888"), patient(402, null), patient(403, "999998")));
+        allowEveryPatient(List.of(401, 402, 403));
+
+        ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+        FixedDaySheetReportService service = createDaySheetService(reports, resolver);
+
+        var filterMethod = FixedDaySheetReportService.class.getDeclaredMethod(
+                "filterDaySheetRows", LoggedInInfo.class, List.class);
+        filterMethod.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<FixedJasperReportDao.DaySheetRow> filtered = (List<FixedJasperReportDao.DaySheetRow>)
+                filterMethod.invoke(service, loggedInInfo, List.of(bookedHere, unassigned, otherProvider));
+
+        // The appointment's own provider and site scope the rows; the patient's MRP does not.
+        assertThat(filtered).containsExactly(bookedHere, unassigned);
+    }
+
+    @Test
     @ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
     @DisplayName("should filter locked patients and out-of-site appointments in FixedDaySheetReportService")
     void shouldExcludeLockedAndOutOfSiteRows_inFixedDaySheetReportService(@TempDir Path tempHome) throws Exception {
@@ -452,6 +531,20 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(QueryByExampleScopeRefusedException.class)
                     .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
         }
+    }
+
+    private void allowEveryPatient(List<Integer> ids) {
+        for (Integer id : ids) {
+            when(snapshot.isAllowedAccessToPatientRecord(id)).thenReturn(true);
+            when(snapshot.hasPrivilege("_demographic", "r", String.valueOf(id))).thenReturn(true);
+        }
+    }
+
+    private static Demographic patient(int demographicNo, String mrp) {
+        Demographic demographic = new Demographic();
+        demographic.setDemographicNo(demographicNo);
+        demographic.setProviderNo(mrp);
+        return demographic;
     }
 
     private static FixedDaySheetReportService createDaySheetService(
