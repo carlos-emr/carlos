@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 
 import org.apache.cxf.interceptor.Fault;
+import org.apache.cxf.io.DelegatingInputStream;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.message.MessageImpl;
 import org.apache.cxf.phase.Phase;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,11 +76,17 @@ class OAuthInterceptorUnitTest {
         request.addParameter("oauth_consumer_key", "nope");
         request.addParameter("oauth_token", "some-token");
         Message message = messageWith(request);
+        var response = new MockHttpServletResponse();
+        message.put(AbstractHTTPDestination.HTTP_RESPONSE, response);
+        message.setContent(DelegatingInputStream.class,
+                new DelegatingInputStream(java.io.InputStream.nullInputStream()));
 
         Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
 
         assertThat(fault).isNotNull();
         assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(message.getContent(DelegatingInputStream.class)).isNull();
+        assertThat(response.getHeader("Connection")).isEqualTo("close");
     }
 
     @Test

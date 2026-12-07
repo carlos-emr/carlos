@@ -157,8 +157,8 @@
         </jaxrs:properties>
 
         <jaxrs:extensionMappings>
-            <entry key="xml"  value="application/xml"/>
-            <entry key="json" value="application/json"/>
+            <entry key="#{T(io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor).XML_MEDIA_EXTENSION}" value="application/xml"/>
+            <entry key="#{T(io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor).JSON_MEDIA_EXTENSION}" value="application/json"/>
         </jaxrs:extensionMappings>
 
     </jaxrs:server>

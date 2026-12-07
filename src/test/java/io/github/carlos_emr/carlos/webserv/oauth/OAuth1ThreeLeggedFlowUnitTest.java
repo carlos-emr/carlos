@@ -434,6 +434,7 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
     private ServiceRequestTokenDao requestTokenDao() {
         ServiceRequestTokenDao dao = mock(ServiceRequestTokenDao.class);
         when(dao.findByTokenId(anyString())).thenAnswer(call -> requestTokens.get(call.<String>getArgument(0)));
+        when(dao.findByTokenIdForUpdate(anyString())).thenAnswer(call -> requestTokens.get(call.<String>getArgument(0)));
         when(dao.deleteByTokenId(anyString()))
                 .thenAnswer(call -> requestTokens.remove(call.<String>getArgument(0)) == null ? 0 : 1);
         when(dao.setVerifierIfUnset(anyString(), anyString(), any()))
