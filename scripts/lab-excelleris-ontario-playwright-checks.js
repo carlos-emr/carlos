@@ -8,7 +8,7 @@ const path = require('node:path');
 const h = require('./lib/playwright-harness');
 const {runWorkflow, expectValue} = require('./lib/workflow-session');
 const {uploadThroughPopup} = require('./lab-upload-playwright-checks');
-const {removeOwnedHl7Labs} = require('./lab-forwarding-rules-playwright-checks');
+const {removeOwnedHl7Labs, removeArchiveFiles, archivesNamed} = require('./lab-forwarding-rules-playwright-checks');
 
 async function workflow(s) {
   const {sql, patient, marker} = s;
@@ -20,9 +20,7 @@ async function workflow(s) {
   const target = 'QT' + stamp;
   const loinc = 'X' + stamp;
   const hin = '98' + String(patient).padStart(8, '0');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-ontario-'));
   const name = 'qa-ontario-' + stamp + '.hl7';
-  const file = path.join(dir, name);
   const xml = fs.readFileSync(path.join(__dirname, '../src/test/resources/labs/Excelleris-ON/synthetic-ontario.xml'), 'utf8')
     .replaceAll('FIXTURELABACCN', accession).replaceAll('FAKEONTARIO', marker).replaceAll('9999999998', hin)
     .replaceAll('QAONTLOCAL', local).replaceAll('QAONTUNKNOWN', unknown);
@@ -31,6 +29,12 @@ async function workflow(s) {
   const reports = () => sql.rows('SELECT lab_no FROM hl7TextInfo WHERE accessionNum=' + q(accession) + ' ORDER BY lab_no').flat();
   const receipt = 'SELECT COUNT(*) FROM fileUploadCheck WHERE filename LIKE ' + q('LabUpload.' + name + '.%');
   const localValue = 'SELECT m.dataField FROM measurements m WHERE m.demographicNo=' + patient + ' AND m.type=' + q(target);
+  h.assert(hin.length === 10 && sql.value('SELECT COUNT(*) FROM demographic WHERE hin=' + q(hin)) === '0', 'Fixture HIN is in use');
+  h.assert(reports().length === 0 && sql.value(receipt) === '0' && !archivesNamed(name).length
+    && sql.value('SELECT COUNT(*) FROM measurementMap WHERE loinc_code=' + q(loinc)) === '0'
+    && sql.value('SELECT COUNT(*) FROM measurementType WHERE type=' + q(target)) === '0', 'Ontario fixture identifiers are in use');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-ontario-'));
+  const file = path.join(dir, name);
   s.cleanup(() => {
     fs.rmSync(dir, {recursive: true, force: true});
     const archived = sql.rows('SELECT originalId FROM measurementsDeleted WHERE demographicNo=' + patient).flat();
@@ -39,15 +43,15 @@ async function workflow(s) {
       sql.execute('DELETE FROM measurementsExt WHERE measurement_id IN (' + archived.join(',') + ')');
     }
     removeOwnedHl7Labs(sql, reports());
+    removeArchiveFiles(archivesNamed(name));
     sql.execute('DELETE FROM measurementsDeleted WHERE demographicNo=' + patient
       + '; DELETE FROM measurementMap WHERE loinc_code=' + q(loinc)
       + '; DELETE FROM measurementType WHERE type=' + q(target));
     h.assert(reports().length === 0 && sql.value(receipt) === '0', 'Ontario report or checksum survived cleanup');
   });
-  h.assert(hin.length === 10 && sql.value('SELECT COUNT(*) FROM demographic WHERE hin=' + q(hin)) === '0', 'Fixture HIN is in use');
   sql.execute('UPDATE demographic SET hin=' + q(hin) + ' WHERE demographic_no=' + patient + ' AND last_name=' + q(marker));
-  sql.execute('INSERT INTO measurementType (type,typeDisplayName,typeDescription,measuringInstruction,validation) VALUES ('
-    + [target, 'QA Ontario', 'Synthetic result', 'QA method', ''].map(q).join(',') + ')');
+  sql.execute('INSERT INTO measurementType (type,typeDisplayName,typeDescription,measuringInstruction,validation,createDate) VALUES ('
+    + [target, 'QA Ontario', 'Synthetic result', 'QA method', '1'].map(q).join(',') + ',NOW())');
   sql.execute('INSERT INTO measurementMap (ident_code,loinc_code,name,lab_type) VALUES '
     + [[local,loinc,'Ontario local','ExcellerisON'],[target,loinc,'QA Ontario','FLOWSHEET']]
       .map(row => '(' + row.map(q).join(',') + ')').join(','));
@@ -62,12 +66,14 @@ async function workflow(s) {
     await upload(xml.replace('</HL7Messages>', '<Message> </Message></HL7Messages>'), 'Invalid lab',
       'ExcellerisON message 2 could not be imported.');
     h.assert(reports().length === 0 && sql.value(receipt) === '0', 'Rejected batch committed clinical rows or its receipt');
+    h.assert(!archivesNamed(name).length, 'Rejected batch retained an archived file');
   });
   await s.step('upload, retry and read the complete Ontario result in the inbox and chart views', async () => {
     await upload(xml, 'Uploaded successfully');
     await upload(xml, 'Already uploaded');
     const ids = reports();
     h.assert(ids.length === 1 && sql.value(receipt) === '1', 'An exact retry produced a second receipt or report');
+    if (process.env.LAB_UPLOAD_DOCUMENT_STORE) h.assert(archivesNamed(name).length === 1, 'An exact retry retained a second file');
     const id = ids[0];
     h.assert(sql.value('SELECT discipline FROM hl7TextInfo WHERE lab_no=' + id) === discipline, 'Stored discipline differs from the wire');
     await expectValue(sql, localValue, '7.4', 'Ontario local code did not file to its configured flowsheet target');
@@ -76,7 +82,7 @@ async function workflow(s) {
     const page = await s.context.newPage();
     try {
       for (const view of ['ViewLabDisplay', 'ViewLabDisplayAjax']) {
-        await h.gotoApp(page, s.config.baseUrl, '/lab/CA/ALL/' + view + '?segmentID=' + id + '&providerNo=' + encodeURIComponent(s.config.providerNo || '999998'));
+        await h.gotoApp(page, s.config.baseUrl, '/lab/CA/ALL/' + view + '?segmentID=' + id + '&providerNo=' + encodeURIComponent(s.provider));
         await h.assertNotErrorPage(page, view);
         const actual = await page.locator('[data-testid="lab-discipline"] span').first().innerText();
         h.assert(actual === discipline, view + ' shortened or changed the Ontario discipline');
@@ -107,4 +113,4 @@ async function workflow(s) {
 }
 
 module.exports = {workflow};
-if (require.main === module) runWorkflow('lab-excelleris-ontario', workflow);
+if (require.main === module) runWorkflow('lab-excelleris-ontario', workflow, {openMaster: false});
