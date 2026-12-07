@@ -10,8 +10,12 @@
  *   2. Per-provider NORIGHTS ("o") at default priority 0 overrides a doctor role grant on _tickler.
  *   3. Patient-specific priority-0 per-provider lockout overrides a priority-1 role grant on
  *      _demographic$<patient>, and non-canonical numeric aliases (00<id>, +<id>) fail closed.
- *   4. Mid-session role revocation (secUserRole.activeyn = 0) immediately denies
+ *   4. A mixed-case, space-padded role row (" Doctor ") on a patient-specific object is
+ *      enforced exactly like the canonical "doctor" row, and stops applying once removed.
+ *   5. Mid-session role revocation (secUserRole.activeyn = 0) immediately denies
  *      <security:oscarSec>-guarded Administration pages in the same browser session.
+ *   6. An inactive role assignment (activeyn = 0) grants nothing; activating and then deleting
+ *      it grants and withdraws Administration access in the same browser session.
  *
  * Fixtures: owned FAKE-PW synthetic patient plus throwaway doctor and admin logins from
  * authzReadFixture; temporary secObjPrivilege rows are scoped strictly to the throwaway
@@ -73,6 +77,17 @@ async function workflow(s) {
     ownedPrivileges.push({ role, object: objectName });
   };
 
+  const dropPrivilege = (role, objectName) => {
+    sql.execute(
+      'DELETE FROM secObjPrivilege WHERE roleUserGroup=? AND objectName=? AND provider_no=?',
+      [role, objectName, provider],
+    );
+    const index = ownedPrivileges.findIndex(entry => entry.role === role && entry.object === objectName);
+    if (index >= 0) ownedPrivileges.splice(index, 1);
+    h.assert(sql.value('SELECT COUNT(*) FROM secObjPrivilege WHERE roleUserGroup=? AND objectName=?',
+      [role, objectName]) === '0', `temporary ${objectName} row for "${role}" was not deleted`);
+  };
+
   const patientId = String(s.patient);
   let docLogin;
   let docSession;
@@ -107,6 +122,26 @@ async function workflow(s) {
       `Expected priority-0 per-provider NORIGHTS to refuse _tickler, got ${after.status}/${classify(after)}`);
 
     await captureRefusedShot(docSession.context, config, ticklerUrl, '02-provider-norights-denied');
+  });
+
+  await s.step('mixed-case padded role row on a patient object is enforced like the canonical role (#6636)', async () => {
+    const demoUrl = urlFor(config, `demographic/DemographicEdit?demographic_no=${patientId}`);
+    const objectName = `_demographic$${patientId}`;
+    const before = await probe(docSession.context, demoUrl);
+    h.assert(classify(before) === 'served',
+      `Expected doctor control to open owned demographic before the padded role row, got ${before.status}/${classify(before)}`);
+
+    // Stored the way an administrator's untrimmed input used to be saved; the evaluator must
+    // normalize it to the login's "doctor" role.
+    insertPrivilege(' Doctor ', objectName, 'o', 0);
+    const locked = await probe(docSession.context, demoUrl);
+    h.assert(forbiddenByApp(locked),
+      `Expected padded mixed-case " Doctor " o row to lock the patient, got ${locked.status}/${classify(locked)}`);
+
+    dropPrivilege(' Doctor ', objectName);
+    const restored = await probe(docSession.context, demoUrl);
+    h.assert(classify(restored) === 'served',
+      `Expected the patient to open again once the padded row is gone, got ${restored.status}/${classify(restored)}`);
   });
 
   await s.step('priority-0 per-provider patient lockout overrides priority-1 role grant and rejects numeric aliases', async () => {
@@ -155,6 +190,41 @@ async function workflow(s) {
       `Expected mid-session revoked admin to be denied administration/index, got ${afterIndex.status}/${classify(afterIndex)}`);
 
     await captureRefusedShot(adminSession.context, config, adminUrl, '04-mid-session-role-revocation-denied');
+  });
+
+  await s.step('inactive role assignment grants nothing until activated, without logout (#6611)', async () => {
+    // receptionist holds no _admin* grant in the ON or BC seed, so Administration is refused
+    // until an ACTIVE admin assignment exists for this throwaway login.
+    const clerkLogin = fixture.addLogin('receptionist');
+    const clerkSession = await signIn(s, clerkLogin);
+    const adminUrl = urlFor(config, 'administration/index');
+    try {
+      const before = await probe(clerkSession.context, adminUrl);
+      h.assert(refusedByApp(before),
+        `Expected receptionist control to be refused administration/index, got ${before.status}/${classify(before)}`);
+
+      sql.execute(
+        "INSERT INTO secUserRole (provider_no, role_name, orgcd, activeyn, lastUpdateDate) VALUES (?, 'admin', 'R0000001', 0, NOW())",
+        [clerkLogin.providerNo],
+      );
+      const inactive = await probe(clerkSession.context, adminUrl);
+      h.assert(refusedByApp(inactive),
+        `Expected an inactive admin assignment to grant nothing, got ${inactive.status}/${classify(inactive)}`);
+
+      sql.execute("UPDATE secUserRole SET activeyn=1 WHERE provider_no=? AND role_name='admin'", [clerkLogin.providerNo]);
+      const active = await probe(clerkSession.context, adminUrl);
+      h.assert(classify(active) === 'served',
+        `Expected the activated admin assignment to open administration/index without logout, got ${active.status}/${classify(active)}`);
+
+      sql.execute("DELETE FROM secUserRole WHERE provider_no=? AND role_name='admin'", [clerkLogin.providerNo]);
+      const withdrawn = await probe(clerkSession.context, adminUrl);
+      h.assert(refusedByApp(withdrawn),
+        `Expected deleting the admin assignment to withdraw access without logout, got ${withdrawn.status}/${classify(withdrawn)}`);
+      h.assert(sql.value("SELECT COUNT(*) FROM secUserRole WHERE provider_no=? AND role_name='admin'",
+        [clerkLogin.providerNo]) === '0', 'temporary admin assignment remains');
+    } finally {
+      await clerkSession.context.close();
+    }
   });
 
   await s.step('owned temporary privilege rows and throwaway logins are cleaned up completely', async () => {
