@@ -77,6 +77,27 @@ class LabDisplayJspRegressionTest {
     }
 
     @Test
+    @DisplayName("should explain an unreadable report instead of dereferencing a missing handler")
+    void shouldExplainUnreadableReport_beforeUsingTheHandler() throws IOException {
+        String display = Files.readString(LAB_DISPLAY_JSP, StandardCharsets.UTF_8);
+        int guard = display.indexOf("if (handler == null || handlers.contains(null)) {");
+        assertThat(guard).isPositive();
+        assertThat(display.indexOf("oscarMDS.segmentDisplay.msgUnreadable", guard)).isPositive();
+        String nullSafeCheck = "handler != null && \"ExcellerisON\".equals(handler.getMsgType())";
+        String beforeGuard = display.substring(0, guard);
+        assertThat(beforeGuard).contains(nullSafeCheck);
+        assertThat(beforeGuard.replace(nullSafeCheck, "")).doesNotContain("handler.");
+
+        String ajax = Files.readString(LAB_DISPLAY_AJAX_JSP, StandardCharsets.UTF_8);
+        int lookup = ajax.indexOf("MessageHandler handler = Factory.getHandler(segmentID);");
+        int ajaxGuard = ajax.indexOf("if (handler == null) {", lookup);
+        assertThat(lookup).isPositive();
+        assertThat(ajaxGuard).isGreaterThan(lookup);
+        assertThat(ajax.substring(0, ajaxGuard)).doesNotContain("handler.");
+        assertThat(ajax.indexOf("oscarMDS.segmentDisplay.msgUnreadable", ajaxGuard)).isPositive();
+    }
+
+    @Test
     @DisplayName("should render acknowledgement handler with htmlAttribute encoding in lab display")
     void shouldRenderAcknowledgementHandler_withHtmlAttributeEncodingInLabDisplay() throws IOException {
         assertAcknowledgementHandlerUsesHtmlAttributeEncoding(
