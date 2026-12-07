@@ -176,8 +176,10 @@ async function callbackWorkflow(s,credentials) {
       ]);
       h.assert(approval.status() === 303, 'Native consent could not approve the original request after MFA');
       await waitUntil(() => receiver.requests.length === before + 1, 'browser OAuth callback after inline MFA');
-      h.assert(receiver.requests[before].url.searchParams.get('oauth_token') === request.oauth_token,
-        'MFA approval redirected with another request token');
+      const callback = receiver.requests[before];
+      h.assert(callback.method === 'GET' && callback.url.pathname === '/callback'
+        && callback.url.searchParams.get('oauth_token') === request.oauth_token
+        && callback.url.searchParams.has('oauth_verifier'), 'MFA approval returned an unexpected callback');
       h.assert(sql.value(`SELECT providerNo FROM ServiceRequestToken WHERE clientId=${client.id} AND tokenId=${q(request.oauth_token)}`) === login.providerNo,
         'The original grant was not approved for the MFA login');
     } finally {
@@ -269,7 +271,8 @@ async function callbackWorkflow(s,credentials) {
   }
   await s.step('callback token accounting, receiver resources and clinical state remain isolated',async()=>{
     assert.deepEqual(clinical(),clinicalBefore,'OAuth callback workflows changed clinical records');
-    h.assert(receiver.requests.length===tokens.length&&tokens.length>=2&&receiver.errors.length===0,'Callback receiver saw an extra request, missing positive case or an error');
+    // The inline MFA scenario approves a separate callback without exchanging its verifier.
+    h.assert(receiver.requests.length===tokens.length+1&&tokens.length>=2&&receiver.errors.length===0,'Callback receiver saw an extra request, missing positive case or an error');
     h.assert(sql.value(`SELECT COUNT(*) FROM ServiceAccessToken WHERE clientId=${client.id}`)===String(tokens.length),'Callback workflow issued an unintended access token');
     for(const token of tokens) {
       const url=app('/ws/services/oauth/info');
