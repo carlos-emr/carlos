@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
@@ -58,8 +59,14 @@ public final class PortalMyCarlosMode {
      * The label repetition is possessive: Java repeats a group by recursion, so a greedy one grows the stack with every
      * label. It changes no match, because every repeated label ends in a dot and the top label has none.
      */
-    private static final Pattern CLINIC_BASE = Pattern.compile(
-            "https://((?:" + LABEL + "\\.)++" + TOP_LABEL + ")" + PORT + PATH);
+    private static final Pattern CLINIC_BASE = clinicBasePattern();
+
+    // REDOS is a false positive: the host-label and path repetitions are possessive, the repetition inside one
+    // label is bounded, and a value over MAX_BASE_BYTES is refused before it is matched.
+    @SuppressFBWarnings(value = "REDOS", justification = "possessive repetitions, bounded label, input length checked first")
+    private static Pattern clinicBasePattern() {
+        return Pattern.compile("https://((?:" + LABEL + "\\.)++" + TOP_LABEL + ")" + PORT + PATH);
+    }
     /**
      * Names that are never a public clinic portal: a loopback or private-network convention (RFC 6761, RFC 6762, RFC 8375
      * and the usual intranet suffixes), refused outright. A private-LAN portal is a different, explicit decision, not an

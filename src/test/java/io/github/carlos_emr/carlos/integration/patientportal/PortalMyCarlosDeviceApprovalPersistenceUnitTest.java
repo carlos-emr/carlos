@@ -15,6 +15,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.Calendar;
 import java.util.List;
@@ -120,7 +121,14 @@ class PortalMyCarlosDeviceApprovalPersistenceUnitTest {
         });
         assertEquals(instant, Jdbc.instant(rows, "created_at"));
         assertNull(Jdbc.instant(rows, "removed_at"));
-        verify(q).setTimestamp(eq(2), isNull(), any(Calendar.class));
+        verify(q).setNull(2, Types.TIMESTAMP);
+    }
+    /** The driver the application ships with refuses a null time with a calendar; H2, which CI uses, does not. */
+    @Test void anEmptyTimeNeverReachesTheDriverCallThatThrowsForNull() throws Exception {
+        var q = mock(PreparedStatement.class);
+        doThrow(new NullPointerException("date must not be null")).when(q).setTimestamp(anyInt(), isNull(), any(Calendar.class));
+        Jdbc.timestamp(q, 22, null);
+        verify(q).setNull(22, Types.TIMESTAMP);
     }
     @Test void binaryUuidAndBytesMappingRetainExactIdentityAndDefensiveCopies() {
         UUID id = UUID.fromString("87a38d20-594e-4c16-861a-49a79a1e58bb");

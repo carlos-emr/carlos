@@ -73,8 +73,8 @@ import org.springframework.orm.jpa.JpaTransactionManager;
  * {@code scratch} or {@code runtime} (the test deletes every approval row in it before each test), already migrated
  * to V1.0.84 or later, with patients 1 and 2 in {@code demographic}. The DDL is then the migration itself, nothing is
  * bridged, and {@code BINARY}, {@code <=>}, {@code FOR UPDATE}, the collations and the CHECKs run under MariaDB.
- * <b>The MariaDB mode has not been run by its author</b> (no scratch schema was available when it was written); the
- * first run may need small fixes to the reset or to the expected error text.</li>
+ * No build runs this mode by itself, so run it after changing the approval storage: H2 accepts JDBC calls that
+ * MariaDB Connector/J refuses.</li>
  * </ul>
  *
  * Only the staff identity, the clinic signing key, the property row holding the key inventory, the clock and the
@@ -219,7 +219,10 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             "DELETE FROM mycarlos_accepted_device",
             "DELETE FROM mycarlos_device_approval_challenge",
             "DELETE FROM mycarlos_patient_binding",
-            "DELETE FROM providerLabRoutingLock");
+            "DELETE FROM providerLabRoutingLock",
+            // The cases name the first binding and device as id 1, which H2 gives them because its tables are rebuilt.
+            "ALTER TABLE mycarlos_patient_binding AUTO_INCREMENT = 1",
+            "ALTER TABLE mycarlos_accepted_device AUTO_INCREMENT = 1");
 
     /**
      * Every approval row of a MariaDB scratch schema removed, on one connection so that the foreign-key checks that
