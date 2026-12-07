@@ -111,7 +111,7 @@ public class McedtMessageCreator {
     }
 
     public static String resourceResultToString(ResourceResult result) {
-        Appender app = new Appender("<br/>");
+        Appender app = new Appender("\n");
         for (ResponseResult r : result.getResponse()) {
             app.append(responseResultToString(r));
         }
@@ -119,7 +119,7 @@ public class McedtMessageCreator {
     }
 
     public static String downloadResultToString(DownloadResult result) {
-        Appender app = new Appender("<br/>");
+        Appender app = new Appender("\n");
         for (DownloadData r : result.getData()) {
             app.append(downloadDataToString(r));
         }
