@@ -72,15 +72,19 @@ function setCookieNames(response) {
 }
 
 /**
- * Reads JavaMelody's JSP counter through its Gson export and returns the timed JSP paths.
- * The export is an array of every counter for the period; the JSP counter is the one named
- * "jsp", and its requests are an object keyed by path. format=gson, not format=json: JavaMelody's
- * json format needs XStream, which the WAR does not ship, while Gson is already on its classpath.
+ * Reads JavaMelody's JSP counter and returns its total hits and the timed JSP views.
+ * part=counterSummaryPerClass&counter=jsp exports that one counter as a list of requests
+ * (aggregated by view, so "/WEB-INF/jsp/provider/providercontrol.jsp" is listed without
+ * ".jsp"). Not the whole-collector export: it also serializes cache statistics and fails
+ * part-way through without Ehcache, which the WAR does not ship. format=gson, not format=json:
+ * JavaMelody's json format needs XStream, which the WAR does not ship either.
  */
-async function timedJspPaths(request, monitoringUrl, user, password) {
+async function jspCounterSnapshot(request, monitoringUrl, user, password) {
   const url = new URL(monitoringUrl);
   url.searchParams.set('format', 'gson');
   url.searchParams.set('period', 'tout');
+  url.searchParams.set('part', 'counterSummaryPerClass');
+  url.searchParams.set('counter', 'jsp');
   const headers = {};
   if (user) {
     headers.Authorization = `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
@@ -92,14 +96,15 @@ async function timedJspPaths(request, monitoringUrl, user, password) {
   }
   const resp = await request.get(url.toString(), { headers, failOnStatusCode: false, maxRedirects: 0 });
   assert(resp.status() === 200,
-    `expected 200 from loopback ${url.pathname}?format=gson, got ${resp.status()}`
+    `expected 200 from loopback ${url.pathname} (jsp counter), got ${resp.status()}`
     + (resp.status() === 401 ? ' (set PREAUTH_DOS_MONITORING_USER/PASSWORD to a "monitoring" role account)' : ''));
   const body = await resp.json();
-  const counters = Array.isArray(body) ? body : [];
-  const jsp = counters.find((counter) => counter && counter.name === 'jsp');
-  assert(jsp, `JavaMelody exported no "jsp" counter (names: ${JSON.stringify(counters.map((c) => c && c.name))})`);
-  const requests = Array.isArray(jsp.requests) ? jsp.requests : Object.values(jsp.requests || {});
-  return requests.map((r) => r && r.name).filter(Boolean);
+  assert(Array.isArray(body), `JavaMelody's jsp counter export is not a list: ${JSON.stringify(body).slice(0, 200)}`);
+  const views = body.filter((r) => r && typeof r.name === 'string');
+  return {
+    total: views.reduce((sum, r) => sum + (Number(r.hits) || 0), 0),
+    names: views.map((r) => r.name),
+  };
 }
 
 function assertNoSessionCookie(names, description) {
@@ -197,6 +202,21 @@ async function main(state = {}) {
     `expected 200 for unprotected multipart GET /index, got ${multipartGet.status()}`,
   );
 
+  // #6588 review: read JavaMelody's JSP counter before the browser renders anything, so the
+  // check below proves this run's own JSP renders were timed.
+  const monitoringUrl = process.env.PREAUTH_DOS_MONITORING_URL || '';
+  const monitoringUser = process.env.PREAUTH_DOS_MONITORING_USER || '';
+  const monitoringPassword = process.env.PREAUTH_DOS_MONITORING_PASSWORD || '';
+  let jspBefore = null;
+  if (monitoringUrl) {
+    const parsed = new URL(monitoringUrl);
+    assert(['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname),
+      'PREAUTH_DOS_MONITORING_URL must be a loopback URL: /monitoring only answers loopback callers');
+    // An anonymous context: the loopback restriction and the monitoring account admit the
+    // caller, never a clinical session.
+    jspBefore = await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword);
+  }
+
   // Capture login page screenshot if requested before logging in.
   const context = await newContext(state.browser, config);
   const recorder = createRecorder();
@@ -221,18 +241,13 @@ async function main(state = {}) {
 
   // #6588 review: JavaMelody must still time the JSPs Struts forwards to for ordinary pages.
   let jspTiming = 'not-configured';
-  const monitoringUrl = process.env.PREAUTH_DOS_MONITORING_URL || '';
-  if (monitoringUrl) {
-    const parsed = new URL(monitoringUrl);
-    assert(['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname),
-      'PREAUTH_DOS_MONITORING_URL must be a loopback URL: /monitoring only answers loopback callers');
-    // An anonymous context: the loopback restriction and the monitoring account admit the
-    // caller, never a clinical session.
-    const jspPaths = await timedJspPaths(anon, monitoringUrl,
-      process.env.PREAUTH_DOS_MONITORING_USER || '', process.env.PREAUTH_DOS_MONITORING_PASSWORD || '');
-    assert(jspPaths.some((name) => name.includes('.jsp')),
-      `JavaMelody recorded no JSP render after the signed-in page loaded (jsp counter: ${JSON.stringify(jspPaths.slice(0, 10))})`);
-    jspTiming = `recorded (${jspPaths.length} JSP paths)`;
+  if (jspBefore) {
+    const jspAfter = await jspCounterSnapshot(anon, monitoringUrl, monitoringUser, monitoringPassword);
+    assert(jspAfter.total > jspBefore.total,
+      `JavaMelody timed no JSP render while the login and signed-in pages loaded (jsp hits ${jspBefore.total} -> ${jspAfter.total})`);
+    assert(jspAfter.names.some((name) => name.startsWith('/WEB-INF/jsp/')),
+      `JavaMelody's jsp counter lists no /WEB-INF/jsp view: ${JSON.stringify(jspAfter.names.slice(0, 10))}`);
+    jspTiming = `recorded (${jspAfter.total - jspBefore.total} JSP render(s) during this check)`;
   }
 
   assertStrictPage(recorder);
