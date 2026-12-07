@@ -468,7 +468,7 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldRejectMissingOrBlankDisplayNameBeforeCreatingAnything() throws Exception {
+    void shouldRejectFlowsheetCreation_whenDisplayNameIsMissingOrBlank() throws Exception {
         allowPrivilege("_admin.flowsheet", "w");
         addRequestParameter("method", "createNewFlowSheet");
         addRequestParameter("dxcodeTriggers", "250");

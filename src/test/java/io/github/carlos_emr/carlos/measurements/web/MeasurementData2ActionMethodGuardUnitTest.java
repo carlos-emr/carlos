@@ -556,7 +556,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("O2/SAT", "99");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isNull();
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"O2/SAT\"]");
@@ -564,7 +564,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPreserveTheFirstSuppliedBatchValueAndSkipAbsentValues() throws Exception {
+    void shouldPersistTheFirstSuppliedValue_whenSavingABatch() throws Exception {
         request.setMethod("POST");
         request.setParameter("action", "saveValues");
         request.setParameter("demographicNo", "1373");

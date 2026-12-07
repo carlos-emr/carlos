@@ -409,7 +409,7 @@ public class MeasurementData2Action extends ActionSupport {
             if (!invalidKeys.isEmpty()) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 writeJson(objectMapper.writeValueAsString(Map.of("success", false, "invalidKeys", invalidKeys)));
-                return null;
+                return NONE;
             }
             for (Map.Entry<String, String> entry : measurements.entrySet()) {
                 Measurement m = new Measurement();

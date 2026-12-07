@@ -90,7 +90,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldSendDiagnosisTriggersAsSeparateTextLabelsInTheClinicList() throws Exception {
+    void shouldSendDiagnosisTriggersAsSeparateTextLabels_inTheClinicList() throws Exception {
         var icd = mock(Icd9Dao.class);
         replaceSpringUtilsBean(Icd9Dao.class, icd);
         var first = new Icd9();

@@ -172,7 +172,7 @@ class DocumentLinkUnitTest {
             "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='https://example.org/",
             "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='https://example.org/it's'\n</script>"
     })
-    void shouldOnlyUpgradeCompleteLegacyLinkDocuments(String html) {
+    void shouldUpgradeLegacyLinkDocument_onlyWhenTheWholeLegacyFormatMatches(String html) {
         assertThat(DocumentLink.upgradeLegacyRedirectHtml(html)).isEmpty();
     }
 

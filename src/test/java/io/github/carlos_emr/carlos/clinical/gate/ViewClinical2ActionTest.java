@@ -76,7 +76,7 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldOpenCreationFormForAFlowsheetAdministratorWithoutChartAccess() throws Exception {
+    void shouldOpenCreationForm_forFlowsheetAdministratorWithoutChartAccess() throws Exception {
         allowPrivilege("_admin.flowsheet", "w");
 
         assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(ActionSupport.SUCCESS);
@@ -85,20 +85,20 @@ class ViewClinical2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldOpenCreationFormForAGeneralAdministrator() throws Exception {
+    void shouldOpenCreationForm_forGeneralAdministrator() throws Exception {
         allowPrivilege("_admin", "w");
         assertThat(new ViewClinical2Action().newFlowsheet()).isEqualTo(ActionSupport.SUCCESS);
     }
 
     @Test
-    void shouldRefuseCreationFormWhenThereIsNoAuthenticatedAdministrator() {
+    void shouldRefuseCreationForm_whenNoAdministratorIsAuthenticated() {
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", null);
         assertThatThrownBy(() -> new ViewClinical2Action().newFlowsheet())
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
     }
 
     @Test
-    void shouldRefuseCreationFormForAChartReaderWithoutFlowsheetAdministrativeAccess() {
+    void shouldRefuseCreationForm_forChartReaderWithoutFlowsheetAdministration() {
         allowPrivilege("_eChart", "r");
 
         assertThatThrownBy(() -> new ViewClinical2Action().newFlowsheet())

@@ -336,7 +336,7 @@ class DrlCompilationIntegrationTest {
      * fact. Verifies no runtime exceptions occur during execution.
      */
     @Test
-    void shouldKeepFlaggedBloodPressureInOutOfRangePrintWhenTheTemplateHasNoColour() throws Exception {
+    void shouldKeepFlaggedBloodPressureInOutOfRangePrint_whenTheTemplateHasNoColour() throws Exception {
         var measurement = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean();
         measurement.setDataField("150/95");
         var helper = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper();
