@@ -126,6 +126,19 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
         if (mockitoMocks != null) mockitoMocks.close();
     }
 
+    /**
+     * Stubs the per-patient write snapshot the row update consults (through
+     * {@code ReportCohortAccessResolver}) after the general {@code _demographic} write check.
+     */
+    private void grantRowWrite(int demographicNo, boolean allowed) {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        SecurityInfoManager.PrivilegeSnapshot snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(snapshot.isAllowedAccessToPatientRecord(demographicNo)).thenReturn(allowed);
+        when(snapshot.hasPrivilege("_demographic", SecurityInfoManager.WRITE, String.valueOf(demographicNo)))
+            .thenReturn(allowed);
+        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
+    }
+
     @Nested
     @DisplayName("WLAdd2WaitingList2Action")
     class AddAction {
@@ -448,6 +461,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
             mockRequest.setParameter("waitingListBean[0].note", "reviewed & ready");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
+            grantRowWrite(42, true);
 
             // The mutation runs first; the page render that follows reads the provider preference
             // from a session this unit test does not populate and fails with an NPE there. Only
@@ -459,6 +473,31 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             waitingListUtilMock.verify(() ->
                 WLWaitingListUtil.updateWaitingListRecord("7", "reviewed & ready", "42", "2026-06-01"));
             assertThat(mockResponse.getStatus()).isNotEqualTo(400);
+        }
+
+        @Test
+        @DisplayName("should answer 403 and persist nothing when the selected row's patient may not be written")
+        void shouldReject403_whenSelectedRowPatientIsLocked() throws Exception {
+            // A general _demographic write grant does not cover a patient whose own record is
+            // locked for this user; the row update must be refused before anything is stored.
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull()))
+                .thenReturn(true);
+            mockRequest.setMethod("POST");
+            mockRequest.setParameter("update", "Y");
+            mockRequest.setParameter("waitingListId", "7");
+            mockRequest.setParameter("demographicNumSelected", "waitingListBean[0].demographicNo");
+            mockRequest.setParameter("wlNoteSelected", "waitingListBean[0].note");
+            mockRequest.setParameter("onListSinceSelected", "waitingListBean[0].onListSince");
+            mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
+            mockRequest.setParameter("waitingListBean[0].note", "reviewed");
+            mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
+            grantRowWrite(42, false);
+
+            String result = new WLSetupDisplayWaitingList2Action().execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(403);
+            waitingListUtilMock.verifyNoInteractions();
         }
 
         @Test
@@ -478,6 +517,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             mockRequest.setParameter("waitingListBean[0].demographicNo", "42");
             mockRequest.setParameter("waitingListBean[0].note", "");
             mockRequest.setParameter("waitingListBean[0].onListSince", "2026-06-01");
+            grantRowWrite(42, true);
 
             executeThroughMutation();
 
