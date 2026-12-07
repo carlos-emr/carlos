@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.commn.model.OscarJobType;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -325,13 +326,19 @@ class OscarJobManagerImplUnitTest {
             OscarJobType stored = type(1, "Nightly", CLASS_A);
             OscarJobType differentCase = type(null, "nightly", CLASS_A);
             OscarJobType padded = type(null, "Nightly ", CLASS_A);
+            OscarJobType differentCaseClass = type(null, "Nightly", CLASS_A.toLowerCase(Locale.ROOT));
+            OscarJobType paddedClass = type(null, "Nightly", CLASS_A + " ");
             when(typeDao.findAll(0, AbstractDao.MAX_LIST_RETURN_SIZE)).thenReturn(List.of(stored));
             try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
                 assertThat(manager.addIfNotLoaded(info, differentCase)).isSameAs(differentCase);
                 assertThat(manager.addIfNotLoaded(info, padded)).isSameAs(padded);
+                assertThat(manager.addIfNotLoaded(info, differentCaseClass)).isSameAs(differentCaseClass);
+                assertThat(manager.addIfNotLoaded(info, paddedClass)).isSameAs(paddedClass);
             }
             verify(typeDao).persist(differentCase);
             verify(typeDao).persist(padded);
+            verify(typeDao).persist(differentCaseClass);
+            verify(typeDao).persist(paddedClass);
         }
 
         @Test
