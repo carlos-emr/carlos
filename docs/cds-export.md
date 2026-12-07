@@ -5192,7 +5192,13 @@ LifeStage, a labelled `Life Stage:` line in Notes and the exact value in the ext
 (`CDS_EXPORT_NATIVE_HISTORY_LIFE_STAGE_REQUIRES_REVIEW` held the patient). A note or a CPP field pasted with a
 character XML cannot carry is written with U+FFFD in its place and its exact text travels in
 the revision details (`exactNarrative`); a CARLOS importer restores it once the element proves
-to be its U+FFFD form (see `docs/cds-import.md`). An encounter note's type (`encounter_type`,
+to be its U+FFFD form (see `docs/cds-import.md`). An encounter note with Markdown formatting
+marks (`**bold**`, `## heading`, lists, links; the note editor's formatting bar, #4349) is
+written without them (`NoteMarkdown.toPlainText`, through
+`CdsNativeExtensionContract.noteElementText`) so other EMRs show the text as it reads, rule
+`NOTE_TEXT_WITHOUT_FORMATTING_EXACT_IN_REVISION_CONTEXT`; its stored body travels as
+`exactNarrative` the same way and a CARLOS importer restores it. A note without formatting and
+every CPP item are written exactly as before. An encounter note's type (`encounter_type`,
 which the encounter screen and the REST API store as sent, up to 100 characters) is its NoteType
 when it is an `xs:token` of at most 50 characters; otherwise NoteType is left out and the exact
 type travels in the revision details (`encounterType`), where every note already states it. It

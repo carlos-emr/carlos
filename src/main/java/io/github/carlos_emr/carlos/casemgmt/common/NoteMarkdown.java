@@ -22,6 +22,11 @@
 package io.github.carlos_emr.carlos.casemgmt.common;
 
 import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.BulletList;
+import org.commonmark.node.Code;
+import org.commonmark.node.Emphasis;
+import org.commonmark.node.OrderedList;
+import org.commonmark.node.StrongEmphasis;
 import org.commonmark.node.Heading;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
@@ -147,6 +152,60 @@ public final class NoteMarkdown {
             }
         }
         return out.toString();
+    }
+
+    /**
+     * @param note a note's stored text; {@code null} is empty
+     * @return whether the note uses any formatting (bold, italic, a heading, a list, inline code, a
+     *         link or an image), so that its plain text differs in more than spacing
+     */
+    public static boolean hasFormatting(String note) {
+        if (note == null || note.isEmpty()) {
+            return false;
+        }
+        boolean[] found = {false};
+        PARSER.parse(endListsAtPlainLines(note)).accept(new AbstractVisitor() {
+            @Override
+            public void visit(Emphasis node) {
+                found[0] = true;
+            }
+
+            @Override
+            public void visit(StrongEmphasis node) {
+                found[0] = true;
+            }
+
+            @Override
+            public void visit(Heading node) {
+                found[0] = true;
+            }
+
+            @Override
+            public void visit(BulletList node) {
+                found[0] = true;
+            }
+
+            @Override
+            public void visit(OrderedList node) {
+                found[0] = true;
+            }
+
+            @Override
+            public void visit(Code node) {
+                found[0] = true;
+            }
+
+            @Override
+            public void visit(Link node) {
+                found[0] = true;
+            }
+
+            @Override
+            public void visit(Image node) {
+                found[0] = true;
+            }
+        });
+        return found[0];
     }
 
     /** Keeps an http, https or mailto address; any other becomes empty, so the link goes nowhere. */

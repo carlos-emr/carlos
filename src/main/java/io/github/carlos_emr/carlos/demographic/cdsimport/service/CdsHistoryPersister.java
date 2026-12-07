@@ -231,17 +231,20 @@ public class CdsHistoryPersister {
      * ({@link CdsNativeExtensionContract#NOTE_BODY_LENGTH}). Counted back from the details, each
      * body has one place, under the heading the exporter writes ({@link
      * CdsNativeExtensionContract#noteRevisionHeading}; none when the note has one revision). A
-     * carried body replaces the text there only when every heading stands where the lengths put
-     * it and the text there is exactly its U+FFFD form; all carried bodies are restored, or
-     * none. Text whose body part shows no U+FFFD, or that merely ends like revision details
-     * (another sender's quotation), is left alone without a report; details that carry a body
-     * which cannot be placed are reported as {@link #EXACT_NARRATIVE_NOT_APPLIED} and nothing is
-     * changed.
+     * body with formatting marks is also written without them and carried the same way (#4349).
+     * A carried body replaces the text there only when every heading stands where the lengths put
+     * it and the text there is exactly what the exporter writes from it ({@link
+     * CdsNativeExtensionContract#isNoteElementTextOf}); all carried bodies are restored, or none.
+     * Text whose details carry no exact body, or that merely ends like revision details (another
+     * sender's quotation), is left alone without a report; details that carry a body which cannot
+     * be placed are reported as {@link #EXACT_NARRATIVE_NOT_APPLIED} and nothing is changed.
      */
     static String exactNoteText(String shown, long limit, Consumer<CdsClinicalDiagnosticDto> notice)
             throws IOException {
         int details = shown.lastIndexOf(CdsNativeExtensionContract.NOTE_DETAILS_HEADING);
-        if (details < 1 || shown.lastIndexOf('\ufffd', details - 1) < 0) return shown;
+        // A body written without its formatting marks shows no U+FFFD (#4349), so every text that
+        // ends with revision details is read; one whose details carry no exact body is left alone.
+        if (details < 1) return shown;
         java.util.List<CdsHistoryExactNarrativeReader.NoteRevision> revisions;
         try {
             revisions =
@@ -258,7 +261,10 @@ public class CdsHistoryPersister {
         }
         if (revisions.stream().allMatch(revision -> revision.exactNarrative() == null))
             return shown;
-        char[] restored = shown.toCharArray();
+        // The exact bodies, last first: a body written without its marks is shorter than the stored
+        // one, so the text is rebuilt rather than overwritten in place.
+        var replacements = new java.util.ArrayList<int[]>();
+        var replacementTexts = new java.util.ArrayList<String>();
         int end = details;
         for (int i = revisions.size() - 1; i >= 0 && end >= 0; i--) {
             var revision = revisions.get(i);
@@ -269,15 +275,23 @@ public class CdsHistoryPersister {
             if (start < heading.length() || !shown.startsWith(heading, start - heading.length()))
                 end = -1;
             else if (revision.exactNarrative() != null
-                    && !CdsNativeExtensionContract.isElementTextOf(
+                    && !CdsNativeExtensionContract.isNoteElementTextOf(
                             shown.substring(start, end), revision.exactNarrative())) end = -1;
             else {
-                if (revision.exactNarrative() != null)
-                    revision.exactNarrative().getChars(0, end - start, restored, start);
+                if (revision.exactNarrative() != null) {
+                    replacements.add(new int[] {start, end});
+                    replacementTexts.add(revision.exactNarrative());
+                }
                 end = start - heading.length();
             }
         }
-        if (end >= 0) return new String(restored);
+        if (end >= 0) {
+            var restored = new StringBuilder(shown);
+            // Last first, so the earlier positions still hold.
+            for (int i = 0; i < replacements.size(); i++)
+                restored.replace(replacements.get(i)[0], replacements.get(i)[1], replacementTexts.get(i));
+            return restored.toString();
+        }
         notice.accept(
                 new CdsClinicalDiagnosticDto(EXACT_NARRATIVE_NOT_APPLIED, "MyClinicalNotesContent"));
         return shown;
