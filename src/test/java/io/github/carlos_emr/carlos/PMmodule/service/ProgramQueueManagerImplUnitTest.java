@@ -125,6 +125,16 @@ class ProgramQueueManagerImplUnitTest {
         verifyNoInteractions(queueDao, referralDao);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "1.5"})
+    @DisplayName("should refuse an empty or a decimal id")
+    void shouldThrowNumberFormat_whenAnIdIsEmptyOrDecimal(String bad) {
+        assertThatThrownBy(() -> manager.getProgramQueue(bad)).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.getActiveProgramQueue(bad, "42")).isInstanceOf(NumberFormatException.class);
+        assertThatThrownBy(() -> manager.getActiveProgramQueue("7", bad)).isInstanceOf(NumberFormatException.class);
+        verifyNoInteractions(queueDao, referralDao);
+    }
+
     @Test
     @DisplayName("should load a queue entry by its id as a number")
     void shouldLoadTheEntry_byIdAsNumber() {
@@ -182,6 +192,24 @@ class ProgramQueueManagerImplUnitTest {
         assertThat(referral.getCompletionNotes()).isEqualTo("fake notes");
         assertThat(referral.getRadioRejectionReason()).isEqualTo("fake reason");
         assertThat(referral.getCompletionDate()).isBetween(before, after, true, true);
+        verify(referralDao).saveClientReferral(referral);
+    }
+
+    @Test
+    @DisplayName("should overwrite the referral's earlier notes and reason with null when none are given")
+    void shouldOverwriteWithNull_whenNoNotesOrReasonAreGiven() {
+        ProgramQueue entry = activeEntry(11L);
+        ClientReferral referral = new ClientReferral();
+        referral.setCompletionNotes("earlier notes");
+        referral.setRadioRejectionReason("earlier reason");
+        when(queueDao.getActiveProgramQueue(7L, 42L)).thenReturn(entry);
+        when(referralDao.getClientReferral(11L)).thenReturn(referral);
+
+        manager.rejectQueue("7", "42", null, null);
+
+        assertThat(referral.getStatus()).isEqualTo(ClientReferral.STATUS_REJECTED);
+        assertThat(referral.getCompletionNotes()).isNull();
+        assertThat(referral.getRadioRejectionReason()).isNull();
         verify(referralDao).saveClientReferral(referral);
     }
 
@@ -266,6 +294,19 @@ class ProgramQueueManagerImplUnitTest {
         assertThat(result).usingElementComparator((a, b) -> a == b ? 0 : 1).containsExactly(first, second);
         assertThat(result).isNotSameAs(fromDao);
         assertThat(first.getVacancyName()).isNull();
+        verifyNoInteractions(referralDao, vacancyDao, templateDao);
+    }
+
+    @Test
+    @DisplayName("should return a new empty list and ask nothing else when there are no active entries")
+    void shouldReturnAnEmptyList_whenThereAreNoActiveEntries() {
+        List<ProgramQueue> fromDao = List.of();
+        when(queueDao.getActiveProgramQueuesByProgramId(7L)).thenReturn(fromDao);
+
+        List<ProgramQueue> result = manager.getActiveProgramQueuesByProgramId(7L);
+
+        assertThat(result).isEmpty();
+        assertThat(result).isNotSameAs(fromDao);
         verifyNoInteractions(referralDao, vacancyDao, templateDao);
     }
 
