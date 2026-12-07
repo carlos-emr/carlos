@@ -212,7 +212,8 @@ public final class MessageUploader {
         hl7TextInfo.setObrDate(obrDate.trim());
         hl7TextInfo.setPriority(priority);
         hl7TextInfo.setRequestingProvider(requestingClient);
-        hl7TextInfo.setDiscipline(discipline);
+        if ("ExcellerisON".equals(type)) hl7TextInfo.setReportedDiscipline(discipline);
+        else hl7TextInfo.setDiscipline(discipline);
         hl7TextInfo.setReportStatus(reportStatus);
         hl7TextInfo.setAccessionNumber(accessionNum);
         hl7TextInfo.setSendingFacility(sendingFacility);

@@ -78,6 +78,16 @@ class ExcellerisOntarioUploadUnitTest {
     }
 
     @Test
+    void enforcesTheNativeByteLimitWithoutTrimmingWireText() {
+        var row = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        String discipline = "  ACUTE HEPATITIS / CHEMISTRY  ";
+        row.setReportedDiscipline(discipline);
+        assertThat(row.getDiscipline()).isEqualTo(discipline);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> row.setReportedDiscipline("🧪".repeat(4_194_304)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("byte limit");
+    }
+
+    @Test
     void rejectsEmptyMalformedAndPartiallyRoutedEnvelopes(@TempDir Path dir) throws Exception {
         var props = CarlosProperties.getInstance();
         String old = props.getProperty("DOCUMENT_DIR");

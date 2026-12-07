@@ -302,6 +302,7 @@ public class Hl7textResultsData {
          */
         boolean isSearchName = Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("MAP_BY_IDENTIFIER_AND_NAME", "false"));
 
+        boolean ontario = "ExcellerisON".equals(h.getMsgType());
         List<FiledMeasurementDto> filed = new ArrayList<>();
         for (int i = 0; i < h.getOBRCount(); i++) {
             for (int j = 0; j < h.getOBXCount(i); j++) {
@@ -312,13 +313,14 @@ public class Hl7textResultsData {
                 }
 
                 // only add if there is a result and it is supposed to be viewed
-                if ("".equals(result) || "DNR".equals(result) || "".equals(h.getOBXName(i, j)) || "DNS".equals(h.getOBXResultStatus(i, j))) {
+                String identifier = h.getOBXIdentifier(i, j);
+                String name = h.getOBXName(i, j);
+                boolean missingName = "".equals(name) && !(ontario && StringUtils.isNotBlank(identifier));
+                if ("".equals(result) || "DNR".equals(result) || missingName || "DNS".equals(h.getOBXResultStatus(i, j))) {
                     continue;
                 }
 
                 logger.debug("obx(" + j + ") should be added");
-                String identifier = h.getOBXIdentifier(i, j);
-                String name = h.getOBXName(i, j);
                 String unit = h.getOBXUnits(i, j);
                 String labname = h.getPatientLocation();
                 String accession = h.getAccessionNum();
@@ -353,7 +355,7 @@ public class Hl7textResultsData {
                 identifier = StringUtils.trimToEmpty(identifier);
                 name = StringUtils.trimToEmpty(name);
 
-                if (!identifier.isEmpty() && "ExcellerisON".equals(h.getMsgType())) {
+                if (!identifier.isEmpty() && ontario) {
                     boolean shared = h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler on
                             && on.permitsSharedLoinc(i, j);
                     List<Object[]> target = currentMeasurementMapDao().findOntarioFlowsheet(identifier, isSearchName ? name : null, shared);
