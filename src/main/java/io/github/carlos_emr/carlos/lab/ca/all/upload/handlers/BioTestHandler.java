@@ -55,6 +55,7 @@ public class BioTestHandler implements MessageHandler {
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
 
         int i = 0;
+        int routed = 0;
         RouteReportResults routeResults;
         try {
             ArrayList<String> messages = Utilities.separateMessages(fileName);
@@ -62,7 +63,9 @@ public class BioTestHandler implements MessageHandler {
 
                 String msg = messages.get(i);
                 if (isDuplicate(loggedInInfo, msg)) {
-                    return ("success");
+                    // A duplicate is skipped, not the rest of the file (#7002): the messages
+                    // after it are other results and still have to be filed.
+                    continue;
                 }
 
                 routeResults = new RouteReportResults();
@@ -75,13 +78,15 @@ public class BioTestHandler implements MessageHandler {
                     logger.error("Saved lab but could not parse base64 value");
                     return null;
                 }
+                routed++;
 
             }
 
             // Since the biotest labs show more than one lab on the same page when grouped
             // by accession number their abnormal status must be updated to reflect the
             // other labs that they are grouped with aswell
-            updateLabStatus(messages.size());
+            // Only the labs this file added: a skipped duplicate added none.
+            updateLabStatus(routed);
             logger.info("Parsed OK");
         } catch (Exception e) {
             MessageUploader.clean(fileId);
