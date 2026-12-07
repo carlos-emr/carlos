@@ -182,7 +182,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             dbPassword = settings.path("password").asText();
             schema = settings.path("schema").asText();
             // The test deletes every approval row in the schema: only a schema that says it is a scratch one is accepted.
-            if (!schema.matches("[a-z0-9_]*(scratch|runtime)[a-z0-9_]*")) {
+            if (!(schema.matches("[a-z0-9_]+") && (schema.contains("scratch") || schema.contains("runtime")))) {
                 throw new IllegalStateException("the MariaDB schema for this test must be a scratch schema (its name contains scratch or runtime)");
             }
             try (Connection c = connect(); Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT DATABASE()")) {
