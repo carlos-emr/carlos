@@ -65,6 +65,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 @Transactional
 public class ProviderPrivilegeService {
 
+    private static final String OSCAR_RESOURCES = "oscarResources";
+
     /**
      * One privilege grant entry submitted by the Provider Privilege add form.
      *
@@ -124,18 +126,9 @@ public class ProviderPrivilegeService {
         }
 
         // Validate every entry before persisting any row so a mixed batch fails atomically.
-        for (PrivilegeGrant grant : grants) {
-            if (grant == null) {
-                continue;
-            }
-            String objectName = StringUtils.trimToEmpty(grant.objectName());
-            if (objectName.isEmpty()) {
-                continue;
-            }
-            validateMutationScope(actor, targetGroup, objectName, grant.privilege(), true);
-        }
+        validateGrants(actor, targetGroup, grants);
 
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale != null ? locale : Locale.getDefault());
+        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
         String actorProviderNo = actor.getLoggedInProviderNo();
         StringBuilder msg = new StringBuilder();
         Set<SecObjPrivilegePrimaryKey> seenInBatch = new HashSet<>();
@@ -183,6 +176,15 @@ public class ProviderPrivilegeService {
         return msg.toString();
     }
 
+    private void validateGrants(LoggedInInfo actor, String targetGroup, List<PrivilegeGrant> grants) {
+        for (PrivilegeGrant grant : grants) {
+            String objectName = grant == null ? "" : StringUtils.trimToEmpty(grant.objectName());
+            if (!objectName.isEmpty()) {
+                validateMutationScope(actor, targetGroup, objectName, grant.privilege(), true);
+            }
+        }
+    }
+
     /**
      * Updates an existing {@code secObjPrivilege} row after archiving its previous values to {@code RecycleBin}.
      *
@@ -211,7 +213,7 @@ public class ProviderPrivilegeService {
         String privilege = StringUtils.trimToEmpty(newPrivilege);
         validateMutationScope(actor, targetGroup, targetObject, privilege, true);
 
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale != null ? locale : Locale.getDefault());
+        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
         String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
         String encodedObject = SafeEncode.forHtmlContent(targetObject);
         String actorProviderNo = actor.getLoggedInProviderNo();
@@ -265,7 +267,7 @@ public class ProviderPrivilegeService {
         String targetObject = rawObject.trim();
         validateMutationScope(actor, targetGroup, targetObject, null, false);
 
-        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale != null ? locale : Locale.getDefault());
+        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
         String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
         String encodedObject = SafeEncode.forHtmlContent(targetObject);
         String actorProviderNo = actor.getLoggedInProviderNo();

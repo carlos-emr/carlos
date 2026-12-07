@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.commn.dto;
 
 import io.github.carlos_emr.carlos.commn.model.Facility;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 /**
  * Flat form-binding DTO for the two {@code FacilityManager2Action} endpoints,
  * exposing only allowlisted editable facility fields and excluding lifecycle or
@@ -30,7 +33,10 @@ import io.github.carlos_emr.carlos.commn.model.Facility;
  *
  * @since 2026-12-06
  */
-public class FacilityFormDto {
+public class FacilityFormDto implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private Integer id;
     private String name;

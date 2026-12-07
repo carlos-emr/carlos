@@ -354,16 +354,11 @@ public class UserAdminTargetValidator {
         if (target == null || target.startsWith("-")) {
             return false;
         }
-        if (siteScoped) {
-            if (!sharesActiveSiteWith(actor, target) || holdsSuperRootRole(target)) {
-                return false;
-            }
-        }
-        // Only unrestricted super-admins (handled above) may administer accounts holding full _admin/_all authority.
-        if (holdsFullAdminAuthority(target)) {
+        if (siteScoped && (!sharesActiveSiteWith(actor, target) || holdsSuperRootRole(target))) {
             return false;
         }
-        return true;
+        // Only unrestricted super-admins (handled above) may administer accounts holding full _admin/_all authority.
+        return !holdsFullAdminAuthority(target);
     }
 
     /**
@@ -381,13 +376,9 @@ public class UserAdminTargetValidator {
         }
         boolean fullAdmin = isFullAdmin(actor);
         boolean siteScoped = isSiteScoped(actor);
-        Set<String> allowed = new HashSet<>();
         if (fullAdmin && !siteScoped) {
-            for (String p : providerNos) {
-                if (p != null) {
-                    allowed.add(p);
-                }
-            }
+            Set<String> allowed = new HashSet<>(providerNos);
+            allowed.remove(null);
             return allowed;
         }
 
@@ -399,31 +390,24 @@ public class UserAdminTargetValidator {
         String superRoot = siteScoped ? superRootRoleName() : null;
         String superRootLower = superRoot != null ? asciiLower(superRoot) : null;
 
+        Set<String> allowed = new HashSet<>();
         Set<String> seen = new HashSet<>();
         for (String raw : providerNos) {
             String target = StringUtils.trimToNull(raw);
             if (target == null || target.startsWith("-") || !seen.add(raw)) {
                 continue;
             }
-            if (siteScoped) {
-                Set<Integer> targetSites = assignedActiveSiteIds(target);
-                boolean sharesSite = false;
-                for (Integer siteId : targetSites) {
-                    if (actorSites.contains(siteId)) {
-                        sharesSite = true;
-                        break;
-                    }
-                }
-                if (!sharesSite || holdsSuperRootRole(target, superRootLower)) {
-                    continue;
-                }
+            if (matchesSiteScope(target, siteScoped, actorSites, superRootLower)
+                    && !holdsFullAdminAuthority(target, privilegedGroupsLower)) {
+                allowed.add(raw);
             }
-            if (holdsFullAdminAuthority(target, privilegedGroupsLower)) {
-                continue;
-            }
-            allowed.add(raw);
         }
         return allowed;
+    }
+
+    private boolean matchesSiteScope(String target, boolean siteScoped, Set<Integer> actorSites, String superRoot) {
+        return !siteScoped || (!Collections.disjoint(actorSites, assignedActiveSiteIds(target))
+                && !holdsSuperRootRole(target, superRoot));
     }
 
     /**

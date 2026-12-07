@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.commn.dto;
 
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 /**
  * Flat form-binding DTO for {@code IssueAdmin2Action}, exposing only the editable
  * issue fields ({@code id}, {@code code}, {@code description}, {@code role}) instead
@@ -30,7 +33,10 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
  *
  * @since 2026-12-06
  */
-public class IssueAdminFormDto {
+public class IssueAdminFormDto implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private Long id;
     private String code;

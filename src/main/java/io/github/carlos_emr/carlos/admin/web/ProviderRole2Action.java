@@ -84,9 +84,9 @@ public class ProviderRole2Action extends ActionSupport {
      * @param targetValidator     UserAdminTargetValidator target-scope and assignable-role validator
      * @param secuserroleDao      SecuserroleDao role-assignment lookup for {@code roleId} ownership binding
      */
-    ProviderRole2Action(SecurityInfoManager securityInfoManager,
-                        UserAdminTargetValidator targetValidator,
-                        SecuserroleDao secuserroleDao) {
+    public ProviderRole2Action(SecurityInfoManager securityInfoManager,
+                               UserAdminTargetValidator targetValidator,
+                               SecuserroleDao secuserroleDao) {
         this.securityInfoManager = securityInfoManager;
         this.targetValidator = targetValidator;
         this.secuserroleDao = secuserroleDao;
