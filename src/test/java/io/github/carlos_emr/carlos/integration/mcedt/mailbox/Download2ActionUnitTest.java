@@ -833,6 +833,19 @@ class Download2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should send the selected ids of the user download in ascending order")
+    void shouldSortTheIds_whenTheUserDownloadSelectsSeveral() throws Exception {
+        try (Scenario scenario = new Scenario(temp, "POST", "userDownload")) {
+            scenario.request.setParameter("resourceId", "7", "5");
+            scenario.edt("SVC1").answers.put("download", args -> downloaded());
+
+            scenario.action().execute();
+
+            assertThat(idsOfDownloadCall(scenario, "SVC1")).containsExactly(BigInteger.valueOf(5), BigInteger.valueOf(7));
+        }
+    }
+
+    @Test
     @DisplayName("should answer error with the failure, and write nothing, when the user download fails")
     void shouldAnswerError_whenTheUserDownloadFails() throws Exception {
         try (Scenario scenario = new Scenario(temp, "POST", "userDownload");
@@ -1013,13 +1026,14 @@ class Download2ActionUnitTest {
             scenario.edt("SVC2").answers.put("list", args -> unmatched);
             Download2Action action = scenario.action();
             action.setResourceType("  ");
+            action.setPageNo(3);
 
             String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             assertThat(scenario.serviceIdsAsked).containsExactly("SVC1", "SVC2");
             assertThat(scenario.edt("SVC1").argsSeen.get(0))
-                    .containsExactly(null, ResourceStatus.DOWNLOADABLE, null);
+                    .containsExactly(null, ResourceStatus.DOWNLOADABLE, BigInteger.valueOf(3));
             List<DetailDataCustom> rows = action.getData();
             assertThat(rows).extracting(DetailDataCustom::getResourceID)
                     .containsExactly(BigInteger.valueOf(11), BigInteger.valueOf(12), BigInteger.valueOf(13));
@@ -1042,6 +1056,25 @@ class Download2ActionUnitTest {
             assertThat(action.getDetail()).isSameAs(unmatched);
             assertThat(action.getActionErrors()).isEmpty();
             assertThat(scenario.inboxFiles()).containsOnly(Map.entry(CHECKPOINT_NAME, ""));
+        }
+    }
+
+    @Test
+    @DisplayName("should take the description of the first type that matches when two types share a code")
+    void shouldTakeTheFirstMatchingType_whenTwoTypesShareACode() throws Exception {
+        try (Scenario scenario = new Scenario(temp, "GET", null)) {
+            TypeListResult types = typeList();
+            TypeListData second = new TypeListData();
+            second.setResourceType("ty");
+            second.setDescriptionEn("Second description");
+            types.getData().add(second);
+            scenario.edt("default").answers.put("getTypeList", args -> types);
+            scenario.edt("SVC1").answers.put("list", args -> unchecked(() -> detail(5)));
+            Download2Action action = scenario.action();
+
+            action.execute();
+
+            assertThat(action.getData()).extracting(DetailDataCustom::getResourceType).containsExactly("Type description");
         }
     }
 
