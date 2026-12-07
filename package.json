@@ -377,6 +377,7 @@
     "test:billing-bc-day-sheet-unbill-playwright": "node scripts/billing-bc-day-sheet-unbill-playwright-checks.js",
     "test:billing-bc-quick-billing-playwright": "node scripts/billing-bc-quick-billing-playwright-checks.js",
     "test:billing-bc-legacy-teleplan-playwright": "node scripts/billing-bc-legacy-teleplan-playwright-checks.js",
+    "test:billing-bc-legacy-teleplan-scope-playwright": "node scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js",
     "test:billing-bc-teleplan-file-playwright": "node scripts/billing-bc-teleplan-file-playwright-checks.js",
     "test:billing-bc-teleplan-sequence-playwright": "node scripts/billing-bc-teleplan-sequence-playwright-checks.js",
     "test:billing-bc-bill-status-filters-playwright": "node scripts/billing-bc-bill-status-filters-playwright-checks.js",
@@ -1092,6 +1093,8 @@
     "test:specialist-contact-conflict-playwright": "node scripts/specialist-contact-conflict-playwright-checks.js",
     "test:echart-fault-recovery-playwright": "node scripts/echart-fault-recovery-playwright-checks.js",
     "test:consolidated-2action-di-playwright": "node scripts/consolidated-2action-di-playwright-checks.js",
+    "test:delegated-admin-boundaries-playwright": "node scripts/delegated-admin-boundaries-playwright-checks.js",
+    "test:delegated-admin-installed-playwright": "node scripts/delegated-admin-installed-playwright-checks.js",
     "test:authz-rbac-precedence-playwright": "node scripts/authz-rbac-precedence-playwright-checks.js",
     "test:report-dashboard-scratch-security-playwright": "node scripts/report-dashboard-scratch-security-playwright-checks.js"
   },

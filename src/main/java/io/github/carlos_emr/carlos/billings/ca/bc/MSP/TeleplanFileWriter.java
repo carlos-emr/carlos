@@ -36,7 +36,10 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -161,6 +164,10 @@ public class TeleplanFileWriter {
             }
         }
 
+        // The claim file carries only the claim lines' practitioners; the HTML report also names each
+        // provider section that contributed a claim. BillActivity records the two sets per file.
+        Set<String> mspPractitioners = new LinkedHashSet<>();
+        Set<String> htmlPractitioners = new LinkedHashSet<>();
         for (String providerBillingNumber : providerBillingNumbers) {
             appendToHTML(HtmlTeleplanHelper.htmlNewProviderSection(providerBillingNumber, new Date()));
             log.debug("For Provider  :" + providerBillingNumber);
@@ -179,15 +186,16 @@ public class TeleplanFileWriter {
                 Claims c = null;
                 if (billType.equals("MSP") || billType.equals("ICBC")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
-                    c = createMSPICBCLines(billing_no, dataCenterId, demoName);
+                    c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners);
                 } else if (billType.equals("WCB")) {
                     log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
-                    c = createWCB2(loggedInInfo, billing_no);
+                    c = createWCB2(loggedInInfo, billing_no, mspPractitioners);
                 }
 
                 if (c == null || c.getNumClaims() == 0) {
                     continue;
                 }
+                htmlPractitioners.add(StringUtils.trimToNull(providerBillingNumber));
 
                 providerClaimsCount += c.getNumClaims();
                 providerTotals = providerTotals.add(c.getClaimTotal());
@@ -205,6 +213,7 @@ public class TeleplanFileWriter {
             increaseClaims(providerClaimsCount);
             appendToHTML(HtmlTeleplanHelper.htmlFooter(providerBillingNumber, providerClaimsCount, providerTotals));
         }
+        htmlPractitioners.addAll(mspPractitioners);
         appendToHTML(HtmlTeleplanHelper.htmlFooter("", totalClaims, bigTotal));
         appendToHTML(HtmlTeleplanHelper.htmlBottom());
 
@@ -215,7 +224,9 @@ public class TeleplanFileWriter {
                 billingmasterToBeMarkedAsBilled,
                 bigTotal,
                 logList,
-                totalClaims);
+                totalClaims,
+                mspPractitioners,
+                htmlPractitioners);
         return submission;
     }
 
@@ -226,7 +237,7 @@ public class TeleplanFileWriter {
                 .toList();
     }
 
-    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no) {
+    private Claims createWCB2(LoggedInInfo loggedInInfo, String billing_no, Set<String> contributingPractitioners) {
         List<Billingmaster> openLines = openClaimLines(billing_no);
         if (openLines.isEmpty()) {
             return new Claims();
@@ -248,6 +259,7 @@ public class TeleplanFileWriter {
 
         Claims claims = new Claims();
         claims.increaseClaims();
+        contributingPractitioners.add(StringUtils.trimToNull(bm.getPractitionerNo()));
 
         claims.addToTotal(bm.getBillingAmountBigDecimal());
 
@@ -307,7 +319,8 @@ public class TeleplanFileWriter {
 
 
     //This needs to handle having multiple billingmaster line per billing but from now 
-    private Claims createMSPICBCLines(String billing_no, String dataCenterId, String demoName) {
+    private Claims createMSPICBCLines(String billing_no, String dataCenterId, String demoName,
+                                     Set<String> contributingPractitioners) {
         log.debug("createMSPICBCLines Start");
 
         Claims claims = new Claims();
@@ -315,6 +328,7 @@ public class TeleplanFileWriter {
             bm.setDatacenter(dataCenterId);
 
             claims.increaseClaims();
+            contributingPractitioners.add(StringUtils.trimToNull(bm.getPractitionerNo()));
             String logNo = getNextSequenceNumber();
             String dataLine = getClaimDetailRecord(bm, logNo);  //NEED TO IMPLEMENT this method
             appendToFile("\n" + dataLine + "\r");

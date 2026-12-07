@@ -183,7 +183,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("name", "O19 client");
         request.addParameter("uri", "https://integration.example/callback");
         request.addParameter("lifetime", input);
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
         org.mockito.ArgumentCaptor<ServiceClient> capture = org.mockito.ArgumentCaptor.forClass(ServiceClient.class);
         org.mockito.Mockito.doAnswer(call -> {
             ServiceClient saved = call.getArgument(0);
@@ -197,11 +197,28 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should reject client add when caller only has delegated userAdmin write without full _admin w")
+    void shouldRejectClientAdd_whenCallerLacksFullAdminWrite() {
+        request.setMethod("POST");
+        request.addParameter("method", "add");
+        request.addParameter("name", "Delegated client");
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(false);
+
+        ClientManage2Action action = new ClientManage2Action();
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(serviceClientDao, serviceAccessTokenDao);
+    }
+
+    @Test
     @DisplayName("should reject GET for client add mutation")
     void shouldRejectGet_forClientAddMutation() throws Exception {
         request.setMethod("GET");
         request.addParameter("method", "add");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
         String result = new ClientManage2Action().execute();
 
@@ -215,7 +232,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
     void shouldReturnDeleteFailure_forEmptyClientId() throws Exception {
         request.setMethod("POST");
         request.addParameter("method", "delete");
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
 
         new ClientManage2Action().execute();
 

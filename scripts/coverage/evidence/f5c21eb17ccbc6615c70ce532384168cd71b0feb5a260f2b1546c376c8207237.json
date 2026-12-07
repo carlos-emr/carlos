@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "866243a5cfe6ad562520c93d094ae27d8b15d5e1",
+  "comparisonSha256": "59949bb6aa99f255bb52392a2a328a7b0330fd96126cf85d7623119b6f86f460",
+  "baselineCommit": "1c9860673c99533e62687460436416cc78895a51",
+  "baselineSourceTree": "866243a5cfe6ad562520c93d094ae27d8b15d5e1",
+  "baselineReportSha256": "c07b4f36958397c7dea9c20d0fc0941fab47b7a554949f8a16313aaf67b33212",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 49,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.AdminGroupActionsTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2ActionUnitTest",
+    "io.github.carlos_emr.carlos.www.AdminEntityBindingAndFacilityScopeUnitTest",
+    "io.github.carlos_emr.carlos.www.WwwAdminMethodGuardUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/www/IssueAdmin2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e51f46327a76560b267a4bb17649ae71e13cc71d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreference2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44,
+      "sourceBlob": "c8778431a750c24d7e661d3277ef4f4c567e46bc"
+    }
+  }
+}

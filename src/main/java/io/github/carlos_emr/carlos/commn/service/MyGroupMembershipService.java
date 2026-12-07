@@ -27,9 +27,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,11 +48,8 @@ import org.springframework.transaction.annotation.Transactional;
  * its value, so the token answered {@code StringIndexOutOfBoundsException} and the whole delete
  * failed with HTTP 500 (issue #4515).</p>
  *
- * <p>A parameter is read as a membership only when one of its values is a non-empty, proper prefix
- * of its name. Every control field fails that test, because none of their values starts their own
- * name, so no list of reserved names has to be kept in step with the pages or with CSRFGuard's
- * configured token name. The selection only names rows to remove: a pair that matches no stored
- * row deletes nothing.</p>
+ * <p>When an actor is site-scoped under multisite ({@code _site_access_privacy}), every selected
+ * membership's provider must share an active site with the actor before any row is removed.</p>
  *
  * @since 2026-10-15
  */
@@ -57,23 +57,56 @@ import org.springframework.transaction.annotation.Transactional;
 public class MyGroupMembershipService {
 
     private final MyGroupDao myGroupDao;
+    private final UserAdminTargetValidator targetValidator;
 
-    public MyGroupMembershipService(MyGroupDao myGroupDao) {
+    /**
+     * Creates the service with Spring-injected DAO and target-scope collaborators.
+     *
+     * @param myGroupDao      MyGroupDao group membership DAO
+     * @param targetValidator UserAdminTargetValidator multisite site-scope validator
+     */
+    @Autowired
+    public MyGroupMembershipService(MyGroupDao myGroupDao, UserAdminTargetValidator targetValidator) {
         this.myGroupDao = myGroupDao;
+        this.targetValidator = targetValidator;
     }
 
     /**
-     * Deletes the memberships selected in a group list form, in one transaction.
+     * Deletes the memberships selected in a group list form without actor-scoped filtering.
      *
-     * @param parameters the posted request parameters, as {@code ServletRequest#getParameterMap()}
-     *                   returns them; control fields are ignored
-     * @return the number of {@code mygroup} rows removed; selections that match no stored row are
-     *         not counted
+     * @param parameters Map&lt;String, String[]&gt; posted request parameters; control fields are ignored
+     * @return int the number of {@code mygroup} rows removed
      */
     @Transactional
     public int deleteSelectedMembers(Map<String, String[]> parameters) {
+        return removeMembers(selectedMembers(parameters));
+    }
+
+    /**
+     * Deletes the memberships selected in a group list form in one transaction, enforcing
+     * multisite shared-active-site scope when {@code actor} holds {@code _site_access_privacy}.
+     *
+     * @param actor      LoggedInInfo the acting user, or {@code null} when invoked without session scope
+     * @param parameters Map&lt;String, String[]&gt; posted request parameters; control fields are ignored
+     * @return int the number of {@code mygroup} rows removed; selections matching no stored row are not counted
+     * @throws SecurityException when a site-scoped actor selects any provider outside their active sites
+     */
+    @Transactional
+    public int deleteSelectedMembers(LoggedInInfo actor, Map<String, String[]> parameters) {
+        List<SelectedMember> members = selectedMembers(parameters);
+        if (actor != null && targetValidator != null && targetValidator.isSiteScoped(actor)) {
+            for (SelectedMember member : members) {
+                if (!targetValidator.sharesActiveSiteWith(actor, member.providerNo())) {
+                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                }
+            }
+        }
+        return removeMembers(members);
+    }
+
+    private int removeMembers(List<SelectedMember> members) {
         int deleted = 0;
-        for (SelectedMember member : selectedMembers(parameters)) {
+        for (SelectedMember member : members) {
             MyGroupPrimaryKey key = new MyGroupPrimaryKey();
             key.setMyGroupNo(member.groupNo());
             key.setProviderNo(member.providerNo());

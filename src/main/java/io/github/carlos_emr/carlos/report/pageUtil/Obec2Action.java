@@ -131,6 +131,7 @@ public class Obec2Action extends ActionSupport {
       
       String obectxt = obecData1.generateOBEC(startDate, endDate, proppies);
       if (obectxt != null && !obectxt.isBlank() && !"0".equals(obectxt)) {
+         request.getSession().setAttribute("obecdownload", ObecData.resolveObecDirectory(proppies).getCanonicalPath());
          BoundedSessionAttributes.put(request.getSession(), DOWNLOAD_CATEGORY,
                  DOWNLOAD_PREFIX + obectxt, Boolean.TRUE);
       }

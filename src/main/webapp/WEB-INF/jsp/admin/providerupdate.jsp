@@ -137,6 +137,7 @@
                 CarlosProperties props = CarlosProperties.getInstance();
 
                 String[] provider_sites = {};
+                int effectiveSiteCount = 0;
 
                 // get providers id ranger
                 if (request.getParameter("provider_type").equalsIgnoreCase("doctor")) {
@@ -144,20 +145,33 @@
                     min_value = new Integer(props.getProperty("multioffice.formalize.doctor.minimum.provider.id", ""));
                     max_value = new Integer(props.getProperty("multioffice.formalize.doctor.maximum.provider.id", ""));
                 } else {
-                    //non-doctor role
+                    //non-doctor role: validate effective union of retained out-of-scope sites + submitted sites
                     provider_sites = request.getParameterValues("sites");
                     provider_sites = (provider_sites == null ? new String[]{} : provider_sites);
+                    Set<Integer> effectiveSites = new LinkedHashSet<>();
+                    if (siteScopedActor) {
+                        for (ProviderSite existingPs : providerSiteDao.findByProviderNo(StrProviderId)) {
+                            Integer existingSiteId = existingPs.getId().getSiteId();
+                            if (!allowedActorSiteIds.contains(existingSiteId)) {
+                                effectiveSites.add(existingSiteId);
+                            }
+                        }
+                    }
+                    for (String submittedSite : provider_sites) {
+                        effectiveSites.add(Integer.valueOf(submittedSite.trim()));
+                    }
+                    effectiveSiteCount = effectiveSites.size();
 
-                    if (provider_sites.length > 1) {
+                    if (effectiveSiteCount > 1) {
                         //non-doctor can only have one site
                         isProviderFormalize = false;
                         errMsgProviderFormalize = "admin.provideraddrecord.msgFormalizeProviderIdMultiSiteFailure";
                     } else {
-                        if (provider_sites.length == 1) {
+                        if (effectiveSiteCount == 1) {
                             //get providers id range from site
-                            String provider_site_id = provider_sites[0];
+                            Integer provider_site_id = effectiveSites.iterator().next();
                             SiteDao siteDao = (SiteDao) WebApplicationContextUtils.getWebApplicationContext(application).getBean(SiteDao.class);
-                            Site provider_site = siteDao.getById(new Integer(provider_site_id));
+                            Site provider_site = siteDao.getById(provider_site_id);
                             min_value = provider_site.getProviderIdFrom();
                             max_value = provider_site.getProviderIdTo();
                         }
@@ -168,7 +182,7 @@
                     try {
                         Integer providerId = Integer.parseInt(StrProviderId);
 
-                        if (request.getParameter("provider_type").equalsIgnoreCase("doctor") || provider_sites.length == 1) {
+                        if (request.getParameter("provider_type").equalsIgnoreCase("doctor") || effectiveSiteCount == 1) {
                             if (!(providerId >= min_value && providerId <= max_value)) {
                                 // providerId is not in the range
                                 isProviderFormalize = false;

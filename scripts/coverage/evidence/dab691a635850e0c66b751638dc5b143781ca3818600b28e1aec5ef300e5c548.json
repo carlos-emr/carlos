@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b7848483e47ee359ac90f39134945066a9d2e266",
+  "comparisonSha256": "307c336bdecdad6b23a99b268799988c9bd050f3edc68bf82401ddc54ec2973c",
+  "baselineCommit": "42e0ac7f65804cc9016b3d08dd7009f57052da5a",
+  "baselineSourceTree": "b7848483e47ee359ac90f39134945066a9d2e266",
+  "baselineReportSha256": "1ff4df50933f3ec95cd73355e6dc8462671f04b449d9cccacdf4f0d400d994c9",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 832,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCompatibilityRoutesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.architecture.BillingTestNamingArchitectureTest",
+    "io.github.carlos_emr.carlos.commn.web.DxresearchReport2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.OscarReportDxRegJspRegressionTest",
+    "io.github.carlos_emr.carlos.commn.web.SpringXmlClassReferenceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.RourkeExport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentDescriptionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsQueueFilingPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadSendToProviderUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.MetadataDocumentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.StoredDocumentViewAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalExportJspIntegrationTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataRecordUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataWriteFileUnitTest",
+    "io.github.carlos_emr.carlos.report.export.ScopedExportDraftsUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.Obec2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVExtensionBudgetUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVServletTest",
+    "io.github.carlos_emr.carlos.util.DownloadMissingFileUnitTest",
+    "io.github.carlos_emr.carlos.util.GenericDownloadUnitTest",
+    "io.github.carlos_emr.carlos.util.OscarDownloadUnitTest",
+    "io.github.carlos_emr.carlos.utility.ContentDispositionHeaderUnitTest"
+  ],
+  "baselineTestReportsSha256": "c82b7b79071b8cccc5d5615b072dfb48903c083c8276748ae197f53eb8b71692",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/DownloadBilling2Action.java": {
+      "lines": 92.85,
+      "sourceBlob": "5aa6c28db8b85b1e6659438900822ed2c5f0dac4",
+      "instructions": 92.98,
+      "branches": 87.5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingTeleplanGroupReport2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "ce88e343934dbd1822f0b5ea02a80323a2a13344",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewGenTeleplanGroupReport2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "f73e2cba711f08ae5ce8c518576675f234603c48",
+      "instructions": 100.0,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidator.java": {
+      "lines": 87.79,
+      "sourceBlob": "ffce6e363f539ed83cd94afc0d4890c93c6f9a38",
+      "instructions": 91.11,
+      "branches": 70.28
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DxresearchReport2Action.java": {
+      "lines": 96.77,
+      "sourceBlob": "954773407db784bf4c467198e421b7d2eed0feab",
+      "instructions": 98.4,
+      "branches": 90.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java": {
+      "lines": 78.0,
+      "sourceBlob": "1f5867dcff281492058d563d8d6daa6f73e2efd3",
+      "instructions": 82.3,
+      "branches": 76.66
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "ffc36276c358ba3ce079de4a770ec8040f5e6797",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 68.18,
+      "sourceBlob": "057032b734b68a0f633514dfdd48e00eb569a21e",
+      "instructions": 62.2,
+      "branches": 80.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDownloadFile2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "5e69948a07f172cf996130edf1c80d22b046ae0c",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ObecData.java": {
+      "lines": 80.0,
+      "sourceBlob": "8bbec1fb2b894d2429604adeb9bbe51833a3395b",
+      "instructions": 82.14,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/export/ScopedExportDrafts.java": {
+      "lines": 88.75,
+      "sourceBlob": "8461809b131bfe2f2f2e0d544646a82dc4eea4f2",
+      "instructions": 89.11,
+      "branches": 66.47
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/Obec2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "44494dc11874f5fcb622f84b87a700132922dc00",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java": {
+      "lines": 99.62,
+      "sourceBlob": "1a18ee36a59b391bb5dbf1b5755d19e4c1574f1c",
+      "instructions": 99.21,
+      "branches": 84.09
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/GenericDownload.java": {
+      "lines": 100.0,
+      "sourceBlob": "9cd4f3c01abc4aa0ddf3acde146a96be87821a87",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarDownload.java": {
+      "lines": 97.05,
+      "sourceBlob": "0206fa1a476568fdd71371ffe6bc3659ac9ee439",
+      "instructions": 98.05,
+      "branches": 91.83
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ContentDispositionHeader.java": {
+      "lines": 96.0,
+      "sourceBlob": "bb9687a5b61897bd1a7fe34de32ad3db6634d73a",
+      "instructions": 96.75,
+      "branches": 86.66
+    }
+  }
+}

@@ -46,6 +46,7 @@ import java.util.Set;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -149,9 +150,6 @@ public class GenericDownload extends HttpServlet {
         }
         File curfile = PathValidationUtils.validatePath(filename, directory);
 
-        // Sanitize filename for HTTP header (prevent response splitting)
-        String sanitizedFilename = curfile.getName().replaceAll("[\r\n]", "").replaceAll("[\\p{Cntrl}]", "");
-
         // Open before setting attachment headers: a deleted or unavailable file is a normal 404.
         FileInputStream input;
         try {
@@ -165,7 +163,7 @@ public class GenericDownload extends HttpServlet {
         try (input) {
             res.setContentType("application/octet-stream");
             res.setHeader("X-Content-Type-Options", "nosniff");
-            res.setHeader("Content-Disposition", "attachment;filename=\"" + sanitizedFilename + "\"");
+            res.setHeader("Content-Disposition", ContentDispositionHeader.attachment(curfile.getName(), "download"));
             res.setContentLengthLong(input.getChannel().size());
             byte[] buffer = new byte[bufferSizeBytes];
             int bytesRead;

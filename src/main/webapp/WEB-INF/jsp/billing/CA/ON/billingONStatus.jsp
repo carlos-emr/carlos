@@ -619,7 +619,7 @@
                     </script>
                 </c:when>
                 <c:otherwise>
-                    <table class="table display nowrap" id="bListTable">
+                    <table class="table display nowrap" id="bListTable" data-export-types="explicit">
                         <thead>
                         <tr>
                             <th><a href="javascript:void(0);" onClick="updateSort('ServiceDate');return false;">SERVICE
@@ -664,18 +664,18 @@
                                 <td style="text-align:center"><carlos:encode value='${bill.status}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.settleDate}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.code}' context='html'/></td>
-                                <td style="text-align:right"><carlos:encode value='${bill.billed}' context='html'/></td>
-                                <td style="text-align:right"><carlos:encode value='${bill.amountPaid}' context='html'/></td>
-                                <td style="text-align:center"><carlos:encode value='${bill.adjustment}' context='html'/></td>
+                                <td style="text-align:right" data-export-number="${carlos:forHtmlAttribute(bill.billed)}"><carlos:encode value='${bill.billed}' context='html'/></td>
+                                <td style="text-align:right" data-export-number="${carlos:forHtmlAttribute(bill.amountPaid)}"><carlos:encode value='${bill.amountPaid}' context='html'/></td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.adjustment)}"><carlos:encode value='${bill.adjustment}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.recId}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.payProgram}' context='html'/></td>
                                 <td style="text-align:center"><a href="${carlos:forHtmlAttribute(invoiceUrl)}"
                                     onclick="return openReportLink(event, this, 700, ${fn:length(statusModel.billRows)})"><carlos:encode value='${bill.invoiceNo}' context='html'/></a></td>
                                 <td class="highlightBox"><a id="A${rowStat.index}" href="${carlos:forHtmlAttribute(invoiceUrl)}"
                                     onclick="return openReportLink(event, this, 700, ${fn:length(statusModel.billRows)})">Edit</a> <carlos:encode value='${bill.errorCode}' context='html'/></td>
-                                <td style="text-align:center">$<carlos:encode value='${bill.cash}' context='html'/></td>
-                                <td style="text-align:center">$<carlos:encode value='${bill.debit}' context='html'/></td>
-                                <td style="text-align:center">${bill.qty}</td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.cash)}">$<carlos:encode value='${bill.cash}' context='html'/></td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.debit)}">$<carlos:encode value='${bill.debit}' context='html'/></td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.qty)}">${bill.qty}</td>
                                 <td style="text-align:center"><carlos:encode value='${bill.providerName}' context='html'/></td>
                                 <c:if test="${statusModel.multisites}">
                                     <c:choose>

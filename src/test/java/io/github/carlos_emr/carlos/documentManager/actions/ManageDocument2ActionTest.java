@@ -360,6 +360,18 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(metadataTransactions.commits).isEqualTo(1);
     }
 
+    @Test
+    void shouldSaveMetadata_whenTheOptionalDescriptionIsOmitted() {
+        Document document = prepareMetadata();
+        request.removeParameter("documentDescription");
+
+        metadata("ajax");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getDocdesc()).isNull();
+        assertThat(metadataTransactions.commits).isEqualTo(1);
+    }
+
     @ParameterizedTest @ValueSource(strings = {"GET", "HEAD"})
     void providerUnlinkRequiresPost(String verb) {
         prepareMetadata(); request.setMethod(verb); action.removeLinkFromDocument();
@@ -406,7 +418,9 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     private static final class MetadataTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
         int commits, rollbacks; boolean failCommit;
         @Override protected Object doGetTransaction() {return new Object();}
-        @Override protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) { }
+        @Override protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
+            // Only commit and rollback are observed by this in-memory transaction fixture.
+        }
         @Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
             if (failCommit) throw new org.springframework.transaction.TransactionSystemException("Unconfirmed commit"); commits++;
         }
@@ -944,6 +958,18 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheChartDownload_whenTheStoredPdfIsMissing() throws Exception {
+        prepareDisplayOfPatientDocument();
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+        Files.delete(tempDir.resolve("stored.pdf"));
+
+        assertThatThrownBy(action::display).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Local document file is missing");
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
     void shouldWriteOneReadRowNamingThePatient_whenADocumentIsDisplayed() throws Exception {
         prepareDisplayOfPatientDocument();
 
@@ -1383,13 +1409,45 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSanitizeFilename_whenBuildingContentDispositionHeader() throws Exception {
-        Method sanitize = ManageDocument2Action.class.getDeclaredMethod("sanitizeHeaderValue", String.class);
-        sanitize.setAccessible(true);
-
-        String sanitized = (String) sanitize.invoke(action, "chart\r\nContent-Length: 0.pdf");
-
+    void shouldSanitizeFilename_whenBuildingContentDispositionHeader() {
+        String sanitized = io.github.carlos_emr.carlos.utility.ContentDispositionHeader
+                .sanitizeFilename("chart\r\nContent-Length: 0.pdf", "document");
         assertThat(sanitized).isEqualTo("chartContent-Length: 0.pdf");
+
+        String injected = io.github.carlos_emr.carlos.utility.ContentDispositionHeader
+                .sanitizeFilename("scan\"; filename*=UTF-8''evil\\path/name.pdf", "document");
+        assertThat(injected).doesNotContain("\"").doesNotContain(";").doesNotContain("\\").doesNotContain("/");
+
+        String unicode = io.github.carlos_emr.carlos.utility.ContentDispositionHeader
+                .sanitizeFilename("Fax (A+B) R\u00e9sum\u00e9.pdf", "document");
+        assertThat(unicode).isEqualTo("Fax (A+B) R\u00e9sum\u00e9.pdf");
+    }
+
+    @Test
+    void shouldEmitSafeInlineContentDisposition_whenDisplayingIncomingPdfWithHostileFilename() throws Exception {
+        String hostileName = "scan\"; evil=1.pdf";
+        authorizeIncomingPreview(hostileName);
+        Path incomingRoot = tempDir.resolve("incoming-display");
+        Path pdfFolder = Files.createDirectories(incomingRoot.resolve("1").resolve("Fax"));
+        Files.write(pdfFolder.resolve(hostileName), "%PDF-1.4\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+
+        CarlosProperties.getInstance().setProperty("INCOMINGDOCUMENT_DIR", incomingRoot.toString());
+        try (MockedStatic<io.github.carlos_emr.carlos.documentManager.IncomingDocUtil> incomingUtil =
+                     Mockito.mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocUtil.class)) {
+            incomingUtil.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocUtil
+                    .getIncomingDocumentFilePathName("1", "Fax", hostileName))
+                    .thenReturn(pdfFolder.resolve(hostileName).toString());
+
+            action.displayIncomingDocs();
+        }
+
+        String header = response.getHeader("Content-Disposition");
+        assertThat(header).isNotNull().startsWith("inline; filename=");
+        org.springframework.http.ContentDisposition parsed = org.springframework.http.ContentDisposition.parse(header);
+        assertThat(parsed.getType()).isEqualTo("inline");
+        assertThat(parsed.getFilename()).doesNotContain("\"").doesNotContain(";");
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentAsString()).isEqualTo("%PDF-1.4\n");
     }
 
     @Test
@@ -1405,6 +1463,43 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
                 .hasCauseInstanceOf(SecurityException.class);
 
         verify(providerInboxRoutingDao).addToProviderInboxStrict("999998", 42, LabResultData.DOCUMENT);
+    }
+
+    @Test
+    void shouldPreserveTheUnicodeNameOfAnIncomingPdfThroughChartDownload() throws Exception {
+        String filename = "紹介状.pdf";
+        Path incomingDir = configureIncomingDocumentDirectories();
+        createIncomingSource(incomingDir, filename, "original-content");
+        setupSuccessfulAddIncomingRequest(filename);
+        request.removeParameter("documentDescription");
+        var filedDocument = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+        try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            edocs.verify(() -> EDocUtil.addDocumentSQL(filedDocument.capture()));
+        }
+        // Stored under a unique name that still carries the display name for the chart download.
+        assertThat(filedDocument.getValue().getFileName()).matches("\\d{17}~" + java.util.regex.Pattern.quote(filename));
+
+        var document = new Document();
+        document.setDocfilename(filedDocument.getValue().getFileName());
+        document.setContenttype("application/pdf");
+        when(documentDao.getDocument("42")).thenReturn(document);
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(100)));
+        when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), eq("100"))).thenReturn(true);
+        request = new MockHttpServletRequest("GET", "/documentManager/ManageDocument");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        request.setParameter("doc_no", "42");
+        response = new MockHttpServletResponse();
+        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+
+        new TestManageDocument2Action().display();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Content-Disposition")).contains("filename*=UTF-8''%E7%B4%B9%E4%BB%8B%E7%8A%B6.pdf");
+        assertThat(response.getContentAsString()).isEqualTo("original-content");
     }
 
     @Test
@@ -1424,6 +1519,54 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         List<Path> storedFiles = listStoredDocuments();
         assertThat(storedFiles).hasSize(1);
         assertThat(Files.readString(storedFiles.get(0))).isEqualTo("original-content");
+    }
+
+    @Test
+    void shouldFileACommonIncomingName_whenTheLegacyCollisionRangeIsAlreadyOccupied() throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        Path documents = tempDir.resolve("documents");
+        // The previous display-name storage gave every scan.pdf the same 1,000 names.
+        Files.writeString(documents.resolve("scan.pdf"), "earlier filing");
+        for (int counter = 1; counter < 1000; counter++) {
+            Files.writeString(documents.resolve("scan_" + counter + ".pdf"), "earlier filing");
+        }
+        Path sourceFile = createIncomingSource(incomingDir, "scan.pdf", "new-content");
+        setupSuccessfulAddIncomingRequest("scan.pdf");
+        var filed = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+
+        try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            edocs.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+        }
+
+        String stored = filed.getValue().getFileName();
+        assertThat(stored).matches("\\d{17}~scan\\.pdf");
+        assertThat(sourceFile).doesNotExist();
+        assertThat(Files.readString(documents.resolve(stored))).isEqualTo("new-content");
+        assertThat(Files.readString(documents.resolve("scan.pdf"))).isEqualTo("earlier filing");
+        assertThat(io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName.displayName(stored))
+                .isEqualTo("scan.pdf");
+    }
+
+    @Test
+    void shouldGiveRepeatedFilingsOfOneNameDistinctStoredNames_whenFiledInSequence() throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        var storedNames = new java.util.LinkedHashSet<String>();
+        for (int filing = 0; filing < 3; filing++) {
+            createIncomingSource(incomingDir, "scan.pdf", "content-" + filing);
+            setupSuccessfulAddIncomingRequest("scan.pdf");
+            var filed = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+            try (MockedStatic<EDocUtil> edocs = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+                // The shared CtlDocumentDao stub links document 42; each filing is a separate request.
+                edocs.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+                assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+                edocs.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+            }
+            storedNames.add(filed.getValue().getFileName());
+        }
+        assertThat(storedNames).hasSize(3);
+        assertThat(listStoredDocuments()).hasSize(3);
     }
 
     /**

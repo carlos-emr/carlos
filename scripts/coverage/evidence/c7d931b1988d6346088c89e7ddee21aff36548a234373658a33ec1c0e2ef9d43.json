@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "655a682164abcd19da9ca927a7e32ee12aa4738a",
+  "comparisonSha256": "87d2e16f251750709bf90db2906c46b4584a8aa93ff694dce3eed84370eb3f54",
+  "baselineCommit": "a48c4763786b1f85ac6b6cf5ae5d1eea0d1f15c2",
+  "baselineSourceTree": "655a682164abcd19da9ca927a7e32ee12aa4738a",
+  "baselineReportSha256": "b83f7525c0976bb221a89ead190aee99a350de7e47dfc4152032b0a87446490a",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven Surefire suites with fresh JaCoCo XML on the PR revision, BC Flyway schema on physical MariaDB 11.8.8",
+  "baselineTestCounts": {
+    "tests": 1218,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBeanClaimProjectionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.ExtractBeanHtmlUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmissionHtmlUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDaoTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAOUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCompatibilityRoutesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanSuperuserFormsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.architecture.BillingTestNamingArchitectureTest",
+    "io.github.carlos_emr.carlos.commn.web.DxresearchReport2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.OscarReportDxRegJspRegressionTest",
+    "io.github.carlos_emr.carlos.commn.web.SpringXmlClassReferenceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicCaptureContractUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportSourceCatalogueUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.RourkeExport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentDescriptionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageNameUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsQueueFilingPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentPreview2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadSendToProviderUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.MetadataDocumentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.StoredDocumentViewAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2ActionPatientAccessUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalExportJspIntegrationTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataRecordUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataWriteFileUnitTest",
+    "io.github.carlos_emr.carlos.report.export.ScopedExportDraftsUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.Obec2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVExtensionBudgetUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVServletTest",
+    "io.github.carlos_emr.carlos.util.DownloadMissingFileUnitTest",
+    "io.github.carlos_emr.carlos.util.GenericDownloadUnitTest",
+    "io.github.carlos_emr.carlos.util.OscarDownloadUnitTest",
+    "io.github.carlos_emr.carlos.utility.ContentDispositionHeaderUnitTest",
+    "io.github.carlos_emr.carlos.utility.SafeDiagnosticSinksUnitTest",
+    "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLMutation2ActionsTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/model/BillActivity.java": {
+      "lines": 100.0,
+      "instructions": 98.71794871794872,
+      "branches": 78.57142857142857,
+      "sourceBlob": "2fa119f18a73fa3d63eddba484dc80949c05cabf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.88888888888889,
+      "sourceBlob": "83beb2595d7df882024e6df1da91ae3fea898440"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanSubmission.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3986e170f0071b29b7abe9650f34d0b5d25c713a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillActivityDAO.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "527b3a2fb379e87578159dbe47b22ee59363f9cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/DownloadBilling2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "a0b8f2a8324b97bd5ffce6d0dfbd304617d1ba21"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6d879eb57a1e9259030ad2e19daf61ef89d60817"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingTeleplanGroupReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b575bdddbda1925ce2bb98bafb67969fd4616ff1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidator.java": {
+      "lines": 90.3225806451613,
+      "instructions": 92.90465631929047,
+      "branches": 75.0,
+      "sourceBlob": "e21c32f2bce9d30a1718abd11a78781605b4efb0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java": {
+      "lines": 89.14728682170542,
+      "instructions": 91.56193895870736,
+      "branches": 84.48275862068965,
+      "sourceBlob": "e3251ce906524ca2633936170e01e61b92aeca7c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocumentStorageName.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.05882352941177,
+      "sourceBlob": "21ae3dbc92cab0379b2b79f776bfd2b065fa78a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDownloadFile2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e5bc98d8b7183518b25b7c70dbdbe659b9350e46"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/export/ScopedExportDrafts.java": {
+      "lines": 91.96787148594377,
+      "instructions": 93.86834986474301,
+      "branches": 73.86363636363636,
+      "sourceBlob": "1836929d5ecacbcb68111345973d0f63d90c35f6"
+    }
+  },
+  "exclusions": {}
+}
