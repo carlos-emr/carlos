@@ -114,14 +114,17 @@ class VisualEFormEditorDefaultEditRegressionTest {
     }
 
     @Test
-    @DisplayName("should keep the HTML source editor reachable from every library row")
+    @DisplayName("should keep the HTML source editor reachable from every authorized library row")
     void shouldKeepHtmlEditorLink_onEveryLibraryRow() throws Exception {
         String jsp = read(LIBRARY_JSP);
 
         assertThat(jsp)
                 .contains("EFormUtil.listEFormsWithEditor(orderBy, EFormUtil.CURRENT)")
-                .as("without _admin.eform write the visual editor is unreachable, so every row stays HTML")
-                .contains("EFormEditorResolver.EditorKind editorKind = tableIsEFormAdmin "
+                .as("visual editor preloading requires library write and clinical read")
+                .contains("boolean tableIsEFormAdmin = EFormLibraryAccess.canWrite(tableSecurityInfoManager, tableLoggedInInfo);")
+                .contains("boolean tableCanReadTemplates = tableSecurityInfoManager.hasPrivilege(tableLoggedInInfo, "
+                        + "\"_eform\", SecurityInfoManager.READ, null);")
+                .contains("EFormEditorResolver.EditorKind editorKind = tableIsEFormAdmin && tableCanReadTemplates "
                         + "? (EFormEditorResolver.EditorKind) curForm.get(\"editorKind\") "
                         + ": EFormEditorResolver.EditorKind.HTML;");
         // One HTML-editor link in the visual branch (Advanced) and one in the other branch (the pencil).

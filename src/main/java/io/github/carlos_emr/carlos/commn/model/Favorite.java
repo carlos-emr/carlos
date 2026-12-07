@@ -49,41 +49,45 @@ public class Favorite extends AbstractModel<Integer> {
     @Column(name = "provider_no")
     private String providerNo;
 
-    @Column(name = "favoritename")
+    @Column(name = "favoritename", length = 50, nullable = false)
     private String name;
 
     @Column(name = "BN", length = 255)
     private String bn;
 
     @Column(name = "GCN_SEQNO")
-	private String gcnSeqno;
+    private String gcnSeqno = "0";
 
+    @Column(length = 120)
     private String customName;
 
     @Column(name = "takemin")
-    private float takeMin;
+    private Float takeMin = 0f;
 
     @Column(name = "takemax")
-    private float takeMax;
+    private Float takeMax = 0f;
 
-    @Column(name = "freqcode")
+    @Column(name = "freqcode", length = 120)
     private String frequencyCode;
 
+    @Column(length = 1024)
     private String duration;
 
     @Column(name = "durunit")
     private String durationUnit;
 
+    @Column(length = 1024)
     private String quantity;
 
     @Column(name = "`repeat`")
-    private int repeat;
+    private Integer repeat = 0;
 
     private boolean nosubs;
 
     private boolean prn;
 
-    private String special;
+    @Column(columnDefinition = "MEDIUMTEXT")
+    private String special = "";
 
     @Column(name = "GN")
     private String gn;
@@ -94,20 +98,65 @@ public class Favorite extends AbstractModel<Integer> {
     @Column(name = "regional_identifier")
     private String regionalIdentifier;
 
+    @Column(length = 50)
     private String unit;
 
+    @Column(length = 50)
     private String method;
 
+    @Column(length = 120)
     private String route;
 
-    @Column(name = "drug_form")
+    @Column(name = "drug_form", length = 120)
     private String drugForm;
 
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String dosage;
 
-    @Column(name = "custom_instructions")
-    private boolean customInstructions;
+    @Column(name = "medication_components", columnDefinition = "MEDIUMTEXT")
+    private String medicationComponents;
 
+    @jakarta.persistence.Transient
+    private boolean exactMedicationDetails;
+    @jakarta.persistence.Transient
+    private boolean recordedComponentsKnown;
+
+    public void markRecordedComponentsKnown() { recordedComponentsKnown = true; }
+    public boolean hasKnownComponents() { return recordedComponentsKnown || exactMedicationDetails; }
+
+    /**
+     * Returns the JSON-encoded medication component list stored for this favorite, if any.
+     *
+     * @return String JSON-encoded medication components, or {@code null} when not recorded
+     */
+    public String getMedicationComponents() { return medicationComponents; }
+
+    /**
+     * Sets the JSON-encoded medication component list for this favorite.
+     *
+     * @param medicationComponents String JSON-encoded medication components, or {@code null} when absent or cleared
+     */
+    public void setMedicationComponents(String medicationComponents) { this.medicationComponents = medicationComponents; }
+
+    /**
+     * Indicates whether this favorite was populated from an explicit opt-in {@code medicationDetails} payload.
+     *
+     * @return boolean {@code true} when {@code medicationComponents} reflects an explicit opt-in state (including cleared {@code null})
+     */
+    public boolean isExactMedicationDetails() { return exactMedicationDetails; }
+
+    /**
+     * Marks whether this favorite was populated from an explicit opt-in {@code medicationDetails} payload.
+     *
+     * @param exactMedicationDetails boolean {@code true} when {@code medicationComponents} should be matched strictly during deduplication
+     */
+    public void setExactMedicationDetails(boolean exactMedicationDetails) { this.exactMedicationDetails = exactMedicationDetails; }
+
+
+    @Column(name = "custom_instructions")
+    private Boolean customInstructions = false;
+
+    @Column(length = 50)
     private String unitName;
 
     private boolean dispenseInternal = false;
@@ -161,7 +210,27 @@ public class Favorite extends AbstractModel<Integer> {
     }
 
     public float getTakeMin() {
-        return takeMin;
+        return takeMin == null ? 0f : takeMin;
+    }
+
+    /** The stored bound for matching a copy, including SQL NULL. */
+    public Float recordedTakeMin() { return takeMin; }
+
+    /** The stored bound for matching a copy, including SQL NULL. */
+    public Float recordedTakeMax() { return takeMax; }
+
+    /** Creates a distinct copy of an owned favourite, preserving the exact nullable legacy fields. */
+    public Favorite copyWithName(String newName) {
+        Favorite copy = new Favorite();
+        org.springframework.beans.BeanUtils.copyProperties(this, copy, "id", "name", "takeMin", "takeMax",
+                "repeat", "recordedRepeat", "customInstructions");
+        copy.name = newName;
+        copy.takeMin = takeMin;
+        copy.takeMax = takeMax;
+        copy.repeat = repeat;
+        copy.customInstructions = customInstructions;
+        copy.exactMedicationDetails = true;
+        return copy;
     }
 
     public void setTakeMin(float takeMin) {
@@ -169,7 +238,7 @@ public class Favorite extends AbstractModel<Integer> {
     }
 
     public float getTakeMax() {
-        return takeMax;
+        return takeMax == null ? 0f : takeMax;
     }
 
     public void setTakeMax(float takeMax) {
@@ -209,7 +278,16 @@ public class Favorite extends AbstractModel<Integer> {
     }
 
     public int getRepeat() {
+        return repeat == null ? 0 : repeat;
+    }
+
+    /** Exact refill count, including an unrecorded legacy value. */
+    public Integer getRecordedRepeat() {
         return repeat;
+    }
+
+    public void setRecordedRepeat(Integer repeat) {
+        this.repeat = repeat;
     }
 
     public void setRepeat(int repeat) {
@@ -237,7 +315,7 @@ public class Favorite extends AbstractModel<Integer> {
     }
 
     public void setSpecial(String special) {
-        this.special = special;
+        this.special = java.util.Objects.toString(special, "");
     }
 
     public String getGn() {
@@ -305,7 +383,7 @@ public class Favorite extends AbstractModel<Integer> {
     }
 
     public boolean isCustomInstructions() {
-        return customInstructions;
+        return Boolean.TRUE.equals(customInstructions);
     }
 
     public void setCustomInstructions(boolean customInstructions) {

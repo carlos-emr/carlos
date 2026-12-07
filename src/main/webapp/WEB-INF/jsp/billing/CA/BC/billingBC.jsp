@@ -2252,12 +2252,12 @@
                                                 <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode()) + "')"; %>
                                                 <td width="25%" valign="middle">
                                                     <div class="form-check"><label class="form-check-label">
-                                                        <input type="checkbox" class="form-check-input" name="service" value="<%=billlist1[i].getServiceCode()%>" onclick="<%=svcCall%>" />
-                                                        <%=billlist1[i].getServiceCode()%>
+                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist1[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="<%=svcCall%>" />
+                                                        <carlos:encode value='<%= billlist1[i].getServiceCode() %>'/>
                                                     </label></div>
                                                 </td>
                                                 <td width="61%">
-                                                    <%=billlist1[i].getDescription()%>
+                                                    <carlos:encode value='<%= billlist1[i].getDescription() %>'/>
                                                 </td>
                                                 <td width="14%">
                                                     <div align="right">
@@ -2291,12 +2291,12 @@
                                                 <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode()) + "')"; %>
                                                 <td width="25%">
                                                     <div class="form-check"><label class="form-check-label">
-                                                        <input type="checkbox" class="form-check-input" name="service" value="<%=billlist2[i].getServiceCode()%>" onclick="<%=svcCall%>"/>
-                                                        <%=billlist2[i].getServiceCode()%>
+                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist2[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="<%=svcCall%>"/>
+                                                        <carlos:encode value='<%= billlist2[i].getServiceCode() %>'/>
                                                     </label></div>
                                                 </td>
                                                 <td width="61%">
-                                                    <%=billlist2[i].getDescription()%>
+                                                    <carlos:encode value='<%= billlist2[i].getDescription() %>'/>
                                                 </td>
                                                 <td width="14%">
                                                     <div align="right">
@@ -2327,12 +2327,12 @@
                                                 <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist3[i].getServiceCode()) + "')"; %>
                                                 <td width="25%">
                                                     <div class="form-check"><label class="form-check-label">
-                                                        <input type="checkbox" class="form-check-input" name="service" value="<%=billlist3[i].getServiceCode()%>"/>
-                                                        <%=billlist3[i].getServiceCode()%>
+                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="htmlAttribute"/>"/>
+                                                        <carlos:encode value='<%= billlist3[i].getServiceCode() %>'/>
                                                     </label></div>
                                                 </td>
                                                 <td width="61%">
-                                                    <%=billlist3[i].getDescription()%>
+                                                    <carlos:encode value='<%= billlist3[i].getDescription() %>'/>
                                                 </td>
                                                 <td width="14%" align="right">
                                                     <%=billlist3[i].getPrice()%>

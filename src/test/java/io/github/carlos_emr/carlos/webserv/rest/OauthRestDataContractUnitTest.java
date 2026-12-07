@@ -187,6 +187,8 @@ class OauthRestDataContractUnitTest extends CarlosUnitTestBase {
             }
         };
         injectDependency(service, "documentManager", documentManager);
+        injectDependency(service, "securityInfoManager", securityInfoManager);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "")).thenReturn(true);
         return service;
     }
 

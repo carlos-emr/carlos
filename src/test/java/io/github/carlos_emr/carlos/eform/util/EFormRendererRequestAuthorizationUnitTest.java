@@ -134,6 +134,33 @@ class EFormRendererRequestAuthorizationUnitTest {
     @org.junit.jupiter.params.ParameterizedTest(name = "forwarded via {0}")
     @org.junit.jupiter.params.provider.ValueSource(strings = {
         "X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Proto"})
+    @DisplayName("should refuse to exchange a bootstrap token for a request that arrived through a proxy")
+    void shouldRefuseBootstrapExchange_whenRequestWasForwarded(String header) {
+        // The bootstrap exchange is the first renderer step, so it gets the same proxy
+        // refusal as grantFromCookie. The refusal must not spend the token: the control below
+        // still exchanges it.
+        EFormRenderTokenService service = EFormRenderTokenService.getInstance();
+        EFormRenderTokenService.RenderToken token = service.issue(78, "999998");
+        try {
+            MockHttpServletRequest forwarded =
+                    new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
+            forwarded.setRemoteAddr("127.0.0.1");
+            forwarded.addHeader(header, "203.0.113.7");
+
+            assertThat(EFormRendererRequestAuthorization.exchangeBootstrap(forwarded, token)).isNull();
+
+            MockHttpServletRequest direct =
+                    new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
+            direct.setRemoteAddr("127.0.0.1");
+            assertThat(EFormRendererRequestAuthorization.exchangeBootstrap(direct, token)).isNotNull();
+        } finally {
+            service.invalidate(token);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "forwarded via {0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Proto"})
     @DisplayName("should refuse a renderer grant to a request that arrived through a proxy")
     void shouldRefuseGrant_whenRequestWasForwarded(String header) {
         // getRemoteAddr() is the TCP peer, so behind a same-host reverse proxy it is 127.0.0.1 for

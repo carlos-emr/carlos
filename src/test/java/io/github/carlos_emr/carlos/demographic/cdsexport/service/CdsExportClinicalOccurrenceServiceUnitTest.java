@@ -300,6 +300,52 @@ class CdsExportClinicalOccurrenceServiceUnitTest {
                         });
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldConfirmARenewalsUnitAfterEmittingTheImportedSource(boolean independentUnit) throws Exception {
+        var baseline = independentUnit ? CdsExportMedicationFieldReconcilerUnitTest.restoredBaseline()
+                : CdsExportMedicationFieldReconcilerUnitTest.baseline();
+        var preparation = independentUnit ? CdsExportMedicationFieldReconcilerUnitTest.restoredSource()
+                : CdsExportMedicationFieldReconcilerUnitTest.source();
+        if (!independentUnit) baseline.put("unitName", preparation.doseUnit());
+        var archived = new LinkedHashMap<>(baseline);
+        archived.put("archived", "1");
+        archived.put("archived_reason", io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED);
+        archived.put("archived_date", "2026-11-28 10:00:00");
+        var retained = CdsExportMedicationRetainedAssemblerUnitTest.fixture(
+                archived, null, false, false, List.of(), preparation, baseline);
+        var numeric = CdsExportMedicationFieldReconcilerUnitTest.numbers();
+        var origin = CdsExportMedicationFieldReconcilerUnitTest.fixture(
+                archived, numeric, true, preparation, baseline);
+
+        var independent = new LinkedHashMap<>(baseline);
+        independent.put("drugid", "52");
+        independent.put("create_date", "2026-11-27 10:00:00");
+        independent.put("cds_currentness", null);
+        independent.put("cds_dose_text", null);
+        var earlierRow = new CdsExportCapturedTextRowDto(
+                "drugs", CdsExportPatientTableSourceReader.key(52), independent, numeric);
+        var renewal = new LinkedHashMap<>(independent);
+        renewal.put("drugid", "53");
+        renewal.put("create_date", archived.get("archived_date"));
+        var renewalRow = new CdsExportCapturedTextRowDto(
+                "drugs", CdsExportPatientTableSourceReader.key(53), renewal, numeric);
+        var f = fixture(MEDICATION, retained.index(), retained.checked(), retained.fields(),
+                List.of(origin.row(), earlierRow, renewalRow),
+                List.of(origin.witness(), new CdsExportNativeRowReceiptDto("drugs", "52", earlierRow.recordKey(), "c".repeat(64)),
+                        new CdsExportNativeRowReceiptDto("drugs", "53", renewalRow.recordKey(), "d".repeat(64))));
+        f.bounds = f.bounds.withWindow(1, f.bounds.windowBytes());
+
+        var records = parse(compose(f, false), MEDICATION, "confirmed-renewal-unit");
+        var receiver = new CdsClinicalNormalizationService(new CdsFieldParser());
+        assertThat(receiver.medication(records.get(2)).quantityUnit()).isEqualTo(independent.get("unitName"));
+        var received = receiver.medication(records.get(3));
+        assertThat(received.quantity()).isEqualTo("12.5");
+        assertThat(received.quantityUnit()).isEqualTo(independentUnit ? "mL" : null);
+        assertThat(received.diagnostics()).extracting(diagnostic -> diagnostic.code())
+                .doesNotContain(io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsMedicationDto.UNCONFIRMED_DISPENSE_UNIT);
+    }
+
     @Test
     void shouldAddAReasonRecordedAfterTheImport_withoutReplacingTheOriginalProblemCode()
             throws Exception {

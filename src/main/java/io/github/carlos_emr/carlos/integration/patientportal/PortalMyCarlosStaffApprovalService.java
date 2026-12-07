@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service;
 /** Staff application boundary: explicit polling and durable local approval before portal publication. */
 @Service
 public final class PortalMyCarlosStaffApprovalService {
-    private static final String ENABLED = "patient_portal.mycarlos_approval.enabled";
+    static final String ENABLED = "patient_portal.mycarlos_approval.enabled";
     private final PortalMyCarlosDeviceApprovalTransactions transactions;
     private final EntityManagerFactory factory;
     private final SecurityInfoManager security;
@@ -116,22 +116,33 @@ public final class PortalMyCarlosStaffApprovalService {
 
     public static boolean isEnabled() {
         String enabled = PatientPortalSettings.rawProperty(ENABLED);
-        if (enabled == null || "false".equals(enabled)) return false;
+        var approval = PortalMyCarlosReadiness.Level.APPROVAL;
+        if (enabled == null || "false".equals(enabled)) return PortalMyCarlosReadiness.off(approval);
         if (!"true".equals(enabled)) throw new PatientPortalConfigurationException(ENABLED + " must be true or false");
-        if (!PatientPortalSettings.isConfigured() || !PortalMyCarlosDeliverySettings.isEnabled()) return false;
-        canonicalDemoPublicBase(PatientPortalSettings.rawProperty(PortalInviteSettings.PUBLIC_BASE_URL_KEY));
-        return true;
+        if (!PatientPortalSettings.isConfigured() || !PortalMyCarlosDeliverySettings.isEnabled()) return PortalMyCarlosReadiness.off(approval);
+        // The mode decides which public bases are acceptable: off (the default) is not enabled, demo is the synthetic
+        // milestone's localhost-only form, clinic is a real public DNS name and must also pass the readiness check. In clinic
+        // mode a bad base is a failing readiness row (a pause staff can see the reason for), not an exception.
+        var mode = PortalMyCarlosMode.mode();
+        if (mode == PortalMyCarlosMode.Mode.OFF) return PortalMyCarlosReadiness.off(approval);
+        if (mode == PortalMyCarlosMode.Mode.CLINIC) return PortalMyCarlosReadiness.check(approval).ready();
+        PortalMyCarlosMode.canonicalPublicBase(mode, PatientPortalSettings.rawProperty(PortalInviteSettings.PUBLIC_BASE_URL_KEY));
+        return PortalMyCarlosReadiness.demo(approval);
     }
 
     private PortalMyCarlosDeviceApprovalService.Current current() {
         if (suppliedCurrent != null) return Objects.requireNonNull(suppliedCurrent.get());
         if (!isEnabled()) throw new IllegalStateException("approval_unavailable");
-        String publicBase = canonicalDemoPublicBase(PatientPortalSettings.rawProperty(PortalInviteSettings.PUBLIC_BASE_URL_KEY));
+        String publicBase = PortalMyCarlosMode.canonicalPublicBase(PortalMyCarlosMode.mode(),
+                PatientPortalSettings.rawProperty(PortalInviteSettings.PUBLIC_BASE_URL_KEY));
         return PortalMyCarlosDeviceApprovalService.Current.fromValidated(
                 PatientPortalSettings.fromCarlosProperties(), publicBase, true, true);
     }
 
-    /** The first synthetic milestone deliberately enables only this exact canonical URL subset. */
+    /**
+     * The demo mode's public base: the first synthetic milestone deliberately enables only this exact canonical URL subset.
+     * A real clinic's base is {@link PortalMyCarlosMode#canonicalClinicPublicBase}; neither loosens the other.
+     */
     static String canonicalDemoPublicBase(String raw) {
         try {
             if (raw == null || raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 1024

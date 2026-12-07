@@ -402,6 +402,18 @@ class CdsExportMedicationCaptureMariaDbIntegrationTest {
                         "BID PRN");
         assertThat(result.preparedPaths()).contains("Quantity", "Frequency/TreatmentType");
         assertThat(result.currentPaths()).isEmpty();
+
+        // The same migrated flag has a numeric JDBC type when boolean projection is disabled.
+        String jdbcUrl = source.getUrl() + (source.getUrl().contains("?") ? "&" : "?") + "tinyInt1isBit=false";
+        try (var connection = java.sql.DriverManager.getConnection(jdbcUrl, source.getUsername(), source.getPassword());
+                var statement = connection.prepareStatement("SELECT archived_before_lifecycle FROM drugs WHERE 1=0");
+                var rows = statement.executeQuery()) {
+            var metadata = rows.getMetaData();
+            var flag = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column(
+                    metadata.getColumnName(1), metadata.getColumnTypeName(1), metadata.getPrecision(1), metadata.getScale(1));
+            assertThat(flag.type()).isEqualTo("TINYINT");
+            assertThat(CdsExportMedicationFieldReconcilerUnitTest.preUpgradeSchemaChangedWith(flag)).isFalse();
+        }
     }
 
     private record Reconciled(
@@ -748,23 +760,50 @@ class CdsExportMedicationCaptureMariaDbIntegrationTest {
         var drugs = context.getBean(DrugDaoImpl.class);
         read.executeWithoutResult(
                 status -> {
-                    try {
-                        new CdsExportSourceSchemaValidator()
-                                .verify(
-                                        drugs.readCdsExportSourceSchema(),
-                                        Set.copyOf(
-                                                CdsExportPatientTableReadSupport.Plan.DRUGS
-                                                        .columns()));
+                    var reviewedColumns = CdsExportPatientTableReadSupport.Plan.DRUGS.columns();
+                    var schema = drugs.readCdsExportSourceSchema();
+                    try (var input = getClass().getResourceAsStream("/cds-export/source-schema/drugs.json")) {
+                        var expected = new com.fasterxml.jackson.databind.ObjectMapper().readValue(input,
+                                io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto.class);
+                        assertThat(schema.table()).isEqualTo(expected.table());
+                        assertThat(schema.engine()).isEqualTo(expected.engine());
+                        assertThat(schema.primaryKeyColumns()).isEqualTo(expected.primaryKeyColumns());
+                        assertThat(schema.columns()).extracting(column -> column.name())
+                                .containsExactlyInAnyOrderElementsOf(reviewedColumns);
+                        assertThat(schema.columns()).hasSameSizeAs(expected.columns());
+                        for (int index = 0; index < schema.columns().size(); index++) {
+                            assertThat(schema.columns().get(index)).as("physical drugs column %s", index)
+                                    .isEqualTo(expected.columns().get(index));
+                        }
+                        new CdsExportSourceSchemaValidator().verify(schema, Set.copyOf(reviewedColumns));
                     } catch (java.io.IOException invalid) {
                         throw new java.io.UncheckedIOException(invalid);
                     }
-                    assertThat(drugs.readCdsExportReceiptColumns()).hasSize(65);
+                    assertThat(reviewedColumns).hasSize(69).contains("unit", "unitName");
+                    assertThat(drugs.readCdsExportReceiptColumns())
+                            .extracting(column -> column.name())
+                            .containsExactlyInAnyOrderElementsOf(reviewedColumns);
+                    var physical = drugs.readCdsExportReceiptColumns();
+                    var empty = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState.Cell(true, 0, null);
+                    var current = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState("drugs", "1",
+                            physical, java.util.Collections.nCopies(physical.size(), empty));
+                    for (var absent : List.of(CdsExportMedicationProjectionEvidence.ADDED_DRUG_COLUMNS,
+                            Set.of("medication_components"), Set.<String>of())) {
+                        var previous = physical.stream().filter(column -> !absent.contains(column.name()))
+                                .map(column -> "method".equals(column.name())
+                                        ? new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column(
+                                                "method", "VARCHAR", 5, column.scale()) : column).toList();
+                        var recorded = new io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState("drugs", "1",
+                                previous, java.util.Collections.nCopies(previous.size(), empty));
+                        assertThat(CdsExportMedicationProjectionEvidence.compare(recorded, current).unchangedProjection()).isTrue();
+                    }
                     assertThat(drugs.countCdsExportRows(patient)).isEqualTo(35);
                     var first = drugs.findCdsExportRowsAfter(patient, null, 32);
                     var last = drugs.findCdsExportRowsAfter(patient, first.getLast().id(), 32);
                     assertThat(first).hasSize(32);
                     assertThat(last).hasSize(3);
-                    assertThat(first.getFirst().cells()).hasSize(65);
+                    assertThat(first.getFirst().cells().keySet())
+                            .containsExactlyInAnyOrderElementsOf(reviewedColumns);
                     assertThat(first.getFirst().cells().get("comment").sqlNull()).isTrue();
                     assertThat(first.get(1).cells().get("comment").sqlNull()).isFalse();
                     assertThat(first.get(1).cells().get("comment").bytes()).isZero();

@@ -49,6 +49,7 @@ import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -82,13 +83,13 @@ public class UploadTemplates2Action extends ActionSupport implements UploadedFil
         if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_admin or _report)");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
-        // An upload stores SQL that later runs against the clinical database, so it is a
-        // write: POST only, and the same _report write ReportManager enforces when it saves.
+        // Uploads authorize the write independently of the privileges required to run a report.
         if (!"POST".equals(request.getMethod())) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
+                    && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)
+                    && !ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)) {
+                throw new SecurityException("missing required sec object (_admin or _report)");
+            }
             try {
                 response.setHeader("Allow", "POST");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -97,9 +98,7 @@ public class UploadTemplates2Action extends ActionSupport implements UploadedFil
             }
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
+        ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
 
         String action = request.getParameter("action");
         String message = "Error: Improper request - Action param missing";

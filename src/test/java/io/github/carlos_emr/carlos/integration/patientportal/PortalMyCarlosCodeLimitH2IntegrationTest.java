@@ -60,7 +60,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  * FAKE patient's ended code requests (copies of the patient's first, so the schema allows each row) bring the
  * clinic to exactly its cap, or one below it, after the codes were emailed.
  *
- * <p>The schema is the Flyway migrations themselves (V1.0.21/22 for the coordination row, V1.0.83 to V1.0.85),
+ * <p>The schema is the Flyway migrations themselves (V1.0.21/22 for the coordination row, V1.0.84 to V1.0.86),
  * with only what H2 cannot read rewritten: character sets, collations and engines are dropped, {@code BOOLEAN}
  * becomes MariaDB's own {@code TINYINT}, {@code DATE_ADD(x, INTERVAL n SECOND)} becomes H2's {@code DATEADD},
  * the preflight procedures and security-object rows are skipped, and a check constraint whose name another table
@@ -78,8 +78,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 class PortalMyCarlosCodeLimitH2IntegrationTest {
     private static final Path MIGRATIONS = Path.of("database/mysql/migration/common");
     private static final List<String> SCHEMA = List.of("V1.0.21__serialize_missing_lab_routing_creation.sql",
-            "V1.0.22__add_lab_routing_lock_audit_columns.sql", "V1.0.83__mycarlos_accepted_device_approval.sql",
-            "V1.0.84__mycarlos_sender_outbox.sql", "V1.0.85__mycarlos_device_approval_code.sql");
+            "V1.0.22__add_lab_routing_lock_audit_columns.sql", "V1.0.84__mycarlos_accepted_device_approval.sql",
+            "V1.0.85__mycarlos_sender_outbox.sql", "V1.0.86__mycarlos_device_approval_code.sql");
     private static final String SECOND_REQUEST = "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
     private static final String THIRD_REQUEST = "5b2c3d4e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
     private static final String WRONG_CODES_OF = "SELECT wrong_attempts FROM mycarlos_device_approval_code WHERE request_id=?";

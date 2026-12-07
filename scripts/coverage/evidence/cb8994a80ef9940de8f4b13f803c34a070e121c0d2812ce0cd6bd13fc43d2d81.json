@@ -1,0 +1,50 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "c2f8198704da5cb08cc9b9a0cad072d703430c01",
+  "baselineLane": "Java 25 review regressions for CDS 4 archived notes, incomplete ingredient lists, administered dose, strength parsing, and verified import replay. All 3292 cases across 53 suites passed. Measured class files match an independent compilation. Existing numerical targets are retained.",
+  "baselineReportSha256": "27d0ea216cc5b65461ff9b641c6817616f2f327983f87e03289cc5464babebf1",
+  "baselineSourceTree": "0179ef1f8c26844c2ffbd22c6981f3b4c673b067",
+  "baselineTestSourceTree": "6580ee454947d7e329de696472637e76e130f1f5",
+  "comparisonSha256": "2f5ba38cf6ec1e43fecef61a697e5fe0ddf9baaf312039158a701459a63df628",
+  "exclusions": {},
+  "executionDataSha256": "94fa64092be4a824424eec76caed9994035df6cd6cb66674d9321e61f1d550f0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "branches": 96.66666666666667,
+      "instructions": 99.54853273137698,
+      "lines": 100.0,
+      "sourceBlob": "afb0efbfb43bc059f6603e5f85698bad63e6bf37"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "previousEvidenceSha256": "b231f05687ea42dba038a4975eee68fdfb6270367b0b88e85ce462eb63e6cf82",
+      "previousSourceBlob": "7b87ba1e8542340054969bd7e4530e1e49ba6252",
+      "previouslyRequired": {
+        "branches": 94.05940594059406,
+        "instructions": 97.34717416378317,
+        "lines": 97.74011299435028
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "0179ef1f8c26844c2ffbd22c6981f3b4c673b067",
+  "verificationInputs": [
+    {
+      "name": "Archive and prescribing coverage, including boundary cases for stored notes, ingredients, doses and import receipt replay",
+      "selectedProductionClassCount": 1,
+      "selectedProductionClassSetSha256": "898870b4bf73d1005fef6af2a38b80e29eeb2e877b92a491acef4f15cdbb8e71",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3292
+      },
+      "surefireReportSetSha256": "616aa08558dd7fdc8d7f81021bc56376ed15a531a61323bd2dd199a42bcce62d",
+      "surefireXmlFiles": 53
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

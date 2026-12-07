@@ -77,9 +77,12 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         reportLettersDao = mock(ReportLettersDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
+        var tokenLoader = mock(io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader.class);
+        when(tokenLoader.knownTokens()).thenReturn(java.util.Set.of("today"));
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(ReportLettersDao.class, reportLettersDao);
         registerMock(LogLettersDao.class, mock(LogLettersDao.class));
+        registerMock(io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader.class, tokenLoader);
 
         request = new MockHttpServletRequest("POST", "/carlos/report/DeleteLetter");
         request.addParameter("reportID", "7");
@@ -90,8 +93,7 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.reporting"), eq("w"), isNull())).thenReturn(true);
     }
 
     @AfterEach
@@ -138,14 +140,20 @@ class DeletePatientLetters2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse a user who can only read reports")
-    void shouldThrowSecurityException_whenUserCanOnlyReadReports() {
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull())).thenReturn(false);
+    @DisplayName("should refuse a user who only holds _report rights")
+    void shouldThrowSecurityException_whenCallerHasOnlyReportRights() {
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.reporting"), eq("w"), isNull())).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("w"), isNull())).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull())).thenReturn(true);
 
-        assertThatThrownBy(() -> new DeletePatientLetters2Action().execute())
-                .isInstanceOf(SecurityException.class);
+        var action = new DeletePatientLetters2Action();
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess.DENIED_MESSAGE);
 
         verifyNoInteractions(reportLettersDao);
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @ParameterizedTest

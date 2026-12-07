@@ -660,8 +660,9 @@ class DxresearchReport2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should write the description when editCodeDesc.jsp posts it")
+        @DisplayName("should write the description when an administrator posts it")
         void shouldWriteDescription_whenPosted() throws Exception {
+            denyPrivilege("_report", "w");
             getMockRequest().setMethod("POST");
             addEditDescParameters();
 
@@ -674,16 +675,16 @@ class DxresearchReport2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should refuse a posted editDesc from a caller who may only read the report")
-        void shouldRefuseEditDesc_whenCallerLacksReportWrite() {
-            denyPrivilege("_report", "w");
+        @DisplayName("should refuse a posted editDesc from a report writer who lacks administrator write")
+        void shouldRefuseEditDesc_whenCallerLacksAdminWrite() {
+            denyPrivilege("_admin", "w");
             getMockRequest().setMethod("POST");
             addEditDescParameters();
 
             try (MockedStatic<dxQuickListItemsHandler> handler = mockStatic(dxQuickListItemsHandler.class)) {
                 assertThatThrownBy(() -> executeAction(action))
                         .isInstanceOf(SecurityException.class)
-                        .hasMessage("missing required sec object (_report)");
+                        .hasMessage("missing required sec object (_admin)");
                 handler.verifyNoInteractions();
             }
         }

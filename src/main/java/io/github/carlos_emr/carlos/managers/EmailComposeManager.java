@@ -1,5 +1,6 @@
 package io.github.carlos_emr.carlos.managers;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,6 +12,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.validator.EmailValidator;
 import org.apache.logging.log4j.Logger;
 
@@ -238,11 +240,13 @@ public class EmailComposeManager {
         }
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String eFormId : attachedEFormIds) {
-            Path eFormPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.EFORM, Integer.parseInt(eFormId));
-            eFormPDFPath = ownGeneratedPdf(eFormPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(eFormPDFPath.getFileName().toString(), eFormPDFPath.toString(), DocumentType.EFORM, Integer.parseInt(eFormId), getFileSize(eFormPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String eFormId : attachedEFormIds) {
+                Path eFormPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.EFORM, Integer.parseInt(eFormId));
+                eFormPDFPath = ownGeneratedPdf(eFormPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(eFormPDFPath.getFileName().toString(), eFormPDFPath.toString(), DocumentType.EFORM, Integer.parseInt(eFormId), getFileSize(eFormPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }
@@ -287,12 +291,14 @@ public class EmailComposeManager {
         List<String> attachedEDocIds = convertToList(attachedDocuments);
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String eDocId : attachedEDocIds) {
-            Path eDocPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.DOC, Integer.parseInt(eDocId));
-            if (workingDirectory == null) eDocPDFPath = applicationTempFile(eDocPDFPath);
-            eDocPDFPath = ownGeneratedPdf(eDocPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(eDocPDFPath.getFileName().toString(), eDocPDFPath.toString(), DocumentType.DOC, Integer.parseInt(eDocId), getFileSize(eDocPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String eDocId : attachedEDocIds) {
+                Path eDocPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.DOC, Integer.parseInt(eDocId));
+                if (workingDirectory == null) eDocPDFPath = applicationTempFile(eDocPDFPath);
+                eDocPDFPath = ownGeneratedPdf(eDocPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(eDocPDFPath.getFileName().toString(), eDocPDFPath.toString(), DocumentType.DOC, Integer.parseInt(eDocId), getFileSize(eDocPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }
@@ -320,6 +326,77 @@ public class EmailComposeManager {
         } catch (IOException | RuntimeException e) {
             // No file name or path in the message.
             throw new PDFGenerationException("A document could not be copied for the email", e);
+        }
+    }
+
+    /**
+     * Deletes the files of attachments that were prepared for a compose window which then failed.
+     *
+     * <p>Attachment types are prepared one after another, so when a later one is refused (another
+     * patient's record, a missing privilege) or fails to render, the earlier types' PDFs are
+     * already in the application temp tree. (A type that fails part way deletes its own earlier
+     * files, through this method, before the failure reaches the caller.) The window gets its draft
+     * back for a retry, and each retry renders them again; without this they stay until
+     * {@code ApplicationTempPurgeJob} sweeps them. Only files inside the application temp tree are
+     * deleted (the attachment preview's own rule), so a stored document can never be. A file that
+     * cannot be deleted is logged with its exception class only, never its path, and left to the
+     * purge job.</p>
+     *
+     * @param prepared List&lt;EmailAttachment&gt; the attachments prepared so far; {@code null} or empty
+     *        does nothing
+     */
+    public void discardPreparedAttachments(List<EmailAttachment> prepared) {
+        if (prepared == null) {
+            return;
+        }
+        for (EmailAttachment attachment : prepared) {
+            discardPreparedAttachment(attachment);
+        }
+    }
+
+    private void discardPreparedAttachment(EmailAttachment attachment) {
+        String filePath = attachment == null ? null : attachment.getFilePath();
+        if (filePath == null || filePath.isBlank()) {
+            return;
+        }
+        File owned;
+        try {
+            // The checked, canonical file is the one deleted, never the path as stored.
+            owned = validatePreparedAttachmentPath(filePath);
+        } catch (SecurityException _) {
+            return;
+        }
+        try {
+            nioFileManager.deleteTempFile(owned.getPath());
+        } catch (RuntimeException e) {
+            logger.warn("A prepared email attachment could not be deleted; causeType={}", e.getClass().getName());
+        }
+    }
+
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "File construction performs no I/O. "
+            + "The validator returns a canonical path within a CARLOS-owned temp subtree.")
+    private static File validatePreparedAttachmentPath(String filePath) {
+        return PathValidationUtils.validateApplicationTempPath(new File(filePath));
+    }
+
+    /** One attachment type's render loop, filling that type's list. */
+    @FunctionalInterface
+    private interface AttachmentLoop {
+        void run() throws PDFGenerationException;
+    }
+
+    /**
+     * Runs one attachment type's render loop. If it fails part way, the files it already put in
+     * {@code emailAttachments} are deleted before the same failure goes on: that list is never
+     * returned, so the caller's clean-up cannot reach them.
+     */
+    private void renderOrDiscard(List<EmailAttachment> emailAttachments, AttachmentLoop loop)
+            throws PDFGenerationException {
+        try {
+            loop.run();
+        } catch (PDFGenerationException | RuntimeException e) {
+            discardPreparedAttachments(emailAttachments);
+            throw e;
         }
     }
 
@@ -363,11 +440,13 @@ public class EmailComposeManager {
         List<String> attachedLabIds = convertToList(attachedLabs);
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String labId : attachedLabIds) {
-            Path labPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.LAB, Integer.parseInt(labId));
-            labPDFPath = ownGeneratedPdf(labPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(labPDFPath.getFileName().toString(), labPDFPath.toString(), DocumentType.LAB, Integer.parseInt(labId), getFileSize(labPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String labId : attachedLabIds) {
+                Path labPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.LAB, Integer.parseInt(labId));
+                labPDFPath = ownGeneratedPdf(labPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(labPDFPath.getFileName().toString(), labPDFPath.toString(), DocumentType.LAB, Integer.parseInt(labId), getFileSize(labPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }
@@ -417,11 +496,13 @@ public class EmailComposeManager {
         List<String> attachedHRMIds = convertToList(attachedHRMDocuments);
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String hrmId : attachedHRMIds) {
-            Path hrmPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.HRM, Integer.parseInt(hrmId));
-            hrmPDFPath = ownGeneratedPdf(hrmPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(hrmPDFPath.getFileName().toString(), hrmPDFPath.toString(), DocumentType.HRM, Integer.parseInt(hrmId), getFileSize(hrmPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String hrmId : attachedHRMIds) {
+                Path hrmPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.HRM, Integer.parseInt(hrmId));
+                hrmPDFPath = ownGeneratedPdf(hrmPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(hrmPDFPath.getFileName().toString(), hrmPDFPath.toString(), DocumentType.HRM, Integer.parseInt(hrmId), getFileSize(hrmPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }
@@ -474,11 +555,13 @@ public class EmailComposeManager {
         List<String> attachedFormIds = convertToList(attachedForms);
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
-        for (String formId : attachedFormIds) {
-            Path formPDFPath = formsManager.renderForm(request, response, Integer.parseInt(formId), demographicId);
-            formPDFPath = ownGeneratedPdf(formPDFPath, workingDirectory);
-            emailAttachments.add(new EmailAttachment(formPDFPath.getFileName().toString(), formPDFPath.toString(), DocumentType.FORM, Integer.parseInt(formId), getFileSize(formPDFPath)));
-        }
+        renderOrDiscard(emailAttachments, () -> {
+            for (String formId : attachedFormIds) {
+                Path formPDFPath = formsManager.renderForm(request, response, Integer.parseInt(formId), demographicId);
+                formPDFPath = ownGeneratedPdf(formPDFPath, workingDirectory);
+                emailAttachments.add(new EmailAttachment(formPDFPath.getFileName().toString(), formPDFPath.toString(), DocumentType.FORM, Integer.parseInt(formId), getFileSize(formPDFPath)));
+            }
+        });
 
         return emailAttachments;
     }

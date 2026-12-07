@@ -71,14 +71,12 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should encode the drug id the card writes into its script block")
-    void shouldEncodeGcnCode_inScriptBlock() throws IOException {
+    @DisplayName("should choose the correct name field for a zero-GCN brand-name prescription")
+    void shouldUseRecordedIdentity_whenChoosingTheDrugNameAndEditor() throws IOException {
         String jsp = Files.readString(PRESCRIBE_JSP, StandardCharsets.UTF_8);
-
-        // createNewRx no longer Java-escapes the drug id it stores, so the page encodes it here.
-        assertThat(jsp)
-                .doesNotContain("var gcn_val=\"<%=gcnCode%>\";")
-                .contains("var gcn_val=\"<carlos:encode value='<%= gcnCode %>' context=\"javaScriptBlock\"/>\";");
+        assertThat(jsp).contains("boolean customDrug = rx.usesCustomNameEditor()", "if (customDrug)", "<%if(customDrug){%>",
+                "drugName = rx.getPrescribingName()")
+                .doesNotContain("gcn_val", "equals(gcnCode)");
     }
 
     @Test

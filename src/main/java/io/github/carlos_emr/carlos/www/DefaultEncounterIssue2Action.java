@@ -137,6 +137,11 @@ public class DefaultEncounterIssue2Action extends ActionSupport {
     }
 
     public String save() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         String issueNames = request.getParameter("issueNames");
         if (issueNames == null || issueNames.length() == 0) {
             return "list";
@@ -204,6 +209,11 @@ public class DefaultEncounterIssue2Action extends ActionSupport {
     }
 
     public String remove() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         String issueNames = request.getParameter("issueNames");
         if (issueNames == null || issueNames.length() == 0) {
             return "list";

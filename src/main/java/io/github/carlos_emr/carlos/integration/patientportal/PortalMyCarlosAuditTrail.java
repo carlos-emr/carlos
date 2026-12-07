@@ -21,6 +21,7 @@ final class PortalMyCarlosAuditTrail {
     static final String DEVICE_REMOVED = "mycarlosDeviceRemoved";
     static final String DELIVERY_SEND = "mycarlosDeliverySend";
     static final String DELIVERY_RETRY = "mycarlosDeliveryRetry";
+    static final String READINESS = "mycarlosReadiness";
     /** The provider recorded for an approval imported from the portal: no staff member acted in CARLOS. */
     static final String SYSTEM_PROVIDER = "-1";
 
@@ -40,5 +41,19 @@ final class PortalMyCarlosAuditTrail {
      */
     static void delivery(LoggedInInfo info, String content, int demographicNo, String deliveryId, String detail) {
         LogAction.addLogSynchronous(info, LogConst.EXPORT, content, deliveryId, Integer.toString(demographicNo), detail);
+    }
+
+    /**
+     * The myCarlos on-switch state for one level, written when it changes (so enabling, switching off, a failed check and
+     * the return to ready each leave one entry, not one per request). {@code mode} is {@code off}, {@code demo},
+     * {@code clinic} or {@code invalid}; {@code outcome} is {@code ready}, {@code off} or {@code failed:<row id>}: fixed
+     * words, never a value or a secret. {@code goLiveRef} is the operator's free-text approval reference (already limited to
+     * printable text of at most 200 characters), logged so the person who turned the feature on is on record. The provider
+     * is the system: the change comes from a configuration edit, not from a person acting in CARLOS.
+     */
+    static void readiness(String mode, String level, String outcome, String goLiveRef) {
+        String data = "mode=" + mode + " level=" + level + " outcome=" + outcome
+                + (goLiveRef == null ? "" : " goLiveRef=" + io.github.carlos_emr.carlos.utility.LogSafe.sanitize(goLiveRef, 200));
+        LogAction.addLog(SYSTEM_PROVIDER, LogConst.UPDATE, READINESS, null, null, null, data);
     }
 }

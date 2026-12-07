@@ -51,6 +51,27 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class RxDrugDataMonographNullUnitTest {
 
     @Test
+    void shouldOmitMedicationData_whenFormattingDrugReferenceDiagnostics() {
+        RxDrugData data = new RxDrugData();
+        var monograph = data.new DrugMonograph();
+        var component = monograph.new DrugComponent();
+        var result = data.new MinDrug();
+        var search = data.new DrugSearch();
+        var tag = data.new Tag();
+        monograph.name = "Fixture medication";
+        component.name = monograph.name;
+        result.name = monograph.name;
+        search.errorMessage = monograph.name;
+        tag.language = "Fixture language";
+
+        assertThat(monograph).hasToString("DrugMonograph[protected]");
+        assertThat(component).hasToString("DrugComponent[protected]");
+        assertThat(result).hasToString("MinDrug[protected]");
+        assertThat(search).hasToString("DrugSearch[protected]");
+        assertThat(tag).hasToString("Tag[protected]");
+    }
+
+    @Test
     @DisplayName("should build an empty monograph when DrugRef returns no record")
     void shouldBuildEmptyMonograph_whenDrugRefReturnsNoRecord() {
         assertThatCode(() -> new RxDrugData().new DrugMonograph(null))

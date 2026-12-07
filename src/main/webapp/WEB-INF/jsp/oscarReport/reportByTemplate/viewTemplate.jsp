@@ -57,6 +57,7 @@
         <script src="${pageContext.servletContext.contextPath}/library/jquery/jquery-compat.js"></script>
         <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
 
+        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
     </head>
     <%
         String templateid = request.getParameter("templateid");
@@ -69,8 +70,9 @@
         pageContext.setAttribute("curreport", curreport);
     %>
 
-    <body>
+    <body class="rbt-page">
 
+    <%@ include file="rbtAuthoring.jspf" %>
     <%@ include file="rbtTopNav.jspf" %>
     <h3>
         ${carlos:forHtml(curreport.title)}<br/>
@@ -89,11 +91,11 @@
     <div id="viewTemplateActions" class="form-actions noprint">
         <input type="button" class="btn btn-secondary" value="Back" onclick="javascript: window.history.back();return false;"/>
         <input type="button" class="btn btn-secondary" value="Print" onclick="javascript: window.print();"/>
-        <%-- Template changes need _report write (ManageTemplates2Action); readers do not get controls that would only end in a security error. --%>
-        <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
+        <%-- Template changes require _admin or _admin.reporting write. --%>
+        <% if (rbtCanAuthor) { %>
         <input type="button" class="btn btn-primary" value="Edit"
                onclick="document.location='<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewAddEditTemplate?templateid=<carlos:encode value='<%= templateid %>' context="uriComponent"/>&opentext=1'"/>
-        </security:oscarSec>
+        <% } %>
     </div>
 
 </html>
