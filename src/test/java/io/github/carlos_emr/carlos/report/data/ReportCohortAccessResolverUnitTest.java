@@ -324,6 +324,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
              var stmt = setup.createStatement()) {
             stmt.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, last_name VARCHAR(64))");
             stmt.execute("INSERT INTO demographic VALUES (101, 'AllowedPatient'), (102, 'LockedPatient')");
+            stmt.execute("CREATE TABLE measurements (id INT PRIMARY KEY, demographic_no INT, dataField VARCHAR(64))");
+            stmt.execute("INSERT INTO measurements VALUES (1, 102, 'LockedPatientReading')");
 
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
             io.github.carlos_emr.carlos.model.security.Secobjprivilege deny102 =
@@ -365,6 +367,10 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
                     "SELECT d1.demographic_no, d2.last_name FROM demographic d1 JOIN demographic d2 ON d1.demographic_no = 101",
                     props, "999998"))
                     .isInstanceOf(QueryByExampleAccessDeniedException.class);
+            assertThatThrownBy(() -> data.execute("""
+                    SELECT d.demographic_no, m.dataField FROM demographic d
+                    JOIN measurements m ON m.demographic_no = 102 WHERE d.demographic_no = 101
+                    """, props, "999998")).isInstanceOf(QueryByExampleAccessDeniedException.class);
         }
     }
 

@@ -182,6 +182,36 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldCountAQuarterHourOnlyWhenItIsFreeFromStartToFinish() {
+        var template = new ScheduleTemplate();
+        template.setTimecode("_".repeat(36) + "AAA" + "_".repeat(57));
+        var schedule = new ScheduleDate();
+        schedule.setProviderNo("999998");
+        schedule.setDate(Date.valueOf("2026-08-01"));
+        var booked = new Appointment();
+        booked.setStartTime(Time.valueOf("09:05:00"));
+        booked.setEndTime(Time.valueOf("09:09:00"));
+        when(scheduleTemplateDao.findSchedules(any(), eq(List.of("999998"))))
+                .thenReturn(List.<Object[]>of(new Object[]{template, schedule}));
+        when(appointmentDao.findByProviderAndDayandNotStatus("999998", schedule.getDate(), "C"))
+                .thenReturn(List.of(booked));
+        var request = new MockHttpServletRequest();
+        request.setParameter("templateId", "1");
+        request.setParameter("date_from", "2026-08-01");
+        request.setParameter("scheduleSymbols:list", "A");
+        request.setParameter("provider_no:list", "999998");
+        request.setParameter("apptLength", "15");
+
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat((String) request.getAttribute("resultsethtml")).contains("There are no 3rd appointments available");
+
+        when(scheduleTemplateDao.findSchedules(any(), eq(List.of("999998"))))
+                .thenThrow(new IllegalStateException("Lookup failed"));
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();
+        assertThat(request.getAttribute("errormsg")).isEqualTo("Could not load appointment availability. Please try again.");
+    }
+
+    @Test
     @DisplayName("ThirdApptTimeReporter rejects invalid apptLength or missing date_from")
     void shouldRejectInvalidParameters_inThirdApptTimeReporter() {
         MockHttpServletRequest request = new MockHttpServletRequest();

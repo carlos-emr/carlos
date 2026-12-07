@@ -53,12 +53,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import net.sf.jsqlparser.JSQLParserException;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
-import net.sf.jsqlparser.schema.Table;
-import net.sf.jsqlparser.statement.Statement;
-import net.sf.jsqlparser.statement.select.Select;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /**
  * Validates and executes Query-by-Example SQL for authorized report users.
@@ -273,9 +267,9 @@ public class RptByExampleData {
             Set<Integer> deniedPatients = PatientReadAccess.deniedPatients(
                     security, loggedInInfo, "_demographic", SecurityInfoManager.READ);
             if (!deniedPatients.isEmpty()) {
-                if (referencesMultipleDemographicTables(trustedSql.sql())) {
+                if (!QueryByExampleSqlValidator.hasIndependentlyScopedDemographicRows(trustedSql.sql())) {
                     throw new QueryByExampleAccessDeniedException(
-                            new SQLException("Restricted QBE queries may not join multiple demographic table references"));
+                            new SQLException("Patient-restricted QBE queries must select individual rows from the demographic table"));
                 }
                 enforcePatientLockouts = true;
             }
@@ -343,30 +337,6 @@ public class RptByExampleData {
             }
         }
         return -1;
-    }
-
-    private static boolean referencesMultipleDemographicTables(String sql) {
-        try {
-            Statement stmt = CCJSqlParserUtil.parse(sql);
-            if (!(stmt instanceof Select select)) {
-                return true;
-            }
-            final int[] demoCount = {0};
-            TablesNamesFinder<Void> counter = new TablesNamesFinder<>() {
-                @Override
-                public <S> Void visit(Table table, S context) {
-                    if (table != null && table.getName() != null
-                            && "demographic".equals(asciiLower(table.getName().replace("`", "").trim()))) {
-                        demoCount[0]++;
-                    }
-                    return super.visit(table, context);
-                }
-            };
-            counter.getTables((Statement) select);
-            return demoCount[0] > 1;
-        } catch (JSQLParserException | RuntimeException _) {
-            return true;
-        }
     }
 
     private static Integer parsePositiveInt(String raw) {

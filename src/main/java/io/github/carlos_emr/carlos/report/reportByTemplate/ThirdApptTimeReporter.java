@@ -152,31 +152,22 @@ public class ThirdApptTimeReporter implements Reporter {
                         codePos++, iTotalMin += duration) {
                     String code = timecodes.substring(codePos, codePos + 1);
 
+                    int slotEnd = iTotalMin + duration;
                     while (apptIndex < sortedAppts.size()) {
                         Appointment appt = sortedAppts.get(apptIndex);
                         int startMin = parseMinutesOfDay(appt.getStartTime());
-                        if (startMin < 0 || startMin < iTotalMin) {
-                            int endMin = parseMinutesOfDay(appt.getEndTime());
-                            if (endMin > latestApptMin) {
-                                latestApptMin = endMin;
-                            }
-                            apptIndex++;
-                        } else if (startMin == iTotalMin) {
-                            int endMin = parseMinutesOfDay(appt.getEndTime());
-                            if (endMin > latestApptMin) {
-                                latestApptMin = endMin;
-                            }
-                            apptIndex++;
-                        } else {
+                        if (startMin >= slotEnd) {
                             break;
                         }
+                        latestApptMin = Math.max(latestApptMin, parseMinutesOfDay(appt.getEndTime()));
+                        apptIndex++;
                     }
 
                     boolean codeMatch = false;
                     for (String schedSymbol : schedSymbols) {
                         if (code.equals(schedSymbol)) {
                             codeMatch = true;
-                            if (iTotalMin > latestApptMin) {
+                            if (iTotalMin >= latestApptMin) {
                                 unbooked += duration;
                                 if (unbooked >= apptLength) {
                                     unbooked = 0;
@@ -207,7 +198,10 @@ public class ThirdApptTimeReporter implements Reporter {
                 numDays = (int) (Math.abs(thirdDate.getTime() - startDate.getTime()) / msInDay);
             }
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            MiscUtils.getLogger().error("Could not load third-appointment availability", e);
+            request.setAttribute("errormsg", "Could not load appointment availability. Please try again.");
+            request.setAttribute("templateid", templateId);
+            return false;
         }
 
         String thirdDateStr = thirdDate == null ? "" : ConversionUtils.toDateString(thirdDate);
