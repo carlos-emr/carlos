@@ -377,6 +377,16 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecognizeOnlyTheAsciiDemographicIdentifierForRestrictedQbe() {
+        assertThat(DemographicReportScope.hasIndependentlyScopedDemographicRows(
+                "SELECT demographic_no FROM `DEMOGRAPHIC`")).isTrue();
+        assertThat(DemographicReportScope.hasIndependentlyScopedDemographicRows(
+                "SELECT demographic_no FROM `demographıc`")).isFalse();
+        assertThat(DemographicReportScope.hasIndependentlyScopedDemographicRows(
+                "SELECT demographic_no FROM `demo``graphic`")).isFalse();
+    }
+
+    @Test
     void shouldIgnoreRowsWithMissingOrInvalidPatientNumbersWhenApplyingReportScope() throws Exception {
         String url = "jdbc:h2:mem:qbe_invalid_id_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
         try (Connection setup = DriverManager.getConnection(url, "sa", ""); var statement = setup.createStatement()) {

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.report.data;
 
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
@@ -20,7 +21,8 @@ final class DemographicReportScope {
         try {
             Statement parsed = CCJSqlParserUtil.parse(sql);
             if (!(parsed instanceof PlainSelect select) || !(select.getFromItem() instanceof Table table)
-                    || !"demographic".equalsIgnoreCase(table.getName().replace("`", ""))
+                    || !(AsciiStrings.equalsIgnoreCase("demographic", table.getName())
+                         || AsciiStrings.equalsIgnoreCase("`demographic`", table.getName()))
                     || select.getJoins() != null || select.getWithItemsList() != null
                     || select.getGroupBy() != null || select.getHaving() != null || select.getLimit() != null
                     || select.getOffset() != null || select.getFetch() != null) {
