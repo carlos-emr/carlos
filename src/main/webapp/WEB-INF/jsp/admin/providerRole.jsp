@@ -222,30 +222,13 @@
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotAdded"), encodedRoleNew, SafeEncode.forHtml(number));
         }
     } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
-// delete the role
         String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
         String roleId = request.getParameter("roleId");
         String roleOld = request.getParameter("roleOld");
-        String roleNew = request.getParameter("roleNew");
         String encodedRoleOld = SafeEncode.forHtml(roleOld);
 
-        if (!targetValidator.mayAdministerProvider(loggedInInfo, number)) {
-            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-        }
-
-        List secUserRoles = secUserRoleDao.findByProviderNo(number);
-
-        if (secUserRoles != null) {
-            Iterator listIterator = secUserRoles.iterator();
-            while (listIterator.hasNext()) {
-                Secuserrole secUserRole = (Secuserrole) listIterator.next();
-                if (secUserRole.getId() == Integer.parseInt(roleId.trim())) {
-                    if (secUserRole.getRoleName() != null && !targetValidator.mayAssignRole(loggedInInfo, secUserRole.getRoleName())) {
-                        throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-                    }
-                    secUserRoleDao.deleteById(secUserRole.getId());
-                    msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
-                    listIterator.remove();
+        if (roleUpdates.delete(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld)) {
+            msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
 
             RecycleBin recycleBin = new RecycleBin();
             recycleBin.setProviderNo(curUser_no);
@@ -257,45 +240,23 @@
 
             LogAction.addLog(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip);
 
-                if( newCaseManagement && caisiProgram != null) {
-
-                    // get the role identifier
-                    String roleName = secUserRole.getRoleName();
-                    Long roleIdentifier = Long.valueOf(secRoleDao.findByName(roleName).getId());
-                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(caisiProgram), roleIdentifier);
-
-                    /* Try to assign a new primary role in programProvider if the role being deleted is a primary role
-                     * AND a single role remains after deletion.
-                     */
-                    if(programProvider != null && ! secUserRoles.isEmpty()) {
-						// select the next user role in the list to set as primary
-                        secUserRole = (Secuserrole) secUserRoles.get(0);
-                        roleName = secUserRole.getRoleName();
-                        roleIdentifier = Long.valueOf(secRoleDao.findByName(roleName).getId());
-						programProvider.setRoleId(roleIdentifier);
+            if (newCaseManagement && caisiProgram != null) {
+                Long roleIdentifier = Long.valueOf(secRoleDao.findByName(roleOld).getId());
+                ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(caisiProgram), roleIdentifier);
+                if (programProvider != null) {
+                    List<Secuserrole> remainingRoles = secUserRoleDao.findByProviderNo(number);
+                    if (remainingRoles.isEmpty()) {
+                        programProviderDao.deleteProgramProvider(programProvider.getId());
+                    } else {
+                        String remainingRole = remainingRoles.get(0).getRoleName();
+                        programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(remainingRole).getId()));
                         programProviderDao.saveProgramProvider(programProvider);
                     }
-
-					/* delete the primary role only, then let the primary role
-                     * detector prompt the user for a new primary role if there
-                     * are multiple roles remaining.
-                     */
-                    else if(programProvider != null) {
-                        programProviderDao.deleteProgramProvider(programProvider.getId());
                 }
-
-					else {
-						// do nothing
-                    }
             }
-
-            }
-        }
-
         } else {
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
         }
-
     }
 
     String keyword = request.getParameter("keyword") != null ? request.getParameter("keyword") : "";

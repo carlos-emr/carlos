@@ -228,6 +228,30 @@ class FacilityManager2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveHicAndRegistrySettings_whenTheStandardFormRenamesAFacility() {
+        dispatch("POST", "save");
+        grant("w");
+        var existing = new Facility("FAKE Original", "FAKE description");
+        existing.setId(3);
+        existing.setHic(true);
+        existing.setEnableHealthNumberRegistry(true);
+        when(facilities.find(Integer.valueOf(3))).thenReturn(existing);
+        var posted = new FacilityFormDto();
+        posted.setName("FAKE Renamed");
+        posted.setDescription("FAKE description");
+        var action = spy(new FacilityManager2Action());
+        doReturn("Facility saved").when(action).getText(anyString(), anyString());
+        action.setFacility(posted);
+
+        assertThat(action.execute()).isEqualTo("list");
+
+        verify(facilities).merge(existing);
+        assertThat(existing.getName()).isEqualTo("FAKE Renamed");
+        assertThat(existing.isHic()).isTrue();
+        assertThat(existing.isEnableHealthNumberRegistry()).isTrue();
+    }
+
+    @Test
     @DisplayName("should save a new facility posted by an administration writer")
     void shouldPersistFacility_whenSaveIsPostedWithAdministrationWrite() {
         dispatch("POST", "save");

@@ -151,7 +151,7 @@ public class UserAdminTargetValidator {
     public boolean isSiteScoped(LoggedInInfo actor) {
         return actor != null
                 && IsPropertiesOn.isMultisitesEnable()
-                && securityInfoManager.hasPrivilege(actor, SITE_ACCESS_PRIVACY, SecurityInfoManager.READ, null);
+                && securityInfoManager.hasPrivilegeOrThrow(actor, SITE_ACCESS_PRIVACY, SecurityInfoManager.READ, null);
     }
 
     /**
@@ -455,15 +455,14 @@ public class UserAdminTargetValidator {
             }
         }
 
-        boolean hasSitePrivacy = securityInfoManager.hasPrivilege(
-                actor, SITE_ACCESS_PRIVACY, SecurityInfoManager.READ, null);
+        boolean siteScoped = isSiteScoped(actor);
         List<String> filtered = AssignableRoles.filter(
                 allRoleNames,
-                hasSitePrivacy,
+                siteScoped,
                 IsPropertiesOn.isMultisitesEnable(),
                 CarlosProperties.getInstance().getProperty(MULTIOFFICE_ADMIN_ROLE_PROP, ""));
 
-        if (isSuperAdmin(actor)) {
+        if (isFullAdmin(actor) && !siteScoped) {
             return filtered;
         }
 

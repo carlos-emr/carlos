@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -212,7 +213,7 @@ class UserAdminTargetValidatorUnitTest {
         void enableMultisiteSiteScope() {
             CarlosProperties.getInstance().setProperty("multisites", "on");
             when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(true);
             when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of(site(1)));
             when(siteDao.getActiveSitesByProviderNo("200")).thenReturn(List.of(site(1)));
             when(siteDao.getActiveSitesByProviderNo("300")).thenReturn(List.of(site(2)));
@@ -234,6 +235,15 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAdministerProvider(actor, "206")).isTrue();
             assertThat(validator.mayAdministerProvider(actor, "-1")).isFalse();
             assertThat(validator.mayAdministerProvider(actor, " ")).isFalse();
+        }
+
+        @Test
+        void shouldFailClosed_whenSitePrivacyPolicyCannotBeRead() {
+            var failure = new IllegalStateException("Site policy unavailable");
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenThrow(failure);
+
+            assertThatThrownBy(() -> validator.isSuperAdmin(actor)).isSameAs(failure);
+            assertThatThrownBy(() -> validator.mayAdministerProvider(actor, "300")).isSameAs(failure);
         }
 
         @Test
@@ -264,7 +274,7 @@ class UserAdminTargetValidatorUnitTest {
             when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of());
             assertThat(validator.filterAdministrableProviderNos(actor, List.of("200"))).isEmpty();
             assertThat(validator.sharesActiveSiteWith(actor, "200")).isFalse();
-            when(securityInfoManager.hasPrivilege(actor, "_site_access_privacy", "r", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(false);
             assertThat(validator.filterAdministrableProviderNos(actor, java.util.Arrays.asList("200", null)))
                     .containsExactly("200");
         }

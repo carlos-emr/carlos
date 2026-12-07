@@ -28,20 +28,27 @@ public class ProviderRoleUpdateService {
 
     @Transactional
     public boolean replace(LoggedInInfo actor, String providerNo, int roleId, String previousRole, String replacement) {
-        lockProviderAndCheckScope(actor, providerNo);
-        Secuserrole current = entityManager.find(Secuserrole.class, roleId, LockModeType.PESSIMISTIC_WRITE);
+        Secuserrole current = lockRoleAndCheckScope(actor, providerNo, roleId);
         if (current == null) {
             return false;
         }
-        if (!providerNo.equals(current.getProviderNo())
-                || (current.getRoleName() != null && !targets.mayAssignRole(actor, current.getRoleName()))
-                || !targets.mayAssignRole(actor, replacement)) {
+        if (!targets.mayAssignRole(actor, replacement)) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
         if (!Objects.equals(previousRole, current.getRoleName())) {
             return false;
         }
         roles.updateRoleName(roleId, replacement);
+        return true;
+    }
+
+    @Transactional
+    public boolean delete(LoggedInInfo actor, String providerNo, int roleId, String previousRole) {
+        Secuserrole current = lockRoleAndCheckScope(actor, providerNo, roleId);
+        if (current == null || !Objects.equals(previousRole, current.getRoleName())) {
+            return false;
+        }
+        roles.deleteById(roleId);
         return true;
     }
 
@@ -56,6 +63,16 @@ public class ProviderRoleUpdateService {
         row.setRoleName(roleName);
         row.setActiveyn(1);
         roles.save(row);
+    }
+
+    private Secuserrole lockRoleAndCheckScope(LoggedInInfo actor, String providerNo, int roleId) {
+        lockProviderAndCheckScope(actor, providerNo);
+        Secuserrole current = entityManager.find(Secuserrole.class, roleId, LockModeType.PESSIMISTIC_WRITE);
+        if (current != null && (!providerNo.equals(current.getProviderNo())
+                || (current.getRoleName() != null && !targets.mayAssignRole(actor, current.getRoleName())))) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+        return current;
     }
 
     private void lockProviderAndCheckScope(LoggedInInfo actor, String providerNo) {

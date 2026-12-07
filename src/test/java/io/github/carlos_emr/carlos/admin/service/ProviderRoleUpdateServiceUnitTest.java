@@ -48,6 +48,32 @@ class ProviderRoleUpdateServiceUnitTest {
     }
 
     @Test
+    void shouldLeaveAReplacementIntact_whenDeletingFromAStaleRoleForm() {
+        var replacement = lockedRole("doctor");
+        when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
+
+        assertThat(service.delete(actor, "74", 12, "nurse")).isFalse();
+
+        assertThat(replacement.getRoleName()).isEqualTo("doctor");
+        verifyNoInteractions(roles);
+    }
+
+    @Test
+    void shouldDeleteOnlyTheRoleConfirmedUnderTheProviderAndAssignmentLocks() {
+        lockedRole("nurse");
+        when(scope.mayAssignRole(actor, "nurse")).thenReturn(true);
+
+        assertThat(service.delete(actor, "74", 12, "nurse")).isTrue();
+
+        var order = inOrder(entityManager, scope, roles);
+        order.verify(entityManager).find(ProviderData.class, "74", LockModeType.PESSIMISTIC_WRITE);
+        order.verify(scope).mayAdministerProvider(actor, "74");
+        order.verify(entityManager).find(Secuserrole.class, 12, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(scope).mayAssignRole(actor, "nurse");
+        order.verify(roles).deleteById(12);
+    }
+
+    @Test
     void shouldOnlyWriteIfTheLockedRoleMatchesTheSubmittedVersionAndScope() {
         lockedRole("nurse");
         when(scope.mayAssignRole(actor, "nurse")).thenReturn(true);

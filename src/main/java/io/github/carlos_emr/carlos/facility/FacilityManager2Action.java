@@ -195,8 +195,12 @@ public class FacilityManager2Action extends ActionSupport {
         facility.setOrgId(dto.getOrgId());
         facility.setSectorId(dto.getSectorId());
         facility.setRxInteractionWarningLevel(dto.getRxInteractionWarningLevel());
-        facility.setHic(WebUtils.isChecked(request, "facility.hic"));
-        facility.setEnableHealthNumberRegistry(WebUtils.isChecked(request, "facility.enableHealthNumberRegistry"));
+        if (!isUpdate || request.getParameter("facility.hic") != null) {
+            facility.setHic(WebUtils.isChecked(request, "facility.hic"));
+        }
+        if (!isUpdate || request.getParameter("facility.enableHealthNumberRegistry") != null) {
+            facility.setEnableHealthNumberRegistry(WebUtils.isChecked(request, "facility.enableHealthNumberRegistry"));
+        }
         facility.setEnableDigitalSignatures(WebUtils.isChecked(request, "facility.enableDigitalSignatures"));
 
         if (!isUpdate) facilityDao.persist(facility);

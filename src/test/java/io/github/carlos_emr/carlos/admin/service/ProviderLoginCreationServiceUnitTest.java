@@ -421,6 +421,7 @@ class ProviderLoginCreationServiceUnitTest {
             property("multisites", "on");
             when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(admin, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(admin, "_site_access_privacy", "r", null)).thenReturn(true);
             Site siteOne = new Site();
             siteOne.setSiteId(1);
             Site siteTwo = new Site();
@@ -481,7 +482,7 @@ class ProviderLoginCreationServiceUnitTest {
             property("multisites", "on");
             property("multioffice.admin.role.name", "siteroot");
             when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(admin, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(admin, "_site_access_privacy", "r", null)).thenReturn(true);
 
             assertThat(service.assignableRoleNames(admin))
                     .containsExactly("doctor", "receptionist");
