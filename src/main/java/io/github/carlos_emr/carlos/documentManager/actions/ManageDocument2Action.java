@@ -1299,7 +1299,11 @@ public class ManageDocument2Action extends ActionSupport {
             // carries EDoc's save timestamp in front of "link"; matching the bare name sent every
             // saved link to the sandboxed viewer, where the meta refresh is refused.
             if (DocumentLink.isStoredLinkFileName(filename)) {
-                docxml = DocumentLink.upgradeLegacyRedirectHtml(docxml).orElse(docxml);
+                Optional<String> upgraded = DocumentLink.upgradeLegacyRedirectHtml(docxml);
+                // A former link page's script cannot run in the sandboxed viewer, so one whose
+                // address cannot be made a redirect would open blank: show its address instead.
+                docxml = upgraded.isPresent() ? upgraded.get()
+                        : DocumentLink.legacyLinkNoticeHtml(docxml, legacyLinkNotice()).orElse(docxml);
                 if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
                     response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);
                     request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
@@ -1348,6 +1352,15 @@ public class ManageDocument2Action extends ActionSupport {
         try (ServletOutputStream outs = response.getOutputStream()) {
             outs.write(contentBytes); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- binary document download with validated content-type
             outs.flush();
+        }
+    }
+
+    /** The explanation shown with a former link's address that cannot be opened, in the user's language. */
+    private String legacyLinkNotice() {
+        try {
+            return ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("dms.link.legacyUnopenable");
+        } catch (MissingResourceException e) {
+            return "This link cannot be opened: the address saved with it is not a valid http:// or https:// web address. The saved address is:";
         }
     }
 

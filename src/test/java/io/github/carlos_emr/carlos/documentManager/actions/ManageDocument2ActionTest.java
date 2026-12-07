@@ -2468,6 +2468,43 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
 
+    @Test
+    @DisplayName("should open the https address of a former link the old action prefixed with http://")
+    void shouldRedirectToTheHttpsAddress_whenAFormerLinkCarriesTheAddedHttpPrefix() throws Exception {
+        prepareDisplayDocument("20261207161206link", "text/html",
+                "<script type=\"text/javascript\" language=\"Javascript\">\n"
+                        + "window.location='http://https://example.org/Shared Documents/a.pdf'\n</script>");
+
+        action.display();
+
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.LINK_REDIRECT_CSP);
+        assertThat(response.getContentAsString()).isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink
+                .toRedirectHtml("https://example.org/Shared%20Documents/a.pdf"));
+    }
+
+    @Test
+    @DisplayName("should name the saved address of a former link that cannot be opened instead of a blank page")
+    void shouldShowTheSavedAddress_whenAFormerLinkCannotBeOpened() throws Exception {
+        prepareDisplayDocument("20261207161206link", "text/html",
+                "<script type=\"text/javascript\" language=\"Javascript\">\nwindow.location='http://exa mple.org/x'\n</script>");
+
+        action.display();
+
+        String notice = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale())
+                .getString("dms.link.legacyUnopenable");
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getContentAsString())
+                .contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
+                .contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
+                        "<p>" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(notice) + "</p>"))
+                .contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute("<code>http://exa mple.org/x</code>"))
+                .doesNotContain("window.location");
+        assertThat(request.getAttribute(
+                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                .isNull();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"20261207161206html", "html", "20261207161206link.html", "x20261207161206link", "2026120716link"})
     @DisplayName("should keep a redirect page in the sandboxed viewer when Add Link did not store it")
