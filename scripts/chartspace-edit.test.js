@@ -57,7 +57,7 @@ test('setSetting keeps allowed values and drops the entry once only defaults are
 });
 
 test('setSetting resets a value outside the lists to the default, as the server would', () => {
-  const bad = [['color', 'red'], ['color', '#abc'], ['rows', 0], ['rows', 31], ['rows', 2.5], ['text', 'md'],
+  const bad = [['color', 'red'], ['color', '#abc'], ['rows', -1], ['rows', 31], ['rows', 2.5], ['text', 'md'],
     ['text', 'huge'], ['bold', 'true'], ['mode', 'hidden']];
   bad.forEach(([key, value]) => {
     assert.equal(edit.setSetting(BASE, 'ticklers', key, value).boxes.ticklers, undefined, key + '=' + value);
@@ -112,4 +112,9 @@ test('removeWidget removes its place, settings and definition, and leaves blocks
   assert.deepEqual(edit.removeWidget(BASE, 'labs').left, BASE.left, 'a block is not a widget');
   assert.equal(edit.isWidget(layout, 'w1'), true);
   assert.equal(edit.isWidget(layout, 'labs'), false);
+});
+
+test('setSetting keeps rows 0 as "no limit"', () => {
+  assert.equal(edit.setSetting(BASE, 'labs', 'rows', 0).boxes.labs.rows, 0);
+  assert.equal(edit.ROWS_NO_LIMIT, 0);
 });

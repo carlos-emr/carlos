@@ -245,7 +245,8 @@ function allergies(n) {
 const byText = (node, cls) => byClass(node, cls).map((n) => n.textContent);
 
 test('a box with more rows than it shows says "6 of 8" in a header button and reserves its closed height', async () => {
-  const { doc, card } = await startShell(allergies(8));
+  const { doc, card } = await startShell(allergies(8), undefined,
+    { layout: { version: 2, right: ['allergies'], boxes: { allergies: { rows: 6 } } } });
   assert.match(card.className, /\bis-sized\b/);
   assert.match(card.className, /\bhas-more\b/);
   assert.equal(card.getAttribute('style'), '--rows: 6');
@@ -257,6 +258,26 @@ test('a box with more rows than it shows says "6 of 8" in a header button and re
   assert.deepEqual(byText(more, 'cs-when-open'), ['8']);
   assert.equal(more.getAttribute('aria-label'), 'Showing 6 of 8. 2 more, hover or click to see all');
   assert.match(doc.body.className, /\bcs-hover-expand\b/);
+});
+
+test('Allergies has no limit by default: every row shows and nothing needs opening', async () => {
+  const { card } = await startShell(allergies(12));
+  assert.doesNotMatch(card.className, /has-more/);
+  assert.equal(card.getAttribute('style'), '--rows: 12');
+  assert.equal(byClass(card, 'cs-block-count')[0].textContent, '12');
+});
+
+test('a box set to rows 0 has no limit', async () => {
+  const { card } = await startShell(allergies(9), undefined,
+    { layout: { version: 2, right: ['allergies'], boxes: { allergies: { rows: 0 } } } });
+  assert.equal(card.getAttribute('style'), '--rows: 9');
+});
+
+test('rowLimit: 0 or a default-no-limit box is Infinity, a number is kept, else the page default', () => {
+  assert.equal(layout.rowLimit('labs', 0), Infinity);
+  assert.equal(layout.rowLimit('allergies', undefined), Infinity);
+  assert.equal(layout.rowLimit('allergies', 4), 4);
+  assert.equal(layout.rowLimit('labs', undefined), 0);
 });
 
 test('a box that shows everything has a plain count and no "more" button', async () => {
@@ -271,7 +292,8 @@ test('a box that shows everything has a plain count and no "more" button', async
 });
 
 test('the "more" button pins the box open and closes it again', async () => {
-  const { card } = await startShell(allergies(8));
+  const { card } = await startShell(allergies(8), undefined,
+    { layout: { version: 2, right: ['allergies'], boxes: { allergies: { rows: 6 } } } });
   const more = byClass(card, 'cs-more')[0];
   more.click();
   assert.match(card.className, /\bis-open\b/);
@@ -283,7 +305,8 @@ test('the "more" button pins the box open and closes it again', async () => {
 });
 
 test('with hover turned off the page has no hover class and the button says to click', async () => {
-  const { doc, card } = await startShell(allergies(8), undefined, { expandOnHover: false });
+  const { doc, card } = await startShell(allergies(8), undefined,
+    { expandOnHover: false, layout: { version: 2, right: ['allergies'], boxes: { allergies: { rows: 6 } } } });
   assert.doesNotMatch(doc.body.className, /cs-hover-expand/);
   assert.equal(byClass(card, 'cs-more')[0].getAttribute('title'), '2 more, click to see all');
 });

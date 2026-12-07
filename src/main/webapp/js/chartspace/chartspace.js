@@ -358,10 +358,9 @@
       return box && typeof box === 'object' ? box : {};
     }
 
-    /** The box's own "rows to show" setting, or 0 for the default. */
+    /** The box's own "rows to show" setting: Infinity for no limit, or 0 for the default. */
     function ownRows(id) {
-      var rows = boxSettings(id).rows;
-      return typeof rows === 'number' && rows >= 1 ? rows : 0;
+      return cs.layout.rowLimit(id, boxSettings(id).rows);
     }
 
     function gapOf(node) {
@@ -410,7 +409,8 @@
       var card = cards[id];
       var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
       var pinned = card.className.indexOf('is-open') !== -1;
-      var shown = fitRows[id] || ownRows(id) || visibleRows;
+      // A box with no limit shows every row, whatever room the column has.
+      var shown = ownRows(id) === Infinity ? total : fitRows[id] || ownRows(id) || visibleRows;
       var hasMore = total > shown;
       var hovered = card.className.indexOf('is-hover') !== -1;
       var noMatch = !!query && matched[id] === 0;
@@ -494,7 +494,10 @@
         var id = card.getAttribute('data-block');
         var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
         var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
-        if (total) {
+        if (total && ownRows(id) === Infinity) {
+          // No limit: every row, taken from the room before the other boxes share it.
+          room -= card.querySelector('.cs-block-head').getBoundingClientRect().height + gap + total * rowPx;
+        } else if (total) {
           fitted.push(id);
           // A box's own row setting caps its share of the column.
           totals.push(Math.min(total, ownRows(id) || total));

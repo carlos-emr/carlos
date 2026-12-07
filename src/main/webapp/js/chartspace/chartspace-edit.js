@@ -121,7 +121,8 @@
       clean = MODES.indexOf(value) === -1 ? 'auto' : value;
     } else if (key === 'rows') {
       var n = typeof value === 'number' ? value : parseInt(value, 10);
-      clean = Math.floor(n) === n && n >= MIN_ROWS && n <= MAX_ROWS ? n : null;
+      // 0 is "no limit" (chartspace-layout.js).
+      clean = n === 0 || (Math.floor(n) === n && n >= MIN_ROWS && n <= MAX_ROWS) ? n : null;
     } else if (key === 'color') {
       clean = typeof value === 'string' && COLOR.test(value) ? value.toLowerCase() : null;
     } else if (key === 'text') {
@@ -269,6 +270,7 @@
     TOP_MAX: TOP_MAX,
     MIN_ROWS: MIN_ROWS,
     MAX_ROWS: MAX_ROWS,
+    ROWS_NO_LIMIT: 0,
     regionOf: regionOf,
     settingsOf: settingsOf,
     setSetting: setSetting,
