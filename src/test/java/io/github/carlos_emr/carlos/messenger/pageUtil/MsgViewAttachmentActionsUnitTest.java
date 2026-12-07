@@ -68,6 +68,13 @@ class MsgViewAttachmentActionsUnitTest extends CarlosUnitTestBase {
                 ((MsgViewPDFAttachment2Action) action).setAttachId(id);
             }
         }
+
+        String getId(ActionSupport action) {
+            if (action instanceof MsgViewAttachment2Action view) {
+                return view.getAttachId();
+            }
+            return ((MsgViewPDFAttachment2Action) action).getAttachId();
+        }
     }
 
     private SecurityInfoManager securityInfoManager;
@@ -191,6 +198,27 @@ class MsgViewAttachmentActionsUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("attId")).isNull();
     }
 
+    // ---- the id the JSP form binds -------------------------------------------------------------------------
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("viewers")
+    void shouldReadAnEmptyId_whenNoneWasSet(Viewer viewer) {
+        ActionSupport action = viewer.factory().apply(securityInfoManager);
+
+        // Never null and never a placeholder number: the id is bound back into the page as it is.
+        assertThat(viewer.getId(action)).isEmpty();
+        assertThat(viewer.getId(action)).isNotNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("viewers")
+    void shouldReadBackTheId_whenOneWasSet(Viewer viewer) {
+        ActionSupport action = viewer.factory().apply(securityInfoManager);
+        viewer.setId(action, "42");
+
+        assertThat(viewer.getId(action)).isEqualTo("42");
+    }
+
     // ---- the result ----------------------------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0}")
@@ -264,6 +292,35 @@ class MsgViewAttachmentActionsUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isEqualTo(key);
     }
 
+    @Test
+    void shouldNotPassOnTheForwardingKey_whenTheLookupFindsNoMessage() throws Exception {
+        grantMessageRead();
+        lookupAnswers(null);
+        request.setParameter(MsgAttachmentStaging.KEY_PARAMETER, FORWARD_KEY);
+        MsgViewAttachment2Action action = new MsgViewAttachment2Action(securityInfoManager);
+        action.setAttachId("42");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        // A 404 renders no page, so it must not hand a forwarding key on either.
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void shouldNotPassOnTheForwardingKey_whenTheMessageCarriesNoAttachment() throws Exception {
+        grantMessageRead();
+        lookupAnswers(new MessageTbl());
+        request.setParameter(MsgAttachmentStaging.KEY_PARAMETER, FORWARD_KEY);
+        MsgViewAttachment2Action action = new MsgViewAttachment2Action(securityInfoManager);
+        action.setAttachId("42");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isNull();
+    }
+
     @ParameterizedTest(name = "key \"{0}\"")
     @MethodSource("keysWithoutTheShapeOfOne")
     void shouldNotPassOnTheForwardingKey_whenItLacksTheShapeOfOne(String key) throws Exception {
@@ -283,6 +340,8 @@ class MsgViewAttachmentActionsUnitTest extends CarlosUnitTestBase {
     }
 
     static Stream<String> keysWithoutTheShapeOfOne() {
-        return Stream.of(null, "", "A".repeat(21), "A".repeat(23), "A".repeat(21) + "!", "<script>".repeat(3));
+        // '+' and '/' are the standard Base64 characters a URL-safe key never holds.
+        return Stream.of(null, "", "A".repeat(21), "A".repeat(23), "A".repeat(21) + "!", "<script>".repeat(3),
+                "A".repeat(21) + "+", "A".repeat(21) + "/", "A".repeat(10) + "+" + "A".repeat(11), "A".repeat(10) + "/" + "A".repeat(11));
     }
 }
