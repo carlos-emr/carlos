@@ -77,6 +77,24 @@ class IncomingDocumentStorageNameUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"no-extension", ".a-dotted-name-with-no-real-extension", ".pdf-but-the-suffix-is-far-too-long-to-keep"})
+    void shouldShortenTheWholeName_whenItHasNoShortExtension(String suffix) {
+        String display = "a".repeat(300) + suffix;
+
+        String stored = IncomingDocumentStorageName.candidate(display, STAMP, 0);
+
+        assertThat(stored.getBytes(StandardCharsets.UTF_8)).hasSize(IncomingDocumentStorageName.MAX_STORED_NAME_BYTES);
+        assertThat(IncomingDocumentStorageName.displayName(stored)).matches("a+");
+    }
+
+    @Test
+    void shouldFallBackToAGenericStem_whenOnlyWhitespaceWouldRemain() {
+        String display = " ".repeat(300) + ".pdf";
+
+        assertThat(IncomingDocumentStorageName.candidate(display, STAMP, 0)).isEqualTo(STAMP + "~document.pdf");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {" ", "a~b.pdf"})
     void shouldRefuseADisplayNameThatCannotBeRecovered_whenItIsBlankOrHoldsTheSeparator(String display) {
         assertThatThrownBy(() -> IncomingDocumentStorageName.candidate(display, STAMP, 0))
@@ -85,6 +103,8 @@ class IncomingDocumentStorageNameUnitTest {
 
     @Test
     void shouldRefuseAnInvalidStampOrAttempt_forTheFilingContract() {
+        assertThatThrownBy(() -> IncomingDocumentStorageName.candidate("scan.pdf", null, 0))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> IncomingDocumentStorageName.candidate("scan.pdf", "2026", 0))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> IncomingDocumentStorageName.candidate("scan.pdf", STAMP, -1))

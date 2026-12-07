@@ -186,6 +186,19 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRefuseBeforeAnyWork_whenNoWriteScopeIsGiven() throws Exception {
+        int logsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class);
+
+        assertThatThrownBy(() -> service.generate(selection(), "BC60", null))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing)");
+
+        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("O");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billactivity WHERE creator='BC60'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class)).isEqualTo(logsBefore);
+    }
+
+    @Test
     void shouldCommitTheBatch_whenEveryContributingPractitionerIsInTheWriteScope() throws Exception {
         jdbc.update("INSERT INTO billingmaster (billingmaster_no,billing_no,billingstatus,service_date,bill_amount,"
                 + "billing_unit,payee_no,practitioner_no,datacenter,billing_code,correspondence_code) "

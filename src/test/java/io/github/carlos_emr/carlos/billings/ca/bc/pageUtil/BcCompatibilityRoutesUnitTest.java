@@ -65,6 +65,23 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseGeneration_whenTheRequestIsAGet() throws Exception {
+        var request=new MockHttpServletRequest("GET","/billing/CA/BC/ViewGenTeleplanGroupReport");
+        request.setParameter("providers","91234,BC60");
+        var response=new MockHttpServletResponse();
+        var security=createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
+        var service=createAndRegisterMock(io.github.carlos_emr.carlos.billings.ca.bc.service.LegacyBcTeleplanExportService.class);
+        try(var servlet=mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request); servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new ViewGenTeleplanGroupReport2Action().execute()).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(service, security);
+        }
+    }
+
+    @Test
     void shouldPassTheCallersWriteScope_andRefuseAnOutOfScopeContributor() throws Exception {
         var request=new MockHttpServletRequest("POST","/billing/CA/BC/genTeleplanGroupReport");
         request.setParameter("providers","91234,BC60");
