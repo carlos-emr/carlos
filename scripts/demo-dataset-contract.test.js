@@ -210,7 +210,7 @@ function applyPrivilegeStatements(table, sql, label) {
       continue;
     }
     if (verb === 'UPDATE') {
-      // A raise or lower of existing rows (V1.0.86 raises the system provider's _edoc from r/u to w).
+      // A raise or lower of existing rows (V1.0.87 raises the system provider's _edoc from r/u to w).
       // Literal assignments only, never of a key column: the map is keyed by (roleUserGroup, objectName).
       const update = /^\s*SET\s+([\s\S]+?)\s+WHERE\s+([\s\S]+)$/i.exec(body);
       assert.ok(update, `${where}: only UPDATE ... SET col = 'x' WHERE ... is understood`);
@@ -348,6 +348,12 @@ function flywayState(province) {
 
 let reapplied = null;
 
+// The migrations reapply_security_migrations.sh replays through their security seed only (its case list).
+const SEED_ONLY_REPLAYS = new Set([
+  'V1.0.84__mycarlos_accepted_device_approval.sql',
+  'V1.0.85__mycarlos_sender_outbox.sql',
+]);
+
 /**
  * The migrations reapply_security_migrations.sh feeds to `mariadb`, in its order. The script is
  * run, not re-implemented: a stand-in `mariadb` first on PATH saves each stdin it receives, and
@@ -376,8 +382,28 @@ function reappliedSecurityMigrations() {
     reapplied = names.map((name, i) => {
       const candidates = ['common', 'on'].map((location) => path.join(MIGRATION_DIR, location, name)).filter((file) => fs.existsSync(file));
       assert.equal(candidates.length, 1, `reapply_security_migrations.sh named ${name}, found in ${candidates.length} of common/ and on/`);
-      assert.equal(fs.readFileSync(path.join(captured, streams[i]), 'utf8'), fs.readFileSync(candidates[0], 'utf8'),
-        `reapply_security_migrations.sh fed mariadb something other than ${name}`);
+      const stream = fs.readFileSync(path.join(captured, streams[i]), 'utf8');
+      const migration = fs.readFileSync(candidates[0], 'utf8');
+      if (stream !== migration) {
+        // The two myCarlos migrations (V1.0.84, V1.0.85) refuse tables that already exist, so the
+        // script replays only their closing security seed: the file's non-blank lines from the first
+        // `INSERT INTO secObjectName` on (#5292). Accept exactly that, only for the migrations the
+        // script's case list names (listed here on purpose: another partial replay must change this
+        // test too), and only when it grants what the whole file grants, so replaying the file below
+        // stands for what mariadb was given.
+        assert.ok(SEED_ONLY_REPLAYS.has(name),
+          `reapply_security_migrations.sh fed mariadb something other than ${name}`);
+        const lines = migration.split('\n');
+        const start = lines.findIndex((line) => line.startsWith('INSERT INTO secObjectName '));
+        const seed = start < 0 ? null : `${lines.slice(start).filter((line) => line.trim()).join('\n')}\n`;
+        const grants = (sql) => {
+          const table = new Map();
+          applyPrivilegeStatements(table, sql, name);
+          return JSON.stringify([...table].sort());
+        };
+        assert.ok(stream === seed && grants(stream) === grants(migration),
+          `reapply_security_migrations.sh fed mariadb something other than ${name} or its security seed`);
+      }
       return candidates[0];
     });
     return reapplied;
@@ -577,15 +603,15 @@ test('shouldRefuseToReplay_whenAStatementShapeIsNotUnderstood', () => {
 });
 
 test('shouldRaiseOnlyTheListedPrivileges_whenReplayingTheAppointmentReminderUpdate', () => {
-  const sql = fs.readFileSync(path.join(MIGRATION_DIR, 'common', 'V1.0.86__appointment_reminder.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(MIGRATION_DIR, 'common', 'V1.0.87__appointment_reminder.sql'), 'utf8');
   const row = (roleUserGroup, objectName, privilege) => ({roleUserGroup, objectName, privilege, priority: '0', provider_no: null});
   // The system provider ('-1') has no _edoc row yet: the INSERT adds 'w' once, the UPDATE leaves it.
   const empty = new Map();
   applyPrivilegeStatements(empty, sql, 'fresh');
   applyPrivilegeStatements(empty, sql, 'again');
   assert.deepEqual([...empty.values()].map((entry) => [entry.roleUserGroup, entry.objectName, entry.privilege]), [['-1', '_edoc', 'w']]);
-  // An existing lower right (r or u) is raised to w; delete or all rights, and other roles, are left alone.
-  for (const [before, after] of [['r', 'w'], ['u', 'w'], ['w', 'w'], ['d', 'd'], ['x', 'x']]) {
+  // An existing lower right (r or u, bare or pipe-delimited) is raised to w; any other right, and other roles, are left as they are.
+  for (const [before, after] of [['r', 'w'], ['u', 'w'], ['|r|', 'w'], ['|u|', 'w'], ['|r|u|', 'w'], ['|u|r|', 'w'], ['w', 'w'], ['d', 'd'], ['|d|', '|d|'], ['o', 'o'], ['x', 'x']]) {
     const system = row('-1', '_edoc', before);
     const doctor = row('doctor', '_edoc', 'r');
     const table = new Map([[privilegeKey(system), system], [privilegeKey(doctor), doctor]]);

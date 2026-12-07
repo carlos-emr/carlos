@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.25093632958801,
+    "branches": 96.875,
+    "sourceBlob": "1e02407d5d566b01032e1547f179f576acfc83f7"
+  },
+  "evidenceSha256": "5a7782737f09c640638830e78c4ffbe57e29df71914253363c2fe376b6a98ee6"
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "85a2168a9cb481bb08ea17effccd8b4bab9b8233",
+  "comparisonSha256": "90a538fe46f6390241b8bdf1a349790e0f8623d94b646fc9f0f2f9d5044bdd3f",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f05a59240bfb976fe511f4a15716ea596e8ec358"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "7e1aab83e98d7ceabab368747479c7673dd51013",
+  "baselineSourceTree": "85a2168a9cb481bb08ea17effccd8b4bab9b8233",
+  "baselineReportSha256": "3cdc325dbaec1762337e9899e531c6dc446329d688487c804e1c86606c7921d4",
+  "baselineLane": "PR #6367 focused JDK 25 Maven unit tests covering the 3-pass review fixes across DoseText, Drug, DrugStrength, BPMH, REST converters, CDS lookup, RxUtil, RxWriteScript2Action, RxRePrescribe2Action, and RxUpdateFavorite2Action.",
+  "baselineTestCounts": {
+    "tests": 51,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "378007cf1bffb4e2a314462fbbadb5a9d7685768f43d260be6502702cf9b4dbd",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the final Surefire TEST-*.xml reports, with one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "7e1aab83e98d7ceabab368747479c7673dd51013",
+  "baselineAdditionalTestRuns": []
+}

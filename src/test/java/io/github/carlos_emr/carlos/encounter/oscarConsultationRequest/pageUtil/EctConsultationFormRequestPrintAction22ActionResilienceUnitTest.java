@@ -33,7 +33,6 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -42,6 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -132,7 +132,10 @@ class EctConsultationFormRequestPrintAction22ActionResilienceUnitTest extends Ca
         List<EDoc> docs = List.of(doc);
 
         assertThatThrownBy(() -> appendDocumentAttachments(attachments, streams, docs))
-                .isInstanceOf(SecurityException.class);
+                .isInstanceOf(PDFGenerationException.class)
+                .hasMessageContaining("DOC 43")
+                .hasMessageNotContaining("outside.pdf")
+                .hasNoCause();
         assertThat(attachments).isEmpty();
         assertThat(streams).isEmpty();
     }
@@ -191,7 +194,12 @@ class EctConsultationFormRequestPrintAction22ActionResilienceUnitTest extends Ca
     }
 
     private void appendDocumentAttachments(ArrayList<Object> attachments, ArrayList<InputStream> streams, List<EDoc> docs) throws Throwable {
-        invokeUnwrapped("appendDocumentAttachments", attachments, streams, docs, tempDir.toString() + File.separator);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(tempDir.toString());
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            invokeUnwrapped("appendDocumentAttachments", attachments, streams, docs);
+        }
     }
 
     /** Reflection wraps a checked exception; hand the test the one the action threw. */

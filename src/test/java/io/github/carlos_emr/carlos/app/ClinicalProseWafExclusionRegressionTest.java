@@ -83,9 +83,13 @@ class ClinicalProseWafExclusionRegressionTest {
             "^(?-i:drugName_[0-9]+)\\z", "^(?-i:instructions_[0-9]+)\\z", "^(?-i:rxComment_[0-9]+)\\z");
     private static final String[] RX_CARD_ATTACK_TAGS = {
             "attack-lfi", "attack-rfi", "attack-rce", "attack-injection-php"};
-    /** The only non-prose exclusions the AFTER-CRS file may carry (CSRF token, session cookie). */
+    /**
+     * The only non-prose exclusion the AFTER-CRS file may carry: the session cookie. The CSRF token
+     * is no longer exempted here, where a configuration-time exclusion would cover any value on any
+     * route; crs-overrides.conf exempts it per request, and only for a value of the token's shape.
+     */
     private static final List<String> AFTER_CRS_INFRASTRUCTURE_TARGETS = List.of(
-            "!ARGS:CSRF-TOKEN", "!REQUEST_COOKIES:/^JSESSIONID$/");
+            "!REQUEST_COOKIES:/^JSESSIONID$/");
 
     /**
      * The six tag families that misread prose. Unlike exclusion 1010 on the note route,
@@ -119,7 +123,11 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1109", "/carlos/rx/UpdateScript", "POST", List.of("instruction")),
                 Arguments.of("1110", "/carlos/rx/deleteRx", "POST", List.of("comment", "reason", "drugSpecial")),
                 Arguments.of("1111", "/carlos/rx/ViewAddRxComment", "POST", List.of("comment")),
-                Arguments.of("1112", "/carlos/rx/updateFavorite2", "POST", List.of("special", "customName")),
+                Arguments.of("1146", "/carlos/formBPMH", "POST",
+                        List.of("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
+                Arguments.of("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", "POST", List.of("favoriteName")),
+                Arguments.of("1112", "/carlos/rx/updateFavorite2", "POST",
+                        List.of("special", "customName", "favoriteName")),
                 Arguments.of("1113", "/carlos/rx/addAllergy2", "POST", List.of("reactionDescription")),
                 Arguments.of("1114", "/carlos/rx/RxReason", "POST", List.of("comments")),
                 Arguments.of("1115", "/carlos/rx/managePharmacy", "POST", List.of("pharmacyNotes")),
@@ -439,7 +447,7 @@ class ClinicalProseWafExclusionRegressionTest {
         PER_ROW_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         RX_CARD_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         assertThat(tagsByTarget.keySet())
-                .as("exactly the infrastructure pair, four per-row fields and three Rx card fields")
+                .as("exactly the session cookie, four per-row fields and three Rx card fields")
                 .isEqualTo(allowedTargets);
         assertThat(after)
                 .doesNotContain("\"!ARGS\"")

@@ -110,6 +110,7 @@ import io
 import re
 import shutil
 import subprocess
+import tempfile
 import os
 import sys
 from pathlib import Path
@@ -479,7 +480,7 @@ def _charset_repair_on(client: Client, db: str, charset: str) -> List[str]:
     # a latin1 staging column
     checks = o19etl.overlength_precheck_sql(
         "t", {"cols": ["v"]}, db,
-        {"v": {"type": "text", "octet_len": 65535, "char_len": 65535}},
+        {"v": {"type": "text", "octet_len": 65535, "char_len": 65535, "nullable": True}},
         {"v": {"type": "varchar", "char_len": 255}}, repaired={"v"})
     if len(checks) != 1:
         failures.append("the overlength pre-check builder returned {0} "
@@ -512,6 +513,57 @@ def _charset_repair_on(client: Client, db: str, charset: str) -> List[str]:
     return failures
 
 
+def check_medication_dump(client: Client, src: str, dst: str, fields: str) -> List[str]:
+    """Restore the actual vendor dump and its source-generated precision supplement."""
+    if min(o19_preflight.DIGEST_FORMAT, o19digest.DIGEST_FORMAT) < 4:
+        return ["exact medication transfer requires format 4 source and destination verifiers; "
+                "carlos-ctl 1.3.6 cannot admit the supplemented dump (#6420)"]
+    dump = shutil.which("mariadb-dump") or shutil.which("mysqldump")
+    if not dump:
+        return ["the OSCAR19 medication transfer check requires mariadb-dump or mysqldump"]
+    for schema in (src, dst):
+        client.setup("ALTER TABLE drugs ADD recorded TIMESTAMP DEFAULT '2001-01-01 00:00:00' "
+                     "ON UPDATE CURRENT_TIMESTAMP", schema)
+    fields = fields.replace(" FROM drugs", ", recorded FROM drugs")
+    args = [dump] + client.args + ["--single-transaction",
+                                   "--skip-triggers", "--default-character-set=utf8mb4", src, "drugs", "favorites"]
+    stock = subprocess.run(args, check=True, stdout=subprocess.PIPE).stdout
+    exporter = Path(__file__).with_name("export-medication-floats.py")
+    exact = subprocess.run([sys.executable, str(exporter), "--complete-dump", "--db", src,
+                            "--mysql-cmd", client.cmd] + ["--mysql-arg=" + option for option in client.args],
+                           input=stock, check=True, stdout=subprocess.PIPE).stdout
+    from carlos_ctl import o19sources
+    with tempfile.NamedTemporaryFile(suffix=".sql") as staged:
+        staged.write(exact)
+        staged.flush()
+        if set(o19sources.inventory(staged.name)) != {"drugs", "favorites"}:
+            return ["the medication dump failed the production staging inventory"]
+    expected = client.rows(fields, src)
+    favorite_types = {"favoriteid": "int", "takemin": "float", "takemax": "float"}
+    favorite_columns = list(favorite_types)
+    expected_favorites = client.rows(o19_preflight.digest_sql(src, "favorites", favorite_columns, favorite_types), src)
+    restore = [client.cmd] + client.args + ["--default-character-set=utf8mb4", dst]
+    subprocess.run(restore, input=stock, check=True, stdout=subprocess.DEVNULL)
+    columns = ["drugid", "takemin", "takemax"]
+    types = {"drugid": "int", "takemin": "float", "takemax": "float"}
+    source_hash = client.rows(o19_preflight.digest_sql(src, "drugs", columns, types), src)
+    target_query = o19digest.digest_sql(dst, "drugs", columns, types)
+    failures = []
+    stock_changed = client.rows(fields, dst) != expected
+    if stock_changed and client.rows(target_query, dst) == source_hash:
+        failures.append("the source transfer verifier accepted rounded medication floats")
+    subprocess.run(restore, input=exact, check=True, stdout=subprocess.DEVNULL)
+    matches = (client.rows(fields, dst) == expected and client.rows(fields, src) == expected
+               and client.rows(target_query, dst) == source_hash
+               and client.rows(o19digest.digest_sql(dst, "favorites", favorite_columns, favorite_types), dst) == expected_favorites)
+    client.setup("DELETE FROM drugs; DELETE FROM favorites", dst)
+    for schema in (src, dst):
+        client.setup("ALTER TABLE drugs DROP COLUMN recorded", schema)
+    if not matches:
+        failures.append("the vendor dump and supplement changed a stored medication field")
+    return failures
+
+
 def check_exact_special_repair(client: Client, src: str, dst: str,
                                required: bool = True) -> List[str]:
     """The reported C1 instructions through the shipped copy/P7 builders."""
@@ -523,7 +575,9 @@ def check_exact_special_repair(client: Client, src: str, dst: str,
             return []
         return ["the selected carlos-ctl lacks the scoped drugs.special repair; "
                 "use the fixed CLI release (or its reviewed checkout)"]
-    entry = {"class": "copy", "cols": ["drugid", "special", "comment"],
+    entry = {"class": "copy", "cols": ["drugid", "special", "comment", "quantity",
+                                        "unitName", "dosage", "unit", "drug_form",
+                                        "takemin", "takemax", "custom_instructions"],
              "charset_scan": ["special"]}
 
     def query(sql):
@@ -540,6 +594,7 @@ def check_exact_special_repair(client: Client, src: str, dst: str,
         fixture = Path(__file__).with_name("fixtures") / "drug-special.sql"
         client.setup(fixture.read_text(encoding="utf-8"), src)
         client.setup("CREATE TABLE `{0}`.drugs LIKE `{1}`.drugs".format(dst, src))
+        client.setup("CREATE TABLE `{0}`.favorites LIKE `{1}`.favorites".format(dst, src))
         with patch.object(o19map_schema, "TABLES", {"drugs": entry}):
             measured = o19_preflight.exact_charset_counts(
                 query, "`{0}`.drugs".format(src), "special")
@@ -564,6 +619,11 @@ def check_exact_special_repair(client: Client, src: str, dst: str,
                          "USING(drugid) WHERE e.must_block", src)
             before = client.rows("SELECT drugid, HEX(special), HEX(comment) "
                                  "FROM drugs ORDER BY drugid", src)
+            medication_fields = ("SELECT drugid, HEX(quantity), HEX(unitName), HEX(dosage), "
+                                 "HEX(unit), HEX(drug_form), CAST(takemin AS DOUBLE), "
+                                 "CAST(takemax AS DOUBLE), custom_instructions FROM drugs ORDER BY drugid")
+            before_medications = client.rows(medication_fields, src)
+            failures.extend(check_medication_dump(client, src, dst, medication_fields))
             audit: dict = {}
             repairs = o19etl.detect_repairs(query, src, ["charset-repair"], audit=audit)
             if repairs != {"drugs": {"special"}} or not audit:
@@ -576,6 +636,9 @@ def check_exact_special_repair(client: Client, src: str, dst: str,
                 + "; SHOW COUNT(*) WARNINGS", dst)
             if copied != [["0"]]:
                 failures.append("copy emitted a conversion/truncation warning")
+            if (client.rows(medication_fields, dst) != before_medications
+                    or client.rows(medication_fields, src) != before_medications):
+                failures.append("the copy changed a stored dose, quantity, strength, form, unit or flag")
             def expected_mismatches() -> int:
                 # Prefixes are validated identifiers; expected rows drive the
                 # join so even a missing target whose value was NULL counts.
@@ -612,9 +675,44 @@ def check_exact_special_repair(client: Client, src: str, dst: str,
                     + ";", dst)
                 if expected_mismatches():
                     failures.append("recopy did not restore the fixture rows and bytes")
+            client.setup("UPDATE drugs SET quantity='30' WHERE drugid=112", dst)
+            if query(p7_sql) != [["1"]]:
+                failures.append("P7 missed a changed quantity spelling")
+            client.setup("UPDATE drugs SET quantity='30.0' WHERE drugid=112", dst)
             client.setup("UPDATE drugs SET special='altered' WHERE drugid=101", dst)
             if not o19etl.copy_content_parity(query, src, dst, sinfo, dinfo, repairs=repairs)[1]:
                 failures.append("P7 missed an altered repaired instruction")
+        favorite_entry = {"class": "copy", "cols": ["favoriteid", "takemin", "takemax",
+                                                   "custom_instructions", "repeat"]}
+        favorite_fields = ("SELECT favoriteid, CAST(takemin AS DOUBLE), CAST(takemax AS DOUBLE), "
+                           "custom_instructions, `repeat` FROM favorites ORDER BY favoriteid")
+        before_favorites = client.rows(favorite_fields, src)
+        default_profile = o19map_schema.O19_PROFILE
+        try:
+            for province in sorted(o19map_schema.SUPPORTED_PROVINCES):
+                if o19map_schema.bind(province) != province:
+                    failures.append("could not bind the {0} medication manifest".format(province))
+                    continue
+                client.setup("DELETE FROM favorites; DELETE FROM drugs", dst)
+                for table, rule, fields, expected, repair in (
+                    ("drugs", entry, medication_fields, before_medications, repairs["drugs"]),
+                    ("favorites", favorite_entry, favorite_fields, before_favorites, None),
+                ):
+                    # Exercise the installed profile's mapping, projected onto the fixture's columns.
+                    # A missing, renamed or transformed medication field must fail this province's check.
+                    profile = o19map_schema.TABLES.get(table, {})
+                    expected_columns = set(rule["cols"])
+                    selected = [column for column in profile.get("cols", ()) if column in expected_columns]
+                    if profile.get("class") != "copy" or set(selected) != expected_columns:
+                        failures.append("{0} manifest does not copy the fixture columns in {1}".format(province, table))
+                        continue
+                    fixture_rule = dict(profile, cols=selected)
+                    effective, _ = o19etl.effective_entry(table, fixture_rule, sinfo[table], {table})
+                    client.setup(o19etl.copy_statement(table, effective, src, dst, dinfo[table], repair) + ";", dst)
+                    if client.rows(fields, src) != expected or client.rows(fields, dst) != expected:
+                        failures.append("{0} copy changed stored fields in {1}".format(province, table))
+        finally:
+            o19map_schema.bind(default_profile)
         print("\n  exact drugs.special rules: {0}".format(
             "FAILED" if failures else "stored bytes, B8, source preservation and P7 agree"))
         return failures

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/LoginResourceAction.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 75.0,
+    "sourceBlob": "6ce583854945e640ca94521ea8c140042e7f62f8"
+  },
+  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+}

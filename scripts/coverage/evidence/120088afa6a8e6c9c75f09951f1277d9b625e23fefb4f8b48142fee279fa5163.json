@@ -1,0 +1,77 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "2f4d8369cfd5e457f3cc7150bd9c3be356878066",
+  "baselineLane": "The current prescribing and clinical exchange suites exercise rejection of unsupported stored baseline versions and malformed patient alert carriers. Their JaCoCo data was combined with the complete earlier release execution for these two unchanged implementations. The production source blobs and every independently compiled class in both families match the earlier qualified release byte for byte. Earlier coverage thresholds remain in force.",
+  "baselineReportSha256": "bbe440a252b99aedd59a6f90ceaa119813b97f5c341d730f131b5988936cc885",
+  "baselineSourceTree": "f348feb5a228efdebd8f895c3014b2939fa8fbff",
+  "baselineTestSourceTree": "4e21acecee219fccbfab5f29687120c643a31480",
+  "comparisonSha256": "c6f779e33c67b7786a92c37d8bfffd511098ccdadad2900fac39fd2b0a9de76b",
+  "exclusions": {},
+  "executionDataSha256": "8f6b8d465afbffb79940a40b13c5c386a5cbedfe6d5d8bfbf8e21d7e9e96a2c8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java": {
+      "branches": 71.32352941176471,
+      "instructions": 94.73053892215569,
+      "lines": 96.13259668508287,
+      "sourceBlob": "6aad002aac6c235c6cefbfa7e23c500f212d18ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "branches": 85.71428571428571,
+      "instructions": 97.59704251386322,
+      "lines": 97.57575757575758,
+      "sourceBlob": "02029050e2f55ad560412fbec44ec363ae6cc856"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodec.java": {
+      "previousEvidenceSha256": "44187ddaaa7bdb727d4147670f47f6c1c01bca3362d41367233d51a1c6581b16",
+      "previousSourceBlob": "6aad002aac6c235c6cefbfa7e23c500f212d18ac",
+      "previouslyRequired": {
+        "branches": 69.8529411764706,
+        "instructions": 94.73053892215569,
+        "lines": 96.7741935483871
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeExtensionContract.java": {
+      "previousEvidenceSha256": "44187ddaaa7bdb727d4147670f47f6c1c01bca3362d41367233d51a1c6581b16",
+      "previousSourceBlob": "02029050e2f55ad560412fbec44ec363ae6cc856",
+      "previouslyRequired": {
+        "branches": 83.33333333333333,
+        "instructions": 96.39556377079482,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "f348feb5a228efdebd8f895c3014b2939fa8fbff",
+  "verificationInputs": [
+    {
+      "commit": "2f4d8369cfd5e457f3cc7150bd9c3be356878066",
+      "executionDataSha256": "c010757848b75706c1ecfe51b1f808356051a8fca9e1da849e23aa68c19004f1",
+      "name": "Current verified prescribing and exchange suites with native database transactions",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 5424
+      },
+      "surefireReportSetSha256": "5b6c5d50debf7aeb387ebfac321889fb9c53cc4cae0cde6c5b5e26836388cbd6"
+    },
+    {
+      "commit": "e6dc2a52db85142e7e659ec9ea38e33ca5af1c95",
+      "executionDataSha256": "8588f0483489f80b974a5fe8483b89012033ca50b0f16c3356634e8c30fcce0c",
+      "h2SourceCounterDifferences": 0,
+      "h2SourcesCompared": 5381,
+      "hostedWorkflowRuns": [
+        46683929016,
+        46684185444,
+        46684186044
+      ],
+      "inputProvenanceSha256": "ddcb803d4f0d5194e474ea7b6a000d5eae52554f95e1bbf3b39b8b0ab4d9cbaa",
+      "name": "Complete earlier release comparison for unchanged class families"
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

@@ -1,0 +1,210 @@
+#!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+'use strict';
+/*
+ * Clinical Reports lifecycle, error handling, POST history delete, and CSV/XLSX formula guard (#6180, #6362).
+ *
+ * Verifies against the live server:
+ * 1. Plain open of `/RunClinicalReport` renders the form cleanly without error or unknown-report alert.
+ * 2. Submitting an unknown numerator/denominator ID renders `.clinical-report-unknown[role="alert"]`.
+ * 3. Evaluating a real report with zero `showfields` checkboxes checked succeeds with default columns.
+ * 4. Evaluating with a patient carrying a spreadsheet-formula prefix (`=SUM(1+1)`):
+ *    - CSV export (`getCSV`) guards the formula cell with a leading tab (`\t=SUM(1+1)`),
+ *    - XLSX export (`getXLS`) returns a valid workbook with the guard tab stripped back to `=SUM(1+1)`.
+ * 5. `GET /report/RemoveClinicalReport?clear=yes` is refused HTTP 405, while clicking the POST `Del`
+ *    control removes the entry from the session history sidebar cleanly.
+ */
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const h = require('./lib/playwright-harness');
+const ui = require('./lib/playwright-ui');
+const { urlFor } = require('./lib/authz-read-probe');
+const { sessionToken } = require('./lib/mutation-replay');
+const { runWorkflow } = require('./lib/workflow-session');
+
+async function workflow(s) {
+  const { sql, marker, patient } = s;
+  const formulaFirstName = `=SUM(1+1) ${marker}`;
+  // demographicSets.set_name is varchar(20).
+  const setName = `S${marker.slice(-15)}`;
+
+  s.cleanup(() => {
+    sql.execute('DELETE FROM demographicSets WHERE set_name=? AND demographic_no=?', [setName, Number(patient)]);
+    h.assert(sql.value('SELECT COUNT(*) FROM demographicSets WHERE set_name=?', [setName]) === '0',
+      'Owned demographicSets row was not removed');
+  });
+
+  // Give our owned patient a formula-prefixed first name and add them to an owned demographic set
+  // so Clinical Reports evaluates our exact 1-patient cohort cleanly and deterministically.
+  sql.execute('UPDATE demographic SET first_name=? WHERE demographic_no=? AND last_name=?',
+    [formulaFirstName, Number(patient), marker]);
+  sql.execute(
+    'INSERT INTO demographicSets (set_name,demographic_no,archive,eligibility) VALUES (?,?,?,?)',
+    [setName, Number(patient), '0', '0'],
+  );
+
+  const page = await s.context.newPage();
+  h.wireStrictPage(page, 'clinical-reports', s.recorder);
+
+  try {
+    let patientSetDenomValue;
+    let firstNumeratorValue;
+
+    await s.step('plain open of Clinical Reports renders cleanly without unknown-report alert', async () => {
+      const resp = await page.goto(urlFor(s.config, '/RunClinicalReport'), { waitUntil: 'domcontentloaded' });
+      h.assert(resp.status() === 200, `Clinical Reports returned HTTP ${resp.status()}`);
+      await h.assertNotErrorPage(page, 'Clinical Reports plain open');
+      h.assert(await page.locator('.clinical-report-unknown').count() === 0,
+        'Plain open unexpectedly showed the unknown-report alert');
+      const denomOptions = await page.locator('#denominator option').evaluateAll(opts =>
+        opts.map(opt => ({ value: opt.value, text: opt.textContent.trim() })));
+      const setDenom = denomOptions.find(opt => /patient\s*set/i.test(opt.text))
+        || denomOptions.find(opt => /set/i.test(opt.text));
+      h.assert(setDenom, `Could not find Patient Set denominator in Clinical Reports: ${JSON.stringify(denomOptions)}`);
+      patientSetDenomValue = setDenom.value;
+      const numerOptions = await page.locator('#numerator option').evaluateAll(opts =>
+        opts.map(opt => ({ value: opt.value, text: opt.textContent.trim() })));
+      h.assert(numerOptions.length > 0, 'Clinical Reports has no numerator options');
+      firstNumeratorValue = numerOptions[0].value;
+    });
+
+    await s.step('submitting an unknown numerator or denominator renders the unknown-report alert', async () => {
+      const token = await sessionToken(page, s.config.baseUrl);
+      const cases = [
+        { label: 'unknown denominator', params: { denominator: 'NO_SUCH_DENOMINATOR_6180', numerator: firstNumeratorValue } },
+        {
+          label: 'unknown numerator',
+          params: {
+            denominator: patientSetDenomValue,
+            denominator_patientSet: setName,
+            numerator: 'NO_SUCH_NUMERATOR_6180',
+          },
+        },
+      ];
+      for (const tc of cases) {
+        const resp = await s.context.request.post(urlFor(s.config, '/RunClinicalReport'), {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Origin: s.config.baseUrl.origin,
+            Referer: page.url(),
+            'X-Requested-With': 'XMLHttpRequest',
+            'CSRF-TOKEN': token,
+          },
+          data: new URLSearchParams(tc.params).toString(),
+        });
+        try {
+          h.assert(resp.status() === 200, `${tc.label} returned HTTP ${resp.status()}`);
+          const html = await resp.text();
+          h.assert(html.includes('clinical-report-unknown') && html.includes('role="alert"'),
+            `${tc.label} submission did not render .clinical-report-unknown alert`);
+        } finally {
+          await resp.dispose();
+        }
+      }
+    });
+
+    await s.step('evaluating with zero showfields checkboxes checked succeeds without error', async () => {
+      await page.locator('#numerator').selectOption(firstNumeratorValue);
+      await page.locator('#denominator').selectOption(patientSetDenomValue);
+      await page.locator(`input[name="denominator_patientSet"][value="${setName}"]`).check();
+      await page.locator('#includeNonPositiveResults').check();
+      const boxes = page.locator('input[type="checkbox"][name="showfields"]');
+      const count = await boxes.count();
+      h.assert(count >= 2, 'Expected showfields checkboxes on Clinical Reports');
+      for (let i = 0; i < count; i++) {
+        await boxes.nth(i).uncheck();
+      }
+      await ui.clickAndAwaitReload(page, page.locator('form[action$="/RunClinicalReport"] input[type="submit"]'),
+        { label: 'evaluate with zero showfields', timeout: 20000 });
+      await h.assertNotErrorPage(page, 'Clinical Reports zero showfields');
+      h.assert(await page.locator('#results_table').count() === 1,
+        'Zero-showfields evaluation did not render results table');
+      h.assert(await page.locator('#results_table tbody tr, #results_table tr').count() >= 2,
+        'Zero-showfields evaluation returned no patient row for owned set');
+    });
+
+    await s.step('evaluating with formula-prefixed patient guards CSV cell and strips guard tab in XLSX', async () => {
+      await page.locator('#numerator').selectOption(firstNumeratorValue);
+      await page.locator('#denominator').selectOption(patientSetDenomValue);
+      await page.locator(`input[name="denominator_patientSet"][value="${setName}"]`).check();
+      await page.locator('#includeNonPositiveResults').check();
+      await page.locator('input[type="checkbox"][name="showfields"][value="lastName"]').check();
+      await page.locator('input[type="checkbox"][name="showfields"][value="firstName"]').check();
+      await ui.clickAndAwaitReload(page, page.locator('form[action$="/RunClinicalReport"] input[type="submit"]'),
+        { label: 'evaluate with formula-prefixed patient', timeout: 20000 });
+      await h.assertNotErrorPage(page, 'Clinical Reports formula evaluation');
+      const tableText = await page.locator('#results_table').innerText();
+      h.assert(tableText.includes(marker) && tableText.includes(formulaFirstName),
+        'Results table did not include the owned formula-prefixed patient');
+
+      const csvResp = await s.context.request.get(urlFor(s.config, '/report/ViewClinicalExport?getCSV=Export+to+CSV'));
+      let csvText;
+      try {
+        h.assert(csvResp.status() === 200, `CSV export returned HTTP ${csvResp.status()}`);
+        csvText = await csvResp.text();
+      } finally {
+        await csvResp.dispose();
+      }
+      h.assert(csvText.includes(`\t${formulaFirstName}`),
+        `CSV export did not guard formula cell with leading tab: ${csvText.slice(0, 300)}`);
+
+      const xlsResp = await s.context.request.get(urlFor(s.config, '/report/ViewClinicalExport?getXLS=Export+to+XLS'));
+      let xlsBytes;
+      try {
+        h.assert(xlsResp.status() === 200, `XLSX export returned HTTP ${xlsResp.status()}`);
+        h.assert(/spreadsheetml/i.test(xlsResp.headers()['content-type'] || ''),
+          `XLSX export returned unexpected Content-Type: ${xlsResp.headers()['content-type']}`);
+        xlsBytes = await xlsResp.body();
+      } finally {
+        await xlsResp.dispose();
+      }
+
+      const tmpXlsx = path.join(os.tmpdir(), `${marker}-clinical.xlsx`);
+      try {
+        fs.writeFileSync(tmpXlsx, xlsBytes);
+        const xmlDump = execFileSync('python3', ['-c', `
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as zf:
+    for name in zf.namelist():
+        if name.endswith('.xml'):
+            sys.stdout.write(zf.read(name).decode('utf-8', 'replace'))
+`, tmpXlsx], { encoding: 'utf8', timeout: 10000 });
+        h.assert(xmlDump.includes(formulaFirstName), 'XLSX workbook omitted the formula-prefixed patient text');
+        h.assert(!xmlDump.includes(`\t${formulaFirstName}`),
+          'XLSX workbook retained the CSV guard tab instead of stripping it');
+      } finally {
+        fs.rmSync(tmpXlsx, { force: true });
+      }
+    });
+
+    await s.step('GET RemoveClinicalReport is refused 405 while POST Del removes the history item', async () => {
+      const getResp = await s.context.request.get(urlFor(s.config, '/report/RemoveClinicalReport?clear=yes'),
+        { maxRedirects: 0 });
+      try {
+        h.assert(getResp.status() === 405,
+          `GET /report/RemoveClinicalReport returned HTTP ${getResp.status()} instead of 405`);
+      } finally {
+        await getResp.dispose();
+      }
+
+      const historyForms = page.locator('form[action$="/report/RemoveClinicalReport"]:has(input[name="key"])');
+      const beforeCount = await historyForms.count();
+      h.assert(beforeCount >= 1, 'Expected at least one report history entry with a POST Del form');
+      await ui.clickAndAwaitReload(page, historyForms.first().locator('a'),
+        { label: 'delete clinical report from history via POST', timeout: 20000 });
+      await h.assertNotErrorPage(page, 'Clinical Reports after POST Del');
+      const afterCount = await historyForms.count();
+      h.assert(afterCount === beforeCount - 1,
+        `POST Del did not remove one history item (before=${beforeCount}, after=${afterCount})`);
+    });
+  } finally {
+    await page.close();
+  }
+}
+
+if (require.main === module) {
+  runWorkflow('clinical-reports', workflow, { openPatient: true, openMaster: false });
+}
+module.exports = { workflow };

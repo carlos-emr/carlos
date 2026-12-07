@@ -124,6 +124,14 @@ public class Startup implements ServletContextListener {
             // over the override file, and neither source is reopened during startup.
             if (deployment.userHomeFound()) {
                 p.applyExternalConfiguration(deploymentProperties, propFileName);
+                String override = System.getProperty("carlos_override_properties");
+                if (override != null && !override.isBlank() && !PathValidationUtils
+                        .resolveConfiguredFile(propFileName, "legacy home configuration")
+                        .equals(PathValidationUtils.resolveConfiguredFile(override, "configured override"))) {
+                    logger.warn("Legacy home configuration {} loads after the explicit override {}; "
+                                    + "preserve the existing encryption key and back up the actual effective source.",
+                            LogSafe.sanitize(p.getExternalConfigurationLocation()), LogSafe.sanitize(override));
+                }
             } else {
                 p.putAll(deploymentProperties);
             }
@@ -369,6 +377,8 @@ public class Startup implements ServletContextListener {
         try {
             String secretKey = p.getOrCreateEncryptionKey();
             p.setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, secretKey);
+            logger.info("Secret Key initialized in persisted configuration {}; include this file in backups.",
+                    LogSafe.sanitize(p.getExternalConfigurationLocation()));
         } catch (IOException | NoSuchAlgorithmException e) {
             /*
              * A usable encryption key is mandatory: it protects stored PHI and provider
@@ -384,7 +394,6 @@ public class Startup implements ServletContextListener {
             // ERROR, not WARN: data is now unreadable and people must act on it.
             logger.error(() -> acknowledgedLossMessage(existing));
         } else {
-            logger.info("New Secret Key generated...");
             if (lossAcknowledged) {
                 logger.warn("{} is set but nothing encrypted was found, so no data was lost. Remove it, so that"
                                 + " a future loss of the key stops startup instead of being accepted.",

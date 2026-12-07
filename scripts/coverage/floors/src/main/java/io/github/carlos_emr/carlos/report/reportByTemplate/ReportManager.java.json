@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportManager.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "4c0e511bd92a75e46611c3a6d5a4fc2e1a529f5a"
+  },
+  "evidenceSha256": "f0e3e2738518e80216d3935e5ceed0ab3f79611010f653ea3389a84e25c90b10"
+}

@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Outcome;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -128,6 +130,16 @@ public final class CdsExportMedicationMapper {
             List<CdsExportCapturedTextRowDto> precision,
             Map<String, CdsExportCapturedTextRowDto> providers)
             throws IOException {
+        return candidate(patient, row, precision, providers, true);
+    }
+
+    Candidate candidate(
+            int patient,
+            CdsExportCapturedTextRowDto row,
+            List<CdsExportCapturedTextRowDto> precision,
+            Map<String, CdsExportCapturedTextRowDto> providers,
+            boolean dispensingUnitConfirmed)
+            throws IOException {
         long id = verifiedPatientRow(patient, row, precision, providers);
         var assessments =
                 new LinkedHashMap<CdsExportNativeFieldKeyDto, CdsExportFieldAssessmentDto>();
@@ -172,29 +184,30 @@ public final class CdsExportMedicationMapper {
             }
         }
         String quantity = values.get(Field.Quantity);
-        if (quantity != null && !quantity.matches("[0-9]+(?:\\.[0-9]+)?")) {
+        boolean freeTextQuantity = quantity != null && !isDecimalQuantity(quantity);
+        if (freeTextQuantity) {
             // Free text ("30 tabs", "1 bottle") is not written as Quantity, which the CARLOS
             // importer and the guide read as a number; the caller carries the stored value.
             values.remove(Field.Quantity);
             source.review("quantity", Field.Quantity.name(), "NUMERIC_QUANTITY_REQUIRES_REVIEW");
         }
-        String unit =
-                source.text(
-                        "unit",
-                        Field.DosageUnitOfMeasure.name(),
-                        Field.DosageUnitOfMeasure.maximum());
-        String unitName =
-                source.text(
-                        "unitName",
-                        Field.DosageUnitOfMeasure.name(),
-                        Field.DosageUnitOfMeasure.maximum());
-        if (unit != null && unitName != null && !unit.equals(unitName)) {
-            source.review(
-                    "unit", Field.DosageUnitOfMeasure.name(), "CONFLICTING_NATIVE_DOSE_UNITS");
-            source.review(
-                    "unitName", Field.DosageUnitOfMeasure.name(), "CONFLICTING_NATIVE_DOSE_UNITS");
+        // Empty fields keep their absent assessment. A populated legacy placeholder stays
+        // unprojected and requires its exact source carrier before the export can proceed.
+        if (RxUtil.hasUnitName(source.raw("unit"))) {
+            text(source, values, "unit", Field.DosageUnitOfMeasure);
         }
-        put(values, Field.DosageUnitOfMeasure, unit == null ? unitName : unit);
+        if (dispensingUnitConfirmed && RxUtil.hasUnitName(source.raw("unitName"))) {
+            String dispensingUnit = source.text("unitName", Field.Quantity.name(), Field.Quantity.maximum());
+            String shown = !values.containsKey(Field.Quantity) || dispensingUnit == null ? null : quantity + " " + dispensingUnit.strip();
+            if (CdsExportNativeFieldAssessments.legal(shown, Field.Quantity.maximum())) {
+                values.put(Field.Quantity, shown);
+            } else {
+                values.remove(Field.Quantity);
+                String rule = freeTextQuantity && dispensingUnit != null
+                        ? "NUMERIC_QUANTITY_REQUIRES_REVIEW" : "WIRE_TEXT_REQUIRES_REVIEW";
+                source.review("unitName", Field.Quantity.name(), rule);
+            }
+        }
         duration(source, values);
         for (var pair :
                 Map.of(
@@ -240,12 +253,8 @@ public final class CdsExportMedicationMapper {
                         Field.TreatmentType.maximum());
         // prescribe.jsp stores the long- and short-term as-needed choices as PRNL and PRNS, and
         // its unselected "--" option as text; they are the CDS PRN treatment types and absence.
-        if ("PRNL".equals(treatment)) treatment = "PRN Long-term";
-        else if ("PRNS".equals(treatment)) treatment = "PRN Short-term";
-        else if ("--".equals(treatment)) {
-            treatment = null;
-            source.operational("eTreatmentType", "NATIVE_UNSELECTED_TREATMENT_OPTION");
-        }
+        if ("--".equals(treatment)) source.operational("eTreatmentType", "NATIVE_UNSELECTED_TREATMENT_OPTION");
+        treatment = io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract.treatmentType(treatment);
         if (treatment != null && !TREATMENTS.contains(treatment))
             source.review(
                     "eTreatmentType", Field.TreatmentType.name(), "UNRECOGNIZED_TREATMENT_TYPE");
@@ -519,8 +528,7 @@ public final class CdsExportMedicationMapper {
     }
 
     private static String plainDose(String decimal) {
-        var value = new java.math.BigDecimal(decimal).stripTrailingZeros();
-        return (value.signum() == 0 ? java.math.BigDecimal.ZERO : value).toPlainString();
+        return DoseText.of(new java.math.BigDecimal(decimal));
     }
 
     private static CdsExportPublicProviderDto prescriber(
@@ -708,6 +716,17 @@ public final class CdsExportMedicationMapper {
 
     private static void put(Map<Field, String> values, Field field, String value) {
         if (value != null) values.put(field, value);
+    }
+
+    private static boolean isDecimalQuantity(String quantity) {
+        int point = quantity.indexOf('.');
+        if (quantity.isEmpty() || point == 0 || point == quantity.length() - 1) return false;
+        for (int position = 0; position < quantity.length(); position++) {
+            if (position == point) continue;
+            char digit = quantity.charAt(position);
+            if (digit < '0' || digit > '9') return false;
+        }
+        return true;
     }
 
     private static void shape(

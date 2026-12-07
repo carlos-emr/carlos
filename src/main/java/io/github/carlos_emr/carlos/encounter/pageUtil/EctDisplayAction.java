@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -104,10 +105,23 @@ public class EctDisplayAction extends ActionSupport {
     private LoggedInInfo moduleLogin;
     private String moduleRoleNames;
 
-    protected SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    protected transient SecurityInfoManager securityInfoManager;
 
+    /**
+     * Constructs an {@code EctDisplayAction} resolving {@link SecurityInfoManager} via {@link SpringUtils}.
+     */
     public EctDisplayAction() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayAction} with an explicit {@link SecurityInfoManager}.
+     *
+     * @param securityInfoManager SecurityInfoManager used for patient and privilege checks
+     */
+    public EctDisplayAction(SecurityInfoManager securityInfoManager) {
         super();
+        this.securityInfoManager = securityInfoManager;
         if (Actions == null) {
             Actions = new HashMap<String, String>();
             Actions.put("labs", "/encounter/displayLabs");
@@ -132,7 +146,6 @@ public class EctDisplayAction extends ActionSupport {
                 logger.debug("Instantiated encounter display actions: " + Actions);
             }
         }
-
     }
 
     /**
@@ -445,14 +458,17 @@ public class EctDisplayAction extends ActionSupport {
 
     /** Returns the authorized module's active roles and provider, or the direct caller's session roles. */
     protected String getRoleNames(HttpServletRequest moduleRequest) {
-        return moduleRoleNames != null ? moduleRoleNames
-                : moduleRequest.getSession().getAttribute("userrole") + "," + moduleRequest.getSession().getAttribute("user");
+        if (moduleRoleNames != null) {
+            return moduleRoleNames;
+        }
+        HttpSession session = LoggedInInfo.requireHttpSession(moduleRequest);
+        return session.getAttribute("userrole") + "," + session.getAttribute("user");
     }
 
     /** Returns the authorized module provider, preserving session lookup for direct module callers. */
     protected String getProviderNo(HttpServletRequest moduleRequest) {
         return moduleLogin != null ? moduleLogin.getLoggedInProvider().getProviderNo()
-                : (String) moduleRequest.getSession().getAttribute("user");
+                : (String) LoggedInInfo.requireHttpSession(moduleRequest).getAttribute("user");
     }
 
     private NavBarDisplayDAO resolveDisplayDao(String cmd) {

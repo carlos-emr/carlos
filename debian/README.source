@@ -41,6 +41,13 @@ Other conventions
     has no upstream lock plugin, so debian/rules explicitly checks its
     dependencies against debian/drugref-dependencies-lock.json before
     compiling. No dependencies are exempt from either check.
+    debian/drugref.pin names a DrugRef release: tag= is the release and
+    ref= the full commit it names. When debian/rules builds the pinned ref,
+    debian/fetch-drugref.sh refuses a published tag that names another
+    commit and, until the tag is published, a commit that drugref2026's
+    default branch does not hold; debian/check-drugref-release.py then
+    refuses a WAR whose Implementation-Version is not the tag. A
+    DRUGREF_REF, DRUGREF_SRC or DRUGREF_WAR override is used as given.
     When updating debian/drugref.pin, check out that exact revision and
     regenerate the packaging lock from the CARLOS repository root:
 

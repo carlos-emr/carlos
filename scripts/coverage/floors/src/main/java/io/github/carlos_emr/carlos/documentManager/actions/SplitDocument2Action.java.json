@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8271e59e9fc70598102bdaaafdbaa397166b748f"
+  },
+  "evidenceSha256": "5a7782737f09c640638830e78c4ffbe57e29df71914253363c2fe376b6a98ee6"
+}

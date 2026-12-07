@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ManagePatientLetters2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.8048780487805,
+    "instructions": 87.6470588235294,
+    "branches": 90.0,
+    "sourceBlob": "31a4f49d1b7d680db419dfe0b3321319e7a49292"
+  },
+  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+}

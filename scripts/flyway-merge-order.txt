@@ -130,4 +130,20 @@ common/V1.0.59.48__index_cds_import_unit_patient_id.sql forward-merge
 common/V1.0.59.49__cds_export_attempt_checkpoint.sql forward-merge
 common/V1.0.59.50__cds_preparation_payload_capacity.sql forward-merge
 common/V1.0.82__hide_consent_live_demographic_projection.sql
-common/V1.0.86__appointment_reminder.sql
+on/V1.0.83__oneid_identity_and_gateway_foundation.sql
+
+# Migrations incorporated by the main-to-develop forward merge.
+common/V1.0.59.50.1__index_historical_roster_provider_period.sql forward-merge
+common/V1.0.59.50.2__ensure_historical_roster_lookup.sql forward-merge
+on/V1.0.59.50.3__index_ohip_billing_file_owners.sql forward-merge
+common/V1.0.59.56__preserve_medication_archive_history.sql forward-merge
+common/V1.0.59.57__widen_bpmh_medication_history.sql forward-merge
+common/V1.0.59.58__record_medication_components.sql forward-merge
+common/V1.0.59.59__widen_medication_favorites.sql forward-merge
+common/V1.0.59.60__widen_bpmh_note.sql forward-merge
+common/V1.0.59.61__widen_prescription_method.sql forward-merge
+common/V1.0.59.62__queue_lab_measurement_filing.sql forward-merge
+common/V1.0.84__mycarlos_accepted_device_approval.sql
+common/V1.0.85__mycarlos_sender_outbox.sql
+common/V1.0.86__mycarlos_device_approval_code.sql
+common/V1.0.87__appointment_reminder.sql

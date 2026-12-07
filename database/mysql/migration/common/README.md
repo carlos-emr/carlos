@@ -218,9 +218,9 @@ These versions follow the current develop and release/2026.08 migration ranges.
   (`ADD COLUMN IF NOT EXISTS`, `INSERT ... WHERE NOT EXISTS`), so a re-run changes nothing. See
   `docs/appointment-settings.md`.
 
-## Appointment reminders (V1.0.86)
+## Appointment reminders (V1.0.87)
 
-- `V1.0.86__appointment_reminder.sql` (#5887, #6160) creates `appointment_reminder`: the staff's Email Reminder
+- `V1.0.87__appointment_reminder.sql` (#5887, #6160) creates `appointment_reminder`: the staff's Email Reminder
   choice per booking and channel, the lease a running reminder job holds on a row, and the delivery history (which
   patient and start a reminder was sent for, the last status and attempt, the email log it produced; SMS reminders
   will use the same table). It has no foreign key to `appointment` on purpose: a reminder row outlives its booking, so a
@@ -229,9 +229,9 @@ These versions follow the current develop and release/2026.08 migration ranges.
   `-1` row with only read or update is raised to write, and write also gives that user read on e-docs. Every statement is
   idempotent (`CREATE TABLE IF NOT EXISTS`, a guarded `INSERT`, an `UPDATE` that matches nothing once raised), so a
   re-run changes nothing.
-- Numbered above every version claimed by an open pull request when it was written: #5292 (V1.0.83, V1.0.84), #5656
-  (V1.0.83, V1.0.84), #6427 and #6430 (V1.0.83, V1.0.84) and #5410 (V1.0.85) must be renumbered above V1.0.86 if they
-  merge after this one.
+- Numbered above the unreleased myCarlos migrations, which keep the lower numbers: #5292's device approval and
+  sender outbox (V1.0.84, V1.0.85) and #5410's device approval code (V1.0.86). A pull request that merges after this
+  one and still holds a number up to V1.0.87 must be renumbered above it.
 
 ## V1.0.59.8 — Messenger chart PDFs: `messagetbl.pdfattachment` as `MEDIUMBLOB`
 

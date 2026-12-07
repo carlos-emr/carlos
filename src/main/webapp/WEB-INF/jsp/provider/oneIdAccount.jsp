@@ -1,0 +1,138 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    Clinician Self-Service Ontario ONE ID Account Management Page
+    @since 2026-12-05
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title><fmt:message key="oneid.account.title"/></title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+</head>
+<body class="bg-light">
+<main class="container py-4" style="max-width: 780px;">
+    <h1 class="h4 mb-3"><fmt:message key="oneid.account.heading"/></h1>
+
+    <c:if test="${param.disconnected eq '1'}">
+        <div class="alert alert-success" role="status"><fmt:message key="oneid.account.disconnectedSuccess"/></div>
+    </c:if>
+    <c:if test="${param.unlinked eq '1'}">
+        <div class="alert alert-success" role="status"><fmt:message key="oneid.account.unlinkedSuccess"/></div>
+    </c:if>
+    <c:if test="${not empty param.error}">
+        <div class="alert alert-danger" role="alert">
+            <fmt:message key="oneid.account.actionFailed"/>:
+            <code><carlos:encode value="${param.error}" context="html"/></code>
+        </div>
+    </c:if>
+
+    <div class="card mb-3">
+        <div class="card-header"><fmt:message key="oneid.account.linkStatusHeading"/></div>
+        <div class="card-body">
+            <c:choose>
+                <c:when test="${oneIdLinked}">
+                    <p class="mb-2">
+                        <span class="badge bg-success"><fmt:message key="oneid.account.linked"/></span>
+                    </p>
+                    <c:if test="${not empty oneIdActiveGrant}">
+                        <p class="mb-2">
+                            <strong><fmt:message key="oneid.account.activeSessionLabel"/>:</strong>
+                            <carlos:encode value="${oneIdActiveGrant.flowMode}" context="html"/>
+                            <c:if test="${not empty oneIdActiveGrant.selectedUaoUpi}">
+                                &mdash; UAO: <carlos:encode value="${oneIdActiveGrant.selectedUaoUpi}" context="html"/>
+                            </c:if>
+                        </p>
+                        <form method="post" action="${pageContext.request.contextPath}/oneId/disconnect" class="d-inline me-2">
+                            <button type="submit" class="btn btn-outline-warning btn-sm">
+                                <fmt:message key="oneid.account.disconnectButton"/>
+                            </button>
+                        </form>
+                    </c:if>
+                    <c:if test="${oneIdStepUpEnabled and empty oneIdActiveGrant}">
+                        <form method="post" action="${pageContext.request.contextPath}/oneId/connect" class="d-inline me-2">
+                            <input type="hidden" name="returnTo" value="PROVIDER_ONEID_ACCOUNT"/>
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <fmt:message key="oneid.account.connectButton"/>
+                            </button>
+                        </form>
+                    </c:if>
+                </c:when>
+                <c:otherwise>
+                    <p><fmt:message key="oneid.account.notLinked"/></p>
+                    <c:if test="${oneIdProfileActive}">
+                        <form method="post" action="${pageContext.request.contextPath}/oneId/linkStart" autocomplete="off">
+                            <input type="hidden" name="returnTo" value="PROVIDER_ONEID_ACCOUNT"/>
+                            <div class="mb-2">
+                                <label class="form-label" for="linkLocalPassword"><fmt:message key="oneid.directChallenge.localLoginLabel"/></label>
+                                <input id="linkLocalPassword" name="localPassword" type="password" class="form-control" required/>
+                            </div>
+                            <c:if test="${oneIdRequiresPin}">
+                                <div class="mb-2">
+                                    <label class="form-label" for="linkPin"><fmt:message key="oneid.directChallenge.pin"/></label>
+                                    <input id="linkPin" name="pin" type="password" class="form-control" required/>
+                                </div>
+                            </c:if>
+                            <c:if test="${oneIdRequiresMfa}">
+                                <div class="mb-2">
+                                    <label class="form-label" for="linkMfaCode"><fmt:message key="oneid.directChallenge.mfaCode"/></label>
+                                    <input id="linkMfaCode" name="mfaCode" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="form-control" required/>
+                                </div>
+                            </c:if>
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <fmt:message key="oneid.account.linkButton"/>
+                            </button>
+                        </form>
+                    </c:if>
+                </c:otherwise>
+            </c:choose>
+        </div>
+    </div>
+
+    <c:if test="${oneIdLinked}">
+        <div class="card border-danger">
+            <div class="card-header text-danger"><fmt:message key="oneid.account.unlinkHeading"/></div>
+            <div class="card-body">
+                <p class="small text-muted"><fmt:message key="oneid.account.unlinkDescription"/></p>
+                <form method="post" action="${pageContext.request.contextPath}/oneId/unlink" autocomplete="off">
+                    <div class="mb-3">
+                        <label class="form-label" for="localPassword"><fmt:message key="oneid.directChallenge.localLoginLabel"/></label>
+                        <input id="localPassword" name="localPassword" type="password" class="form-control" required/>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input id="confirmUnlink" name="confirmUnlink" value="true" type="checkbox" class="form-check-input" required/>
+                        <label class="form-check-label" for="confirmUnlink"><fmt:message key="oneid.account.unlinkConfirm"/></label>
+                    </div>
+                    <button type="submit" class="btn btn-danger btn-sm"><fmt:message key="oneid.account.unlinkButton"/></button>
+                </form>
+            </div>
+        </div>
+    </c:if>
+</main>
+</body>
+</html>
