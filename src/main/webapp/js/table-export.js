@@ -28,13 +28,14 @@ var TableExport = (function () {
         return btoa(unescape(encodeURIComponent(str)));
     }
 
+    // Text-to-HTML escaping for workbook cells (not markup sanitizing): every character that
+    // can open a tag, an entity or an attribute value is replaced in one pass.
+    var HTML_ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
+
     function escapeHtml(text) {
-        return String(text)
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll("\"", "&quot;")
-            .replaceAll("'", "&#39;");
+        return String(text).replaceAll(/[&<>"']/g, function (character) {
+            return HTML_ENTITIES[character];
+        });
     }
 
     function sanitizeSheetName(name) {

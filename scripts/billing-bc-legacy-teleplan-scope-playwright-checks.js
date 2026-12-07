@@ -124,8 +124,14 @@ async function workflow(s) {
       h.assert(own.length === 1, 'The legacy Teleplan form does not offer the scoped login its own practitioner');
       h.assert(!options.some(value => value.startsWith(`${other.ohipNo},`)) && !options.includes('all'),
         'The legacy Teleplan form offers a provider-scoped login another practitioner or every provider');
+      const HIDDEN_FIELDS = {
+        monthCode: /name="monthCode" value="([^"]*)"/,
+        verCode: /name="verCode" value="([^"]*)"/,
+        curUser: /name="curUser" value="([^"]*)"/,
+        curDate: /name="curDate" value="([^"]*)"/,
+      };
       const hidden = name => {
-        const match = new RegExp(`name="${name}" value="([^"]*)"`).exec(page);
+        const match = HIDDEN_FIELDS[name].exec(page);
         h.assert(match, `The legacy Teleplan form has no ${name} field`);
         return match[1];
       };
