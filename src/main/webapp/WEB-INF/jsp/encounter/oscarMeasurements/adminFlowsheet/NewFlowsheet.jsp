@@ -34,6 +34,7 @@
 <%@taglib uri="carlos" prefix="carlos" %>
 <%@page import="java.util.*, java.util.*" %>
 <%@page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.*" %>
+<%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao,io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated,io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%
     FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
@@ -91,6 +92,8 @@
     </c:if>
 <form action="FlowSheetCustomAction" method="post" onsubmit="return checkForm()">
     <input type="hidden" name="method" value="createNewFlowSheet"/>
+    <input type="hidden" name="<carlos:encode value='<%= FormSubmissionGuard.PARAMETER %>' context="htmlAttribute"/>"
+           value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.FLOWSHEET_CREATE, null) %>' context="htmlAttribute"/>"/>
     <table border="0">
 <tr>
     <td><label for="displayName">Name: </label></td>

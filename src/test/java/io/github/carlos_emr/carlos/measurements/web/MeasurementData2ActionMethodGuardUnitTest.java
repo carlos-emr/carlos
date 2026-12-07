@@ -56,7 +56,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -477,6 +479,8 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
             case "getLatestValues" -> verify(measurements).getMeasurements(eq(123), any(String[].class));
             case "getMeasurementsGroupByDate" ->
                     verify(measurements).getDatesForMeasurements(eq(123), any(String[].class));
+            case "saveValues" -> assertThat(savedBatch()).singleElement()
+                    .extracting(Measurement::getDemographicId).isEqualTo(123);
             default -> {
                 ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class);
                 verify(measurements).persist(saved.capture());
@@ -561,6 +565,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"O2/SAT\"]");
         verify(measurements, never()).persist(any(Measurement.class));
+        verify(measurements, never()).batchPersistAtomically(anyList());
     }
 
     @Test
@@ -575,10 +580,40 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
         assertThat(new MeasurementData2Action().execute()).isNull();
 
-        ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class);
-        verify(measurements).persist(saved.capture());
-        assertThat(saved.getValue().getType()).isEqualTo("WT");
-        assertThat(saved.getValue().getDataField()).isEqualTo("72");
+        List<Measurement> batch = savedBatch();
+        assertThat(batch).hasSize(1);
+        Measurement saved = batch.get(0);
+        assertThat(saved.getType()).isEqualTo("WT");
+        assertThat(saved.getDataField()).isEqualTo("72");
+        verify(measurements, never()).persist(any(Measurement.class));
+    }
+
+    @Test
+    @DisplayName("should save a batch in one atomic call and report a failure when it is rolled back")
+    void shouldSaveBatchAtomically_whenOneRowFailsToPersist() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("action", "saveValues");
+        request.setParameter("demographicNo", "1373");
+        request.setParameter("appointmentNo", "0");
+        request.setParameter("json", "true");
+        request.setParameter("WT", "72");
+        request.setParameter("HT", "180");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+        doThrow(new IllegalStateException("simulated rollback")).when(measurements).batchPersistAtomically(anyList());
+
+        new MeasurementData2Action().execute();
+
+        assertThat(savedBatch()).extracting(Measurement::getType).containsExactly("WT", "HT");
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+    }
+
+    /** The single list saveValues handed to the atomic batch write. */
+    @SuppressWarnings("unchecked")
+    private List<Measurement> savedBatch() {
+        ArgumentCaptor<List<Measurement>> batch = ArgumentCaptor.forClass(List.class);
+        verify(measurements).batchPersistAtomically(batch.capture());
+        return batch.getValue();
     }
 
     @Test

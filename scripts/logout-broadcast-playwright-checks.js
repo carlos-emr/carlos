@@ -144,12 +144,32 @@ async function openStoredDocumentPopup(s) {
   await assert(await body.innerText() === marker, 'Stored HTML body was not rendered in the popup');
   await assert(await frame.locator('body').getAttribute('data-script-ran') === null,
     'A script in the stored HTML document ran inside the viewer');
+  await consumeBlockedFixtureScript(s.recorder);
   // A viewport-sized frame prints one clipped page; the viewer grows it to the document.
   await popup.waitForFunction(() => {
     const viewer = document.getElementById('storedDocument');
     return viewer && viewer.getBoundingClientRect().height >= 3000;
   }, null, { timeout: 10000 });
   return popup;
+}
+
+/**
+ * The fixture's script is meant to be refused, and Chromium reports that refusal as a console
+ * error. Require exactly one such report from the sandboxed viewer, which proves the browser
+ * blocked it, and remove only that entry so every other console problem still fails the check.
+ */
+async function consumeBlockedFixtureScript(recorder) {
+  const blocked = entry => entry.type === 'error'
+    && entry.text.startsWith("Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed")
+    && entry.text.includes("'allow-scripts' permission is not set");
+  const started = Date.now();
+  while (!recorder.consoleIssues.some(blocked) && Date.now() - started < 5000) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const reports = recorder.consoleIssues.filter(blocked);
+  await assert(reports.length === 1,
+    `Expected the sandbox to report one blocked fixture script, saw ${reports.length}`);
+  recorder.consoleIssues = recorder.consoleIssues.filter(entry => !reports.includes(entry));
 }
 
 function assertFixtureRemoved(sql, documentNo) {

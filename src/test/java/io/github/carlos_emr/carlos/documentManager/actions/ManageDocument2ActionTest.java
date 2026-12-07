@@ -2273,7 +2273,16 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
             "application/html",
             "text/javascript",
             "application/javascript",
-            "application/ecmascript"
+            "application/ecmascript",
+            "application/x-javascript",
+            "application/x-ecmascript",
+            "text/x-javascript",
+            "text/x-ecmascript",
+            "text/ecmascript",
+            "text/jscript",
+            "text/livescript",
+            "text/javascript1.0",
+            "TEXT/JavaScript1.5; charset=UTF-8"
     })
     @DisplayName("should emit sandbox CSP, nosniff, and attachment disposition for SVG/XML and active markup eDocs")
     void shouldSandboxAndAttachActiveMarkup_whenDisplayingSvgOrXmlDocument(String contentType) throws Exception {

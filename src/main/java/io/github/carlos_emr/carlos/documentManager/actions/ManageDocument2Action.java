@@ -1410,10 +1410,20 @@ public class ManageDocument2Action extends ActionSupport {
                 || "multipart/related".equals(mediaType)
                 || "message/rfc822".equals(mediaType)
                 || "application/html".equals(mediaType)
-                || "text/javascript".equals(mediaType)
-                || "application/javascript".equals(mediaType)
-                || "application/ecmascript".equals(mediaType);
+                || JAVASCRIPT_MEDIA_TYPES.contains(mediaType);
     }
+
+    /**
+     * Every "JavaScript MIME type essence" of the WHATWG MIME Sniffing standard. A browser runs a
+     * same-origin {@code <script src>} served with any of them, {@code nosniff} included, so a stored
+     * document carrying an alias such as {@code application/x-javascript} must be isolated as well.
+     */
+    private static final Set<String> JAVASCRIPT_MEDIA_TYPES = Set.of(
+            "application/ecmascript", "application/javascript", "application/x-ecmascript",
+            "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+            "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
+            "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript",
+            "text/x-javascript");
 
     /**
      * Renders both document annotations/acknowledgements/ticklers and document description

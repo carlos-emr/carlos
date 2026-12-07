@@ -397,7 +397,7 @@ h.runCheck({
     console.log('  PASS  eval() removal, DOM iframe creation, and delegated immunization edit');
 
     // -------------------------------------------------------------------------
-    // 3. CSP: sandbox on ManageDocument2Action.display() + clinical form encoding (#6631, #6630)
+    // 3. CSP: sandbox on ManageDocument2Action.display() and CalendarPopup write-back (#6631)
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
     server = http.createServer((req, res) => {
@@ -460,7 +460,8 @@ h.runCheck({
     h.assert(landed.includes('Meta refresh succeeded'), 'Meta refresh failed under CSP sandbox');
     await linkPage.close();
 
-    // 3c: FormPropertyEncoder rendered clinical form + real extracted CalendarPopup.jsp typeInDate
+    // 3c: real extracted CalendarPopup.jsp typeInDate. FormPropertyEncoder's rendered output is checked against
+    // the installed formInvoice and formGrowthChart pages by form-property-encoding-playwright-checks.js.
     const rawTypeInDateFn = extractFunction(calendarPopupSrc, 'typeInDate');
     const buildTypeInDateForField = (fieldName) => rawTypeInDateFn
       .replace(/<%[\s\S]*?if \(formDateBoxTarget\.isPresent\(\)\)[\s\S]*?%>/, '')
@@ -472,7 +473,7 @@ h.runCheck({
     const typeInDateProtoSrc = buildTypeInDateForField('__proto__');
 
     await page.setContent(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>CARLOS #6878 — Clinical Form Encoding &amp; CSP Proof</title>
+<html><head><meta charset="utf-8"><title>CARLOS #6878 — CalendarPopup Write-back</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 24px; background: #f8fafc; color: #0f172a; }
   h1 { font-size: 20px; }
@@ -482,18 +483,9 @@ h.runCheck({
   .ok { color: #166534; font-weight: 600; margin-top: 8px; }
 </style></head>
 <body>
-  <h1>Clinical Form Property Encoding, CalendarPopup &amp; eDoc CSP Sandbox (#6630, #6631)</h1>
+  <h1>CalendarPopup Write-back (#6631)</h1>
   <div class="panel">
-    <strong>1. ManageDocument2Action.display() CSP: sandbox</strong>
-    <div class="ok">PASS — Inline &lt;script&gt; blocked under <code>Content-Security-Policy: sandbox</code>; Link eDoc <code>&lt;meta http-equiv="refresh"&gt;</code> navigated cleanly.</div>
-  </div>
-  <div class="panel">
-    <strong>2. FormPropertyEncoder (formInvoice.jsp &amp; formGrowthChart.jsp)</strong>
     <form name="clinicalForm">
-      <label>HTML Attribute Context (<code>propAttr</code> — patientName):</label>
-      <input type="text" name="patientName" value="O&#39;Brien &amp; Co &#34;quoted&#34; &lt;img src=x onerror=window.__xss++&gt;" />
-      <label>HTML Text Context (<code>propHtml</code> — comments textarea):</label>
-      <textarea name="comments" rows="3">BP &lt; 120/80 &amp; pulse &gt; 60; &lt;/textarea&gt;&lt;script&gt;window.__xss++&lt;/script&gt;</textarea>
       <label>CalendarPopup Safe Write-back Target (<code>forms[0].elements.namedItem("xml_vdate")</code>):</label>
       <input type="text" name="xml_vdate" value="" />
     </form>
@@ -511,29 +503,23 @@ h.runCheck({
       runValid('2026', '12', '06');
       runProto('2026', '12', '06');
       document.getElementById('form-status').textContent =
-        'PASS — propAttr, propHtml, propJs preserved exact punctuation with 0 script execution; xml_vdate='
-        + document.forms[0].elements.namedItem('xml_vdate').value + ', jsVarLen=' + str_date.length;
+        'PASS — xml_vdate=' + document.forms[0].elements.namedItem('xml_vdate').value
+        + ', jsVarLen=' + str_date.length;
       return {
         xss: window.__xss,
-        patientName: document.forms.clinicalForm.elements.patientName.value,
-        comments: document.forms.clinicalForm.elements.comments.value,
         xmlVdate: document.forms.clinicalForm.elements.xml_vdate.value,
         protoPolluted: Object.prototype.hasOwnProperty.call(HTMLFormControlsCollection.prototype, 'value'),
         selfClosed: fakeSelf.closed,
       };
     }, { validSrc: typeInDateValidSrc, protoSrc: typeInDateProtoSrc });
-    h.assert(formCheck.xss === 0, 'XSS executed in clinical form fixture');
-    h.assert(formCheck.patientName === 'O\'Brien & Co "quoted" <img src=x onerror=window.__xss++>',
-      `Unexpected patientName round-trip: ${formCheck.patientName}`);
-    h.assert(formCheck.comments === 'BP < 120/80 & pulse > 60; </textarea><script>window.__xss++</script>',
-      `Unexpected comments round-trip: ${formCheck.comments}`);
+    h.assert(formCheck.xss === 0, 'XSS executed through the CalendarPopup write-back');
     h.assert(formCheck.xmlVdate === '2026-12-06', 'CalendarPopup namedItem write-back failed');
     h.assert(!formCheck.protoPolluted, 'CalendarPopup mutated HTMLFormControlsCollection.prototype.value');
     h.assert(formCheck.selfClosed === 2, 'CalendarPopup did not invoke self.close()');
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, '03-csp-sandbox-and-clinical-forms.png'), fullPage: true });
     }
-    console.log('  PASS  CSP sandbox, Link meta-refresh, CalendarPopup write-back, and FormPropertyEncoder round-trip');
+    console.log('  PASS  CSP sandbox, Link meta-refresh and CalendarPopup write-back');
 
     await browser.close();
     browser = null;

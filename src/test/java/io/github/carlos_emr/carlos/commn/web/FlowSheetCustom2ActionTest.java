@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.C
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -518,6 +519,73 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
             assertThat(constructed.constructed()).hasSize(1);
             verify(constructed.constructed().get(0)).setName("U4");
         }
+    }
+
+    @Test
+    @DisplayName("should create one flowsheet and answer a repeat of the same form with the first one")
+    void shouldCreateOneFlowSheet_whenTheSameRenderingIsSubmittedTwice() throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+        String token = FormSubmissionGuard.issue(mockSession, FormSubmissionGuard.Scope.FLOWSHEET_CREATE, null);
+        addRequestParameters(Map.of("method", "createNewFlowSheet", "displayName", "Clinic Diabetes Flow",
+                "dxcodeTriggers", "250", "warningColour", "yellow", "recommendationColour", "green",
+                FormSubmissionGuard.PARAMETER, token));
+
+        assertThat(executeAction(new TestableCreateNewFlowSheetAction())).isEqualTo("newflowsheet");
+
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowsheetDisplayNames()).thenReturn(new java.util.Hashtable<>(Map.of("clinic_diabetes_flow", "Clinic Diabetes Flow")));
+        mockRequest.setParameter("displayName", "Repeat Must Not Be Shown");
+        mockRequest.removeAttribute("createdFlowsheetName");
+        TestableCreateNewFlowSheetAction repeat = new TestableCreateNewFlowSheetAction();
+        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(executeAction(repeat)).isEqualTo("newflowsheet");
+        }
+
+        assertThat(mockRequest.getAttribute("createdFlowsheetName")).isEqualTo("Clinic Diabetes Flow");
+        assertThat(mockRequest.getAttribute("flowsheet")).isEqualTo("clinic_diabetes_flow");
+        assertThat(repeat.registeredName).isNull();
+        verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
+    }
+
+    @Test
+    @DisplayName("should refuse a repeated create when the flowsheet the first submission saved is no longer registered")
+    void shouldRefuseRepeatedFlowsheetCreation_whenTheSavedFlowsheetIsNotRegistered() throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+        String token = FormSubmissionGuard.issue(mockSession, FormSubmissionGuard.Scope.FLOWSHEET_CREATE, null);
+        addRequestParameters(Map.of("method", "createNewFlowSheet", "displayName", "Clinic Diabetes Flow",
+                "dxcodeTriggers", "250", FormSubmissionGuard.PARAMETER, token));
+        assertThat(executeAction(new TestableCreateNewFlowSheetAction())).isEqualTo("newflowsheet");
+
+        // The repeat cannot show the first save's page without its display name, and must not create another.
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFlowsheetDisplayNames()).thenReturn(new java.util.Hashtable<>());
+        mockRequest.removeAttribute("createdFlowsheetName");
+        TestableCreateNewFlowSheetAction repeat = new TestableCreateNewFlowSheetAction();
+        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(executeAction(repeat)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        }
+
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(mockRequest.getAttribute("createdFlowsheetName")).isNull();
+        assertThat(repeat.registeredName).isNull();
+        verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
+    }
+
+    @Test
+    @DisplayName("should refuse a create form token this session never issued without writing anything")
+    void shouldRefuseFlowsheetCreation_whenTheTokenWasNotIssued() throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+        addRequestParameters(Map.of("method", "createNewFlowSheet", "displayName", "Clinic Diabetes Flow",
+                "dxcodeTriggers", "250", FormSubmissionGuard.PARAMETER, java.util.UUID.randomUUID().toString()));
+
+        TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
+        assertThat(executeAction(action)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(action.registeredName).isNull();
+        verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));
     }
 
     private static final class TestableFlowSheetCustom2Action extends FlowSheetCustom2Action {

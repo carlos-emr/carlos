@@ -331,12 +331,12 @@ class DrlCompilationIntegrationTest {
     }
 
     /**
-     * Loads a decision support DRL (diab-A1C) into a KieSession and fires rules
-     * with an empty {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper}
-     * fact. Verifies no runtime exceptions occur during execution.
+     * diab-BP.drl flags a reading above target on both components as {@code HIGH 1}, a flag the stock
+     * CDM Indicators flowsheet gives no colour. The out-of-range print must still show such a reading:
+     * {@code flowsheet-print-out-of-range-playwright-checks.js} renders it on the installed print page.
      */
     @Test
-    void shouldKeepFlaggedBloodPressureInOutOfRangePrint_whenTheTemplateHasNoColour() throws Exception {
+    void shouldFlagBloodPressureAboveBothTargets_asHighOne() throws Exception {
         var measurement = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean();
         measurement.setDataField("150/95");
         var helper = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper();
@@ -350,13 +350,13 @@ class DrlCompilationIntegrationTest {
         }
 
         assertThat(measurement.getIndicationColour()).isEqualTo("HIGH 1");
-        var jsp = java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp");
-        assertThat(java.nio.file.Files.readString(jsp)).contains(
-                "String clinicalFlag = mdb.getIndicationColour();",
-                "boolean flagged = clinicalFlag != null && !clinicalFlag.isBlank();",
-                "if (\"outOfRange\".equals(request.getParameter(\"show\")) && !flagged)");
     }
 
+    /**
+     * Loads a decision support DRL (diab-A1C) into a KieSession and fires rules
+     * with an empty {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper}
+     * fact. Verifies no runtime exceptions occur during execution.
+     */
     @Test
     @DisplayName("should execute decision support DRL without runtime error")
     void shouldExecuteDecisionSupportDrl_withoutRuntimeError() throws DroolsCompilationException {

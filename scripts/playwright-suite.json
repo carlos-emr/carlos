@@ -20289,7 +20289,35 @@
         "XSS_SCREENSHOT_DIR",
         "CHROME_PATH"
       ],
-      "notes": "#6878: Standalone Chromium verification of text-safe Flowsheet/eForm DOM builders (#6608), eval() removal & DOM iframe assembly (#6644), delegated immunization edit handlers (#6717), CSP sandbox & meta-refresh link behavior (#6631), CalendarPopup bracketed write-back (#6631), and FormPropertyEncoder clinical form rendering (#6630)."
+      "notes": "#6878: Standalone Chromium verification of text-safe Flowsheet/eForm DOM builders (#6608), eval() removal & DOM iframe assembly (#6644), delegated immunization edit handlers (#6717), CSP sandbox & meta-refresh link behavior (#6631), and CalendarPopup bracketed write-back (#6631). FormPropertyEncoder rendering is checked against the installed pages by form-property-encoding."
+    },
+    {
+      "name": "form-property-encoding",
+      "script": "scripts/form-property-encoding-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owns the synthetic patient (its address carries the hostile value) and one formGrowthChart row; deletes the row and asserts it is gone.",
+      "notes": "#6630/#6878: formInvoice.jsp and formGrowthChart.jsp render a stored value containing quotes, a textarea close and script-bearing elements as the exact literal text, with no element created and no script run."
+    },
+    {
+      "name": "flowsheet-print-out-of-range",
+      "script": "scripts/flowsheet-print-out-of-range-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "fixtures": "Owns the synthetic patient and three BP readings; deletes the readings and asserts none remain.",
+      "notes": "#6878: the CDM Indicators (diab3) print with show=outOfRange keeps a HIGH 1 BP reading although diab3 gives HIGH 1 no colour, keeps and colours a HIGH reading, and hides an in-range one."
     },
     {
       "name": "report-dashboard-scratch-security",

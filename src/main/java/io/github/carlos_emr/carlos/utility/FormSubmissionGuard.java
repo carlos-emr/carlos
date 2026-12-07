@@ -107,7 +107,9 @@ public final class FormSubmissionGuard {
         /** New patient medication-history form, shared by Save and first Print. */
         BPMH_REVIEW,
         /** Indicator Dashboard Manager create form. */
-        DASHBOARD_CREATE
+        DASHBOARD_CREATE,
+        /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
+        FLOWSHEET_CREATE
     }
 
     private enum State { ISSUED, SAVING, SAVED }

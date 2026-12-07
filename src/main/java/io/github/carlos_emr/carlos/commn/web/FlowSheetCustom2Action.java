@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -57,6 +58,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondit
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.util.*;
 import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
@@ -680,6 +683,34 @@ public class FlowSheetCustom2Action extends ActionSupport {
         if (!hasCreateFlowSheetPrivilege(loggedInInfo)) {
             throw new SecurityException("missing required sec object (_admin.flowsheet)");
         }
+        // One flowsheet per rendering of the form (issue #4225): a double click or a reload of the
+        // result page must not create a second flowsheet. Claimed before validation; a post without
+        // a token keeps the previous behaviour.
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.FLOWSHEET_CREATE,
+                null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case PROCEED, ABSENT -> { }
+            case ALREADY_SAVED -> {
+                // Answer with what the first submission created, never with this repeat's own fields.
+                String savedName = attempt.result();
+                String savedDisplayName = MeasurementTemplateFlowSheetConfig.getInstance()
+                        .getFlowsheetDisplayNames().get(savedName);
+                if (savedDisplayName == null) {
+                    return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
+                }
+                return createdFlowSheetResult(loggedInInfo, savedName, savedDisplayName);
+            }
+            default -> {
+                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            }
+        }
+        try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+            return createNewFlowSheet(loggedInInfo, claim);
+        }
+    }
+
+    private String createNewFlowSheet(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) {
         String dxcodeTriggers = request.getParameter("dxcodeTriggers");
         if (StringUtils.isBlank(dxcodeTriggers)) {
             logger.warn("Rejected createNewFlowSheet without dxcodeTriggers from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -708,16 +739,31 @@ public class FlowSheetCustom2Action extends ActionSupport {
             fsuc.setRecommendationColour(recommendationColour);
             fsuc.setArchived(false);
             fsuc.setCreatedDate(new Date());
-            flowSheetUserCreatedDao.persist(fsuc);
+            // The insert commits in a transaction the claim observes: a rolled-back create leaves
+            // the form submittable, and one whose commit could not be confirmed never does.
+            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+                if (claim != null) {
+                    claim.storageStarted();
+                }
+                flowSheetUserCreatedDao.persist(fsuc);
+            });
 
             registerFlowSheetInTemplateConfig(
                 name, dxcodeTriggers, displayName, warningColour, recommendationColour);
+            if (claim != null) {
+                claim.saved(name);
+            }
         }
 
-        request.setAttribute("flowsheet", fsuc.getName());
-        request.setAttribute("displayName", fsuc.getDisplayName());
+        return createdFlowSheetResult(loggedInInfo, fsuc.getName(), fsuc.getDisplayName());
+    }
+
+    /** The page a created flowsheet ends on: its editor, or a confirmation for a creator who cannot edit. */
+    private String createdFlowSheetResult(LoggedInInfo loggedInInfo, String name, String displayName) {
+        request.setAttribute("flowsheet", name);
+        request.setAttribute("displayName", displayName);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_flowsheet", "w", null)) {
-            request.setAttribute("createdFlowsheetName", fsuc.getDisplayName());
+            request.setAttribute("createdFlowsheetName", displayName);
             return "newflowsheet";
         }
         return SUCCESS;

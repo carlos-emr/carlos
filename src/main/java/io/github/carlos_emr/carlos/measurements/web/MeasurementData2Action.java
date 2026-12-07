@@ -411,6 +411,7 @@ public class MeasurementData2Action extends ActionSupport {
                 writeJson(objectMapper.writeValueAsString(Map.of("success", false, "invalidKeys", invalidKeys)));
                 return NONE;
             }
+            List<Measurement> batch = new ArrayList<>(measurements.size());
             for (Map.Entry<String, String> entry : measurements.entrySet()) {
                 Measurement m = new Measurement();
                 m.setComments("");
@@ -421,7 +422,12 @@ public class MeasurementData2Action extends ActionSupport {
                 m.setProviderNo(providerNo);
                 m.setType(entry.getKey());
                 m.setAppointmentNo(appointmentNo);
-                measurementDao.persist(m);
+                batch.add(m);
+            }
+            // One transaction for the whole batch: a failure part-way through must not leave the
+            // earlier rows committed, or the caller's retry of a reported failure would save them twice.
+            if (!batch.isEmpty()) {
+                measurementDao.batchPersistAtomically(batch);
             }
 
             if (isJsonRequest) {
