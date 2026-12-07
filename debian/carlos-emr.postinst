@@ -401,7 +401,9 @@ front_door_listening() {
 }
 
 # Compare the nginx limit_req_zone / limit_conn_zone declarations recorded by
-# preinst before dpkg unpacked the new conffiles against the live limits file.
+# preinst before dpkg unpacked the new conffiles against the live http-level
+# files (carlos-emr-limits.conf, then carlos-emr-site-http.conf, which a release
+# before 2026.08 did not ship).
 # Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
 # its key expression changes (for example $binary_remote_addr ->
 # $carlos_rate_limit_key) and silently keeps serving the old configuration.
@@ -409,6 +411,7 @@ front_door_listening() {
 # Always removes the preinst state file so stale markers never linger.
 nginx_limit_zones_changed() {
     limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
+    site_http_conf="${CARLOS_NGINX_SITE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-site-http.conf}"
     state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
     if [ ! -r "${state_file}" ]; then
         return 1
@@ -418,8 +421,14 @@ nginx_limit_zones_changed() {
     if [ ! -r "${limits_conf}" ]; then
         return 1
     fi
-    new_zones="$(sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
-        "${limits_conf}" 2>/dev/null || true)"
+    new_zones="$(
+        sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+            "${limits_conf}" 2>/dev/null || true
+        if [ -r "${site_http_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${site_http_conf}" 2>/dev/null || true
+        fi
+    )"
     [ "${old_zones}" != "${new_zones}" ]
 }
 

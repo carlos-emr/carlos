@@ -36,6 +36,7 @@ SPRING_WS = ROOT / "src" / "main" / "resources" / "spring_ws.xml"
 
 JAXWS = "{http://cxf.apache.org/jaxws}"
 LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.conf"
+SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 
 SOAP_AUTH_INTERCEPTOR = "authenticationInWSS4JInterceptor"
 CREDENTIAL_ZONE = "zone=carlos_wsauth "
@@ -68,7 +69,7 @@ def limit_req_rates():
 
 def zone_keys():
     """zone name -> the key each limit_req_zone / limit_conn_zone counts by."""
-    text = strip_comments(LIMITS.read_text(encoding="utf-8"))
+    text = "\n".join(strip_comments(f.read_text(encoding="utf-8")) for f in (LIMITS, SITE_HTTP))
     return {m.group(2): m.group(1) for m in re.finditer(
         r"limit_(?:req|conn)_zone\s+(\S+)\s+zone=(\w+):", text)}
 

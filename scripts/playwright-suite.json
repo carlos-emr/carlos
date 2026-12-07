@@ -20330,7 +20330,7 @@
       "env": [
         "CSP_SCREENSHOT_DIR"
       ],
-      "notes": "#6642 / #6891: extracts shipped enforcing CSP policies from ResponseDefaultsFilter, EFormContentSecurityPolicy, and nginx carlos-emr-limits.conf and verifies real Chromium enforcement of form-action, base-uri, object-src, frame-ancestors, OAuth exact-origin callback redirects, and nonce script-src."
+      "notes": "#6642 / #6891: extracts shipped enforcing CSP policies from ResponseDefaultsFilter, EFormContentSecurityPolicy, and nginx carlos-emr-site-http.conf and verifies real Chromium enforcement of form-action, base-uri, object-src, frame-ancestors, OAuth exact-origin callback redirects, and nonce script-src."
     },
     {
       "name": "ws-rest-auth-csrf-path-hardening",
