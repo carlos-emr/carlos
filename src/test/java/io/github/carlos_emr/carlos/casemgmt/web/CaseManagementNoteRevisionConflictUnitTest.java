@@ -731,6 +731,51 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
                 .satisfies(checkbox -> assertThat(checkbox.getIssue()).isSameAs(persistedIssue));
         assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Committed chart text");
         assertThat(note.getNote()).isEqualTo("Original");
+        // The CPP save ran inside the lock's transaction, and the lock stays on the note it names:
+        // the CPP item is a note of its own, not the encounter note the lock is on.
+        verify(manager).saveWithOwnedNoteLock(same(lock), any(), any());
+        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), 501L);
+        verify(locks, never()).pointAtRevision(any(), any(), any(), eq(600L));
+    }
+
+    @Test
+    void shouldStoreNothing_whenTheCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
+        prepareCppSave();
+        // doThrow: re-stubbing with when() would first run the pass-through answer from prepare().
+        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
+                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
+
+        assertThat(action.issueNoteSave()).isEqualTo("windowCloseError");
+
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        verify(manager, never()).getEditors(any(CaseManagementNote.class));
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
+        logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString(),
+                anyString(), anyString()), never());
+        assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Previous chart text");
+    }
+
+    @Test
+    void shouldStoreNothing_whenTheJsonCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
+        request.setParameter("demographic_no", "101");
+        request.setParameter("noteId", "501");
+        request.setParameter("value", "JSON draft");
+        note.setRevision("1");
+        createAndRegisterMock(ProgramProviderDAO.class);
+        createAndRegisterMock(ProviderDefaultProgramDao.class);
+        createAndRegisterMock(ProgramAccessDAO.class);
+        createAndRegisterMock(SecroleDao.class);
+        createAndRegisterMock(RoleProgramAccessDAO.class);
+        createAndRegisterMock(AdmissionDao.class);
+        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
+                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
+
+        assertThat(action.issueNoteSaveJson()).isNull();
+
+        verify(manager).saveWithOwnedNoteLock(same(lock), any(), any());
+        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
+        assertThat(note.getNote()).isEqualTo("Original");
     }
 
     @ParameterizedTest

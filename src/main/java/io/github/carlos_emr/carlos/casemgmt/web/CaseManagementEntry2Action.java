@@ -1262,7 +1262,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String issueAlphaCode = request.getParameter("issue_code");
         String archived = request.getParameter("archived");
 
-        if (!hasNoteLock(demographicNo)) {
+        CasemgmtNoteLock chartLock = heldNoteLock(demographicNo);
+        if (chartLock == null) {
             logger.debug("issueNoteSaveJson rejected: no valid lock for demographic {}", LogSafe.sanitize(demographicNo));
             return null;
         }
@@ -1383,7 +1384,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         try {
-            note = caseManagementMgr.saveNoteRevision(cpp, note, providerNo, null, null, null).note();
+            CaseManagementNote submitted = note;
+            CaseManagementCPP chartSummary = cpp;
+            note = saveWhileHoldingNoteLock(chartLock,
+                    () -> caseManagementMgr.saveNoteRevision(chartSummary, submitted, providerNo, null, null, null)).note();
+        } catch (NoteLockLostException lost) {
+            // As when the lock was already gone before the save started.
+            logger.debug("issueNoteSaveJson rejected: lock lost before the save for demographic {}",
+                    LogSafe.sanitize(demographicNo));
+            return null;
         } catch (RuntimeException e) {
             if (!StaleNoteRevisionException.isConflict(e)) throw e;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -1453,7 +1462,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         String demo = getDemographicNo(request);
 
-        if (!hasNoteLock(demo)) {
+        CasemgmtNoteLock chartLock = heldNoteLock(demo);
+        if (chartLock == null) {
             logger.debug("issueNoteSave rejected: no valid lock for demographic {}", demo);
             return "windowCloseError";
         }
@@ -1768,10 +1778,17 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         List<CaseManagementNoteExt> submittedExtensions = readSubmittedCppExtensions(extNames, extKeys);
         String savedStr;
         try {
-            var savedRevision = caseManagementMgr.saveCppNoteRevision(
-                    note, userName, lastSavedNoteString, notePositions, submittedExtensions);
+            // The lock checked above is checked again inside the save's transaction and held
+            // until it commits, as for the full and compact saves.
+            CaseManagementNote submitted = note;
+            var savedRevision = saveWhileHoldingNoteLock(chartLock, () -> caseManagementMgr.saveCppNoteRevision(
+                    submitted, userName, lastSavedNoteString, notePositions, submittedExtensions));
             note = savedRevision.note();
             savedStr = savedRevision.legacyChartText();
+        } catch (NoteLockLostException lost) {
+            // As when the lock was already gone before the save started.
+            logger.debug("issueNoteSave rejected: lock lost before the save for demographic {}", demo);
+            return "windowCloseError";
         } catch (RuntimeException e) {
             if (!StaleNoteRevisionException.isConflict(e)) throw e;
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -2707,21 +2724,50 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
      * @return boolean true if this session owns the lock, false otherwise
      */
     private boolean hasNoteLock(String demo) {
+        return heldNoteLock(demo) != null;
+    }
+
+    /**
+     * The chart window's note lock as it is stored now, when this session holds it
+     * ({@link #hasNoteLock}). A CPP save hands it to
+     * {@link CaseManagementManager#saveWithOwnedNoteLock} so that the check holds until the save
+     * commits: an idle lock can otherwise be handed to another editor between the check and the
+     * commit ({@code CasemgmtNoteLockDao.claimIdle}).
+     *
+     * @param demo String the demographic number to check lock ownership for
+     * @return CasemgmtNoteLock the stored lock, or null when this session does not hold it
+     */
+    private CasemgmtNoteLock heldNoteLock(String demo) {
         HttpSession session = request.getSession();
         CasemgmtNoteLock casemgmtNoteLockSession = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock" + demo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session lock keyed by demographic scope
         try {
             if (casemgmtNoteLockSession == null) {
-                return false;
+                return null;
             }
             CasemgmtNoteLock casemgmtNoteLock = casemgmtNoteLockDao.find(casemgmtNoteLockSession.getId());
             String currentSessionId = session.getId();
-            return casemgmtNoteLock != null
+            boolean held = casemgmtNoteLock != null
                     && Objects.equals(casemgmtNoteLock.getSessionId(), casemgmtNoteLockSession.getSessionId())
                     && Objects.equals(currentSessionId, casemgmtNoteLockSession.getSessionId());
+            return held ? casemgmtNoteLock : null;
         } catch (Exception e) {
             logger.warn("Lock check failed unexpectedly ({})", e.getClass().getSimpleName());
-            return false;
+            return null;
         }
+    }
+
+    /**
+     * Runs a CPP save while the chart window still holds its note lock, inside the save's own
+     * transaction. A CPP item is a note of its own, not the note the lock is on, so the lock stays
+     * on the note it names.
+     *
+     * @throws NoteLockLostException when the lock went to another editor before the save; nothing
+     *         is stored
+     */
+    private <T> T saveWhileHoldingNoteLock(CasemgmtNoteLock chartLock, java.util.concurrent.Callable<T> save)
+            throws Exception {
+        Long lockedNote = chartLock.getNoteId();
+        return caseManagementMgr.saveWithOwnedNoteLock(chartLock, save, saved -> lockedNote);
     }
 
     private void releaseNoteLock(String providerNo, Integer demographicNo, Long noteId) {
