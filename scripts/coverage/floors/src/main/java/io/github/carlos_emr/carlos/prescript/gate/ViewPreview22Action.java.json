@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewPreview22Action.java",
+  "kind": "floor",
+  "floor": {
+    "sourceBlob": "3ed71d95bc79c4ba8740ad80fac9e06c2a437424",
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0
+  },
+  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+}

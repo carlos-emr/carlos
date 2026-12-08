@@ -255,20 +255,18 @@ public class Prevention {
 
     ////
     public Date getLastPreventionDate(String preventionType) {
-        //Still needs to be implemented
-        Date lastDate = null;
-        Vector vec = (Vector) preventionTypes.get(preventionType);
-        if (vec != null) {
-            for (Object item : vec) {
-                // A synthetic anchor cannot establish which event happened last.
-                if (((PreventionItem) item).requiresDateReview()) return null;
+        Vector items = (Vector) preventionTypes.get(preventionType);
+        Date latest = null;
+        if (items != null) {
+            for (Object item : items) {
+                PreventionItem record = (PreventionItem) item;
+                if (!record.isPerformed()) continue;
+                if (record.requiresDateReview()) return null;
+                Date performed = record.getDatePreformed();
+                if (performed != null && (latest == null || performed.after(latest))) latest = performed;
             }
-            PreventionItem p = (PreventionItem) vec.get(vec.size() - 1);  // Get date from return object
-            lastDate = p.getDatePreformed();
-            log.debug("getting last date preformed of a " + preventionType + " :" + lastDate);
         }
-
-        return lastDate; //
+        return latest;
     }
 
     public boolean isNextDateSet(String preventionType) {
@@ -493,12 +491,14 @@ public class Prevention {
     }
 
     public int getNumberOfPreventionType(String preventionType) {
-        int retval = 0;
-        Vector vec = (Vector) preventionTypes.get(preventionType);
-        if (vec != null) {
-            retval = vec.size();
+        int count = 0;
+        Vector items = (Vector) preventionTypes.get(preventionType);
+        if (items != null) {
+            for (Object item : items) {
+                if (((PreventionItem) item).isPerformed()) count++;
+            }
         }
-        return retval;
+        return count;
     }
 
     public Vector getPreventionData(String preventionType) {

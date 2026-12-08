@@ -63,7 +63,7 @@
     <div class="action-errors">
         <ul>
             <% for (String error : actionErrors) { %>
-                <li><%= error %></li>
+                <li><carlos:encode value="<%= io.github.carlos_emr.carlos.utility.ActionMessageText.withoutListItem(error) %>" context="html"/></li>
             <% } %>
         </ul>
     </div>
@@ -104,8 +104,8 @@
                                         </th>
                                         <td><select name="typeDisplayName" id="typeDisplayName">
                                             <c:forEach var="typeDisplayName" items="${typeDisplayNames}">
-                                                <option value="${typeDisplayName.typeDisplayName}">
-                                                        ${typeDisplayName.typeDisplayName}
+                                                <option value="${carlos:forHtmlAttribute(typeDisplayName.typeDisplayName)}">
+                                                        ${carlos:forHtml(typeDisplayName.typeDisplayName)}
                                                 </option>
                                             </c:forEach>
                                         </select></td>
@@ -120,8 +120,8 @@
                                         </th>
                                         <td><select name="validation" id="validation">
                                             <c:forEach var="validation" items="${validations}">
-                                                <option value="${validation.id}">
-                                                        ${validation.name}
+                                                <option value="${carlos:forHtmlAttribute(validation.id)}">
+                                                        ${carlos:forHtml(validation.name)}
                                                 </option>
                                             </c:forEach>
                                         </select> <input type="hidden" name="msgBetween"

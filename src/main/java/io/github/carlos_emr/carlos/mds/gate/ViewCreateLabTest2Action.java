@@ -12,7 +12,10 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
+import java.io.IOException;
+
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,6 +32,7 @@ import org.apache.struts2.ServletActionContext;
  * from #1109, #1629, #1632, #1644, #1662, #1663, #1665, #1666, #1667, #1668).
  *
  * <p>HTTP method is not enforced; only {@code _lab} write privilege is required.
+ * When an {@code id} parameter is supplied, it must be a non-negative integer.</p>
  *
  * @since 2026-04-13
  */
@@ -37,12 +41,19 @@ public final class ViewCreateLabTest2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     @Override
-    public String execute() {
+    public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
+        }
+
+        String id = request.getParameter("id");
+        if (id != null && !id.matches("[0-9]{1,9}")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid test id");
+            return NONE;
         }
 
         return SUCCESS;

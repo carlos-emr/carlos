@@ -209,7 +209,7 @@
                 <td nowrap><fmt:message key="schedule.scheduleedittemplate.formTemplateName"/>:
                 </td>
                 <td><input type="text" name="name" size="30" maxlength="20"
-                        <%=bEdit?("value='"+myTempBean.getName()+"'"):"value=''"%>>
+                        value="<carlos:encode value='<%= bEdit ? myTempBean.getName() : "" %>' context="htmlAttribute"/>">
                     <font size='-2'><fmt:message key="schedule.scheduleedittemplate.msgLessTwentyChars"/></font></td>
                 <td></td>
             </tr>
@@ -217,7 +217,7 @@
                 <td><fmt:message key="schedule.scheduleedittemplate.formSummary"/>:
                 </td>
                 <td><input type="text" name="summary" size="30" maxlength="30"
-                        <%=bEdit?("value='"+myTempBean.getSummary()+"'"):"value=''"%>></td>
+                        value="<carlos:encode value='<%= bEdit ? myTempBean.getSummary() : "" %>' context="htmlAttribute"/>"></td>
                 <td nowrap><a href=#
                               title="	<%
 					
@@ -225,7 +225,7 @@
 					Collections.sort(stcs,ScheduleTemplateCode.CodeComparator);
 					
    for (ScheduleTemplateCode stc:stcs) {   %>
- <%=String.valueOf(stc.getCode())+" - "+stc.getDescription()%>  <%}	%>
+ <carlos:encode value='<%= String.valueOf(stc.getCode()) + " - " + stc.getDescription() %>' context="htmlAttribute"/>  <%}	%>
              "><fmt:message key="schedule.scheduleedittemplate.formTemplateCode"/></a></td>
             </tr>
             <tr bgcolor='ivory'>
@@ -245,7 +245,7 @@
                             <td><input type="text"
                                        name="timecode<%=i*(cols*icols)+j*icols+k%>" size="1"
                                        maxlength="1"
-                                    <%=bEdit?("value='"+myTempBean.getTimecodeCharAt(i*(cols*icols)+j*icols+k)+"'"):"value=''"%>>
+                                    value="<carlos:encode value='<%= bEdit ? String.valueOf(myTempBean.getTimecodeCharAt(i * (cols * icols) + j * icols + k)) : "" %>' context="htmlAttribute"/>">
                             </td>
                             <% }
                                 n++;

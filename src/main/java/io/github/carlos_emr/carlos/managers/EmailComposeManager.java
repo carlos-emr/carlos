@@ -12,6 +12,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.validator.EmailValidator;
 import org.apache.logging.log4j.Logger;
 
@@ -252,7 +253,7 @@ public class EmailComposeManager {
         File owned;
         try {
             // The checked, canonical file is the one deleted, never the path as stored.
-            owned = PathValidationUtils.validateApplicationTempPath(new File(filePath));
+            owned = validatePreparedAttachmentPath(filePath);
         } catch (SecurityException _) {
             return;
         }
@@ -261,6 +262,12 @@ public class EmailComposeManager {
         } catch (RuntimeException e) {
             logger.warn("A prepared email attachment could not be deleted; causeType={}", e.getClass().getName());
         }
+    }
+
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "File construction performs no I/O. "
+            + "The validator returns a canonical path within a CARLOS-owned temp subtree.")
+    private static File validatePreparedAttachmentPath(String filePath) {
+        return PathValidationUtils.validateApplicationTempPath(new File(filePath));
     }
 
     /** One attachment type's render loop, filling that type's list. */

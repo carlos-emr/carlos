@@ -213,9 +213,40 @@ public class MeasurementsExtDaoImpl extends AbstractDaoImpl<MeasurementsExt> imp
 
     @Override
     public List<Integer> findUnmappedMeasuremntIds(List<String> excludeList) {
-        String queryStr = "SELECT MAX(m.measurementId) FROM MeasurementsExt m WHERE m.keyVal LIKE 'identifier' AND m.val NOT IN (?1)";
-        Query q = entityManager.createQuery(queryStr);
-        q.setParameter(1, excludeList);
-        return q.getResultList();
+        String hql = "select distinct m.measurementId from MeasurementsExt m where m.keyVal = 'identifier'";
+        var query = entityManager.createQuery(excludeList.isEmpty() ? hql : hql + " and m.val not in :excluded", Integer.class);
+        if (!excludeList.isEmpty()) query.setParameter("excluded", excludeList);
+        return query.getResultList();
+    }
+
+    @Override
+    public List<String[]> findUnmappedLabCodes(boolean matchName) {
+        // lab_no is stored as text in the extension. Cast the numeric lab ID to text so
+        // malformed legacy references cannot be coerced to a different report number.
+        return entityManager.createQuery("""
+                select distinct h.type, i.val, coalesce(n.val, '') from MeasurementsExt i
+                join MeasurementsExt r on r.measurementId = i.measurementId and r.keyVal = 'lab_no'
+                join Hl7TextMessage h on str(h.id) = r.val
+                join Measurement m on m.id = i.measurementId
+                left join MeasurementsExt n on n.measurementId = i.measurementId and n.keyVal = 'name'
+                where i.keyVal = 'identifier' and i.val <> '' and h.type <> ''
+                  and (m.type is null or m.type = '')
+                  and (1 <> (select count(distinct x.loincCode) from MeasurementMap x
+                             where x.labType = h.type and x.identCode = i.val
+                               and (:byName = false or x.name = n.val))
+                       or not exists (select t.id from MeasurementMap x, MeasurementMap f, MeasurementType t
+                               where x.labType = h.type and x.identCode = i.val and x.loincCode = f.loincCode
+                                 and f.labType = 'FLOWSHEET' and t.type = f.identCode
+                                 and (:byName = false or x.name = n.val))
+                       or exists (select t.id from MeasurementMap x, MeasurementMap f, MeasurementType t
+                               where x.labType = h.type and x.identCode = i.val and x.loincCode = f.loincCode
+                                 and f.labType = 'FLOWSHEET' and t.type = f.identCode
+                                 and (:byName = false or x.name = n.val)
+                                 and exists (select u.id from MeasurementMap g, MeasurementType u
+                                      where g.labType = 'FLOWSHEET' and g.loincCode = f.loincCode and u.type = g.identCode
+                                        and (u.type <> t.type or u.measuringInstruction is distinct from t.measuringInstruction))))
+                order by h.type, i.val, coalesce(n.val, '')
+                """, Object[].class).setParameter("byName", matchName).getResultList().stream()
+                .map(row -> new String[]{(String) row[0], (String) row[1], (String) row[2]}).toList();
     }
 }

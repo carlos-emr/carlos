@@ -10,9 +10,9 @@ package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
@@ -23,8 +23,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 
-import org.apache.logging.log4j.Logger;
 import org.apache.catalina.connector.ClientAbortException;
+import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -41,13 +41,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DisplayName("ProviderSignatureImage2Action Unit Tests")
@@ -421,18 +417,19 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
             }
         };
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
-        Logger logger = mock(Logger.class);
-        try (MockedStatic<MiscUtils> miscUtils = mockStatic(MiscUtils.class)) {
-            miscUtils.when(MiscUtils::getLogger).thenReturn(logger);
-
+        try (LogCapture log = LogCapture.forLogger(ProviderSignatureImage2Action.class)) {
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
+            var errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
             if (clientAbort) {
                 assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-                verify(logger, never()).error(anyString(), any(Throwable.class));
+                assertThat(errors).isEmpty();
             } else {
                 assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                verify(logger).error("Error serving provider signature image", failure);
+                assertThat(errors).singleElement().satisfies(event -> {
+                    assertThat(event.getMessage().getFormattedMessage()).isEqualTo("Error serving provider signature image");
+                    assertThat(event.getThrown()).isSameAs(failure);
+                });
             }
             assertThat(mockResponse.isCommitted()).isEqualTo(partial);
         }

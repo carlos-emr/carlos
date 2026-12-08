@@ -77,4 +77,24 @@ public class ServiceAccessTokenDaoImpl extends AbstractDaoImpl<ServiceAccessToke
         return this.getSingleResultOrNull(query);
     }
 
+    @Override
+    public int deleteByProviderNo(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return 0;
+        }
+        Query query = entityManager.createQuery("DELETE FROM ServiceAccessToken x WHERE x.providerNo = ?1");
+        query.setParameter(1, providerNo);
+        return query.executeUpdate();
+    }
+
+    @Override
+    public int deleteByClientId(Integer clientId) {
+        if (clientId == null) {
+            return 0;
+        }
+        Query query = entityManager.createQuery("DELETE FROM ServiceAccessToken x WHERE x.clientId = ?1");
+        query.setParameter(1, clientId);
+        return query.executeUpdate();
+    }
+
 }

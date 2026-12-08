@@ -117,9 +117,14 @@ public class OscarOAuthDataProvider {
         rt.setScopes(perms);
         rt.setCallback(reg.getCallback());
 
+        Client client = rt.getClient();
+        ServiceClient sc = client != null ? serviceClientDao.findByKey(client.getConsumerKey()) : null;
+        if (sc == null) {
+            throw new OAuth1Exception(401, "Invalid client");
+        }
         ServiceRequestToken srt = new ServiceRequestToken();
         srt.setCallback(rt.getCallback());
-        srt.setClientId(serviceClientDao.findByKey(rt.getClient().getConsumerKey()).getId());
+        srt.setClientId(sc.getId());
         srt.setDateCreated(new Date());
         srt.setTokenId(rt.getTokenKey());
         srt.setTokenSecret(rt.getTokenSecret());
@@ -134,21 +139,29 @@ public class OscarOAuthDataProvider {
         if (srt == null) return null;
 
         // expire after 1 hour
-        Calendar cal = Calendar.getInstance();
-        cal.add(Calendar.HOUR, -1);
-        if (srt.getDateCreated().before(cal.getTime())) {
+        if (isRequestTokenExpired(srt)) {
             serviceRequestTokenDao.remove(srt);
             return null;
         }
 
-        ServiceClient sc = serviceClientDao.find(srt.getClientId());
+        ServiceClient sc = srt.getClientId() == null ? null : serviceClientDao.find(srt.getClientId());
+        if (sc == null) {
+            logger.warn("Removing orphaned OAuth request token id={} with missing clientId={}",
+                    srt.getId(), srt.getClientId());
+            serviceRequestTokenDao.remove(srt);
+            return null;
+        }
         Client client = new Client(sc.getKey(), sc.getSecret(), sc.getName(), sc.getUri());
         client.setCallbackUri(sc.getUri());
 
         RequestToken rt = new RequestToken(client, srt.getTokenId(), srt.getTokenSecret());
         List<OAuth1Permission> perms = new ArrayList<>();
-        for (String scope : srt.getScopes().split(" ")) {
-            perms.add(new OAuth1Permission(scope, scope));
+        if (srt.getScopes() != null && !srt.getScopes().isBlank()) {
+            for (String scope : srt.getScopes().split(" ")) {
+                if (!scope.isEmpty()) {
+                    perms.add(new OAuth1Permission(scope, scope));
+                }
+            }
         }
         rt.setScopes(perms);
         rt.setCallback(srt.getCallback());
@@ -171,7 +184,10 @@ public class OscarOAuthDataProvider {
 
 
     public AccessToken createAccessToken(RequestToken requestToken) {
-        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey());
+        // Locking read first: a plain (snapshot) read here would let a concurrent exchange that
+        // consumed the token make the DELETE below fail with MariaDB error 1020 (HTTP 500) instead
+        // of the loser's 401. Locked, the loser waits for the winner and then finds no row.
+        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenIdForUpdate(requestToken.getTokenKey());
         if (srt == null) throw new OAuth1Exception(401, "Invalid request token");
 
         // Consume the request token atomically BEFORE minting: the bulk DELETE takes a DB row lock, so
@@ -194,6 +210,9 @@ public class OscarOAuthDataProvider {
         // The client is looked up only AFTER the atomic consume above, so a lost race never reads the client.
         // The lifetime is computed once so the in-memory and the persisted token always agree.
         ServiceClient sc = serviceClientDao.findByKey(requestToken.getClient().getConsumerKey());
+        if (sc == null) {
+            throw new OAuth1Exception(401, "Invalid client");
+        }
         long lifetime = OAuthAccessTokenLifetime.forClient(sc);
 
         AccessToken at = new AccessToken(requestToken.getClient(), accessTokenId, tokenSecret, lifetime, issuedAt);
@@ -230,27 +249,38 @@ public class OscarOAuthDataProvider {
 
     public String finalizeAuthorization(RequestToken requestToken, String providerNo) throws OAuth1Exception {
         logger.debug("finalizeAuthorization() called");
-        // RequestToken requestToken = data.getToken(); - now passing the token directly. 
-        requestToken.setVerifier(UUID.randomUUID().toString());
-        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey());
-        if (srt != null) {
-            srt.setVerifier(requestToken.getVerifier());
-            if (providerNo != null && !providerNo.isBlank()) {
-                srt.setProviderNo(providerNo);
-            }
-            serviceRequestTokenDao.merge(srt);
+        // Locking read as the first statement of this transaction. With a plain snapshot read, a
+        // concurrent consent, exchange or expiry cleanup that changed the row before the
+        // conditional UPDATE below would raise MariaDB error 1020 (innodb_snapshot_isolation) and
+        // surface as HTTP 500. Locked, a concurrent writer is waited for and its outcome observed:
+        // a consumed or expired token is 400, an already approved one is 409.
+        ServiceRequestToken srt = serviceRequestTokenDao.findByTokenIdForUpdate(requestToken.getTokenKey());
+        if (srt == null) {
+            throw new OAuth1Exception(400, "invalid_request_token");
         }
-        return requestToken.getVerifier();
+        if (srt.getVerifier() != null && !srt.getVerifier().isBlank()) {
+            throw new OAuth1Exception(409, "request_token_already_authorized");
+        }
+        String verifier = UUID.randomUUID().toString();
+        String normalizedProviderNo = (providerNo != null && !providerNo.isBlank()) ? providerNo : null;
+        int updated = serviceRequestTokenDao.setVerifierIfUnset(
+                requestToken.getTokenKey(), verifier, normalizedProviderNo);
+        if (updated == 0) {
+            // Unreachable while the row lock is held; kept so a missed lock still fails closed.
+            if (serviceRequestTokenDao.findByTokenId(requestToken.getTokenKey()) == null) {
+                throw new OAuth1Exception(400, "invalid_request_token");
+            }
+            throw new OAuth1Exception(409, "request_token_already_authorized");
+        }
+        requestToken.setVerifier(verifier);
+        return verifier;
     }
  
 
-    public String getAccessTokenSecret(String accessTokenId) {
-        ServiceAccessToken sat = findUnexpiredAccessToken(accessTokenId);
-        return sat != null ? sat.getTokenSecret() : null;
-    }
-
     /**
-     * Retrieves a signing secret only for an unexpired grant owned by the supplied consumer.
+     * Retrieves a signing secret only for an unexpired grant owned by the supplied consumer. There is
+     * deliberately no lookup by token alone: a token secret is only ever needed to verify a request
+     * signed by the consumer the token was issued to.
      *
      * @param accessTokenId the persisted access-token key
      * @param consumerKey the registered consumer key that must own the grant
@@ -258,12 +288,35 @@ public class OscarOAuthDataProvider {
      *         malformed, or does not belong to an existing client with this consumer key
      */
     public String getAccessTokenSecret(String accessTokenId, String consumerKey) {
+        ServiceAccessToken token = findUnexpiredAccessToken(accessTokenId, consumerKey);
+        return token != null ? token.getTokenSecret() : null;
+    }
+
+    /**
+     * The unexpired access token {@code accessTokenId}, only if it was issued to the client registered
+     * under {@code consumerKey}. The {@code /ws/services} interceptor resolves the acting provider through
+     * this lookup, so a consumer can never act with a grant issued to another consumer.
+     *
+     * @param accessTokenId the persisted access-token key
+     * @param consumerKey the registered consumer key that must own the grant
+     * @return the token, or {@code null} if it is missing, expired (and then removed), has no client,
+     *         or belongs to a different or deleted client
+     */
+    public ServiceAccessToken findUnexpiredAccessToken(String accessTokenId, String consumerKey) {
         ServiceAccessToken token = findUnexpiredAccessToken(accessTokenId);
-        if (token == null || token.getClientId() == null || consumerKey == null) {
+        if (token == null || !isIssuedTo(token.getClientId(), consumerKey)) {
             return null;
         }
-        ServiceClient client = serviceClientDao.find(token.getClientId());
-        return client != null && consumerKey.equals(client.getKey()) ? token.getTokenSecret() : null;
+        return token;
+    }
+
+    /** Whether {@code clientId} names an existing client whose consumer key is exactly {@code consumerKey}. */
+    private boolean isIssuedTo(Integer clientId, String consumerKey) {
+        if (clientId == null || consumerKey == null) {
+            return false;
+        }
+        ServiceClient client = serviceClientDao.find(clientId);
+        return client != null && consumerKey.equals(client.getKey());
     }
 
     public String getProviderNoByAccessToken(String accessTokenId) {
@@ -271,9 +324,35 @@ public class OscarOAuthDataProvider {
         return sat != null ? sat.getProviderNo() : null;
     }
 
-    public String getRequestTokenSecret(String requestTokenId) {
+    /**
+     * The secret of an unexpired request token, only if it was issued to the client registered under
+     * {@code consumerKey}; it signs the token-exchange request (RFC 5849 s2.3). Like
+     * {@link #getRequestToken(String)}, a token older than one hour is removed and treated as unknown.
+     *
+     * @param requestTokenId the persisted request-token key
+     * @param consumerKey the registered consumer key that must own the request token
+     * @return the token secret, or {@code null} if the token is missing, expired or another client's
+     */
+    public String getRequestTokenSecret(String requestTokenId, String consumerKey) {
         ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(requestTokenId);
-        return srt != null ? srt.getTokenSecret() : null;
+        if (srt == null) {
+            return null;
+        }
+        if (isRequestTokenExpired(srt)) {
+            serviceRequestTokenDao.remove(srt);
+            return null;
+        }
+        return isIssuedTo(srt.getClientId(), consumerKey) ? srt.getTokenSecret() : null;
+    }
+
+    /** Request tokens live for one hour from creation. */
+    private static boolean isRequestTokenExpired(ServiceRequestToken srt) {
+        if (srt.getDateCreated() == null) {
+            return true;
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.HOUR, -1);
+        return srt.getDateCreated().before(cal.getTime());
     }
 
     /**

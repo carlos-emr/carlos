@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
-// Rx > custom card > structured editable links / PRN > blur the changed field > Save Only.
+// Rx > custom card > structured fields / PRN > blur the changed field > Save Only.
 // Existing parsing checks type a complete instruction string; these exercise the
 // clinician's individual dose controls and their updateProperty handoff.
 const h=require('./lib/playwright-harness');
@@ -26,7 +26,7 @@ async function workflow(s){
   if(invalid){
     await s.step('an invalid numeric dose is refused without losing the card or changing a medication',async()=>{
       const el=rx.locator(`#${invalid}_${key}`);
-      await rx.locator(`a[onclick="focusTo('${invalid}_${key}')"]`).click();await el.fill('not-a-number');
+      await rx.locator(`label[for="${invalid}_${key}"]`).click();await el.fill('not-a-number');
       let writes=0;
       const watch=request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/rx/WriteScript')
         &&new URL(request.url()).searchParams.get('parameterValue')==='updateProperty'
@@ -43,7 +43,7 @@ async function workflow(s){
       h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`)==='1','Invalid dose saved a medication');
       h.assert(await rx.locator(`#drugName_${key}`).isVisible(),'Invalid dose lost the draft');
       h.assert(await el.getAttribute('aria-invalid')==='true','The invalid dose field was not identified');
-      await rx.locator(`a[onclick="focusTo('${invalid}_${key}')"]`).click();await el.fill('1');
+      await rx.locator(`label[for="${invalid}_${key}"]`).click();await el.fill('1');
       const [fixed]=await Promise.all([rx.waitForResponse(r=>property(r,invalid)),el.blur()]);
       h.assert(fixed.status()===200,'Corrected dose was refused');
       await rx.waitForFunction(id=>!document.getElementById(id).hasAttribute('aria-invalid'),`${invalid}_${key}`);
@@ -62,21 +62,22 @@ async function workflow(s){
       }
     });
   }else{
-    await s.step('each editable dose link saves its changed value when the clinician leaves the field',async()=>{
+    await s.step('each editable dose field saves its changed value when the clinician leaves the field',async()=>{
       const sent=[];
       const watch=request=>{if(request.method()==='POST'&&new URL(request.url()).searchParams.get('parameterValue')==='updateProperty')sent.push(new URLSearchParams(request.postData()));};
       rx.on('request',watch);
       try{
       for(const [field,value]of Object.entries({method:'mL',route:'NG',frequency:'BID',minimum:'0.5',maximum:'1',duration:'2',durationUnit:'W'})){
         const el=rx.locator(`#${field}_${key}`);
-        // The value can be empty; its visible label activates that editable
-        // anchor without requiring a click on a zero-width text node.
-        await rx.locator(`a[onclick="focusTo('${field}_${key}')"]`).click();await el.fill(value);await el.blur();
+        const label = rx.locator(`label[for="${field}_${key}"]`);
+        await label.click();
+        h.assert(await el.evaluate(node => document.activeElement === node), `Label did not focus the ${field} field`);
+        await el.fill(value);await el.blur();
       }
       await rx.waitForLoadState('networkidle');
       for(const [field,value]of Object.entries({method:'mL',route:'NG',frequency:'BID',minimum:'0.5',maximum:'1',duration:'2',durationUnit:'W'})){
         const posted=sent.filter(p=>p.get('elementId')===`${field}_${key}`).at(-1);
-        h.assert(posted&&posted.get('propertyValue')===value,`Blur did not send the edited ${field}; DOM: ${JSON.stringify(await rx.locator(`#${field}_${key}`).evaluate(el=>({value:el.textContent,blur:el.getAttribute('onblur'),focused:document.activeElement===el})))}`);
+        h.assert(posted&&posted.get('propertyValue')===value,`Blur did not send the edited ${field}; DOM: ${JSON.stringify(await rx.locator(`#${field}_${key}`).evaluate(el=>({value:el.value ?? el.textContent,blur:el.getAttribute('onblur'),focused:document.activeElement===el})))}`);
       }
       }finally{rx.off('request',watch);}
     });

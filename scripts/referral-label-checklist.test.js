@@ -18,10 +18,11 @@ function checklist() {
   element('checked_items').dataset = {empty: 'None', printUrl: 'print-labels', revision: '0'};
   element('referralSearch').action = '/admin/ManageBillingReferral';
   const box = {dataset: {referralId: '7'}, matches: () => true};
+  const boxes = [box];
   const document = {
     addEventListener(type, handler) { listeners[type] = handler; },
     getElementById: element,
-    querySelectorAll() { return [box]; },
+    querySelectorAll() { return boxes; },
     querySelector() { return {
       replaceChildren() { cells.length = 0; },
       insertRow() { return {insertCell() { const cell = {}; cells.push(cell); return cell; }}; },
@@ -34,13 +35,13 @@ function checklist() {
   }};
   const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/referral-label-checklist.js'), 'utf8');
   vm.runInNewContext(source, {document, $, window: {location: {assign(url) { navigation.push(url); }}}});
-  function change(checked) { box.checked = checked; listeners.change({target: box}); }
+  function change(checked, target = box) { target.checked = checked; listeners.change({target}); }
   function submit(form, submitter) {
     let stopped = false;
     listeners.submit({target: form, submitter, preventDefault() {}, stopImmediatePropagation() { stopped = true; }});
     return stopped;
   }
-  return {element, requests, navigation, cells, box, change, submit, click: id => listeners[id + 'click']()};
+  return {element, requests, navigation, cells, box, boxes, change, submit, click: id => listeners[id + 'click']()};
 }
 
 test('check, clear and check are acknowledged in click order before batch printing', () => {
@@ -58,9 +59,20 @@ test('check, clear and check are acknowledged in click order before batch printi
   assert.equal(f.requests[2].options.data.checked, true);
   assert.equal(f.navigation.length, 0);
   f.requests[2].resolve(rows);
-  assert.deepEqual(f.navigation, ['print-labels']);
+  assert.deepEqual(f.navigation, ['print-labels?revision=3']);
   assert.equal(f.cells[0].textContent, rows[0].formattedName);
   assert.equal(f.box.checked, true);
+});
+
+test('a print click cannot replace a held search while an update is in flight', () => {
+  const f = checklist();
+  f.change(true);
+  assert.equal(f.submit(f.element('referralSearch'), 'Search'), true);
+  assert.equal(f.element('printReferralLabels').disabled, true);
+  f.click('printReferralLabels');
+  f.requests[0].resolve([{id: 7, formattedName: 'Fake specialist'}]);
+  assert.deepEqual(f.navigation, ['Search']);
+  assert.equal(f.element('printReferralLabels').disabled, false);
 });
 
 for (const failure of ['timeout', 'unconfirmed selection', 'invalid response']) {
@@ -108,4 +120,32 @@ test('an acknowledged revision is required on retry and a rejected selection can
   f.requests[4].resolve([]);
   assert.equal(f.element('labelUpdateError').hidden, true);
   assert.equal(f.box.checked, false);
+});
+
+test('a full batch refuses the extra referral and prints after a different referral is removed', () => {
+  const f = checklist();
+  const full = Array.from({length: 200}, (_, i) => ({id: i + 8, formattedName: 'Referral ' + (i + 8)}));
+  const selected = {dataset: {referralId: '8'}, checked: true, matches: () => true};
+  f.boxes.push(selected);
+  f.change(true);
+  f.click('printReferralLabels');
+  f.requests[0].reject({status: 400, responseJSON: full, getResponseHeader: () => '0'});
+  assert.equal(f.box.checked, false);
+  assert.equal(selected.checked, true);
+  assert.equal(f.cells.length, 200);
+  assert.equal(f.element('labelBatchFull').hidden, false);
+  assert.deepEqual(f.navigation, []);
+
+  f.change(false, selected);
+  assert.equal(f.requests[1].options.data.id, '8');
+  assert.equal(f.requests[1].options.data.checked, false);
+  assert.equal(f.requests[1].options.data.revision, '0');
+  f.click('printReferralLabels');
+  assert.deepEqual(f.navigation, []);
+  f.requests[1].resolve(full.slice(1));
+  assert.equal(f.element('labelBatchFull').hidden, true);
+  assert.equal(f.cells.length, 199);
+  assert.equal(f.box.checked, false);
+  assert.equal(selected.checked, false);
+  assert.deepEqual(f.navigation, ['print-labels?revision=1']);
 });

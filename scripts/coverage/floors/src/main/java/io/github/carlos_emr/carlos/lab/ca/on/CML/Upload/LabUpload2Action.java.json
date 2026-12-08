@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUpload2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ae4d2fecde3c57e0473a511af942219ef3f08c21"
+  },
+  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+}

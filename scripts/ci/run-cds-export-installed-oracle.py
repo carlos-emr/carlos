@@ -263,12 +263,13 @@ def report_equal(record) -> bool:
 
 
 def medication_expected() -> list[dict[str, str]]:
+    # All three independently inserted native rows record tablet in unitName for dispensing.
     author = {"c:PrescribedBy/c:Name/d:FirstName": "Synthetic",
               "c:PrescribedBy/c:Name/d:LastName": "Native Export", "c:PrescribedBy/c:OHIPPhysicianId": "999891",
               "c:PrescriptionWrittenDate/d:FullDate": "2026-07-10", "c:DosageUnitOfMeasure": "tablet", "c:Route": "PO"}
     return [
         {**author, "c:DrugName": "Native archived treatment", "c:DrugDescription": "5 mg", "c:Dosage": "0.5-1",
-         "c:Frequency": "QD", "c:Duration": "14", "c:Quantity": "30", "c:NumberOfRefills": "2",
+         "c:Frequency": "QD", "c:Duration": "14", "c:Quantity": "30 tablet", "c:NumberOfRefills": "2",
          # Archived with a non-standard reason: stopped (Aborted) and past, not the stale "Active".
          "c:PrescriptionStatus": "Aborted", "c:PastMedications/d:ynIndicatorsimple": "Y",
          "c:StartDate/d:FullDate": "2026-07-11", "c:Notes": "Native medication provider note café 😀",
@@ -276,11 +277,11 @@ def medication_expected() -> list[dict[str, str]]:
         # Fixture duration 1, unit M. A month is no exact number of days, so it keeps its unit
         # as Duration text, never the calculator's 30 days (weeks above are exact days).
         {**author, "c:DrugName": "Native status unknown treatment", "c:DrugDescription": "2 mg", "c:Frequency": "BID",
-         "c:Duration": "1 month", "c:Quantity": "10", "c:NumberOfRefills": "0", "c:StartDate/d:FullDate": "2026-07-12",
+         "c:Duration": "1 month", "c:Quantity": "10 tablet", "c:NumberOfRefills": "0", "c:StartDate/d:FullDate": "2026-07-12",
          "c:Notes": "Native unknown-currentness source note"},
         {**author, "c:DrugName": "Authored generic medication", "c:DrugIdentificationNumber": "00999999",
          "c:Strength/d:Amount": "5", "c:Strength/d:UnitOfMeasure": "mg", "c:Dosage": "1",
-         "c:DrugDescription": "5 mg / 125 mg", "c:Frequency": "QD", "c:Duration": "2", "c:Quantity": "20",
+         "c:DrugDescription": "5 mg / 125 mg", "c:Frequency": "QD", "c:Duration": "2", "c:Quantity": "20 tablet",
          "c:NumberOfRefills": "0", "c:PrescriptionStatus": "Active", "c:PastMedications/d:ynIndicatorsimple": "N",
          "c:StartDate/d:FullDate": "2026-07-12", "c:Notes": "Native verified catalogue prescription"},
     ]
@@ -493,6 +494,10 @@ def qualify(args) -> int:
             ("../c:LaboratoryResults[3]/c:TestResultsInformationReportedByTheLab", "Ordered test: Other panel"),
             ("../c:MedicationsAndTreatments[1]/c:Dosage", "0.5-2"),
             ("../c:MedicationsAndTreatments[1]/c:ResidualInfo/d:DataElement[d:Name='CARLOS.Medication.Archived.v1']/d:Content", "false"),
+            # Numeric-only and wrong-unit quantities remain schema-valid. Both lose the
+            # independently recorded dispensing fact and must fail the clinical check.
+            ("../c:MedicationsAndTreatments[1]/c:Quantity", "30"),
+            ("../c:MedicationsAndTreatments[2]/c:Quantity", "10 mL"),
             ("../c:MedicationsAndTreatments[1]/c:PrescriptionStatus", "Completed"),
             ("../c:MedicationsAndTreatments[3]/c:DrugIdentificationNumber", "00000001"),
             ("../c:MedicationsAndTreatments[3]/c:Strength/d:Amount", "10"),

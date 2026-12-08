@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -41,6 +42,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.providers.bean.ProviderNameBean;
 import io.github.carlos_emr.carlos.providers.bean.ProviderNameBeanHandler;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
+import io.github.carlos_emr.carlos.waitinglist.bean.WLPatientWaitingListBean;
 import io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListBeanHandler;
 import io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListNameBeanHandler;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
@@ -53,9 +55,11 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -235,6 +239,19 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
+                int targetDemographicNo;
+                try {
+                    targetDemographicNo = Integer.parseInt(demographicNo.trim());
+                } catch (NumberFormatException _) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                if (targetDemographicNo <= 0 || ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                        .filterAllowedDemographics(loggedInInfo, List.of(targetDemographicNo),
+                                "_demographic", SecurityInfoManager.WRITE).isEmpty()) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return NONE;
+                }
             }
 //	        demographicNo = (String)wlForm.get(demographicNumSelected);
 //	        waitingListNote = (String)wlForm.get(wlNoteSelected);
@@ -301,6 +318,7 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
             // to display in DisplayWaitingList.jsp
             hd = new WLWaitingListBeanHandler(waitingListId);
         }
+        filterWaitingListCohort(loggedInInfo, hd.getWaitingList());
 
         if (groupNo != null && providerNo != null) {
             wlNameHd = new WLWaitingListNameBeanHandler(groupNo, providerNo);
@@ -356,6 +374,29 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
         session.setAttribute("today", today); // nosemgrep: tainted-session-from-http-request -- server-generated date string from new Date()
 
         return "continue";
+    }
+
+    private void filterWaitingListCohort(LoggedInInfo loggedInInfo, List<WLPatientWaitingListBean> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        List<Integer> ids = new ArrayList<>(rows.size());
+        for (WLPatientWaitingListBean row : rows) {
+            try {
+                ids.add(Integer.parseInt(row.getDemographicNo().trim()));
+            } catch (RuntimeException _) {
+                // Non-numeric demographic entry is removed below.
+            }
+        }
+        Set<Integer> allowed = ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                .filterAllowedDemographics(loggedInInfo, ids);
+        rows.removeIf(row -> {
+            try {
+                return !allowed.contains(Integer.parseInt(row.getDemographicNo().trim()));
+            } catch (RuntimeException _) {
+                return true;
+            }
+        });
     }
 
     private String selectedWL;

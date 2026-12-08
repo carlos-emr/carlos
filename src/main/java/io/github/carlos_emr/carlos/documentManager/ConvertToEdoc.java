@@ -35,12 +35,12 @@ import jakarta.servlet.ServletContext;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Entities;
 import org.jsoup.select.Elements;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.data.EFormSelectMarkup;
 import io.github.carlos_emr.carlos.email.core.EmailData;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -459,7 +459,7 @@ public final class ConvertToEdoc {
             documentString = "<!DOCTYPE html>\n" + documentString;
         }
 
-        Document document = Jsoup.parse(documentString);
+        Document document = EFormSelectMarkup.parseForRendering(documentString);
         document.outputSettings()
             .syntax(Document.OutputSettings.Syntax.html)  // Use HTML syntax for better compatibility
             .escapeMode(Entities.EscapeMode.xhtml)

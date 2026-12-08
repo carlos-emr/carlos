@@ -50,7 +50,7 @@ class ManageTeleplanSuperuserFormsUnitTest {
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/teleplan/ManageTeleplan.jsp");
     /** The methods ManageTeleplan2Action refuses to any login but the billing superuser. */
     private static final List<String> SUPERUSER_METHODS =
-            List.of("setSequenceNumber", "getSequenceNumber", "setUserName", "setPass");
+            List.of("setSequenceNumber", "getSequenceNumber", "setUserName", "setPass", "changePass");
     private static final String CHECK_OPEN = "<oscar:oscarPropertiesCheck property=\"BILLING_SUPERUSER\"";
     private static final String CHECK_CLOSE = "</oscar:oscarPropertiesCheck>";
 

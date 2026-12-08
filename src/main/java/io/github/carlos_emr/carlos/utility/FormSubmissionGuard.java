@@ -103,7 +103,13 @@ public final class FormSubmissionGuard {
         RX_FAVORITE_GROUP,
         PREGNANCY_CREATE,
         /** {@code messenger/CreateMessage} from the Messenger compose page (new, reply, reply all, forward). */
-        MESSENGER_SEND
+        MESSENGER_SEND,
+        /** New patient medication-history form, shared by Save and first Print. */
+        BPMH_REVIEW,
+        /** Indicator Dashboard Manager create form. */
+        DASHBOARD_CREATE,
+        /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
+        FLOWSHEET_CREATE
     }
 
     private enum State { ISSUED, SAVING, SAVED }

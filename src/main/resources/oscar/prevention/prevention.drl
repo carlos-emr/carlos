@@ -1155,9 +1155,8 @@ rule "HPV-CERVIX 2"
         eval( prev.getAgeInYears() >= 25 )
         eval( prev.getAgeInYears() < 70 )
         eval( prev.isFemale() )
-        eval( prev.getHowManyMonthsSinceLast("HPV-CERVIX") > 60 )
+        eval( (prev.isNextDateSet("HPV-CERVIX") && prev.isPassedNextDate("HPV-CERVIX")) || (!prev.isNextDateSet("HPV-CERVIX") && prev.getHowManyMonthsSinceLast("HPV-CERVIX") > 60) )
         eval( !prev.isPreventionNever("HPV-CERVIX") )
-        eval( !prev.isNextDateSet("HPV-CERVIX") )
         eval( !prev.isInelligible("HPV-CERVIX") )
     then
         prev.log("HPV-CERVIX 2");
@@ -1553,9 +1552,8 @@ rule "LDCT 2"
         eval( prev.getAgeInYears() <= 74 )
         eval( prev.getNumberOfPreventionType("LDCT") >= 1 )
         eval( prev.getNumberOfPreventionType("LDCT") <= 2 )
-        eval( prev.getHowManyMonthsSinceLast("LDCT") > 12 )
+        eval( (prev.isNextDateSet("LDCT") && prev.isPassedNextDate("LDCT")) || (!prev.isNextDateSet("LDCT") && prev.getHowManyMonthsSinceLast("LDCT") > 12) )
         eval( !prev.isPreventionNever("LDCT") )
-        eval( !prev.isNextDateSet("LDCT") )
         eval( !prev.isInelligible("LDCT") )
     then
         prev.log("LDCT 2");

@@ -130,6 +130,7 @@ Ontario, Canada
 <%@ page import="io.github.carlos_emr.carlos.appt.ApptUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.appt.ApptData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.SiteChoice" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -291,21 +292,26 @@ Ontario, Canada
             // multisites end ==================
             if (bMultisites) { %>
         <style>
-            <% for (Site s:sites) { %>
-            .<%=s.getShortName()%> {
-                background-color: <%=s.getBgColor()%>;
+            <% for (Site s:sites) {
+                String safeSiteClass = s.getShortName() != null ? s.getShortName().trim() : "";
+                String safeSiteBg = SiteChoice.cssColor(s.getBgColor(), "");
+                if (safeSiteClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeSiteBg.isEmpty()) { %>
+            .<%= SafeEncode.forHtmlContent(safeSiteClass) %> {
+                background-color: <%= SafeEncode.forHtmlContent(safeSiteBg) %>;
             }
-
-            <% } %>
+            <% } } %>
         </style>
         <% } %>
         <style>
-            <% for (int i = 0; i < allStatus.size(); i++) {%>
-            .<%=(allStatus.get(i)).getStatus()%> {
-                background-color: <%=(allStatus.get(i)).getColor()%>;
+            <% for (int i = 0; i < allStatus.size(); i++) {
+                AppointmentStatus apptStatus = allStatus.get(i);
+                String safeStatusClass = apptStatus.getStatus() != null ? apptStatus.getStatus().trim() : "";
+                String safeStatusColor = SiteChoice.cssColor(apptStatus.getColor(), "");
+                if (safeStatusClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeStatusColor.isEmpty()) { %>
+            .<%= SafeEncode.forHtmlContent(safeStatusClass) %> {
+                background-color: <%= SafeEncode.forHtmlContent(safeStatusColor) %>;
             }
-
-            <% } %>
+            <% } } %>
         </style>
 
         <script>
@@ -539,11 +545,12 @@ Ontario, Canada
                     document.forms[0].urgency.checked = "checked";
                 }
 
-                <%if("true".equals(pros.getProperty("appointment.paste.status","false"))) {%>
-                var statusCode = "<carlos:encode value='<%= apptObj.getStatus() %>' context="javaScriptBlock"/>";
-                statusCode = statusCode.substring(0, 1); //the selector only supports setting the first status
-                document.forms[0].status.value = statusCode;
-                <%}%>
+                <% if ("true".equals(pros.getProperty("appointment.paste.status","false"))) {
+                       String pasteStatus = ApptUtil.activeClipboardStatus(apptObj.getStatus(), allStatus);
+                       if (pasteStatus != null) { %>
+                document.forms[0].status.value = "<carlos:encode value='<%= pasteStatus %>' context="javaScriptBlock"/>";
+                <%     }
+                   } %>
                 <%if("true".equals(pros.getProperty("appointment.paste.location","false"))) {%>
                 document.forms[0].location.value = "<carlos:encode value='<%= apptObj.getLocation() %>' context="javaScriptBlock"/>";
                 <%}%>

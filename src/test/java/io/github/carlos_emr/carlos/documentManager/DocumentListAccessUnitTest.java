@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,11 +30,13 @@ class DocumentListAccessUnitTest extends CarlosUnitTestBase {
     private final DocumentDao documents = mock(DocumentDao.class);
     private final PatientLabRoutingDao routes = mock(PatientLabRoutingDao.class);
 
+    private final QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
+
     @BeforeEach void prepare() {
         registerMock(CtlDocumentDao.class, links);
         registerMock(DocumentDao.class, documents);
         registerMock(PatientLabRoutingDao.class, routes);
-        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
+        registerMock(QueueDocumentLinkDao.class, queues);
         when(security.hasPrivilege(eq(user), eq("_edoc"), eq("r"), nullable(String.class))).thenReturn(true);
         when(security.hasPrivilegeReadOnly(eq(user), eq("_edoc"), eq("r"), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 10)).thenReturn(true);
@@ -93,6 +96,47 @@ class DocumentListAccessUnitTest extends CarlosUnitTestBase {
         when(links.findByDocumentNoAndModule(42, "demographic")).thenThrow(new IllegalStateException("unavailable"));
         assertThatThrownBy(() -> DocumentListAccess.mayReadDocument(user, security, 42))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test void shouldFilterByEveryStoredOwner_usingBatchedLinksAndRoutes() {
+        var allowed = new Document(42);
+        var denied = new Document(43);
+        var routedOwner = new PatientLabRouting();
+        routedOwner.setLabNo(43);
+        routedOwner.setDemographicNo(11);
+        when(links.findDemographicLinksByDocumentNos(List.of(42, 43))).thenReturn(List.of(link(10)));
+        when(routes.findDocRoutesByDocumentNos(List.of(42, 43))).thenReturn(List.of(routedOwner));
+        when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", "10")).thenReturn(true);
+
+        assertThat(DocumentListAccess.readableStoredDocuments(user, security, List.of(allowed, denied)))
+                .containsExactly(allowed);
+        verify(links).findDemographicLinksByDocumentNos(List.of(42, 43));
+        verify(routes).findDocRoutesByDocumentNos(List.of(42, 43));
+        verify(links, never()).findByDocumentNoAndModule(anyInt(), anyString());
+        verify(routes, never()).findByLabNoAndLabType(anyInt(), anyString());
+    }
+
+    @Test void shouldSkipExplicitQueueDenialsAndPropagatePolicyReadFailures() {
+        Document unqueued = new Document(42);
+        Document queued = new Document(43);
+        QueueDocumentLink activeQueue = new QueueDocumentLink();
+        activeQueue.setDocId(43);
+        activeQueue.setQueueId(27);
+        activeQueue.setStatus("A");
+        when(queues.findQueueLinksByDocumentIds(List.of(42, 43))).thenReturn(List.of(activeQueue));
+        when(security.hasPrivilegeReadOnlyOrThrow(user, "_edoc", "r", null)).thenReturn(true);
+
+        assertThat(DocumentListAccess.readableStoredDocuments(user, security, List.of(unqueued, queued)))
+                .containsExactly(unqueued);
+        when(security.hasPrivilegeReadOnlyOrThrow(user, "_queue.27", "r", null)).thenReturn(true);
+        assertThat(DocumentListAccess.readableStoredDocuments(user, security, List.of(unqueued, queued)))
+                .containsExactly(unqueued, queued);
+
+        var failure = new SecurityException("Queue policy read unavailable");
+        when(security.hasPrivilegeReadOnlyOrThrow(user, "_queue.27", "r", null)).thenThrow(failure);
+        assertThatThrownBy(() -> DocumentListAccess.readableStoredDocuments(user, security, List.of(unqueued, queued)))
+                .isSameAs(failure);
     }
 
     @ParameterizedTest @ValueSource(strings={"0", "-1", "2147483648", "no-patient"})

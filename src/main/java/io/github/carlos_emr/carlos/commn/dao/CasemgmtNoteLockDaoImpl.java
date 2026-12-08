@@ -88,7 +88,16 @@ public class CasemgmtNoteLockDaoImpl extends AbstractDaoImpl<CasemgmtNoteLock> i
         return query.executeUpdate();
     }
 
+    // OscarSessionListener calls this when a session is destroyed, including from an afterCommit
+    // callback (AccountAccessRevocationService expires a revoked login's sessions after its
+    // transaction commits). There the committed transaction's EntityManager is still bound to the
+    // thread, so a plain or REQUIRED call would join it and Hibernate would refuse the bulk DELETE
+    // (TransactionRequiredException), leaving the destroyed session's note locks held. Spring's
+    // TransactionSynchronization#afterCommit contract asks for REQUIRES_NEW here, as
+    // transferSessionOwnership already does.
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public int removeAllForSession(String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return 0;
@@ -96,6 +105,21 @@ public class CasemgmtNoteLockDaoImpl extends AbstractDaoImpl<CasemgmtNoteLock> i
         Query query = entityManager.createQuery("delete from CasemgmtNoteLock lock where lock.sessionId = :sessionId");
         query.setParameter("sessionId", sessionId);
         return query.executeUpdate();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public List<Long> transferSessionOwnership(String oldSessionId, String newSessionId) {
+        List<CasemgmtNoteLock> transferred = entityManager.createQuery(
+                "select lock from CasemgmtNoteLock lock where lock.sessionId = :session", CasemgmtNoteLock.class)
+                .setParameter("session", oldSessionId)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList().stream()
+                .filter(lock -> oldSessionId.equals(lock.getSessionId()))
+                .toList();
+        transferred.forEach(lock -> lock.setSessionId(newSessionId));
+        return transferred.stream().map(CasemgmtNoteLock::getId).toList();
     }
 
     @Override

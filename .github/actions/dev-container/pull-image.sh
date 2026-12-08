@@ -35,9 +35,30 @@ set -uo pipefail
 error_log=$(mktemp)
 trap 'rm -f "$error_log"' EXIT
 
+print_pull_error() {
+  # Registry redirects can contain signed blob URLs. Keep the error and redact query parameters.
+  sed -E 's#(https?://[^?[:space:]"<>]+)\?[^[:space:]"<>]*#\1?[redacted]#g' "$error_log"
+}
+
+pull_image() {
+  local attempt
+  local transient=': (unexpected )?EOF([[:space:]]|$)|HTTP status: (429|502|503|504)([^0-9]|$)|429[[:space:]]+Too Many Requests|TLS handshake timeout|connection reset by peer'
+  for attempt in 1 2 3; do
+    if docker pull "$IMAGE" 2>"$error_log"; then
+      return 0
+    fi
+    if (( attempt == 3 )) || ! grep -qiE "$transient" "$error_log"; then
+      return 1
+    fi
+    echo "Registry connection failed on attempt $attempt of 3, retrying..."
+    print_pull_error
+    sleep "$((attempt * 5))"
+  done
+}
+
 echo "Attempting to pull pre-built image from $IMAGE..."
 # Capture stderr so we can distinguish "not found" from other errors
-if ! docker pull "$IMAGE" 2>"$error_log"; then
+if ! pull_image; then
   echo "pulled=false" >> "$GITHUB_OUTPUT"
   if grep -qiE 'manifest unknown|not found' "$error_log"; then
     echo "reason=not-found" >> "$GITHUB_OUTPUT"
@@ -45,7 +66,7 @@ if ! docker pull "$IMAGE" 2>"$error_log"; then
   else
     echo "reason=error" >> "$GITHUB_OUTPUT"
     echo "Image pull failed due to an unexpected error:"
-    cat "$error_log"
+    print_pull_error
   fi
 elif ! docker tag "$IMAGE" carlos-tomcat-dev 2>"$error_log"; then
   # The pull succeeded but the local alias the callers run could not be

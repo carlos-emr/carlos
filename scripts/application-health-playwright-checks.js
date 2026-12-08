@@ -18,6 +18,7 @@
 const legacyHarness=require('./lib/legacy-check');
 const { validateCredentialBaseUrl } = require('./lib/playwright-harness');
 const { chromium } = require('playwright');
+const { checkHeartbeatOnReload, checkLiveHeartbeatWarning } = require('./lib/session-heartbeat-navigation');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const h = require('./lib/playwright-harness');
 
@@ -190,8 +191,35 @@ async function checkProtectedRedirect(browser, appPath) {
   await context.close();
 }
 
-legacyHarness.runLegacyCheck('application-health',async context=>{
-  await (async({cancellation})=>{
+async function exerciseSessionHeartbeat(browser, context) {
+  // The clock is local to this temporary context. Other health checks use real time.
+  const heartbeatContext = await browser.newContext({
+    storageState: await context.storageState(),
+    ignoreHTTPSErrors: shouldIgnoreHttpsErrors(),
+  });
+  try {
+    const page = await heartbeatContext.newPage();
+    try {
+      wirePage(page, 'schedule-heartbeat');
+      await checkHeartbeatOnReload(page, appUrl('/provider/providercontrol'),
+        appUrl('/status/SessionHeartbeat?autoRefresh=true'));
+    } finally {
+      await page.close();
+    }
+    // The negative control owns its failing route and uses a separate page.
+    const faultPage = await heartbeatContext.newPage();
+    try {
+      await checkLiveHeartbeatWarning(faultPage, appUrl('/provider/providercontrol'),
+        appUrl('/status/SessionHeartbeat?autoRefresh=true'));
+    } finally {
+      await faultPage.close();
+    }
+  } finally {
+    await heartbeatContext.close();
+  }
+}
+
+async function checkApplicationRoutes({cancellation}, checkHeartbeat) {
   const launchOptions = {
     headless: true,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
@@ -204,7 +232,7 @@ legacyHarness.runLegacyCheck('application-health',async context=>{
   try {
     for (const appPath of protectedRoutes) {
       await checkProtectedRedirect(browser, appPath);
-    cancellation?.throwIfCancelled();
+      cancellation?.throwIfCancelled();
     }
 
     const context = await browser.newContext({ ignoreHTTPSErrors: shouldIgnoreHttpsErrors(), viewport: { width: 1440, height: 1000 } });
@@ -213,9 +241,11 @@ legacyHarness.runLegacyCheck('application-health',async context=>{
     const schedulePage = await login(context);
     cancellation?.throwIfCancelled();
     if (!findings.some((finding) => finding.label === 'post-login' && finding.type === 'login-failed')) {
+      if (checkHeartbeat) await checkHeartbeat(browser, context);
+      cancellation?.throwIfCancelled();
       for (const route of authenticatedRoutes) {
         await checkAuthenticatedRoute(context, route);
-    cancellation?.throwIfCancelled();
+        cancellation?.throwIfCancelled();
       }
     }
     await schedulePage.close();
@@ -232,10 +262,20 @@ legacyHarness.runLegacyCheck('application-health',async context=>{
   } finally {
     await browser.close();
   }
-})(context).catch((error) => {
-  console.error('FAIL application health Playwright check');
-  console.error(error.stack || error.message);
-  console.error(JSON.stringify(h.buildFailureDetails(recorder), null, 2));
-  {process.exitCode=1;return;}
-});
-});
+}
+
+async function checkApplicationHealth(context, checkHeartbeat) {
+  try {
+    await checkApplicationRoutes(context, checkHeartbeat);
+  } catch (error) {
+    console.error('FAIL application health Playwright check');
+    console.error(error.stack || error.message);
+    console.error(JSON.stringify(h.buildFailureDetails(recorder), null, 2));
+    process.exitCode = 1;
+  }
+}
+
+if (require.main === module) {
+  legacyHarness.runLegacyCheck('application-health', context => checkApplicationHealth(context, exerciseSessionHeartbeat));
+}
+module.exports = {checkApplicationHealth};

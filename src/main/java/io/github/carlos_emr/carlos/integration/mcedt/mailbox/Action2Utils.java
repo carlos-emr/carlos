@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.integration.mcedt.ResourceForm;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -146,17 +145,7 @@ public class Action2Utils {
     }
 
     static List<BigInteger> getResourceIds(HttpServletRequest request) {
-        String[] resourceIds = request.getParameterValues(REQUEST_ATTR_KEY_RESOURCE_ID);
-
-        List<BigInteger> ids = new ArrayList<BigInteger>();
-        if (resourceIds == null) {
-            return ids;
-        }
-
-        for (String i : resourceIds) {
-            ids.add(BigInteger.valueOf(ConversionUtils.fromIntString(i)));
-        }
-        return ids;
+        return io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request);
     }
 
     static TypeListResult getTypeList(HttpServletRequest request) {
@@ -522,14 +511,7 @@ public class Action2Utils {
     }
 
     public static List<String> getServiceIds() {
-        CarlosProperties props = CarlosProperties.getInstance();
-        String id = props.getProperty("mcedt.service.id");
-        String ids = props.getProperty("mcedt.service.designated.ids");
-        List<String> serviceIds = new ArrayList<String>();
-        serviceIds.addAll(Arrays.asList(ids.trim().split(",")));
-        if (serviceIds.contains(id)) serviceIds.remove(id);
-        if (!serviceIds.contains(id)) serviceIds.add(0, id);
-        return serviceIds;
+        return ActionUtils.getServiceIds();
     }
 
     public static String getDefaultServiceId() {

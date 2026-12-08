@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dc92be2567bd4fe587cd229bdca3e6e50baf944e",
+  "comparisonSha256": "f64ad5900963dc6e9ca9799acae6985e9a12018a7ea2e57379c07dec1d96bebd",
+  "baselineCommit": "bf75c64a771dbdd948f7f3371b0e5a62e92eaf58",
+  "baselineSourceTree": "dc92be2567bd4fe587cd229bdca3e6e50baf944e",
+  "baselineReportSha256": "cba08f230999d5d3cd27af56f2c726cc41b10b4259774fd750fe75a1c8a7d399",
+  "baselineLane": "OpenJDK 25 (Ubuntu 26.04 builder), focused Maven Surefire suites with JaCoCo 0.8.16 XML on PR revision bf75c64a771d: every test class that references PatientConsentManager, LegacyMeasurementHistory or EFormRenderPdfHtmlComposer (24 classes; the MariaDB-only schedule sync suite was not run). Focused run, not a complete release lane.",
+  "baselineTestCounts": {
+    "tests": 692,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "AllergyManagerUnitTest",
+    "AppointmentFieldAuditUnitTest",
+    "ConsentServiceEndpointTest",
+    "ConsentServiceRegressionTest",
+    "DemographicAdd2ActionTest",
+    "DemographicAddRecord2ActionSubmissionUnitTest",
+    "DemographicEdit2ActionTest",
+    "DemographicManagerUnitTest",
+    "DemographicUpdate2ActionStaleFormUnitTest",
+    "DemographicWsEndpointTest",
+    "DocumentManagerUnitTest",
+    "EFormBrowserRenderPageServletUnitTest",
+    "EFormRenderPdfHtmlComposerUnitTest",
+    "EFormRuntimeNormalizationCacheUnitTest",
+    "EmailComposeManagerWiringUnitTest",
+    "InlineScriptJspRegressionTest",
+    "LegacyMeasurementHistoryUnitTest",
+    "MeasurementManagerUnitTest",
+    "PatientConsentManagerUnitTest",
+    "PrescriptionManagerUnitTest",
+    "RichTextLetterTemplateRegressionTest",
+    "ScheduleLegacySyncEndpointTest",
+    "ScheduleLegacySyncIntegrationTest",
+    "ScheduleManagerUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/PatientConsentManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8b106252352b5c4e43e2cb948036d772318038cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/LegacyMeasurementHistory.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e0520ddba14547225a40ecd2fba76e5da539ab53"
+    }
+  },
+  "exclusions": {}
+}

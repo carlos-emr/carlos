@@ -78,21 +78,67 @@ public class AddPrevention2Action extends ActionSupport {
 
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    CVCImmunizationDao cvcImmunizationDao = SpringUtils.getBean(CVCImmunizationDao.class);
-    ConsentDao consentDao = SpringUtils.getBean(ConsentDao.class);
-    DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
-    LookupListDao lookupListDao = SpringUtils.getBean(LookupListDao.class);
-    LookupListItemDao lookupListItemDao = SpringUtils.getBean(LookupListItemDao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
-
+    private final transient SecurityInfoManager securityInfoManager;
+    final transient CVCImmunizationDao cvcImmunizationDao;
+    final transient ConsentDao consentDao;
+    final transient DemographicDao demographicDao;
+    final transient DemographicExtDao demographicExtDao;
+    final transient LookupListDao lookupListDao;
+    final transient LookupListItemDao lookupListItemDao;
+    final transient ProviderDao providerDao;
+    final transient PartialDateDao partialDateDao;
 
     /** How long a repeated submission waits for the first one's save to finish. */
     static final long REPEAT_WAIT_MILLIS = 20_000;
 
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
     public AddPrevention2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(CVCImmunizationDao.class),
+                SpringUtils.getBean(ConsentDao.class),
+                SpringUtils.getBean(DemographicDao.class),
+                SpringUtils.getBean(DemographicExtDao.class),
+                SpringUtils.getBean(LookupListDao.class),
+                SpringUtils.getBean(LookupListItemDao.class),
+                SpringUtils.getBean(ProviderDao.class),
+                SpringUtils.getBean(PartialDateDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param cvcImmunizationDao CVCImmunizationDao CVC immunization DAO
+     * @param consentDao ConsentDao consent DAO
+     * @param demographicDao DemographicDao demographic DAO
+     * @param demographicExtDao DemographicExtDao demographic extension DAO
+     * @param lookupListDao LookupListDao lookup list DAO
+     * @param lookupListItemDao LookupListItemDao lookup list item DAO
+     * @param providerDao ProviderDao provider DAO
+     * @param partialDateDao PartialDateDao partial date DAO
+     */
+    // Constructor injection of action collaborators (#3043)
+    @SuppressWarnings("java:S107")
+    public AddPrevention2Action(SecurityInfoManager securityInfoManager,
+            CVCImmunizationDao cvcImmunizationDao,
+            ConsentDao consentDao,
+            DemographicDao demographicDao,
+            DemographicExtDao demographicExtDao,
+            LookupListDao lookupListDao,
+            LookupListItemDao lookupListItemDao,
+            ProviderDao providerDao,
+            PartialDateDao partialDateDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.cvcImmunizationDao = cvcImmunizationDao;
+        this.consentDao = consentDao;
+        this.demographicDao = demographicDao;
+        this.demographicExtDao = demographicExtDao;
+        this.lookupListDao = lookupListDao;
+        this.lookupListItemDao = lookupListItemDao;
+        this.providerDao = providerDao;
+        this.partialDateDao = partialDateDao;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

@@ -126,7 +126,7 @@
 
         </head>
 
-        <body id="${ param.view }View" >
+        <body id="${carlos:forHtmlAttribute(param.view)}View" >
         <table class="MainTable" >
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn" width="20%">&nbsp;<fmt:message key="demographic.manageHealthCareTeam.heading"/></td>

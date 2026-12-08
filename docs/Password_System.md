@@ -318,3 +318,4 @@ ORDER BY user_name;
 - Spring Security DelegatingPasswordEncoder: [Documentation](https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html#authentication-password-storage-dpe)
 - BCrypt Algorithm: [Wikipedia](https://en.wikipedia.org/wiki/Bcrypt)
 - CARLOS Security Classes: `io.github.carlos_emr.carlos.utility.password.*`, `io.github.carlos_emr.carlos.managers.SecurityManager`
+- Account Access Revocation & Liveness: [docs/account-access-revocation.md](account-access-revocation.md)

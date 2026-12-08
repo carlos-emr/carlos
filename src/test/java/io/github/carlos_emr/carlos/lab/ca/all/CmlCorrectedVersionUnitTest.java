@@ -18,6 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -56,8 +57,15 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         var transactions = mock(org.springframework.transaction.PlatformTransactionManager.class);
         var status = mock(org.springframework.transaction.TransactionStatus.class);
         when(transactions.getTransaction(any())).thenReturn(status);
+        var routingLocks = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
+        var patientRoutings = (io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setDemographicNo(101);
+        lenient().when(patientRoutings.findByLabNoAndLabTypeForUpdate(12, "HL7")).thenReturn(List.of(route));
         registerMock(LabMeasurementFilingService.class, new LabMeasurementFilingService(
-                transactions, chainLocks, measurements, extensions, deleted));
+                transactions, chainLocks, routingLocks, patientRoutings, measurements, extensions, deleted,
+                mock(io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao.class)));
         when(chainLocks.lockByLabNumber(anyInt())).thenReturn(new Hl7TextInfo());
         // The report's own row, which names the accession and filler number that lock its chain.
         when(((Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class)).findLabId(anyInt())).thenReturn(new Hl7TextInfo());
@@ -135,6 +143,45 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRankLockedPatientRevisionsWithoutAnUndatedReportFromAnotherPatient() throws Exception {
+        Hl7TextInfo newer = info(12, "2026-03-10 12:00:00", 1);
+        Hl7TextInfo older = info(13, "2026-03-10 07:00:00", 1);
+        Hl7TextInfo other = info(11, "2026-03-10 09:00:00", 1);
+        var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
+        when(infos.findByLabIdViaMagic(13)).thenReturn(List.of(
+                new Object[]{older, older}, new Object[]{newer, older}, new Object[]{other, older}));
+        var locks = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao.class);
+        when(locks.lockByAccession("SYNTHETIC-CML")).thenReturn(List.of(newer, older, other));
+        var routes = (io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var patient = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        patient.setDemographicNo(101);
+        var differentPatient = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        differentPatient.setDemographicNo(102);
+        when(routes.findByLabNoAndLabTypeForUpdate(13, "HL7")).thenReturn(List.of(patient));
+        when(routes.findByLabNoAndLabTypeForUpdate(11, "HL7")).thenReturn(List.of(differentPatient));
+        var messages = (Hl7TextMessageDao) mockedBeans.get(Hl7TextMessageDao.class);
+        try (var parsers = mockStatic(Factory.class)) {
+            var times = Map.of(12, "20260310120000", 13, "20260310070000", 11, "20260310090000");
+            for (var version : times.entrySet()) {
+                var message = new Hl7TextMessage();
+                org.springframework.test.util.ReflectionTestUtils.setField(message, "id", version.getKey());
+                message.setType("CML");
+                when(messages.find(version.getKey().intValue())).thenReturn(message);
+                var handler = source("F", version.getValue(), version.getKey() == 11 ? "" : version.getValue());
+                if (version.getKey() == 11) assertThat(handler.getRevisionTimestamp(0, 0)).isEmpty();
+                parsers.when(() -> Factory.getHandler(message)).thenReturn(handler);
+            }
+            assertThat(Hl7textResultsData.getMatchingLabs("13")).isEqualTo("11,12,13");
+            var service = (LabMeasurementFilingService) mockedBeans.get(LabMeasurementFilingService.class);
+            var filing = new LabMeasurementFilingDto("13", 101, true, "SYNTHETIC-CML", null, List.of());
+            assertThat(service.file(filing)).isEqualTo(LabMeasurementFilingService.Result.NOT_CURRENT);
+            verifyNoInteractions(mockedBeans.get(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseUnresolvableCmlVersions_withoutUsingStaleCompleteness(boolean missing) {
@@ -152,6 +199,14 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
         when(infos.findByLabIdViaMagic(12)).thenReturn(List.of(new Object[]{oldInfo, selectedInfo},
                 new Object[]{selectedInfo, selectedInfo}));
+        var locks = (io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao.class);
+        when(locks.lockByAccession(null)).thenReturn(List.of(oldInfo, selectedInfo));
+        var routes = (io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao) mockedBeans.get(
+                io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class);
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setDemographicNo(101);
+        when(routes.findByLabNoAndLabTypeForUpdate(11, "HL7")).thenReturn(List.of(route));
         try (var parsers = mockStatic(Factory.class)) {
             // The selected report is readable; only its historical peer is unavailable.
             parsers.when(() -> Factory.getHandler("12")).thenReturn(mock(CMLHandler.class));
@@ -177,10 +232,14 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
     }
 
     private static CMLHandler source(String status, String time) throws Exception {
+        return source(status, time, time);
+    }
+
+    private static CMLHandler source(String status, String time, String revision) throws Exception {
         String[] obr = new String[26], obx = new String[15];
         Arrays.fill(obr, ""); Arrays.fill(obx, "");
         obr[0] = "OBR"; obr[1] = "1"; obr[2] = "SYNTHETIC-CML"; obr[4] = "ML70^SYNTHETIC PANEL";
-        obr[7] = time; obr[22] = time; obr[25] = status;
+        obr[7] = time; obr[22] = revision; obr[25] = status;
         obx[0] = "OBX"; obx[1] = "1"; obx[2] = "NM"; obx[3] = "7010^SYNTHETIC RESULT";
         obx[5] = "12.7"; obx[6] = "mmol/L"; obx[8] = "H"; obx[11] = status; obx[14] = time;
         CMLHandler handler = new CMLHandler();

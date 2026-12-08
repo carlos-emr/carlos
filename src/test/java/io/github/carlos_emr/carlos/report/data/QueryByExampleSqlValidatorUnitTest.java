@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 @Tag("report")
@@ -44,6 +45,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "appdefinition",
             "appuser",
             "casemgmt_note_lock",
+            "labmeasurementfilingqueue",
             "rx_submission_receipt",
             "cds_export_attempt",
             "cds_export_event",
@@ -230,5 +232,56 @@ class QueryByExampleSqlValidatorUnitTest {
         Properties properties = new Properties();
         properties.setProperty("db_name", databaseName);
         return properties;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT sex, COUNT(demographic_no) FROM demographic GROUP BY sex ORDER BY sex LIMIT 10 OFFSET 5",
+            "SELECT d.demographic_no FROM demographic d JOIN demographic other USING (demographic_no)",
+            "SELECT demographic_no, SUM(demographic_no) OVER report_window FROM demographic "
+                    + "WINDOW report_window AS (PARTITION BY sex ORDER BY demographic_no "
+                    + "ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)"
+    })
+    void shouldPreserveSupportedReadOnlySelects_whenValidatingATemplate(String sql) throws Exception {
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql()).isEqualTo(sql);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "SELECT 1 FROM unclassified_reporting_fixture",
+            "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)",
+            "SELECT 1 FROM demographic ORDER BY synthetic_forbidden_function(sex)",
+            "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",
+            "SELECT ROW_NUMBER() OVER (PARTITION BY synthetic_forbidden_function(sex)) FROM demographic",
+            "SELECT last_name FROM demographic UNION SELECT last_name FROM provider"
+                    + " ORDER BY synthetic_forbidden_function(last_name)"
+    })
+    void shouldRefuseUnapprovedReferences_whenValidatingATemplate(String sql) {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> QueryByExampleSqlValidator.validateTemplateStatement(sql, settings))
+                .isInstanceOf(QueryByExampleValidationException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldKeepTheSameFunctionRule_whenQueryByExampleGroupsRows() {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)", settings))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("The query uses a function outside the allowed set");
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRequireExplicitColumnsAcrossTheStatement_whenAnyTableHasHiddenColumns() {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        String sql = "SELECT d.* FROM demographic d WHERE EXISTS (SELECT n.note_id FROM casemgmt_note n"
+                + " WHERE n.demographic_no = d.demographic_no)";
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> QueryByExampleSqlValidator.validateTemplateStatement(sql, settings))
+                .hasMessage("Name the columns to read from a table that has hidden columns");
     }
 }

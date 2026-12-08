@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "46001c951c2b82b1f11fe569860d9fea1f2cc1da"
+  },
+  "evidenceSha256": "f0e3e2738518e80216d3935e5ceed0ab3f79611010f653ea3389a84e25c90b10"
+}

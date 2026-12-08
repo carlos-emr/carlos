@@ -77,6 +77,7 @@ const {
   sqlString, withExpectedDialogs,
 } = require('./lib/playwright-harness');
 const { randomBytes } = require('node:crypto');
+const { startFaultObservation } = require('./lib/installed-fault-events');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { createOwnedPatient, newOwnedMarker, removeOwnedPatient } = require('./lib/owned-patient');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
@@ -708,7 +709,9 @@ async function main() {
     // --- add the item, with BOTH dates ---
     await box.locator('a[title="Add Item"]').first().click();
     await chartPage.waitForSelector(DIALOG, { state: 'visible', timeout });
-    await chartPage.locator('#noteEditTxt').fill(`${stamp} CPP extension regression item`);
+    const firstLine = `${stamp} CPP extension regression item`;
+    const fullNote = firstLine + '\nSecond line of the synthetic history';
+    await chartPage.locator('#noteEditTxt').fill(fullNote);
     await chartPage.locator('#startdate').fill(START_DATE);
     await chartPage.locator('#resolutiondate').fill(RESOLUTION_DATE);
     await chartPage.locator('#treatment').fill(TREATMENT);
@@ -717,6 +720,23 @@ async function main() {
     // once and a fixed sleep decided whether the database had been written yet. The POST is the
     // event that matters, so wait for it, then let the box finish repainting from its reply.
     const initialAction = await chartPage.locator('#frmIssueNotes').evaluate(form => form.action);
+    const jsonListing = new URL('CaseManagementView', initialAction);
+    jsonListing.search = await chartPage.locator('#reloadUrl').inputValue();
+    assert(jsonListing.origin === chartUrl.origin && jsonListing.searchParams.get('demographicNo') === fixture.demographicNo,
+      'the CPP listing must belong to the open synthetic chart');
+    jsonListing.searchParams.set('json', 'true');
+    async function readJsonNotes() {
+      const response = await context.request.get(jsonListing.href);
+      try {
+        assert(response.status() === 200 && response.headers()['content-type']?.startsWith('application/json'),
+          'the CPP JSON caller must receive a successful JSON listing');
+        const result = await response.json();
+        assert(Array.isArray(result.Items), 'the CPP JSON listing omitted Items');
+        return result.Items;
+      } finally {
+        await response.dispose();
+      }
+    }
     await saveCppDialog(chartPage, sql, timeout, initialAction, /sign|save/i, 'create');
     await chartPage.waitForTimeout(1500);
 
@@ -738,8 +758,18 @@ async function main() {
       'the saved CPP item\'s note id');
     const reopen = box.locator(`a[onclick*="noteId=${noteId}"]`).first();
     assert(await reopen.count() > 0, 'the saved CPP item does not appear in the Medical History box, so it cannot be archived');
+    await step('the CPP panel, JSON listing and editor preserve the complete multiline note', async () => {
+      const listed = (await readJsonNotes()).filter(item => String(item.id) === noteId);
+      assert(listed.length === 1 && listed[0].note.replace(/\r\n/g, '\n') === fullNote, 'the JSON listing changed the note');
+      const title = await reopen.getAttribute('title');
+      assert(title && title.replace(/\r\n/g, '\n').endsWith(fullNote), 'the panel tooltip omitted part of the note');
+      const visible = (await reopen.innerText()).trim();
+      assert(visible === firstLine + '...' || visible.replace(/\r\n/g, '\n').startsWith(fullNote),
+        'the CPP listing rendered neither the single-line preview nor the complete note');
+    });
     await reopen.click();
     await chartPage.waitForSelector(DIALOG, { state: 'visible', timeout });
+    assert((await chartPage.locator('#noteEditTxt').inputValue()) === fullNote, 'the CPP editor lost part of the note');
     const prefill = await chartPage.evaluate(() => ({
       start: document.getElementById('startdate').value,
       resolution: document.getElementById('resolutiondate').value,
@@ -769,6 +799,7 @@ async function main() {
         // A refused CPP save reports through the CPP editor's own message (newCaseManagementView.js.jsp).
         const expectedAlert = await chartPage.evaluate(() => cppSaveError + ' 500');
         const failedAction = await chartPage.locator('#frmIssueNotes').evaluate(form => form.action);
+        const confirmFault = startFaultObservation('cpp-rollback');
         let failed;
         const dialogs = await withExpectedDialogs(chartPage, async () => {
           [failed] = await Promise.all([
@@ -801,6 +832,7 @@ async function main() {
         const bad = recorder.badResponses.slice(badBefore);
         assert(bad.length === 1 && bad[0].url === failed.url() && bad[0].method === 'POST' && bad[0].status === 500,
           'the rollback probe produced an unexpected HTTP failure');
+        if (confirmFault) await confirmFault(await failed.text());
         recorder.badResponses.splice(badBefore, 1);
         for (let index = recorder.consoleIssues.length - 1; index >= consoleBefore; index--) {
           const entry = recorder.consoleIssues[index];
@@ -861,6 +893,8 @@ async function main() {
     // An emptied section repaints blank (no placeholder row), so wait for the archived row to leave.
     await box.locator('.topBox-notes li').filter({hasText: stamp}).first().waitFor({state: 'detached', timeout});
     assert(!(await box.textContent()).includes(stamp), 'the archived CPP item remains in the active listing');
+    assert(!(await readJsonNotes()).some(item => item.note?.startsWith(stamp)),
+      'the archived CPP item remains in the JSON listing');
 
     const archivedRows = extensionRows(sql, stamp);
     assertExtensionValues(archivedRows, EDIT_START_DATE, EDIT_RESOLUTION_DATE, '');

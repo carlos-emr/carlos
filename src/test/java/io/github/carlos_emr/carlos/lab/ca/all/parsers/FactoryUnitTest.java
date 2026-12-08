@@ -2,17 +2,36 @@
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -24,14 +43,17 @@ import org.w3c.dom.NodeList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 @Tag("unit")
 @Tag("lab")
@@ -188,5 +210,185 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     void shouldKeepPathl7Resolving_toItsDisplayHandler() {
         assertThat(Factory.getHandler("PATHL7", PathL7EmbeddedDocumentMessage.message()))
                 .isInstanceOf(PATHL7Handler.class);
+    }
+
+    @Test
+    void shouldParseOnlySuccessfulBundledMappings_whenContentChangesOrLoadFails() throws Exception {
+        String xml = "<handlers><handler name='First' className='a.B'/><handler name='FIRST' className='c.D'/>"
+                + "<handler name=' First ' className='c.E'/></handlers>";
+        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
+            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            Factory.BundledMappings mappings = new Factory.BundledMappings();
+            for (int i = 0; i < 50; i++) {
+                assertThat(mappings.resolve(xmlStream(xml), "first")).isEqualTo("c.D");
+            }
+            assertThat(mappings.resolve(xmlStream(xml), " First ")).isEqualTo("c.E");
+            verify(builder).build(any(InputStream.class));
+            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.jdom2.JDOMException.class);
+            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.jdom2.JDOMException.class);
+            assertThat(mappings.resolve(xmlStream(xml.replace("c.D", "c.Z")), "First")).isEqualTo("c.Z");
+            verify(builder, times(4)).build(any(InputStream.class));
+        }
+    }
+
+    private static ByteArrayInputStream xmlStream(String xml) {
+        return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldResolveTheBundledConfiguration_whenTheResourceIsAFile(@TempDir Path directory) throws Exception {
+        Path root = Files.createDirectory(directory.resolve("test deployment"));
+        String name = "io/github/carlos_emr/carlos/lab/ca/all/parsers/message_config.xml";
+        Path mapping = root.resolve(name);
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{root.toUri().toURL()}, null)) {
+            assertThat(Factory.bundledPath(loader)).isNull();
+            Files.createDirectories(mapping.getParent());
+            Files.writeString(mapping, "<handlers/>");
+            assertThat(Factory.bundledPath(loader)).isEqualTo(mapping);
+        }
+        URL remote = URI.create("https://example.invalid/config.xml").toURL();
+        ClassLoader nonFileLoader = new ClassLoader(null) {
+            @Override
+            public URL getResource(String requestedName) {
+                assertThat(requestedName).isEqualTo(name);
+                return remote;
+            }
+        };
+        assertThat(Factory.bundledPath(nonFileLoader)).isNull();
+    }
+
+    @Test
+    void shouldLogOnlyTheHandlerType_whenInitializingAClinicalMessage() {
+        String body = PathL7EmbeddedDocumentMessage.message().replace("PLAYWRIGHT^EXPORTLAB", "SYNTHETIC^LOGMARKER");
+        try (LogCapture log = LogCapture.forLogger(Factory.class)) {
+            assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(PATHL7Handler.class);
+            assertThat(log.messages()).anyMatch(message -> message.contains("PATHL7Handler") && message.contains("created"));
+            assertThat(log.messages()).noneMatch(message -> message.contains("SYNTHETIC^LOGMARKER")
+                    || message.contains("PID|") || message.contains("OBX|"));
+        }
+    }
+
+    @Test
+    void shouldPreserveUnicodeCaseComparison_forCachedAndLiveMappings() throws Exception {
+        Factory.BundledMappings mappings = new Factory.BundledMappings();
+        String handlers = "<handler name='Σ' className='a.Sigma'/><handler name='é' className='a.Accent'/>";
+        for (String padding : List.of("", "x".repeat(70_000))) {
+            String xml = "<handlers><!--" + padding + "-->" + handlers + "</handlers>";
+            assertThat(mappings.resolve(xmlStream(xml), "ς")).isEqualTo("a.Sigma");
+            assertThat(mappings.resolve(xmlStream(xml), "e\u0301")).isNull();
+        }
+    }
+
+    @Test
+    void shouldReadLargeLocalMappingsInFull_withoutRetainingThem() throws Exception {
+        String xml = "<handlers><!--" + "x".repeat(70_000) + "--><handler name='X' className='a.B'/></handlers>";
+        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
+            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            Factory.BundledMappings mappings = new Factory.BundledMappings();
+            assertThat(mappings.resolve(xmlStream(xml), "X")).isEqualTo("a.B");
+            assertThat(mappings.resolve(xmlStream(xml), "X")).isEqualTo("a.B");
+            verify(builder, times(2)).build(any(InputStream.class));
+        }
+    }
+
+    @Test
+    void shouldInitializeFiftyDistinctHandlers_whenBundledMappingIsReused() throws Exception {
+        Set<MessageHandler> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
+            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            Factory.BundledMappings cold = new Factory.BundledMappings();
+            for (int i = 0; i < 50; i++) {
+                MessageHandler handler = Factory.getHandler("  pAtHl7  ", PathL7EmbeddedDocumentMessage.message(), cold);
+                assertThat(handler).isInstanceOf(PATHL7Handler.class);
+                assertThat(handler.getOBXResult(0, 0)).isEqualTo("5.2");
+                assertThat(seen.add(handler)).isTrue();
+            }
+            verify(builder).build(any(InputStream.class));
+        }
+    }
+
+    @Test
+    void shouldUseTheCurrentOverride_whenItIsAddedEditedBrokenAndRemoved(@TempDir Path directory) throws Exception {
+        String body = PathL7EmbeddedDocumentMessage.message();
+        Path override = directory.resolve("handlers.xml");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(PATHL7Handler.class);
+            when(properties.getProperty("LAB_TYPES")).thenReturn(override.toString());
+            String xml = "<handlers><handler name='CUSTOM' className='PATHL7Handler'/></handlers>";
+            Files.writeString(override, xml);
+            assertThat(Factory.getHandler(" custom ", body)).isInstanceOf(PATHL7Handler.class);
+            assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(DefaultGenericHandler.class);
+            Files.writeString(override, xml.replace("PATHL7Handler", "MissingHandler"));
+            assertThat(Factory.getHandler("CUSTOM", body)).isInstanceOf(DefaultGenericHandler.class);
+            Files.writeString(override, xml.replace("PATHL7Handler", FailingHandler.class.getName()));
+            assertThat(Factory.getHandler("CUSTOM", body)).isExactlyInstanceOf(DefaultGenericHandler.class);
+            assertThat(Factory.getHandler(null, body)).isExactlyInstanceOf(DefaultGenericHandler.class);
+            Files.writeString(override, "<broken>");
+            assertThat(Factory.getHandler("PATHL7", body)).isNull();
+            Files.writeString(override, xml);
+            assertThat(Factory.getHandler("CUSTOM", body)).isInstanceOf(PATHL7Handler.class);
+            Files.delete(override);
+            assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(PATHL7Handler.class);
+        }
+    }
+
+    @Test
+    void shouldExplainEveryOntarioRefusal_whenAnOverrideNamesAnotherParser(@TempDir Path directory) throws Exception {
+        String body = PathL7EmbeddedDocumentMessage.message();
+        Path override = directory.resolve("handlers.xml");
+        Files.writeString(override, "<handlers><handler name='ExcellerisON' className='PATHL7Handler'/></handlers>");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+             LogCapture log = LogCapture.forLogger(Factory.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("LAB_TYPES")).thenReturn(override.toString());
+
+            // Only the Ontario parser may read these reports, so none is returned; the reason is
+            // logged rather than every Ontario report failing without a word.
+            assertThat(Factory.getHandler("ExcellerisON", body)).isNull();
+            assertThat(log.messages()).anyMatch(message -> message.contains("maps ExcellerisON to")
+                    && message.contains("ExcellerisOntarioHandler"));
+        }
+    }
+
+    public static class FailingHandler extends DefaultGenericHandler {
+        @Override
+        public void init(String body) throws ca.uhn.hl7v2.HL7Exception {
+            throw new ca.uhn.hl7v2.HL7Exception("Synthetic handler initialization failed");
+        }
+    }
+
+    @Test
+    void shouldMatchSequentialResults_whenFiftyDifferentMessagesShareAColdMapping() throws Exception {
+        Factory.BundledMappings cold = new Factory.BundledMappings();
+        CyclicBarrier startTogether = new CyclicBarrier(5);
+        List<String> expected = new ArrayList<>();
+        List<Callable<MessageHandler>> requests = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            String value = (1 + i / 10) + "." + (i % 10);
+            String body = PathL7EmbeddedDocumentMessage.message().replace("|5.2|", "|" + value + "|");
+            String sequential = Factory.getHandler("PATHL7", body).getOBXResult(0, 0);
+            assertThat(sequential).isEqualTo(value);
+            expected.add(sequential);
+            requests.add(() -> {
+                startTogether.await(30, TimeUnit.SECONDS);
+                return Factory.getHandler("PATHL7", body, cold);
+            });
+        }
+        try (var pool = Executors.newFixedThreadPool(startTogether.getParties())) {
+            Set<MessageHandler> instances = Collections.newSetFromMap(new IdentityHashMap<>());
+            List<String> values = new ArrayList<>();
+            for (Future<MessageHandler> parsed : pool.invokeAll(requests)) {
+                MessageHandler handler = parsed.get();
+                assertThat(instances.add(handler)).isTrue();
+                values.add(handler.getOBXResult(0, 0));
+            }
+            assertThat(values).containsExactlyElementsOf(expected);
+        }
     }
 }

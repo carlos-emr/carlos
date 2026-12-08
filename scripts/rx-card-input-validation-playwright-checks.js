@@ -34,7 +34,7 @@ function insertDrug(sql, provider, patient, name, pickup) {
       ${pickup ? h.sqlString(pickup) : 'NULL'})`, 'drug');
 }
 
-/** Types into the card's inline Min/Max (a contentEditable link) and leaves it, like a prescriber. */
+/** Types into the dose field and moves focus so the card validates the edit. */
 async function editInline(rx, id, text, leaveTo) {
   await rx.locator(`#${id}`).click();
   await rx.keyboard.press('ControlOrMeta+A');

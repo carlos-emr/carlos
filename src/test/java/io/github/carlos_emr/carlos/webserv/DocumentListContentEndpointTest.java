@@ -3,10 +3,16 @@ package io.github.carlos_emr.carlos.webserv;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import jakarta.xml.ws.BindingProvider;
 import java.io.IOException;
@@ -29,15 +35,20 @@ import org.mockito.Mock;
 @Tag("unit")
 class DocumentListContentEndpointTest extends CarlosSoapTestBase {
     @Mock private DocumentManager documents;
+    private io.github.carlos_emr.carlos.commn.dao.DocumentDao metadata;
     @Override protected Object getServiceBean() {
         var service = new DocumentWs(); injectDependency(service, "documentManager", documents); return service;
     }
     @Override protected Class<?> getServiceInterface() { return DocumentWs.class; }
-    @BeforeEach void dependencies() { registerMock(DocumentManager.class, documents); }
+    @BeforeEach void dependencies() {
+        registerMock(DocumentManager.class, documents);
+        metadata = unfiledDocumentFixtures();
+    }
 
     /** A stored document whose file cannot be read; the failure message stands in for a private filename. */
     private Document row(int id) throws IOException {
         Document result = spy(new Document(id)); result.setDocdesc("Retained metadata");
+        when(metadata.find(id)).thenReturn(result);
         doThrow(new IOException("PRIVATE_patient_report.pdf")).when(result).getDocumentFileContentsAsBytes();
         return result;
     }
@@ -57,8 +68,10 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
         return null;
     }
     private void stubPages(List<Document> page) {
-        when(documents.getDocumentsUpdateAfterDate(any(), any(), anyInt())).thenReturn(page);
-        when(documents.getDocumentsByProgramProviderDemographicDate(any(), any(), any(), any(), any(), anyInt())).thenReturn(page);
+        when(documents.getDocumentsUpdateAfterDateForSync(any(), any(), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Document>, List<Document>>>getArgument(3).apply(page));
+        when(documents.getDocumentsByProgramProviderDemographicDateForSync(any(), any(), any(), any(), any(),
+                anyInt(), any())).thenAnswer(call -> call.<Function<List<Document>, List<Document>>>getArgument(6).apply(page));
         when(documents.getDocumentsByDemographicIdUpdateAfterDate(any(), any(), any())).thenReturn(page);
     }
     /** Every bulk operation, so a profile cannot be right for one and wrong for another. */
@@ -129,6 +142,37 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
         assertThatThrownBy(() -> proxy().getDocument(1)).hasMessageContaining("Document content could not be read")
                 .hasMessageNotContaining("PRIVATE");
     }
+    @Test void shouldFaultInsteadOfReturningAnIncompletePage_whenQueuePolicyIsUnavailable() throws Exception {
+        Document stored = readable(1, (byte) 1);
+        stubPages(List.of(stored));
+        QueueDocumentLink queue = new QueueDocumentLink();
+        queue.setDocId(1);
+        queue.setQueueId(27);
+        queue.setStatus("A");
+        when(SpringUtils.getBean(QueueDocumentLinkDao.class).findQueueLinksByDocumentIds(List.of(1)))
+                .thenReturn(List.of(queue));
+        when(SpringUtils.getBean(SecurityInfoManager.class)
+                .hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_queue.27", "r", null))
+                .thenThrow(new IllegalStateException("Queue policy backend unavailable"));
+
+        assertThatThrownBy(() -> proxy("metadata").getDocumentsUpdateAfterDate(new Date(), 2))
+                .hasMessageContaining("Document access could not be verified")
+                .hasMessageNotContaining("Queue policy backend");
+        verify(stored, never()).getDocumentFileContentsAsBytes();
+    }
+
+    @Test void shouldWriteDenialAuditInAnIndependentTransaction() {
+        var noEdocAccess = mock(SecurityInfoManager.class);
+        DocumentWs service = new DocumentWs() {
+            @Override protected LoggedInInfo getLoggedInInfo() { return mockLoggedInInfo; }
+            @Override protected SecurityInfoManager getSecurityInfoManager() { return noEdocAccess; }
+        };
+        assertThatThrownBy(() -> service.getDocumentsUpdateAfterDate(new Date(), 2))
+                .isInstanceOf(SecurityException.class);
+        logActionMock.verify(() -> LogAction.addLogSynchronousInNewTransaction(mockLoggedInInfo,
+                "ws.accessDenied", "object=_edoc privilege=r"));
+    }
+
     @Test void shouldRejectInvalidAndDuplicateProfiles_beforeQueryingDocuments() {
         for (String value : List.of("", "unknown", "metadata,legacy-inline")) {
             assertThatThrownBy(() -> proxy(value).getDocumentsUpdateAfterDate(new Date(),2))

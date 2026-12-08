@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/LegacyMeasurementHistory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e0520ddba14547225a40ecd2fba76e5da539ab53"
+  },
+  "evidenceSha256": "6332ab855f9a291ecf96e88bb94317823c8555f14bf9a56ac1a4ddd682b78623"
+}

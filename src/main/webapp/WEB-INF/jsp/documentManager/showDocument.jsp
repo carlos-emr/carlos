@@ -225,9 +225,9 @@
     }
     String ackFunc;
     if(skipComment) {
-      ackFunc = "updateStatus('acknowledgeForm_" + SafeEncode.forJavaScript(docId) + "'," + inQueueB + ");";
+      ackFunc = "updateStatus('acknowledgeForm_" + SafeEncode.forJavaScript(docId) + "'," + inQueueB + "); return false;";
     } else {
-      ackFunc = "getDocComment('" + SafeEncode.forJavaScript(docId) + "','" + SafeEncode.forJavaScript(providerNo) + "'," + inQueueB + ");";
+      ackFunc = "getDocComment('" + SafeEncode.forJavaScript(docId) + "','" + SafeEncode.forJavaScript(providerNo) + "'," + inQueueB + "); return false;";
     }
 
     int slash = 0;
@@ -432,7 +432,9 @@
         }
     %>
     <%-- ackFunc is a whole statement whose values are JavaScript-encoded where it is built, so the attribute takes HTML-attribute
-         encoding: JavaScript-string encoding would escape the statement's own quotes and the handler would never run (#3941). --%>
+         encoding: JavaScript-string encoding would escape the statement's own quotes and the handler would never run (#3941).
+         It ends with "return false;": the handler posts the acknowledgement itself, and letting the submit go on to the
+         javascript:void(0) action is refused by the response's form-action 'self' policy and logged as a violation. --%>
     <form name="acknowledgeForm_<%=docId%>" id="acknowledgeForm_<%=docId%>" onsubmit="<carlos:encode value='<%= ackFunc %>' context="htmlAttribute"/>" method="post"
           action="javascript:void(0);">
         <input type="hidden" name="CSRF-TOKEN" value="">

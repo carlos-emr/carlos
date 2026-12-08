@@ -143,13 +143,22 @@ public class LogAction {
     }
 
     public static void addLogSynchronous(LoggedInInfo loggedInInfo, String action, String data) {
+        addLogSynchronous(buildSimpleEntry(loggedInInfo, action, data));
+    }
+
+    /** Writes the same audit fields as the three-argument synchronous overload in its own transaction. */
+    public static void addLogSynchronousInNewTransaction(LoggedInInfo loggedInInfo, String action, String data) {
+        addLogSynchronousInNewTransaction(buildSimpleEntry(loggedInInfo, action, data));
+    }
+
+    private static OscarLog buildSimpleEntry(LoggedInInfo loggedInInfo, String action, String data) {
         OscarLog logEntry = new OscarLog();
         if (loggedInInfo.getLoggedInSecurity() != null)
             logEntry.setSecurityId(loggedInInfo.getLoggedInSecurity().getSecurityNo());
         if (loggedInInfo.getLoggedInProvider() != null) logEntry.setProviderNo(loggedInInfo.getLoggedInProviderNo());
         logEntry.setAction(action);
         logEntry.setData(data);
-        LogAction.addLogSynchronous(logEntry);
+        return logEntry;
     }
 
     /**

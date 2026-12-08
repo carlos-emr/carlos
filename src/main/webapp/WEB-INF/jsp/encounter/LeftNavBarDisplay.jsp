@@ -63,7 +63,8 @@
 
 <%@ page import="java.util.List, java.util.regex.Pattern, java.util.regex.Matcher" %>
 <%@ page import="org.owasp.encoder.Encode" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.util.DateUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -115,9 +116,12 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
     //Do we have a '+' command to display on the right of the module header?
     String rh = dao.getRightHeadingID();
     String rhid = dao.getRightHeadingID();
-    SecurityManager securityMgr = new SecurityManager();
+    String navCmd = (String) request.getAttribute("cmd");
+    String moduleOverride = navCmd != null ? "_" + navCmd.toLowerCase(java.util.Locale.ROOT) : "";
 
-    if (!rh.equals("") && securityMgr.hasWriteAccess("_" + ((String) request.getAttribute("cmd")).toLowerCase(), roleName$)) {
+    if (!rh.equals("") && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            LoggedInInfo.getLoggedInInfoFromSession(request), roleName$,
+            "_eChart", moduleOverride, SecurityInfoManager.WRITE, null)) {
 %>
 <div class="nav-menu-heading" style="<%=getBackgroundColor(dao)%>">
     <div class="nav-menu-add-button" id='menuTitle<%=rh%>'>

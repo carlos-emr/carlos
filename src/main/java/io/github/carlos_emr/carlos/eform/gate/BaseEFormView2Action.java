@@ -18,6 +18,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -82,10 +83,8 @@ public abstract class BaseEFormView2Action extends ActionSupport {
                         loggedInInfo, objectName, SecurityInfoManager.WRITE, null);
                 break;
             case ADMIN_EFORM_WRITE:
-                objectName = "_admin.eform";
-                allowed = securityInfoManager.hasPrivilege(
-                        loggedInInfo, objectName, SecurityInfoManager.WRITE, null);
-                break;
+                EFormLibraryAccess.requireWrite(securityInfoManager, loggedInInfo);
+                return;
             default:
                 objectName = "_eform";
                 allowed = false;

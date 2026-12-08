@@ -46,13 +46,21 @@ public class EctConShowAllInstitutions2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public String execute()
             throws ServletException, IOException {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_con", "r", null)) {
-            throw new SecurityException("missing required sec object (_con)");
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null
+                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
+                        && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.consult", "r", null))) {
+            throw new SecurityException("missing required sec object (_admin.consult)");
+        }
+
+        if (id == null || !id.matches("[0-9]{1,9}")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid institution");
+            return NONE;
         }
 
         request.setAttribute("id", id);

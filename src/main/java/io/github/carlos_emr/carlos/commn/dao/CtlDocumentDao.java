@@ -42,6 +42,8 @@ public interface CtlDocumentDao extends AbstractDao<CtlDocument>, CdsExportPatie
 
     public List<CtlDocument> findByDocumentNoAndModule(Integer ctlDocNo, String module);
 
+    List<CtlDocument> findDemographicLinksByDocumentNos(Collection<Integer> documentNos);
+
     /**
      * Returns the subset of {@code documentNos} that are linked to the given patient through a
      * {@code ctl_document} row (module {@code demographic}, module_id = patient) and whose

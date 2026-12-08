@@ -21,6 +21,7 @@ import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -117,7 +118,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
         assertThat(banners.get(0).ownText())
                 .contains(view.sentence())
                 .doesNotContain(MISREAD_EM_DASH, REPLACEMENT_CHARACTER, "&#8212;");
-        assertThat(page.body()).doesNotContain(MISREAD_EM_DASH, REPLACEMENT_CHARACTER);
+        assertThat(page.body()).contains("&#8212;").doesNotContain(MISREAD_EM_DASH, REPLACEMENT_CHARACTER);
         // The banner sits above the page's own content, which must still render after it.
         assertThat(html.select(view.landmark())).hasSize(1);
     }
@@ -166,6 +167,23 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     /** {@code partialTotal} is derived: it is true when any total row was unreadable. */
     private static BillingOnStatusViewModel status(int unreadableTotalRows) {
         return BillingOnStatusViewModel.builder().unreadableTotalRowCount(unreadableTotalRows).build();
+    }
+
+    @Test
+    void shouldRenderUsablePatientAndInvoiceLinks_whenTheStatusReportListsABill() throws Exception {
+        var bill = new BillingOnStatusViewModel.BillRow("1", "", "42&v=2", "Synthetic & Co", "", "", "", "",
+                "", "", "", "", "", "107/2", "ERR", "", "", 1, "", "", "", "", false, false, "");
+        var model = BillingOnStatusViewModel.builder().billRows(List.of(bill)).build();
+        var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", model))
+                .assertOk().document();
+        var links = html.select("#bListTable tbody tr td a");
+
+        String invoiceUrl = "/carlos/billing/CA/ON/BillingONCorrection?billing_no=107%2F2";
+        assertThat(links.eachAttr("href")).containsExactly(
+                "/carlos/demographic/DemographicEdit?demographic_no=42%26v%3D2", invoiceUrl, invoiceUrl);
+        // The CSV exporter reads the full cell text, including the Edit link and the adjacent code.
+        assertThat(links).extracting(link -> link.parent().wholeText())
+                .containsExactly("Synthetic & Co", "107/2", "Edit ERR");
     }
 
     private static OnRaErrorViewModel raError(boolean partial) {

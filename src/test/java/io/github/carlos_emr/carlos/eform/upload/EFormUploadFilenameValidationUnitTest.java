@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
@@ -62,6 +63,8 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         MockHttpServletResponse response = new MockHttpServletResponse();
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
@@ -81,7 +84,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         registerMock(ConsultationRequestDao.class, mock(ConsultationRequestDao.class));
         registerMock(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class));
         registerMock(EFormDao.class, mock(EFormDao.class));
-        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("w"), isNull()))
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
     }
 

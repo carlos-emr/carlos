@@ -1,0 +1,49 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "29878f370dcaa9aeacbed04c113bc2777343b486",
+  "baselineLane": "449 Java 25 favourite, prescribing authorization and REST endpoint cases. Both favourite entry points rejected a reversed dose or a written quantity conflict before staging. Changed-line results use the fixed release comparison.",
+  "baselineReportSha256": "8acf3c949175210be06951ce2c5dc8d7dce28bdc78d2b1fdbc04ee889f1d8aa3",
+  "baselineSourceTree": "af648bbb84889cdee6e87a96483324c720527864",
+  "baselineTestSourceTree": "3757bbe94b9efdf1f4b776a9fe78b251b884bddd",
+  "comparisonSha256": "dcdba6c42f0373a9c492333b8a70c4df46776bec73740f9c85c3b49decd10868",
+  "exclusions": {},
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavorite2Action.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "4580cedf3a1340edf810ba7c2aee24ebfa777e03"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "mergedExecutionDataSha256": "0c0a9fe36ed67e7ee3f6148002321fe1a495bd9b3d597814e4e41fe608438346",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavorite2Action.java": {
+      "previousEvidenceCommit": "6d97c95cc9bed0404da503218bca8887b93d07db",
+      "previousEvidenceSha256": "805d892f575cabf7d26272bcc4fddecd4c459643378a31056d15b657b7e45282",
+      "previousSourceBlob": "c8a605f0314f472d6957f2b0768982c029d1bd0e",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "retainedTargetsAboveMeasuredSelection": {},
+  "schemaVersion": 1,
+  "sourceTree": "af648bbb84889cdee6e87a96483324c720527864",
+  "verificationInputs": [
+    {
+      "executionDataSha256": "0c0a9fe36ed67e7ee3f6148002321fe1a495bd9b3d597814e4e41fe608438346",
+      "name": "Favourite staging and REST entry points",
+      "reportedCaseCounts": {
+        "skipped": 0,
+        "tests": 449
+      },
+      "surefireReportSetSha256": "ad1d6d771665515127ff1a8bdefc4156d621583072adc586df06a8ef9ab85cb8",
+      "surefireReports": 9
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}
