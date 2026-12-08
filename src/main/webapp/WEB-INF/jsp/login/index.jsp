@@ -486,8 +486,8 @@
                 padding-right: 10px;
             }
 
-            /* Small print (PIN note, agreement link, licence line): 12px rather than the
-               browser's x-small (about 10px), which is too small to read comfortably. */
+            /* Small print (the acceptable use agreement link): 12px rather than the browser's
+               x-small (about 10px), which is too small to read comfortably. */
             span.extrasmall {
                 font-size: 12px;
             }
@@ -538,23 +538,6 @@
                 .loginContainer .alert {
                     margin: 8px 24px 0;
                 }
-            }
-
-            footer {
-                padding: 8px 24px 16px;
-                color: var(--carlos-muted);
-                text-align: center;
-                line-height: 1.6;
-                flex-shrink: 0;
-            }
-
-            footer .extrasmall {
-                display: inline-block;
-                max-width: 720px;
-            }
-
-            footer a {
-                color: blue;
             }
 
             .topbar {
@@ -765,9 +748,6 @@
                                       aria-pressed="false"
                                       onclick="togglepin();">
                                     </button>
-                                    <span class="extrasmall">
-										    <fmt:message key="loginApplication.formCmt"/>
-                                    </span>
                                 </div>
                             </div>
 							<% } %>
@@ -858,11 +838,6 @@
         </div>
 
     </div>
-    <footer>
-     	<span id="license" class="extrasmall">
-     		<fmt:message key="loginApplication.leftRmk2"/>
-     	</span>
-    </footer>
 
     </main>
     </div>
