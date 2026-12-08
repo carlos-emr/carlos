@@ -362,4 +362,74 @@ class PdfDecodedSizeCheckUnitTest {
         }
         assertThat(PdfDecodedSizeCheck.rawStreamsWithinLimit(many.toByteArray(), LIMIT)).isFalse();
     }
+
+    /** The start of a JPEG: an application segment, then a baseline frame header with the given size. */
+    private static byte[] jpegHeader(int width, int height) {
+        return new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 4, 0, 0,
+            (byte) 0xFF, (byte) 0xC0, 0, 11, 8, (byte) (height >> 8), (byte) height, (byte) (width >> 8), (byte) width,
+            1, 1, 0x11, 0, (byte) 0xFF, (byte) 0xD9};
+    }
+
+    private static byte[] deflated(byte[] data) throws Exception {
+        var out = new ByteArrayOutputStream();
+        try (var deflate = new DeflaterOutputStream(out)) {
+            deflate.write(data);
+        }
+        return out.toByteArray();
+    }
+
+    private static boolean accepted(String dictionaryText, byte[] data) {
+        return PdfDecodedSizeCheck.rawStreamsWithinLimit(streamObject(dictionaryText, data), LIMIT);
+    }
+
+    @Test
+    void shouldRefusePdf_whenAnObjectStreamUsesAnImageCodec() {
+        assertThat(accepted("<< /Type /ObjStm /N 1 /First 4 /Filter /CCITTFaxDecode"
+                + " /DecodeParms << /Columns 1000000 >> /Height 2000 /Length 4 >>", new byte[4])).isFalse();
+        // The same refusal for an ordinary-sized picture: it is the kind of stream that is wrong.
+        assertThat(accepted("<< /Type /ObjStm /N 1 /First 4 /Filter /DCTDecode >>", jpegHeader(10, 10))).isFalse();
+        assertThat(accepted("<< /N 1 /First 4 /Filter /DCTDecode >>", jpegHeader(10, 10))).isFalse();
+        assertThat(accepted("<< /W [1 2 1] /Filter /DCTDecode >>", jpegHeader(10, 10))).isFalse();
+    }
+
+    @Test
+    void shouldRefusePdf_whenAFaxImageDeclaresMorePixelsThanAnyScan() {
+        for (String dictionary : new String[] {
+                "<< /Filter /CCITTFaxDecode /DecodeParms << /Columns 1000000 >> /Height 2000 >>",
+                "<< /Filter /CCF /DP << /Columns 1000000 >> /H 2000 >>",
+                "<< /Filter /CCITTFaxDecode /DecodeParms << /Columns 1728 >> /Height 100 /DP << /Columns 1000000 >> >>",
+                "<< /Filter /CCITTFaxDecode /DecodeParms << /Rows 1000000 >> >>",
+                "<< /Filter [/FlateDecode /CCITTFaxDecode] /DecodeParms [null << /Columns 30000 >>] /Height 30000 >>"}) {
+            assertThat(accepted(dictionary, new byte[4])).as(dictionary).isFalse();
+        }
+    }
+
+    @Test
+    void shouldRefusePdf_whenAJpegHeaderDeclaresMorePixelsThanAnyScan() throws Exception {
+        assertThat(accepted("<< /Subtype /Image /Filter /DCTDecode >>", jpegHeader(20000, 20000))).isFalse();
+        assertThat(accepted("<< /Filter [/FlateDecode /DCTDecode] >>", deflated(jpegHeader(20000, 20000)))).isFalse();
+    }
+
+    @Test
+    void shouldRefusePdf_whenAPictureSizeCannotBeRead() {
+        assertThat(accepted("<< /Filter /CCITTFaxDecode /DecodeParms << /Columns 9 0 R >> /Height 100 >>", new byte[4])).isFalse();
+        assertThat(accepted("<< /Filter /CCITTFaxDecode /DecodeParms 9 0 R /Height 100 >>", new byte[4])).isFalse();
+        assertThat(accepted("<< /Filter /CCITTFaxDecode /Height -4294000000 >>", new byte[4])).isFalse();
+        assertThat(accepted("<< /Filter /DCTDecode >>", ascii("FAKE, not a JPEG"))).isFalse();
+        assertThat(accepted("<< /Filter /DCTDecode >>", jpegHeader(2550, 0))).isFalse();
+    }
+
+    @Test
+    void shouldStillAcceptScannedPages_atOrdinaryFaxAndJpegSizes() throws Exception {
+        assertThat(accepted("<< /Subtype /Image /Width 1728 /Height 2200 /Filter /CCITTFaxDecode"
+                + " /DecodeParms << /K -1 /Columns 1728 /Rows 2200 >> >>", new byte[4])).isTrue();
+        assertThat(accepted("<< /Height 2200 /Filter [/FlateDecode /CCITTFaxDecode] /DecodeParms [null << /K -1 >>] >>",
+                deflated(new byte[4]))).isTrue();
+        assertThat(accepted("<< /Subtype /Image /Filter /DCTDecode >>", jpegHeader(2550, 3300))).isTrue();
+        var picture = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(850, 1100,
+                java.awt.image.BufferedImage.TYPE_BYTE_GRAY), "jpg", picture);
+        assertThat(accepted("<< /Subtype /Image /Filter /DCTDecode >>", picture.toByteArray())).isTrue();
+        assertThat(accepted("<< /Filter [/FlateDecode /DCTDecode] >>", deflated(picture.toByteArray()))).isTrue();
+    }
 }
