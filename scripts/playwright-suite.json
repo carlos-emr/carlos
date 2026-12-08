@@ -20903,7 +20903,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "#6916 (item 6): Edit on a second note while the first has unsaved text asks one question, as in OSCAR 19, and opens the second note.",
+      "notes": "#6916 (item 6): Edit on a second note while the first has unsaved text asks one question, as in OSCAR 19, and opens the second note; a note whose lock went to another provider during the save is refused, not opened.",
       "fixtures": "The owned patient's notes and their link/ext/issue rows, drafts, note locks and eChart row, removed by patient id."
     },
     {
