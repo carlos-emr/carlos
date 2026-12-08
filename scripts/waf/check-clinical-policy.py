@@ -198,6 +198,73 @@ def signature_png(size=96 * 1024):
     return "data:image/png;base64," + base64.b64encode(image).decode("ascii")
 
 
+def dhdr_reply_cases():
+    """The DHDR reply exclusions' cases, kept apart from build_cases (#3983)."""
+    cases = []
+    # Exclusions 1076-1079 and 1081-1083 (#3983): DHDR replies repeat DHDR, Context Management
+    # and gateway messages, which may read like a Java, SQL or web-server error. On its own route,
+    # method, status 200 and MIME type each such reply passes; the wrong route, method, status or
+    # MIME type is still cut off, and the PHP detector still applies on the route itself.
+    for name, route, method, mime, wrong_mime in (
+        ("search", "/carlos/dhdr/search", "POST", "application/json", "text/html"),
+        ("decision", DHDR_DECISION, "POST", "application/json", "text/html"),
+        ("context", "/carlos/dhdr/consentContext", "POST", "application/json", "text/html"),
+        ("outcome", "/carlos/dhdr/viewletOutcome", "POST", "application/json", "text/html"),
+        ("transaction-log", "/carlos/admin/dhdr/transactionLog", "GET", "text/html", "application/json"),
+        ("report-get", "/carlos/admin/dhdr/consentReport", "GET", "text/html", "application/json"),
+        ("report-post", "/carlos/admin/dhdr/consentReport", "POST", "text/html", "application/json"),
+    ):
+        for leak in ("sql", "java", "webserver"):
+            cases.append(Case(f"dhdr-{name}-{leak}-message", 3983, method, route, response=leak, mime=mime))
+            cases.append(Case(f"dhdr-{name}-{leak}-message-charset", 3983, method, route, response=leak,
+                              mime=mime + ";charset=UTF-8"))
+        blocked = {"expect": "outbound", "signatures": ("952100", "952110"), "response": "java"}
+        for suffix in ("Evil", "/child"):
+            cases.append(Case(f"dhdr-{name}-wrong-route-{suffix.replace('/', '-')}", 3983, method, route + suffix,
+                              mime=mime, **blocked))
+        for wrong_method in ("GET", "POST", "PUT"):
+            if wrong_method != method and not (name == "report-get" and wrong_method == "POST") \
+                    and not (name == "report-post" and wrong_method == "GET"):
+                cases.append(Case(f"dhdr-{name}-wrong-method-{wrong_method}", 3983, wrong_method, route,
+                                  mime=mime, **blocked))
+        cases.append(Case(f"dhdr-{name}-wrong-mime", 3983, method, route, mime=wrong_mime, **blocked))
+        for status in (201, 500):
+            cases.append(Case(f"dhdr-{name}-wrong-status-{status}", 3983, method, route, mime=mime,
+                              response_status=status, **blocked))
+        cases.append(Case(f"dhdr-{name}-sql-wrong-route", 3983, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("951230",), response="sql"))
+        cases.append(Case(f"dhdr-{name}-webserver-wrong-route", 3983, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("954120", "954130"), response="webserver"))
+        cases.append(Case(f"dhdr-{name}-php-still-inspected", 3983, method, route, mime=mime, expect="outbound",
+                          signatures=("953120",), response="clinical", text="Wound <?> follow up."))
+    return cases
+
+
+def dhdr_reason_cases(variants, inbound):
+    """The DHDR consent override reason exclusion's cases, kept apart from build_cases (#3983)."""
+    cases = []
+    # Exclusion 1153 (#3983): the DHDR consent override reason. Only ARGS:reason, only on POST to
+    # dhdr/consentDecision, only the six prose families; the other arguments, route, methods and
+    # the XSS family stay inspected.
+    decision = (("demographicNo", "123"), ("overrideRef", "7"), ("searchRef", "search-1"), ("decision", "CONTINUE"))
+    for i, reason in enumerate(DHDR_REASONS):
+        cases.append(request_case(f"dhdr-reason-{i + 1}", 3983, DHDR_DECISION, "reason", reason, extra=decision))
+    for variant, value in variants:
+        cases.append(request_case(f"dhdr-reason-{variant}", 3983, DHDR_DECISION, "reason", value, extra=decision))
+    cases.append(request_case("dhdr-reason-route-Evil", 3983, DHDR_DECISION + "Evil", "reason", RFI,
+                              extra=decision, **inbound))
+    cases.append(request_case("dhdr-reason-route-child", 3983, DHDR_DECISION + "/child", "reason", RFI,
+                              extra=decision, **inbound))
+    for wrong_method in ("GET", "PUT"):
+        cases.append(request_case(f"dhdr-reason-wrong-{wrong_method}", 3983, DHDR_DECISION, "reason", RFI,
+                                  wrong_method, decision, **inbound))
+    cases.append(request_case("dhdr-reason-nonprose-searchRef", 3983, DHDR_DECISION, "searchRef", RFI,
+                              extra=(("reason", "Routine"),), **inbound))
+    cases.append(request_case("dhdr-reason-xss-still-inspected", 3983, DHDR_DECISION, "reason", XSS,
+                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
 def build_cases(phrases, corpus, repo=ROOT):
     cases = []
     variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
@@ -405,62 +472,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(Case(f"{name}-sql-leak", 4574, method, route, expect="outbound", signatures=("951230",), response="sql"))
         # Each Java signature scores 3; together they cross the unchanged 4.
         cases.append(Case(f"{name}-java-leak", 4574, method, route, expect="outbound", signatures=("952100", "952110"), response="java"))
-    # Exclusions 1076-1079 and 1081-1083 (#3983): DHDR replies repeat DHDR, Context Management
-    # and gateway messages, which may read like a Java, SQL or web-server error. On its own route,
-    # method, status 200 and MIME type each such reply passes; the wrong route, method, status or
-    # MIME type is still cut off, and the PHP detector still applies on the route itself.
-    for name, route, method, mime, wrong_mime in (
-        ("search", "/carlos/dhdr/search", "POST", "application/json", "text/html"),
-        ("decision", DHDR_DECISION, "POST", "application/json", "text/html"),
-        ("context", "/carlos/dhdr/consentContext", "POST", "application/json", "text/html"),
-        ("outcome", "/carlos/dhdr/viewletOutcome", "POST", "application/json", "text/html"),
-        ("transaction-log", "/carlos/admin/dhdr/transactionLog", "GET", "text/html", "application/json"),
-        ("report-get", "/carlos/admin/dhdr/consentReport", "GET", "text/html", "application/json"),
-        ("report-post", "/carlos/admin/dhdr/consentReport", "POST", "text/html", "application/json"),
-    ):
-        for leak in ("sql", "java", "webserver"):
-            cases.append(Case(f"dhdr-{name}-{leak}-message", 3983, method, route, response=leak, mime=mime))
-            cases.append(Case(f"dhdr-{name}-{leak}-message-charset", 3983, method, route, response=leak,
-                              mime=mime + ";charset=UTF-8"))
-        blocked = {"expect": "outbound", "signatures": ("952100", "952110"), "response": "java"}
-        for suffix in ("Evil", "/child"):
-            cases.append(Case(f"dhdr-{name}-wrong-route-{suffix.replace('/', '-')}", 3983, method, route + suffix,
-                              mime=mime, **blocked))
-        for wrong_method in ("GET", "POST", "PUT"):
-            if wrong_method != method and not (name == "report-get" and wrong_method == "POST") \
-                    and not (name == "report-post" and wrong_method == "GET"):
-                cases.append(Case(f"dhdr-{name}-wrong-method-{wrong_method}", 3983, wrong_method, route,
-                                  mime=mime, **blocked))
-        cases.append(Case(f"dhdr-{name}-wrong-mime", 3983, method, route, mime=wrong_mime, **blocked))
-        for status in (201, 500):
-            cases.append(Case(f"dhdr-{name}-wrong-status-{status}", 3983, method, route, mime=mime,
-                              response_status=status, **blocked))
-        cases.append(Case(f"dhdr-{name}-sql-wrong-route", 3983, method, route + "Evil", mime=mime,
-                          expect="outbound", signatures=("951230",), response="sql"))
-        cases.append(Case(f"dhdr-{name}-webserver-wrong-route", 3983, method, route + "Evil", mime=mime,
-                          expect="outbound", signatures=("954120", "954130"), response="webserver"))
-        cases.append(Case(f"dhdr-{name}-php-still-inspected", 3983, method, route, mime=mime, expect="outbound",
-                          signatures=("953120",), response="clinical", text="Wound <?> follow up."))
-
-    # Exclusion 1153 (#3983): the DHDR consent override reason. Only ARGS:reason, only on POST to
-    # dhdr/consentDecision, only the six prose families; the other arguments, route, methods and
-    # the XSS family stay inspected.
-    decision = (("demographicNo", "123"), ("overrideRef", "7"), ("searchRef", "search-1"), ("decision", "CONTINUE"))
-    for i, reason in enumerate(DHDR_REASONS):
-        cases.append(request_case(f"dhdr-reason-{i + 1}", 3983, DHDR_DECISION, "reason", reason, extra=decision))
-    for variant, value in variants:
-        cases.append(request_case(f"dhdr-reason-{variant}", 3983, DHDR_DECISION, "reason", value, extra=decision))
-    cases.append(request_case("dhdr-reason-route-Evil", 3983, DHDR_DECISION + "Evil", "reason", RFI,
-                              extra=decision, **inbound))
-    cases.append(request_case("dhdr-reason-route-child", 3983, DHDR_DECISION + "/child", "reason", RFI,
-                              extra=decision, **inbound))
-    for wrong_method in ("GET", "PUT"):
-        cases.append(request_case(f"dhdr-reason-wrong-{wrong_method}", 3983, DHDR_DECISION, "reason", RFI,
-                                  wrong_method, decision, **inbound))
-    cases.append(request_case("dhdr-reason-nonprose-searchRef", 3983, DHDR_DECISION, "searchRef", RFI,
-                              extra=(("reason", "Routine"),), **inbound))
-    cases.append(request_case("dhdr-reason-xss-still-inspected", 3983, DHDR_DECISION, "reason", XSS,
-                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+    cases.extend(dhdr_reply_cases())
+    cases.extend(dhdr_reason_cases(variants, inbound))
 
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route

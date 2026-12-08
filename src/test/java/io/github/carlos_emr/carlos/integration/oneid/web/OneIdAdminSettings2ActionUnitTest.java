@@ -954,6 +954,21 @@ class OneIdAdminSettings2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should read a product followed by a long run of spaces in linear time, with an empty version")
+    void shouldBindProductQuickly_whenFollowedByLongRunOfSpaces() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            // A pattern that tried "\\s*[=:]\\s*" at every space took quadratic time on this.
+            scenario.request.setParameter("gatewaySubscribedProductVersions", "DHDR" + "\t".repeat(200_000) + "x");
+
+            OneIdRegistrationProfile draft = org.junit.jupiter.api.Assertions.assertTimeout(
+                    java.time.Duration.ofSeconds(5), () -> savedDraft(scenario));
+
+            assertThat(draft.getGatewaySubscribedProductVersions())
+                    .containsExactly(java.util.Map.entry("DHDR", "x"));
+        }
+    }
+
+    @Test
     @DisplayName("should keep a line that has no version or no name, so that validation can refuse it")
     void shouldKeepAnIncompleteProductLine_whenItIsSent() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {

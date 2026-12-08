@@ -26,6 +26,7 @@
 
     @since 2026-12-08
 --%>
+<fmt:setBundle basename="oscarResources"/>
 <div class="${carlos:forHtmlAttribute(fieldWidth)}">
     <label class="form-label small mb-1" for="dhdr-filter-${carlos:forHtmlAttribute(field)}"><fmt:message key="dhdr.audit.filter.${field}"/></label>
     <input id="dhdr-filter-${carlos:forHtmlAttribute(field)}" name="${carlos:forHtmlAttribute(field)}"

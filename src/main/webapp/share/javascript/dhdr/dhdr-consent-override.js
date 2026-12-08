@@ -497,7 +497,13 @@
         function actionControl(action) {
             if (action === 'PICK_ORGANISATION') {
                 var link = element('a', 'btn btn-sm btn-outline-primary');
-                link.href = contextPath + '/oneId/uaoSelect';
+                var pickUrl = reconnect.localUrl(contextPath + '/oneId/uaoSelect');
+                if (pickUrl) {
+                    link.href = pickUrl;
+                } else {
+                    link.classList.add('disabled');
+                    link.setAttribute('aria-disabled', 'true');
+                }
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
                 link.appendChild(icon('fa-sitemap'));

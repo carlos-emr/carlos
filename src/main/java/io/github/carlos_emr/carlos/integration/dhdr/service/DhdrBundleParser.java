@@ -234,8 +234,80 @@ public class DhdrBundleParser {
         String address = text(entryAddress);
         event.reference(id != null ? "MedicationDispense/" + id : address);
 
-        // Drug or service: a pharmacy service has the category code "service", whichever system
-        // accompanies it.
+        DispenseCategory category = category(dispense);
+        event.category(category.code()).pharmacyService(category.service());
+
+        event.dispensed(eventDate(dispense.getWhenPreparedElement()));
+        event.pickedUp(eventDate(dispense.getWhenHandedOverElement()));
+
+        Medication medication = dispense.hasMedicationReference()
+                ? references.find(dispense.getMedicationReference(), Medication.class)
+                : null;
+        CodeableConcept drugCode = drugCode(dispense, medication);
+        DrugCodes codes = drugCodes(drugCode);
+        event.genericName(codes.genericName());
+        if (codes.din() != null) {
+            event.drugIdentifier(codes.din(), DhdrDispenseEvent.DrugIdentifierType.DIN);
+        } else if (codes.pin() != null) {
+            event.drugIdentifier(codes.pin(), DhdrDispenseEvent.DrugIdentifierType.PIN);
+        }
+
+        String strength = medication == null ? null : strength(medication);
+        String dosageForm = medication == null ? null : dosageForm(medication);
+        // Ontario Health's published example carries neither strength nor form, only a product
+        // description that includes both. It is shown whole and never taken apart.
+        boolean strengthIsDescription = strength == null && dosageForm == null && codes.productDescription() != null;
+        event.strength(strengthIsDescription ? codes.productDescription() : strength)
+                .strengthIsProductDescription(strengthIsDescription)
+                .dosageForm(dosageForm);
+
+        event.dosages(dosages(dispense));
+        event.daysSupply(dispense.hasDaysSupply() ? amount(dispense.getDaysSupply()) : null);
+        event.quantity(dispense.hasQuantity() ? amount(dispense.getQuantity()) : null);
+        readRemaining(dispense, event);
+
+        MedicationRequest request = authorizingRequest(dispense, references);
+        if (request != null) {
+            event.prescriber(prescriber(request.getRequester(), references));
+            event.reasonsForUse(reasons(request));
+        }
+        readPerformers(dispense, references, event);
+        event.rxNumbers(rxNumbers(dispense));
+
+        ServiceCodes serviceCodes = category.service()
+                ? serviceCodes(dispense, drugCode, codes.pinCoding())
+                : new ServiceCodes(null, null);
+        event.serviceType(serviceCodes.type()).serviceDescription(serviceCodes.description());
+
+        Patient patient = references.find(dispense.getSubject(), Patient.class);
+        if (patient == null) {
+            patient = documentPatient;
+        }
+        event.patient(patient == null ? null : identity(patient));
+
+        event.groupKey(groupKey(category.service(), serviceCodes.type(), serviceCodes.description(),
+                codes.genericName(), strengthIsDescription ? null : strength, dosageForm,
+                codes.din() != null ? codes.din() : codes.pin()));
+        return event.build();
+    }
+
+    /** The dispense's first category code, and whether any of its codes marks a pharmacy service. */
+    private record DispenseCategory(String code, boolean service) {
+    }
+
+    /** The drug's names and product numbers, each the first its coding of that kind carries. */
+    private record DrugCodes(String genericName, String productDescription, String din, String pin, Coding pinCoding) {
+    }
+
+    /** A pharmacy service's type code and description. */
+    private record ServiceCodes(String type, String description) {
+    }
+
+    /**
+     * Drug or service: a pharmacy service has the category code "service", whichever system
+     * accompanies it.
+     */
+    private static DispenseCategory category(MedicationDispense dispense) {
         String category = null;
         boolean service = false;
         for (Coding coding : dispense.getCategory().getCoding()) {
@@ -250,78 +322,62 @@ public class DhdrBundleParser {
                 service = true;
             }
         }
-        event.category(category).pharmacyService(service);
+        return new DispenseCategory(category, service);
+    }
 
-        event.dispensed(eventDate(dispense.getWhenPreparedElement()));
-        event.pickedUp(eventDate(dispense.getWhenHandedOverElement()));
-
-        Medication medication = null;
-        CodeableConcept drugCode = null;
+    /** The drug's code: the referenced Medication's, or the one written on the dispense itself. */
+    private static CodeableConcept drugCode(MedicationDispense dispense, Medication medication) {
         if (dispense.hasMedicationReference()) {
-            medication = references.find(dispense.getMedicationReference(), Medication.class);
-            if (medication != null) {
-                drugCode = medication.getCode();
-            }
-        } else if (dispense.hasMedicationCodeableConcept()) {
-            drugCode = dispense.getMedicationCodeableConcept();
+            return medication == null ? null : medication.getCode();
         }
+        return dispense.hasMedicationCodeableConcept() ? dispense.getMedicationCodeableConcept() : null;
+    }
 
+    private static DrugCodes drugCodes(CodeableConcept drugCode) {
+        if (drugCode == null) {
+            return new DrugCodes(null, null, null, null, null);
+        }
         String genericName = null;
         String productDescription = null;
         String din = null;
         String pin = null;
         Coding pinCoding = null;
-        if (drugCode != null) {
-            for (Coding coding : drugCode.getCoding()) {
-                String system = coding.getSystem();
-                if (genericName == null && DhdrFhirSystems.endsWith(system, DhdrFhirSystems.GENERIC_NAME_SUFFIX)) {
-                    genericName = text(coding.getDisplay());
-                } else if (productDescription == null
-                        && DhdrFhirSystems.endsWith(system, DhdrFhirSystems.PRODUCT_DESCRIPTION_SUFFIX)) {
-                    productDescription = text(coding.getDisplay());
-                } else if (din == null && DhdrFhirSystems.isDin(system)) {
-                    din = text(coding.getCode());
-                } else if (pin == null && DhdrFhirSystems.isPin(system)) {
-                    pin = text(coding.getCode());
-                    pinCoding = coding;
-                }
-            }
-            if (genericName == null) {
-                genericName = text(drugCode.getText());
+        for (Coding coding : drugCode.getCoding()) {
+            String system = coding.getSystem();
+            if (genericName == null && DhdrFhirSystems.endsWith(system, DhdrFhirSystems.GENERIC_NAME_SUFFIX)) {
+                genericName = text(coding.getDisplay());
+            } else if (productDescription == null
+                    && DhdrFhirSystems.endsWith(system, DhdrFhirSystems.PRODUCT_DESCRIPTION_SUFFIX)) {
+                productDescription = text(coding.getDisplay());
+            } else if (din == null && DhdrFhirSystems.isDin(system)) {
+                din = text(coding.getCode());
+            } else if (pin == null && DhdrFhirSystems.isPin(system)) {
+                pin = text(coding.getCode());
+                pinCoding = coding;
             }
         }
-        event.genericName(genericName);
-        if (din != null) {
-            event.drugIdentifier(din, DhdrDispenseEvent.DrugIdentifierType.DIN);
-        } else if (pin != null) {
-            event.drugIdentifier(pin, DhdrDispenseEvent.DrugIdentifierType.PIN);
+        if (genericName == null) {
+            genericName = text(drugCode.getText());
         }
+        return new DrugCodes(genericName, productDescription, din, pin, pinCoding);
+    }
 
-        String strength = null;
-        String dosageForm = null;
-        if (medication != null) {
-            strength = strength(medication);
-            dosageForm = text(medication.getForm().getText());
-            if (dosageForm == null) {
-                for (Coding coding : medication.getForm().getCoding()) {
-                    dosageForm = text(coding.getDisplay());
-                    if (dosageForm != null) {
-                        break;
-                    }
+    /** The form's text, or else the first of its codings that has a display. */
+    private static String dosageForm(Medication medication) {
+        String dosageForm = text(medication.getForm().getText());
+        if (dosageForm == null) {
+            for (Coding coding : medication.getForm().getCoding()) {
+                dosageForm = text(coding.getDisplay());
+                if (dosageForm != null) {
+                    break;
                 }
             }
         }
-        // Ontario Health's published example carries neither strength nor form, only a product
-        // description that includes both. It is shown whole and never taken apart.
-        boolean strengthIsDescription = strength == null && dosageForm == null && productDescription != null;
-        event.strength(strengthIsDescription ? productDescription : strength)
-                .strengthIsProductDescription(strengthIsDescription)
-                .dosageForm(dosageForm);
+        return dosageForm;
+    }
 
-        event.dosages(dosages(dispense));
-        event.daysSupply(dispense.hasDaysSupply() ? amount(dispense.getDaysSupply()) : null);
-        event.quantity(dispense.hasQuantity() ? amount(dispense.getQuantity()) : null);
-
+    /** The refills and the quantity remaining, each read from its current or its legacy extension. */
+    private static void readRemaining(MedicationDispense dispense, DhdrDispenseEvent.Builder event) {
         Extension refills = extension(dispense, DhdrFhirSystems.REFILLS_REMAINING_SUFFIX,
                 DhdrFhirSystems.REFILLS_REMAINING_LEGACY_SUFFIX);
         if (refills != null && refills.getValue() instanceof PrimitiveType<?> primitive) {
@@ -332,19 +388,25 @@ public class DhdrBundleParser {
         if (remaining != null) {
             event.quantityRemaining(amount(remaining.getValue()));
         }
+    }
 
-        MedicationRequest request = null;
+    /** The first authorising prescription the reply includes. */
+    private static MedicationRequest authorizingRequest(MedicationDispense dispense, References references) {
         for (Reference reference : dispense.getAuthorizingPrescription()) {
-            request = references.find(reference, MedicationRequest.class);
+            MedicationRequest request = references.find(reference, MedicationRequest.class);
             if (request != null) {
-                break;
+                return request;
             }
         }
-        if (request != null) {
-            event.prescriber(prescriber(request.getRequester(), references));
-            event.reasonsForUse(reasons(request));
-        }
+        return null;
+    }
 
+    /**
+     * The pharmacist and the pharmacy, each the first a performer names: a PractitionerRole
+     * names both, or a performer is the Practitioner or the Organization itself.
+     */
+    private static void readPerformers(MedicationDispense dispense, References references,
+            DhdrDispenseEvent.Builder event) {
         Practitioner pharmacist = null;
         Organization pharmacy = null;
         for (MedicationDispense.MedicationDispensePerformerComponent performer : dispense.getPerformer()) {
@@ -371,7 +433,9 @@ public class DhdrBundleParser {
                     telecom(pharmacy.getTelecom(), ContactPoint.ContactPointSystem.FAX));
             event.pharmacy(read.isEmpty() ? null : read);
         }
+    }
 
+    private static List<String> rxNumbers(MedicationDispense dispense) {
         List<String> rxNumbers = new ArrayList<>();
         for (Identifier identifier : dispense.getIdentifier()) {
             String value = text(identifier.getValue());
@@ -379,47 +443,40 @@ public class DhdrBundleParser {
                 rxNumbers.add(value);
             }
         }
-        event.rxNumbers(rxNumbers);
+        return rxNumbers;
+    }
 
+    /**
+     * A pharmacy service's type: the dispense's type, or with no type on the dispense, the
+     * product's own code (its PIN coding, else its first coding, else its text).
+     */
+    private static ServiceCodes serviceCodes(MedicationDispense dispense, CodeableConcept drugCode, Coding pinCoding) {
         String serviceType = null;
         String serviceDescription = null;
-        if (service) {
-            for (Coding coding : dispense.getType().getCoding()) {
-                serviceType = text(coding.getCode());
-                serviceDescription = text(coding.getDisplay());
-                if (serviceType != null || serviceDescription != null) {
-                    break;
-                }
+        for (Coding coding : dispense.getType().getCoding()) {
+            serviceType = text(coding.getCode());
+            serviceDescription = text(coding.getDisplay());
+            if (serviceType != null || serviceDescription != null) {
+                break;
+            }
+        }
+        if (serviceDescription == null) {
+            serviceDescription = text(dispense.getType().getText());
+        }
+        if (serviceType == null && serviceDescription == null && drugCode != null) {
+            Coding described = pinCoding;
+            if (described == null && !drugCode.getCoding().isEmpty()) {
+                described = drugCode.getCodingFirstRep();
+            }
+            if (described != null) {
+                serviceType = text(described.getCode());
+                serviceDescription = text(described.getDisplay());
             }
             if (serviceDescription == null) {
-                serviceDescription = text(dispense.getType().getText());
-            }
-            if (serviceType == null && serviceDescription == null && drugCode != null) {
-                // No type on the dispense: the service is described by the product's own code.
-                Coding described = pinCoding;
-                if (described == null && !drugCode.getCoding().isEmpty()) {
-                    described = drugCode.getCodingFirstRep();
-                }
-                if (described != null) {
-                    serviceType = text(described.getCode());
-                    serviceDescription = text(described.getDisplay());
-                }
-                if (serviceDescription == null) {
-                    serviceDescription = text(drugCode.getText());
-                }
+                serviceDescription = text(drugCode.getText());
             }
         }
-        event.serviceType(serviceType).serviceDescription(serviceDescription);
-
-        Patient patient = references.find(dispense.getSubject(), Patient.class);
-        if (patient == null) {
-            patient = documentPatient;
-        }
-        event.patient(patient == null ? null : identity(patient));
-
-        event.groupKey(groupKey(service, serviceType, serviceDescription, genericName,
-                strengthIsDescription ? null : strength, dosageForm, din != null ? din : pin));
-        return event.build();
+        return new ServiceCodes(serviceType, serviceDescription);
     }
 
     /**

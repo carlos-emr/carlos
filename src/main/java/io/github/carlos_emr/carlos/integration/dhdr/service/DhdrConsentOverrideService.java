@@ -1136,6 +1136,9 @@ public class DhdrConsentOverrideService {
                 case ALL_EVENTS -> {
                     return DhdrSearchPeriod.allEvents();
                 }
+                default -> {
+                    // A mode this version cannot rebuild falls back to the clinic's default below.
+                }
             }
         }
         DhdrSearchDefault fallback = settings.defaultPeriod() == null

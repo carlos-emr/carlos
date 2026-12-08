@@ -313,13 +313,19 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             if (trimmed.isEmpty()) {
                 continue;
             }
-            String[] parts = trimmed.split("\\s*[=:]\\s*|\\s+", 2);
-            String name = parts[0].trim();
+            // The name ends at the first '=', ':' or space. Scanned by hand rather than split with
+            // a pattern: a pattern that tries "\s*[=:]\s*" at every space is quadratic on a long
+            // run of spaces, and this text is typed into the form.
+            int cut = 0;
+            while (cut < trimmed.length() && !isProductSeparator(trimmed.charAt(cut))) {
+                cut++;
+            }
+            String name = trimmed.substring(0, cut);
             if (name.isEmpty()) {
                 // "=1.0.0.0": keep the line visible to the validator under a name it will refuse.
                 name = trimmed;
             }
-            if (products.putIfAbsent(name, parts.length > 1 ? parts[1].trim() : "") != null) {
+            if (products.putIfAbsent(name, versionAfter(trimmed, cut)) != null) {
                 repeated = true;
             }
         }
@@ -328,6 +334,29 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             bindErrors.add("gatewaySubscribedProductVersions names a product more than once; nothing was saved");
         }
         return products;
+    }
+
+    private static boolean isProductSeparator(char c) {
+        return c == '=' || c == ':' || Character.isWhitespace(c);
+    }
+
+    /**
+     * The version after a product name: spaces, then at most one '=' or ':', then spaces, are
+     * skipped, and the rest is the version, trimmed ({@code "DHDR = 1.0.0.0"}, {@code "DHDR 1.0.0.0"}).
+     *
+     * @param entry String one trimmed product entry
+     * @param from  int where the name ended
+     * @return String the version, or empty when there is none
+     */
+    private static String versionAfter(String entry, int from) {
+        int at = from;
+        while (at < entry.length() && Character.isWhitespace(entry.charAt(at))) {
+            at++;
+        }
+        if (at < entry.length() && (entry.charAt(at) == '=' || entry.charAt(at) == ':')) {
+            at++;
+        }
+        return entry.substring(at).trim();
     }
 
     private static void clearIfPopulated(Set<String> provisional, String fieldName, String value) {

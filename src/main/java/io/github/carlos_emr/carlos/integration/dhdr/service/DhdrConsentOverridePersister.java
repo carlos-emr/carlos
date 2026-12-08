@@ -104,6 +104,7 @@ public class DhdrConsentOverridePersister {
             case CONTINUE -> {
                 // Nothing is sent yet: the consent step begins after this row is committed.
             }
+            default -> throw new IllegalStateException("Unknown consent decision " + command.decision());
         }
         stamp(row, providerNo, now);
         overrideDao.persist(row);

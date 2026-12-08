@@ -206,6 +206,22 @@
         return true;
     }
 
+    /**
+     * A link or navigation to one of CARLOS's own pages, built from a path the server rendered
+     * into the page (the context path, a route). Only plain absolute path segments are accepted,
+     * and the URL starts with this page's own origin, so the value can never supply a scheme
+     * (javascript:) or another host.
+     *
+     * @param {string} path the absolute path, such as "/carlos/oneId/uaoSelect"
+     * @return {?string} the same-origin URL, or null when the path is not a plain absolute path
+     */
+    function localUrl(path) {
+        if (typeof path !== 'string' || !/^(\/[A-Za-z0-9._~%-]+)+$/.test(path)) {
+            return null;
+        }
+        return window.location.origin + path;
+    }
+
     /** dhdr/resume: returns the window to its patient's DHDR page, or says what to do. */
     function resume() {
         var root = window.document.getElementById('dhdrResume');
@@ -214,9 +230,9 @@
         }
         var maxAge = parseInt(root.getAttribute('data-max-age-minutes'), 10) || DEFAULT_MAX_AGE_MINUTES;
         var note = peekNote(maxAge);
-        if (note) {
-            var path = root.getAttribute('data-history-path');
-            window.location.replace(path + '?demographicNo=' + encodeURIComponent(note.demographicNo));
+        var historyUrl = localUrl(root.getAttribute('data-history-path'));
+        if (note && historyUrl) {
+            window.location.replace(historyUrl + '?demographicNo=' + encodeURIComponent(note.demographicNo));
             return;
         }
         var waiting = window.document.getElementById('dhdrResumeWaiting');
@@ -237,7 +253,8 @@
         hasAutoConnectMark: hasAutoConnectMark,
         clearAutoConnectMark: clearAutoConnectMark,
         csrfToken: csrfToken,
-        submitConnect: submitConnect
+        submitConnect: submitConnect,
+        localUrl: localUrl
     };
 
     if (window.document.readyState === 'loading') {

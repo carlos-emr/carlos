@@ -160,7 +160,7 @@ public class PrintDhdrHistory2Action extends ActionSupport {
         response.setContentType("application/pdf");
         response.setHeader("Content-Disposition", "inline; filename=\"dhdr-history.pdf\"");
         response.setContentLength(pdf.length);
-        response.getOutputStream().write(pdf);
+        response.getOutputStream().write(pdf); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/pdf bytes from DhdrHistoryPdfComposer, checked for the %PDF signature above; no request text reaches an HTML context
         response.getOutputStream().flush();
         return NONE;
     }

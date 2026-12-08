@@ -271,7 +271,13 @@
             var control;
             if (action === 'PICK_ORGANISATION') {
                 control = element('a', 'btn btn-sm btn-outline-primary');
-                control.href = config.contextPath + '/oneId/uaoSelect';
+                var pickUrl = reconnect.localUrl(config.contextPath + '/oneId/uaoSelect');
+                if (pickUrl) {
+                    control.href = pickUrl;
+                } else {
+                    control.classList.add('disabled');
+                    control.setAttribute('aria-disabled', 'true');
+                }
                 control.target = '_blank';
                 control.rel = 'noopener noreferrer';
                 control.appendChild(icon('fa-sitemap'));

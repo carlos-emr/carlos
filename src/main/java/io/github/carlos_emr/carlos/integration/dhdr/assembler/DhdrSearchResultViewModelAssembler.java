@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrRegulatoryBodies
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrFilterOptions;
-import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrSearchResultViewModel;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.EmrMedicationRow;

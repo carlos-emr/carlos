@@ -27,6 +27,7 @@
 
     @since 2026-12-08
 --%>
+<fmt:setBundle basename="oscarResources"/>
 <nav aria-label="<fmt:message key='${pagerLabel}'/>">
     <ul class="pagination pagination-sm flex-wrap mb-0">
         <c:forEach var="link" items="${pager.links}">
