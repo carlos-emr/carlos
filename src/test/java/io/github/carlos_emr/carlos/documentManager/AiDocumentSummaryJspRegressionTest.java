@@ -213,11 +213,14 @@ class AiDocumentSummaryJspRegressionTest {
         while (withParam.find()) parameterised.add(withParam.group(1));
         // documentSummary.leftOut (#6445, "lose one bad point, not the whole summary"): the count of points left out, shown as
         // a warning; its {0} is a number the host sets, so it needs no encoding beside the two dates below.
+        // documentSummary.saved (saved summaries): when a reused summary was saved; its {0} is a date, encoded like the others.
         assertThat(parameterised).containsExactlyInAnyOrder("documentSummary.review.point", "documentSummary.review.removePoint",
-                "documentSummary.review.generatedAt", "documentSummary.review.revisedAt", "documentSummary.leftOut");
+                "documentSummary.review.generatedAt", "documentSummary.review.revisedAt", "documentSummary.leftOut",
+                "documentSummary.saved");
         assertThat(source).contains(
                 "<fmt:param><carlos:encode value=\"${documentSummaryGeneratedAt}\"/></fmt:param>",
-                "<fmt:param><carlos:encode value=\"${documentSummaryRevisedAt}\"/></fmt:param>");
+                "<fmt:param><carlos:encode value=\"${documentSummaryRevisedAt}\"/></fmt:param>",
+                "<fmt:param><carlos:encode value=\"${documentSummarySavedAt}\"/></fmt:param>");
         for (String locale : new String[] {"en", "fr", "es", "pl", "pt_BR"}) {
             java.util.Properties bundle = bundle(locale);
             for (String key : java.util.List.of("documentSummary.review.noticeLabel", "documentSummary.pending")) {
