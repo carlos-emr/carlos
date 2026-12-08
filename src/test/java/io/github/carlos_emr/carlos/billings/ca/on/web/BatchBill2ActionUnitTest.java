@@ -52,6 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -243,7 +244,7 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnError_whenBatchSubmissionServiceRollsBack() {
         request.setMethod("POST");
         request.setParameter("bill", "A007A;250;42;999998");
-        org.mockito.Mockito.doThrow(new RuntimeException("DB outage simulation"))
+        doThrow(new RuntimeException("DB outage simulation"))
                 .when(batchBillingSubmissionService)
                 .submitAll(any(), any(), any(), any());
 
@@ -259,7 +260,7 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
         // already billed rather than calling the rows malformed.
         request.setMethod("POST");
         request.setParameter("bill", "A007A;250;42;999998");
-        org.mockito.Mockito.doThrow(new BatchBillingSubmissionService.AlreadyBilledException(
+        doThrow(new BatchBillingSubmissionService.AlreadyBilledException(
                         "Batch billing row 1 of 1 was already billed on this service date"))
                 .when(batchBillingSubmissionService)
                 .submitAll(any(), any(), any(), any());
@@ -312,7 +313,7 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
         BatchBillingRemovalService.Row missing =
                 new BatchBillingRemovalService.Row(
                         9999, "Z999Z");
-        org.mockito.Mockito.doThrow(
+        doThrow(
                 new BatchBillingRemovalService.RemovalRowMissingException(missing))
                 .when(batchBillingRemovalService).removeAll(org.mockito.ArgumentMatchers.anyList());
 
@@ -340,7 +341,7 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
         // constraint, etc.) is rethrown so it surfaces as the existing
         // 500-with-stack-trace path. The separate RemovalRowMissingException
         // catch must NOT swallow these.
-        org.mockito.Mockito.doThrow(new RuntimeException("DB outage simulation"))
+        doThrow(new RuntimeException("DB outage simulation"))
                 .when(batchBillingRemovalService).removeAll(org.mockito.ArgumentMatchers.anyList());
 
         request.setMethod("POST");

@@ -157,8 +157,9 @@ class LogReport2ActionTest extends CarlosUnitTestBase {
     void shouldRequireAdminOrReportingRead_evenWhenSitePrivacyIsGranted() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+        LogReport2Action action = new LogReport2Action();
 
-        assertThatThrownBy(() -> new LogReport2Action().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(providerDataDao, oscarLogDao);
     }
 

@@ -244,9 +244,10 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
         String page = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp"));
         int check = page.indexOf("ApCacheLookupParameterResolver.mayReadPatient(securityInfoManager, loggedInInfo, demographic_no)");
-        assertThat(check).isPositive();
-        assertThat(check).isLessThan(page.indexOf("<input type=\"hidden\""));
-        assertThat(check).isLessThan(page.indexOf("request.getParameterValues(\"key\")"));
+        assertThat(check)
+                .isPositive()
+                .isLessThan(page.indexOf("<input type=\"hidden\""))
+                .isLessThan(page.indexOf("request.getParameterValues(\"key\")"));
         assertThat(page.indexOf("resolveDemographicNo(request)")).isLessThan(check);
         assertThat(page.split("resolveDemographicNo\\(request\\)", -1)).hasSize(2);
     }

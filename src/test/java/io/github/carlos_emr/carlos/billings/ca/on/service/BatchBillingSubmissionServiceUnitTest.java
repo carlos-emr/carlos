@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.Month;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
@@ -129,8 +130,8 @@ class BatchBillingSubmissionServiceUnitTest {
 
     @Test
     void shouldThrowBillingValidationException_whenLockedBatchRowAlreadyBilledOnServiceDate() {
-        Date serviceDay = startOf(LocalDate.of(2026, 4, 29));
-        Date serviceDayAfternoon = at(LocalDate.of(2026, 4, 29), LocalTime.of(14, 30));
+        Date serviceDay = startOf(LocalDate.of(2026, Month.APRIL, 29));
+        Date serviceDayAfternoon = at(LocalDate.of(2026, Month.APRIL, 29), LocalTime.of(14, 30));
         BatchBilling first = new BatchBilling();
         first.setId(1);
         // The column is a DATE, so the stored value has no time; a submit without a
@@ -152,8 +153,8 @@ class BatchBillingSubmissionServiceUnitTest {
 
     @Test
     void shouldBillAgainAndMoveLastBilledDate_whenRowWasBilledOnEarlierServiceDate() {
-        Date lastMonth = startOf(LocalDate.of(2026, 3, 30));
-        Date serviceDay = startOf(LocalDate.of(2026, 4, 29));
+        Date lastMonth = startOf(LocalDate.of(2026, Month.MARCH, 30));
+        Date serviceDay = startOf(LocalDate.of(2026, Month.APRIL, 29));
         BatchBilling first = new BatchBilling();
         first.setId(1);
         first.setLastBilledDate(new java.sql.Date(lastMonth.getTime()));
@@ -178,8 +179,8 @@ class BatchBillingSubmissionServiceUnitTest {
     @Test
     void shouldBillRow_whenServiceDateIsBeforeLastBilledDate() {
         // A late entry for an earlier visit is a different service date, not a repeat.
-        Date lastBilled = startOf(LocalDate.of(2026, 4, 29));
-        Date earlierVisit = startOf(LocalDate.of(2026, 4, 22));
+        Date lastBilled = startOf(LocalDate.of(2026, Month.APRIL, 29));
+        Date earlierVisit = startOf(LocalDate.of(2026, Month.APRIL, 22));
         BatchBilling first = new BatchBilling();
         first.setId(1);
         first.setLastBilledDate(new java.sql.Date(lastBilled.getTime()));
@@ -192,27 +193,27 @@ class BatchBillingSubmissionServiceUnitTest {
                 "clinic-a", earlierVisit, "999998");
 
         assertThat(result.submittedCount()).isEqualTo(1);
-        verify(billingOnItemDao).hasActiveBillForServiceDate(42, "A007A", LocalDate.of(2026, 4, 22));
+        verify(billingOnItemDao).hasActiveBillForServiceDate(42, "A007A", LocalDate.of(2026, Month.APRIL, 22));
         verify(batchBillingDAO).merge(first);
         // The list keeps showing the later visit; a late entry never moves the date backwards.
-        assertThat(toDay(first.getLastBilledDate())).isEqualTo(LocalDate.of(2026, 4, 29));
+        assertThat(toDay(first.getLastBilledDate())).isEqualTo(LocalDate.of(2026, Month.APRIL, 29));
     }
 
     @Test
     void shouldRefuseWholeBatch_whenPatientAlreadyHasBillForCodeOnServiceDate() {
         // Bill 2026-04-22, then 2026-04-29, then send the 2026-04-22 submit again (Back, or a second tab):
         // the last-billed date is the later day, so only the existing bill can show it is a repeat.
-        Date earlierVisit = startOf(LocalDate.of(2026, 4, 22));
+        Date earlierVisit = startOf(LocalDate.of(2026, Month.APRIL, 22));
         BatchBilling first = new BatchBilling();
         first.setId(1);
-        first.setLastBilledDate(new java.sql.Date(startOf(LocalDate.of(2026, 4, 29)).getTime()));
+        first.setLastBilledDate(new java.sql.Date(startOf(LocalDate.of(2026, Month.APRIL, 29)).getTime()));
         BatchBilling second = new BatchBilling();
         second.setId(2);
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
         when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(second));
         when(headerCreationService.createBill("999998", 42, "A007A", "250", "clinic-a", earlierVisit, "999998"))
                 .thenReturn("12.34");
-        when(billingOnItemDao.hasActiveBillForServiceDate(43, "K005A", LocalDate.of(2026, 4, 22))).thenReturn(true);
+        when(billingOnItemDao.hasActiveBillForServiceDate(43, "K005A", LocalDate.of(2026, Month.APRIL, 22))).thenReturn(true);
 
         assertThatThrownBy(() -> service.submitAll(List.of(
                 new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),

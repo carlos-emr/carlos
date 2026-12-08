@@ -72,7 +72,7 @@ class LabVersionComparatorUnitTest extends CarlosUnitTestBase {
             assertThat(missing).containsOnlyKeys("FAKE-B (B1)", "FAKE-C (C1)", "FAKE-D (D1)");
             assertThat(missing.get("FAKE-B (B1)")).isNull();
             assertThat(missing.get("FAKE-C (C1)")).isNull();
-            assertThat(missing.get("FAKE-D (D1)")).isEqualTo(ExcellerisOntarioHandler.OrderStatus.DELETED);
+            assertThat(missing).containsEntry("FAKE-D (D1)", ExcellerisOntarioHandler.OrderStatus.DELETED);
         } finally {
             ReflectionTestUtils.setField(LabVersionComparator.class, "hl7TextMessageDao", previous);
         }

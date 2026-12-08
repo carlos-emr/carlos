@@ -27,7 +27,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -39,7 +38,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
@@ -59,7 +57,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -238,7 +235,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("should mark fax as ERROR when path validation fails with IllegalArgumentException")
-        void shouldMarkFaxAsError_whenPathValidationFailsWithIllegalArgument() throws Exception {
+        void shouldMarkFaxAsError_whenPathValidationFailsWithIllegalArgument() {
             // Given
             FaxConfig config = createActiveFaxConfig("5551112222");
             FaxJob waitingJob = createWaitingFaxJob(2, ""); // empty filename triggers IllegalArgumentException
@@ -703,7 +700,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
 
             // Then: Path traversal is neutralized - result is safely under document dir
             assertThat(resolved).isNotNull();
-            assertThat(resolved.getFileName().toString()).isEqualTo("passwd");
+            assertThat(resolved.getFileName()).hasToString("passwd");
             assertThat(resolved.toFile().getCanonicalPath())
                     .startsWith(tempDocumentDir.toFile().getCanonicalPath());
         }

@@ -32,6 +32,9 @@ import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.*;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -40,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -174,43 +178,20 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getStatus()).isEqualTo(400);
         }
 
-        @Test
-        @DisplayName("Should return 400 when demographic_no is non-numeric")
-        void shouldReturn400_whenDemographicNoNonNumeric() throws Exception {
-            mockRequest.setParameter("demographic_no", "abc");
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(400);
+        /** Malformed demographic_no values, each named for why the action must refuse it. */
+        static Stream<Arguments> malformedDemographicNumbers() {
+            return Stream.of(
+                Arguments.of(Named.of("non-numeric", "abc")),
+                Arguments.of(Named.of("contains special characters", "123; DROP TABLE preventions;--")),
+                Arguments.of(Named.of("overflows integer range", "99999999999")),
+                Arguments.of(Named.of("empty string", "")));
         }
 
-        @Test
-        @DisplayName("Should return 400 when demographic_no contains special characters")
-        void shouldReturn400_whenDemographicNoHasSpecialChars() throws Exception {
-            mockRequest.setParameter("demographic_no", "123; DROP TABLE preventions;--");
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(400);
-        }
-
-        @Test
-        @DisplayName("Should return 400 when demographic_no overflows integer range")
-        void shouldReturn400_whenDemographicNoOverflows() throws Exception {
-            mockRequest.setParameter("demographic_no", "99999999999");
-
-            String result = action.execute();
-
-            assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(400);
-        }
-
-        @Test
-        @DisplayName("Should return 400 when demographic_no is empty string")
-        void shouldReturn400_whenDemographicNoEmpty() throws Exception {
-            mockRequest.setParameter("demographic_no", "");
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("malformedDemographicNumbers")
+        @DisplayName("Should return 400 when demographic_no is malformed")
+        void shouldReturn400_whenDemographicNoMalformed(String demographicNo) throws Exception {
+            mockRequest.setParameter("demographic_no", demographicNo);
 
             String result = action.execute();
 
@@ -235,10 +216,11 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
             action.execute();
 
             String content = mockResponse.getContentAsString();
-            assertThat(content).contains("<table");
-            assertThat(content).contains("Flu Shot");
-            assertThat(content).contains("2026-01-15");
-            assertThat(content).contains("</table>");
+            assertThat(content)
+                .contains("<table")
+                .contains("Flu Shot")
+                .contains("2026-01-15")
+                .contains("</table>");
         }
 
         @Test
@@ -281,8 +263,9 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
             action.execute();
 
             String content = mockResponse.getContentAsString();
-            assertThat(content).contains("Tetanus");
-            assertThat(content).doesNotContain("OldVaccine");
+            assertThat(content)
+                .contains("Tetanus")
+                .doesNotContain("OldVaccine");
         }
 
         @Test
@@ -304,8 +287,9 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
             action.execute();
 
             String content = mockResponse.getContentAsString();
-            assertThat(content).contains("Tdap", "2026-03-01", "HepB", "2025-09-09");
-            assertThat(content).doesNotContain("Pneumo", "2025-10-02", "Zoster", "2025-11-03");
+            assertThat(content)
+                .contains("Tdap", "2026-03-01", "HepB", "2025-09-09")
+                .doesNotContain("Pneumo", "2025-10-02", "Zoster", "2025-11-03");
         }
 
         @Test
@@ -324,8 +308,9 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
             String content = mockResponse.getContentAsString();
             // Table is still emitted (with header) because the list is non-empty,
             // but no data rows appear for deleted preventions
-            assertThat(content).contains("<table");
-            assertThat(content).doesNotContain("<td>");
+            assertThat(content)
+                .contains("<table")
+                .doesNotContain("<td>");
         }
 
         @Test
@@ -342,10 +327,11 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
             action.execute();
 
             String content = mockResponse.getContentAsString();
-            assertThat(content).contains("Flu Shot");
-            assertThat(content).contains("COVID-19");
-            assertThat(content).contains("2026-01-15");
-            assertThat(content).contains("2026-03-22");
+            assertThat(content)
+                .contains("Flu Shot")
+                .contains("COVID-19")
+                .contains("2026-01-15")
+                .contains("2026-03-22");
         }
     }
 
@@ -365,8 +351,9 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
             action.execute();
 
             String content = mockResponse.getContentAsString();
-            assertThat(content).doesNotContain("<script>");
-            assertThat(content).contains("&lt;script&gt;");
+            assertThat(content)
+                .doesNotContain("<script>")
+                .contains("&lt;script&gt;");
         }
 
         @Test
@@ -396,8 +383,9 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
             action.execute();
 
             String content = mockResponse.getContentAsString();
-            assertThat(content).contains("Flu Shot");
-            assertThat(content).contains("<td>Unknown</td>");
+            assertThat(content)
+                .contains("Flu Shot")
+                .contains("<td>Unknown</td>");
         }
     }
 

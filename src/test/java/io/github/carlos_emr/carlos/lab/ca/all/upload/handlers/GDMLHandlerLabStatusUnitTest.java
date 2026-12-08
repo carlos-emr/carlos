@@ -79,8 +79,9 @@ class GDMLHandlerLabStatusUnitTest extends CarlosUnitTestBase {
             utilities.when(() -> Utilities.separateMessages(FILE)).thenReturn(new ArrayList<>(List.of("first", "second")));
             storeAs(uploader, "first", 17);
             storeAs(uploader, "second", 23);
-            factory.when(() -> Factory.getHandler(anyString()))
-                    .thenReturn(mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class));
+            io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler parsed =
+                    mock(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.class);
+            factory.when(() -> Factory.getHandler(anyString())).thenReturn(parsed);
 
             GDMLHandler handler = new GDMLHandler();
             String result = handler.parse(null, SERVICE, FILE, FILE_ID, "127.0.0.1");

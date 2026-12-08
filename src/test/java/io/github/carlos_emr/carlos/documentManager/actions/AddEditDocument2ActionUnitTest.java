@@ -583,7 +583,9 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         action.setAppointmentNo("invalid");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(withContentUpdatesDisabled(action::execute2)).isEqualTo("failEdit");
-            assertThat(((Hashtable<?, ?>) request.getAttribute("docerrors")).containsValue("dms.error.saveFailed")).isTrue();
+            @SuppressWarnings("unchecked")
+            Hashtable<String, String> errors = (Hashtable<String, String>) request.getAttribute("docerrors");
+            assertThat(errors).containsValue("dms.error.saveFailed");
             documents.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
             logActionMock.verifyNoInteractions();
         }

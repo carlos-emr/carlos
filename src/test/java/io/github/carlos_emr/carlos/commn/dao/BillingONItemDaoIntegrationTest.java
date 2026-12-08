@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.Arrays;
 import java.util.List;
 
@@ -340,7 +341,7 @@ public class BillingONItemDaoIntegrationTest extends CarlosTestBase {
     class ExistingBillForServiceDate {
 
         private static final int PATIENT = 7101;
-        private static final LocalDate SERVICE_DAY = LocalDate.of(2026, 12, 1);
+        private static final LocalDate SERVICE_DAY = LocalDate.of(2026, Month.DECEMBER, 1);
 
         private BillingONCHeader1 bill(int patient, String headerStatus) throws Exception {
             BillingONCHeader1 header = new BillingONCHeader1();

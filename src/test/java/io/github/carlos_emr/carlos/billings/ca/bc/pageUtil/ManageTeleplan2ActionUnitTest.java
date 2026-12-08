@@ -54,6 +54,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -237,7 +239,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
         legacyBatch.setOhipfilename("H1201231_120000_001");
 
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
+        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> _ =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
              MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
@@ -277,9 +279,9 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+             MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
+             MockedConstruction<TeleplanService> _ = mockConstruction(TeleplanService.class,
                      (client, context) -> when(client.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
             assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
 
@@ -288,7 +290,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(sent.getValue().toPath().toAbsolutePath().normalize())
                     .isEqualTo(homeDir.resolve("H1201231_120000_001").toAbsolutePath().normalize());
             verify(sender).sendOnce(eq(7), any(), any());
-            verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
+            verify(legacyDao.constructed().getFirst(), never()).setStatusToSent(any());
             assertThat(request.getAttribute("error")).isNull();
             assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                     .isEqualTo(Boolean.FALSE);
@@ -314,7 +316,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 + "the Teleplan user name and password set up in CARLOS.");
         assertThat(teleplanLogins).isEqualTo(1);
         verify(sender).sendOnce(eq(7), isNull(), any());
-        verify(teleplanApi, org.mockito.Mockito.never()).putMSPFileForSend(any(File.class));
+        verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE))
@@ -337,7 +339,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 + "batch, so this Send sent nothing. Check with MSP whether those claims arrived. Only if they did "
                 + "not, use Send again beside the batch below.");
         assertThat(teleplanLogins).isZero();
-        verify(teleplanApi, org.mockito.Mockito.never()).putMSPFileForSend(any(File.class));
+        verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
     }
 
     /** Send again names the unconfirmed upload the page warned about; anything that is not a number names none. */
@@ -382,7 +384,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(sender).sendOnce(eq(7), any(), any());
-        verify(teleplanApi, org.mockito.Mockito.times(uploads ? 1 : 0)).putMSPFileForSend(any(File.class));
+        verify(teleplanApi, times(uploads ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
     }
@@ -423,7 +425,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
 
         assertThat(request.getAttribute("error")).isEqualTo(message);
-        verify(teleplanApi, org.mockito.Mockito.times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
+        verify(teleplanApi, times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
         assertThat(teleplanLogins).isEqualTo(uploadStarted ? 1 : 0);
         // The send service records an upload before it starts; the page itself records nothing.
         verify(sender).sendOnce(eq(7), any(), any());
@@ -445,7 +447,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                 + "server, so nothing was sent to Teleplan. Ask your CARLOS administrator to check the file before "
                 + "sending the batch again.");
         verifyNoInteractions(sender);
-        verify(teleplanApi, org.mockito.Mockito.never()).putMSPFileForSend(any(File.class));
+        verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
     }
 
     /** A missing or malformed batch id used to end on an error page; now nothing is sent and the page says so. */
@@ -458,7 +460,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
         TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
 
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
+        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> _ =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID(anyString())).thenReturn(List.of()));
              MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
@@ -540,7 +542,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
                      mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
                              (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
+             MockedConstruction<TeleplanUserPassDAO> _ = mockConstruction(TeleplanUserPassDAO.class,
                      (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
              MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
                      (client, context) -> {
@@ -552,7 +554,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                          }
                      })) {
             String result = postAs("999998", null, "sendFile", "42", "7");
-            verify(legacyDao.constructed().getFirst(), org.mockito.Mockito.never()).setStatusToSent(any());
+            verify(legacyDao.constructed().getFirst(), never()).setStatusToSent(any());
             teleplanLogins = service.constructed().size();
             return result;
         } finally {
