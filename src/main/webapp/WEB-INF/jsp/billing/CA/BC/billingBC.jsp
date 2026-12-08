@@ -1046,33 +1046,44 @@
                 });
             });
 
-            jQuery(document).on('blur', "#serviceStartTime", function () {
-                var time = this.value;
-                if (time) {
-                    var hour = time.split(":")[0];
-                    var minute = time.split(":")[1];
-                    var endtime = jQuery("#serviceEndTime").val();
-                    if (endtime) {
-                        timeCompare(hour + minute, endtime.replace(":", ""));
-                    }
-                    jQuery("#xml_starttime_hr").val(hour);
-                    jQuery("#xml_starttime_min").val(minute);
-                }
-            })
+            /*
+             * Copies a service time into the hidden hour and minute fields the bill posts. Runs on change as well as
+             * blur: a time picked with the mouse is set after the field has lost focus, so on blur alone the bill
+             * carried no time, or the one picked before (#6937). A cleared or unreadable time clears both fields,
+             * so the bill never carries a time the form no longer shows. Returns "HHMM", or "" when there is none.
+             */
+            function copyServiceTime(time, hourId, minuteId) {
+                var match = /^(\d{1,2}):(\d{2})$/.exec((time || "").trim());
+                var hour = match ? (match[1].length === 1 ? "0" + match[1] : match[1]) : "";
+                var minute = match ? match[2] : "";
+                document.getElementById(hourId).value = hour;
+                document.getElementById(minuteId).value = minute;
+                return hour + minute;
+            }
 
+            jQuery(document).on('change', "#serviceStartTime", function () {
+                var start = copyServiceTime(this.value, "xml_starttime_hr", "xml_starttime_min");
+                var end = jQuery("#xml_endtime_hr").val() + jQuery("#xml_endtime_min").val();
+                if (start && end) {
+                    timeCompare(start, end);
+                }
+            });
+
+            jQuery(document).on('change', "#serviceEndTime", function () {
+                var end = copyServiceTime(this.value, "xml_endtime_hr", "xml_endtime_min");
+                if (end) {
+                    timeCompare(jQuery("#xml_starttime_hr").val() + jQuery("#xml_starttime_min").val(), end);
+                }
+            });
+
+            // A typed time that fires no change event (the same text typed again) is still copied on blur.
+            jQuery(document).on('blur', "#serviceStartTime", function () {
+                copyServiceTime(this.value, "xml_starttime_hr", "xml_starttime_min");
+            });
 
             jQuery(document).on('blur', "#serviceEndTime", function () {
-                var time = this.value;
-
-                if (time) {
-                    var hour = time.split(":")[0];
-                    var minute = time.split(":")[1];
-                    var starttime = jQuery("#serviceStartTime").val();
-                    timeCompare(starttime.replace(":", ""), hour + minute);
-                    jQuery("#xml_endtime_hr").val(hour);
-                    jQuery("#xml_endtime_min").val(minute);
-                }
-            })
+                copyServiceTime(this.value, "xml_endtime_hr", "xml_endtime_min");
+            });
 
             function timeCompare(start, end) {
                 if (!start || start > end) {
