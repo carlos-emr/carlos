@@ -755,6 +755,36 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Previous chart text");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"lockGone", "lookupFails"})
+    void shouldRefuseTheCppSaveBeforeItsTransaction_whenTheWindowHoldsNoNoteLock(String scenario) throws Exception {
+        prepareCppSave();
+        if ("lockGone".equals(scenario)) when(locks.find(10L)).thenReturn(null);
+        else when(locks.find(10L)).thenThrow(new IllegalStateException("Synthetic lookup failure"));
+
+        assertThat(action.issueNoteSave()).isEqualTo("windowCloseError");
+
+        verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"lockGone", "lookupFails"})
+    void shouldRefuseTheJsonCppSaveBeforeItsTransaction_whenTheWindowHoldsNoNoteLock(String scenario) throws Exception {
+        request.setParameter("demographic_no", "101");
+        request.setParameter("noteId", "501");
+        request.setParameter("value", "JSON draft");
+        if ("lockGone".equals(scenario)) when(locks.find(10L)).thenReturn(null);
+        else when(locks.find(10L)).thenThrow(new IllegalStateException("Synthetic lookup failure"));
+
+        assertThat(action.issueNoteSaveJson()).isNull();
+
+        verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
+        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
+        assertThat(note.getNote()).isEqualTo("Original");
+    }
+
     @Test
     void shouldStoreNothing_whenTheJsonCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
         request.setParameter("demographic_no", "101");
