@@ -33,6 +33,16 @@ var saveInFlight = false;
 
 function setSaveInFlight(inFlight) {
     saveInFlight = inFlight;
+    if (inFlight && canvas) {
+        // End any stroke still open: one released outside the canvas never fired its mouseup, so its
+        // move listener would keep drawing over the canvas while the save is pending (#5141 review).
+        canvas.removeEventListener('mousemove', onMouseMove, false);
+        canvas.removeEventListener('mouseup', onMouseUp, false);
+        canvas.removeEventListener('touchmove', onTouchMove, false);
+        canvas.removeEventListener('touchend', onTouchEnd, false);
+        canvas.removeEventListener('touchcancel', onTouchCancel, false);
+        stage = 1;
+    }
     var save = document.getElementById("save");
     var clear = document.getElementById("clear");
     if (save) save.disabled = inFlight;

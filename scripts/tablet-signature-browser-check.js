@@ -156,6 +156,28 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
       assert.equal(await page.locator('#clear').isDisabled(), false);
     }
     {
+      // A stroke released outside the canvas never fires the canvas mouseup, so its move listener
+      // stays attached: once a save is pending, moving back over the canvas must draw nothing.
+      await draw(true);
+      const box = await page.locator('#canvas').boundingBox();
+      await page.mouse.move(box.x + 40, box.y + 40);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width + 60, box.y + box.height + 60, { steps: 8 });
+      await page.mouse.up();
+      const sent = await page.locator('#canvas').evaluate(canvas => canvas.toDataURL());
+      const release = heldReply(200, '<input type="hidden" name="signatureId" value="76"/>');
+      await page.locator('#save').click();
+      await page.waitForFunction(() => document.getElementById('save').disabled);
+      await page.mouse.move(box.x + 10, box.y + 10);
+      await page.mouse.move(box.x + 300, box.y + 80, { steps: 16 });
+      await page.mouse.move(box.x + 20, box.y + 90, { steps: 16 });
+      assert.equal(await page.locator('#canvas').evaluate(canvas => canvas.toDataURL()), sent);
+      release();
+      await page.waitForFunction(() => events.some(event => event.isSave));
+      assert.equal(uploads.length, 1);
+      assert.equal(uploads[0].get('signatureImage'), sent);
+    }
+    {
       // A failed reply unlocks the pad: the clinician can keep drawing and retry.
       const drawing = await draw(true);
       const release = heldReply(500, 'Save failed');

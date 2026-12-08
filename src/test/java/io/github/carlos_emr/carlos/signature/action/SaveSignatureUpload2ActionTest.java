@@ -35,10 +35,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 import org.apache.commons.codec.binary.Base64;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
@@ -435,7 +437,12 @@ class SaveSignatureUpload2ActionTest extends CarlosUnitTestBase {
                 mockRequest.setParameter(ModuleType.class.getSimpleName(), module);
             }
 
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            // The capture's digest is taken just before its receipt is looked up: none taken means the
+            // upload was refused before any receipt was read or recorded.
+            try (MockedStatic<DigestUtils> digests = mockStatic(DigestUtils.class, CALLS_REAL_METHODS)) {
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+                digests.verify(() -> DigestUtils.sha256Hex(any(InputStream.class)), never());
+            }
 
             // A row with no module is one the stored-image servlet refuses (403): never report it as saved.
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
