@@ -748,7 +748,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                           expect="inbound", signatures=("920420",), forbidden_rules=("200002",),
                           headers=(("Content-Type", ct_val),)))
 
-    # Rule 1148 (#6976): a signed lab upload posts the RSA-wrapped AES key and the RSA signature as
+    # Rule 1085 (#6976): a signed lab upload posts the RSA-wrapped AES key and the RSA signature as
     # Base64, and random Base64 spells a keyword by chance. Each sample below is unmodified noise
     # from lab_upload_blob that scores the named rule; the same body posted to the CML upload route,
     # which has no exclusion, is the control that the value really is refused and that the
@@ -1307,13 +1307,13 @@ class MechanicsTests(unittest.TestCase):
                 self.assertEqual(block.count("ctl:"), len(exclusions))
 
     def test_lab_upload_exclusion_covers_only_the_two_ciphertext_arguments_on_the_signed_route(self):
-        # Rule 1148 (#6976). The signed route's `service` stays inspected, and the CML route, whose
+        # Rule 1085 (#6976). The signed route's `service` stays inspected, and the CML route, whose
         # `key` is a typed shared secret and not ciphertext, gets no exclusion at all.
         policy = (ROOT / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
         sections = [part.split("\n\n", 1)[0] for part in re.split(r"(?m)(?=^SecRule REQUEST_URI )", policy)]
-        block, = [part for part in sections if '"id:1148,' in part]
+        block, = [part for part in sections if '"id:1085,' in part]
         self.assertIn('SecRule REQUEST_URI "@rx ^/carlos/lab/newLabUpload(?:[;?]|$)"', block)
-        self.assertIn('"id:1148,phase:1,pass,nolog,chain"', block)
+        self.assertIn('"id:1085,phase:1,pass,nolog,chain"', block)
         self.assertIn('SecRule REQUEST_METHOD "@streq POST"', block)
         by_tag = set(re.findall(r"ctl:ruleRemoveTargetByTag=([^;]+);([^,\"\s]+)", block))
         self.assertEqual(by_tag, {(tag, "ARGS:" + field) for tag in ("attack-sqli", "attack-xss", "attack-rce")
@@ -1321,8 +1321,8 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(re.findall(r"ctl:ruleRemoveTargetById=([^,\"\s]+)", block), ["921110;REQUEST_BODY"])
         self.assertEqual(block.count("ctl:"), len(by_tag) + 1)
         for part in sections:
-            if '"id:1148,' not in part:
-                self.assertNotIn("labupload", part.split("\n", 1)[0].lower(), "only rule 1148 may name a lab upload route")
+            if '"id:1085,' not in part:
+                self.assertNotIn("labupload", part.split("\n", 1)[0].lower(), "only rule 1085 may name a lab upload route")
 
     def test_csrf_token_gate_matches_exactly_the_wars_token_shape(self):
         # Rule 10150 exempts ARGS:CSRF-TOKEN only for a value shaped like CSRFGuard's token, which
