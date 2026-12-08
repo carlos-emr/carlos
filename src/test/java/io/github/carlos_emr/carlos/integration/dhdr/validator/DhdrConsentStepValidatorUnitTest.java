@@ -129,7 +129,8 @@ class DhdrConsentStepValidatorUnitTest {
                 + " at most")
         @ParameterizedTest(name = "[{0}]")
         void shouldRefuseEveryRequest_whenDecisionNumberInvalid(String overrideRef) {
-            assertThat(validator.context(DEMOGRAPHIC_NO, overrideRef, null)).isEmpty();
+            assertThat(validator.context(DEMOGRAPHIC_NO, overrideRef, null, null)).isEmpty();
+            assertThat(validator.context(DEMOGRAPHIC_NO, overrideRef, "true", "8")).isEmpty();
             assertThat(validator.session(DEMOGRAPHIC_NO, overrideRef)).isEmpty();
             assertThat(validator.attempt(DEMOGRAPHIC_NO, overrideRef, "1", "LOADED", ENDPOINT, null)).isEmpty();
             assertThat(validator.outcome(DEMOGRAPHIC_NO, overrideRef, "MESSAGE", null, null, null, null)).isEmpty();
@@ -160,24 +161,50 @@ class DhdrConsentStepValidatorUnitTest {
         @Test
         @DisplayName("should read a retry without a take-over when the flag is absent")
         void shouldReadContext_whenTakeOverAbsent() {
-            Optional<DhdrConsentContextCommand> command = validator.context(DEMOGRAPHIC_NO, "7", null);
+            Optional<DhdrConsentContextCommand> command = validator.context(DEMOGRAPHIC_NO, "7", null, null);
 
-            assertThat(command).contains(new DhdrConsentContextCommand(DEMOGRAPHIC_NO, 7L, false));
+            assertThat(command).contains(new DhdrConsentContextCommand(DEMOGRAPHIC_NO, 7L, null));
+            assertThat(command).map(DhdrConsentContextCommand::takeOver).contains(false);
         }
 
-        @CsvSource({"true,true", "false,false"})
-        @DisplayName("should read the take-over flag when it is exactly true or false")
-        @ParameterizedTest(name = "{0}")
-        void shouldReadTakeOver_whenExactlyTrueOrFalse(String takeOver, boolean expected) {
-            assertThat(validator.context(DEMOGRAPHIC_NO, "7", takeOver))
-                    .contains(new DhdrConsentContextCommand(DEMOGRAPHIC_NO, 7L, expected));
+        @NullAndEmptySource
+        @DisplayName("should read a retry without a take-over when the flag is false and no session is named")
+        @ParameterizedTest(name = "[{0}]")
+        void shouldReadContext_whenTakeOverFalse(String takeOverRef) {
+            assertThat(validator.context(DEMOGRAPHIC_NO, "7", "false", takeOverRef))
+                    .contains(new DhdrConsentContextCommand(DEMOGRAPHIC_NO, 7L, null));
+        }
+
+        @Test
+        @DisplayName("should read a take-over of the session it names")
+        void shouldReadTakeOver_whenOtherSessionNamed() {
+            Optional<DhdrConsentContextCommand> command = validator.context(DEMOGRAPHIC_NO, "7", "true", "8");
+
+            assertThat(command).contains(new DhdrConsentContextCommand(DEMOGRAPHIC_NO, 7L, 8L));
+            assertThat(command).map(DhdrConsentContextCommand::takeOver).contains(true);
+        }
+
+        @NullAndEmptySource
+        @ValueSource(strings = {" ", "0", "-8", "abc", "7", "1234567890123456789"})
+        @DisplayName("should refuse a take-over that names no other session")
+        @ParameterizedTest(name = "[{0}]")
+        void shouldRefuseTakeOver_whenOtherSessionNotNamed(String takeOverRef) {
+            assertThat(validator.context(DEMOGRAPHIC_NO, "7", "true", takeOverRef)).isEmpty();
+        }
+
+        @CsvSource(value = {"NULL,8", "false,8", "false,' '"}, nullValues = "NULL")
+        @DisplayName("should refuse a session named by a request that takes nothing over")
+        @ParameterizedTest(name = "[{0}] [{1}]")
+        void shouldRefuseContext_whenSessionNamedWithoutTakeOver(String takeOver, String takeOverRef) {
+            assertThat(validator.context(DEMOGRAPHIC_NO, "7", takeOver, takeOverRef)).isEmpty();
         }
 
         @ValueSource(strings = {"", " ", "TRUE", "False", "yes", "1", " true", "false "})
         @DisplayName("should refuse a take-over flag that is neither absent nor exactly true or false")
         @ParameterizedTest(name = "[{0}]")
         void shouldRefuseContext_whenTakeOverUnknown(String takeOver) {
-            assertThat(validator.context(DEMOGRAPHIC_NO, "7", takeOver)).isEmpty();
+            assertThat(validator.context(DEMOGRAPHIC_NO, "7", takeOver, "8")).isEmpty();
+            assertThat(validator.context(DEMOGRAPHIC_NO, "7", takeOver, null)).isEmpty();
         }
     }
 

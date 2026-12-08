@@ -54,6 +54,7 @@ import java.util.List;
  * @param loadSeconds      Integer how long the page waits for each load of the frame, or {@code null}
  * @param fixedEndSeconds  Long seconds until the CARLOS session ends whatever the activity, or {@code null}
  * @param otherStartedAt   String when the user's other consent session began, {@code yyyy-MM-dd HH:mm}, or empty
+ * @param otherRef         String that other session's decision, which Take over sends back, or empty
  * @param closeNotice      String what the user should know of this session's {@code Patient-close}, or empty
  * @param supersededNotice String what the user should know of a taken-over session's close, or empty
  * @param search           DhdrSearchResultViewModel the search that followed the viewlet, or {@code null}
@@ -81,6 +82,7 @@ public record DhdrConsentStepViewModel(
         Integer loadSeconds,
         Long fixedEndSeconds,
         String otherStartedAt,
+        String otherRef,
         String closeNotice,
         String supersededNotice,
         DhdrSearchResultViewModel search) {

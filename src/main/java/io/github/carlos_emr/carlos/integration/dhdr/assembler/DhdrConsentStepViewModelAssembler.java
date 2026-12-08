@@ -116,6 +116,7 @@ public class DhdrConsentStepViewModelAssembler {
                 usable && step.limits() != null ? step.limits().loadSeconds() : null,
                 usable && step.limits() != null ? secondsUntil(step.limits().fixedEndAt(), now) : null,
                 step.otherStartedAt() == null ? "" : DhdrDisplayDates.dateTime(step.otherStartedAt(), zone),
+                step.otherOverrideId() == null ? "" : String.valueOf(step.otherOverrideId()),
                 closeNotice(step.closeStatus(), bundle),
                 supersededNotice(step.supersededClose(), bundle),
                 search);

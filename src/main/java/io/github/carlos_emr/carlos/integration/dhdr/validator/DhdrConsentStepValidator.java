@@ -72,17 +72,31 @@ public class DhdrConsentStepValidator {
     }
 
     /**
+     * A take-over names the other session the page was shown, so that only that session is closed;
+     * any other request names none.
+     *
      * @param demographicNo int the patient
      * @param overrideRef   String the posted decision number
      * @param takeOver      String {@code true} when the user chose to close the other session
+     * @param takeOverRef   String the other session's decision number, posted with a take-over only
      * @return Optional&lt;DhdrConsentContextCommand&gt; the command, or empty
      */
-    public Optional<DhdrConsentContextCommand> context(int demographicNo, String overrideRef, String takeOver) {
+    public Optional<DhdrConsentContextCommand> context(int demographicNo, String overrideRef, String takeOver,
+            String takeOverRef) {
         long overrideId = positiveLong(overrideRef);
         if (overrideId <= 0 || (takeOver != null && !"true".equals(takeOver) && !"false".equals(takeOver))) {
             return Optional.empty();
         }
-        return Optional.of(new DhdrConsentContextCommand(demographicNo, overrideId, "true".equals(takeOver)));
+        if (!"true".equals(takeOver)) {
+            return takeOverRef == null || takeOverRef.isEmpty()
+                    ? Optional.of(new DhdrConsentContextCommand(demographicNo, overrideId, null))
+                    : Optional.empty();
+        }
+        long takeOverId = positiveLong(takeOverRef);
+        if (takeOverId <= 0 || takeOverId == overrideId) {
+            return Optional.empty();
+        }
+        return Optional.of(new DhdrConsentContextCommand(demographicNo, overrideId, takeOverId));
     }
 
     /**

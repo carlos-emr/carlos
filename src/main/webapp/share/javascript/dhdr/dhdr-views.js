@@ -170,6 +170,20 @@
         }, ANNOUNCE_DELAY_MS);
     }
 
+    /**
+     * Drops passing messages not yet said: news that reaches the user another way, such as an
+     * alert, makes them out of date as a message said through the region would.
+     *
+     * @param {?Element} region the live region
+     */
+    function dropPassing(region) {
+        if (region && region.dhdrPending) {
+            region.dhdrPending = region.dhdrPending.filter(function (entry) {
+                return !entry.passing;
+            });
+        }
+    }
+
     function element(tag, className, content) {
         var node = doc.createElement(tag);
         if (className) {
@@ -810,5 +824,5 @@
         };
     }
 
-    window.CarlosDhdrViews = {create: create, text: text, announce: announce};
+    window.CarlosDhdrViews = {create: create, text: text, announce: announce, dropPassing: dropPassing};
 })(window);

@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrTransactionLogCo
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -44,7 +45,7 @@ import java.util.regex.Pattern;
  * <p>Every filter is optional. Dates are {@code yyyy-MM-dd}, the first no later than the last;
  * a patient number is a positive whole number; a last name is 1 to {@value #MAX_LAST_NAME}
  * letters, spaces, apostrophes, hyphens or periods, so that it can never widen the search with a
- * wildcard; a user is a provider number; an outcome is an upper-case code; a reference is a
+ * wildcard, and is read in composed form (NFC), as charts hold it; a user is a provider number; an outcome is an upper-case code; a reference is a
  * transaction identifier or support reference. A page number that cannot be read is page 0.</p>
  *
  * @since 2026-12-08
@@ -144,7 +145,11 @@ public class DhdrAuditFilterValidator {
         List<FilterError> errors = new ArrayList<>();
         LocalDate[] period = period(posted, errors);
         Integer demographicNo = positive(posted, DEMOGRAPHIC_NO, errors);
-        String lastName = matching(posted, LAST_NAME, LAST_NAME_TEXT, MAX_LAST_NAME, errors);
+        // A name typed with separate accent marks (pasted from a PDF, or typed on some systems) is
+        // composed first: charts hold composed letters, and the database's LIKE compares one
+        // character at a time, so a separate mark would never match one.
+        String lastName = matching(LAST_NAME, composed(posted.get(LAST_NAME)), LAST_NAME_TEXT, MAX_LAST_NAME,
+                errors);
         if (!errors.isEmpty()) {
             return new Result<>(null, errors);
         }
@@ -160,10 +165,10 @@ public class DhdrAuditFilterValidator {
         Objects.requireNonNull(posted, "posted");
         List<FilterError> errors = new ArrayList<>();
         LocalDate[] period = period(posted, errors);
-        String providerNo = matching(posted, PROVIDER_NO, PROVIDER, 7, errors);
+        String providerNo = matching(PROVIDER_NO, posted.get(PROVIDER_NO), PROVIDER, 7, errors);
         Integer demographicNo = positive(posted, DEMOGRAPHIC_NO, errors);
-        String outcome = matching(posted, OUTCOME, OUTCOME_CODE, 40, errors);
-        String reference = matching(posted, REFERENCE, REFERENCE_TEXT, 128, errors);
+        String outcome = matching(OUTCOME, posted.get(OUTCOME), OUTCOME_CODE, 40, errors);
+        String reference = matching(REFERENCE, posted.get(REFERENCE), REFERENCE_TEXT, 128, errors);
         if (!errors.isEmpty()) {
             return new Result<>(null, errors);
         }
@@ -210,9 +215,9 @@ public class DhdrAuditFilterValidator {
         return Integer.valueOf(value);
     }
 
-    private static String matching(Map<String, String> posted, String field, Pattern pattern, int maxLength,
+    private static String matching(String field, String raw, Pattern pattern, int maxLength,
             List<FilterError> errors) {
-        String value = trimmed(posted.get(field));
+        String value = trimmed(raw);
         if (value == null) {
             return null;
         }
@@ -221,6 +226,11 @@ public class DhdrAuditFilterValidator {
             return null;
         }
         return value;
+    }
+
+    /** The value in Unicode's composed form (NFC), or {@code null}. */
+    private static String composed(String value) {
+        return value == null ? null : Normalizer.normalize(value, Normalizer.Form.NFC);
     }
 
     private static int page(String raw) {

@@ -55,9 +55,11 @@ import java.util.ResourceBundle;
  * retry CM05.01 requires, or continues it here after closing the user's other consent session
  * (decision D13; plan section 6.2).
  *
- * <p>Parameters: {@code overrideRef}, the decision; and {@code takeOver}, {@code true} when the
- * user chose to close the other session. The decision must be this user's and this patient's;
- * otherwise the answer is 404 and nothing is read, written or sent.</p>
+ * <p>Parameters: {@code overrideRef}, the decision; {@code takeOver}, {@code true} when the user
+ * chose to close the other session; and, with it, {@code takeOverRef}, the other session's decision
+ * as the page was shown it. Only that session is closed: when another is open by then, the user is
+ * offered that one instead. The decision must be this user's and this patient's; otherwise the
+ * answer is 404 and nothing is read, written or sent.</p>
  *
  * <p>Requires {@code _rx} read for the patient the request names. The reply is JSON
  * ({@code DhdrConsentStepViewModel}) with the step's HTTP status.</p>
@@ -120,7 +122,8 @@ public class SubmitDhdrConsentContext2Action extends ActionSupport {
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, locale);
         try {
             Optional<DhdrConsentContextCommand> posted = validator.context(demographicNo,
-                    request.getParameter("overrideRef"), request.getParameter("takeOver"));
+                    request.getParameter("overrideRef"), request.getParameter("takeOver"),
+                    request.getParameter("takeOverRef"));
             if (posted.isEmpty()) {
                 DhdrConsentReplies.writeInvalid(response, bundle, List.of());
                 return NONE;

@@ -985,10 +985,13 @@ sequenceDiagram
   so a reconnect, which creates a new grant, or a second browser cannot open a second one
   unnoticed, even when two requests arrive together. If one is already open when the user chooses Continue, the server refuses,
   says when the other was started, and offers to close it and continue here. Nothing else
-  closes another window's session: a search never does.
+  closes another window's session: a search never does. The offer names that session, and
+  **Take over** sends its decision number back: a take-over closes only the session the user
+  was shown. When another session is open by then, the answer offers that one instead.
 - **Taking over**, in this order. First the other session is marked superseded, in one
-  conditional update, so that of two requests taking over at once only one proceeds and
-  the other is answered 409. Then its `Patient-close` is tried once, with no repeat, when
+  conditional update, so that of two requests taking over at once only one proceeds. The
+  other is answered 409 when it meets the session just superseded, or is offered the
+  session the first one opened, which it did not name. Then its `Patient-close` is tried once, with no repeat, when
   that session's grant is the one this action is bound to; under any other grant the close
   cannot be sent and is recorded as not sent. Then the new sequence runs, whatever became
   of that close. A close that failed or went unanswered is recorded on the superseded
@@ -1031,7 +1034,16 @@ sequenceDiagram
   reports is taken as that report, whatever it names: an ending decided before the window
   learned of the take-over can cross it, or be sent again after it. No search follows, and
   an ending's report is the only request a superseded decision still accepts: any other is
-  answered 409. A window that cannot reach CARLOS stays as it is until it can.
+  answered 409. The viewlet's codes in that report are kept on its attempt; recording them
+  never stops the close. A step taken over while its own context sequence ran (its
+  `Patient-open` or consent targets on their way) is answered by the same rule by that
+  request, which holds the grant its patient was just opened under, so no consent targets
+  follow and the close is sent once. A window that cannot reach CARLOS stays as it is until
+  it can. A page that learns of the take-over from any answer reports it the same way,
+  whether from the session check, a load record or a context request; one learned while a
+  request is on its way is reported once that request is answered. When the session check
+  meets a sign-in page, the window showing the step says the CARLOS session has ended and
+  keeps the buttons that can still end the step.
 - **A session left open.** The page reports the close whenever it can: after the viewlet's
   message; when the user closes the viewlet; after three loads that fail in a row; when a context
   sequence stops part-way and the user chooses Cancel, or starts another search, instead
@@ -1042,11 +1054,15 @@ sequenceDiagram
   sent, acknowledged or not. A step has one ending, the first decided, and only that one is
   reported. A report that goes unanswered, or fails on the server, is offered again with
   **Try again**, and is sent again by itself when the user starts another search; the prompt
-  that search brings waits for its answer, so a step is never left behind by the next. A
+  that search brings waits for its answer, so a step is never left behind by the next; a
+  prompt still waiting when a newer search starts is dropped, since that search brings its
+  own. A
   decision or context request still on its way, either of which can send `Patient-open`, is
   never overtaken: a search or an organisation switch meanwhile is held as the step's
   ending and reported once that answer comes, a prompt that comes meanwhile waits, and no
-  session check is sent until then. When the answer shows that nothing can be open, the
+  session check is sent until then. An organisation switch held while a lost Continue is
+  sent again, whose answer is lost too, leaves the prompt as it was, as a switch before
+  Continue would. When the answer shows that nothing can be open, the
   step simply ends. A Continue whose answer was lost is found by the user's next choice for
   the same block, which is answered 409 with that Continue; the page then reports the step's
   ending. A report CARLOS could not read ends the step on the page instead, since it would be read
@@ -2066,15 +2082,20 @@ the published profiles; no provincial example file is copied):
   sent, the row's grant is the request's own and usable, and no later session was opened
   under that grant; nothing sent or changed when any of the three does not hold; no
   search after it; a second report changing nothing; another ending reported after the
-  take-over answered the same way. Of two take-overs at once, the second answered 409 with
-  nothing sent.
+  take-over answered the same way; the viewlet's codes kept, and the close still sent when
+  they cannot be recorded. Of two take-overs at once, the second answered 409, or offered
+  the session the first opened, with nothing sent. A step taken over while its
+  `Patient-open` or consent targets were on their way: no consent targets, its close sent
+  once.
 - A sequence that stops part-way: a session open from the first attempt at `Patient-open`,
   acknowledged or not; `Patient-close` sent on Cancel, on another search and on the page
   leaving before the viewlet opened; none sent when `Patient-open` was never attempted.
 - Take-over: the other session marked superseded before anything is sent; its close tried
   once when acknowledged, refused, unanswered and under another grant, the new sequence
-  running in each case; two take-overs at once, one answered 409; a retry not sending the
-  old close again. `dhdr/consentSession`: current, superseded and closed sessions,
+  running in each case; two take-overs at once, one answered 409; a take-over naming a
+  session other than the one open closing nothing and offering the open one; a retry not
+  sending the old close again. A block reported after the viewlet's ending still recorded
+  on the attempt that loaded. `dhdr/consentSession`: current, superseded and closed sessions,
   another user's session refused; the request with the polling marker not counted as user
   activity by any of the three timers, and the same request without it counted by each.
 - A `Patient-open` refused with a 4xx: with an earlier session under the same grant whose

@@ -280,6 +280,18 @@
             window.CarlosDhdrViews.announce(doc.getElementById('dhdrAnnouncer'), message, passing);
         }
 
+        /**
+         * Says a notice, or, for a danger notice, which is an alert read as it appears, drops the
+         * work-under-way message it makes out of date.
+         */
+        function announceNotice(notice) {
+            if (notice.level === 'danger') {
+                window.CarlosDhdrViews.dropPassing(doc.getElementById('dhdrAnnouncer'));
+            } else {
+                announce(notice.text);
+            }
+        }
+
         function clockTime(ms) {
             try {
                 return new Date(ms).toLocaleTimeString(language, {hour: '2-digit', minute: '2-digit'});
@@ -518,9 +530,7 @@
             }
             if (notice) {
                 promptNotice.appendChild(noticeElement(notice));
-                if (notice.level !== 'danger') {
-                    announce(notice.text); // a danger notice is an alert, read as it appears
-                }
+                announceNotice(notice);
             }
         }
 
@@ -532,8 +542,8 @@
             pageNotices.textContent = '';
             if (notice) {
                 pageNotices.appendChild(noticeElement(notice));
-                if (!quiet && notice.level !== 'danger') {
-                    announce(notice.text); // a danger notice is an alert, read as it appears
+                if (!quiet) {
+                    announceNotice(notice);
                 }
             }
         }
@@ -678,8 +688,11 @@
             showWorking('consent.label.submitting');
             mine.busy = true;
             try {
-                var answer = await post('/dhdr/consentContext',
-                    {overrideRef: mine.overrideRef, takeOver: takeOver ? 'true' : 'false'});
+                var answer = await post('/dhdr/consentContext', {
+                    overrideRef: mine.overrideRef,
+                    takeOver: takeOver ? 'true' : 'false',
+                    takeOverRef: takeOver ? mine.otherRef : null
+                });
                 mine.busy = false;
                 if (takeOver && answer.status !== 'OTHER_SESSION_OPEN' && answer.status !== 'CONFLICT'
                         && answer.status !== 'INVALID') {
@@ -739,13 +752,25 @@
             var continuing = mine.decision === 'CONTINUE' || !!(answer && answer.decision === 'CONTINUE');
             var mayBeOpen = !answer || STILL_OPEN.indexOf(answer.status) >= 0
                 || (answer.status === 'CONFLICT' && answer.decision === 'CONTINUE');
-            if (mine.overrideRef && continuing && mayBeOpen) {
+            // A step taken over meanwhile takes any ending as its report (section 6.2).
+            var superseded = deferred === 'SUPERSEDED' || takenOver(answer);
+            if (mine.overrideRef && (superseded || (continuing && mayBeOpen))) {
+                if (superseded) {
+                    viewletModal.hide();
+                    closePrompt();
+                }
                 mine.decision = 'CONTINUE';
                 mine.open = true;
                 reportEnding(deferred, null);
                 return true;
             }
             if (!answer || answer.status === 'INVALID' || answer.status === 'INTERNAL_ERROR') {
+                if (!mine.overrideRef && deferred === 'ORGANISATION_SWITCH') {
+                    // A decision whose answer did not come: the prompt stays, as it would had the
+                    // switch come before Continue, and the user's next choice there finds a
+                    // Continue that was recorded (decide).
+                    return false;
+                }
                 leaveStep({level: 'danger', text: words || answer.message || text('consent.msg.INTERNAL_ERROR')});
                 return true;
             }
@@ -826,6 +851,10 @@
                 step.open = true;
                 startPolling();
             }
+            if (takenOver(answer) && step.open) {
+                reportTakenOver();
+                return;
+            }
             var ended = step;
             switch (answer.status) {
                 case 'DECISION_RECORDED':
@@ -844,6 +873,11 @@
                 case 'CONTEXT_FAILED':
                 case 'PATIENT_OPEN_REFUSED':
                     // The step is still open: the user retries, takes over, connects or cancels.
+                    // A take-over names the session this answer offered, so it never ends a
+                    // session the user has not been shown (section 6.2).
+                    if (answer.status === 'OTHER_SESSION_OPEN') {
+                        ended.otherRef = answer.otherRef || null;
+                    }
                     stopElapsed();
                     showPromptNotice(noticeFor(answer));
                     return;
@@ -1118,7 +1152,9 @@
                 if (moved(mine)) {
                     return;
                 }
-                if (answer.status !== 'ATTEMPT_RECORDED' && answer.status !== 'INVALID'
+                if (takenOver(answer)) {
+                    reportTakenOver();
+                } else if (answer.status !== 'ATTEMPT_RECORDED' && answer.status !== 'INVALID'
                         && answer.status !== 'INTERNAL_ERROR') {
                     // The decision finished elsewhere: the viewlet must not stay open on it.
                     finishedOnPage(answer);
@@ -1265,19 +1301,23 @@
             try {
                 answer = await post('/dhdr/consentSession', {overrideRef: mine.overrideRef}, !asUser);
             } catch (failure) {
-                if (moved(mine)) {
+                if (moved(mine) || mine.busy) {
+                    // A request sent meanwhile meets the same failure and says it itself.
                     return;
                 }
                 if (failure instanceof ReplyFailure
                         && (failure.status === 200 || failure.status === 401 || failure.status === 403)) {
                     // A sign-in page or an error page: the CARLOS session has ended. It is said
-                    // in whichever window shows the step.
+                    // in whichever window shows the step, which keeps the buttons that can still
+                    // end it: the prompt has no other way out.
                     stopPolling();
                     var ended = {level: 'danger', text: text('consent.msg.sessionEnded')};
                     if (viewletModal.isAsked()) {
                         viewletNotice.textContent = '';
                         viewletNotice.appendChild(noticeElement(ended));
                     } else if (promptModal.isAsked()) {
+                        var shown = mine.lastNotice && mine.lastNotice.actions;
+                        ended.actions = shown && shown.length ? shown : ['CANCEL'];
                         showPromptNotice(ended);
                     } else {
                         showPageNotice(ended);
@@ -1288,16 +1328,38 @@
             if (moved(mine)) {
                 return;
             }
-            if (answer.status === 'SESSION_SUPERSEDED') {
-                // Closed at once; the one report lets the server send the close if it still can.
-                viewletModal.hide();
-                closePrompt();
-                reportEnding('SUPERSEDED', null);
+            if (mine.busy) {
+                // A request sent after this check is on its way, and its answer says how the step
+                // stands. A take-over learned meanwhile is reported once that answer comes, so the
+                // report never overtakes it (settleDeferred).
+                if (answer.status === 'SESSION_SUPERSEDED' || takenOver(answer)) {
+                    mine.deferred = mine.deferred || 'SUPERSEDED';
+                }
+                return;
+            }
+            if (answer.status === 'SESSION_SUPERSEDED' || takenOver(answer)) {
+                reportTakenOver();
             } else if (answer.status === 'SESSION_CLOSED' || answer.status === 'NOT_FOUND'
                     || answer.status === 'FINISHED') {
                 finishedOnPage(answer.status === 'SESSION_CLOSED'
                     ? {level: 'warning', message: text('consent.msg.FINISHED')} : answer);
             }
+        }
+
+        /**
+         * A step another window, or another browser, has taken over. It is closed at once and
+         * reported: the server takes any ending a superseded window reports as its report, and
+         * this window may be the only one that can still send that session's close (section 6.2).
+         */
+        function reportTakenOver() {
+            viewletModal.hide();
+            closePrompt();
+            reportEnding('SUPERSEDED', null);
+        }
+
+        /** An answer saying the step was taken over: FINISHED, with the outcome the take-over recorded. */
+        function takenOver(answer) {
+            return !!answer && answer.status === 'FINISHED' && answer.finalOutcome === 'SUPERSEDED';
         }
 
         // ------------------------------------------------------------- other windows
@@ -1356,6 +1418,9 @@
             if (!step) {
                 return;
             }
+            // A prompt waiting for an earlier search is out of date: this search, if it is
+            // blocked too, brings its own.
+            step.waiting = null;
             if (step.ending) {
                 // This search, not the one that follows the ending's report, is left on the page.
                 step.searchedSince = true;

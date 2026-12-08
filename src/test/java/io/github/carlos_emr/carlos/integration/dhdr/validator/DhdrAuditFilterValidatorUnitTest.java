@@ -141,10 +141,17 @@ class DhdrAuditFilterValidatorUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"FAKE-Patient", "O'Brien", "O\u2019Brien", "St. John", "C\u00f4t\u00e9",
-                "Co\u0302te\u0301", "van der Berg", "Ann-Marie"})
+                "van der Berg", "Ann-Marie"})
         @DisplayName("should accept a last name of letters, spaces, apostrophes, hyphens and periods")
         void shouldAcceptLastName_forNameCharacters(String name) {
             assertThat(report(DhdrAuditFilterValidator.LAST_NAME, name).command().lastName()).isEqualTo(name);
+        }
+
+        @Test
+        @DisplayName("should compose a last name typed with separate accent marks, as charts hold it")
+        void shouldComposeLastName_whenTypedWithSeparateMarks() {
+            assertThat(report(DhdrAuditFilterValidator.LAST_NAME, "Co\u0302te\u0301").command().lastName())
+                    .isEqualTo("C\u00f4t\u00e9");
         }
 
         @ParameterizedTest

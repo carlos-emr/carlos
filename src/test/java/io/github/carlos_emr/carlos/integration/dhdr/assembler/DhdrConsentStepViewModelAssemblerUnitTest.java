@@ -182,6 +182,7 @@ class DhdrConsentStepViewModelAssemblerUnitTest {
             assertThat(view.loadSeconds()).isNull();
             assertThat(view.fixedEndSeconds()).isNull();
             assertThat(view.otherStartedAt()).isEmpty();
+            assertThat(view.otherRef()).isEmpty();
             assertThat(view.closeNotice()).isEmpty();
             assertThat(view.supersededNotice()).isEmpty();
             assertThat(view.search()).isNull();
@@ -236,7 +237,7 @@ class DhdrConsentStepViewModelAssemblerUnitTest {
                 case NOT_STARTED -> notStarted(DhdrConsentOverrideService.DETAIL_PATIENT_DATA_MISSING,
                         names(DhdrPatientIdentity.Item.values()));
                 case OUTCOME_RECORDED -> step(status).withFinalOutcome(DhdrConsentCodes.FinalOutcome.VIEWLET_ERROR);
-                case OTHER_SESSION_OPEN -> step(status).withOtherStartedAt(NOW.minusSeconds(600));
+                case OTHER_SESSION_OPEN -> step(status).withOtherSession(8L, NOW.minusSeconds(600));
                 default -> step(status);
             };
 
@@ -303,9 +304,10 @@ class DhdrConsentStepViewModelAssemblerUnitTest {
         @DisplayName("should show when the other session began and offer to take it over or cancel")
         void shouldOfferTakeOver_whenOtherSessionOpen() {
             DhdrConsentStepViewModel view = assemble(step(DhdrConsentStep.Status.OTHER_SESSION_OPEN)
-                    .withOtherStartedAt(Instant.parse("2026-12-08T14:05:00Z")));
+                    .withOtherSession(8L, Instant.parse("2026-12-08T14:05:00Z")));
 
             assertThat(view.otherStartedAt()).isEqualTo("2026-12-08 09:05");
+            assertThat(view.otherRef()).isEqualTo("8");
             assertThat(view.message()).isEqualTo(consent("msg.otherSession").replace("{0}", "2026-12-08 09:05"))
                     .contains("started 2026-12-08 09:05.");
             assertThat(view.level()).isEqualTo(DhdrNotice.WARNING);

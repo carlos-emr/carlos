@@ -504,7 +504,7 @@ class DhdrConsentActionsUnitTest {
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
             verify(consentService).continueContext(eq(request), eq(PROVIDER), eq(Locale.ENGLISH), same(available),
-                    eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, false)));
+                    eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, null)));
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode reply = json();
             assertThat(reply.get("status").asText()).isEqualTo("CONTEXT_FAILED");
@@ -519,14 +519,14 @@ class DhdrConsentActionsUnitTest {
         @Test
         @DisplayName("should close the other session when asked to take it over, and say so")
         void shouldTakeOverOtherSession_whenAsked() throws Exception {
-            posting("overrideRef", "7", "takeOver", "true");
+            posting("overrideRef", "7", "takeOver", "true", "takeOverRef", "8");
             continued(viewletReady(Instant.now().plusSeconds(600))
                     .withSupersededClose(DhdrConsentCodes.CloseStatus.ACKNOWLEDGED));
 
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
             verify(consentService).continueContext(any(), any(), any(), any(),
-                    eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, true)));
+                    eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, 8L)));
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(json().get("supersededNotice").asText()).isEqualTo(consent("msg.superseded.CLOSED"));
             assertThat(json().get("launchUrl").asText()).isEqualTo(LAUNCH_URL);
@@ -539,17 +539,26 @@ class DhdrConsentActionsUnitTest {
         void shouldOfferTakeOver_whenOtherSessionOpen() throws Exception {
             posting("overrideRef", "7", "takeOver", "false");
             continued(step(DhdrConsentStep.Status.OTHER_SESSION_OPEN)
-                    .withOtherStartedAt(Instant.parse("2026-12-08T14:05:00Z")));
+                    .withOtherSession(8L, Instant.parse("2026-12-08T14:05:00Z")));
 
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
             verify(consentService).continueContext(any(), any(), any(), any(),
-                    eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, false)));
+                    eq(new DhdrConsentContextCommand(DEMO, OVERRIDE, null)));
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(texts(json().get("actions"))).containsExactly("TAKE_OVER", "CANCEL");
             assertThat(json().get("otherStartedAt").asText()).isNotEmpty();
+            assertThat(json().get("otherRef").asText()).isEqualTo("8");
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.UPDATE, LogConst.CON_DHDR, "123", "123",
                     "consent context OTHER_SESSION_OPEN"));
+        }
+
+        @Test
+        @DisplayName("should refuse a take-over that does not name the other session, and send nothing")
+        void shouldRefuseTakeOver_whenOtherSessionNotNamed() throws Exception {
+            posting("overrideRef", "7", "takeOver", "true");
+
+            assertInvalid(action);
         }
 
         @ParameterizedTest

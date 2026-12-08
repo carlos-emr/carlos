@@ -27,15 +27,26 @@ package io.github.carlos_emr.carlos.integration.dhdr.command;
  *
  * @param demographicNo int the patient the request was authorised for
  * @param overrideId    long the decision
- * @param takeOver      boolean whether the user chose to close the other session and continue here
+ * @param takeOverId    Long the other session's decision the user chose to close and continue
+ *                      from, as the page was shown it, or {@code null} when this is not a take-over
  * @since 2026-12-08
  */
-public record DhdrConsentContextCommand(int demographicNo, long overrideId, boolean takeOver) {
+public record DhdrConsentContextCommand(int demographicNo, long overrideId, Long takeOverId) {
 
-    /** Requires a decision number. */
+    /** Requires a decision number, and a take-over to name another decision. */
     public DhdrConsentContextCommand {
         if (overrideId <= 0) {
             throw new IllegalArgumentException("a consent step names its decision");
         }
+        if (takeOverId != null && (takeOverId <= 0 || takeOverId == overrideId)) {
+            throw new IllegalArgumentException("a take-over names the other session's decision");
+        }
+    }
+
+    /**
+     * @return boolean whether the user chose to close the other session and continue here
+     */
+    public boolean takeOver() {
+        return takeOverId != null;
     }
 }

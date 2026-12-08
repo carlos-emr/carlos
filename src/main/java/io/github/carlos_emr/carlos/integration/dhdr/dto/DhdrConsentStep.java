@@ -42,6 +42,7 @@ import java.util.Objects;
  * @param usableUntil     Instant when the ONE ID connection can no longer be used
  * @param limits          DhdrSessionLimits when the CARLOS session ends for inactivity, or at the latest
  * @param otherStartedAt  Instant when the user's other open consent session began
+ * @param otherOverrideId Long that other session's decision, which a take-over must name
  * @param supersededClose DhdrConsentCodes.CloseStatus what became of a taken-over session's close
  * @param closeStatus     DhdrConsentCodes.CloseStatus what became of this session's close
  * @param message         PcoiViewletMessage the codes the viewlet returned
@@ -60,6 +61,7 @@ public record DhdrConsentStep(
         Instant usableUntil,
         DhdrSessionLimits limits,
         Instant otherStartedAt,
+        Long otherOverrideId,
         DhdrConsentCodes.CloseStatus supersededClose,
         DhdrConsentCodes.CloseStatus closeStatus,
         PcoiViewletMessage message,
@@ -129,7 +131,7 @@ public record DhdrConsentStep(
      */
     public static DhdrConsentStep of(Status status, Long overrideId) {
         return new DhdrConsentStep(status, overrideId, null, null, null, List.of(), null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     /**
@@ -145,7 +147,8 @@ public record DhdrConsentStep(
      */
     public DhdrConsentStep withDecision(DhdrConsentCodes.Decision decision) {
         return new DhdrConsentStep(status, overrideId, decision, finalOutcome, detail, missingItems, failedEvent,
-                launch, usableUntil, limits, otherStartedAt, supersededClose, closeStatus, message, search);
+                launch, usableUntil, limits, otherStartedAt, otherOverrideId,
+                supersededClose, closeStatus, message, search);
     }
 
     /**
@@ -154,7 +157,8 @@ public record DhdrConsentStep(
      */
     public DhdrConsentStep withFinalOutcome(DhdrConsentCodes.FinalOutcome outcome) {
         return new DhdrConsentStep(status, overrideId, decision, outcome, detail, missingItems, failedEvent,
-                launch, usableUntil, limits, otherStartedAt, supersededClose, closeStatus, message, search);
+                launch, usableUntil, limits, otherStartedAt, otherOverrideId,
+                supersededClose, closeStatus, message, search);
     }
 
     /**
@@ -164,7 +168,8 @@ public record DhdrConsentStep(
      */
     public DhdrConsentStep withDetail(String why, List<String> items) {
         return new DhdrConsentStep(status, overrideId, decision, finalOutcome, why, items, failedEvent,
-                launch, usableUntil, limits, otherStartedAt, supersededClose, closeStatus, message, search);
+                launch, usableUntil, limits, otherStartedAt, otherOverrideId,
+                supersededClose, closeStatus, message, search);
     }
 
     /**
@@ -173,7 +178,8 @@ public record DhdrConsentStep(
      */
     public DhdrConsentStep withFailedEvent(CmsEventResult event) {
         return new DhdrConsentStep(status, overrideId, decision, finalOutcome, detail, missingItems, event,
-                launch, usableUntil, limits, otherStartedAt, supersededClose, closeStatus, message, search);
+                launch, usableUntil, limits, otherStartedAt, otherOverrideId,
+                supersededClose, closeStatus, message, search);
     }
 
     /**
@@ -184,16 +190,21 @@ public record DhdrConsentStep(
      */
     public DhdrConsentStep withLaunch(PcoiViewletLaunch viewlet, Instant until, DhdrSessionLimits session) {
         return new DhdrConsentStep(status, overrideId, decision, finalOutcome, detail, missingItems, failedEvent,
-                viewlet, until, session, otherStartedAt, supersededClose, closeStatus, message, search);
+                viewlet, until, session, otherStartedAt, otherOverrideId,
+                supersededClose, closeStatus, message, search);
     }
 
     /**
-     * @param startedAt Instant when the other session began
-     * @return DhdrConsentStep a copy carrying it
+     * The user's other open consent session, which the page offers to take over. A take-over names
+     * it, so that only the session the user was shown is closed (section 6.2).
+     *
+     * @param otherId   long that session's decision
+     * @param startedAt Instant when that session began
+     * @return DhdrConsentStep a copy carrying both
      */
-    public DhdrConsentStep withOtherStartedAt(Instant startedAt) {
+    public DhdrConsentStep withOtherSession(long otherId, Instant startedAt) {
         return new DhdrConsentStep(status, overrideId, decision, finalOutcome, detail, missingItems, failedEvent,
-                launch, usableUntil, limits, startedAt, supersededClose, closeStatus, message, search);
+                launch, usableUntil, limits, startedAt, otherId, supersededClose, closeStatus, message, search);
     }
 
     /**
@@ -202,7 +213,7 @@ public record DhdrConsentStep(
      */
     public DhdrConsentStep withSupersededClose(DhdrConsentCodes.CloseStatus taken) {
         return new DhdrConsentStep(status, overrideId, decision, finalOutcome, detail, missingItems, failedEvent,
-                launch, usableUntil, limits, otherStartedAt, taken, closeStatus, message, search);
+                launch, usableUntil, limits, otherStartedAt, otherOverrideId, taken, closeStatus, message, search);
     }
 
     /**
@@ -214,7 +225,7 @@ public record DhdrConsentStep(
     public DhdrConsentStep withOutcome(DhdrConsentCodes.CloseStatus close, PcoiViewletMessage codes,
             DhdrSearchResult resumed) {
         return new DhdrConsentStep(status, overrideId, decision, finalOutcome, detail, missingItems, failedEvent,
-                launch, usableUntil, limits, otherStartedAt, supersededClose, close, codes, resumed);
+                launch, usableUntil, limits, otherStartedAt, otherOverrideId, supersededClose, close, codes, resumed);
     }
 
     @Override
