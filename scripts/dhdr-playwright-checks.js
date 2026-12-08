@@ -1902,6 +1902,8 @@ async function run(browser) {
         await consent.locator('#dhdrViewletModal').waitFor({state: 'visible'});
         await consent.waitForFunction((words) => document.getElementById('dhdrViewletNotice').textContent
           .includes(words), label('dhdr.history.consent.msg.superseded.FAILED'));
+        await consent.waitForFunction((words) => document.getElementById('dhdrAnnouncer').textContent === words,
+          label('dhdr.history.consent.msg.superseded.FAILED'));
         await until(() => attempts('ovr-over-viewlet').length === 1, 'the load record');
         await consent.locator('#dhdrViewletClose').click();
         await until(() => outcomes('ovr-over-viewlet').length === 1, 'the close report');
@@ -1941,8 +1943,13 @@ async function run(browser) {
         await tryAgain.click();
         await until(() => calls('dhdr/consentContext').some((call) => call.params.overrideRef[0] === 'ovr-held-recorded'),
           'Try again');
+        // The session check's answer is read before Try again's, so the take-over is held for it.
+        const checked = consent.waitForResponse((response) => response.url().includes('/dhdr/consentSession'));
         sessionCheck.open();
-        await consent.waitForTimeout(300);
+        await (await checked).finished();
+        for (let turn = 0; turn < 5; turn++) {
+          await consent.evaluate(() => Promise.resolve());
+        }
         retry.open();
         await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
         await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotices').textContent
@@ -1955,6 +1962,121 @@ async function run(browser) {
         retry.open();
         state.sessionReply = null;
         state.contextReply = null;
+      }
+      await consent.close();
+    });
+
+    await check('a second Continue answered with a conflict ends the step; a take-over its report finds is what is said', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      try {
+        // The first Continue's answer was lost; the server answers the second with the Continue it recorded.
+        state.searchReplies.push(blockedSearch('ref-second-continue'));
+        state.decisionReply = () => consentStep({status: 'CONFLICT', overrideRef: 'ovr-second-continue',
+          decision: 'CONTINUE', level: 'warning', message: label('dhdr.history.consent.msg.CONFLICT'),
+          actions: ['SEARCH_AGAIN']});
+        // Meanwhile another window took the step over: the report is answered as the take-over's.
+        state.outcomeReply = (params) => consentStep({status: 'OUTCOME_RECORDED', overrideRef: params.overrideRef[0],
+          decision: 'CONTINUE', finalOutcome: 'SUPERSEDED', level: 'warning',
+          message: label('dhdr.history.consent.msg.outcome.SUPERSEDED'), actions: ['SEARCH_AGAIN']});
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        await until(() => outcomes('ovr-second-continue').length === 1, 'the ending of the step');
+        assert.deepEqual(outcomes('ovr-second-continue'), ['CONTEXT_ABANDONED']);
+        await consent.locator('#dhdrConsentModal').waitFor({state: 'hidden'});
+        await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotices').textContent
+          .includes(words), label('dhdr.history.consent.msg.outcome.SUPERSEDED'));
+        assert(!(await consent.locator('#dhdrConsentNotices').textContent())
+          .includes(label('dhdr.history.consent.msg.CONFLICT')), 'the page gave its own reason for a step taken over');
+        consoleWatch.assertClean([/status of 409/]);
+      } finally {
+        state.outcomeReply = null;
+      }
+      await consent.close();
+    });
+
+    await check('a take-over answered as taken over itself still says what became of the other session\'s close', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      try {
+        state.searchReplies.push(blockedSearch('ref-over-over'));
+        state.decisionReply = offeredTakeOver('ovr-over-over');
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        // The take-over closed the other session, whose close failed; then a third window took this
+        // step over before its own close could be sent, which the page's report sends.
+        state.contextReply = () => consentStep({status: 'FINISHED', overrideRef: 'ovr-over-over', decision: 'CONTINUE',
+          finalOutcome: 'SUPERSEDED', level: 'warning', message: label('dhdr.history.consent.msg.FINISHED'),
+          actions: ['SEARCH_AGAIN'], supersededNotice: label('dhdr.history.consent.msg.superseded.FAILED')});
+        await consent.locator('#dhdrConsentNotice [data-consent-action="TAKE_OVER"]').click();
+        await until(() => outcomes('ovr-over-over').length === 1, 'the take-over report');
+        assert.deepEqual(outcomes('ovr-over-over'), ['SUPERSEDED']);
+        await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotices').textContent
+          .includes(words), label('dhdr.history.consent.msg.outcome.SUPERSEDED'));
+        assert((await consent.locator('#dhdrConsentNotices').textContent())
+          .includes(label('dhdr.history.consent.msg.superseded.FAILED')), 'what became of the other session\'s close was lost');
+        consoleWatch.assertClean([/status of 409/]);
+      } finally {
+        state.contextReply = null;
+      }
+      await consent.close();
+    });
+
+    await check('a take-over\'s close notice stays in the viewlet window when a blocked load replaces its notice', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      try {
+        state.searchReplies.push(blockedSearch('ref-kept'));
+        state.decisionReply = offeredTakeOver('ovr-kept');
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        state.contextReply = () => viewletReady('ovr-kept', {launchUrl: `${state.oneIdOrigin}/viewlet`,
+          loadSeconds: 5, supersededNotice: label('dhdr.history.consent.msg.superseded.FAILED')});
+        await consent.locator('#dhdrConsentNotice [data-consent-action="TAKE_OVER"]').click();
+        await until(() => attempts('ovr-kept').length >= 1, 'the blocked load');
+        const notice = await consent.locator('#dhdrViewletNotice').textContent();
+        assert(notice.includes(label('dhdr.history.consent.msg.superseded.FAILED')),
+          'the blocked load\'s notice replaced what became of the other session\'s close');
+        assert(notice.includes(state.oneIdOrigin), 'the blocked load was not shown');
+        await until(() => outcomes('ovr-kept').length === 1, 'the NOT_LOADED report', 15000);
+        assert.deepEqual(outcomes('ovr-kept'), ['NOT_LOADED']);
+        await consent.locator('#dhdrViewletModal').waitFor({state: 'hidden'});
+        consoleWatch.assertClean([/Refused to frame/, /Content Security Policy/]);
+      } finally {
+        state.contextReply = null;
+      }
+      await consent.close();
+    });
+
+    await check('a take-over answered with another offer is still announced to the other windows', async () => {
+      const {page: consent, console: consoleWatch} = await openHistory(context);
+      const listener = await context.newPage();
+      await listener.goto(`${appOrigin}${CONTEXT}/dhdr/resume`);
+      await listener.evaluate((name) => {
+        window.heard = [];
+        new BroadcastChannel(name).addEventListener('message', (event) => window.heard.push(event.data));
+      }, `carlos_dhdr_consent_${CONTEXT}`);
+      try {
+        state.searchReplies.push(blockedSearch('ref-offer-again'));
+        state.decisionReply = offeredTakeOver('ovr-offer-again');
+        await search(consent);
+        await consent.locator('[data-consent-decision="CONTINUE"]').click();
+        // The session offered was taken over and its close sent; by then another was open, which is
+        // offered in turn.
+        state.contextReply = () => consentStep({status: 'OTHER_SESSION_OPEN', overrideRef: 'ovr-offer-again',
+          decision: 'CONTINUE', level: 'warning', message: 'FAKE another window has a consent session open',
+          actions: ['TAKE_OVER', 'CANCEL'], otherRef: 'ovr-third-window',
+          supersededNotice: label('dhdr.history.consent.msg.superseded.CLOSED')});
+        await consent.locator('#dhdrConsentNotice [data-consent-action="TAKE_OVER"]').click();
+        await consent.waitForFunction((words) => document.getElementById('dhdrConsentNotice').textContent
+          .includes(words), label('dhdr.history.consent.msg.superseded.CLOSED'));
+        // The notice is said as it is shown, with what became of the other session's close.
+        await consent.waitForFunction((words) => document.getElementById('dhdrAnnouncer').textContent === words,
+          `FAKE another window has a consent session open ${label('dhdr.history.consent.msg.superseded.CLOSED')}`);
+        await listener.waitForFunction(() => window.heard.length === 1);
+        await consent.locator('#dhdrConsentNotice [data-consent-action="CANCEL"]').click();
+        await until(() => outcomes('ovr-offer-again').length === 1, 'the cancel report');
+        consoleWatch.assertClean();
+      } finally {
+        state.contextReply = null;
+        await listener.close();
       }
       await consent.close();
     });

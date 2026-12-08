@@ -294,8 +294,9 @@ public class DhdrConsentOverridePersister {
     }
 
     /**
-     * Gives back a claim that sent nothing (the time left did not allow the call): the close is
-     * recorded as it was before the claim. A row another request changed since is left alone.
+     * Gives back a claim that sent nothing (no time left for the call, the gateway busy or
+     * refusing it, the grant changed): the close is recorded as it was before the claim. A row
+     * another request changed since is left alone.
      *
      * @param overrideId long the decision
      * @param version    long the version {@link #claimClose} returned

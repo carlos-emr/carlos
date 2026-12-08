@@ -1214,6 +1214,74 @@ class DhdrConsentOverrideServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should send the own close, with no call held back, when one more call still fits the budget")
+        void shouldSendOwnClose_whenOneCallStillFits() {
+            DhdrConsentOverride start = given(row(OVERRIDE_ID, Decision.CONTINUE));
+            DhdrConsentOverride taken = supersededRow(CloseStatus.NOT_SENT);
+            when(loader.findOwned(OVERRIDE_ID, PROVIDER, DEMOGRAPHIC)).thenReturn(Optional.of(start), Optional.of(taken));
+            when(loader.findLatestOpenedUnder(GRANT, PROVIDER, null)).thenReturn(Optional.of(taken));
+            // One call of 150 seconds fits what is left of the 240-second budget; two do not.
+            OneIdLaunchContext context = connection.context();
+            when(gatewayService.connect(request)).thenReturn(new DhdrConnection(DhdrConnection.State.READY, context,
+                    "client-fake", Duration.ofSeconds(150)));
+            when(contextManagement.patientOpen(any(), anyString(), any(), anyInt(), any())).thenAnswer(call -> {
+                call.<CmsCallScope>getArgument(0).recordCall();
+                rows.put(OVERRIDE_ID, taken);
+                return acknowledged(CmsEvents.PATIENT_OPEN);
+            });
+
+            DhdrConsentStep step = continueStep(false);
+
+            assertThat(step.status()).isEqualTo(Status.OUTCOME_RECORDED);
+            assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.SUPERSEDED);
+            assertThat(step.closeStatus()).isEqualTo(CloseStatus.ACKNOWLEDGED);
+            verify(contextManagement).patientClose(any(CmsCallScope.class), eq(TOPIC), any(CmsPatientContext.class),
+                    eq(DEMOGRAPHIC), eq(CmsAttempts.once(0)));
+        }
+
+        @Test
+        @DisplayName("should send the step's own close when its consent targets went unanswered and it was taken over"
+                + " meanwhile")
+        void shouldSendOwnClose_whenTargetsGoUnansweredAfterTakeOver() {
+            DhdrConsentOverride start = given(row(OVERRIDE_ID, Decision.CONTINUE));
+            DhdrConsentOverride taken = supersededRow(CloseStatus.NOT_SENT);
+            when(loader.findOwned(OVERRIDE_ID, PROVIDER, DEMOGRAPHIC))
+                    .thenReturn(Optional.of(start), Optional.of(start), Optional.of(taken));
+            when(loader.findLatestOpenedUnder(GRANT, PROVIDER, null)).thenReturn(Optional.of(taken));
+            when(contextManagement.consentTargetChange(any(), anyString(), anyString(), anyInt())).thenAnswer(call -> {
+                rows.put(OVERRIDE_ID, taken); // another browser took the step over meanwhile
+                return answered(CmsEvents.CONSENT_TARGET_CHANGE, Outcome.UNEXPECTED_REPLY, 1);
+            });
+
+            DhdrConsentStep step = continueStep(false);
+
+            assertThat(step.status()).isEqualTo(Status.OUTCOME_RECORDED);
+            assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.SUPERSEDED);
+            assertThat(step.closeStatus()).isEqualTo(CloseStatus.ACKNOWLEDGED);
+            verify(persister).claimClose(OVERRIDE_ID, 4L, PROVIDER, NOW);
+            verify(contextManagement, times(1)).patientClose(any(), anyString(), any(), anyInt(), any());
+            verify(persister, never()).markViewletReady(anyLong(), anyLong(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("should answer finished when Patient-open was refused after the page had ended the step")
+        void shouldAnswerFinished_whenPatientOpenIsRefusedAfterStepEnded() {
+            DhdrConsentOverride start = given(row(OVERRIDE_ID, Decision.CONTINUE));
+            DhdrConsentOverride ended = finished(opened(State.CONTEXT_PENDING), FinalOutcome.CONTEXT_ABANDONED);
+            when(loader.findOwned(OVERRIDE_ID, PROVIDER, DEMOGRAPHIC)).thenReturn(Optional.of(start), Optional.of(ended));
+            when(contextManagement.patientOpen(any(), anyString(), any(), anyInt(), any()))
+                    .thenReturn(answered(CmsEvents.PATIENT_OPEN, Outcome.REFUSED, 1));
+
+            DhdrConsentStep step = continueStep(false);
+
+            assertThat(step.status()).isEqualTo(Status.FINISHED);
+            assertThat(step.status().httpStatus()).isEqualTo(409);
+            assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.CONTEXT_ABANDONED);
+            verify(contextManagement, never()).patientClose(any(), anyString(), any(), anyInt(), any());
+            verify(contextManagement, never()).consentTargetChange(any(), anyString(), anyString(), anyInt());
+        }
+
+        @Test
         @DisplayName("should send the close of a session opened before, when its open write finds it taken over")
         void shouldSendOwnClose_whenOpenWriteFindsStepTakenOver() {
             DhdrConsentOverride start = given(opened(State.CONTEXT_PENDING));
@@ -1412,6 +1480,32 @@ class DhdrConsentOverrideServiceUnitTest {
             verify(persister, never()).recordCloseStatus(anyLong(), any(), anyString(), any());
             verify(persister).releaseClose(EARLIER_ID, 5L, earlierClose, PROVIDER, NOW);
             assertThat(rows.get(EARLIER_ID).getPatientCloseStatus()).isEqualTo(earlierClose.name());
+        }
+
+        @Test
+        @DisplayName("should not claim the earlier close when the budget has room for one more call but not two")
+        void shouldNotClaimEarlierClose_whenBudgetHasNoRoomForBoth() {
+            given(row(OVERRIDE_ID, Decision.CONTINUE));
+            earlierSession(CloseStatus.NOT_SENT);
+            // One call of 150 seconds fits what is left of the 240-second budget; the close and the
+            // second Patient-open after it do not.
+            OneIdLaunchContext context = connection.context();
+            when(gatewayService.connect(request)).thenReturn(new DhdrConnection(DhdrConnection.State.READY, context,
+                    "client-fake", Duration.ofSeconds(150)));
+            CmsEventResult refused = answered(CmsEvents.PATIENT_OPEN, Outcome.REFUSED, 1);
+            when(contextManagement.patientOpen(any(), anyString(), any(), anyInt(), any())).thenAnswer(call -> {
+                call.<CmsCallScope>getArgument(0).recordCall();
+                return refused;
+            });
+
+            DhdrConsentStep step = continueStep(false);
+
+            assertThat(step.status()).isEqualTo(Status.PATIENT_OPEN_REFUSED);
+            assertThat(step.failedEvent()).isEqualTo(refused);
+            verify(persister, never()).claimClose(anyLong(), anyLong(), anyString(), any());
+            verify(contextManagement, never()).patientClose(any(), anyString(), any(), anyInt(), any());
+            verify(contextManagement, times(1)).patientOpen(any(), anyString(), any(), anyInt(), any());
+            assertThat(rows.get(EARLIER_ID).getPatientCloseStatus()).isEqualTo(CloseStatus.NOT_SENT.name());
         }
 
         @Test
@@ -1985,6 +2079,41 @@ class DhdrConsentOverrideServiceUnitTest {
             assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.SUPERSEDED);
             assertThat(step.closeStatus()).isNull();
             verifyNoInteractions(contextManagement, searchService);
+            // The row read again still owes the close, so the claim is tried again, a bounded number of times.
+            verify(persister, times(DhdrConsentOverrideService.RACE_RETRIES + 1))
+                    .claimClose(anyLong(), anyLong(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("should send the close itself when the claim it lost was given back by a report that sent nothing")
+        void shouldSendSupersededClose_whenLostClaimWasGivenBack() {
+            DhdrConsentOverride row = given(supersededRow(CloseStatus.NOT_SENT));
+            when(loader.findLatestOpenedUnder(GRANT, PROVIDER, null)).thenReturn(Optional.of(row));
+            when(loader.findOwned(OVERRIDE_ID, PROVIDER, DEMOGRAPHIC))
+                    .thenAnswer(call -> Optional.of(rows.get(OVERRIDE_ID)));
+            // Another report claimed the close after this one read the row, sent nothing and gave it back.
+            DhdrConsentOverride givenBack = copy(row);
+            givenBack.setVersion(6L);
+            doAnswer(call -> {
+                rows.put(OVERRIDE_ID, givenBack);
+                return Optional.empty();
+            }).doAnswer(call -> versioned(call,
+                    stored -> CloseStatus.NOT_SENT.name().equals(stored.getPatientCloseStatus()),
+                    stored -> stored.setPatientCloseStatus(CloseStatus.FAILED.name())))
+                    .when(persister).claimClose(anyLong(), anyLong(), anyString(), any());
+
+            DhdrConsentStep step = reportOutcome(Ending.SUPERSEDED, PcoiViewletMessage.NONE);
+
+            assertThat(step.status()).isEqualTo(Status.OUTCOME_RECORDED);
+            assertThat(step.finalOutcome()).isEqualTo(FinalOutcome.SUPERSEDED);
+            assertThat(step.closeStatus()).isEqualTo(CloseStatus.ACKNOWLEDGED);
+            InOrder order = inOrder(persister, contextManagement);
+            order.verify(persister).claimClose(OVERRIDE_ID, 4L, PROVIDER, NOW);
+            order.verify(persister).claimClose(OVERRIDE_ID, 6L, PROVIDER, NOW);
+            order.verify(contextManagement).patientClose(any(CmsCallScope.class), eq(TOPIC),
+                    any(CmsPatientContext.class), eq(DEMOGRAPHIC), eq(CmsAttempts.once(0)));
+            order.verify(persister).recordCloseStatus(OVERRIDE_ID, CloseStatus.ACKNOWLEDGED, PROVIDER, NOW);
+            verify(contextManagement, times(1)).patientClose(any(), anyString(), any(), anyInt(), any());
         }
 
         @Test

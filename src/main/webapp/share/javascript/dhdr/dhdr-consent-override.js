@@ -288,8 +288,13 @@
             if (notice.level === 'danger') {
                 window.CarlosDhdrViews.dropPassing(doc.getElementById('dhdrAnnouncer'));
             } else {
-                announce(notice.text);
+                announce(spokenText(notice));
             }
+        }
+
+        /** What a notice says aloud: its text, then what became of a close, as it is shown. */
+        function spokenText(notice) {
+            return [notice.text].concat(notice.extra || []).filter(Boolean).join(' ');
         }
 
         function clockTime(ms) {
@@ -769,6 +774,7 @@
                 }
                 mine.decision = 'CONTINUE';
                 mine.open = true;
+                keepTakeOverNotice(mine, answer);
                 reportEnding(deferred, null);
                 return true;
             }
@@ -838,8 +844,27 @@
             finishStep();
             closePrompt();
             viewletModal.hide();
-            showPageNotice(noticeFor(answer, ['SEARCH_AGAIN']));
+            showPageNotice(withTakeOverNotice(noticeFor(answer, ['SEARCH_AGAIN']), ended));
             openWaitingPrompt(ended);
+        }
+
+        /**
+         * An answer that a report of the step's ending replaces, unshown, can be a take-over's: what
+         * it said of the other session's close is kept, and said with the report's answer.
+         */
+        function keepTakeOverNotice(mine, answer) {
+            if (answer && answer.supersededNotice) {
+                mine.takeOverNotice = answer.supersededNotice;
+            }
+        }
+
+        /** @return {Object} the notice, with what a replaced take-over answer said of its close */
+        function withTakeOverNotice(notice, ended) {
+            var kept = ended && ended.takeOverNotice;
+            if (kept && notice.extra.indexOf(kept) < 0) {
+                notice.extra = notice.extra.concat([kept]);
+            }
+            return notice;
         }
 
         /** Opens the prompt for a search that ran while the step that has now ended was ending. */
@@ -860,6 +885,7 @@
                 startPolling();
             }
             if (takenOver(answer) && step.open) {
+                keepTakeOverNotice(step, answer);
                 reportTakenOver();
                 return;
             }
@@ -878,8 +904,8 @@
                     openViewlet(answer);
                     if (answer.supersededNotice) {
                         // A take-over that went on to the viewlet: what became of the other
-                        // session's close is said in the window the user now sees (section 6.2).
-                        viewletNotice.appendChild(noticeElement({level: 'info', text: answer.supersededNotice}));
+                        // session's close is said in the window the user now sees (section 6.2),
+                        // which keeps it (openViewlet).
                         announce(answer.supersededNotice);
                     }
                     return;
@@ -918,10 +944,11 @@
                     // NOT_FOUND
                     if (answer.status === 'CONFLICT' && answer.decision === 'CONTINUE' && !answer.finalOutcome
                             && ended.open) {
-                        // Another request for this step is under way (a Continue sent again
-                        // while the first still ran) and may open a session this page cannot
-                        // show. The step is ended and reported, so that session is closed, and
-                        // the page says why it ended (section 6.2).
+                        // Another request changed this step first: one still under way (a Continue
+                        // or a context request sent again while the first ran) may open a session
+                        // this page cannot show, and a take-over may have lost to another. The step
+                        // is ended and reported, so any session it holds is closed, and the page
+                        // says why it ended (section 6.2).
                         ended.endedBecause = noticeFor(answer, ['SEARCH_AGAIN']);
                         reportEnding('CONTEXT_ABANDONED', null);
                         return;
@@ -937,14 +964,16 @@
             closePrompt();
             viewletModal.hide();
             var notice = noticeFor(answer);
-            if (ended.endedBecause) {
+            if (ended.endedBecause && answer.finalOutcome === 'CONTEXT_ABANDONED') {
                 // The page ended the step for a reason of its own: that reason is what it says,
-                // with what became of the close.
+                // with what became of the close. A step that ended otherwise meanwhile (taken over)
+                // says how it ended instead.
                 notice = Object.assign({}, ended.endedBecause,
                     {extra: ended.endedBecause.extra.concat(notice.extra)});
             } else if (answer.toast) {
                 showToast(answer.message);
             }
+            withTakeOverNotice(notice, ended);
             if (message && message.reasons.length) {
                 notice.reasons = message.reasons;
             }
@@ -961,7 +990,7 @@
                 // when the block still stands. A danger notice is an alert, read by itself.
                 ended.waiting = null;
                 history.showConsentSearch(search, ended.period,
-                    shown && notice.level !== 'danger' ? notice.text : '');
+                    shown && notice.level !== 'danger' ? spokenText(notice) : '');
             } else {
                 openWaitingPrompt(ended);
             }
@@ -1036,7 +1065,7 @@
                 setDeciding(false);
                 showWorking('consent.label.ending');
             } else if (!again && viewletModal.isAsked()) {
-                viewletNotice.textContent = '';
+                showViewletNotice(null);
                 loading.hidden = false;
                 loadingText.textContent = text('consent.label.ending');
                 announce(loadingText.textContent, true);
@@ -1077,12 +1106,28 @@
                 loadTimer: null,
                 settleTimer: null,
                 connectionEndedShown: false,
-                warned: false
+                warned: false,
+                kept: answer.supersededNotice ? {level: 'info', text: answer.supersededNotice} : null
             };
-            viewletNotice.textContent = '';
+            showViewletNotice(null);
             viewletModal.show();
             startTicking();
             loadAttempt();
+        }
+
+        /**
+         * Replaces what the viewlet window says. A notice the step keeps there, what became of the
+         * other session's close after a take-over, stays above whatever replaces it.
+         */
+        function showViewletNotice(notice) {
+            viewletNotice.textContent = '';
+            var kept = step && step.viewlet && step.viewlet.kept;
+            if (kept) {
+                viewletNotice.appendChild(noticeElement(kept));
+            }
+            if (notice) {
+                viewletNotice.appendChild(noticeElement(notice));
+            }
         }
 
         function stopViewlet() {
@@ -1211,18 +1256,16 @@
             if (viewlet.loaded) {
                 // The viewlet navigated to an origin the page does not allow: shown, and the user
                 // chooses between Reload and Close.
-                viewletNotice.textContent = '';
-                viewletNotice.appendChild(noticeElement({level: 'danger',
-                    text: text('consent.msg.viewletBlocked', [blocked || event.blockedURI || ''])}));
+                showViewletNotice({level: 'danger',
+                    text: text('consent.msg.viewletBlocked', [blocked || event.blockedURI || ''])});
                 if (viewlet.recorded) {
                     recordAttempt(viewlet.attempt, 'BLOCKED', blocked);
                 }
                 return;
             }
             viewlet.blockedOrigin = blocked || 'blocked';
-            viewletNotice.textContent = '';
-            viewletNotice.appendChild(noticeElement({level: 'warning',
-                text: text('consent.msg.viewletBlocked', [blocked || event.blockedURI || ''])}));
+            showViewletNotice({level: 'warning',
+                text: text('consent.msg.viewletBlocked', [blocked || event.blockedURI || ''])});
             loadFailed(viewlet.attempt, viewlet.recorded, 'BLOCKED', blocked);
         }
 
@@ -1343,8 +1386,7 @@
                     stopPolling();
                     var ended = {level: 'danger', text: text('consent.msg.sessionEnded')};
                     if (viewletModal.isAsked()) {
-                        viewletNotice.textContent = '';
-                        viewletNotice.appendChild(noticeElement(ended));
+                        showViewletNotice(ended);
                     } else if (promptModal.isAsked()) {
                         var shown = mine.lastNotice && mine.lastNotice.actions;
                         ended.actions = shown && shown.length ? shown : ['CANCEL'];
@@ -1524,7 +1566,7 @@
         pageNotices.addEventListener('click', onAction);
         doc.getElementById('dhdrViewletReload').addEventListener('click', function () {
             if (step && step.viewlet && !step.reported && !step.ending) {
-                viewletNotice.textContent = '';
+                showViewletNotice(null);
                 loadAttempt();
             }
         });

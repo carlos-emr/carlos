@@ -429,7 +429,7 @@ public class DhdrConsentOverrideService {
 
         CmsEventResult userContext = contextManagement.establishUserContext(scope, user);
         if (!userContext.isAcknowledged()) {
-            return contextFailed(scope, row, userContext, supersededClose, providerNo);
+            return contextFailed(scope, row, identity, userContext, supersededClose, providerNo);
         }
         String topic = userContext.hubTopic();
 
@@ -471,13 +471,14 @@ public class DhdrConsentOverrideService {
                 open = again.get();
             }
             if (open.outcome() == CmsEventResult.Outcome.REFUSED) {
-                return DhdrConsentStep.of(DhdrConsentStep.Status.PATIENT_OPEN_REFUSED, row.getId())
-                        .withDecision(DhdrConsentCodes.Decision.CONTINUE).withFailedEvent(open)
-                        .withSupersededClose(supersededClose);
+                return stillOpen(scope, row, identity, providerNo, supersededClose,
+                        DhdrConsentStep.of(DhdrConsentStep.Status.PATIENT_OPEN_REFUSED, row.getId())
+                                .withDecision(DhdrConsentCodes.Decision.CONTINUE).withFailedEvent(open)
+                                .withSupersededClose(supersededClose));
             }
         }
         if (!open.isAcknowledged()) {
-            return contextFailed(scope, row, open, supersededClose, providerNo);
+            return contextFailed(scope, row, identity, open, supersededClose, providerNo);
         }
         // The step may have ended while Patient-open was on its way: the consent targets are not
         // sent for a session that is over.
@@ -489,7 +490,7 @@ public class DhdrConsentOverrideService {
         CmsEventResult targets = contextManagement.consentTargetChange(scope, topic,
                 String.join(",", settings.consentTargets()), demographicNo);
         if (!targets.isAcknowledged()) {
-            return contextFailed(scope, row, targets, supersededClose, providerNo);
+            return contextFailed(scope, row, identity, targets, supersededClose, providerNo);
         }
 
         // Every event was acknowledged (CM05.01): the viewlet may open.
@@ -514,9 +515,10 @@ public class DhdrConsentOverrideService {
      * another window took it over: a take-over from another browser runs under another grant and
      * cannot send this session's close, while this request holds the grant its patient was opened
      * under, so the close is sent here by the superseded window's own rule (section 6.2), within
-     * this request's time budget and with the patient its {@code Patient-open} carried. When the
-     * budget has no room left for it, the answer says only that the step was taken over: the page
-     * reports that, and its report sends the close under a budget of its own.
+     * this request's time budget and with the patient its {@code Patient-open} carried. When it
+     * could not be sent (no room left in the budget, the gateway busy or refusing the call), the
+     * answer says only that the step was taken over: the page reports that, and its report sends
+     * the close under a budget of its own.
      *
      * @param scope    CmsCallScope this sequence's calls
      * @param identity DhdrPatientIdentity the patient this sequence opened
@@ -657,8 +659,8 @@ public class DhdrConsentOverrideService {
                         DhdrConsentCodes.CloseStatus.NOT_SENT, providerNo, now));
     }
 
-    private DhdrConsentStep contextFailed(CmsCallScope scope, DhdrConsentOverride row, CmsEventResult failed,
-            DhdrConsentCodes.CloseStatus supersededClose, String providerNo) {
+    private DhdrConsentStep contextFailed(CmsCallScope scope, DhdrConsentOverride row, DhdrPatientIdentity identity,
+            CmsEventResult failed, DhdrConsentCodes.CloseStatus supersededClose, String providerNo) {
         Instant now = clock.instant();
         if (failed.outcome() == CmsEventResult.Outcome.CONNECTION_CHANGED) {
             return connectionChanged(row, providerNo, now).withFailedEvent(failed)
@@ -677,9 +679,27 @@ public class DhdrConsentOverrideService {
                     .withFailedEvent(failed).withSupersededClose(supersededClose);
         }
         // The decision stays open: the user may try again (CM05.01) or cancel.
-        return DhdrConsentStep.of(DhdrConsentStep.Status.CONTEXT_FAILED, row.getId())
-                .withDecision(DhdrConsentCodes.Decision.CONTINUE).withFailedEvent(failed)
-                .withSupersededClose(supersededClose);
+        return stillOpen(scope, row, identity, providerNo, supersededClose,
+                DhdrConsentStep.of(DhdrConsentStep.Status.CONTEXT_FAILED, row.getId())
+                        .withDecision(DhdrConsentCodes.Decision.CONTINUE).withFailedEvent(failed)
+                        .withSupersededClose(supersededClose));
+    }
+
+    /**
+     * An event of the sequence that was not acknowledged leaves the step open, for Try again or
+     * Cancel, unless another request ended it while the event was on its way (a report, a
+     * take-over): the answer is then that ending, as when it is found between two events
+     * (section 6.2), so a take-over's close is sent by the request that holds its grant.
+     *
+     * @param open DhdrConsentStep the answer for a step that is still open
+     */
+    private DhdrConsentStep stillOpen(CmsCallScope scope, DhdrConsentOverride row, DhdrPatientIdentity identity,
+            String providerNo, DhdrConsentCodes.CloseStatus supersededClose, DhdrConsentStep open) {
+        Optional<DhdrConsentOverride> current = loader.findOwned(row.getId(), providerNo, row.getDemographicNo());
+        if (current.isPresent() && current.get().getFinalOutcome() == null) {
+            return open;
+        }
+        return endedDuringSequence(scope, identity, providerNo, current, supersededClose);
     }
 
     private DhdrConsentStep viewletReady(HttpServletRequest request, CmsCallScope scope, DhdrConsentOverride row,
@@ -952,10 +972,19 @@ public class DhdrConsentOverrideService {
      * @param row      DhdrConsentOverride the superseded decision
      * @param identity DhdrPatientIdentity the patient its {@code Patient-open} carried
      * @return Optional&lt;DhdrConsentStep&gt; {@code OUTCOME_RECORDED} with what is known of the close,
-     *         or empty when the scope had no time left for it and nothing was sent
+     *         or empty when nothing was sent: no time left in the scope, or the call not made (the
+     *         gateway busy or refusing it, the grant changed)
      */
     private Optional<DhdrConsentStep> closeSuperseded(CmsCallScope scope, DhdrConsentOverride row,
             DhdrPatientIdentity identity, String providerNo) {
+        return closeSuperseded(scope, row, identity, providerNo, RACE_RETRIES);
+    }
+
+    /**
+     * @param racesLeft int how many more times a claim lost to another request reads the row again
+     */
+    private Optional<DhdrConsentStep> closeSuperseded(CmsCallScope scope, DhdrConsentOverride row,
+            DhdrPatientIdentity identity, String providerNo, int racesLeft) {
         DhdrConsentCodes.CloseStatus recorded = closeStatusOf(row);
         if (recorded != DhdrConsentCodes.CloseStatus.NOT_SENT) {
             // None was needed, or the take-over or another report sent it and says what became of
@@ -975,8 +1004,16 @@ public class DhdrConsentOverrideService {
         }
         Optional<DhdrConsentOverride> claimed = claim(row, providerNo);
         if (claimed.isEmpty()) {
-            // Another report claimed it first: that one sends it and says what became of it.
-            return Optional.of(supersededAnswer(row, null));
+            // Another request changed the row first. It may be sending the close, which it then
+            // says what became of, or it may have sent nothing and given its claim back: the row is
+            // read again and the rule applied to what it now holds.
+            Optional<DhdrConsentOverride> again = racesLeft > 0
+                    ? loader.findOwned(row.getId(), providerNo, row.getDemographicNo())
+                            .filter(reread -> DhdrConsentCodes.FinalOutcome.SUPERSEDED.name()
+                                    .equals(reread.getFinalOutcome()))
+                    : Optional.empty();
+            return again.isPresent() ? closeSuperseded(scope, again.get(), identity, providerNo, racesLeft - 1)
+                    : Optional.of(supersededAnswer(row, null));
         }
         DhdrConsentCodes.CloseStatus sent = sendClose(scope, claimed.get(), identity, CmsAttempts.once(0),
                 providerNo);

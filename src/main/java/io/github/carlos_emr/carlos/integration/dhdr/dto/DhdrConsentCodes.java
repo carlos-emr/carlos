@@ -98,8 +98,10 @@ public final class DhdrConsentCodes {
         ACKNOWLEDGED,
         /**
          * Sent and refused or not answered. A take-over records this before it sends the close
-         * of the session it took over and replaces it with the result, so the superseded window,
-         * which sends a close only when none was sent, does not send it too.
+         * of the session it took over, and so does a claim to send a finished session's close
+         * once more ({@code DhdrConsentOverridePersister.claimClose}); each replaces it with the
+         * result, or a claim that sent nothing gives it back. The superseded window, which sends
+         * a close only when none was sent, therefore does not send it too.
          */
         FAILED,
         /** Could not be sent: no usable grant, another grant, no report, or a lapse. */

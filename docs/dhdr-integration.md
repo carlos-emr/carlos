@@ -213,16 +213,21 @@ Page rules the browser check found and now pins:
   windows all the same, since it may have taken their session over. **Take over** names the
   session the page was offered (`takeOverRef`); when another is open by then, the server
   offers that one instead and closes nothing.
-- A context request answered `CONFLICT` while the step is still open (another of the step's
-  requests is running on the server) ends the step and reports it, and the window that shows
-  it says why, so the session that other request may open is closed.
+- A decision or context request answered `CONFLICT` while the step is still open ends the
+  step and reports it, and the window that shows it says why. Another request changed the
+  step first: one still running on the server (a Continue or a context request sent again)
+  may open a session, which the report closes, and a take-over may have lost to another. When
+  the report finds the step taken over meanwhile, that is what the page says instead.
 - A take-over is reported the same way whichever answer shows it: the session check, a load
   record, or a context request. An answer that is itself the step's report (`OUTCOME_RECORDED`)
   is not reported again; the page shows what it says. A session check that meets a sign-in
   page says so in the window that shows the step, and the prompt keeps its buttons, since it
   has no other way out.
-- A take-over that goes on to the viewlet says there what became of the other session's
-  `Patient-close` when it could not be sent.
+- What a take-over did with the other session's `Patient-close` is said in the window the
+  user sees next. A take-over that goes on to the viewlet says it there, and keeps saying it
+  when a blocked load or a **Reload** replaces the window's other notices. One whose answer is
+  replaced by a report (the step taken over in turn, or ended meanwhile) says it with the
+  report's answer.
 - A third failed load that reaches the server after the step ended is still recorded as an
   attempt, when the decision ended because the viewlet did not load.
 - While an ending is reported, the window that shows the step (the prompt, the viewlet, or the
@@ -232,7 +237,8 @@ Page rules the browser check found and now pins:
   apart, the second replaced the first before a screen reader read it. Work under way
   (recording a decision, closing a session) is said only when nothing follows it within that
   moment, so a quick answer is not read after news already out of date. A danger notice is
-  an alert, read as it appears, and is not announced a second time.
+  an alert, read as it appears, and is not announced a second time. A notice's lines on what
+  became of a `Patient-close` are said with it, in the order shown.
 
 ## Known limits
 

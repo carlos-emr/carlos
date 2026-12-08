@@ -724,6 +724,8 @@ class DhdrConsentOverridePersisterUnitTest {
         @DisplayName("should answer empty for a session that has not finished")
         void shouldReturnEmpty_whenNotFinished() {
             DhdrConsentOverride row = stored(DhdrConsentCodes.State.VIEWLET_OPEN);
+            // A close status that would be owed, so only the session not being finished refuses it.
+            row.setPatientCloseStatus(DhdrConsentCodes.CloseStatus.NOT_SENT.name());
 
             assertThat(persister.claimClose(OVERRIDE_ID, VERSION, PROVIDER, NOW)).isEmpty();
 

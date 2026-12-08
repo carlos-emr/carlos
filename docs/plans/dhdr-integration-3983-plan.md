@@ -1036,7 +1036,9 @@ sequenceDiagram
   window, reporting meanwhile, therefore never sends a second close. A report that sends
   the close claims it first, in one conditional write that records it as on its way, so two
   of the window's reports that cross send it once; a claim that ends up sending nothing (no
-  time left in the request) gives the close back as it was. The close of a same-browser
+  time left, the gateway busy or refusing the call) gives the close back as it was, and a
+  report that lost its claim to one given back reads the row again and sends the close
+  itself. The close of a same-browser
   take-over can still reach Ontario Health before a `Patient-open` the other window's
   request sent at the same moment; the developer guide lists that race under its known
   limits. Any ending the window
@@ -1047,10 +1049,12 @@ sequenceDiagram
   409, as section 6.4 says.) The viewlet's codes in that report are kept on its attempt;
   recording them never stops the close, and no bookkeeping write that fails after a call
   changes the answer. A step taken over while its own context sequence ran (its
-  `Patient-open` or consent targets on their way) is answered by the same rule by that
+  `Patient-open` or consent targets on their way, whether they were then acknowledged,
+  refused or left unanswered) is answered by the same rule by that
   request, which holds the grant and the patient its open was just sent with, so no consent
-  targets follow and the close is sent once, within that request's own time budget. When the
-  budget has no room left for it, the answer says only that the step was taken over, and the
+  targets follow and the close is sent once, within that request's own time budget. When it
+  could not be sent (no room left in the budget, the gateway busy or refusing the call), the
+  answer says only that the step was taken over, and the
   page's report sends the close under a fresh budget. The same holds when one of the
   sequence's own writes finds the step taken over; one that finds the step ended another way
   is answered as finished. A window that cannot reach CARLOS stays as it is until
@@ -1078,9 +1082,13 @@ sequenceDiagram
   ending and reported once that answer comes, a prompt that comes meanwhile waits, and no
   session check is sent until then. (A request whose answer was lost may still be running
   on the server when the user ends the step; the developer guide lists that race under its
-  known limits.) A context request answered 409 while the step is still open, because
-  another of the step's requests is running, ends the step and reports it, and the window
-  says why. An organisation switch held while a lost Continue is
+  known limits.) A decision or context request answered 409 while the step is still open,
+  because another request changed the step first (one still running, or a take-over that
+  lost to another), ends the step and reports it, and the window says why, unless the report
+  finds the step taken over, which is then what it says. What a take-over did with the other
+  session's close is said in the window the user sees next: the viewlet window, which keeps
+  it through a blocked load or a **Reload**, or the page, with the answer to a report that
+  replaced the take-over's answer. An organisation switch held while a lost Continue is
   sent again, whose answer is lost too, leaves the prompt as it was, as a switch before
   Continue would. When the answer shows that nothing can be open, the
   step simply ends. A Continue whose answer was lost is found by the user's next choice for
@@ -2108,12 +2116,17 @@ the published profiles; no provincial example file is copied):
   search after it; a second report changing nothing; another ending reported after the
   take-over answered the same way; the viewlet's codes kept, and the close still sent when
   they cannot be recorded. Two of the window's reports that cross sending the close once;
-  a claim that sent nothing giving the close back as it was; a close result that cannot be
-  recorded leaving the answer unchanged. Of two take-overs at once, the second answered
+  a claim that sent nothing giving the close back as it was; a claim lost to one given back
+  read again and the close sent, and a claim lost to one still on its way tried a bounded
+  number of times; a close result that cannot be recorded leaving the answer unchanged. Of
+  two take-overs at once, the second answered
   409, or offered the session the first opened, with nothing sent. A step taken over while
   its `Patient-open` or consent targets were on their way: no consent targets, its close
-  sent once under that request's own time budget and with the patient its open carried;
-  with no time left, answered as taken over with nothing claimed; a write of the sequence
+  sent once under that request's own time budget and with the patient its open carried,
+  also when one more call still fits but two do not; with no time left, answered as taken
+  over with nothing claimed; consent targets left unanswered after the take-over answered
+  the same way, and a `Patient-open` refused after the page ended the step answered as
+  finished; a write of the sequence
   that finds the step taken over sending the close the same way, and one that finds it
   ended answered as finished. A write that loses its race to a take-over answered with the
   take-over, so the page reports it.
@@ -2135,9 +2148,9 @@ the published profiles; no provincial example file is copied):
   close was not sent or not acknowledged, that close sent once more and the open once
   more, and the earlier session's record corrected when the close is acknowledged; with no
   such session, or when refused again, the code and reason shown with Try again and
-  Connect ONE ID; nothing repeated when the time budget does not cover both calls; the
-  earlier close recorded as on its way while it is sent, and given back as it was when
-  nothing was sent.
+  Connect ONE ID; nothing repeated, and nothing claimed, when the time budget does not
+  cover both calls (one more call fitting is not enough); the earlier close recorded as on
+  its way while it is sent, and given back as it was when nothing was sent.
 - Reply size: every DHDR search passing the 4 MiB limit; a reply over it shown as "narrow
   the search period" with no "try again", and logged with its reason.
 - `DhdrPrivilegesUnitTest`: each constant seeded and granted in the migration.
@@ -2260,9 +2273,13 @@ on the ONE ID connection shown in the viewlet window; the inactivity notice, its
 and **Stay signed in** sending a request without the polling marker; the fixed end of a
 session opened with ONE ID shown with no button; and a superseded window reporting once.
 It also asserts that a context request answered with a conflict while the step is open
-ends and reports the step and says why; that a take-over going on to the viewlet shows
-there what became of the other session's close; and that a take-over held for an answer
-that was itself the report is not reported again.
+ends and reports the step and says why, as does a second Continue answered with a
+conflict, and that a report finding the step taken over says that instead; that a take-over
+going on to the viewlet shows and says there what became of the other session's close, and
+keeps it through a blocked load; that a take-over answered as taken over in turn says it with
+its report's answer; that a take-over answered with another offer is still announced to the
+other windows; and that a take-over held for an answer that was itself the report is not
+reported again.
 For the reconnect it asserts the form carrying `returnDestination` and no organisation;
 the note written by the page's own connect and by every Connect button, a consent step's
 included; a trip to another origin and back ending on `dhdr/resume` and then on the
