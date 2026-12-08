@@ -119,10 +119,13 @@ class DemographicChartScriptletEncodingUnitTest {
         String form = Files.readString(EDIT_FORM_CLINICAL_JSP);
         String view = Files.readString(EDIT_VIEW_JSP);
 
+        // The five care-team lists (MRP, nurse, midwife, resident, enrolled-to) render
+        // CareTeamProviderOptions rows, which carry the provider number and the "last,first" name.
         assertThat(StringUtils.countMatches(form,
-                "<option value=\"<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>\"")).isEqualTo(5);
+                "<option value=\"<%=SafeEncode.forHtmlAttribute(option.providerNo())%>\"")).isEqualTo(5);
         assertThat(StringUtils.countMatches(form,
-                "<%=SafeEncode.forHtmlContent(p.getLastName() + \",\" + p.getFirstName())%>")).isEqualTo(5);
+                "<%=SafeEncode.forHtmlContent(option.name())%>")).isEqualTo(5);
+        assertThat(form).doesNotContain("<%=option.providerNo()%>").doesNotContain("<%=option.name()%>");
         assertThat(StringUtils.countMatches(form, ">><%=SafeEncode.forHtmlContent(status)%>")).isEqualTo(2);
         assertThat(StringUtils.countMatches(form, "<%=SafeEncode.forHtmlContent(_p.getName())%>")).isEqualTo(2);
         assertThat(form)

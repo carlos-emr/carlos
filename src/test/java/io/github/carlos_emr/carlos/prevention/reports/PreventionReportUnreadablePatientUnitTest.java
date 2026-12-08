@@ -181,7 +181,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         "FOBT,FOBT",
         "FOBT,COLONOSCOPY",
         "ChildImmunizations,DTaP-IPV",
-        "ChildImmunizations,MMRV"
+        "ChildImmunizations,MMR-Var"
     })
     @DisplayName("every clinic report should keep an unreadable patient, marked and counted")
     void shouldKeepTheUnreadablePatientInEveryReport_whenOneOfItsReadsFails(String reportName, String failingType)

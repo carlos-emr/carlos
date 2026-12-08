@@ -734,7 +734,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
        				    type: 'POST',
        				    data: 'method=search' + ( jQuery( '#codingSystem' + idindex ).find(":selected").val() ).toUpperCase()
        				    				+ '&keyword=' 
-       				    				+ jQuery( "#jsonDxSearch" + idindex ).val(),
+       				    				+ encodeURIComponent( jQuery( "#jsonDxSearch" + idindex ).val() ),
        				  	dataType: "json",
        				    success: function(data) {
        						response(jQuery.map( data, function(item) { 
